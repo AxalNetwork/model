@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/1';
+export const EXTRACTOR_VERSION = 'extract/2';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -27,6 +27,8 @@ export interface FactImport {
   specifier: string | null;
   how: 'static' | 'type' | 'reexport' | 'dynamic' | 'require' | 'glob';
   span: Span;
+  /** The specifier is a repository path built with `join` or `new URL`, not a module name. */
+  asPath?: true;
   /** Set when the specifier is computed: the source text, shortened. */
   text?: string;
 }
@@ -90,6 +92,8 @@ export interface FileFacts {
   bindings: FactBinding[];
   /** Wrangler: Worker name and entry module. */
   worker?: { name: string; main: string; span: Span };
+  /** Exported values made by calling something: symbol index and the callee. A router built by a factory is one. */
+  made: { symbol: number; target: FactTarget }[];
   /** Repository paths written as string literals or in prose. */
   paths: { text: string; by: number; span: Span }[];
   /** Commands of a CI job or npm script. */
@@ -106,7 +110,7 @@ export interface FileFacts {
 
 export const emptyFacts = (): FileFacts => ({
   symbols: [], imports: [], exports: [], uses: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [],
-  tools: [], bindings: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+  tools: [], bindings: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
 });
 
 /** Converts UTF-16 offsets to lines and UTF-8 bytes. */

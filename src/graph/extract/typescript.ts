@@ -221,16 +221,120 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     const call = value && ts.isAwaitExpression(value) ? unwrap(value.expression) : value;
     if (!call || !ts.isCallExpression(call)) return null;
     if (dynamicImports.has(call)) return dynamicImports.get(call)!;
-    const how = call.expression.kind === ts.SyntaxKind.ImportKeyword ? 'dynamic' as const
+    const byFactory = ts.isCallExpression(call.expression) && /^(?:\w+\.)?createRequire$/.test(call.expression.expression.getText(source));
+    const how = byFactory ? 'require' as const : call.expression.kind === ts.SyntaxKind.ImportKeyword ? 'dynamic' as const
       : ts.isIdentifier(call.expression) && call.expression.text === 'require' && !checker.getSymbolAtLocation(call.expression)?.declarations?.some((d) => ts.isParameter(d)) ? 'require' as const : null;
     if (!how) return null;
     const argument = call.arguments[0];
-    const specifier = argument ? evaluate(argument) : null;
-    const literal = specifier !== null && !specifier.includes(HOLE);
-    const index = addImport({ specifier: literal ? specifier : null, how, span: span(call), ...(literal ? {} : { text: argument?.getText(source).slice(0, 120) ?? '' }) });
+    const text = argument ? evaluate(argument) : null;
+    const known = text !== null && !text.includes(HOLE) ? text : null;
+    const asPath = known === null && argument ? filePath(argument) : null;
+    const literal = known !== null || asPath !== null;
+    const index = addImport({ specifier: known ?? asPath, how, span: span(call), ...(asPath !== null ? { asPath: true as const } : {}), ...(literal ? {} : { text: argument?.getText(source).slice(0, 120) ?? '' }) });
     if (!literal) facts.problems.push({ code: 'computed-import', span: span(call), detail: argument?.getText(source).slice(0, 120) ?? '' });
     dynamicImports.set(call, index);
     return index;
+  }
+
+  /** The repository path in `pathToFileURL(join(ROOT, 'scripts/x.mjs')).href` or `new URL('../x.ts', import.meta.url)`. */
+  function filePath(node: ts.Expression, depth = 0): string | null {
+    const value = unwrap(node);
+    if (!value || depth > 6) return null;
+    if (ts.isPropertyAccessExpression(value) && /^(?:href|pathname)$/.test(value.name.text)) return filePath(value.expression, depth + 1);
+    if (ts.isNewExpression(value) && value.expression.getText(source) === 'URL' && value.arguments?.length === 2 && /^import\.meta\.url$/.test(value.arguments[1]!.getText(source))) {
+      const text = evaluate(value.arguments[0]!);
+      return text && !text.includes(HOLE) ? text.replace(/^(?!\.)/, './') : null;
+    }
+    if (ts.isIdentifier(value)) {
+      const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0];
+      return declaration && ts.isVariableDeclaration(declaration) && declaration.initializer ? filePath(declaration.initializer, depth + 1) : null;
+    }
+    if (!ts.isCallExpression(value)) return null;
+    const name = value.expression.getText(source);
+    if (/(?:^|\.)(?:pathToFileURL|fileURLToPath|String)$/.test(name) && value.arguments[0]) return filePath(value.arguments[0], depth + 1);
+    return joined(value);
+  }
+  /** `join(ROOT, 'src', 'index.ts')`: the literal tail is a path from some ancestor directory. */
+  function joined(node: ts.CallExpression): string | null {
+    if (!/^(?:path\.)?(?:join|resolve)$/.test(node.expression.getText(source))) return null;
+    const parts = node.arguments.map((argument) => (ts.isStringLiteralLike(argument) ? argument.text : null));
+    const text = parts.slice(parts.lastIndexOf(null) + 1).join('/').replace(/\/{2,}/g, '/');
+    return parts.length > 1 && text.includes('/') && text.length < 300 && PATHISH.test(text) ? text : null;
+  }
+
+  /** Values a loop variable or an inlined parameter has while one expression is evaluated. */
+  const bound = new Map<ts.Node, string>();
+  const elementsOf = (node: ts.Expression | undefined, depth = 0): ts.Expression[] | null => {
+    const value = unwrap(node);
+    if (value && ts.isArrayLiteralExpression(value)) return value.elements.some((element) => ts.isSpreadElement(element)) ? null : [...value.elements];
+    if (value && ts.isIdentifier(value) && depth < 3) {
+      const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0];
+      return declaration && ts.isVariableDeclaration(declaration) ? elementsOf(declaration.initializer, depth + 1) : null;
+    }
+    return null;
+  };
+  /** For a variable of `for (const [a, b] of [[…], …])` or `[…].forEach((a) => …)`: the loop and this variable's value in each turn. */
+  function turns(declaration: ts.Node): { loop: ts.Node; values: (string | null)[] } | null {
+    let pattern: ts.Node = declaration;
+    const picks: ((value: ts.Expression) => ts.Expression | undefined)[] = [];
+    while (ts.isBindingElement(pattern)) {
+      const element: ts.BindingElement = pattern;
+      const parent = element.parent;
+      if (ts.isArrayBindingPattern(parent)) { const at = parent.elements.indexOf(element); picks.unshift((value) => { const list = unwrap(value); return list && ts.isArrayLiteralExpression(list) ? list.elements[at] : undefined; }); }
+      else { const name = (element.propertyName ?? element.name).getText(source); picks.unshift((value) => { const object = unwrap(value); return object && ts.isObjectLiteralExpression(object) ? object.properties.flatMap((property) => (ts.isPropertyAssignment(property) && nameOf(property.name) === name ? [property.initializer] : []))[0] : undefined; }); }
+      pattern = parent.parent;
+    }
+    let loop: ts.Node | undefined;
+    let list: ts.Expression[] | null = null;
+    if (ts.isVariableDeclaration(pattern) && ts.isForOfStatement(pattern.parent.parent)) {
+      loop = pattern.parent.parent;
+      const over = unwrap((loop as ts.ForOfStatement).expression);
+      if (over && ts.isCallExpression(over) && /^Object\.(?:keys|entries)$/.test(over.expression.getText(source)) && over.arguments[0]) {
+        const keys = keysOf(over.arguments[0]);
+        const first = declaration === pattern || (ts.isBindingElement(declaration) && ts.isArrayBindingPattern(declaration.parent) && declaration.parent.elements[0] === declaration);
+        return keys && first ? { loop, values: keys } : null;
+      }
+      list = elementsOf((loop as ts.ForOfStatement).expression);
+    } else if (ts.isParameter(pattern) && isFunction(pattern.parent) && pattern.parent.parameters[0] === pattern && ts.isCallExpression(pattern.parent.parent) && ts.isPropertyAccessExpression(pattern.parent.parent.expression) && pattern.parent.parent.expression.name.text === 'forEach') {
+      loop = pattern.parent.parent;
+      list = elementsOf(pattern.parent.parent.expression.expression);
+    }
+    if (!loop || !list || list.length > 64) return null;
+    return { loop, values: list.map((element) => { const picked = picks.reduce<ts.Expression | undefined>((value, pick) => value && pick(value), element); return picked ? evaluate(picked) : null; }) };
+  }
+  function keysOf(node: ts.Expression): string[] | null {
+    const value = unwrap(node);
+    if (value && ts.isIdentifier(value)) { const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0]; return declaration && ts.isVariableDeclaration(declaration) && declaration.initializer ? keysOf(declaration.initializer) : null; }
+    if (!value || !ts.isObjectLiteralExpression(value)) return null;
+    const keys = value.properties.map((property) => (property.name ? nameOf(property.name as ts.PropertyName) : null));
+    return keys.every((key) => key !== null) ? keys as string[] : null;
+  }
+  /** Every text an expression can take when it uses the variable of a loop over constants. */
+  function evaluateAll(node: ts.Expression): (string | null)[] {
+    const loops = new Map<ts.Node, Map<ts.Node, (string | null)[]>>();
+    const visit = (inner: ts.Node): void => {
+      if (ts.isIdentifier(inner)) {
+        const declaration = checker.getSymbolAtLocation(inner)?.declarations?.[0];
+        const found = declaration ? turns(declaration) : null;
+        if (found) { const list = loops.get(found.loop) ?? new Map<ts.Node, (string | null)[]>(); list.set(declaration!, found.values); loops.set(found.loop, list); }
+      }
+      ts.forEachChild(inner, visit);
+    };
+    visit(node);
+    let results: (string | null)[] = [];
+    const run = (rest: Map<ts.Node, (string | null)[]>[]): void => {
+      const [first, ...others] = rest;
+      if (!first) { results.push(evaluate(node)); return; }
+      const count = [...first.values()][0]!.length;
+      for (let i = 0; i < count; i += 1) {
+        for (const [declaration, values] of first) { const value = values[i]; if (value != null) bound.set(declaration, value); }
+        run(others);
+        for (const declaration of first.keys()) bound.delete(declaration);
+      }
+    };
+    run([...loops.values()]);
+    if (results.length > 64) results = [null];
+    return [...new Set(results)];
   }
 
   /** The text an expression builds, with `\u0001` for every part only known at run time. Null when nothing is known. */
@@ -253,6 +357,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     if (ts.isIdentifier(value)) {
       const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0];
+      if (declaration && bound.has(declaration)) return bound.get(declaration)!;
       if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return evaluate(declaration.initializer, depth + 1);
       return null;
     }
@@ -260,6 +365,10 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const declaration = checker.getSymbolAtLocation(value.expression)?.declarations?.[0];
       const callee = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : declaration;
       if (callee && (isFunction(callee) || ts.isFunctionDeclaration(callee)) && callee.body) {
+        // Inline a small helper with the arguments of this call.
+        const set: ts.Node[] = [];
+        callee.parameters.forEach((parameter, i) => { const argument = value.arguments[i]; const text = argument ? evaluate(argument, depth + 1) : null; if (ts.isIdentifier(parameter.name) && text !== null && !bound.has(parameter)) { bound.set(parameter, text); set.push(parameter); } });
+        try {
         if (!ts.isBlock(callee.body)) return evaluate(callee.body, depth + 1);
         const returns: ts.Expression[] = [];
         const visit = (inner: ts.Node): void => { if (ts.isReturnStatement(inner) && inner.expression) returns.push(inner.expression); else if (!ts.isFunctionLike(inner)) ts.forEachChild(inner, visit); };
@@ -267,6 +376,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
         if (returns.length === 1) return evaluate(returns[0]!, depth + 1);
         const texts = returns.map((inner) => evaluate(inner, depth + 1));
         if (texts.length && texts.every((inner) => inner === '' || inner?.[0] === '?')) return '?';
+        } finally { for (const parameter of set) bound.delete(parameter); }
       }
     }
     return null;
@@ -312,7 +422,9 @@ export function extractTypeScript(text: string, language: string): FileFacts {
         return owner === undefined ? null : { param: owner, index: (declaration.parent as FunctionLike).parameters.indexOf(declaration as never) };
       }
       const target = resolve(value);
-      return target ? { target } : null;
+      if (target) return { target };
+      const made = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : undefined;
+      return made && ts.isCallExpression(made) && ts.isIdentifier(made.expression) ? routerRef(made) : null;
     }
     if (ts.isPropertyAccessExpression(value)) { const target = chain(value); return target ? { target: target.target } : null; }
     if (ts.isCallExpression(value)) {
@@ -436,7 +548,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
 
   function tool(object: ts.ObjectLiteralExpression): void {
     const keys = new Set(object.properties.map((property) => (property.name ? nameOf(property.name as ts.PropertyName) : null)));
-    if (!(keys.has('name') && (keys.has('inputSchema') || keys.has('input_schema')) && (keys.has('run') || keys.has('access') || keys.has('requiredScope') || keys.has('execute') || keys.has('handler')))) return;
+    if (!(keys.has('name') && (keys.has('inputSchema') || keys.has('input_schema')) && (ts.isArrayLiteralExpression(object.parent) || keys.has('run') || keys.has('access') || keys.has('requiredScope') || keys.has('execute') || keys.has('handler')))) return;
     const property = object.properties.find((item) => item.name && nameOf(item.name as ts.PropertyName) === 'name');
     const name = property && ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
     if (!name || name.includes(HOLE)) return;
@@ -523,6 +635,9 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       if (/^[A-Z][A-Z0-9_]+$/.test(name) && /(?:^|\.)env$/.test(node.parent.parent.initializer?.getText(source) ?? '')) facts.env.push({ name, by: enclosing(node), span: span(node) });
     } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
       if (honoRoot(node.initializer)) routerRef(node.name);
+      const own = declared.get(node);
+      const made = unwrap(node.initializer);
+      if (own !== undefined && symbols.list[own]!.kind === 'variable' && made && ts.isCallExpression(made) && ts.isIdentifier(made.expression)) { const target = resolve(made.expression); if (target) facts.made.push({ symbol: own, target }); }
       if (node.name.text === 'mount' && ts.isVariableStatement(node.parent.parent) && isExported(node.parent.parent)) mountDescriptors(node.initializer);
     } else if (ts.isReturnStatement(node) && node.expression) {
       const ref = routerRef(node.expression);
@@ -552,12 +667,8 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       for (const pattern of patterns) { const text = evaluate(pattern); if (text && !text.includes(HOLE)) addImport({ specifier: text, how: 'glob', span: span(node) }); }
       return;
     }
-    // `join(ROOT, 'src', 'index.ts')`: the literal tail is a path from some ancestor directory.
-    if (/^(?:path\.)?(?:join|resolve)$/.test(callee.getText(source))) {
-      const tail = node.arguments.map((argument) => (ts.isStringLiteralLike(argument) ? argument.text : null));
-      const text = tail.slice(tail.lastIndexOf(null) + 1).join('/').replace(/\/{2,}/g, '/');
-      if (tail.length > 1 && text.includes('/') && text.length < 300 && PATHISH.test(text)) facts.paths.push({ text, by: enclosing(node), span: span(node) });
-    }
+    const tail = joined(node);
+    if (tail) facts.paths.push({ text: tail, by: enclosing(node), span: span(node) });
     // Hono: `router.get('/path', ...handlers)`, `.on(methods, path, ...)`, `.use(path?, ...)`, `.route(path, child)`.
     if (access && (VERBS.has(access.name.text) || access.name.text === 'on' || access.name.text === 'use' || access.name.text === 'route')) {
       const router = isRouter(access.expression);
@@ -584,19 +695,20 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     const nameSpan = positions.span(access.name.getStart(source), node.getEnd());
     if (verb === 'route') {
       const child = args[1] ? routerRef(args[1]) : null;
-      const path = args[0] ? evaluate(args[0]) : null;
-      if (args.length === 2) facts.mounts.push({ parent: router, path: path?.includes(HOLE) ? null : path, child: child ?? { key: `?${args[1]!.getText(source).slice(0, 60)}` }, span: nameSpan });
+      if (args.length === 2) for (const path of evaluateAll(args[0]!)) facts.mounts.push({ parent: router, path: path?.includes(HOLE) ? null : path, child: child ?? { key: `?${args[1]!.getText(source).slice(0, 60)}` }, span: nameSpan });
       return;
     }
     let methods = [verb.toUpperCase()];
     if (verb === 'on') {
       const list = unwrap(args.shift());
-      methods = list && ts.isArrayLiteralExpression(list) ? list.elements.map((element) => evaluate(element) ?? HOLE) : [list ? evaluate(list) ?? HOLE : HOLE];
+      methods = (elementsOf(list) ?? (list ? [list] : [])).map((element) => evaluate(element) ?? HOLE);
     }
     const pathNode = args[0];
     const known = pathNode ? evaluate(pathNode) : null;
     const functional = pathNode !== undefined && (isFunction(unwrap(pathNode)) || (verb === 'use' && known === null && args.length === 1));
-    const path = functional ? '*' : known === null || known.includes(HOLE) ? null : known;
+    const several = verb === 'on' ? elementsOf(pathNode) : null;
+    const texts = functional ? ['*'] : several ? several.map((element) => evaluate(element)) : pathNode ? evaluateAll(pathNode) : [null];
+    const paths = [...new Set(texts.map((text) => (text === null || text.includes(HOLE) ? null : text)))];
     const rest = functional ? args : args.slice(1);
     const handlers = rest.flatMap((argument) => {
       const value = unwrap(argument)!;
@@ -604,10 +716,10 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       return found ? [found.target] : [];
     });
     if (verb === 'use') {
-      facts.mounts.push({ parent: router, path, child: { key: '' }, span: nameSpan, before: handlers, middleware: true });
+      facts.mounts.push({ parent: router, path: paths.length === 1 ? paths[0]! : null, child: { key: '' }, span: nameSpan, before: handlers, middleware: true });
       return;
     }
-    for (const method of methods) {
+    for (const method of methods) for (const path of paths) {
       const shown = method === HOLE ? '?' : method;
       const label = `${shown} ${path ?? (pathNode?.getText(source).slice(0, 80) ?? '?')}`;
       const index = symbols.add({ name: label, q: `route:${label}`, kind: 'route', exported: false, span: nameSpan });
@@ -620,6 +732,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   visit(source);
 
   // Exports that depend on resolved names.
+  const defaults = new Set<number>();
   for (const statement of source.statements) {
     if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
       for (const element of statement.exportClause.elements) {
@@ -637,11 +750,12 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     } else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && isExported(statement)) {
       const index = declared.get(statement);
       const isDefault = (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+      if (isDefault && index !== undefined) defaults.add(index);
       if (index !== undefined) facts.exports.push({ name: isDefault ? 'default' : statement.name!.text, target: { local: index } });
     }
   }
   symbols.list.forEach((symbol, index) => {
-    if (symbol.exported && !symbol.q.includes('.') && !facts.exports.some((entry) => entry.target && 'local' in entry.target && entry.target.local === index)) facts.exports.push({ name: symbol.name, target: { local: index } });
+    if (symbol.exported && !symbol.q.includes('.') && !defaults.has(index) && !facts.exports.some((entry) => entry.name === symbol.name)) facts.exports.push({ name: symbol.name, target: { local: index } });
   });
 
   // Decision ids are read from comments only: in strings they are SVG path commands.

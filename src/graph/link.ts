@@ -7,11 +7,11 @@
 import { posix } from 'node:path';
 import type { EdgeKind, GraphEdge } from './contract.ts';
 import type { Conventions } from './conventions.ts';
-import type { FactTarget, FactUse, FileFacts, Span } from './facts.ts';
+import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.ts';
 import { commandPaths } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/1';
+export const LINKER_VERSION = 'link/2';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -32,6 +32,7 @@ export class World {
   private readonly directories = new Map<string, string[]>();
   private readonly memo = new Map<string, Answer>();
   private readonly byQ = new Map<string, Map<string, number>>();
+  private names: Map<string, string[]> | null = null;
   private readonly decisions = new Map<string, string>();
   private readonly tsconfigs: { directory: string; aliases: Record<string, string> }[] = [];
 
@@ -69,7 +70,7 @@ export class World {
     const names = entry.reexports ? this.list(entry.reexports.directory).filter((name) => name.endsWith(entry.reexports!.extension) && !/(?:\.test|\.d)\.[jt]s$/.test(name)) : [];
     const span: Span = [1, 1, 0, 0];
     return {
-      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], bindings: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], bindings: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
       imports: names.map((name) => ({ specifier: posix.relative(posix.dirname(path), name).replace(/^(?!\.)/, './'), how: 'reexport' as const, span })),
       exports: names.map((_, star) => ({ name: '*', star })),
     };
@@ -84,7 +85,7 @@ export class World {
     this.memo.set(question, NO('circular re-export'));
     const [kind, a = '', b = ''] = question.split('\0');
     answer = kind === 'M' ? this.module(a, b) : kind === 'X' ? this.exported(a, b) : kind === 'N' ? this.member(a, b)
-      : kind === 'P' ? this.path(a, b) : kind === 'D' ? (this.decisions.has(a) ? `S${this.decisions.get(a)!}` : NO('no such decision')) : kind === 'G' ? this.glob(a, b)
+      : kind === 'P' ? this.path(a, b) : kind === 'D' ? (this.decisions.has(a) ? `S${this.decisions.get(a)!}` : NO('no such decision')) : kind === 'Q' ? this.suffix(a) : kind === 'G' ? this.glob(a, b)
       : kind === 'K' ? `${this.symbol(a)?.kind ?? ''}` : kind === 'R' ? this.files.get(a)?.role ?? '' : NO('unknown question');
     this.memo.set(question, answer);
     return answer;
@@ -226,6 +227,14 @@ export class World {
     }
   }
 
+  /** Prose often drops the leading directories. Accepted only when one file at this commit fits. */
+  private suffix(text: string): Answer {
+    if (this.files.has(text)) return `F${text}`;
+    if (!this.names) { this.names = new Map(); for (const path of this.files.keys()) { const name = posix.basename(path); const list = this.names.get(name); if (list) list.push(path); else this.names.set(name, [path]); } }
+    const fits = (this.names.get(posix.basename(text)) ?? []).filter((path) => path.endsWith(`/${text}`));
+    return fits.length === 1 ? `F${fits[0]!}` : NO(fits.length ? `${fits.length > 9 ? 'many' : fits.length} files end with this path` : 'no such file at this commit');
+  }
+
   private glob(from: string, pattern: string): Answer {
     const absolute = posix.normalize(pattern.startsWith('/') ? pattern.slice(1) : posix.join(posix.dirname(from), pattern));
     const fixed = absolute.slice(0, absolute.search(/[*{?]/)).replace(/[^/]*$/, '');
@@ -238,6 +247,8 @@ export class World {
 
 const rank = (id: string): number => (/\/decisions\/D\d+/.test(id) ? 0 : /DECISIONS\.md/.test(id) ? 1 : 2);
 
+const moduleQuestion = (path: string, entry: FactImport): string => `${entry.asPath ? 'P' : 'M'}\0${path}\0${entry.specifier}`;
+
 /** What a target written in `path` stands for. `C` marks the result of calling a symbol. */
 function resolveTarget(ask: (question: string) => Answer, path: string, head: Head, target: FactTarget, called = false): Answer {
   let answer: Answer;
@@ -245,7 +256,7 @@ function resolveTarget(ask: (question: string) => Answer, path: string, head: He
   else {
     const specifier = head.imports[target.imp]!.specifier;
     if (specifier === null) return NO('module path is computed');
-    const module = ask(`M\0${path}\0${specifier}`);
+    const module = ask(moduleQuestion(path, head.imports[target.imp]!));
     if (module[0] === 'F' || module[0] === 'Y') answer = target.name === '*' ? module : ask(`X\0${module.slice(1)}\0${target.name}`);
     else answer = module[0] === 'P' && target.name !== '*' ? `${module}#${target.name}` : module;
   }
@@ -286,7 +297,7 @@ export function linkFile(world: World, path: string, head: Head, uses: FactUse[]
       for (const target of list ? list.split('\n') : []) push('imports', path, `F${target}`, entry.specifier!, entry.span, 'import.meta.glob');
       return;
     }
-    const answer = entry.specifier === null ? NO('module path is computed') : ask(`M\0${path}\0${entry.specifier}`);
+    const answer = entry.specifier === null ? NO('module path is computed') : ask(moduleQuestion(path, entry));
     const generated = answer[0] === 'F' && world.virtual(answer.slice(1)) ? `generated by ${world.conventions.generated.find((item) => item.path === answer.slice(1))!.writtenBy}` : null;
     push('imports', path, answer, entry.specifier ?? entry.text ?? '', entry.span, generated ?? (entry.how === 'static' ? null : entry.how));
     if (answer[0] === 'F') tests(answer.slice(1), entry.specifier!, entry.span, null);
@@ -318,13 +329,16 @@ export function linkFile(world: World, path: string, head: Head, uses: FactUse[]
 
   const markdown = path.endsWith('.md');
   for (const mention of head.paths) {
-    if (!mention.text.includes('/')) continue;
-    const answer = ask(`P\0${path}\0${mention.text}`);
+    const bare = !mention.text.includes('/');
+    if (bare && !markdown) continue;
+    let answer = bare ? NO('') : ask(`P\0${path}\0${mention.text}`);
+    let short = false;
+    if (answer[0] !== 'F' && markdown) { const unique = ask(`Q\0${mention.text}`); if (unique[0] === 'F') { answer = unique; short = true; } else if (bare) continue; else answer = unique; }
     const decision = mention.by >= 0 && head.symbols[mention.by]!.kind === 'decision';
     // In code a string that names no file is usually a fixture or a key. In a decision it is a stale pointer.
     if (answer[0] !== 'F' && !decision) continue;
     if (answer === `F${path}`) continue;
-    push(decision ? 'decides' : 'references', id(mention.by), answer, mention.text, mention.span, answer[0] !== 'F' ? null : markdown ? 'path in prose' : 'path literal');
+    push(decision ? 'decides' : 'references', id(mention.by), answer, mention.text, mention.span, answer[0] !== 'F' ? null : short ? 'short path that only one file ends with' : markdown ? 'path in prose' : 'path literal');
     if (answer[0] === 'F') tests(answer.slice(1), mention.text, mention.span, 'names the file as text');
   }
   const own = new Set(head.symbols.filter((symbol) => symbol.kind === 'decision').map((symbol) => symbol.name));

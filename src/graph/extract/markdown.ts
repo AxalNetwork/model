@@ -1,7 +1,7 @@
 /** Facts of Markdown: decision headings, the paths and decisions a document names, and what a decision supersedes. */
 import { citations, emptyFacts, Positions, SymbolTable, type FileFacts } from '../facts.ts';
 
-const HEADING = /^(#{1,6})\s+(?:~~)?\*{0,2}(D[1-9]\d{0,4})\b(?=[\s.:—–-])/;
+const HEADING = /^(#{1,6})\s+(?:~~)?\*{0,2}(D[1-9]\d{0,4})\b(?=[\s.:—–-]|$)/;
 const PATH = /(?:^|[\s`("'[<])((?:\.{0,2}\/)?(?:[\w@.-]+\/)+[\w@.-]+\.(?:ts|tsx|js|jsx|mjs|cjs|py|sql|md|jsonc?|toml|ya?ml|sh|css|html))(?=$|[\s`)"'\],.;:#>])/g;
 const REPLACES = /\b(supersed(?:es|ing)|replac(?:es|ing)|revers(?:es|ing)|overrul(?:es|ing)|amend(?:s|ing))\s+(?:the\s+)?(?:decision\s+)?(D[1-9]\d{0,4})\b/gi;
 const REPLACED = /\b(?:superseded|replaced|reversed|overruled|amended)\s+(?:in part\s+)?by\s+(?:decision\s+)?(D[1-9]\d{0,4})\b/gi;
@@ -45,6 +45,16 @@ export function extractMarkdown(text: string, decisionLog: boolean): FileFacts {
     seen.add(key);
     const at = match.index + match[0].length - match[1]!.length;
     facts.paths.push({ text: match[1]!, by, span: positions.span(at, at + match[1]!.length) });
+  }
+  // Inline code can name a file the pattern above cannot: one with spaces, a dotfile, or one at the root.
+  for (const match of text.matchAll(/`([^`\n]{2,200})`/g)) {
+    const name = match[1]!;
+    if (!/^(?:[^`*<>|"$]*\/)?(?:[\w@()[\]. -]*\.[A-Za-z][\w]{0,11}|\.\w[\w.-]*)$/.test(name) || /^\.\w+$/.test(name) && /^\.(?:ts|js|md|sql|py|tsx|jsx|css|mjs)$/.test(name) || / /.test(name) && !name.includes('/')) continue;
+    const by = inside(match.index)?.by ?? -1;
+    const key = `${by}:${name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    facts.paths.push({ text: name, by, span: positions.span(match.index + 1, match.index + 1 + name.length) });
   }
   const relate = (from: string, to: string, at: number, length: number): void => { if (from !== to) facts.supersedes.push({ from, to, span: positions.span(at, at + length) }); };
   for (const match of text.matchAll(REPLACES)) { const section = inside(match.index); if (section) relate(section.id, match[2]!, match.index, match[0].length); }

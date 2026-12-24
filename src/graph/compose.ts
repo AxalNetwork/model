@@ -62,6 +62,8 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     routers.set(key, { id: key, path, prefix: router.prefix });
     if (router.factory !== undefined) factories.set(id(path, head, router.factory), key);
   }
+  const made = new Map<string, { path: string; head: Head; target: FactTarget }>();
+  for (const [path, head] of heads) for (const value of head.made) made.set(id(path, head, value.symbol), { path, head, target: value.target });
   const routerOf = (path: string, head: Head, ref: RouterRef): Answer => {
     if ('key' in ref) return routers.has(`${path}#${ref.key}`) ? `S${path}#${ref.key}` : `Urouter expression is not followed`;
     if ('param' in ref) return 'Urouter is a parameter';
@@ -69,6 +71,8 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     const target = answer.slice(1);
     if (answer[0] === 'S' && routers.has(target)) return answer;
     if ((answer[0] === 'C' || answer[0] === 'S') && factories.has(target)) return `S${factories.get(target)!}`;
+    const built = made.get(target);
+    if (answer[0] === 'S' && built) { const factory = factories.get(world.target(built.path, built.head, built.target).slice(1)); if (factory) return `S${factory}`; }
     return answer[0] === 'U' ? answer : answer[0] === 'P' ? `Uhandler comes from ${target}` : 'Utarget is not a router';
   };
 
