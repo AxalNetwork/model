@@ -51,3 +51,10 @@ cannot say what happened the payment is held. Each migration step must still run
 
 If any part of this oracle is removed, a mutant survives, and a test proves that. `UNCOVERED` lists what
 no check reaches and is part of every receipt. A mutation score is about these seeded defects only.
+
+## Recorded run
+
+`receipts/2026-12-24.json` holds all samples of one run by the author, on an otherwise idle container.
+The control stayed inside the band and the type explosion was over budget, cold and warm.
+An earlier run on a busy machine was inconclusive for one control cell and for a milder slowdown's cold
+cell. The seeded slowdown was then doubled, so this run does not show that small slowdowns are detected.
