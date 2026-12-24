@@ -52,6 +52,8 @@ export interface FactUse {
   target: FactTarget;
   label: string;
   span: Span;
+  /** The receiver's class is known only from `new C()` or a type annotation. Kept only if `C` declares the member. */
+  via?: 'type';
 }
 
 /** A router variable: `local` symbol index, or a name inside a factory function. */

@@ -44,6 +44,7 @@ export type EdgeKind =
   | 'tests' // test file -> file under test
   | 'decides' // decision -> path it names
   | 'cites' // file -> decision
+  | 'supersedes' // decision -> decision it replaces, amends or reverses, in whole or in part
   | 'runs'; // CI job -> script path
 
 export interface GraphEdge {

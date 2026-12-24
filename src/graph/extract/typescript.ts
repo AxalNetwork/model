@@ -360,17 +360,43 @@ export function extractTypeScript(text: string, language: string): FileFacts {
 
   // --- Pass 2: uses ------------------------------------------------------
 
-  /** `a.b.c` rooted at a resolvable name. `node` is the outermost access. */
-  function chain(node: ts.Expression): { target: FactTarget; root: ts.Identifier } | null {
+  /** `a.b.c` rooted at a resolvable name, at `this`, or at a value whose class the file states. `node` is the outermost access. */
+  function chain(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type' } | null {
     const members: string[] = [];
     let current: ts.Expression = node;
     while (ts.isPropertyAccessExpression(current) || ts.isNonNullExpression(current) || ts.isParenthesizedExpression(current)) {
       if (ts.isPropertyAccessExpression(current)) members.unshift(current.name.text);
       current = current.expression;
     }
+    if (current.kind === ts.SyntaxKind.ThisKeyword && members.length) {
+      const owner = receiver(current);
+      return owner === undefined ? null : { target: { local: owner, members }, root: current };
+    }
     if (!ts.isIdentifier(current)) return null;
+    if (members.length) {
+      const typed = classOf(current);
+      if (typed) return { target: { ...typed, members }, root: current, via: 'type' };
+    }
     const target = resolve(current);
     return target ? { target: members.length ? { ...target, members } : target, root: current } : null;
+  }
+  /** The class or object literal that `this` means, when the nearest ordinary function is one of its members. */
+  function receiver(node: ts.Node): number | undefined {
+    let current: ts.Node = node.parent;
+    while (!ts.isSourceFile(current) && (ts.isArrowFunction(current) || !(ts.isFunctionLike(current) || ts.isPropertyDeclaration(current)))) current = current.parent;
+    const parent = current.parent as ts.Node | undefined;
+    if (!parent) return undefined;
+    if (ts.isClassLike(parent)) return declared.get(parent) ?? (ts.isVariableDeclaration(parent.parent) ? declared.get(parent.parent) : undefined);
+    const literal = ts.isPropertyAssignment(parent) ? parent.parent : parent;
+    return ts.isObjectLiteralExpression(literal) && ts.isVariableDeclaration(literal.parent) ? declared.get(literal.parent) : undefined;
+  }
+  /** `const x = new C()` or `x: C`: the class, as a name in this file. */
+  function classOf(identifier: ts.Identifier): FactTarget | null {
+    const declaration = checker.getSymbolAtLocation(identifier)?.declarations?.[0];
+    if (!declaration || !(ts.isVariableDeclaration(declaration) || ts.isParameter(declaration))) return null;
+    if (declaration.type) return ts.isTypeReferenceNode(declaration.type) && ts.isIdentifier(declaration.type.typeName) ? resolve(declaration.type.typeName) : null;
+    const value = unwrap(declaration.initializer);
+    return value && ts.isNewExpression(value) && ts.isIdentifier(value.expression) ? resolve(value.expression) : null;
   }
 
   const consumed = new Set<ts.Node>();
@@ -526,6 +552,12 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       for (const pattern of patterns) { const text = evaluate(pattern); if (text && !text.includes(HOLE)) addImport({ specifier: text, how: 'glob', span: span(node) }); }
       return;
     }
+    // `join(ROOT, 'src', 'index.ts')`: the literal tail is a path from some ancestor directory.
+    if (/^(?:path\.)?(?:join|resolve)$/.test(callee.getText(source))) {
+      const tail = node.arguments.map((argument) => (ts.isStringLiteralLike(argument) ? argument.text : null));
+      const text = tail.slice(tail.lastIndexOf(null) + 1).join('/').replace(/\/{2,}/g, '/');
+      if (tail.length > 1 && text.includes('/') && text.length < 300 && PATHISH.test(text)) facts.paths.push({ text, by: enclosing(node), span: span(node) });
+    }
     // Hono: `router.get('/path', ...handlers)`, `.on(methods, path, ...)`, `.use(path?, ...)`, `.route(path, child)`.
     if (access && (VERBS.has(access.name.text) || access.name.text === 'on' || access.name.text === 'use' || access.name.text === 'route')) {
       const router = isRouter(access.expression);
@@ -542,7 +574,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     if (target) {
       consumed.add(target.root);
-      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node) });
+      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node), ...(target.via ? { via: target.via } : {}) });
     } else facts.dynamicCalls += 1;
   }
 
@@ -614,15 +646,18 @@ export function extractTypeScript(text: string, language: string): FileFacts {
 
   // Decision ids are read from comments only: in strings they are SVG path commands.
   const cited = new Set<string>();
-  const comments = new Map<number, number>();
-  const gather = (node: ts.Node): void => {
-    for (const range of ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []) comments.set(range.pos, range.end);
-    for (const range of ts.getTrailingCommentRanges(text, node.getEnd()) ?? []) comments.set(range.pos, range.end);
-    if (ts.isJsxExpression(node) || ts.isJsxText(node)) return void ts.forEachChild(node, gather);
-    node.getChildren(source).forEach(gather);
+  const inComment = (at: number): boolean => {
+    let node: ts.Node = source;
+    for (;;) {
+      const child: ts.Node | undefined = ts.forEachChild(node, (inner) => (inner.pos <= at && at < inner.end ? inner : undefined));
+      if (!child) break;
+      node = child;
+      if (at < node.getStart(source)) return true;
+    }
+    // Between the children of a node there are only punctuation and comments; inside a leaf there is its text.
+    return !(ts.isStringLiteralLike(node) || ts.isJsxText(node) || ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isRegularExpressionLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddleOrTemplateTail(node) || ts.isNumericLiteral(node) || ts.isBigIntLiteral(node));
   };
-  if (/\bD\d{2,5}\b/.test(text)) gather(source);
-  for (const [start, end] of [...comments].sort((a, b) => a[0] - b[0])) citations(text.slice(start, end), start, positions, facts.cites, cited);
+  for (const match of text.matchAll(/\bD[1-9]\d{1,4}\b/g)) if (!cited.has(match[0]) && inComment(match.index)) citations(match[0], match.index, positions, facts.cites, cited);
 
   facts.symbols = symbols.list;
   return facts;
