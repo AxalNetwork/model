@@ -26,7 +26,8 @@ export function validateDecision(d: RightsDecision): string[] {
 
 export function isRevoked(revocations: readonly Revocation[], q: { sourceKey: string; contentDigest?: string; use: Use }): boolean {
   return revocations.some((r) => (r.sourceKey === q.sourceKey || (!!r.contentDigest && r.contentDigest === q.contentDigest))
-    && (r.uses === 'all' || r.uses.includes(q.use) || REQUIRES[q.use].some((u) => (r.uses as Use[]).includes(u))));
+    // A use nobody recognises, from a hand-edited ledger, withdraws everything rather than nothing.
+    && (r.uses === 'all' || r.uses.includes(q.use) || r.uses.some((u) => !USES.includes(u)) || REQUIRES[q.use].some((u) => (r.uses as Use[]).includes(u))));
 }
 
 function evaluateOne(decisions: readonly RightsDecision[], q: RightsQuery): RightsVerdict {
