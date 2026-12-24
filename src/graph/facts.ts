@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/2';
+export const EXTRACTOR_VERSION = 'extract/4';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -58,7 +58,7 @@ export interface FactUse {
   via?: 'type';
 }
 
-/** A router variable: `local` symbol index, or a name inside a factory function. */
+/** A router variable. `key` is the qualified name of its symbol. */
 export interface FactRouter { key: string; framework: 'hono' | 'fastapi'; prefix: string; factory?: number; span: Span }
 /** How code refers to a router. */
 export type RouterRef = { key: string } | { param: number; index: number } | { target: FactTarget; called?: true };

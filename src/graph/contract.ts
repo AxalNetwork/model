@@ -13,7 +13,8 @@ export const GRAPH_SCHEMA = 'axal.graph/1' as const;
 export type SymbolKind =
   | 'function' | 'class' | 'method' | 'property' | 'interface' | 'type' | 'enum'
   | 'variable' | 'namespace' | 'table' | 'column' | 'index' | 'trigger' | 'view'
-  | 'route' | 'binding' | 'workflow' | 'migration' | 'decision' | 'test' | 'tool' | 'job';
+  | 'route' | 'binding' | 'workflow' | 'migration' | 'decision' | 'test' | 'tool' | 'job'
+  | 'router'; // a router created inside a function, which has no name outside it
 
 export interface SymbolNode {
   /** Stable for one commit: `path#qualifiedName` plus `~n` for the nth repeat in a file. */

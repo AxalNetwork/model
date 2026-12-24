@@ -162,7 +162,8 @@
    "blob": "08cb524f07a9b7acc250a6f634858ccd82aec9dd",
    "startLine": 231,
    "endLine": 330,
-   "fileLines": 393
+   "fileLines": 393,
+   "skipped": "Repeats item 16, so it was not labelled."
   },
   {
    "stratum": "tools",

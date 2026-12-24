@@ -10,7 +10,7 @@ import { emptyFacts, Positions, SymbolTable, type FileFacts, type Span } from '.
 /** Wrangler table -> the binding kind it declares and the key that names the binding. */
 const BINDINGS: Record<string, { kind: string; key: string }> = {
   'd1_databases': { kind: 'd1', key: 'binding' }, 'kv_namespaces': { kind: 'kv', key: 'binding' }, 'r2_buckets': { kind: 'r2', key: 'binding' },
-  'queues.producers': { kind: 'queue', key: 'binding' }, 'durable_objects.bindings': { kind: 'durable-object', key: 'name' },
+  'queues.producers': { kind: 'queue', key: 'binding' }, 'queues.consumers': { kind: 'queue-consumer', key: 'queue' }, 'durable_objects.bindings': { kind: 'durable-object', key: 'name' },
   'workflows': { kind: 'workflow', key: 'binding' }, 'services': { kind: 'service', key: 'binding' }, 'ai': { kind: 'ai', key: 'binding' },
   'assets': { kind: 'assets', key: 'binding' }, 'browser': { kind: 'browser', key: 'binding' }, 'vectorize': { kind: 'vectorize', key: 'binding' },
   'hyperdrive': { kind: 'hyperdrive', key: 'binding' }, 'analytics_engine_datasets': { kind: 'analytics', key: 'binding' }, 'send_email': { kind: 'email', key: 'name' },
@@ -167,7 +167,7 @@ export function extractWorkflow(text: string): FileFacts {
         const directory = /^\s*-?\s*working-directory:\s*(\S+)/.exec(text);
         if (directory && !/^\s*steps:/.test(text) && lines.slice(i, j).some((before) => /^\s*defaults:/.test(before)) && !lines.slice(i, j).some((before) => /^\s*steps:/.test(before))) cwd = directory[1]!;
         const run = /^(\s*(?:-\s*)?)run:\s*(.*)$/.exec(text);
-        if (!run) continue;
+        if (!run || run[2]!.trim() === '') continue; // An empty one is `defaults.run`, a mapping.
         const column = run[1]!.length;
         let command = run[2]!;
         let k = j;
