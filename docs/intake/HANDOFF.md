@@ -24,7 +24,7 @@ Review and merge them in that order, after [42](https://github.com/AxalNetwork/m
 
 ## How far to trust this
 
-Two other sessions reviewed the code by trying to break it. They reproduced 16 and 25 defects, which are fixed
+Two other sessions reviewed the code by trying to break it. They reproduced 16 and 23 defects, which are fixed
 and have regression tests. Both ran under the author's account, so they do not count as independent review. No
 second look has been taken at the fixes themselves.
 
