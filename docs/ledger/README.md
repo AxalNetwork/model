@@ -47,6 +47,18 @@ keep `cash` and `imputed` apart.
 A child task takes its limits out of its parent when it opens, and returns the unused part when it
 closes. All children together can therefore never exceed the parent.
 
+## Callers that know an amount but no meters
+
+`budgetPort(ledger)` is the `BudgetPort` that the planner (#14) and the policy engine (#4) declare.
+`reserve` holds an amount under a key, and `settle(key, null)` keeps it held until somebody reconciles it.
+
+**Hold money once per piece of work.** When metered work takes over, pass the key as `holdKey` to
+`ledger.reserve`. The hold ends and the metered reservation starts in one transaction, and the work is
+refused if it costs more than the hold. Attach the port to one layer only: if the policy engine has it,
+start the planner without a `budget`. The planner still enforces the limits of its own plan.
+
+`recover()` never ends a hold. The ledger cannot know whether its work ran, so the owner settles it.
+
 ## Units
 
 Money is integer micro-units of one currency. A rate is `micros` for `per` units, and each meter rounds

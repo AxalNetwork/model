@@ -22,11 +22,23 @@ export type GatewayRequest = {
   /** Considers hosted models. It does nothing unless the gateway was built with a hosted policy. */
   allowHosted?: boolean;
   input: GatewayInput;
+  /** Signed proof of permission for this one use. Only the authorizer reads it. */
+  authorization?: unknown;
 };
 
+export type InferenceUse = { taskId: string; taskDigest: Sha256Digest; action: `inference.${Capability}`; sensitivity: Sensitivity; riskTier: string; images: number };
+export type Access = {
+  allowed: boolean; reason: string; humanReviewed: boolean;
+  /** The only models this permission covers. Absent means every registered model. */
+  models?: readonly string[];
+  /** Money that the policy engine already holds in the ledger for this use. */
+  holdKey?: string | null;
+  /** Asked again before the work starts. Anything except true stops it. */
+  stillValid?: () => boolean;
+};
 /** Session 04 decides. The gateway only asks, and any error or unclear answer refuses. */
 export interface Authorizer {
-  authorize(use: { taskId: string; taskDigest: Sha256Digest; action: `inference.${Capability}`; sensitivity: Sensitivity; riskTier: string; images: number }): { allowed: boolean; reason: string; humanReviewed: boolean };
+  authorize(use: InferenceUse, authorization: unknown): Access;
   /** Whether this recorded rights decision still permits running this exact model. */
   rightsValid(decisionId: string, model: { id: string; digest: Sha256Digest }): boolean;
 }
@@ -45,6 +57,7 @@ export type GatewayOptions = {
   monotonicMs?: () => number;
 };
 export type GatewayOutput = ParsedOutput | { kind: 'embeddings'; vectors: number[][] } | { kind: 'ranking'; order: number[]; scores: number[] };
+type State = { route: RouteDecision | null; reservationId: string | null };
 type Common = { requestId: string; policyVersion: string; route: RouteDecision | null; reservationId: string | null };
 export type GatewayResult = Common & (
   | { status: 'completed'; modelId: string; modelDigest: Sha256Digest; output: GatewayOutput; finishReason: 'stop' | 'length'; usage: RawUsage; wallMs: number; timeToFirstTokenMs: number | null; peakMemoryBytes: number | null; evidenceUsed: string[]; evidenceOmitted: string[]; evidenceDigest: Sha256Digest }
@@ -70,21 +83,32 @@ export class InferenceGateway {
     this.#now = options.monotonicMs ?? (() => performance.now());
   }
 
+  /** The highest price of one call, or null without a valid price. Use it as the cost of a signed request. */
+  quote(modelId: string, use: { inputTokensMax: number; maxOutputTokens: number; wallMs: number }): number | null {
+    const m = this.#o.registry.get(modelId);
+    return m ? this.#o.ledger.quote(m.entry.rateCard, ceilingOf(m.entry, use.inputTokensMax, use.maxOutputTokens, use.wallMs)) : null;
+  }
+
   async run(request: GatewayRequest, signal: AbortSignal = new AbortController().signal): Promise<GatewayResult> {
-    const state: { route: RouteDecision | null; reservationId: string | null } = { route: null, reservationId: null };
+    const state: State = { route: null, reservationId: null };
+    const held: { key: string | null } = { key: null };
     const stop = (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable = false): GatewayResult => ({ requestId: request.requestId, policyVersion: this.#o.policyVersion, ...state, status, code, message, retryable });
-    try { return await this.#run(request, signal, state, stop); } catch (error) {
+    try { return await this.#run(request, signal, state, held, stop); } catch (error) {
       // Only typed messages leave the gateway. Any other message could repeat the prompt.
       if (error instanceof AxalError) return stop(state.reservationId === null ? 'refused' : 'failed', error.code, error.message, error.retryable);
       return stop(state.reservationId === null ? 'refused' : 'failed', 'ADAPTER_PROTOCOL', `unexpected ${error instanceof Error ? error.name : 'error'}`);
+    } finally {
+      // Nothing ran under this hold, so all of it goes back.
+      if (held.key !== null) this.#o.ledger.settleHold(held.key, 0);
     }
   }
 
-  async #run(r: GatewayRequest, signal: AbortSignal, state: { route: RouteDecision | null; reservationId: string | null }, stop: (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable?: boolean) => GatewayResult): Promise<GatewayResult> {
+  async #run(r: GatewayRequest, signal: AbortSignal, state: State, hold: { key: string | null }, stop: (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable?: boolean) => GatewayResult): Promise<GatewayResult> {
     const { input } = r;
     checkRequest(r);
     const images = input.kind === 'chat' ? input.images ?? [] : [];
-    const access = this.#o.authorizer.authorize({ taskId: r.taskId, taskDigest: r.taskDigest, action: `inference.${r.capability}`, sensitivity: r.sensitivity, riskTier: r.riskTier, images: images.length });
+    const access = this.#o.authorizer.authorize({ taskId: r.taskId, taskDigest: r.taskDigest, action: `inference.${r.capability}`, sensitivity: r.sensitivity, riskTier: r.riskTier, images: images.length }, r.authorization);
+    hold.key = access?.holdKey ?? null;
     if (access?.allowed !== true) return stop('refused', 'NOT_AUTHORIZED', 'the policy did not allow this use');
     if (r.riskTier === 'high' && access.humanReviewed !== true) return stop('review_required', 'REVIEW_REQUIRED', 'a high-risk task needs a human review first');
 
@@ -104,7 +128,7 @@ export class InferenceGateway {
     const largest = input.kind === 'chat' ? size : input.kind === 'embed' ? Math.max(...texts.map((t) => Buffer.byteLength(t))) : Math.max(...input.documents.map((d) => bytes([d, input.query])));
     const maxOutputTokens = input.kind === 'chat' ? input.maxOutputTokens : 0;
 
-    const decision = route({ capability: r.capability, needsImages: images.length > 0, taskClass: r.taskClass, sensitivity: r.sensitivity, inputTokens: Math.ceil(largest / 3), inputTokensMax, maxOutputTokens, minAcceptedPpm: r.minAcceptedPpm, exclude: r.exclude ?? [] }, this.#o.registry, {
+    const decision = route({ capability: r.capability, needsImages: images.length > 0, taskClass: r.taskClass, sensitivity: r.sensitivity, inputTokens: Math.ceil(largest / 3), inputTokensMax, maxOutputTokens, minAcceptedPpm: r.minAcceptedPpm, exclude: r.exclude ?? [], ...(access.models ? { models: access.models } : {}) }, this.#o.registry, {
       policyVersion: this.#o.policyVersion, now: nowUtc(this.#o.clock), hardwareProfile: this.#o.hardwareProfile, capacityBytes: this.#o.capacityBytes,
       hasAdapter: (id) => this.#o.adapters.has(id),
       rightsValid: (e) => { try { return this.#o.authorizer.rightsValid(e.license.decisionId!, { id: e.id, digest: this.#o.registry.get(e.id)!.digest }) === true; } catch { return false; } },
@@ -117,6 +141,7 @@ export class InferenceGateway {
     const adapter = this.#o.adapters.get(entry.id)!;
     const inputDigest = digestOf({ messages, images: images.map((i) => i.digest), other: input.kind === 'chat' ? { output: canonicalize(input.output), maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed } : canonicalize(input) });
     if (entry.locality === 'hosted' && this.#o.hosted!.approve({ taskId: r.taskId, payloadDigest: inputDigest, modelId: entry.id, maxMicros: decision.expectedMicros! }) !== true) return stop('refused', 'HOSTED_DISABLED', 'this exact payload is not approved for a hosted model');
+    const recheck = (): void => { if (access.stillValid && access.stillValid() !== true) throw new AxalError('NOT_AUTHORIZED', 'the permission ended before the work started'); };
     if (limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before any work');
 
     const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter);
@@ -124,8 +149,10 @@ export class InferenceGateway {
     const { ledger } = this.#o;
     let working: Promise<unknown> = Promise.resolve();
     try {
+      recheck();
       const wall = r.wallMs + GRACE_MS;
-      const held = ledger.reserve({ taskId: r.taskId, operation: `inference.${r.capability}`, idempotencyKey: r.idempotencyKey, attempt: r.attempt, inputDigest, model: entry.id, payer: entry.locality === 'hosted' ? 'cash' : 'imputed', rateCard: entry.rateCard, ceiling: ceilingOf(entry, inputTokensMax, maxOutputTokens, r.wallMs), wallMs: wall });
+      const held = ledger.reserve({ taskId: r.taskId, operation: `inference.${r.capability}`, idempotencyKey: r.idempotencyKey, attempt: r.attempt, inputDigest, model: entry.id, payer: entry.locality === 'hosted' ? 'cash' : 'imputed', rateCard: entry.rateCard, ceiling: ceilingOf(entry, inputTokensMax, maxOutputTokens, r.wallMs), wallMs: wall, ...(hold.key === null ? {} : { holdKey: hold.key }) });
+      hold.key = null;
       try { ledger.start(held.reservation.id); } catch (error) { if (held.status === 'created') ledger.release(held.reservation.id); throw error; }
       state.reservationId = held.reservation.id;
       const id = held.reservation.id;
@@ -153,11 +180,13 @@ export class InferenceGateway {
           if (exact + maxOutputTokens + (adapter.countTokens ? 4096 * images.length : 0) > entry.contextTokens) throw new AxalError('CONTEXT_EXCEEDED', `the prompt needs ${exact} tokens and ${maxOutputTokens} for the answer; the limit is ${entry.contextTokens}`);
           const chat: ChatRequest = { requestId: r.requestId, messages, images, maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed, reasoning: r.capability === 'reason', jsonSchema: expected!.schema };
           limit.throwIfAborted();
+          recheck();
           ran = true;
           const c = await adapter.chat(chat, limit);
           const base = { finishReason: c.finishReason, usage: c.usage, ttft: c.timeToFirstTokenMs, peak: c.peakMemoryBytes };
           try { return { ...base, output: expected!.parse(c), error: null }; } catch (e) { if (!(e instanceof AxalError)) throw e; return { ...base, output: { kind: 'text', text: '' }, error: e }; }
         }
+        recheck();
         ran = true;
         if (input.kind === 'embed') {
           if (!adapter.embed) throw new AxalError('UNSUPPORTED_CAPABILITY', 'the runtime cannot embed');

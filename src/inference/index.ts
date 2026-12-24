@@ -5,3 +5,5 @@ export * from './output.ts';
 export * from './registry.ts';
 export * from './router.ts';
 export * from './synthetic.ts';
+export * from './policy.ts';
+export * from './retrieval.ts';

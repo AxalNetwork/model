@@ -6,6 +6,8 @@ export type RouteRequest = {
   capability: Capability; needsImages: boolean; taskClass: TaskClass; sensitivity: Sensitivity;
   /** An estimate for the context check, and an upper bound for the price. */
   inputTokens: number; inputTokensMax: number; maxOutputTokens: number; minAcceptedPpm: number; exclude: readonly string[];
+  /** The only models that the permission covers. Absent means all. */
+  models?: readonly string[];
 };
 /** Facts about the machine and its policy at the moment of routing. */
 export type RouteFacts = {
@@ -31,6 +33,7 @@ function refusals(r: RouteRequest, f: RouteFacts, m: { entry: ModelEntry; digest
   const out: GatewayCode[] = [];
   const when = (bad: boolean, code: GatewayCode): void => { if (bad) out.push(code); };
   // Trust.
+  when(r.models !== undefined && !r.models.includes(e.id), 'NOT_AUTHORIZED');
   when(r.exclude.includes(e.id), 'EXCLUDED');
   when(e.locality === 'hosted' && !f.hostedAllowed, 'HOSTED_DISABLED');
   when(r.sensitivity === 'restricted' || (e.locality === 'hosted' && r.sensitivity !== 'public'), 'SENSITIVITY_REFUSED');
