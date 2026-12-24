@@ -2,19 +2,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deriveId, digestOf, linkTo, nowUtc, seal, sha256, type Decision, type Digest, type Sha256Digest, type Task } from '#shared';
-import { actor, POLICY, PROJECT, SOURCE_SHA } from '#test-support/records';
+import { actor, decision, POLICY, PROJECT, SOURCE_SHA, task } from '#test-support/records';
 import { parseDirectory, PolicyEngine, type CapabilityGrant } from '../../security/index.ts';
-import { classify, directoryDocument, signerOf, World } from '../../security/testing.ts';
+import { classify, directoryDocument, signerOf, TASK_ID, World } from '../../security/testing.ts';
 import { InferenceGateway, ModelRegistry, SyntheticModel } from '../../src/inference/index.ts';
 import { entry, MACHINE, qualification } from '../../src/inference/test/support.ts';
 import { appendRevocation, ingest, type LedgerEntry } from '../../src/intake/index.ts';
 import { runIntake } from '../../src/intake/cli.ts';
 import { allowRag, AS_OF, config, keyOf, observe, PURPOSE, tabsOf } from '../../src/intake/test/synthetic.ts';
-import { BudgetLedger, type RateCard } from '../../src/ledger/index.ts';
+import { BudgetLedger, budgetPort, type RateCard } from '../../src/ledger/index.ts';
 import { applyRevocations } from '../../src/operations/index.ts';
 import { accountGate, assembleContext, fencePort, PlannerEngine, type Authority, type Outcome, type Plan, type PlanStep, type StepLease } from '../../src/planner/index.ts';
 import { PROFILES, request, rootTask } from '../../src/planner/testing.ts';
 import { ask, EvidenceStore, sourceFromIngest, toRecords } from '../../src/retrieval/index.ts';
+import { ToolBroker } from '../../src/tools/index.ts';
+import { ToolWorld } from '../../src/tools/testing.ts';
 import { newSigner, operationReceipts, signBody, type TrialManifest } from '../../src/runner/index.ts';
 
 const value = <T>(o: Outcome<T>): T => { if (!o.ok) throw new Error(`${o.code}: ${o.message}`); return o.value; };
@@ -188,4 +190,30 @@ test('runner and planner: a signed trial becomes evidence that the contracts acc
   const [only] = operationReceipts(signBody(manifest, signer), { project: PROJECT, taskId: rootTask().id, sourceSha: SOURCE_SHA, policyVersion: POLICY, actor: actor('tool', 'test-runner'), authorization: null });
   assert.ok(only);
   assert.deepEqual([only.receipt.fence, only.receipt.effect, only.receipt.status], [null, 'none', 'succeeded'], 'the planner accepts exactly this shape as review evidence');
+});
+
+test('tool broker, policy engine and ledger: a tool call is paid from the account, and a crash keeps its money held', async () => {
+  const t = new ToolWorld((x) => ({ ...x, cost: { currency: 'USD', micros: 5 } }));
+  const { clock, db } = t.world;
+  const ledger = new BudgetLedger(db, { project: PROJECT, policyVersion: POLICY, clock, isAuthentic: () => true });
+  const paidBy = task({ id: TASK_ID, taskId: TASK_ID, createdAt: nowUtc(clock), budget: { ...task().budget, maxCostMicros: 1000 } });
+  ledger.open({ task: paidBy, maxCalls: 10, decision: decision({ taskId: TASK_ID, decisionType: 'budget', subject: linkTo('subject', paidBy), actions: ['budget.reserve'] }) });
+  Object.assign(t.world.budget, budgetPort(ledger));
+  const tool = [...t.registrations.values()].find((r) => r.effect === 'read' && r.cost.micros > 0);
+  assert.ok(tool);
+  const first = await t.broker.call(t.call(tool.id));
+  assert.ok(first.ok, first.ok ? "" : first.code);
+  assert.deepEqual([ledger.account(TASK_ID).used.costMicros, ledger.account(TASK_ID).reserved.costMicros], [tool.cost.micros, 0]);
+
+  // The process dies while the server is thinking: the first broker never hears back, and a new one recovers.
+  t.server.behaviour = () => new Promise(() => {});
+  const crash = new AbortController();
+  const lost = t.broker.call(t.call(tool.id), crash.signal);
+  const next = new ToolBroker({ db, clock, engine: t.world.engine, registry: t.registry, connections: t.connections, transport: t.server });
+  assert.deepEqual(next.recover(), { released: 1, unknown: 0 });
+  // Known gap (#13): recovery settles the operation, not its money. Nothing is overspent, but the account can never close.
+  assert.ok(ledger.account(TASK_ID).reserved.costMicros > 0);
+  assert.throws(() => ledger.close(TASK_ID), { code: 'ACCOUNT_BUSY' });
+  crash.abort();
+  await lost;
 });
