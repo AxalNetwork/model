@@ -16,7 +16,7 @@ export type Assignment = { reader: string; questions: Question[]; paths: string[
 export type Plan = {
   id: string; taskId: string; commit: string; writer: string; assignments: Assignment[];
   /** Kept back for merging, so the readers cannot spend what the answer needs. */
-  reserve: Budget; total: Budget; deadline: string; downgraded: string | null;
+  reserve: Budget; total: Budget; deadline: string; /** When the decision that allows the reading ends. */ authorizedUntil: string; downgraded: string | null;
 };
 
 const SPLIT = ['maxCostMicros', 'maxInputTokens', 'maxOutputTokens'] as const;
@@ -67,7 +67,7 @@ export function planResearch(i: PlanInput): Plan {
   }
   const reserve = share(task.budget, 1, 10);
   const body = {
-    taskId: task.id, commit: task.sourceSha, writer: task.actor.id, reserve, total: task.budget, deadline: task.deadline, downgraded,
+    taskId: task.id, commit: task.sourceSha, writer: task.actor.id, reserve, total: task.budget, deadline: task.deadline, authorizedUntil: decision.expiresAt!, downgraded,
     assignments: piles.map((questions, n) => ({ reader: `reader-${n + 1}`, questions, paths: task.readPaths, slice: share(task.budget, 9, 10 * piles.length) })),
   };
   if (body.assignments.some((a) => a.slice.maxInputTokens < 1 || a.slice.maxWallMs < 1)) throw new AxalError('BUDGET_EXHAUSTED', 'the budget is too small to divide');

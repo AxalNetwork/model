@@ -1,4 +1,4 @@
-import { digestOf, type Budget } from '#shared';
+import { compileSchema, digestOf, type Budget } from '#shared';
 import { refuse } from './error.ts';
 
 /** What one arm did on one task. Costs cover every branch, including those cancelled or thrown away. */
@@ -15,6 +15,11 @@ export type Comparison = {
   basis: 'simulated' | 'measured'; gateDigest: string; tasks: number; one: Summary; two: Summary;
   quality: { difference: number; low: number; high: number; nonInferior: boolean }; targetMet: boolean; decision: 'enable_two' | 'keep_one'; blockers: string[];
 };
+const whole = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+const COUNTS = ['asked', 'supported', 'distinctEvidence', 'duplicates', 'reported', 'reviewMs', 'wallMs', 'costMicros', 'cancelledCostMicros', 'tokens', 'staleClaims', 'unauthorizedReads', 'unresolvedCharges'];
+const armIssues = compileSchema({ type: 'object', properties: { ...Object.fromEntries(COUNTS.map((k) => [k, whole])), overrun: { type: 'boolean' } }, required: [...COUNTS, 'overrun'], additionalProperties: false });
+/** The figures decide, not only the flag that came with them. */
+const overran = (a: Arm, b: Budget) => a.overrun || a.costMicros > b.maxCostMicros || a.wallMs > b.maxWallMs || a.tokens > b.maxInputTokens + b.maxOutputTokens;
 type Summary = { supported: string; distinctEvidence: number; duplicateShare: number; reviewMsPerTask: number; medianWallMs: number; p95WallMs: number; costMicros: number; cancelledCostMicros: number; tokens: number };
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -34,7 +39,8 @@ const round = (x: number) => Math.round(x * 1e4) / 1e4;
  */
 export function compare(pairs: readonly Pair[], gate: Gate, basis: 'simulated' | 'measured'): Comparison {
   if (!pairs.length || new Set(pairs.map((p) => p.task)).size !== pairs.length) refuse('COMPARISON_INVALID', 'give different tasks');
-  if (!(gate.qualityMargin >= 0 && gate.qualityMargin <= 0.05) || !(gate.target.improvement > 0) || gate.minTasks < 30) refuse('COMPARISON_INVALID', 'the gate is too loose to mean anything');
+  if (!(gate.qualityMargin >= 0 && gate.qualityMargin <= 0.05) || !(gate.target.improvement > 0) || !(gate.minTasks >= 30) || !['quality', 'latency', 'cost'].includes(gate.target.metric)) refuse('COMPARISON_INVALID', 'the gate is too loose to mean anything');
+  if (pairs.some((p) => [p.one, p.two].some((a) => armIssues(a).length || a.supported > a.asked || a.cancelledCostMicros > a.costMicros))) refuse('COMPARISON_INVALID', 'an arm has missing or impossible figures');
   if (pairs.some((p) => digestOf(p.budget.one) !== digestOf(p.budget.two))) refuse('COMPARISON_INVALID', 'both arms must have the same total budget');
   if (pairs.some((p) => p.one.asked !== p.two.asked || p.one.asked < 1)) refuse('COMPARISON_INVALID', 'both arms must be asked the same questions');
   const one = summary(pairs.map((p) => p.one)), two = summary(pairs.map((p) => p.two));
@@ -46,10 +52,11 @@ export function compare(pairs: readonly Pair[], gate: Gate, basis: 'simulated' |
   const targetMet = { quality: mean >= gate.target.improvement && low > 0, latency: better(one.p95WallMs, two.p95WallMs), cost: better(one.costMicros, two.costMicros) }[gate.target.metric];
   const bad = (f: (a: Arm) => boolean) => pairs.some((p) => f(p.one) || f(p.two));
   const blockers = [
-    ...(basis === 'simulated' ? ['simulated_not_measured'] : []), ...(pairs.length < gate.minTasks ? ['too_few_tasks'] : []),
-    ...(nonInferior ? [] : ['quality_may_be_worse']), ...(targetMet ? [] : [`${gate.target.metric}_target_not_met`]),
+    ...(basis === 'measured' ? [] : ['simulated_not_measured']), ...(pairs.length < gate.minTasks ? ['too_few_tasks'] : []),
+    // Two arms that prove nothing are equally good, and equally useless.
+    ...(pairs.some((p) => p.two.supported > 0) ? [] : ['nothing_supported']), ...(nonInferior ? [] : ['quality_may_be_worse']), ...(targetMet ? [] : [`${gate.target.metric}_target_not_met`]),
     ...(bad((a) => a.staleClaims > 0) ? ['stale_claims'] : []), ...(bad((a) => a.unauthorizedReads > 0) ? ['unauthorized_reads'] : []),
-    ...(bad((a) => a.overrun) ? ['budget_overrun'] : []), ...(bad((a) => a.unresolvedCharges > 0) ? ['unresolved_charges'] : []),
+    ...(pairs.some((p) => overran(p.one, p.budget.one) || overran(p.two, p.budget.two)) ? ['budget_overrun'] : []), ...(bad((a) => a.unresolvedCharges > 0) ? ['unresolved_charges'] : []),
   ];
   return { basis, gateDigest: digestOf(gate), tasks: pairs.length, one, two, quality: { difference: round(mean), low: round(low), high: round(high), nonInferior }, targetMet, decision: blockers.length ? 'keep_one' : 'enable_two', blockers };
 }

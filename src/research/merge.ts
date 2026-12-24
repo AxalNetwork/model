@@ -20,32 +20,43 @@ export type Finding = {
   /** Fewer readers found this than looked at the question. It is kept and marked, not outvoted. */
   minority: boolean;
 };
-export type Contradiction = { question: string; a: string; b: string; kind: 'number' | 'polarity'; resolution: string; needsHuman: boolean };
+export type Contradiction = { question: string; /** The question of the second finding. */ other: string; a: string; b: string; kind: 'number' | 'polarity'; resolution: string; needsHuman: boolean };
 export type Merged = {
   findings: Finding[]; contradictions: Contradiction[]; unanswered: string[]; rejected: { reader: string; question: string; reason: string }[]; needsHuman: string[];
   /** Nobody has reviewed this. Agreement between readers does not change that. */
   trust: 'unreviewed'; counts: { reported: number; duplicates: number; distinctEvidence: number };
 };
+/** One fact is one statement about one question. Case, spacing and punctuation do not make it another. */
+const loose = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}.%-]+/gu, ' ').trim();
+/** Signs that change what a number means. "< 5" and "> 5" are not the same fact. */
+const signs = (t: string) => (t.match(/[<>=≤≥≠±+$€£~≈]|!=/gu) ?? []).join('');
+/** The share of a question's words that a finding must touch before a high-risk question counts as answered. */
+const ON_TOPIC = 0.4;
 const place = (c: Citation) => canonicalize([c.sourceId, c.revision, c.locator]);
 
 /**
  * Combines reports into cited facts. The same reports give the same result in any order. Every citation is
  * read again here under the rights of this moment, so a reader's word that it saw something counts for nothing.
  */
-export function merge(plan: Plan, reports: readonly { reader: string; report: Report }[], resolve: (chunkId: string) => Hit | null): Merged {
+export function merge(plan: Plan, reports: readonly { reader: string; report: Report }[], resolve: (chunkId: string, question: Question) => Hit | null): Merged {
   const questions = new Map<string, Question>(plan.assignments.flatMap((a) => a.questions).map((q) => [q.id, q]));
   const asked = (reader: string, q: string) => plan.assignments.find((a) => a.reader === reader)?.questions.some((x) => x.id === q) ?? false;
   const looked = (q: string) => reports.filter((r) => asked(r.reader, q)).length;
   const rejected: Merged['rejected'] = [], groups = new Map<string, { question: string; statement: string; citations: Map<string, Citation>; readers: Set<string> }>();
-  let reported = 0;
+  let reported = 0, dropped = 0;
+  const disputed = new Set<string>(), touched = new Set<string>();
   for (const { reader, report } of reports) for (const f of report.findings) {
     reported++;
-    const drop = (reason: string) => rejected.push({ reader, question: f.question, reason });
+    const note = (reason: string) => rejected.push({ reader, question: f.question, reason }), drop = (reason: string) => { dropped++; note(reason); };
     if (!asked(reader, f.question)) { drop('question_not_assigned'); continue; }
-    const good = f.citations.filter((c) => verifyClaim({ text: f.statement, citations: [c] }, resolve).verdict === 'supported');
-    if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, resolve).reason); continue; }
-    // One fact is one statement about one question. Word order and punctuation do not make it another.
-    const key = canonicalize([f.question, f.statement.toLowerCase().replace(/[^\p{L}\p{N}.%-]+/gu, ' ').trim()]);
+    const q = questions.get(f.question)!, read = (id: string) => resolve(id, q);
+    const checked = f.citations.map((c) => ({ c, v: verifyClaim({ text: f.statement, citations: [c] }, read) })), good = checked.filter((x) => x.v.verdict === 'supported').map((x) => x.c);
+    if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, read).reason); continue; }
+    // A reader that cites a source against its own finding has found a dispute. It must not vanish with the citation.
+    for (const { v } of checked) if (v.verdict !== 'supported') { note(v.reason); if (v.verdict === 'contradicted') disputed.add(f.question); }
+    const words = new Set(terms(q.text)), have = new Set(good.flatMap((c) => { const h = read(c.chunkId); return terms([f.statement, h?.title ?? '', ...(h?.heading ?? [])].join(' ')); }));
+    if ([...words].filter((w) => have.has(w)).length >= words.size * ON_TOPIC) touched.add(f.question);
+    const key = canonicalize([f.question, loose(f.statement), signs(f.statement)]);
     const g = groups.get(key) ?? { question: f.question, statement: f.statement, citations: new Map(), readers: new Set<string>() };
     if (byText(f.statement, g.statement) < 0) g.statement = f.statement;
     for (const c of good) if (!g.citations.has(place(c)) || byText(canonicalize(c), canonicalize(g.citations.get(place(c))!)) < 0) g.citations.set(place(c), c);
@@ -61,15 +72,17 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
   const contradictions: Contradiction[] = [];
   for (let i = 0; i < findings.length; i++) for (let j = i + 1; j < findings.length; j++) {
     const a = findings[i]!, b = findings[j]!, qa = questions.get(a.question)!, qb = questions.get(b.question)!;
-    const c = a.citations.flatMap((x) => b.citations.map((y) => conflictBetween(x, y, `${qa.text} ${qb.text}`))).find((x) => x !== null);
+    const all = a.citations.flatMap((x) => b.citations.flatMap((y) => conflictBetween(x, y, `${qa.text} ${qb.text}`) ?? []));
+    // One settled pair must not hide another that is still open.
+    const c = all.find((x) => x.resolution === 'unresolved') ?? all[0] ?? (loose(a.statement) === loose(b.statement) && signs(a.statement) !== signs(b.statement) ? { kind: 'number' as const, resolution: 'unresolved' } : null);
     if (!c) continue;
-    contradictions.push({ question: a.question, a: a.id, b: b.id, kind: c.kind, resolution: c.resolution, needsHuman: c.resolution === 'unresolved' || qa.highRisk || qb.highRisk });
+    contradictions.push({ question: a.question, other: b.question, a: a.id, b: b.id, kind: c.kind, resolution: c.resolution, needsHuman: c.resolution === 'unresolved' || qa.highRisk || qb.highRisk });
   }
   const answered = new Set(findings.map((f) => f.question));
   return {
     findings, contradictions, unanswered: [...questions.keys()].filter((q) => !answered.has(q)).sort(), trust: 'unreviewed',
     rejected: rejected.sort((a, b) => byText(canonicalize(a), canonicalize(b))),
-    needsHuman: [...new Set([...contradictions.filter((c) => c.needsHuman).map((c) => c.question), ...[...questions.values()].filter((q) => q.highRisk && !answered.has(q.id)).map((q) => q.id)])].sort(),
-    counts: { reported, duplicates: reported - rejected.length - findings.length, distinctEvidence: new Set(findings.flatMap((f) => f.citations.map(place))).size },
+    needsHuman: [...new Set([...contradictions.filter((c) => c.needsHuman).flatMap((c) => [c.question, c.other]), ...disputed, ...[...questions.values()].filter((q) => q.highRisk && !touched.has(q.id)).map((q) => q.id)])].sort(),
+    counts: { reported, duplicates: reported - dropped - findings.length, distinctEvidence: new Set(findings.flatMap((f) => f.citations.map(place))).size },
   };
 }

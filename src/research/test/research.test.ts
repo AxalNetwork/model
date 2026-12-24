@@ -112,8 +112,9 @@ test('a spent slice stops one reader and cannot be topped up', async () => {
   assert.equal(once.spent.costMicros, 1000);
   const settle = m.hold(step);
   assert.throws(() => settle({ ...step, costMicros: 1001 }), code('BUDGET_EXHAUSTED'));
-  assert.equal(m.spent.costMicros, 1000);
-  assert.throws(() => m.hold({ costMicros: 1, inputTokens: 0, outputTokens: 0 }), code('BUDGET_EXHAUSTED'));
+  // What it really cost is known, so that is what counts.
+  assert.equal(m.spent.costMicros, 1001);
+  assert.throws(() => m.hold({ costMicros: 0, inputTokens: 0, outputTokens: 0 }), code('BUDGET_EXHAUSTED'));
 });
 
 test('only a retryable failure is tried again, a bounded number of times, from the same slice', async () => {
