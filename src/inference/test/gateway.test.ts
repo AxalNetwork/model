@@ -166,7 +166,6 @@ test('cancellation and timeout stop the call and bill the ceiling, never zero', 
     const g = one({}, { reply: () => ({ hang: true, ignoreAbort }) });
     const controller = new AbortController();
     setTimeout(() => controller.abort(), 20);
-    const keepAlive = setTimeout(() => {}, 5000);
     const r = await g.gw.run(g.request(), controller.signal);
     assert.equal(code(r), 'CANCELLED');
     const paid = g.ledger.reservation(r.reservationId!);
@@ -175,7 +174,6 @@ test('cancellation and timeout stop the call and bill the ceiling, never zero', 
     const late = await g.gw.run(g.request({ wallMs: 30 }));
     // A model that ignored the signal still holds its memory.
     assert.equal(code(late), ignoreAbort ? 'MODEL_BUSY' : 'TIMEOUT');
-    clearTimeout(keepAlive);
   }
   const g = one();
   assert.deepEqual([code(await g.gw.run(g.request(), AbortSignal.abort())), g.model('small').calls], ['CANCELLED', 0]);
@@ -236,6 +234,9 @@ test('hosted models are refused by default and never replace a failing local mod
 
   const asked: string[] = [];
   const on = gateway({ models, options: { hosted: { approve: (u) => { asked.push(u.payloadDigest); return asked.length > 1; } } } });
+  // Configured by the operator, but not asked for by this request.
+  assert.deepEqual(refusals(await on.gw.run(on.request({ sensitivity: 'public', exclude: ['small'] })), 'hosted'), ['HOSTED_DISABLED']);
+  assert.equal(asked.length, 0);
   const internal = await on.gw.run(on.request({ allowHosted: true, sensitivity: 'internal', exclude: ['small'] }));
   assert.deepEqual(refusals(internal, 'hosted'), ['SENSITIVITY_REFUSED']);
   const ask = () => on.gw.run(on.request({ allowHosted: true, sensitivity: 'public', exclude: ['small'] }));
@@ -310,4 +311,22 @@ test('the registry refuses unpinned models and evidence that cannot qualify them
   r.qualify(qualification(real));
   r.qualify(qualification(real, { id: 'q-newer', verdict: 'rejected', measuredAt: '2026-12-21T00:00:00.000Z' }));
   assert.equal(r.latest('real', 'planning', 'synthetic-machine')?.verdict, 'rejected');
+});
+
+test('many calls at once never overspend, run twice or leave money or memory behind', async () => {
+  const models = ['a', 'b'].map((id, i) => ({ entry: entry(id, { memory: { peakBytes: 60, basis: 'projected' as const }, rateCard: { id: i ? 'dear' : 'cheap', version: 1 } }), reply: () => (i ? 'b' : { fail: 'ADAPTER_UNAVAILABLE' as const }) }));
+  const g = gateway({ models });
+  const budget = g.ledger.account(g.task.id).available.costMicros;
+  const requests = Array.from({ length: 30 }, (_, i) => g.request({ idempotencyKey: `gateway:storm:${i % 10}`.padEnd(20, '0'), exclude: i % 2 ? ['a'] : [] }));
+  const results = [];
+  for (let i = 0; i < 30; i += 6) results.push(...await Promise.all(requests.slice(i, i + 6).map((r) => g.gw.run(r))));
+  assert.equal(results.length, 30);
+  const attempts = g.ledger.attempts();
+  assert.equal(new Set(attempts.map((a) => a.idempotencyKey)).size, attempts.length, 'one attempt for each key');
+  assert.equal(g.model('a').calls + g.model('b').calls, attempts.length);
+  const account = g.ledger.account(g.task.id);
+  assert.equal(account.reserved.costMicros, 0);
+  assert.equal(account.available.costMicros, budget - attempts.reduce((n, a) => n + a.billedMicros!, 0));
+  const after = await g.gw.run(g.request({ exclude: ['a'] }));
+  assert.equal(after.status, 'completed', 'the memory is free again');
 });

@@ -122,3 +122,13 @@ test('a passage that the store no longer returns stops the call', async () => {
   assert.equal(gone.status === 'refused' && gone.code, 'EVIDENCE_REFUSED');
 });
 
+
+test('a permission for another task is refused, and its hold is given back', () => {
+  const s = setup(); let checked = 0;
+  const verdict = { allowed: true as const, code: 'ALLOWED' as const, request: { taskId: 'task_other', capability: 'inference.local', resource: { type: 'model', id: 'a', dataClass: 'internal_engineering' } }, budgetKey: 'req_other', receipt: { entry: { digest: 'sha256:x' } } };
+  const a = policyAuthorizer({ engine: { authorize: () => { checked += 1; return verdict; }, recheck: () => null } as unknown as InferencePolicyEngine, rightsValid: () => true });
+  const use = { taskId: s.task.id, taskDigest: s.task.digest as Sha256Digest, action: 'inference.generate' as const, sensitivity: 'internal' as const, riskTier: 'low' as const, images: 0 };
+  const got = a.authorize(use, s.sign());
+  assert.deepEqual([got.allowed, got.reason, got.holdKey, checked], [false, 'REQUEST_MISMATCH', 'req_other', 1]);
+  assert.equal(a.authorize({ ...use, taskId: 'task_other' }, s.sign()).allowed, true);
+});

@@ -143,3 +143,11 @@ test('real and synthetic models cannot share a report, and hosted models never r
   await assert.rejects(runBenchmark(one({ machine: { profile: 'x', origin: 'measured' }, clock: new ManualClock('2026-12-24T13:00:00.000Z') }, hosted)), { code: 'HOSTED_DISABLED' });
   await assert.rejects(runBenchmark({ ...one(), plan: { ...one().plan, caseIds: ['unknown'] } }), { code: 'PLAN_INVALID' });
 });
+
+test('a call that reused a cached prompt, or did not say, is counted', async () => {
+  for (const [cachedInputTokens, uncertain] of [[0, 0], [5, CASES.length], [null, CASES.length]] as const) {
+    const entry = syntheticEntry('m');
+    const r = await runBenchmark(one({ subjects: [{ entry, adapter: new SyntheticModel(entry, (x) => ({ text: answer(x.requestId), usage: { cachedInputTokens } })) }] }));
+    assert.equal(r.summary[0]!.cacheUncertain, uncertain);
+  }
+});

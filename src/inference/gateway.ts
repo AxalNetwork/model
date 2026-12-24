@@ -92,18 +92,20 @@ export class InferenceGateway {
   async run(request: GatewayRequest, signal: AbortSignal = new AbortController().signal): Promise<GatewayResult> {
     const state: State = { route: null, reservationId: null };
     const held: { key: string | null } = { key: null };
+    const alarm: { timer?: NodeJS.Timeout } = {};
     const stop = (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable = false): GatewayResult => ({ requestId: request.requestId, policyVersion: this.#o.policyVersion, ...state, status, code, message, retryable });
-    try { return await this.#run(request, signal, state, held, stop); } catch (error) {
+    try { return await this.#run(request, signal, state, held, alarm, stop); } catch (error) {
       // Only typed messages leave the gateway. Any other message could repeat the prompt.
       if (error instanceof AxalError) return stop(state.reservationId === null ? 'refused' : 'failed', error.code, error.message, error.retryable);
       return stop(state.reservationId === null ? 'refused' : 'failed', 'ADAPTER_PROTOCOL', `unexpected ${error instanceof Error ? error.name : 'error'}`);
     } finally {
+      clearTimeout(alarm.timer);
       // Nothing ran under this hold, so all of it goes back.
       if (held.key !== null) this.#o.ledger.settleHold(held.key, 0);
     }
   }
 
-  async #run(r: GatewayRequest, signal: AbortSignal, state: State, hold: { key: string | null }, stop: (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable?: boolean) => GatewayResult): Promise<GatewayResult> {
+  async #run(r: GatewayRequest, signal: AbortSignal, state: State, hold: { key: string | null }, alarm: { timer?: NodeJS.Timeout }, stop: (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable?: boolean) => GatewayResult): Promise<GatewayResult> {
     const { input } = r;
     checkRequest(r);
     const images = input.kind === 'chat' ? input.images ?? [] : [];
@@ -112,7 +114,9 @@ export class InferenceGateway {
     if (access?.allowed !== true) return stop('refused', 'NOT_AUTHORIZED', 'the policy did not allow this use');
     if (r.riskTier === 'high' && access.humanReviewed !== true) return stop('review_required', 'REVIEW_REQUIRED', 'a high-risk task needs a human review first');
 
-    const timeout = AbortSignal.timeout(r.wallMs);
+    // A plain timer, because AbortSignal.timeout does not keep the process alive while a runtime hangs.
+    const timer = new AbortController(); const timeout = timer.signal;
+    alarm.timer = setTimeout(() => timer.abort(), r.wallMs);
     const limit = AbortSignal.any([signal, timeout]);
     const expected = input.kind === 'chat' ? prepareOutput(input.output) : null;
     const evidence = await this.#evidence(r, limit);
