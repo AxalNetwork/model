@@ -207,7 +207,7 @@ test('receipts and reviews must match the attempt they claim', () => {
   assert.equal(hand(cite(own)), 'EVIDENCE_NOT_INDEPENDENT');
   // A replay counts its own attempts and holds no lease, but it belongs to this step, this attempt and another person.
   const replay = (over: Parameters<typeof receiptFor>[3]) => { const e = receiptFor(h, r, l, { operation: 'trial.oracle', attempt: 4, fence: null, ...over }); return hand(cite(e), [e]); };
-  assert.equal(replay({ effect: 'applied' }), 'RECEIPT_MISMATCH');
+  assert.equal(replay({ effect: 'confirmed' }), 'RECEIPT_MISMATCH');
   assert.equal(replay({ fence: 999 }), 'RECEIPT_MISMATCH');
   assert.equal(replay({ taskId: s.task.id }), 'RECEIPT_MISMATCH');
   assert.equal(replay({ sourceSha: 'b'.repeat(40) }), 'RECEIPT_MISMATCH');
