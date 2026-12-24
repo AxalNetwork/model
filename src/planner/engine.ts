@@ -181,11 +181,17 @@ export class PlannerEngine {
 
   /** For the sandbox (#16), before every write. Null means this fence may write this path now. */
   writeRefusal(input: { taskId: string; actorId: string; fence: number; path: string }): string | null {
+    const refusal = this.leaseRefusal(input);
+    if (refusal) return refusal;
+    const step = this.#step(input.taskId)?.step;
+    return step?.role === 'write' && coveredBy(step.task.writePaths, input.path) ? null : 'PATH_NOT_GRANTED';
+  }
+  /** For any other effect of a running step, such as creating a sandbox. Null means the lease is current. */
+  leaseRefusal(input: { taskId: string; actorId: string; fence: number }): string | null {
     const s = this.#step(input.taskId);
     if (this.haltId()) return 'HALTED';
     const refusal = this.#leaseRefusal(s, input) ?? (s && this.#authorization(this.#plan(s.plan.id) as PlanRow));
-    if (!s || refusal) return refusal?.code ?? 'NOT_FOUND';
-    return s.step.role === 'write' && coveredBy(s.step.task.writePaths, input.path) ? null : 'PATH_NOT_GRANTED';
+    return !s || refusal ? refusal?.code ?? 'NOT_FOUND' : null;
   }
 
   /** Ends an attempt with its receipt. A review step also hands in its Review and the receipts of its own checks. */
