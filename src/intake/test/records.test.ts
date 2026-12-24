@@ -19,7 +19,7 @@ test('an approval of another type, subject or time gives nothing, and a refusal 
   assert.deepEqual(rightsFromDecision(make({ decisionType: 'publication' }), source, ctx), []);
   assert.deepEqual(rightsFromDecision(make(), sourceRef({ startLine: 2 }), ctx), []);
   assert.deepEqual(rightsFromDecision(make(), source, { ...ctx, now: T2 }), []);
-  const no = rightsFromDecision(make({ outcome: 'denied', expiresAt: null, actor: actor('human', 'approver-2') }), source, { ...ctx, now: T2 });
+  const no = rightsFromDecision(make({ outcome: 'denied', actions: [], expiresAt: null, actor: actor('human', 'approver-2') }), source, { ...ctx, now: T2 });
   assert.equal(no[0]!.verdict, 'deny');
   assert.equal(may([...rightsFromDecision(make(), source, ctx), ...no], 'indexing'), false);
 });

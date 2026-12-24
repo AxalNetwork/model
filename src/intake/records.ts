@@ -13,9 +13,10 @@ export const RIGHTS_ACTIONS: Record<Use, string> = {
  */
 export function rightsFromDecision(d: Decision, source: SourceRef, ctx: { sourceKey: string; purpose: string; now: string }): RightsDecision[] {
   if (d.decisionType !== 'rights' || d.subject.id !== source.id || d.subject.digest !== source.digest) return [];
-  const uses = USES.filter((u) => d.actions.includes(RIGHTS_ACTIONS[u]));
+  // The contract lets only an approval name actions, so a refusal covers every use.
+  const deny = d.outcome === 'denied' || d.outcome === 'revoked';
+  const uses = deny ? USES : USES.filter((u) => d.actions.includes(RIGHTS_ACTIONS[u]));
   return uses.flatMap((use) => {
-    const deny = d.outcome === 'denied' || d.outcome === 'revoked';
     if (!deny && (d.expiresAt === null || decisionRefusal(d, { subject: source, action: RIGHTS_ACTIONS[use], policyVersion: d.policyVersion, now: ctx.now }))) return [];
     return [{
       id: `${d.id}:${use}`, sourceKey: ctx.sourceKey, revision: source.revision, use, verdict: deny ? 'deny' as const : 'allow' as const, purpose: ctx.purpose,
