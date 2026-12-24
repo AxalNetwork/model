@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/1';
+export const CLASSIFIER_VERSION = 'rules/2';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -137,6 +137,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...found.map((entry) => item(`signature:${entry.jobId}/${entry.code}`, job.headSha, `${entry.code}: ${entry.subject}`, url(job))),
   ];
   const { migration } = input;
+  const jobsPartial = input.coverage.gaps.some((gap) => /job|run/i.test(gap.resource));
   const digests = migration ? (migration.candidateDigest === null || migration.ledgerDigest === null ? 'unknown' : migration.candidateDigest === migration.ledgerDigest ? 'equal' : 'different') : 'unknown';
 
   for (const failure of failures) {
@@ -149,12 +150,18 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       add('insufficient-evidence', 0.5, `${job.name} failed, but neither its step nor its error was read.`, evidence);
       continue;
     }
+    // With only an exit code, this may be the echo of a job that was not read.
+    if ((!primary || primary.code === 'exit-nonzero') && jobsPartial) {
+      missing.add('the complete job list of the run');
+      add('insufficient-evidence', 0.6, `${job.name} reports only an exit code, and other jobs of its run were not read.`, evidence);
+      continue;
+    }
     let cause: Cause | null = primary ? CODES[primary.code] ?? null : null;
     if (primary?.code === 'module-not-found') cause = place === 'dependency-failure' || place === 'typecheck-failure' || place === 'code-error' ? place : 'build-failure';
     if (primary?.code === 'exit-nonzero' || !primary) cause = place;
     // The same assertion means something else once it runs against the published service.
     if ((primary?.code === 'assertion' || primary?.code === 'timeout') && (place === 'smoke-failure' || place === 'admission-failure' || place === 'deployment-failure')) cause = place;
-    if (primary?.code === 'migration-apply' || (cause === 'deployment-failure' && !primary && /migration/i.test(failure.step ?? ''))) {
+    if (primary?.code === 'migration-apply' || ((!primary || primary.code === 'exit-nonzero') && subject === 'release' && /migration/i.test(`${failure.step ?? ''} ${failure.step === null ? job.name : ''}`))) {
       if (digests === 'different') cause = 'migration-conflict';
       else if (digests === 'equal') cause = 'deployment-failure';
       else {

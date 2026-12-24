@@ -63,6 +63,8 @@ const CASES: [string, Cause | 'nothing-failed', Partial<CompactCase>][] = [
   ['incomplete smoke', 'insufficient-evidence', release({ runs: [run(1, 'cancelled')], jobs: [...DEPLOYED, job(3, 'spa-smoke', 'cancelled')], hosts: [{ host: 'a', commit: 'head', at: 12 }] })],
   ['contradictory host versions', 'insufficient-evidence', release({ runs: [run(1, 'success')], jobs: DEPLOYED, hosts: [{ host: 'a', commit: 'head', at: 12 }, { host: 'b', commit: 'other', at: 12 }] })],
   ['delayed migration with digests not captured', 'insufficient-evidence', release({ jobs: [job(1, 'deploy', 'failure', { step: 'Apply pending D1 migrations' })], signatures: [sig(1, 'migration-apply', '1_a.sql')], migration: migration('A', null, 'unknown') })],
+  ['only a summary job was read', 'insufficient-evidence', { jobs: [job(1, 'test:drift (full suite)', 'failure', { step: 'Require every shard' })], signatures: [sig(1, 'exit-nonzero', 'summary')], baseline: base([job(90, 'test:drift (full suite)', 'success')]), gaps: [{ resource: 'jobs', code: 'partial-page', detail: '' }] }],
+  ['the migration plan step exits without digests', 'insufficient-evidence', release({ jobs: [job(1, 'deploy', 'failure', { step: 'Plan D1 migrations' })], signatures: [sig(1, 'exit-nonzero', 'plan')], migration: migration(null, null, 'unknown') })],
   ['a skipped scan while the rules were not read', 'insufficient-evidence', { runs: [run(1, 'success')], jobs: [job(1, TESTS, 'success')], checks: [check(1, 'scan', 'skipped')], required: null }],
   ['a missing scan while the check list is partial', 'insufficient-evidence', { runs: [run(1, 'success')], jobs: [job(1, TESTS, 'success')], required: ['scan'], gaps: [{ resource: 'checks', code: 'partial-page', detail: '' }] }],
 ];

@@ -26,7 +26,26 @@ const T0 = Date.UTC(2026, 0, 5, 9);
 const REPOSITORY = 'fixture/repo';
 export const COMMITS: Record<Commit, string> = { head: 'a'.repeat(40), base: 'b'.repeat(40), other: 'c'.repeat(40) };
 
-export function expand(raw: CompactCase): DiagnosisInput {
+/** A stored case leaves out what is empty: an absent list is empty and an absent value is null. */
+type Stored<T> = T extends (infer U)[] ? Stored<U>[] : T extends object ? { [K in keyof T]?: Stored<T[K]> } : T;
+const NO_JOB = { conclusion: null, created: null, started: null, completed: null, labels: [], steps: [] };
+const NO_RUN = { branch: null, conclusion: null, started: null };
+function fill(stored: CompactCase | Stored<CompactCase>): CompactCase {
+  const raw = { baseline: null, migration: null, required: null, runs: [], jobs: [], checks: [], signatures: [], assertions: [], hosts: [], issues: [], gaps: [], ...stored } as CompactCase;
+  const jobs = (items: Job[]): Job[] => items.map((item) => ({ ...NO_JOB, ...item }));
+  const runs = (items: Run[]): Run[] => items.map((item) => ({ ...NO_RUN, ...item }));
+  const signatures = (items: Signature[] = []): Signature[] => items.map((item) => ({ ...item, step: item.step ?? null }));
+  return {
+    ...raw, jobs: jobs(raw.jobs), runs: runs(raw.runs), signatures: signatures(raw.signatures),
+    checks: raw.checks.map((item) => ({ ...item, app: item.app ?? null, conclusion: item.conclusion ?? null, started: item.started ?? null, completed: item.completed ?? null })),
+    assertions: raw.assertions.map((item) => ({ ...item, expected: item.expected ?? null, actual: item.actual ?? null })),
+    issues: raw.issues.map((item) => ({ ...item, signature: item.signature ?? null })),
+    baseline: raw.baseline && { runs: runs(raw.baseline.runs), jobs: jobs(raw.baseline.jobs), signatures: signatures(raw.baseline.signatures), gaps: raw.baseline.gaps ?? [] },
+  };
+}
+
+export function expand(stored: CompactCase | Stored<CompactCase>): DiagnosisInput {
+  const raw = fill(stored);
   const time = (minute: number | null): string | null => (minute === null ? null : new Date(T0 + Math.round(minute * 60_000)).toISOString());
   const when = (minute: number | null): string => time(minute) ?? new Date(T0).toISOString();
   const asOf = when(raw.asOf);
