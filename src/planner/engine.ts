@@ -16,22 +16,23 @@ export type StepStatus = { key: string; taskId: string; state: TaskState; reason
 export interface Authority {
   /** Whether this authenticated actor may take this kind of decision. */
   mayDecide(actorId: string, action: string): boolean;
-  isRevoked(decisionId: string): boolean;
+  /**
+   * Whether this exact record was signed by its actor and is not revoked. Compare the digest, not only
+   * the id: anybody can put the id of a genuine decision on another one and compute a new digest.
+   */
+  isAuthentic(decision: Decision): boolean;
 }
 /**
- * The money ledger, owned by #12. Keys are idempotent: the same key twice is one reservation.
- * The planner enforces the plan's own ceilings whether or not a ledger is attached.
+ * Asks the money ledger (#12) whether the account of a step can still cover an attempt. Null means yes.
+ * It holds nothing: each operation inside the step reserves for itself, and a second reservation for
+ * the whole step would leave those nothing. The planner's own ceilings apply with or without a ledger.
  */
-export interface BudgetPort {
-  reserve(request: { key: string; taskId: string; currency: string; micros: number }): { ok: true } | { ok: false; code: string };
-  /** `null` means the charge is unknown and needs reconciliation. */
-  settle(key: string, billedMicros: number | null): void;
-}
+export interface BudgetGate { refusal(request: { taskId: string; currency: string; micros: number }): string | null }
 export type EngineOptions = {
   db: Database; clock: Clock; project: string;
   /** The policy in force now. A plan or decision made under another policy is refused. */
   policyVersion: string;
-  authority: Authority; budget?: BudgetPort;
+  authority: Authority; budget?: BudgetGate;
   /** Steps of one plan that may run at once. Stays 1 until parallel readers are evaluated (#22). */
   maxParallel?: number;
 };
@@ -154,10 +155,10 @@ export class PlannerEngine {
       if (waiting) return no('DEPENDENCY_PENDING', `waiting for ${waiting}`, true);
       if (steps.filter((x) => x.state === 'running').length >= (this.#o.maxParallel ?? 1)) return no('PLAN_BUSY', 'another step of this plan is running', true);
       if (s.step.role === 'write' && this.#pathBusy(s)) return no('WRITE_PATH_BUSY', 'another plan is changing these paths', true);
+      const short = this.#budgetRefusal({ taskId: s.taskId, currency: budget.currency, micros: attemptBudget.costMicros });
+      if (short) return no(short, 'the budget ledger does not cover this attempt');
       const attempt = s.attempt + 1;
       const lease = this.leases.acquire(resourceOf(s), input.actorId, Math.min(input.ttlMs, attemptBudget.wallMs));
-      const reserved = this.#o.budget?.reserve({ key: `${s.taskId}:${attempt}`, taskId: s.taskId, currency: budget.currency, micros: attemptBudget.costMicros });
-      if (reserved && !reserved.ok) { this.leases.revoke(lease.resource); return no(reserved.code, 'the budget ledger refused the reservation'); }
       this.#db.run('UPDATE planner_steps SET attempt = ?, fence = ?, started_ms = ? WHERE task_id = ?', [attempt, lease.fence, this.#o.clock.nowMs(), s.taskId]);
       this.#move({ ...s, attempt }, 'running', null);
       return ok({ ...lease, taskId: s.taskId, attempt, budget: attemptBudget });
@@ -200,7 +201,6 @@ export class PlannerEngine {
       const reserved = this.#attemptBudget(s, s.attempt - 1);
       const cost = receipt.cost.state === 'not_applicable' ? 0 : (receipt.cost.billedMicros ?? reserved.costMicros); // an unknown charge counts in full
       this.#spend(s, { costMicros: cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, wallMs });
-      this.#o.budget?.settle(`${s.taskId}:${s.attempt}`, receipt.cost.state === 'not_applicable' ? 0 : receipt.cost.billedMicros);
       this.leases.revoke(resourceOf(s));
       for (const record of [receipt, ...(input.evidence ?? [])]) this.records.put(record);
       if (input.review) this.records.put(input.review);
@@ -363,7 +363,6 @@ export class PlannerEngine {
   #lose(s: StepRow, code: string): void {
     this.leases.revoke(resourceOf(s));
     this.#spend(s, this.#attemptBudget(s, s.attempt - 1));
-    this.#o.budget?.settle(`${s.taskId}:${s.attempt}`, null);
     if (s.step.role === 'write') this.#uncertain(s, code);
     else if (s.attempt < s.step.task.budget.maxAttempts) this.#move(s, 'authorized', code);
     else this.#refuse(s, 'ATTEMPTS_EXHAUSTED');
@@ -391,7 +390,6 @@ export class PlannerEngine {
       if (s.state === 'running') {
         this.leases.revoke(resourceOf(s));
         this.#spend(s, this.#attemptBudget(s, s.attempt - 1));
-        this.#o.budget?.settle(`${s.taskId}:${s.attempt}`, null);
         if (s.step.role === 'write') { this.#uncertain(s, code); continue; }
       }
       this.#move(s, 'refused', code);
@@ -415,7 +413,7 @@ export class PlannerEngine {
       if (refusal) return no(refusal, `the decision does not cover ${action}`);
     }
     if (!this.#asks(() => this.#o.authority.mayDecide(decision.actor.id, action))) return no('NOT_ALLOWED', 'this actor cannot decide this');
-    if (!this.#asks(() => !this.#o.authority.isRevoked(decision.id))) return no('REVOKED', 'the decision was revoked');
+    if (!this.#asks(() => this.#o.authority.isAuthentic(decision))) return no('NOT_AUTHENTIC', 'the decision is not signed by its actor, or was revoked');
     return null;
   }
 
@@ -501,6 +499,12 @@ export class PlannerEngine {
     const left = Math.max(1, b.maxAttempts - used);
     const part = (max: number, spent: number): number => Math.max(0, Math.floor((max - spent) / left));
     return { costMicros: part(b.maxCostMicros, s.spent.costMicros), inputTokens: part(b.maxInputTokens, s.spent.inputTokens), outputTokens: part(b.maxOutputTokens, s.spent.outputTokens), wallMs: part(b.maxWallMs, s.spent.wallMs) };
+  }
+
+  /** A ledger that cannot answer covers nothing. */
+  #budgetRefusal(request: { taskId: string; currency: string; micros: number }): string | null {
+    if (!this.#o.budget) return null;
+    try { const answer: unknown = this.#o.budget.refusal(request); return answer === null ? null : typeof answer === 'string' ? answer : 'BUDGET_UNAVAILABLE'; } catch { return 'BUDGET_UNAVAILABLE'; }
   }
 
   #spend(s: StepRow, used: AttemptBudget): void {
