@@ -91,7 +91,7 @@ it as part of any cache key.
 
 | Session | Provides | Takes |
 | --- | --- | --- |
-| S01 | `FencePort` (wrap `PlannerEngine.writeRefusal`) | `engine.plannerAuthority()` as the planner's `Authority`. A decision counts as revoked until `admitDecision` has seen its signature |
+| S01 | `FencePort` (wrap `PlannerEngine.writeRefusal`) | `engine.plannerAuthority()` as the planner's `Authority`. A decision is authentic only when `admitDecision` has seen its signature and its content is identical |
 | S02 | `classify` for `research` resources | `register.search`, `revision.read` |
 | S03 | `classify` for `path`, `graph` and `snapshot` resources | `source.read`, `graph.query`, `github.read`, `ci.read` |
 | S05 | Signed reviews and test receipts | `evaluation.read`, `review.record`, `engine.signatureRefusal` |

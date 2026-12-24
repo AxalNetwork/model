@@ -189,12 +189,15 @@ test('the planner gets an authority that refuses unsigned decisions', () => {
   const w = new World();
   const authority = w.engine.plannerAuthority();
   const plan = w.decide({ kind: 'Artifact', id: 'art_00000000000000bb', digest: digestOf('plan') }, { decisionType: 'task_authorization', actions: ['plan.run'] });
-  assert.equal(authority.isRevoked(plan.decision.id), true, 'not admitted yet');
+  assert.equal(authority.isAuthentic(plan.decision), false, 'not admitted yet');
   assert.ok(w.engine.admitDecision(plan.decision, plan.attestation).ok);
-  assert.equal(authority.isRevoked(plan.decision.id), false);
+  assert.equal(authority.isAuthentic(plan.decision), true);
+  // A known id with other content is a forgery, whether or not its digest was recomputed.
+  assert.equal(authority.isAuthentic({ ...plan.decision, actions: ['plan.cancel'] }), false);
+  assert.equal(authority.isAuthentic({ ...plan.decision, digest: digestOf('other') }), false);
   w.clock.advance(1);
   assert.ok(w.revoke({ type: 'task', id: TASK_ID }).ok);
-  assert.equal(authority.isRevoked(plan.decision.id), true);
+  assert.equal(authority.isAuthentic(plan.decision), false);
   assert.equal(authority.mayDecide('human:approver-1', 'plan.run'), true);
   for (const [who, what] of [['human:observer-1', 'plan.run'], ['agent:coordinator-1', 'plan.run'], ['human:approver-1', 'product.deploy'], ['human:nobody', 'plan.run']] as const) assert.equal(authority.mayDecide(who, what), false);
 });
