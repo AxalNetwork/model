@@ -1,0 +1,55 @@
+import { digestOf, type Budget } from '#shared';
+import { refuse } from './error.ts';
+
+/** What one arm did on one task. Costs cover every branch, including those cancelled or thrown away. */
+export type Arm = {
+  asked: number; supported: number; distinctEvidence: number; duplicates: number; reported: number;
+  reviewMs: number; wallMs: number; costMicros: number; cancelledCostMicros: number; tokens: number;
+  /** Any of these on any task ends the matter. */
+  staleClaims: number; unauthorizedReads: number; overrun: boolean; unresolvedCharges: number;
+};
+export type Pair = { task: string; budget: { one: Budget; two: Budget }; one: Arm; two: Arm };
+/** Written down before the run. The report carries its digest, so a later change shows. */
+export type Gate = { minTasks: number; qualityMargin: number; target: { metric: 'quality' | 'latency' | 'cost'; improvement: number } };
+export type Comparison = {
+  basis: 'simulated' | 'measured'; gateDigest: string; tasks: number; one: Summary; two: Summary;
+  quality: { difference: number; low: number; high: number; nonInferior: boolean }; targetMet: boolean; decision: 'enable_two' | 'keep_one'; blockers: string[];
+};
+type Summary = { supported: string; distinctEvidence: number; duplicateShare: number; reviewMsPerTask: number; medianWallMs: number; p95WallMs: number; costMicros: number; cancelledCostMicros: number; tokens: number };
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+/** The value that at least this share of tasks stays within. It is always one that was observed. */
+export const quantile = (xs: number[], q: number): number => [...xs].sort((a, b) => a - b)[Math.max(0, Math.ceil(q * xs.length) - 1)] ?? NaN;
+const summary = (arms: Arm[]): Summary => ({
+  supported: `${sum(arms.map((a) => a.supported))}/${sum(arms.map((a) => a.asked))}`, distinctEvidence: sum(arms.map((a) => a.distinctEvidence)),
+  duplicateShare: round(sum(arms.map((a) => a.duplicates)) / Math.max(1, sum(arms.map((a) => a.reported)))), reviewMsPerTask: Math.round(sum(arms.map((a) => a.reviewMs)) / arms.length),
+  medianWallMs: quantile(arms.map((a) => a.wallMs), 0.5), p95WallMs: quantile(arms.map((a) => a.wallMs), 0.95),
+  costMicros: sum(arms.map((a) => a.costMicros)), cancelledCostMicros: sum(arms.map((a) => a.cancelledCostMicros)), tokens: sum(arms.map((a) => a.tokens)),
+});
+const round = (x: number) => Math.round(x * 1e4) / 1e4;
+
+/**
+ * Compares both arms task by task. A second reader is enabled only when quality is not worse by more than the
+ * declared margin, the declared target is met, and nothing went wrong. A simulation can never enable it.
+ */
+export function compare(pairs: readonly Pair[], gate: Gate, basis: 'simulated' | 'measured'): Comparison {
+  if (!pairs.length || new Set(pairs.map((p) => p.task)).size !== pairs.length) refuse('COMPARISON_INVALID', 'give different tasks');
+  if (!(gate.qualityMargin >= 0 && gate.qualityMargin <= 0.05) || !(gate.target.improvement > 0) || gate.minTasks < 30) refuse('COMPARISON_INVALID', 'the gate is too loose to mean anything');
+  if (pairs.some((p) => digestOf(p.budget.one) !== digestOf(p.budget.two))) refuse('COMPARISON_INVALID', 'both arms must have the same total budget');
+  if (pairs.some((p) => p.one.asked !== p.two.asked || p.one.asked < 1)) refuse('COMPARISON_INVALID', 'both arms must be asked the same questions');
+  const one = summary(pairs.map((p) => p.one)), two = summary(pairs.map((p) => p.two));
+  const d = pairs.map((p) => p.two.supported / p.two.asked - p.one.supported / p.one.asked), mean = sum(d) / d.length;
+  const se = d.length > 1 ? Math.sqrt(sum(d.map((x) => (x - mean) ** 2)) / (d.length - 1) / d.length) : Infinity;
+  // Two-sided 95% interval for the mean of the paired differences.
+  const low = mean - 1.96 * se, high = mean + 1.96 * se, nonInferior = low >= -gate.qualityMargin;
+  const better = (a: number, b: number) => a > 0 && (a - b) / a >= gate.target.improvement;
+  const targetMet = { quality: mean >= gate.target.improvement && low > 0, latency: better(one.p95WallMs, two.p95WallMs), cost: better(one.costMicros, two.costMicros) }[gate.target.metric];
+  const bad = (f: (a: Arm) => boolean) => pairs.some((p) => f(p.one) || f(p.two));
+  const blockers = [
+    ...(basis === 'simulated' ? ['simulated_not_measured'] : []), ...(pairs.length < gate.minTasks ? ['too_few_tasks'] : []),
+    ...(nonInferior ? [] : ['quality_may_be_worse']), ...(targetMet ? [] : [`${gate.target.metric}_target_not_met`]),
+    ...(bad((a) => a.staleClaims > 0) ? ['stale_claims'] : []), ...(bad((a) => a.unauthorizedReads > 0) ? ['unauthorized_reads'] : []),
+    ...(bad((a) => a.overrun) ? ['budget_overrun'] : []), ...(bad((a) => a.unresolvedCharges > 0) ? ['unresolved_charges'] : []),
+  ];
+  return { basis, gateDigest: digestOf(gate), tasks: pairs.length, one, two, quality: { difference: round(mean), low: round(low), high: round(high), nonInferior }, targetMet, decision: blockers.length ? 'keep_one' : 'enable_two', blockers };
+}

@@ -14,7 +14,11 @@ export type SourceInput = {
   lane: Lane; scope: string; revision: string; contentDigest: string; title: string;
   reliability: number; observedAt: string; chunks: Chunk[];
 };
-export type Reader = { principal: string; purpose: string; scopes: string[]; lanes: Lane[] };
+export type Reader = {
+  principal: string; purpose: string; scopes: string[]; lanes: Lane[];
+  /** Limits code to these files. A trailing slash is a whole subtree. Left out, every file in scope counts. */
+  paths?: string[];
+};
 export type Filter = { reader: Reader; now: string; ledger: LedgerEntry[]; commit?: string; liveMaxAgeMs?: number };
 export type Hit = {
   chunkId: string; sourceId: string; rightsKey: string; lane: Lane; revision: string; title: string; reliability: number; observedAt: string;
@@ -123,6 +127,7 @@ export class EvidenceStore {
     if (s.lane === 'code' && s.revision !== f.commit) return 'skip';
     if (s.lane === 'live') { const age = now - utcMs(s.observed_at as string); if (age < 0 || age > (f.liveMaxAgeMs ?? 0)) return 'skip'; }
     if (!f.reader.lanes.includes(s.lane as Lane) || !f.reader.scopes.includes(s.scope as string)) return 'withheld';
+    if (s.lane === 'code' && f.reader.paths && !f.reader.paths.some((p) => s.source_id === p || (p.endsWith('/') && (s.source_id as string).startsWith(p)))) return 'withheld';
     const k = `${s.rights_key}|${s.revision}`;
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
     // A withdrawal can also name bytes, which differ from file to file under one key.
@@ -134,7 +139,7 @@ export class EvidenceStore {
     this.#db.exec('DELETE FROM allowed');
     const now = utcMs(f.now), memo = new Map<string, boolean>(), out = { allowed: 0, withheld: 0 };
     const add = this.#db.prepare('INSERT INTO allowed VALUES(?)');
-    for (const s of this.#db.prepare('SELECT id, rights_key, lane, scope, revision, digest, observed_at FROM source').all()) {
+    for (const s of this.#db.prepare('SELECT id, source_id, rights_key, lane, scope, revision, digest, observed_at FROM source').all()) {
       const g = this.#gate(s, f, now, memo);
       if (g !== 'skip') out[g]++;
       if (g === 'allowed') add.run(s.id as number);
