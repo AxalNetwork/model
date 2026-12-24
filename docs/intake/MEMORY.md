@@ -29,8 +29,8 @@ user. For that, run each role as its own operating system user.
 2. It refuses transcripts, raw logs, secrets, text that gives orders, and overlap with sealed evaluation cases.
 3. `admit` needs an accepted `Review` of that exact text, then a `memory_admission` `Decision` by a person. The
    author of the lesson, or of the change behind it, can be neither.
-4. Another current fix on the same topic is a conflict. Both stop being served until a person calls `resolve`,
-   or a new lesson names the one it replaces.
+4. Another current fix on the same topic is a conflict. Both stop being served until a person settles
+   it with `resolve`, in a decision that names every loser, or until a new lesson names the one it replaces.
 
 `lookup` repeats the checks on every read, and also checks expiry, withdrawals, changed symbols, changed
 dependencies and newer decisions. Each lesson comes with its author, reviewer, approver and evidence.
@@ -41,7 +41,7 @@ dependencies and newer decisions. Each lesson comes with its author, reviewer, a
 
 `buildGeneration` makes one reviewed set. `GenerationStore.activate` checks the manifest, payload, approval,
 allowed sources, activation time and withdrawals before it moves the active pointer. A failed or partial
-transfer leaves the old set active. A damaged active set falls back to the previous one if that is still safe,
+transfer, or a set that contradicts itself, leaves the old set active. A damaged active set falls back to the previous one if that is still safe,
 and otherwise nothing is served.
 
 `purge` deletes every held generation that contains a withdrawn source. If that was the active one and no
@@ -53,11 +53,13 @@ safe one is left, lookups stop until a new generation is approved.
   Until then, actor names are only text.
 - **Sealed cases (#5).** The scorer makes a file of hashes with `SealedStore.holdout`. Without that file no lesson
   can be staged.
+- **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file.
 - **Code state (#8).** `CodeState` supplies current digests for symbols, dependencies and decisions.
 
 ## Known limits
 
 - The sealed-case check finds shared names and eight equal words in a row. It misses a paraphrase.
+- Sealed cases should list their fix commit and issue as keys, not the base commit, which many lessons share.
 - A holdout file lets its holder test guesses, so treat it as private.
 - Order-giving text and raw logs are found by pattern. A reviewer still has to read the lesson.
 - Conflicts depend on topic names. `stage` also returns lessons on the same symbols for the reviewer to compare.

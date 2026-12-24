@@ -6,8 +6,8 @@ import { test } from 'node:test';
 import { deriveId, digestOf, linkTo } from '#shared';
 import { actor, claim, receipt, sourceRef } from '#test-support/records';
 import { appendRevocation } from '../../intake/index.ts';
-import { ADMIT, HoldoutGuard, holdoutFile, RESOLVE, sealLesson, type LessonDraft } from '../index.ts';
-import { admit, code, decisionOn, FILE, find, lesson, OTHER, rejected, reviewOf, SEALED, store, throwsCode, trust, withdraw } from './support.ts';
+import { ADMIT, HoldoutGuard, holdoutFile, sealLesson, type LessonDraft } from '../index.ts';
+import { admit, choose, code, decisionOn, FILE, find, lesson, OTHER, rejected, reviewOf, SEALED, store, throwsCode, trust, withdraw } from './support.ts';
 
 test('a lesson is invisible until a reviewer and a person who did not write it admit it, and then traces to its evidence', () => {
   const { s } = store(), x = lesson();
@@ -94,7 +94,7 @@ test('two fixes for one topic stop both until a person chooses, and a named repl
   assert.deepEqual([r.state, r.conflicts], ['conflicting', [a.lesson.id]]);
   assert.deepEqual(find(s), []);
   assert.throws(() => s.resolve(b.lesson.id, decisionOn(b.lesson)), throwsCode('ADMISSION_REFUSED'));
-  assert.deepEqual(s.resolve(b.lesson.id, decisionOn(b.lesson, RESOLVE)), [a.lesson.id]);
+  assert.deepEqual(s.resolve(b.lesson.id, choose(b.lesson, [a.lesson])), [a.lesson.id]);
   assert.deepEqual(find(s), [b.lesson.id]);
   const c = lesson({ tag: 'three', change: 'd'.repeat(40), guidance: 'Retry five times with a pause.', supersedes: [b.lesson.id] });
   assert.deepEqual(admit(s, c).superseded, [b.lesson.id]);

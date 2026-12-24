@@ -16,7 +16,7 @@ export type Lesson = {
   base: string; change: string | null;
   evidence: Link[];
   /** The rights key of every SourceRef in `evidence`: what a withdrawal names. */
-  sourceKeys: { source: string; key: string }[];
+  sourceKeys: { source: string; key: string; /** Digest of the whole file, so that a withdrawal of a copy is noticed. */ file: string | null }[];
   failedAttempts: { summary: string; reason: string; receipt: string | null }[];
   tests: { name: string; receipt: string }[];
   /** The Review of the underlying change, not of this lesson. */
@@ -39,7 +39,7 @@ const issuesOf = compileSchema(obj({
   id: { type: 'string', pattern: '^art_[0-9a-f]{32}$' }, digest: c('Digest'), format: { const: 'lesson/1' }, project: c('Project'), kind: { enum: [...LESSON_KINDS] },
   topic: { type: 'string', pattern: '^[a-z0-9][a-z0-9/-]{2,120}$' }, title: text(200), guidance: text(2000), rootCause: nullable(text(1000)),
   scope: obj({ repository: { type: 'string', pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$', maxLength: 200 }, paths: list(c('RepoPath'), 20, 1), symbols: list(obj({ path: c('RepoPath'), name: text(200), digest: c('Digest') })) }),
-  base: c('SourceSha'), change: nullable(c('SourceSha')), evidence: list(c('Link'), 50, 1), sourceKeys: list(obj({ source: c('RecordId'), key: text(200) })),
+  base: c('SourceSha'), change: nullable(c('SourceSha')), evidence: list(c('Link'), 50, 1), sourceKeys: list(obj({ source: c('RecordId'), key: text(200), file: nullable(c('Digest')) })),
   failedAttempts: list(obj({ summary: text(500), reason: text(500), receipt: nullable(c('RecordId')) }), 20), tests: list(obj({ name: text(200), receipt: c('RecordId') })),
   outcomeReview: nullable(c('RecordId')), confidence: { enum: ['low', 'medium', 'high'] },
   applicability: obj({ dependencies: list(obj({ name: text(200), version: text(100) })), decisions: list(obj({ id: text(100), digest: c('Digest') })), bounds: { type: 'string', maxLength: 500 } }),

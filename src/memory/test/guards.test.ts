@@ -12,7 +12,7 @@ import { admit, code, decisionOn, FILE, find, guard, KEY, lesson, NOW, OTHER, re
 const withSource = (over: Parameters<typeof sourceRef>[0], key = KEY) => {
   const x = lesson(), source = sourceRef({ id: deriveId('src', 'special'), path: FILE, ...over }), { id: _i, digest: _d, format: _f, ...draft } = x.lesson;
   const records: ContractRecord[] = [source, ...x.records.slice(1)];
-  return { records, lesson: sealLesson({ ...(draft as LessonDraft), evidence: [linkTo('supports', source), ...x.lesson.evidence.slice(1)], sourceKeys: [{ source: source.id, key }] }) };
+  return { records, lesson: sealLesson({ ...(draft as LessonDraft), evidence: [linkTo('supports', source), ...x.lesson.evidence.slice(1)], sourceKeys: [{ source: source.id, key, file: digestOf('file') }] }) };
 };
 
 test('evidence must be permitted, unrestricted, observed and named by its own rights key', () => {
