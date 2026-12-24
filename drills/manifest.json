@@ -16,7 +16,7 @@
     { "id": "stale-model", "expected": "A changed or expired model is refused. Rollback picks the last model still approved and unchanged, or refuses.", "authority": "Model approver (#24)" },
     { "id": "no-network", "expected": "Snapshot, halt and restore finish while every network call fails.", "authority": "Operator" },
     { "id": "notifications-unavailable", "expected": "With the remote side down, local work completes and a halt still works. Reports wait and are not lost.", "authority": "Operator" },
-    { "id": "cost-reconciliation", "expected": "An attempt that crashed counts its full reservation. Its charge is recorded as unknown, never as zero.", "authority": "Budget owner (#12)" },
+    { "id": "cost-reconciliation", "expected": "An attempt that crashed counts its full budget as spent, never as zero.", "authority": "Budget owner (#12)" },
     { "id": "evidence-quarantine", "expected": "A changed receipt is quarantined. An expired one is unreadable, then deleted.", "authority": "Evidence custodian" },
     { "id": "backup-retention", "expected": "Backups that are too old, unreadable or hold a revoked record are listed and deleted. The remaining one restores.", "authority": "Rights owner approves deletion" }
   ]

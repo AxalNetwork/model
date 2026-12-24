@@ -8,5 +8,5 @@ export type Operator = { project: string; policyVersion: string; clock: Clock; a
  */
 export const operatorEngine = (db: Database, o: Operator): PlannerEngine => new PlannerEngine({
   db, clock: o.clock, project: o.project, policyVersion: o.policyVersion,
-  authority: { mayDecide: (actorId, action) => actorId === o.actorId && action === 'plan.cancel', isRevoked: () => true },
+  authority: { mayDecide: (actorId, action) => actorId === o.actorId && action === 'plan.cancel', isAuthentic: () => false },
 });

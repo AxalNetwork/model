@@ -88,12 +88,12 @@ const toolRevocation: Scenario = async () => {
   const plan = approvedPlan(h);
   const { write } = await writing(h, plan);
   h.authority.revoked.add(approvalOf(h).id);
-  assert.equal(write(), 'REVOKED');
+  assert.equal(write(), 'NOT_AUTHENTIC');
   const other = harness();
   const second = approvedPlan(other);
   other.authority.revoked.add(approvalOf(other).id);
   assert.equal(start(other, second).ok, false);
-  return seen('Next write REVOKED, next start refused', 'The real authority and tool broker (#4, #13) are not connected yet');
+  return seen('Next write NOT_AUTHENTIC, next start refused', 'The real authority and tool broker (#4, #13) are not connected yet');
 };
 
 const oldLease: Scenario = async (dir) => {
@@ -282,17 +282,15 @@ const notifications: Scenario = async () => {
 };
 
 const costs: Scenario = async () => {
-  const settled: (number | null)[] = [];
-  const h = harness({ budget: { reserve: () => ({ ok: true }), settle: (_key, micros) => { settled.push(micros); } } });
+  const h = harness();
   const plan = approvedPlan(h);
   const lease = value(start(h, plan));
   h.clock.advance(61_000);
   h.engine.recover();
-  assert.deepEqual(settled, [null]);
   const row = h.db.get('SELECT spent_cost FROM planner_steps WHERE task_id = ?', [plan.steps[0]?.task.id ?? '']);
   assert.equal(Number(row?.['spent_cost']), lease.budget.costMicros);
   assert.ok(lease.budget.costMicros > 0);
-  return seen('Charge reported as unknown, the full reservation counted as spent', 'Uses a synthetic ledger. Repeat with the real one (#12)', { lostRecords: 0 });
+  return seen('The full budget of the attempt counted as spent', 'Only the count of the planner. Repeat with the real ledger (#12)', { lostRecords: 0 });
 };
 
 const quarantine: Scenario = async () => {

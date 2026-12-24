@@ -93,7 +93,7 @@ search and recovery do not need one. Never point it at files that nobody approve
 
 ## Costs after a crash
 
-Attempts without a final receipt count their whole reservation. Compare them with the ledger (#12). A charge
+Attempts without a final receipt count their whole budget. Compare them with the ledger (#12). A charge
 that nobody can determine stays unknown and needs a person. It is never set to zero.
 
 ## Changed evidence
