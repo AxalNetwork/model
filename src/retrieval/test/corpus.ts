@@ -26,9 +26,9 @@ export const withdraw = (ledger: LedgerEntry[], key: string, uses: 'all' | ('ret
 /** Indexes every document as it stood when its rights were good. The lapse and the withdrawal come afterwards. */
 export function build(path = ':memory:', docs = corpus.documents) {
   const store = new EvidenceStore(path);
-  store.putDecisions(docs.flatMap((d) => decide(rights(d), d.revision ?? 'r1', d.rights === 'expired' ? '2026-01-15T06:00:00Z' : undefined)));
-  for (const d of docs) store.putSource(toSource(d), { purpose: PURPOSE, now: '2026-01-15T00:00:00Z', ledger: [] });
-  store.putDecisions(docs.filter((d) => d.rights === 'none').flatMap((d) => decide(rights(d), 'r1').map((x) => ({ ...x, purpose: 'something else' }))));
+  const purpose = (d: Doc) => (d.rights === 'none' ? 'something else' : PURPOSE);
+  store.putDecisions(docs.flatMap((d) => decide(rights(d), d.revision ?? 'r1', d.rights === 'expired' ? '2026-01-15T06:00:00Z' : undefined).map((x) => ({ ...x, purpose: purpose(d) }))).filter((x, i, all) => all.findIndex((y) => y.id === x.id) === i));
+  for (const d of docs) store.putSource(toSource(d), { purpose: purpose(d), now: '2026-01-15T00:00:00Z', ledger: [] });
   const state = { ledger: docs.filter((d) => d.rights === 'revoked').reduce((l, d) => withdraw(l, rights(d)), [] as LedgerEntry[]), now: corpus.now };
   const options: AskOptions = { store, reader, commit: corpus.commit, now: () => state.now, ledger: () => state.ledger };
   return { store, state, options };

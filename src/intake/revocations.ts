@@ -1,5 +1,5 @@
 import { IntakeError, digestOf, utcMs } from './canonical.ts';
-import type { Revocation } from './types.ts';
+import { USES, type Revocation } from './types.ts';
 
 export type LedgerEntry = Revocation & { prev: string; digest: string };
 
@@ -9,6 +9,7 @@ export function appendRevocation(ledger: readonly LedgerEntry[], r: Omit<Revocat
   utcMs(r.at);
   if (!r.sourceKey || !r.reason || !r.actor) throw new IntakeError('revocation needs a source, a reason and an actor');
   if (r.uses !== 'all' && !r.uses.length) throw new IntakeError('revocation names no use');
+  if (r.uses !== 'all' && r.uses.some((u) => !USES.includes(u))) throw new IntakeError('revocation names an unknown use');
   const prev = ledger.at(-1)?.digest ?? 'genesis';
   const body = { ...r, seq: ledger.length + 1, prev };
   return [...ledger, { ...body, digest: digestOf(body) }];

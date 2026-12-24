@@ -37,7 +37,7 @@ export function parseGoogleDoc(doc: any): Parsed {
 const column = (n: number): string => (n < 26 ? '' : column(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
 
 /** One block per row, each value next to its column name, addressed by its A1 range. The first row is the header. */
-export function parseSheet(tabs: Tab[]): Parsed {
+export function parseSheet(tabs: Tab[], hiddenDropped = false): Parsed {
   const blocks: Block[] = [];
   for (const t of tabs) {
     const header = t.rows[0] ?? [], heading = [t.name];
@@ -47,5 +47,5 @@ export function parseSheet(tabs: Tab[]): Parsed {
       if (text) blocks.push({ text, heading, locator: { kind: 'range', tab: t.name, range: `A${i + 1}:${column(cells.length - 1)}${i + 1}` } });
     }
   }
-  return { blocks, warnings: [] };
+  return { blocks, warnings: hiddenDropped ? ['hidden_cells_dropped'] : [] };
 }

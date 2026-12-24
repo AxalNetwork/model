@@ -6,7 +6,7 @@ import { parseGoogleDoc, parseSheet } from './parsers/google.ts';
 import { parseMarkdown } from './parsers/markdown.ts';
 import { parsePdf } from './parsers/pdf.ts';
 import type { Parsed } from './parsers/types.ts';
-import { readXlsx } from './xlsx.ts';
+import { readBook } from './xlsx.ts';
 
 export const GDOC = 'application/vnd.google-apps.document', GSHEET = 'application/vnd.google-apps.spreadsheet';
 export type Content = { revision: string; trashed: boolean; mimeType: string; body: Uint8Array | object };
@@ -19,14 +19,14 @@ export const contentDigest = (body: Uint8Array | object): string => (body instan
 export function parseContent(c: Content): Parsed {
   if (!(c.body instanceof Uint8Array)) {
     if (c.mimeType === GDOC) return parseGoogleDoc(c.body);
-    if (c.mimeType === GSHEET) return parseSheet((c.body as { tabs: Parameters<typeof parseSheet>[0] }).tabs);
+    if (c.mimeType === GSHEET) { const b = c.body as { tabs: Parameters<typeof parseSheet>[0]; hiddenDropped?: boolean }; return parseSheet(b.tabs, b.hiddenDropped); }
     throw new IntakeError('unsupported type');
   }
   switch (c.mimeType) {
     case 'text/markdown': case 'text/plain': return parseMarkdown(new TextDecoder('utf-8', { fatal: true }).decode(c.body));
     case 'application/pdf': return parsePdf(c.body);
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': return parseDocx(c.body);
-    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': return parseSheet(readXlsx(c.body));
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { const b = readBook(c.body, 'drop'); return parseSheet(b.tabs, b.dropped); }
     default: throw new IntakeError('unsupported type');
   }
 }
@@ -53,13 +53,23 @@ export class GoogleContentReader implements ContentReader {
       return doc;
     }
     if (mime === GSHEET) {
-      const meta = await this.#g.json(new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets.properties(title,hidden,sheetType)`));
-      const names: string[] = (meta.sheets ?? []).filter((s: any) => !s.properties.hidden && s.properties.sheetType === 'GRID').map((s: any) => s.properties.title);
-      if (!names.length) return { tabs: [] };
+      const meta = await this.#g.json(new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=sheets(properties(title,hidden,sheetType),data(rowMetadata(hiddenByUser,hiddenByFilter),columnMetadata(hiddenByUser,hiddenByFilter)))`));
+      const grids = (meta.sheets ?? []).filter((s: any) => s.properties.sheetType === 'GRID'), shown = grids.filter((s: any) => !s.properties.hidden);
+      const names: string[] = shown.map((s: any) => s.properties.title), off = (m: any) => !!(m?.hiddenByUser || m?.hiddenByFilter);
+      let hiddenDropped = grids.length > shown.length;
+      if (!names.length) return { tabs: [], hiddenDropped };
       const url = new URL(`https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet`);
       for (const n of names) url.searchParams.append('ranges', `'${n.replace(/'/g, "''")}'`);
       const got = await this.#g.json(url);
-      return { tabs: names.map((name, i) => ({ name, rows: (got.valueRanges?.[i]?.values ?? []).map((r: unknown[]) => r.map(String)) })) };
+      // Hidden rows and columns become gaps, so the addresses of the others hold.
+      const tabs = names.map((name, i) => {
+        const { rowMetadata = [], columnMetadata = [] } = shown[i].data?.[0] ?? {};
+        return { name, rows: (got.valueRanges?.[i]?.values ?? []).map((r: unknown[], y: number) => {
+          if (off(rowMetadata[y])) { hiddenDropped = true; return []; }
+          return r.map((v, x) => { if (!off(columnMetadata[x])) return String(v); hiddenDropped = true; return ''; });
+        }) };
+      });
+      return { tabs, hiddenDropped };
     }
     if (mime.startsWith('application/vnd.google-apps.')) throw new IntakeError('unsupported type');
     return this.#g.bytes(new URL(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`));

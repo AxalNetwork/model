@@ -24,7 +24,7 @@ export function canonicalLocator(raw: string): string | null {
     const id = /^\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})(?:v\d+)?(?:\.pdf)?$/.exec(url.pathname)?.[1];
     if (id) return `arxiv:${id}`;
   }
-  if (host === 'doi.org' || host === 'dx.doi.org') return `doi:${decodeURIComponent(url.pathname.slice(1)).toLowerCase()}`;
+  if (host === 'doi.org' || host === 'dx.doi.org') { try { return `doi:${decodeURIComponent(url.pathname.slice(1)).toLowerCase()}`; } catch { return null; } }
   const query = [...url.searchParams].filter(([k]) => !TRACKING.test(k)).sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0));
   const q = query.length ? `?${new URLSearchParams(query)}` : '';
   return `https://${host}${url.port ? `:${url.port}` : ''}${url.pathname.replace(/\/+$/, '')}${q}`;

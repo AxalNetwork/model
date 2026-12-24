@@ -31,6 +31,17 @@ export class GoogleReader {
   async json(url: URL): Promise<any> { return JSON.parse(await (await this.#get(url)).text()); }
   async bytes(url: URL): Promise<Uint8Array> { return new Uint8Array(await (await this.#get(url)).arrayBuffer()); }
 
+  /** Every folder above this one that the grant can see, nearest first. */
+  async ancestors(folderId: string): Promise<string[]> {
+    const seen = new Set<string>();
+    for (let next = [folderId]; next.length;) {
+      const id = next.shift()!;
+      if (!ID.test(id)) throw new IntakeError('bad folder id');
+      const { parents = [] } = await this.json(new URL(`https://www.googleapis.com/drive/v3/files/${id}?supportsAllDrives=true&fields=parents`));
+      for (const p of parents as string[]) if (!seen.has(p)) { seen.add(p); next.push(p); }
+    }
+    return [...seen];
+  }
   async listFolder(folderId: string): Promise<DriveFile[]> {
     if (!ID.test(folderId)) throw new IntakeError('bad folder id');
     const out: DriveFile[] = [];
@@ -56,9 +67,11 @@ export const revisionOf = (f: DriveFile): string => f.headRevisionId ?? (f.versi
  * Metadata for every file under the approved folders. Excluded folders are not opened.
  * Shortcuts are recorded and never followed: what they point at is either in scope by itself or not wanted.
  */
-export async function walkApproved(reader: Pick<GoogleReader, 'listFolder'>, scope: Scope, capturedAt: string, maxFiles = 20_000): Promise<Observation[]> {
+export async function walkApproved(reader: Pick<GoogleReader, 'listFolder' | 'ancestors'>, scope: Scope, capturedAt: string, maxFiles = 20_000): Promise<Observation[]> {
   const out = new Map<string, Observation>();
   const visited = new Set<string>();
+  // An approved folder that sits under an excluded one is a contradiction in the scope, and a person has to settle it.
+  if (scope.excludedFolders.length) for (const f of scope.approvedFolders) if ((await reader.ancestors(f)).some((p) => scope.excludedFolders.includes(p))) throw new IntakeError('an approved folder lies inside an excluded folder');
   const queue = scope.approvedFolders.filter((f) => !scope.excludedFolders.includes(f)).map((id) => ({ id, chain: [id] }));
   for (let at = queue.shift(); at; at = queue.shift()) {
     if (visited.has(at.id)) continue;

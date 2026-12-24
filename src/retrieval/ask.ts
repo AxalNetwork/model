@@ -44,7 +44,7 @@ function cite(p: Passage, part: 'quote' | 'focus' = 'quote'): Citation {
   const text = p[part], from = part === 'quote' ? p.from : p.focusFrom;
   let locator = p.hit.locator;
   if (locator.kind === 'lines') { const line = (at: number) => p.hit.text.slice(0, at).split('\n').length - 1; const start = locator.start + line(from); locator = { kind: 'lines', start, end: locator.start + line(from + text.length - 1) }; }
-  return { chunkId: p.hit.chunkId, sourceId: p.hit.sourceId, lane: p.hit.lane, revision: p.hit.revision, locator, quote: text, chunkDigest: p.hit.digest };
+  return { chunkId: p.hit.chunkId, sourceId: p.hit.sourceId, lane: p.hit.lane, revision: p.hit.revision, locator, quote: text, chunkDigest: p.hit.digest, rightsKey: p.hit.rightsKey, fileDigest: p.hit.fileDigest };
 }
 
 /** Quotes authorized passages or says why it cannot. It writes no sentence of its own, so it cannot invent one. */
