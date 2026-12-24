@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.0",
+  "createdAt": "2026-12-24T12:00:00.000Z",
+  "actor": {
+    "type": "agent",
+    "id": "agent:coordinator-1",
+    "profile": "coordinator"
+  },
+  "links": [],
+  "kind": "Task",
+  "id": "task_b074a6afd500bbf0891340a1cdda223c",
+  "taskType": "change",
+  "title": "Repair a synthetic handler",
+  "parentTaskId": null,
+  "dependsOn": [],
+  "profile": "worker-developer",
+  "readPaths": [
+    "cloudflare-worker/src/"
+  ],
+  "writePaths": [
+    "cloudflare-worker/src/routes/example.ts"
+  ],
+  "preconditions": [
+    "The baseline test fails first."
+  ],
+  "exclusions": [
+    "No migration."
+  ],
+  "acceptance": [
+    "The example route test passes."
+  ],
+  "budget": {
+    "currency": "USD",
+    "maxCostMicros": 0,
+    "maxInputTokens": 20000,
+    "maxOutputTokens": 4000,
+    "maxWallMs": 600000,
+    "maxAttempts": 2
+  },
+  "deadline": "2026-12-31T12:00:00.000Z",
+  "riskTier": "low",
+  "idempotencyKey": "fixture:task:0001",
+  "digest": "sha256:5ab213c89e1881ae3ac44bd0bf8e59d2d9fc1b39ca08840d5bcf0154ec0ca5b7"
+}

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.0",
+  "createdAt": "2026-12-24T12:00:00.000Z",
+  "actor": {
+    "type": "agent",
+    "id": "agent:coordinator-1",
+    "profile": "coordinator"
+  },
+  "links": [],
+  "kind": "SourceRef",
+  "id": "src_b074a6afd500bbf0891340a1cdda223c",
+  "sourceType": "git_blob",
+  "locator": "github:AxalNetwork/StudioOS",
+  "revision": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "path": "wrangler.toml",
+  "startLine": 1,
+  "endLine": 2,
+  "contentDigest": null,
+  "rights": "permitted",
+  "sensitivity": "public",
+  "observedAt": "2026-12-24T12:00:00.000Z",
+  "evidenceState": "observed",
+  "digest": "sha256:aa8c2cfe31f475a4e23deffa2ec4ffa060023a0d5815e15a2b4dc507452edc93"
+}

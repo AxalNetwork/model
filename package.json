@@ -1,0 +1,32 @@
+{
+  "name": "@axalnetwork/model",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first engineering intelligence for StudioOS",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.24.0 <25",
+    "npm": ">=10.9.0"
+  },
+  "imports": {
+    "#shared": "./src/shared/index.ts",
+    "#shared/*": "./src/shared/*.ts",
+    "#test-support/*": "./test/support/*.ts"
+  },
+  "scripts": {
+    "generate": "node scripts/generate-types.ts --write && node --disable-warning=ExperimentalWarning scripts/fixtures.ts --write",
+    "validate": "node scripts/generate-types.ts --check && node --disable-warning=ExperimentalWarning scripts/validate.ts && node scripts/check-public.ts",
+    "fixtures": "node --disable-warning=ExperimentalWarning scripts/fixtures.ts --check",
+    "typecheck": "tsc --noEmit",
+    "test": "node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" \"security/**/*.test.ts\" \"eval/**/*.test.ts\" \"bench/**/*.test.ts\" \"adapters/**/*.test.ts\" \"sandbox/**/*.test.ts\" \"contracts/**/*.test.ts\" \"drills/**/*.test.ts\"",
+    "check": "npm run validate && npm run fixtures && npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8"
+  }
+}

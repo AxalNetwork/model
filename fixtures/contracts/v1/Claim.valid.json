@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.0",
+  "createdAt": "2026-12-24T12:00:00.000Z",
+  "actor": {
+    "type": "agent",
+    "id": "agent:coordinator-1",
+    "profile": "coordinator"
+  },
+  "links": [
+    {
+      "rel": "supports",
+      "kind": "SourceRef",
+      "id": "src_b074a6afd500bbf0891340a1cdda223c",
+      "digest": "sha256:8aa668035335490ef9d99507f6808e89ffa7c91cb38c4772cbb93e3f85322ad4"
+    }
+  ],
+  "kind": "Claim",
+  "id": "clm_b074a6afd500bbf0891340a1cdda223c",
+  "statement": "The synthetic configuration names one Worker.",
+  "basis": "configuration",
+  "evidenceState": "observed",
+  "uncertainty": null,
+  "digest": "sha256:10e6d80e80d287d48e2584d0d6fef846e638b6138bcc8c54365ce10aaca84887"
+}

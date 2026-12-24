@@ -1,0 +1,36 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.0",
+  "createdAt": "2026-12-24T12:00:00.000Z",
+  "actor": {
+    "type": "human",
+    "id": "human:approver-1",
+    "profile": null
+  },
+  "links": [],
+  "kind": "Decision",
+  "id": "dec_b074a6afd500bbf0891340a1cdda223c",
+  "decisionType": "task_authorization",
+  "subject": {
+    "rel": "subject",
+    "kind": "Task",
+    "id": "task_b074a6afd500bbf0891340a1cdda223c",
+    "digest": "sha256:0048a47d8a37039f26fe20bbbd3cb42ed5426d9d0260e75c05011389a983a6d3"
+  },
+  "requestedBy": "human:approver-1",
+  "outcome": "approved",
+  "reasons": [
+    {
+      "code": "WITHIN_SCOPE",
+      "message": "Bounded synthetic change."
+    }
+  ],
+  "actions": [
+    "task.run"
+  ],
+  "expiresAt": "2026-12-31T12:00:00.000Z",
+  "digest": "sha256:b861d3c5686bbdaea07ebfd0e9818dbb584a588598c6f54e0d322220b9fe3ba0"
+}
