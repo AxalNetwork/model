@@ -53,10 +53,10 @@ test('the command writes private files outside Git with owner-only access, and p
   assert.equal(ok.status, 0, ok.stderr);
   assert.ok(!/SYNTHETIC|SYN-/.test(ok.stdout));
   assert.equal(statSync(join(dir, 'out/manifest.json')).mode & 0o777, 0o600);
-  const inside = cli('reconcile', '--register', reg, '--config', cfg, '--private-out', join(root, 'private-out-test'));
+  const inside = cli('reconcile', '--register', reg, '--config', cfg, '--private-out', join(root, "private-out-test"));
   assert.equal(inside.status, 1);
   assert.match(inside.stderr, /outside every Git checkout/);
-  assert.ok(!existsSync(join(root, 'private-out-test')));
+  assert.ok(!existsSync(join(root, "private-out-test")));
 });
 
 test('a syntax error in private input is not quoted back', () => {

@@ -1,4 +1,4 @@
-import { sha256 } from './canonical.ts';
+import { deriveId } from './canonical.ts';
 
 const DRIVE_HOSTS = new Set(['drive.google.com', 'docs.google.com', 'sheets.google.com', 'slides.google.com']);
 const TRACKING = /^(utm_.*|gclid|fbclid|ref|ref_src|usp)$/i;
@@ -33,5 +33,5 @@ export function canonicalLocator(raw: string): string | null {
 /** Stable across reruns and row moves. A source without a locator is keyed by tab and Entry ID. */
 export function sourceKeyOf(locator: string, fallback: { tab: string; entryId: string }): string {
   const c = canonicalLocator(locator);
-  return `src_${sha256(c ? `locator|${c}` : `row|${fallback.tab}|${fallback.entryId}`).slice(0, 24)}`;
+  return c ? deriveId('src', 'locator', c) : deriveId('src', 'row', fallback.tab, fallback.entryId);
 }

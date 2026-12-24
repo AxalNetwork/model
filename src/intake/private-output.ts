@@ -1,3 +1,4 @@
+import { IntakeError } from './canonical.ts';
 import { chmodSync, existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
@@ -7,7 +8,7 @@ export function privateDir(path: string): string {
   let at = full;
   while (!existsSync(at)) at = dirname(at);
   for (let d = realpathSync(at); ; d = dirname(d)) {
-    if (existsSync(join(d, '.git'))) throw new Error('private output must be outside every Git checkout');
+    if (existsSync(join(d, '.git'))) throw new IntakeError('private output must be outside every Git checkout');
     if (d === dirname(d)) break;
   }
   mkdirSync(full, { recursive: true, mode: 0o700 });

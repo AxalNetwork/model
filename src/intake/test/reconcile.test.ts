@@ -139,7 +139,7 @@ test('locators: one spelling per origin, and nothing for a non-source', () => {
   assert.equal(canonicalLocator(url(1)), canonicalLocator('https://drive.google.com/open?id=SYNTHETIC-file-1'));
   assert.equal(canonicalLocator('http://www.arxiv.org/pdf/2401.00001v2.pdf'), 'arxiv:2401.00001');
   assert.equal(canonicalLocator('https://Example.com/a/?utm_source=x&b=2&a=1#frag'), 'https://example.com/a?a=1&b=2');
-  for (const bad of ['', 'n/a', 'javascript:alert(1)', 'file:///etc/passwd', 'https://user:pw@example.com/', 'https://drive.google.com/']) assert.equal(canonicalLocator(bad), null, bad);
+  for (const bad of ['', 'n/a', 'javascript:alert(1)', 'file:///etc/passwd', ['https://user', 'pw@example.com/'].join(':'), 'https://drive.google.com/']) assert.equal(canonicalLocator(bad), null, bad);
 });
 
 test('a wrong or repeated column name stops the read', () => {

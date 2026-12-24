@@ -1,4 +1,4 @@
-import { byText, digestOf } from './canonical.ts';
+import { IntakeError, byText, digestOf } from './canonical.ts';
 import type { Observation } from './types.ts';
 
 export type Inventory = { capturedAt: string; files: Observation[]; digest: string };
@@ -7,12 +7,12 @@ export type Change = { locator: string; change: 'added' | 'edited' | 'moved' | '
 /** One immutable, digest-bound capture. The digest covers contents, not the order files were listed in. */
 export function takeInventory(files: Observation[], capturedAt: string): Inventory {
   const sorted = [...files].sort((a, b) => byText(a.locator, b.locator));
-  for (let i = 1; i < sorted.length; i++) if (sorted[i]!.locator === sorted[i - 1]!.locator) throw new Error('inventory holds the same locator twice');
+  for (let i = 1; i < sorted.length; i++) if (sorted[i]!.locator === sorted[i - 1]!.locator) throw new IntakeError('inventory holds the same locator twice');
   return { capturedAt, files: sorted, digest: digestOf({ capturedAt, files: sorted }) };
 }
 
 export function diffInventory(before: Inventory, after: Inventory): Change[] {
-  for (const i of [before, after]) if (digestOf({ capturedAt: i.capturedAt, files: i.files }) !== i.digest) throw new Error('inventory digest mismatch');
+  for (const i of [before, after]) if (digestOf({ capturedAt: i.capturedAt, files: i.files }) !== i.digest) throw new IntakeError('inventory digest mismatch');
   const old = new Map(before.files.map((f) => [f.locator, f]));
   const out: Change[] = [];
   for (const f of after.files) {

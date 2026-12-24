@@ -62,7 +62,7 @@
   "same_content": 1
  },
  "revocations": 1,
- "manifestDigest": "2013253a8462c40fdb4d3dc9f9f44828d468ae43b1d100097c7bc4b9e2483349",
+ "manifestDigest": "sha256:7da732f97337fb1ff366e20ee3d8d943f544c0089d1e304ef29a4c22b34eb183",
  "blankRows": 0,
  "unapprovedColumnsDropped": 1
 }

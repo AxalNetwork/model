@@ -22,8 +22,7 @@ node src/intake/cli.ts reconcile --register ~/axal-private/register.xlsx --confi
 ```
 
 The second command refuses a folder inside a Git checkout. `fixtures/intake/basic/` holds a complete
-synthetic register, config and expected summary to copy the shape from. Node 22.18 or later is needed;
-there are no packages to install.
+synthetic register, config and expected summary to copy the shape from. Run `npm ci` once first.
 
 `counts.resourceIds`, `counts.evidenceIds`, `counts.exactIds` and `counts.candidateIds` are the four
 numbers to compare with an earlier inspection.

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { buildManifest, sanitizedSummary } from './manifest.ts';
 import { privateDir, writePrivate } from './private-output.ts';
@@ -44,7 +45,7 @@ function main(argv: string[]): number {
   return 0;
 }
 
-if (import.meta.main ?? process.argv[1]?.endsWith('src/intake/cli.ts')) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // Messages here never quote file contents. A JSON syntax error does, so it is replaced.
   try { process.exitCode = main(process.argv.slice(2)); } catch (e) { console.error(`intake failed: ${e instanceof SyntaxError ? 'input is not valid JSON' : (e as Error).message}`); process.exitCode = 1; }
 }

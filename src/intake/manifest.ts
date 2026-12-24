@@ -1,4 +1,4 @@
-import { byText, digestOf } from './canonical.ts';
+import { IntakeError, byText, digestOf } from './canonical.ts';
 import { classify, scoreReliability, type Reliability, type SourceClass } from './classify.ts';
 import { canonicalLocator, sourceKeyOf } from './locator.ts';
 import { verifyProvenance, type Scope } from './provenance.ts';
@@ -49,8 +49,8 @@ export function buildManifest(input: {
   const observed = new Map<string, Observation>();
   for (const o of input.observations) {
     const k = canonicalLocator(o.locator);
-    if (!k) throw new Error('observation without a usable locator');
-    if (observed.has(k)) throw new Error('two observations for one source');
+    if (!k) throw new IntakeError('observation without a usable locator');
+    if (observed.has(k)) throw new IntakeError('two observations for one source');
     observed.set(k, o);
   }
   const keyOf = (r: RegisterRow) => sourceKeyOf(r.locator, { tab: r.ref.tab, entryId: r.entryId || r.rowDigest });
@@ -105,8 +105,8 @@ export function buildManifest(input: {
 
 export function verifyManifest(m: Manifest): void {
   const { digest, ...body } = m;
-  if (m.schemaVersion !== 'intake-manifest/1') throw new Error('unknown manifest version');
-  if (digestOf(body) !== digest) throw new Error('manifest digest mismatch');
+  if (m.schemaVersion !== 'intake-manifest/1') throw new IntakeError('unknown manifest version');
+  if (digestOf(body) !== digest) throw new IntakeError('manifest digest mismatch');
 }
 
 /** Groups are reported, never merged: rights reviewed for one copy do not carry to another. */

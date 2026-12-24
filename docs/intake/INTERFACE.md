@@ -1,36 +1,26 @@
-# What intake, retrieval, memory and research need from other sessions
+# What intake, retrieval, memory and research use from other sessions
 
-Draft for the owners of the shared contracts. Until a published version exists, these modules use the
-local types named here and synthetic fixtures.
+## Shared contracts (issue #2)
 
-## Root tooling and `contracts/v1/` (issue #2)
+Built on `#shared` at commit `14281c2` of [PR 42](https://github.com/AxalNetwork/model/pull/42): canonical
+digests, `AxalError`, record validation and the test records. Refusals from this module carry the code
+`INTAKE_REFUSED`.
 
-- Root `package.json` with `"type": "module"` and Node 22.18 or later, the first release line that runs
-  TypeScript without a flag by default. The modules use Node built-ins only.
-- TypeScript options: `strict`, `noUncheckedIndexedAccess`, `erasableSyntaxOnly`,
-  `allowImportingTsExtensions`, `noEmit`.
-- Test command that covers `src/**/*.test.ts`:
+| Shared record | How it is used |
+|---|---|
+| `Decision` with `decisionType: "rights"` | `rightsFromDecision` turns it into the per-use form the rights gate evaluates |
+| `SourceRef` | The exact revision a rights decision is about |
 
-```bash
-node --test 'src/**/*.test.ts'
-```
+The actions that grant each use are `rights.store`, `rights.index`, `rights.retrieve`,
+`rights.commercial`, `rights.train` and `rights.redistribute`.
 
-| Contract | Local type today | Fields these modules rely on |
-|---|---|---|
-| `SourceRef` | `ManifestEntry` in `src/intake/manifest.ts` | source key, revision, content digest, locator within the source |
-| `Decision` | `RightsDecision`, `Adjudication` in `src/intake/types.ts` | subject bound by digest, verdict, preparer, reviewer, evidence, expiry |
-| `Claim` | planned in `src/retrieval/` | text, cited spans, support judgement |
-| `Review` | planned in `src/memory/` | reviewer distinct from author, verdict, reviewed digest |
-| `OperationReceipt` | planned in `src/research/` | reserved and actual cost, outcome, UTC |
-
-Requests: a claim must be able to cite several spans; a decision must be able to name the use it covers;
-`sourceSha` should be optional for private research, which has a revision and no commit.
+`Decision` has no field for purpose, so the caller supplies it. A purpose field would let the gate check
+it against what the reviewer approved.
 
 ## Code graph (issue #8)
 
-Read only, at one commit. Retrieval needs, for each node: a stable id, kind, path, start and end line,
-commit, content digest, symbol name and text. For each edge: from, to and type. A query at a commit the
-graph does not hold must fail rather than answer from another commit.
+Retrieval uses the published `GraphQueries` interface, read only and at one commit. A graph for another
+commit is refused. Text comes from the Git object store, because graph nodes carry positions and no text.
 
 ## Evaluation cases (issue #5)
 

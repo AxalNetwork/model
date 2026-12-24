@@ -42,7 +42,7 @@ test('requests are GET, refuse redirects and go to allowed hosts only', async ()
 
 test('inventory diffs name added, edited, moved and removed files, and refuse a tampered capture', () => {
   const a = takeInventory([observe(1), observe(2), observe(3), observe(4)], AS_OF);
-  const b = takeInventory([observe(1), observe(2, { contentDigest: 'changed' }), observe(3, { parents: [ROOT] }), observe(5)], AS_OF);
+  const b = takeInventory([observe(1), observe(2, { contentDigest: 'sha256:changed' }), observe(3, { parents: [ROOT] }), observe(5)], AS_OF);
   assert.deepEqual(diffInventory(a, b).map((c) => `${c.locator.at(-6)}${c.change}`), ['2edited', '3moved', '4removed', '5added']);
   assert.deepEqual(diffInventory(a, a), []);
   assert.throws(() => diffInventory(a, { ...b, files: b.files.slice(1) }), /digest/);

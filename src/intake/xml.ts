@@ -1,14 +1,15 @@
+import { IntakeError } from './canonical.ts';
 export type XmlNode = { name: string; attrs: Record<string, string>; children: (XmlNode | string)[] };
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (_, e: string) => {
   if (e[0] === '#') {
     const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    if (!(n > 0 && n <= 0x10ffff)) throw new Error('xml: bad character reference');
+    if (!(n > 0 && n <= 0x10ffff)) throw new IntakeError('xml: bad character reference');
     return String.fromCodePoint(n);
   }
   const v = ENTITIES[e];
-  if (v === undefined) throw new Error('xml: unknown entity');
+  if (v === undefined) throw new IntakeError('xml: unknown entity');
   return v;
 });
 
@@ -20,21 +21,21 @@ export function parseXml(text: string): XmlNode {
   for (let m = re.exec(text); m; m = re.exec(text)) {
     const top = stack[stack.length - 1]!;
     const t = m[0];
-    if (t === '<!') throw new Error('xml: document types are refused');
-    if (t === '<') throw new Error('xml: malformed tag');
+    if (t === '<!') throw new IntakeError('xml: document types are refused');
+    if (t === '<') throw new IntakeError('xml: malformed tag');
     if (m[1] !== undefined) top.children.push(m[1]);
-    else if (m[2] !== undefined) { if (stack.length < 2 || top.name !== m[2]) throw new Error('xml: mismatched tag'); stack.pop(); }
+    else if (m[2] !== undefined) { if (stack.length < 2 || top.name !== m[2]) throw new IntakeError('xml: mismatched tag'); stack.pop(); }
     else if (m[3] !== undefined) {
       const attrs: Record<string, string> = Object.create(null);
       for (const a of m[4]!.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs[a[1]!] = decode(a[2] ?? a[3] ?? '');
       const node: XmlNode = { name: m[3], attrs, children: [] };
       top.children.push(node);
-      if (!m[5]) { if (stack.length > 256) throw new Error('xml: too deep'); stack.push(node); }
+      if (!m[5]) { if (stack.length > 256) throw new IntakeError('xml: too deep'); stack.push(node); }
     } else if (!t.startsWith('<')) top.children.push(decode(t));
   }
-  if (stack.length !== 1) throw new Error('xml: unclosed tag');
+  if (stack.length !== 1) throw new IntakeError('xml: unclosed tag');
   const el = root.children.filter((c): c is XmlNode => typeof c !== 'string');
-  if (el.length !== 1) throw new Error('xml: expected one root element');
+  if (el.length !== 1) throw new IntakeError('xml: expected one root element');
   return el[0]!;
 }
 
