@@ -85,6 +85,7 @@ test('unknown usage keeps the full amount held, blocks a retry and is never zero
     const { id } = running(ledger, requestOf(t));
     const r = ledger.settle(id, settlement({ usage })).reservation;
     assert.deepEqual([r.state, r.billedMicros, ledger.account(t.id).unresolvedMicros], ['unresolved', null, HELD]);
+    assert.deepEqual([ledger.account(t.id).available.costMicros, ledger.account(t.id).available.calls], [10_000 - HELD, 19]);
     assert.equal(ledger.costOf(id).billedMicros, null);
     assert.throws(() => ledger.reserve(requestOf(t, { attempt: 2 })), { code: 'ATTEMPT_BLOCKED' });
     assert.throws(() => ledger.release(id), { code: 'RESERVATION_STATE' });
@@ -223,16 +224,17 @@ test('one ledger does not see the tasks of another project', () => {
 });
 
 test('a random mix of operations never overspends and always replays to the same balance', () => {
-  let seed = 20261224;
-  const random = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+  let step = 0;
+  const random = (n: number): number => Number.parseInt(digestOf(['random mix', step += 1]).slice(7, 19), 16) % n;
   const { ledger, clock } = newLedger();
   const t = opened(ledger, 'random', { maxCostMicros: 12_000, maxAttempts: 10 }, 60);
   const ids: string[] = [];
   let refusals = 0;
+  const seen = new Set<string>();
   for (let i = 0; i < 400; i += 1) {
     clock.advance(1);
     const key = `op:random:${String(random(40)).padStart(4, '0')}`;
-    const id = ids.length ? ids[random(ids.length)]! : '';
+    const id = ids.length ? ids[Math.max(0, ids.length - 1 - random(6))]! : '';
     try {
       switch (random(6)) {
         case 0: case 1: ids.push(ledger.reserve(requestOf(t, { idempotencyKey: key, attempt: 1 + random(3), ceiling: { output_tokens: 1 + (key.length + Number(key.slice(-4))) * 20 }, wallMs: 100 })).reservation.id); break;
@@ -244,9 +246,11 @@ test('a random mix of operations never overspends and always replays to the same
     } catch (e) { if (typeof (e as { code?: unknown }).code !== 'string') throw e; refusals += 1; }
     const a = ledger.account(t.id);
     assert.ok(a.available.costMicros >= 0 && a.available.calls >= 0);
+    for (const r of ledger.attempts([t.id])) seen.add(r.state);
     const billed = ledger.attempts([t.id]).reduce((n, r) => n + (r.billedMicros ?? (r.state === 'released' ? 0 : r.reservedMicros)), 0);
     assert.equal(a.limits.costMicros - a.available.costMicros, billed);
   }
-  assert.ok(refusals > 0 && ids.length > 10);
+  assert.ok(refusals > 0);
+  assert.deepEqual([...seen].sort(), ['released', 'reserved', 'settled', 'unresolved']);
   assert.ok(ledger.verify().events > 40);
 });
