@@ -54,7 +54,8 @@ safe one is left, lookups stop until a new generation is approved.
 - **Sealed cases (#5).** The scorer makes a file of hashes with `SealedStore.holdout`. Without that file no lesson
   can be staged.
 - **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file.
-- **Code state (#8).** `CodeState` supplies current digests for symbols, dependencies and decisions.
+- **Code state (#8).** `symbolDigests` makes symbol digests from the code graph and the files of one commit. The
+  caller supplies the current versions of dependencies and digests of decisions.
 
 ## Known limits
 

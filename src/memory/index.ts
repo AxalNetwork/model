@@ -7,3 +7,4 @@ export { HoldoutGuard, holdoutFile, type HoldoutFile, type SealedCase } from './
 export { LESSON_KINDS, lessonSubject, sealLesson, type Lesson, type LessonDraft, type LessonKind } from './lesson.ts';
 export { type CodeState, type Found, type Query, type StaleReason } from './lookup.ts';
 export { Memory, STORES, type MemoryOptions, type Role, type StoreName } from './stores.ts';
+export { symbolDigests, type SymbolGraph } from './code-state.ts';
