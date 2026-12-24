@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/3';
+export const CLASSIFIER_VERSION = 'rules/4';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -33,6 +33,8 @@ const PURPOSE: [RegExp, Cause][] = [
   [/\btests?\b|test:|shard|worker-\d|\bunit\b|\be2e\b|lint|drift/i, 'code-error'],
 ];
 const purpose = (name: string | null): Cause | null => (name === null ? null : PURPOSE.find(([pattern]) => pattern.test(name))?.[1] ?? null);
+/** A step that compiles, bundles and tests at once does not say which of them failed. */
+const mixed = (name: string): boolean => new Set(PURPOSE.filter(([pattern, cause]) => ['typecheck-failure', 'dependency-failure', 'build-failure', 'code-error'].includes(cause) && pattern.test(name)).map(([, cause]) => cause)).size > 1;
 const SECURITY = /\bscan\b|gitleaks|codeql|secret|security|\bsast\b/i;
 /** Failures that a second attempt on the same commit may legitimately not show. */
 const RETRY_SENSITIVE = new Set<Code>(['assertion', 'timeout', 'exit-nonzero']);
@@ -171,7 +173,14 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     }
     let cause: Cause | null = primary ? CODES[primary.code] ?? null : null;
     if (primary?.code === 'module-not-found') cause = place === 'dependency-failure' || place === 'typecheck-failure' || place === 'code-error' ? place : 'build-failure';
-    if (primary?.code === 'exit-nonzero' || !primary) cause = place;
+    if (primary?.code === 'exit-nonzero' || !primary) cause = mixed(failure.step ?? job.name) || mixed(primary?.subject ?? '') ? null : place;
+    // One attempt that ran out of memory or disk fits a leak in the code as well as a machine that is too small.
+    if ((primary?.code === 'out-of-memory' || primary?.code === 'no-space') && !passedOnHead(failure)) {
+      missing.add(`a second result of "${job.name}", or its result on the base commit, with the memory and disk of its runner`);
+      add('insufficient-evidence', 0.6, `${job.name} ran out of machine resources once, which the code or the machine could cause.`, evidence);
+      add('runner-capacity', 0.4, 'The machine may be too small or too busy.', evidence); add('code-error', 0.35, 'The change may use too much memory or disk.', evidence);
+      continue;
+    }
     // The same assertion means something else once it runs against the published service.
     if ((primary?.code === 'assertion' || primary?.code === 'timeout') && (place === 'smoke-failure' || place === 'admission-failure' || place === 'deployment-failure')) cause = place;
     if (primary?.code === 'migration-apply' || ((!primary || primary.code === 'exit-nonzero') && subject === 'release' && /migration/i.test(`${failure.step ?? ''} ${failure.step === null ? job.name : ''}`))) {

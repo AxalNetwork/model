@@ -552,6 +552,13 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     if (expression) look(expression);
     return found;
   }
+  /** True when every value an expression can have is an object literal that sets no method. */
+  function withoutMethod(expression: ts.Expression): boolean {
+    const value = unwrap(expression)!;
+    if (ts.isConditionalExpression(value)) return withoutMethod(value.whenTrue) && withoutMethod(value.whenFalse);
+    if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return withoutMethod(value.right);
+    return ts.isObjectLiteralExpression(value) && value.properties.every((item) => (ts.isSpreadAssignment(item) ? withoutMethod(item.expression) : item.name !== undefined && !ts.isComputedPropertyName(item.name) && nameOf(item.name) !== 'method'));
+  }
   /** Where a request helper takes its method from. The caller's body is not its options, so an unclear case stays unknown. */
   function wrapperMethod(options: ts.Expression | undefined, symbol: number): WrapperMethod {
     let value = unwrap(options);
@@ -565,7 +572,13 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     if (!value || !ts.isObjectLiteralExpression(value)) return value ? methodOf(value) : null;
     let from: WrapperMethod = 'GET';
     for (const property of value.properties) {
-      if (ts.isSpreadAssignment(property)) { const own = parameterIn(property.expression, symbol); from = own ? { options: own.index } : null; continue; }
+      if (ts.isSpreadAssignment(property)) {
+        // `...(headers ? { headers } : {})` cannot change the method.
+        if (withoutMethod(property.expression)) continue;
+        const own: ReturnType<typeof parameterIn> = from === 'GET' ? parameterIn(property.expression, symbol) : null;
+        from = own ? { options: own.index } : null;
+        continue;
+      }
       if (!property.name || nameOf(property.name) !== 'method') continue;
       const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
       if (text !== null && !text.includes(HOLE)) { from = text.toUpperCase(); continue; }
