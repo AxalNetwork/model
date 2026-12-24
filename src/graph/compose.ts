@@ -1,0 +1,248 @@
+/**
+ * Whole-repository relations that no single file states: which URL a route
+ * answers after every mount, which route a frontend request reaches, which
+ * tables exist, and which binding an `env.NAME` means. Recomputed on every
+ * build from per-file facts, so it needs no invalidation rule of its own.
+ */
+import { posix } from 'node:path';
+import type { FactTarget, RouterRef, Span } from './facts.ts';
+import type { Answer, Edge, Head, World } from './link.ts';
+
+export interface Endpoint { app: string; method: string; path: string; route: string; seq: number; mounts: string[] }
+export interface Located extends Edge { path: string }
+export interface Composed { edges: Located[]; endpoints: Endpoint[]; tables: string[] }
+
+const HOLE = '\u0001';
+const joinPath = (a: string, b: string): string => {
+  const left = a.replace(/\/+$/, '');
+  const right = b === '' || b === '/' ? '' : b.startsWith('/') ? b : `/${b}`;
+  return `${left}${right}` || '/';
+};
+
+/** 2: the request surely has this shape. 1: it could, if an interpolation takes one value. 0: no. */
+export function matchPath(pattern: string, request: string): 0 | 1 | 2 {
+  const want = pattern.split('/').filter(Boolean);
+  const have = request.split('/').filter(Boolean);
+  let sure: 1 | 2 = 2;
+  for (let i = 0; i < want.length; i += 1) {
+    const segment = want[i]!;
+    if (segment === '*') return sure;
+    const value = have[i];
+    const parameter = /^:([\w-]+)(\{.*\})?(\?)?$/.exec(segment);
+    if (value === undefined) return parameter?.[3] && i === want.length - 1 ? sure : 0;
+    if (parameter) {
+      if (parameter[2] && !value.includes(HOLE)) { try { if (!new RegExp(`^${parameter[2].slice(1, -1)}$`).test(value)) return 0; } catch { sure = 1; } }
+    } else if (value.includes(HOLE)) {
+      const pieces = value.split(HOLE).map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      if (!new RegExp(`^${pieces.join('.*')}$`).test(segment)) return 0;
+      sure = 1;
+    } else if (segment !== value) return 0;
+  }
+  return have.length === want.length ? sure : 0;
+}
+
+interface Node { id: string; path: string; prefix: string }
+interface Entry { seq: number; kind: 'route' | 'mount'; path: string | null; method?: string; route?: string; child?: string; edge: string }
+
+export function compose(world: World, heads: Map<string, Head>): Composed {
+  const edges: Located[] = [];
+  const push = (path: string, kind: Edge['kind'], from: string, answer: Answer, label: string, span: Span, reason: string | null = null): void => {
+    const rest = answer.slice(1);
+    edges.push(answer[0] === 'U' ? { path, kind, from, to: null, label, resolution: 'unresolved', reason: rest, span }
+      : { path, kind, from, to: answer[0] === 'P' ? `pkg:${rest}` : rest, label, resolution: answer[0] === 'P' ? 'external' : 'resolved', reason, span });
+  };
+  const id = (path: string, head: Head, index: number): string => (index < 0 ? path : `${path}#${head.symbols[index]!.q}`);
+
+  // --- Routers and mounts ------------------------------------------------
+
+  const routers = new Map<string, Node>();
+  const factories = new Map<string, string>();
+  for (const [path, head] of heads) for (const router of head.routers) {
+    const key = `${path}#${router.key}`;
+    routers.set(key, { id: key, path, prefix: router.prefix });
+    if (router.factory !== undefined) factories.set(id(path, head, router.factory), key);
+  }
+  const made = new Map<string, { path: string; head: Head; target: FactTarget }>();
+  for (const [path, head] of heads) for (const value of head.made) made.set(id(path, head, value.symbol), { path, head, target: value.target });
+  const routerOf = (path: string, head: Head, ref: RouterRef): Answer => {
+    if ('key' in ref) return routers.has(`${path}#${ref.key}`) ? `S${path}#${ref.key}` : `Urouter expression is not followed`;
+    if ('param' in ref) return 'Urouter is a parameter';
+    const answer = world.target(path, head, ref.target, ref.called ?? false);
+    const target = answer.slice(1);
+    if (answer[0] === 'S' && routers.has(target)) return answer;
+    if ((answer[0] === 'C' || answer[0] === 'S') && factories.has(target)) return `S${factories.get(target)!}`;
+    const built = made.get(target);
+    if (answer[0] === 'S' && built) { const factory = factories.get(world.target(built.path, built.head, built.target).slice(1)); if (factory) return `S${factory}`; }
+    return answer[0] === 'U' ? answer : answer[0] === 'P' ? `Uhandler comes from ${target}` : 'Utarget is not a router';
+  };
+
+  const entries = new Map<string, Entry[]>();
+  const mounted = new Set<string>();
+  const add = (router: string, entry: Entry): void => { const list = entries.get(router); if (list) list.push(entry); else entries.set(router, [entry]); };
+  const handled = (path: string, head: Head, from: string, handlers: FactTarget[], span: Span): void => {
+    for (const handler of handlers) {
+      const answer = world.target(path, head, handler);
+      const label = 'local' in handler ? head.symbols[handler.local]!.name : handler.name;
+      push(path, 'handles', from, answer.replace(/^[CV]/, 'S'), [label, ...(handler.members ?? [])].join('.'), span);
+    }
+  };
+  for (const [path, head] of heads) {
+    for (const route of head.routes) {
+      const from = id(path, head, route.symbol);
+      const owner = routerOf(path, head, route.router);
+      if (owner[0] === 'S') add(owner.slice(1), { seq: route.span[2], kind: 'route', method: route.method, path: route.path, route: from, edge: from });
+      handled(path, head, from, route.handlers, route.span);
+    }
+    for (const mount of head.mounts) {
+      if (mount.parent === null) continue;
+      const parent = routerOf(path, head, mount.parent);
+      const from = parent[0] === 'S' ? parent.slice(1) : path;
+      if (mount.middleware) { handled(path, head, from, mount.before ?? [], mount.span); continue; }
+      const child = routerOf(path, head, mount.child);
+      push(path, 'mounts', from, child, mount.path ?? '?', mount.span);
+      if (parent[0] === 'S' && child[0] === 'S') {
+        add(from, { seq: mount.span[2], kind: 'mount', path: mount.path, child: child.slice(1), edge: `${path}:${mount.span[0]}` });
+        mounted.add(child.slice(1));
+      }
+    }
+  }
+
+  // Route modules that a generated registry mounts: after every written mount, or just before a named router.
+  for (const registry of world.conventions.registries) {
+    if (!routers.has(registry.app) || !world.files.has(registry.statedIn)) continue;
+    let after = Number.MAX_SAFE_INTEGER / 2;
+    for (const path of world.list(registry.directory)) {
+      const head = heads.get(path);
+      if (!head || posix.basename(path).startsWith('_') || path.endsWith('.d.ts')) continue;
+      head.mounts.forEach((mount, index) => {
+        if (mount.parent !== null) return;
+        const child = routerOf(path, head, mount.child);
+        push(path, 'mounts', registry.app, child, mount.path ?? '?', mount.span, `mounted through ${registry.statedIn}`);
+        if (child[0] !== 'S') return;
+        const before = (mount.before ?? []).map((target) => routerOf(path, head, { target })).filter((answer) => answer[0] === 'S').map((answer) => answer.slice(1));
+        const first = (entries.get(registry.app) ?? []).filter((entry) => entry.child !== undefined && before.includes(entry.child)).map((entry) => entry.seq);
+        const seq = first.length ? Math.min(...first) - 0.5 + index / 1000 : (after += 1);
+        add(registry.app, { seq, kind: 'mount', path: mount.path, child: child.slice(1), edge: `${path}:${mount.span[0]}` });
+        mounted.add(child.slice(1));
+      });
+    }
+  }
+
+  const endpoints: Endpoint[] = [];
+  for (const app of [...routers.keys()].sort()) {
+    if (mounted.has(app)) continue;
+    let seq = 0;
+    const walk = (router: string, prefix: string, chain: string[], seen: string[]): void => {
+      if (seen.includes(router)) return;
+      const base = joinPath(prefix, routers.get(router)!.prefix);
+      for (const entry of (entries.get(router) ?? []).slice().sort((a, b) => a.seq - b.seq || (a.edge < b.edge ? -1 : 1))) {
+        if (entry.path === null) continue; // Its edge or symbol already shows the path as unknown.
+        if (entry.kind === 'route') endpoints.push({ app, method: entry.method!, path: joinPath(base, entry.path), route: entry.route!, seq: (seq += 1), mounts: chain });
+        else walk(entry.child!, joinPath(base, entry.path), [...chain, entry.edge], [...seen, router]);
+      }
+    };
+    walk(app, '', [], []);
+  }
+
+  // --- Requests ----------------------------------------------------------
+
+  interface Wrapper { prefix: string; param: number; method: string | null }
+  const wrappers = new Map<string, Wrapper>();
+  // A wrapper of a wrapper needs the inner one first; four rounds cover any chain seen, and a fifth would change nothing.
+  for (let round = 0, changed = true; changed && round < 8; round += 1) {
+    changed = false;
+    for (const [path, head] of heads) for (const wrapper of head.wrappers) {
+      const key = id(path, head, wrapper.symbol);
+      if (wrappers.has(key)) continue;
+      const inner: Wrapper | undefined = wrapper.via === 'fetch' ? { prefix: '', param: 0, method: null } : wrappers.get(world.target(path, head, wrapper.via).slice(1));
+      if (!inner || inner.param !== 0) continue;
+      wrappers.set(key, { prefix: inner.prefix + wrapper.prefix, param: wrapper.param, method: wrapper.method === 'GET' ? null : wrapper.method });
+      changed = true;
+    }
+  }
+  const byApp = new Map<string, Endpoint[]>();
+  for (const endpoint of endpoints) { const list = byApp.get(endpoint.app); if (list) list.push(endpoint); else byApp.set(endpoint.app, [endpoint]); }
+  for (const [path, head] of heads) {
+    const origin = world.conventions.origins.find((entry) => path.startsWith(entry.from));
+    if (!origin || world.files.get(path)?.role === 'test') continue;
+    const routes = byApp.get(origin.app) ?? [];
+    for (const call of head.urlCalls) {
+      let url = call.url;
+      let method = call.method;
+      if (call.callee !== 'fetch') {
+        const wrapper = wrappers.get(world.target(path, head, call.callee).slice(1));
+        if (!wrapper || wrapper.param !== 0) continue;
+        url = wrapper.prefix + url;
+        method = wrapper.method ?? method;
+      }
+      const from = id(path, head, call.by);
+      const label = `${method ?? '?'} ${url.replaceAll(HOLE, '${}')}`;
+      if (/^https?:\/\//.test(url)) { push(path, 'requests', from, `P${url.split('/').slice(0, 3).join('/').replaceAll(HOLE, '*')}`, label, call.span); continue; }
+      const clean = url.replace(/[?#].*$/, '');
+      if (!clean.startsWith('/')) { push(path, 'requests', from, clean.startsWith(HOLE) ? 'Uthe URL is computed' : 'Urelative URL', label, call.span); continue; }
+      const [answer, reason] = match(routes, method, clean);
+      push(path, 'requests', from, answer, label, call.span, reason);
+    }
+  }
+
+  // --- Tables ------------------------------------------------------------
+
+  const tables = new Set<string>();
+  for (const head of heads.values()) for (const fact of head.sql) if (fact.object === 'table' && fact.name && (fact.op === 'creates' || fact.note?.startsWith('rename to '))) tables.add((fact.op === 'creates' ? fact.name : fact.note!.slice(10)).toLowerCase());
+  for (const [path, head] of heads) for (const fact of head.sql) {
+    const from = fact.by >= 0 && head.symbols[fact.by]!.q !== '<file>' ? id(path, head, fact.by) : path;
+    const known = fact.name !== null && (fact.object !== 'table' || tables.has(fact.name.toLowerCase()));
+    push(path, fact.op, from, known ? `S${fact.object}:${fact.name!.toLowerCase()}` : fact.name === null ? 'Uthe name is computed' : 'Uno DDL at this commit creates it', fact.name ?? '?', fact.span, fact.note ?? null);
+  }
+
+  // --- Bindings ----------------------------------------------------------
+
+  const workers: { root: string; config: string; name: string; main: string | null }[] = [];
+  for (const [path, head] of heads) {
+    if (!head.worker) continue;
+    const answer = world.ask(`P\0${posix.join(posix.dirname(path), 'x')}\0./${head.worker.main}`);
+    const main = answer[0] === 'F' ? answer.slice(1) : null;
+    workers.push({ root: main ? `${posix.dirname(main)}/` : `${posix.dirname(path)}/`, config: path, name: head.worker.name, main });
+    push(path, 'binds', path, main ? `F${main}` : 'Uentry module is not at this commit', `main = ${head.worker.main}`, head.worker.span, 'Worker entry module');
+    for (const binding of head.bindings) {
+      const from = `${path}#${head.symbols[binding.symbol]!.q}`;
+      push(path, 'binds', path, `S${from}`, binding.name, binding.span, `${binding.kind}${binding.env ? ` in env.${binding.env}` : ''}`);
+      if (!binding.className) continue;
+      push(path, 'binds', from, binding.script && binding.script !== head.worker.name ? 'Uclass lives in another Worker script' : main ? world.ask(`X\0${main}\0${binding.className}`).replace(/^[CV]/, 'S') : 'Uentry module is not at this commit', binding.className, binding.span, 'implementing class');
+    }
+  }
+  workers.sort((a, b) => b.root.length - a.root.length || a.config.length - b.config.length || (a.config < b.config ? -1 : 1));
+  for (const [path, head] of heads) {
+    if (!head.env.length) continue;
+    const roots = workers.filter((worker) => path.startsWith(worker.root));
+    const own = roots.filter((worker) => worker.root === roots[0]!.root);
+    if (!own.length) continue;
+    for (const use of head.env) {
+      const holder = own.map((worker) => heads.get(worker.config)!.bindings.filter((binding) => binding.name === use.name).sort((a, b) => a.env.length - b.env.length).map((binding) => `${worker.config}#${heads.get(worker.config)!.symbols[binding.symbol]!.q}`)[0]).find(Boolean);
+      push(path, 'uses-binding', id(path, head, use.by), holder ? `S${holder}` : 'Unot declared in the Worker configuration (a secret, or an optional variable)', use.name, use.span);
+    }
+  }
+  return { edges, endpoints, tables: [...tables].sort() };
+}
+
+/** The route a request reaches: the first registered one that surely matches, else the possibilities, stated as such. */
+function match(routes: Endpoint[], method: string | null, url: string): [Answer, string | null] {
+  // An interpolation glued to the end of a segment is nearly always a query string.
+  const plain = /[^/\u0001]\u0001$/.test(url) ? url.slice(0, -1) : url;
+  const sure = new Set<string>();
+  const possible = new Set<string>();
+  let elsewhere = false;
+  for (const endpoint of routes) {
+    const level = matchPath(endpoint.path, plain);
+    if (!level) continue;
+    if (method !== null && endpoint.method !== method && endpoint.method !== 'ALL') { elsewhere = true; continue; }
+    (level === 2 ? sure : possible).add(endpoint.route);
+    if (level === 2 && method !== null) break;
+  }
+  if (method !== null && sure.size) return [`S${[...sure][0]!}`, null];
+  if (sure.size === 1) return [`S${[...sure][0]!}`, null];
+  if (sure.size) return [`Umethod is computed: ${sure.size} routes share the path`, null];
+  if (possible.size === 1) return [`S${[...possible][0]!}`, 'the only route an interpolated segment could name'];
+  if (possible.size) return [`Uan interpolated segment could name ${possible.size} routes`, null];
+  return [elsewhere ? 'Uthe path exists but not for this method' : 'Uno route at this commit matches', null];
+}
