@@ -20,8 +20,8 @@ export function claimNamespace(db: Database, project: string, plane: Plane): voi
 export interface ApprovalView { isCurrent(approvalDigest: string): boolean }
 
 const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'authority', sql: `
-  CREATE TABLE coordination_approvals (digest TEXT PRIMARY KEY, decision_id TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT) STRICT;
-  CREATE TABLE coordination_switch (only INTEGER PRIMARY KEY CHECK (only = 1), config TEXT, decision_id TEXT, expires_at TEXT, reason TEXT NOT NULL, at TEXT NOT NULL, stopped_at TEXT) STRICT;
+  CREATE TABLE coordination_approvals (digest TEXT PRIMARY KEY, decision TEXT NOT NULL, expires_at TEXT NOT NULL, revoked_at TEXT) STRICT;
+  CREATE TABLE coordination_switch (only INTEGER PRIMARY KEY CHECK (only = 1), config TEXT, decision TEXT, expires_at TEXT, reason TEXT NOT NULL, at TEXT NOT NULL, stopped_at TEXT) STRICT;
 ` }];
 
 /**
@@ -44,14 +44,14 @@ export class AuthorityLedger implements ApprovalView {
   /** Lists the approval of a task, so that its envelopes can be checked. `subject` is what was approved. */
   recordApproval(decision: Decision, subject: { id: string; digest: string; project: string }, action: string): void {
     this.#check(decision, subject, action);
-    this.#db.run('INSERT INTO coordination_approvals VALUES (?, ?, ?, NULL) ON CONFLICT (digest) DO NOTHING', [decision.digest, decision.id, String(decision.expiresAt)]);
+    this.#db.run('INSERT INTO coordination_approvals VALUES (?, ?, ?, NULL) ON CONFLICT (digest) DO NOTHING', [decision.digest, JSON.stringify(decision), String(decision.expiresAt)]);
   }
   revoke(approvalDigest: string): void {
     this.#db.run('UPDATE coordination_approvals SET revoked_at = ? WHERE digest = ? AND revoked_at IS NULL', [nowUtc(this.#clock), approvalDigest]);
   }
   isCurrent(approvalDigest: string): boolean {
     const row = this.#db.get('SELECT * FROM coordination_approvals WHERE digest = ?', [approvalDigest]);
-    return row !== undefined && row['revoked_at'] === null && nowUtc(this.#clock) < String(row['expires_at']) && !this.#rules.deciders.isRevoked(String(row['decision_id']));
+    return row !== undefined && row['revoked_at'] === null && nowUtc(this.#clock) < String(row['expires_at']) && this.#authentic(row['decision']);
   }
 
   /** A decision must be newer than the last stop. An earlier approval cannot restart remote work. */
@@ -69,17 +69,18 @@ export class AuthorityLedger implements ApprovalView {
   remote(): RemoteConfig | null {
     try {
       const row = this.#db.get('SELECT * FROM coordination_switch');
-      if (typeof row?.['config'] !== 'string' || nowUtc(this.#clock) >= String(row['expires_at']) || this.#rules.deciders.isRevoked(String(row['decision_id']))) return null;
+      if (typeof row?.['config'] !== 'string' || nowUtc(this.#clock) >= String(row['expires_at']) || !this.#authentic(row['decision'])) return null;
       return assertMessage('RemoteConfig', JSON.parse(row['config']), this.#project);
     } catch { return null; }
   }
 
+  #authentic(stored: unknown): boolean { return typeof stored === 'string' && this.#rules.deciders.isAuthentic(JSON.parse(stored) as Decision) === true; }
   #check(decision: Decision, subject: { id: string; digest: string; project: string }, action: string): void {
     const refusal = subject.project === this.#project ? refusalOf(this.#rules, decision, subject, action) : 'PROJECT_MISMATCH';
     if (refusal) throw new AxalError(refusal, `the decision does not cover ${action}`);
   }
   #set(on: { config: RemoteConfig; decision: Decision } | null, reason: string, stoppedAt: string | null): void {
     this.#db.run('INSERT OR REPLACE INTO coordination_switch VALUES (1, ?, ?, ?, ?, ?, ?)',
-      [on ? JSON.stringify(on.config) : null, on?.decision.id ?? null, on?.decision.expiresAt ?? null, reason, nowUtc(this.#clock), stoppedAt]);
+      [on ? JSON.stringify(on.config) : null, on ? JSON.stringify(on.decision) : null, on?.decision.expiresAt ?? null, reason, nowUtc(this.#clock), stoppedAt]);
   }
 }
