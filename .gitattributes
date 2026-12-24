@@ -1,0 +1,4 @@
+* text=auto eol=lf
+package-lock.json linguist-generated=true
+src/shared/contracts/types.generated.ts linguist-generated=true
+fixtures/contracts/** linguist-generated=true

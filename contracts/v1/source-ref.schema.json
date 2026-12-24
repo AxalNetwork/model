@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/v1/source-ref.schema.json",
+  "title": "SourceRef",
+  "description": "Pointer to one immutable revision of one source, with its rights and what was actually observed.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "SourceRef"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^src_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "common.schema.json#/$defs/Project"
+    },
+    "taskId": {
+      "$ref": "common.schema.json#/$defs/TaskId"
+    },
+    "sourceSha": {
+      "$ref": "common.schema.json#/$defs/SourceSha"
+    },
+    "policyVersion": {
+      "$ref": "common.schema.json#/$defs/PolicyVersion"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Actor"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Link"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "sourceType": {
+      "enum": [
+        "git_blob",
+        "git_commit",
+        "drive_revision",
+        "github_issue",
+        "github_pull_request",
+        "ci_run",
+        "live_endpoint",
+        "local_artifact"
+      ]
+    },
+    "locator": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500,
+      "description": "Public-safe locator. Private sources use an opaque id, never a link."
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "path": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/RepoPath"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "startLine": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "endLine": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "contentDigest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "rights": {
+      "enum": [
+        "permitted",
+        "denied",
+        "revoked",
+        "unknown"
+      ]
+    },
+    "sensitivity": {
+      "enum": [
+        "public",
+        "internal",
+        "restricted"
+      ]
+    },
+    "observedAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "evidenceState": {
+      "$ref": "common.schema.json#/$defs/EvidenceState"
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "taskId",
+    "sourceSha",
+    "policyVersion",
+    "createdAt",
+    "actor",
+    "links",
+    "sourceType",
+    "locator",
+    "revision",
+    "path",
+    "startLine",
+    "endLine",
+    "contentDigest",
+    "rights",
+    "sensitivity",
+    "observedAt",
+    "evidenceState",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "sourceType": {
+            "const": "git_blob"
+          }
+        },
+        "required": [
+          "sourceType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "revision": {
+            "$ref": "common.schema.json#/$defs/SourceSha"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidenceState": {
+            "enum": [
+              "verified",
+              "observed"
+            ]
+          }
+        },
+        "required": [
+          "evidenceState"
+        ]
+      },
+      "then": {
+        "properties": {
+          "contentDigest": {
+            "type": "string"
+          },
+          "rights": {
+            "const": "permitted"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "rights": {
+            "const": "revoked"
+          }
+        },
+        "required": [
+          "rights"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidenceState": {
+            "const": "revoked"
+          }
+        }
+      }
+    }
+  ]
+}

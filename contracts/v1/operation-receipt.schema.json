@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/v1/operation-receipt.schema.json",
+  "title": "OperationReceipt",
+  "description": "What one attempt of one operation did. Evidence of an effect, never permission for the next one.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "OperationReceipt"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^rcp_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "common.schema.json#/$defs/Project"
+    },
+    "taskId": {
+      "$ref": "common.schema.json#/$defs/TaskId"
+    },
+    "sourceSha": {
+      "$ref": "common.schema.json#/$defs/SourceSha"
+    },
+    "policyVersion": {
+      "$ref": "common.schema.json#/$defs/PolicyVersion"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Actor"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Link"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "operation": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.:-]{0,79}$",
+      "maxLength": 80
+    },
+    "idempotencyKey": {
+      "$ref": "common.schema.json#/$defs/IdempotencyKey"
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "refused",
+        "skipped",
+        "unknown"
+      ]
+    },
+    "effect": {
+      "enum": [
+        "none",
+        "confirmed",
+        "unknown"
+      ],
+      "description": "Whether anything outside the process changed. unknown needs reconciliation before any retry."
+    },
+    "startedAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "finishedAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "authorization": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Link"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "fence": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Fencing token held during the operation. Null when no lease applies."
+    },
+    "inputDigest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    },
+    "outputDigest": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "exitCode": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": -1,
+          "maximum": 255
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cost": {
+      "$ref": "common.schema.json#/$defs/Cost"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ErrorInfo"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidenceState": {
+      "$ref": "common.schema.json#/$defs/EvidenceState"
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "taskId",
+    "sourceSha",
+    "policyVersion",
+    "createdAt",
+    "actor",
+    "links",
+    "operation",
+    "idempotencyKey",
+    "attempt",
+    "status",
+    "effect",
+    "startedAt",
+    "finishedAt",
+    "authorization",
+    "fence",
+    "inputDigest",
+    "outputDigest",
+    "exitCode",
+    "cost",
+    "error",
+    "evidenceState",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "succeeded"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "outputDigest": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "effect": {
+            "enum": [
+              "none",
+              "confirmed"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "failed",
+              "refused",
+              "skipped",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "error": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "refused",
+              "skipped"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "effect": {
+            "const": "none"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "skipped",
+              "unknown"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidenceState": {
+            "const": "unavailable"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "effect": {
+            "const": "confirmed"
+          }
+        },
+        "required": [
+          "effect"
+        ]
+      },
+      "then": {
+        "properties": {
+          "authorization": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ]
+}
