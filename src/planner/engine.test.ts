@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { digestOf, ManualClock, openDatabase } from '#shared';
 import { actor, T0, T2 } from '#test-support/records';
-import type { BudgetPort, Outcome, StepLease } from './engine.ts';
+import type { BudgetGate, Outcome, StepLease } from './engine.ts';
 import { Leases } from './leases.ts';
 import type { Plan, PlanStep } from './plan.ts';
 import { runPlan } from './runner.ts';
@@ -62,7 +62,7 @@ test('nothing starts without a current decision on the exact plan', () => {
   const lease = value(start(h, plan, 'map'));
   h.authority.revoked.add(decide(h, plan, ['plan.run']).id);
   assert.equal(code(submit(h, plan, 'map', lease)), 'OK');
-  assert.deepEqual(h.engine.status(plan.id)[0], { ...h.engine.status(plan.id)[0], state: 'refused', reason: 'REVOKED' });
+  assert.deepEqual(h.engine.status(plan.id)[0], { ...h.engine.status(plan.id)[0], state: 'refused', reason: 'NOT_AUTHENTIC' });
 });
 
 test('a denial refuses the plan, and a broken authority grants nothing', () => {
@@ -70,10 +70,10 @@ test('a denial refuses the plan, and a broken authority grants nothing', () => {
   const plan = value(h.engine.propose(request()));
   value(h.engine.authorize({ requestId: 'deny', planId: plan.id, decision: decide(h, plan, [], { outcome: 'denied', expiresAt: null }) }));
   assert.equal(h.engine.planState(plan.id), 'refused');
-  const broken = harness({ authority: { mayDecide: () => true, isRevoked: () => { throw new Error('offline'); } } });
+  const broken = harness({ authority: { mayDecide: () => true, isAuthentic: () => { throw new Error('offline'); } } });
   const p = value(broken.engine.propose(request()));
-  assert.equal(code(broken.engine.authorize({ requestId: 'a', planId: p.id, decision: decide(broken, p, ['plan.run']) })), 'REVOKED');
-  const approver = harness({ authority: { mayDecide: () => true, isRevoked: () => false } });
+  assert.equal(code(broken.engine.authorize({ requestId: 'a', planId: p.id, decision: decide(broken, p, ['plan.run']) })), 'NOT_AUTHENTIC');
+  const approver = harness({ authority: { mayDecide: () => true, isAuthentic: () => true } });
   const q = value(approver.engine.propose(request(rootTask(), { steps: steps(rootTask()).map((s) => (s.key === 'map' ? { ...s, assignee: 'human:approver-1' } : s)) })));
   assert.equal(code(approver.engine.authorize({ requestId: 'a', planId: q.id, decision: decide(approver, q, ['plan.run']) })), 'SEPARATION_OF_DUTIES');
 });
@@ -131,7 +131,7 @@ test('a write needs the current fence, an unexpired lease, a valid decision and 
   assert.equal(write({ actorId: 'agent:intruder' }), 'STALE_FENCE');
   const id = h.db.get('SELECT decision_id FROM planner_plans')?.['decision_id'];
   h.authority.revoked.add(String(id));
-  assert.equal(write(), 'REVOKED');
+  assert.equal(write(), 'NOT_AUTHENTIC');
   h.authority.revoked.clear();
   h.clock.advance(60_000);
   assert.equal(write(), 'LEASE_EXPIRED');
@@ -228,21 +228,31 @@ test('budgets stop a step, and an unknown charge counts in full', () => {
   assert.equal(h2.db.get('SELECT spent_cost AS n FROM planner_steps WHERE position = 0')?.['n'], 750_000);
 });
 
-test('the external ledger can refuse, and hears about every attempt', () => {
-  const settled: [string, number | null][] = [];
-  let allow = false;
-  const budget: BudgetPort = { reserve: () => (allow ? { ok: true } : { ok: false, code: 'BALANCE_TOO_LOW' }), settle: (key, micros) => { settled.push([key, micros]); } };
+test('the external ledger can refuse a start, and one that fails covers nothing', () => {
+  const asked: object[] = [];
+  let answer: () => string | null = () => 'BALANCE_TOO_LOW';
+  const budget: BudgetGate = { refusal: (r) => { asked.push(r); return answer(); } };
   const h = harness({ budget });
   const plan = approvedPlan(h);
   assert.equal(code(start(h, plan, 'map')), 'BALANCE_TOO_LOW');
+  answer = () => { throw new Error('offline'); };
+  assert.equal(code(start(h, plan, 'map')), 'BUDGET_UNAVAILABLE');
+  answer = () => undefined as never;
+  assert.equal(code(start(h, plan, 'map')), 'BUDGET_UNAVAILABLE');
   assert.deepEqual([h.engine.status(plan.id)[0]?.state, h.engine.status(plan.id)[0]?.attempt], ['authorized', 0]);
-  allow = true;
-  value(start(h, plan, 'map'));
-  h.clock.advance(61_000);
-  h.engine.recover();
-  value(submit(h, plan, 'map', value(start(h, plan, 'map'))));
-  const id = step(plan, 'map').task.id;
-  assert.deepEqual(settled, [[`${id}:1`, null], [`${id}:2`, 1000]]);
+  answer = () => null;
+  const lease = value(start(h, plan, 'map'));
+  assert.deepEqual(asked.at(-1), { taskId: step(plan, 'map').task.id, currency: 'USD', micros: lease.budget.costMicros });
+});
+
+test('the authority sees the whole decision, so a copied id does not help', () => {
+  const genuine = new Set<string>();
+  const h = harness({ authority: { mayDecide: () => true, isAuthentic: (d) => genuine.has(d.digest) } });
+  const plan = value(h.engine.propose(request()));
+  const harmless = decide(h, { id: 'art_harmless01', digest: digestOf('harmless') }, ['grant.issue']);
+  genuine.add(harmless.digest);
+  const forged = decide(h, plan, ['plan.run'], { id: harmless.id });
+  assert.equal(code(h.engine.authorize({ requestId: 'forged', planId: plan.id, decision: forged })), 'NOT_AUTHENTIC');
 });
 
 test('cancellation is final, and a running writer needs reconciliation', () => {
@@ -359,7 +369,7 @@ test('after an uncertain effect, even unrelated steps of the plan need a new dec
 });
 
 test('no policy can lift a halt, even one the authority trusts', () => {
-  const h = harness({ authority: { mayDecide: () => true, isRevoked: () => false } });
+  const h = harness({ authority: { mayDecide: () => true, isAuthentic: () => true } });
   const halt = h.engine.halt({ actorId: 'human:operator', reason: 'Drill.' });
   assert.equal(code(h.engine.clearHalt({ requestId: 'h', decision: decide(h, halt, ['planner.resume'], { actor: actor('policy', 'auto') }) })), 'NOT_ALLOWED');
   assert.equal(h.engine.haltId(), halt.id);
