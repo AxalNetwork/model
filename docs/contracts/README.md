@@ -39,7 +39,11 @@ after a resume. You must also check revocation and the identity of the decider (
 
 ## Fields that need care
 
-- **`sourceSha`** is the StudioOS commit the work is pinned to, in full.
+- **`sourceSha`** is the full StudioOS commit that the task is pinned to. Every record has it, including
+  one about a private document. The document's own revision goes in `revision`.
+- **`Decision.actions`** names the uses it allows, for example `rights.index` or `rights.train`. A use
+  that is not listed is not allowed.
+- **`Claim.links`** takes up to 200 links, so a claim can cite several spans, one SourceRef for each.
 - **Nullable fields** are required. `null` means "known to be absent"; a missing field is an error.
 - **`cost.billedMicros`** is `null` when the charge is unknown. Never write zero for unknown.
 - **`effect: "unknown"`** means that something outside the process may have changed. Reconcile before any retry.

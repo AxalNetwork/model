@@ -100,6 +100,7 @@
       ]
     },
     "contentDigest": {
+      "description": "SHA-256 of the exact UTF-8 text that is cited: the lines when they are given, otherwise the passage or file. Not of its JSON form. The shared sha256(text) computes it; digestOf does not.",
       "anyOf": [
         {
           "$ref": "common.schema.json#/$defs/Digest"
