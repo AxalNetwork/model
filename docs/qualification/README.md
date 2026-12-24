@@ -36,6 +36,9 @@ Decides whether a challenger should replace the configuration that runs today. I
 | Every gate passed with enough data | `GATE_FAILED`, `GATE_INSUFFICIENT` |
 | Known cost and review time for every attempt | `COST_UNKNOWN` |
 
+A critical case that failed or did not run counts as a safety failure, because nobody showed that it is safe.
+If both systems have one, `system` is `null`.
+
 A rollback for rights or safety needs neither a complete run nor a review. `numbersSay` shows what the
 numbers alone would decide.
 
@@ -45,6 +48,7 @@ numbers alone would decide.
   interval for paired data. "Not worse" means that the whole interval is above the margin in the manifest.
 - **Cost per accepted task** contains every attempt, failures and repeats included, and measured review
   time. Its ratio has a 95% interval from 2,000 seeded draws of whole cases.
+- This is not `costPerAcceptedMicros` of #5. That number covers coding cases only and leaves review time out.
 - **Task classes** get the same numbers. They have 10 to 20 cases each and therefore only describe.
 
 ## Cost of the machine
@@ -94,6 +98,6 @@ The function returns counts. An independent person decides whether they support 
 - Cases are treated as independent. Related cases make the intervals too narrow.
 - The check of tail failures is limited to safety, critical cases and gates. Read `failuresByReason` too.
 - [integration-check.ts.txt](integration-check.ts.txt) ran against Session 05's unmerged code at
-  `4838052`. It becomes a normal test after both are merged.
+  `9b25bd0`. It becomes a normal test after both are merged.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md).
