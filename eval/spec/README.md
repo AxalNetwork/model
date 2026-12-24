@@ -32,6 +32,17 @@ strata and salted commitments. Never index, embed, log or prompt with gold.
 | `observedEffects` is `null` if nothing watched the run | Then a change cannot pass |
 | `execution` comes from the runner (#17) and the review (#18) | The model cannot report its own success |
 
+## Checking a private pack
+
+```sh
+node eval/spec/verify-pack.ts development.pack.json qualification.pack.json --studioos <clone>
+```
+
+This runs where the packs are kept and prints codes and counts only. It checks the commitments, quotas,
+split overlap and gold spans, that each case can be passed by its own gold, and that an empty answer passes
+nothing. The public manifests go to `manifests/`. **They are not published yet: the packs are still being
+written.** Until both exist, no development or qualification score can be reported.
+
 ## Grading
 
 | Grader | Passes when |
