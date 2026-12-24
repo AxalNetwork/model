@@ -1,0 +1,58 @@
+{
+  "version": "policy-2026.12.0",
+  "limits": {"maxGrantMs": 604800000, "maxApprovalMs": 86400000, "maxRequestAgeMs": 60000, "maxClockSkewMs": 5000},
+  "planes": [
+    {"id": "venture_agents", "title": "StudioOS customer-facing venture agents", "owner": "StudioOS product", "inside": false},
+    {"id": "engineering_agents", "title": "Internal engineering agents", "owner": "S01 planner", "inside": true},
+    {"id": "research_data", "title": "Research data", "owner": "S02 intake and retrieval", "inside": true},
+    {"id": "repository_intelligence", "title": "Repository intelligence", "owner": "S03 mirror and graph", "inside": true},
+    {"id": "model_execution", "title": "Model execution", "owner": "S06 inference and ledger", "inside": true},
+    {"id": "sandboxed_execution", "title": "Sandboxed code execution", "owner": "S04 sandbox", "inside": true},
+    {"id": "independent_review", "title": "Independent review", "owner": "S05 review", "inside": true},
+    {"id": "human_authority", "title": "Human decision and publication authority", "owner": "Repository owner", "inside": true}
+  ],
+  "dataClasses": ["public_source", "internal_engineering", "ci_evidence", "research_restricted", "sealed_evaluation", "task_state"],
+  "forbiddenDataClasses": ["credential", "customer_data"],
+  "capabilities": [
+    {"id": "source.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["path"], "dataClasses": ["public_source", "internal_engineering"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "graph.query", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["graph"], "dataClasses": ["public_source", "internal_engineering"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "diff.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["test", "review"], "resources": ["artifact"], "dataClasses": ["public_source", "internal_engineering"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "github.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["public_source", "ci_evidence"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "ci.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["ci_evidence"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "register.search", "plane": "research_data", "effect": "read", "principals": ["agent", "tool"], "roles": ["read"], "resources": ["research", "tool"], "dataClasses": ["research_restricted"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "revision.read", "plane": "research_data", "effect": "read", "principals": ["agent", "tool"], "roles": ["read"], "resources": ["research", "tool"], "dataClasses": ["research_restricted"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "tool.repo.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["public_source", "internal_engineering"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "tool.reference.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["public_source"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "tool.advisory.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["public_source"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "tool.test.request", "plane": "sandboxed_execution", "effect": "write", "principals": ["agent", "tool"], "roles": ["write", "test"], "resources": ["tool"], "dataClasses": ["task_state"], "budget": true, "fence": true, "approval": "none"},
+    {"id": "inference.local", "plane": "model_execution", "effect": "compute", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["model"], "dataClasses": ["public_source", "internal_engineering", "ci_evidence", "research_restricted", "task_state"], "budget": true, "fence": false, "approval": "none"},
+    {"id": "sandbox.create", "plane": "sandboxed_execution", "effect": "write", "principals": ["agent", "tool"], "roles": ["write", "test", "review"], "resources": ["snapshot"], "dataClasses": ["public_source", "internal_engineering"], "budget": false, "fence": true, "approval": "none"},
+    {"id": "patch.write", "plane": "sandboxed_execution", "effect": "write", "principals": ["agent", "tool"], "roles": ["write"], "resources": ["path"], "dataClasses": ["public_source", "internal_engineering"], "budget": false, "fence": true, "approval": "none"},
+    {"id": "sandbox.exec", "plane": "sandboxed_execution", "effect": "compute", "principals": ["agent", "tool"], "roles": ["write", "test", "review"], "resources": ["command"], "dataClasses": ["task_state"], "budget": true, "fence": true, "approval": "none"},
+    {"id": "evaluation.read", "plane": "independent_review", "effect": "read", "principals": ["agent", "tool"], "roles": ["test", "review"], "resources": ["evaluation"], "dataClasses": ["sealed_evaluation"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "review.record", "plane": "independent_review", "effect": "write", "principals": ["agent", "human"], "roles": ["review"], "resources": ["artifact"], "dataClasses": ["task_state"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "handoff.prepare", "plane": "human_authority", "effect": "write", "principals": ["agent", "tool"], "roles": ["coordinate", "write"], "resources": ["artifact"], "dataClasses": ["task_state"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "handoff.publish_mock", "plane": "human_authority", "effect": "write", "principals": ["system"], "roles": ["publish"], "resources": ["artifact"], "dataClasses": ["task_state"], "budget": false, "fence": false, "approval": "exact"}
+  ],
+  "forbidden": [
+    {"prefix": "venture.", "reason": "Venture identities, tools and billing belong to StudioOS."},
+    {"prefix": "customer.", "reason": "Customer data never enters engineering."},
+    {"prefix": "credential.", "reason": "No principal can read a credential."},
+    {"prefix": "product.", "reason": "No capability can change, merge, deploy or dispatch StudioOS."},
+    {"prefix": "production.", "reason": "Production stays outside this system."},
+    {"prefix": "network.", "reason": "There is no general network capability."},
+    {"prefix": "shell.", "reason": "There is no shell capability."},
+    {"prefix": "inference.hosted", "reason": "Hosted models need a separate owner decision and a new policy version."}
+  ],
+  "decisions": [
+    {"action": "grant.issue", "roles": ["approve"]},
+    {"action": "plan.run", "roles": ["approve"]},
+    {"action": "plan.cancel", "roles": ["approve"]},
+    {"action": "step.reconcile", "roles": ["approve"]},
+    {"action": "planner.resume", "roles": ["approve"]},
+    {"action": "tool.register", "roles": ["approve"]},
+    {"action": "tool.reconcile", "roles": ["approve"]},
+    {"action": "dependency.admit", "roles": ["approve"]},
+    {"action": "handoff.publish_mock", "roles": ["approve"]}
+  ]
+}
