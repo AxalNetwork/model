@@ -42,7 +42,7 @@ export function identifiers(text: string): string[] {
 export const properNames = (text: string): string[] => [...text.matchAll(/(?<=[\p{Ll}\d,;:)] )\p{Lu}[\p{L}\p{N}]*/gu)].map((m) => m[0]);
 
 /** Numbers as written, without separators or a trailing full stop. Digits inside identifiers do not count. */
-export const numbers = (text: string): string[] => [...text.matchAll(/(?<![\w.])\d[\d,]*(?:\.\d+)?(?![\w]*[A-Za-z_])/g)].map((m) => m[0].replace(/,/g, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
+export const numbers = (text: string): string[] => [...text.matchAll(/(?<![\w.])\d[\d,]*(?:\.\d+)?(?:[\u00B2\u00B3\u00B9\u00BC-\u00BE\u2070-\u2079\u2150-\u215E]+|\^\d+)?(?![\w]*[A-Za-z_])/g)].map((m) => m[0].replace(/,/g, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
 
 const NEG = /\b(?:not|never|no|none|cannot|without|neither|nor|disabled|off|forbidden|denied|refused|retired|removed)\b|n['’]t\b/gi;
 /** Whether a sentence denies something. Two denials cancel. */
