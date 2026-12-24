@@ -5,7 +5,7 @@ import { isRevoked, type LedgerEntry } from '../intake/index.ts';
 import { EvidenceStore } from '../retrieval/index.ts';
 import type { Trust } from './admission.ts';
 import { refuse } from './error.ts';
-import { ExperienceStore, type ForgetReceipt } from './experience.ts';
+import { ExperienceStore } from './experience.ts';
 import { holdoutFile, type HoldoutFile, type HoldoutGuard, type SealedCase } from './holdout.ts';
 import { assertLedger, markOf, readLedger, type Mark } from './lookup.ts';
 
@@ -60,8 +60,8 @@ export class Memory {
     };
     run('research', () => { const r = this.research('write').purge(ledger); return { removed: r.chunks, remaining: r.remaining }; });
     run('commit_graph', () => { const r = this.commitGraph('write').purge(ledger); return { removed: r.chunks, remaining: r.remaining }; });
-    let forgotten: ForgetReceipt['lessons'] = [];
-    run('experience', () => { const r = this.experience().purge(ledger); forgotten = r.lessons; return { removed: r.lessons.length, remaining: r.remaining }; });
+    let forgotten: string[] = [];
+    run('experience', () => { const e = this.experience(), r = e.purge(ledger); forgotten = e.tombstones().map((t) => t.id); return { removed: r.lessons.length, remaining: r.remaining }; });
     run('task_cache', () => TaskCache.purge(this.#db('task_cache', 'write'), ledger, forgotten));
     return { complete: Object.values(stores).every((s) => s.ok), stores, ledger: markOf(ledger) };
   }

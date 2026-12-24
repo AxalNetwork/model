@@ -22,7 +22,7 @@ export type Reader = {
 export type Filter = { reader: Reader; now: string; ledger: LedgerEntry[]; commit?: string; liveMaxAgeMs?: number };
 export type Hit = {
   chunkId: string; sourceId: string; rightsKey: string; lane: Lane; revision: string; title: string; reliability: number; observedAt: string;
-  text: string; digest: string; heading: string[]; locator: Locator; score: number;
+  text: string; digest: string; /** Of the whole file, which is what a withdrawal can name. */ fileDigest: string; heading: string[]; locator: Locator; score: number;
 };
 export type PurgeReceipt = { seq: number; head: string; sources: number; chunks: number; vectors: number; cachedAnswers: number; remaining: number };
 
@@ -67,7 +67,8 @@ export class EvidenceStore {
   #tx<T>(f: () => T): T { this.#db.exec('BEGIN IMMEDIATE'); try { const r = f(); this.#db.exec('COMMIT'); return r; } catch (e) { this.#db.exec('ROLLBACK'); throw e; } }
   /** Changes whenever the index does, so an answer cached against older contents is not found again. */
   get generation(): number { return Number(this.#meta('generation') ?? 0); }
-  #bump() { this.#set('generation', String(this.generation + 1)); }
+  /** Answers cached against older contents can never be found again, so their text goes at once. */
+  #bump() { this.#db.exec('DELETE FROM answer'); this.#set('generation', String(this.generation + 1)); }
 
   /** The newest ledger position this index has seen. A caller holding an older ledger is refused. */
   assertCurrent(ledger: LedgerEntry[]): void {
@@ -77,7 +78,12 @@ export class EvidenceStore {
   }
 
   putDecisions(decisions: RightsDecision[]): void {
-    this.#tx(() => { for (const d of decisions) this.#db.prepare('INSERT INTO decision VALUES(?,?,?) ON CONFLICT(id, rights_key) DO UPDATE SET json=excluded.json').run(d.id, d.sourceKey, canonicalJson(d)); this.#bump(); });
+    this.#tx(() => {
+      // A decision never changes. Otherwise an approval under an old id could replace a denial.
+      for (const d of decisions) if ((this.#db.prepare('SELECT json FROM decision WHERE id=? AND rights_key=?').get(d.id, d.sourceKey)?.json as string ?? canonicalJson(d)) !== canonicalJson(d)) throw new RetrievalError('a decision with this id already says something else');
+      for (const d of decisions) this.#db.prepare('INSERT INTO decision VALUES(?,?,?) ON CONFLICT(id, rights_key) DO NOTHING').run(d.id, d.sourceKey, canonicalJson(d));
+      this.#bump();
+    });
   }
   #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
 
@@ -175,10 +181,10 @@ export class EvidenceStore {
       final = new Map();
       for (const list of [ranked, order(sim)]) list.forEach(([id], i) => final.set(id, (final.get(id) ?? 0) + 1 / (60 + i)));
     }
-    const get = this.#db.prepare('SELECT c.chunk_id, c.text, c.digest, c.heading, c.locator, s.* , c.digest cd FROM chunk c JOIN source s ON s.id=c.source WHERE c.id=?');
+    const get = this.#db.prepare('SELECT c.chunk_id, c.text, c.heading, c.locator, s.*, c.digest cd FROM chunk c JOIN source s ON s.id=c.source WHERE c.id=?');
     const hits = [...final].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit).map(([id, score]) => {
       const r = get.get(id)!;
-      return { chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score } as Hit;
+      return { chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, fileDigest: r.digest, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score } as Hit;
     });
     return { hits, ...auth, weights, unseen };
   }
@@ -194,13 +200,14 @@ export class EvidenceStore {
     this.assertCurrent(f.ledger);
     const r = this.#db.prepare('SELECT c.chunk_id, c.text, c.heading, c.locator, s.*, c.digest cd FROM chunk c JOIN source s ON s.id=c.source WHERE c.chunk_id=?').get(chunkId);
     if (!r || this.#gate(r, f, utcMs(f.now), new Map()) !== 'allowed' || sha256(r.text as string) !== r.cd) return null;
-    return { chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score: 0 } as Hit;
+    return { chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, fileDigest: r.digest, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score: 0 } as Hit;
   }
 
   cacheKey(question: string, f: Filter, extra: unknown): string {
     const { now: _now, ledger, ...rest } = f;
     return digestOf({ question, ...rest, extra, head: ledgerHead(ledger), generation: this.generation });
   }
+  get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
   cached(key: string): unknown { const r = this.#db.prepare('SELECT json FROM answer WHERE key=?').get(key); return r ? JSON.parse(r.json as string) : undefined; }
   cache(key: string, value: unknown, rightsKeys: string[]): void {
     if (this.#readOnly) return;
@@ -217,8 +224,7 @@ export class EvidenceStore {
       const count = (sql: string, ...a: (string | number)[]) => this.#db.prepare(sql).get(...a)!.n as number;
       const gone = (blocks: 'indexing' | 'retrieval') => this.#db.prepare('SELECT id, rights_key, digest FROM source').all().filter((s) => isRevoked(ledger, { sourceKey: s.rights_key as string, contentDigest: s.digest as string, use: blocks }));
       const r: PurgeReceipt = { seq: ledger.length, head: ledgerHead(ledger).digest, sources: 0, chunks: 0, vectors: 0, cachedAnswers: 0, remaining: 0 };
-      for (const s of gone('retrieval')) r.cachedAnswers += Number(this.#db.prepare('DELETE FROM answer WHERE key IN (SELECT key FROM answer_source WHERE rights_key=?)').run(s.rights_key as string).changes);
-      for (const e of ledger) r.cachedAnswers += Number(this.#db.prepare('DELETE FROM answer WHERE key IN (SELECT key FROM answer_source WHERE rights_key=?)').run(e.sourceKey).changes);
+      r.cachedAnswers = Number(this.#db.prepare('DELETE FROM answer').run().changes);
       for (const s of gone('indexing')) {
         const id = s.id as number;
         r.sources++; r.chunks += count('SELECT count(*) n FROM chunk WHERE source=?', id); r.vectors += count('SELECT count(*) n FROM vector WHERE chunk IN (SELECT id FROM chunk WHERE source=?)', id);

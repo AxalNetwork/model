@@ -7,7 +7,7 @@ import { AS_OF, EXCLUDED, observe, ROOT } from './synthetic.ts';
 
 const FOLDER = 'application/vnd.google-apps.folder';
 const file = (id: string, over: Partial<DriveFile> = {}): DriveFile => ({ id, name: 'n', mimeType: 'text/markdown', headRevisionId: 'h1', ...over });
-const tree = (t: Record<string, DriveFile[]>) => { const opened: string[] = []; return { opened, listFolder: async (id: string) => { opened.push(id); return t[id] ?? []; } }; };
+const tree = (t: Record<string, DriveFile[]>) => { const opened: string[] = []; return { opened, listFolder: async (id: string) => { opened.push(id); return t[id] ?? []; }, ancestors: async () => [] as string[] }; };
 const scope = { approvedFolders: [ROOT], excludedFolders: [EXCLUDED] };
 
 test('the walk stays inside approved folders, survives a loop and never follows a shortcut', async () => {
@@ -20,6 +20,12 @@ test('the walk stays inside approved folders, survives a loop and never follows 
   assert.deepEqual(seen.map((o) => o.locator).sort(), ['drive:SYNTHETIC-doc-a', 'drive:SYNTHETIC-doc-b', 'drive:SYNTHETIC-link']);
   assert.equal(seen.find((o) => o.locator.endsWith('link'))!.isShortcut, true);
   assert.deepEqual(seen.find((o) => o.locator.endsWith('doc-b'))!.parents, ['SYNTHETIC-sub', ROOT]);
+});
+
+test('an approved folder inside an excluded one stops the walk before anything is listed', async () => {
+  const above: Record<string, string[]> = { [ROOT]: ['SYNTHETIC-middle'], 'SYNTHETIC-middle': [EXCLUDED, ROOT] };
+  const g = new GoogleReader(() => 't', async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify({ parents: above[/files\/([\w-]+)\?/.exec(url)?.[1] ?? ''] }), arrayBuffer: async () => new ArrayBuffer(0) }));
+  await assert.rejects(walkApproved(g, scope, AS_OF), /inside an excluded folder/);
 });
 
 const respond = (status: number, body: unknown): FetchLike => async () => ({ ok: status < 300, status, text: async () => JSON.stringify(body), arrayBuffer: async () => new ArrayBuffer(0) });

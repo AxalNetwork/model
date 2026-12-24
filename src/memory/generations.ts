@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { LedgerEntry } from '../intake/index.ts';
 import { ACTIVATE, authentic, checkAdmission, checkEvidence, isWithdrawn, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
+import { disagree } from './experience.ts';
 import { assertLedger, markOf, readLedger, selectLessons, type Found, type Mark, type Query } from './lookup.ts';
 
 /** One reviewed set of lessons, as copied to another machine. A decision approves the manifest's exact digest. */
@@ -16,6 +17,7 @@ export type GenerationManifest = {
   revocations: Mark;
 };
 export type Generation = { manifest: GenerationManifest; payload: string };
+type Held = Generation & { decision: Decision };
 type Pointer = { active: string; previous: string | null; sequence: number; ledger: Mark };
 
 export function buildGeneration(bundles: readonly Bundle[], x: { project: string; sequence: number; createdBy: string; createdAt: string; activateAt: string; ledger: LedgerEntry[] }): Generation {
@@ -57,6 +59,7 @@ export class GenerationStore {
     const p = this.#pointer() ?? refuse('GENERATION_INVALID', 'no generation is active'), ledger = this.#ledger(read, p), g = this.#load(id);
     this.#verify(g, ledger);
     this.#approve(g.manifest, decision);
+    this.#write(`${id}.json`, canonicalize({ ...g, decision }));
     // The sequence stays, so the one just left cannot be activated again by accident.
     this.#switch({ active: id, previous: p.active === id ? p.previous : p.active, sequence: p.sequence, ledger: markOf(ledger) });
   }
@@ -73,6 +76,8 @@ export class GenerationStore {
       if (!id) continue;
       try {
         const g = this.#load(id);
+        // The approval is read again, so withdrawing it stops the generation. Its expiry limits when it may be used.
+        this.#approve(g.manifest, g.decision, 'then');
         // An active generation may hold a source withdrawn since. The read gate hides those lessons. A fallback may not.
         const bundles = this.#verify(g, ledger, { withdrawn: status === 'ok' ? 'hide' : 'refuse' });
         return { status, generation: id, lessons: selectLessons(bundles, { ...q, now: nowUtc(this.#o.clock) }, this.#o.trust, p.ledger) };
@@ -83,15 +88,16 @@ export class GenerationStore {
   /** Records withdrawals this machine has learned of, and deletes held generations that contain them. */
   purge(read: () => LedgerEntry[]): { removed: string[]; active: string | null } {
     const p = this.#pointer();
-    if (!p) return { removed: [], active: null };
+    // Left by a crash while writing. Nothing reads them, but they can hold text.
+    for (const f of readdirSync(this.#o.root)) if (f.endsWith('.partial')) rmSync(join(this.#o.root, f), { force: true });
     const ledger = this.#ledger(read, p), removed: string[] = [];
     // Only a withdrawal deletes. A file refused for another reason, such as an unreachable identity check, is kept and not served.
     for (const id of readdirSync(this.#o.root).filter((f) => /^art_[0-9a-f]{32}\.json$/.test(f)).map((f) => f.slice(0, -5)).sort()) {
       try { if (this.#load(id).payload.split('\n').filter(Boolean).some((line) => { const b = JSON.parse(line) as Bundle; return isWithdrawn(b.lesson, b.records, ledger); })) removed.push(id); } catch { removed.push(id); /* It cannot be shown to be free of withdrawn text, and it could never be served. */ }
     }
-    const safe = (id: string | null) => (id && !removed.includes(id) ? id : null), previous = safe(p.previous), active = safe(p.active) ?? previous;
+    const safe = (id: string | null) => (id && !removed.includes(id) ? id : null), previous = safe(p?.previous ?? null), active = safe(p?.active ?? null) ?? previous;
     // The pointer moves first. A crash in between leaves an unreferenced file, not a served one.
-    this.#switch({ active: active ?? '', previous: active === previous ? null : previous, sequence: p.sequence, ledger: markOf(ledger) });
+    if (p) this.#switch({ active: active ?? '', previous: active === previous ? null : previous, sequence: p.sequence, ledger: markOf(ledger) });
     for (const id of removed) rmSync(join(this.#o.root, `${id}.json`), { force: true });
     return { removed, active };
   }
@@ -117,17 +123,22 @@ export class GenerationStore {
       checkAdmission(b, t, m.createdAt, b.decision.policyVersion);
       if (isWithdrawn(b.lesson, b.records, ledger)) refuse('SOURCE_WITHDRAWN', 'the generation contains a source withdrawn since it was made');
     }
+    if (bundles.some((a, i) => bundles.slice(i + 1).some((b) => disagree(a.lesson, b.lesson)))) refuse('GENERATION_INVALID', 'the generation holds lessons that contradict each other');
     return bundles;
   }
-  #approve(m: GenerationManifest, decision: Decision): void {
+  #approve(m: GenerationManifest, decision: Decision, as: 'now' | 'then' = 'now'): void {
     const t = this.#o.trust, d = assertRecord(decision, { project: t.project, kind: 'Decision' });
-    const no = decisionRefusal(d, { subject: m, action: ACTIVATE, policyVersion: t.policyVersion, now: nowUtc(this.#o.clock) });
+    const no = decisionRefusal(d, { subject: m, action: ACTIVATE, policyVersion: as === 'then' ? d.policyVersion : t.policyVersion, now: as === 'then' ? d.createdAt : nowUtc(this.#o.clock) });
     if (no || d.decisionType !== 'memory_admission' || d.actor.type !== 'human' || d.actor.id === m.createdBy) refuse('ADMISSION_REFUSED', 'no person has approved this generation');
     if (!authentic(t, d)) refuse('NOT_AUTHENTIC', 'the decision is not authentic or was withdrawn');
   }
-  #load(id: string): Generation {
+  #load(id: string): Held {
     if (!/^art_[0-9a-f]{32}$/.test(id) || !existsSync(join(this.#o.root, `${id}.json`))) refuse('GENERATION_INVALID', 'no such generation is held here');
-    try { return JSON.parse(readFileSync(join(this.#o.root, `${id}.json`), 'utf8')) as Generation; } catch { return refuse('GENERATION_INCOMPLETE', 'the stored generation cannot be read'); }
+    let g: Held | null = null;
+    try { g = JSON.parse(readFileSync(join(this.#o.root, `${id}.json`), 'utf8')) as Held; } catch { /* refused below */ }
+    if (!g?.manifest || !g.decision) return refuse('GENERATION_INCOMPLETE', 'the stored generation cannot be read');
+    if (g.manifest.id !== id) refuse('GENERATION_INVALID', 'the file holds another generation');
+    return g;
   }
   #pointer(): Pointer | null {
     const path = join(this.#o.root, 'active.json');

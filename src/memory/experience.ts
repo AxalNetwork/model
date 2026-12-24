@@ -1,6 +1,6 @@
 import { assertRecord, AxalError, canonicalize, decisionRefusal, digestOf, nowUtc, type Clock, type ContractRecord, type Database, type Decision, type Migration, type OperationReceipt, type Review } from '#shared';
 import type { LedgerEntry } from '../intake/index.ts';
-import { authentic, checkAdmission, checkEvidence, checkHoldout, isWithdrawn, RESOLVE, type Bundle, type Trust } from './admission.ts';
+import { authentic, checkAdmission, checkEvidence, checkHoldout, isWithdrawn, RESOLVE, writersOf, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import type { HoldoutGuard } from './holdout.ts';
 import { isNegative, type Lesson } from './lesson.ts';
@@ -65,6 +65,8 @@ export class ExperienceStore {
       checkHoldout(l, records, this.#o.guard);
       const old = l.supersedes.map((s) => { const row = this.#db.get('SELECT state, body FROM lessons WHERE id=?', [s]); return row && row['state'] !== 'staged' && (JSON.parse(String(row['body'])) as Lesson).topic === l.topic ? s : refuse('SUPERSEDES_UNKNOWN', 'the lesson replaces one that is unknown, not reviewed or about another topic'); });
       this.#db.run('UPDATE lessons SET review=?, decision=? WHERE id=?', [canonicalize(review), canonicalize(decision), id]);
+      // A lesson past its date is out of service, so it cannot stop a new one.
+      for (const x of this.#load(['verified', 'conflicting'])) if (this.#expired(x)) this.#set(x.lesson.id, 'stale', 'EXPIRED', 'system:memory');
       const conflicts = this.#load(['verified', 'conflicting']).filter((x) => !old.includes(x.lesson.id) && disagree(l, x.lesson)).map((x) => x.lesson.id);
       for (const s of old) this.#set(s, 'superseded', 'SUPERSEDED', decision.actor.id);
       const state: LessonState = conflicts.length ? 'conflicting' : 'verified';
@@ -84,11 +86,17 @@ export class ExperienceStore {
     });
   }
 
-  /** A person picks one side of a conflict. The decision names the winner. Every lesson it disputes is superseded. */
+  /**
+   * A person picks one side of a conflict. The decision is about the winner and links every lesson that loses,
+   * with `supersedes`. So it cannot be used again on a rival that nobody had seen.
+   */
   resolve(winner: string, decision: Decision): string[] {
     return this.#db.transaction(() => {
-      const w = this.#one(winner, ['conflicting']), d = this.#person(decision, w.lesson, RESOLVE);
-      const losers = this.#load(['conflicting']).filter((x) => disagree(w.lesson, x.lesson)).map((x) => x.lesson.id);
+      const w = this.#one(winner, ['conflicting']), d = this.#person(decision, w, RESOLVE);
+      const rivals = this.#load(['conflicting']).filter((x) => disagree(w.lesson, x.lesson)), losers = rivals.map((x) => x.lesson.id);
+      const named = d.links.filter((x) => x.rel === 'supersedes').map((x) => `${x.id} ${x.digest}`).sort();
+      if (named.join() !== rivals.map((x) => `${x.lesson.id} ${x.lesson.digest}`).sort().join()) refuse('ADMISSION_REFUSED', 'the decision does not name exactly the lessons that lose');
+      if (rivals.some((x) => writersOf(x.lesson, x.records).has(d.actor.id))) refuse('SELF_PROMOTION', 'an author of either side cannot settle the conflict');
       for (const x of losers) this.#set(x, 'superseded', 'CONFLICT_LOST', d.actor.id);
       this.#set(winner, 'verified', 'CONFLICT_WON', d.actor.id);
       return losers;
@@ -97,9 +105,10 @@ export class ExperienceStore {
 
   /** Records what changed code already hides from readers, so that a later revert does not bring a lesson back unseen. */
   refresh(code: CodeState): { id: string; code: string }[] {
-    return this.#db.transaction(() => this.#load(['verified', 'conflicting']).flatMap(({ lesson: l, decision }) => {
+    return this.#db.transaction(() => this.#load(['verified', 'conflicting']).flatMap((b) => {
+      const l = b.lesson;
       if (l.scope.repository !== code.repository) return [];
-      const now = this.#now(), why = now >= l.expiresAt || now >= decision.expiresAt! ? 'EXPIRED' : staleReason(l, code);
+      const why = this.#expired(b) ? 'EXPIRED' : staleReason(l, code);
       if (!why) return [];
       this.#set(l.id, 'stale', why, 'system:memory');
       return [{ id: l.id, code: why }];
@@ -179,10 +188,12 @@ export class ExperienceStore {
   }
 
   #now() { return nowUtc(this.#o.clock); }
-  #person(decision: Decision, l: Lesson, action: string): Decision {
+  #expired(b: Bundle) { const now = this.#now(); return now >= b.lesson.expiresAt || now >= b.decision.expiresAt!; }
+  #person(decision: Decision, { lesson: l, records }: Bundle, action: string): Decision {
     const d = assertRecord(decision, { project: this.#o.trust.project, kind: 'Decision' });
     const no = decisionRefusal(d, { subject: l, action, policyVersion: this.#o.trust.policyVersion, now: this.#now() });
-    if (no || d.decisionType !== 'memory_admission' || d.actor.type !== 'human' || d.actor.id === l.author) refuse('ADMISSION_REFUSED', 'no person has decided this');
+    if (no || d.decisionType !== 'memory_admission' || d.actor.type !== 'human') refuse('ADMISSION_REFUSED', 'no person has decided this');
+    if (writersOf(l, records).has(d.actor.id)) refuse('SELF_PROMOTION', 'the author of a lesson or of its change cannot decide on it');
     if (!authentic(this.#o.trust, d)) refuse('NOT_AUTHENTIC', 'the decision is not authentic or was withdrawn');
     return d;
   }

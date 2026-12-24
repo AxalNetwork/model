@@ -89,7 +89,7 @@ test('a purge keeps generations when only the identity check is unreachable', ()
     const g = gen(1, [bundle()]);
     w.s.activate(g, yes(g), w.read);
     up = false;
-    assert.deepEqual(w.look(), ['ok', g.manifest.id, 0]);
+    assert.deepEqual(w.look(), ['stopped', null, 0]);
     assert.deepEqual(w.s.purge(w.read).removed, []);
     assert.ok(existsSync(join(w.root, `${g.manifest.id}.json`)));
     up = true;

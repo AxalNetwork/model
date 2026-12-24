@@ -19,11 +19,17 @@ const RAW = /^\s*(?:human|user|assistant|system|guest)\s*:|^\s*\[?\d{4}-\d{2}-\d
 /** What an answer can rest on. A claim, a summary or a tool's output is about evidence and is not evidence itself. */
 const ORIGINAL = new Set<SourceRef['sourceType']>(['git_blob', 'git_commit', 'drive_revision', 'github_pull_request', 'ci_run']);
 
+/** Every string inside a value. A hidden field is as good a place for text as any other. */
+const leaves = (v: unknown): string[] => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(leaves) : []);
+/** Everyone whose own work the lesson judges: its author, and the author of the change behind it. */
+export const writersOf = (l: Lesson, records: readonly ContractRecord[]): Set<string> => { const o = outcomeOf(l, records); return new Set([l.author, ...(o ? [o.authorId] : [])]); };
+const outcomeOf = (l: Lesson, records: readonly ContractRecord[]) => records.find((r): r is Review => r.id === l.outcomeReview && r.kind === 'Review');
+
 /** The lesson and its evidence belong together and suffice for its kind. This says nothing about being reviewed. */
 export function checkEvidence(value: Lesson, records: readonly ContractRecord[], project: string): Lesson {
   const l = assertLesson(value);
   if (l.project !== project) refuse('LESSON_INVALID', 'the lesson belongs to another project');
-  const prose = [l.title, l.guidance, l.rootCause ?? '', l.applicability.bounds, ...l.failedAttempts.flatMap((a) => [a.summary, a.reason])];
+  const prose = [...leaves({ ...l, author: '' }), ...records.flatMap((r) => (r.kind === 'Claim' ? leaves([r.statement, r.uncertainty]) : r.kind === 'Review' ? leaves([r.checks.map((x) => x.name), r.findings.map((f) => f.message), r.limitations]) : r.kind === 'OperationReceipt' ? leaves(r.error) : []))];
   if (prose.some((t) => RAW.test(t))) refuse('RAW_LOG_OR_PROMPT', 'the lesson contains a transcript or a raw log');
   if (prose.some(looksLikeInstruction)) refuse('INSTRUCTION_LIKE_TEXT', 'the lesson contains text that addresses its reader as an operator');
 
@@ -38,11 +44,18 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
   const sources = records.filter((r): r is SourceRef => r.kind === 'SourceRef');
   for (const s of sources) {
     if (s.rights !== 'permitted' || s.sensitivity === 'restricted' || (s.evidenceState !== 'observed' && s.evidenceState !== 'verified')) refuse('EVIDENCE_NOT_PERMITTED', 'a source is not permitted or was not observed');
-    const key = l.sourceKeys.find((k) => k.source === s.id)?.key;
-    if (!key || (s.sourceType === 'drive_revision' && s.locator.split(' ')[0] !== key)) refuse('EVIDENCE_NOT_PERMITTED', 'a source has no rights key, or names another one');
+    const k = l.sourceKeys.find((x) => x.source === s.id);
+    if (!k || (s.sourceType === 'drive_revision' && (s.locator.split(' ')[0] !== k.key || !k.file))) refuse('EVIDENCE_NOT_PERMITTED', 'a source has no rights key or file digest, or names another key');
   }
   if (l.sourceKeys.length !== sources.length) refuse('EVIDENCE_NOT_PERMITTED', 'rights keys and sources do not match');
   if (!sources.some((s) => ORIGINAL.has(s.sourceType) && s.contentDigest)) refuse('LESSON_NEEDS_ORIGINAL_EVIDENCE', 'no original source supports the lesson');
+
+  // A record may quote a source that the lesson leaves out. Then a withdrawal of that source would find nothing.
+  for (const r of records) {
+    const cited = [...r.links, ...(r.kind === 'Review' ? r.findings.flatMap((f) => (f.source ? [f.source] : [])) : [])].filter((x) => x.kind === 'SourceRef' || x.kind === 'Claim');
+    if (cited.some((x) => byId.get(x.id)?.digest !== x.digest)) refuse('EVIDENCE_MISSING', 'a record cites a source that the lesson does not name');
+    if (r.kind === 'Claim' && !cited.some((x) => x.kind === 'SourceRef')) refuse('EVIDENCE_MISSING', 'a claim names no source');
+  }
 
   const receipts = l.tests.map((t) => get<OperationReceipt>(t.receipt, 'OperationReceipt'));
   if (receipts.some((r) => !r) || l.failedAttempts.some((a) => a.receipt && !get(a.receipt, 'OperationReceipt'))) refuse('EVIDENCE_MISSING', 'a test or attempt names no receipt in the evidence');
@@ -65,28 +78,33 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
 
 /** Whether any source behind the lesson has been withdrawn, by key or by the same bytes. */
 export function isWithdrawn(l: Lesson, records: readonly ContractRecord[], ledger: readonly LedgerEntry[]): boolean {
-  return records.some((r) => r.kind === 'SourceRef' && [r.id, l.sourceKeys.find((k) => k.source === r.id)?.key ?? ''].some((sourceKey) => isRevoked(ledger, { sourceKey, use: 'retrieval', ...(r.contentDigest ? { contentDigest: r.contentDigest } : {}) })));
+  return records.some((r) => {
+    if (r.kind !== 'SourceRef') return false;
+    const k = l.sourceKeys.find((x) => x.source === r.id);
+    return [r.id, k?.key].some((sourceKey) => [r.contentDigest, k?.file].some((d) => isRevoked(ledger, { sourceKey: sourceKey ?? '', use: 'retrieval', ...(d ? { contentDigest: d } : {}) })));
+  });
 }
 
 /** A person who neither wrote the lesson nor its underlying change has reviewed it, and another decision admits it. */
 export function checkAdmission(b: Bundle, t: Trust, now: string, policyVersion: string): void {
   const l = b.lesson, v = validateRecord(b.review, { project: t.project, kind: 'Review' }), d = validateRecord(b.decision, { project: t.project, kind: 'Decision' });
   if (!v.ok || !d.ok) throw new AxalError('ADMISSION_REFUSED', 'the review or the decision is not a valid record');
-  const { review, decision } = b, outcome = b.records.find((r): r is Review => r.id === l.outcomeReview && r.kind === 'Review');
-  const writers = new Set([l.author, ...(outcome ? [outcome.authorId] : [])]);
+  const { review, decision } = b, outcome = outcomeOf(l, b.records), writers = writersOf(l, b.records);
   if (writers.has(review.actor.id) || writers.has(decision.actor.id) || review.authorId !== l.author) refuse('SELF_PROMOTION', 'the author of a lesson or of its change cannot review or admit it');
   if (review.subject.id !== l.id || review.subject.digest !== l.digest || review.verdict !== 'accepted' || !review.checks.length || review.checks.some((c) => c.status !== 'passed')) refuse('REVIEW_NOT_ACCEPTED', 'no accepted review covers exactly this lesson');
   if (decision.actor.type !== 'human' || decision.decisionType !== 'memory_admission' || decision.subject.kind !== 'Artifact') refuse('ADMISSION_REFUSED', 'only a person can admit a lesson');
   const no = decisionRefusal(decision, { subject: l, action: ADMIT, policyVersion, now });
   if (no) refuse('ADMISSION_REFUSED', `the decision does not admit this lesson: ${no}`);
   if (review.createdAt > decision.createdAt) refuse('ADMISSION_REFUSED', 'the decision came before the review');
-  if (!authentic(t, review) || !authentic(t, decision)) refuse('NOT_AUTHENTIC', 'the review or the decision is not authentic or was withdrawn');
+  if (!authentic(t, review) || !authentic(t, decision) || (outcome && !authentic(t, outcome))) refuse('NOT_AUTHENTIC', 'the review or the decision is not authentic or was withdrawn');
   if (now >= l.expiresAt) refuse('LESSON_EXPIRED', 'the lesson has expired');
 }
 
 export function checkHoldout(l: Lesson, records: readonly ContractRecord[], guard: HoldoutGuard | null): void {
   if (!guard) return void refuse('HOLDOUT_GUARD_UNAVAILABLE', 'the sealed evaluation set cannot be checked');
-  const text = [l.title, l.guidance, l.rootCause ?? '', l.applicability.bounds, ...l.failedAttempts.flatMap((a) => [a.summary, a.reason]), ...records.flatMap((r) => (r.kind === 'Claim' ? [r.statement] : r.kind === 'Review' ? r.findings.map((f) => f.message) : []))];
-  const keys = [l.change ?? '', ...records.flatMap((r) => (r.kind === 'SourceRef' ? [r.locator, `${r.locator}@${r.revision}`, r.contentDigest ?? '', ...(r.sourceType === 'git_commit' ? [r.revision] : [])] : [r.id]))].filter(Boolean);
+  const text = leaves([l, records]);
+  // Every lesson from one base shares that commit, so it does not identify a case.
+  const shared = new Set([l.base, ...records.map((r) => r.sourceSha)]);
+  const keys = [...text.filter((t) => !shared.has(t)), ...records.flatMap((r) => (r.kind === 'SourceRef' ? [`${r.locator}@${r.revision}`] : []))];
   if (guard.overlaps(text, keys)) refuse('HOLDOUT_OVERLAP', 'the lesson overlaps the sealed evaluation set');
 }
