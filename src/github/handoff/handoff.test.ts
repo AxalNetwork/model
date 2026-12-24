@@ -5,7 +5,7 @@ import { digestOf } from '#shared';
 import { HOUR, SOURCE_SHA, TASK_ID } from '../../../security/testing.ts';
 import { withDigest } from '../../../security/index.ts';
 import * as handoff from './index.ts';
-import { HandoffDesk, renderBody, requiredChecks, stageReport, type HandoffBundle, type HandoffPacket, type ProductState } from './index.ts';
+import { assertAdmissible, HandoffDesk, packetIdOf, renderBody, requiredChecks, stageReport, type HandoffBundle, type HandoffPacket, type ProductState } from './index.ts';
 import { APP, CONFIG, HandoffWorld, ISSUE, MockDrafts, PATCH } from './testing.ts';
 
 const codeOf = (a: { ok: boolean; code?: string }): string => (a.ok ? 'OK' : a.code ?? '');
@@ -193,6 +193,20 @@ test('the review must accept this change, be signed, and come from another contr
   }
 });
 
+test('an old review does not count, even with new test runs', async () => {
+  const w = new HandoffWorld();
+  const review = w.review(w.receipt('test').record);
+  w.world.clock.advance(24 * HOUR + 1);
+  assert.equal(codeOf(await w.prepare(w.draft(), { receipts: [w.receipt('test'), w.receipt('security')], review })), 'REVIEW_STALE');
+});
+
+test('a default branch with the name of our branch is never a target', async () => {
+  const w = new HandoffWorld();
+  const { packet } = await w.prepared();
+  const state = { ...w.state, readAt: w.world.now(), main: { ...w.state.main, branch: packet.branch }, rules: { ...w.state.rules, branch: packet.branch } };
+  assert.throws(() => assertAdmissible(packet, state, CONFIG, w.world.clock), { code: 'BRANCH_NOT_ALLOWED' });
+});
+
 test('a packet cannot name a protected branch, a closed path or a secret', async () => {
   const file = (path: string, before: string | null = null) => ({ patch: { ...PATCH, files: [{ path, before, after: digestOf('x') }] } });
   const token = `ghp_${'a'.repeat(36)}`;
@@ -217,6 +231,15 @@ test('an edited, malformed or expired packet is refused at publication', async (
   const edited = (over: object): HandoffBundle => ({ ...bundle, packet: { ...bundle.packet, ...over } as HandoffPacket });
   assert.equal(codeOf(await w.publish(edited({ title: 'Another title' }), approval)), 'PACKET_CHANGED');
   assert.equal(codeOf(await w.publish(edited({ merge: true }), approval)), 'PACKET_INVALID');
+  // Correct digests do not help when the content contradicts itself or belongs elsewhere.
+  const sealed = (over: Partial<HandoffPacket>): HandoffBundle => { const packet = { ...bundle.packet, ...over }; return { ...bundle, packet: withDigest({ ...packet, id: packetIdOf(packet) }) as HandoffPacket }; };
+  const [file] = PATCH.files;
+  assert.ok(file);
+  const attempt = async (b: HandoffBundle): Promise<string> => codeOf(await w.publish(b, w.approve(b.packet)));
+  assert.equal(codeOf(await w.desk.publish({ signed: w.signedFor('system:publisher-1', 'handoff.publish_mock', bundle.packet), bundle: sealed({ repository: 'AxalNetwork/model' }) })), 'REPOSITORY_NOT_ALLOWED');
+  assert.equal(await attempt(sealed({ sourceSha: OTHER_SHA })), 'PACKET_CHANGED');
+  assert.equal(await attempt(sealed({ patch: { ...PATCH, files: [file, { ...file, path: file.path.toUpperCase() }] } })), 'PACKET_INVALID');
+  assert.equal(codeOf(await w.publish({ ...bundle, receipts: [...bundle.receipts].reverse() }, approval)), 'RECEIPT_MISSING');
   assert.equal(codeOf(await w.desk.publish({ signed: null, bundle: null } as never)), 'STATE_UNAVAILABLE');
   w.world.clock.advance(12 * HOUR);
   assert.equal(codeOf(await w.publish(bundle, approval)), 'PACKET_EXPIRED');

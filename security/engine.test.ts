@@ -245,3 +245,56 @@ test('a signature is bound to its purpose, project, digest and key period', () =
   assert.equal(check(w.sign('human:approver-1', 'decision', digest, new ManualClock('2028-06-01T00:00:00.000Z')), { nowMs: Date.UTC(2029, 0) }), 'PROOF_INVALID', 'after the key ended');
   assert.equal(check(null), 'PROOF_INVALID');
 });
+
+test('an authority that changed after the allow is noticed by recheck, in every part', () => {
+  const people = (change: (p: ReturnType<typeof directoryDocument>['principals']) => ReturnType<typeof directoryDocument>['principals']) => ({ ...directoryDocument(), principals: change(directoryDocument().principals) });
+  const cases: [string, (w: World, digest: string) => string | null][] = [
+    ['PRINCIPAL_REVOKED', (w, digest) => { w.revoke({ type: 'principal', id: 'agent:reader-1' }); return w.engine.recheck(digest); }],
+    ['PRINCIPAL_INACTIVE', (w, digest) => new World({ db: w.db, clock: w.clock, directory: people((all) => all.map((p) => (p.id === 'agent:reader-1' ? { ...p, active: false } : p))) }).engine.recheck(digest)],
+    ['PRINCIPAL_UNKNOWN', (w, digest) => new World({ db: w.db, clock: w.clock, directory: people((all) => all.filter((p) => p.id !== 'agent:reader-1')) }).engine.recheck(digest)],
+    ['REQUEST_INVALID', (w, digest) => { w.db.run('DROP TRIGGER security_requests_no_update'); w.db.run("UPDATE security_requests SET body = replace(body, 'index.ts', 'other.ts')"); return w.engine.recheck(digest); }],
+  ];
+  for (const [code, change] of cases) {
+    const w = new World();
+    const verdict = w.engine.authorize(w.signed(w.issue('agent:reader-1', read).grant, 'source.read', file));
+    assert.ok(verdict.allowed);
+    assert.equal(w.engine.recheck(verdict.receipt.entry.digest), null);
+    assert.equal(change(w, verdict.receipt.entry.digest), code);
+  }
+});
+
+test('a wrong resource type, an ungranted data class and a grant of an older policy are refused', () => {
+  const w = new World();
+  const code = (over: Parameters<World['issue']>[1], resource: Parameters<World['signed']>[2]): string => { const v = w.engine.authorize(w.signed(w.issue('agent:reader-1', over).grant, 'source.read', resource)); return v.allowed ? 'ALLOWED' : v.code; };
+  assert.equal(code(read, { type: 'artifact', id: 'art_0000000000000001', dataClass: 'public_source' }), 'RESOURCE_NOT_PERMITTED');
+  assert.equal(code({ ...read, dataClasses: ['internal_engineering'] }, file), 'DATA_CLASS_NOT_GRANTED');
+  const { grant } = w.issue('agent:reader-1', read);
+  const document = JSON.parse(readFileSync(new URL('./policy.v1.json', import.meta.url), 'utf8')) as PolicyDocument;
+  const next = new World({ db: w.db, clock: w.clock, policy: parsePolicy({ ...document, version: 'policy-2027.1.0' }) });
+  const old = next.engine.authorize(next.signed(grant, 'source.read', file, { policyVersion: 'policy-2027.1.0' }));
+  assert.equal(!old.allowed && old.code, 'POLICY_CHANGED');
+});
+
+test('an exact approval is for one subject and one task, for a day, by somebody who may still approve', () => {
+  const id = 'art_00000000000000aa';
+  const digest = digestOf('packet');
+  const attempt = (o: { approve?: Parameters<World['decide']>[1]; subjectId?: string; waitMs?: number; directory?: unknown } = {}): string => {
+    const w = new World();
+    const grant = w.grant('system:publisher-1', { capabilities: ['handoff.publish_mock'], resources: [{ type: 'artifact', id }], dataClasses: ['task_state'], expiresAt: w.now(72 * HOUR) });
+    assert.ok(w.engine.admitGrant(w.bundle(grant, 'human:approver-1', { expiresAt: w.now(72 * HOUR) })).ok);
+    const d = w.decide({ kind: 'Artifact', id: o.subjectId ?? id, digest }, { decisionType: 'publication', actions: ['handoff.publish_mock'], expiresAt: w.now(72 * HOUR), ...o.approve }, 'human:approver-2');
+    assert.ok(w.engine.admitDecision(d.decision, d.attestation).ok);
+    w.clock.advance(o.waitMs ?? 0);
+    const use = o.directory ? new World({ db: w.db, clock: w.clock, directory: o.directory }) : w;
+    const v = use.engine.authorize(use.signed(grant, 'handoff.publish_mock', { type: 'artifact', id, dataClass: 'task_state' }, { approval: { decisionId: d.decision.id, subjectId: o.subjectId ?? id, subjectDigest: digest } }));
+    return v.allowed ? 'ALLOWED' : v.code;
+  };
+  assert.equal(attempt(), 'ALLOWED');
+  assert.equal(attempt({ subjectId: 'art_00000000000000bb' }), 'APPROVAL_STALE');
+  assert.equal(attempt({ approve: { taskId: 'task_00000000000000ff' } }), 'APPROVAL_STALE');
+  assert.equal(attempt({ waitMs: 24 * HOUR - 1 }), 'ALLOWED');
+  assert.equal(attempt({ waitMs: 24 * HOUR }), 'APPROVAL_EXPIRED', 'whatever the decision itself says');
+  const document = directoryDocument();
+  const demoted = { ...document, principals: document.principals.map((p) => (p.id === 'human:approver-2' ? { ...p, roles: ['read'] } : p)) };
+  assert.match(attempt({ directory: demoted }), /^APPROVAL_FORGED$/);
+});
