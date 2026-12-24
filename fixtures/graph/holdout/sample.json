@@ -1,0 +1,288 @@
+{
+ "seed": "axal-holdout-2",
+ "repository": "AxalNetwork/StudioOS",
+ "commit": "cac104bc9730cf2c80942a48e9d924b1fb06a669",
+ "note": "First n paths of each stratum in order of sha256(seed:path). Files over 200 lines contribute one 100-line window whose start is also hashed. Paths of the first inventory are left out. Drawn after the indexer had been scored on the first inventory, and not used to change it.",
+ "items": [
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/deckImages.js",
+   "blob": "424d1ec298d210fe6156b61552aa141f87a493dd",
+   "startLine": 1,
+   "endLine": 42,
+   "fileLines": 42
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/platformIncidents.js",
+   "blob": "6f43b9933df1d4c15b9ac204519eb4824415b693",
+   "startLine": 1,
+   "endLine": 27,
+   "fileLines": 27
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/clientDeliverables.js",
+   "blob": "d9ee4dc14ae8f8b4ab8e69b261011abd3e95e460",
+   "startLine": 1,
+   "endLine": 12,
+   "fileLines": 12
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/adminWorkgraphDrafting.js",
+   "blob": "47227b8bb03d1148f7c46474c24c1810b5b4ebd3",
+   "startLine": 1,
+   "endLine": 58,
+   "fileLines": 58
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/adminApprovals.js",
+   "blob": "c25315d47a7b961a23fa1c63303b77d215941a41",
+   "startLine": 1,
+   "endLine": 42,
+   "fileLines": 42
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/researchBriefNoteCounts.js",
+   "blob": "2039fc688d18ad85723a7bd182ff746371b78139",
+   "startLine": 1,
+   "endLine": 10,
+   "fileLines": 10
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/admin/licences/PricingShell.jsx",
+   "blob": "f534f0f296d79078027a53fae9285c93955589bc",
+   "startLine": 1,
+   "endLine": 108,
+   "fileLines": 108
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/admin/contracts/RelatedLists.jsx",
+   "blob": "cbe53357f6357ece869390022d9e7be99a3f189e",
+   "startLine": 1,
+   "endLine": 28,
+   "fileLines": 28
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/raise/captable/CapTableDialog.jsx",
+   "blob": "6dab289c8fa93e2d9297ffe21c417a448d8b11cd",
+   "startLine": 1,
+   "endLine": 48,
+   "fileLines": 48
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/cycles/lovable/BuildInLovable.jsx",
+   "blob": "5d0332c26d7d5c57b386d15ebd71efe94b51d1ee",
+   "startLine": 131,
+   "endLine": 230,
+   "fileLines": 571
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/needs.ts",
+   "blob": "a7b436c6a1e237a9c6beb6772f6c4307487362b6",
+   "startLine": 430,
+   "endLine": 529,
+   "fileLines": 1008
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/developer_limits.ts",
+   "blob": "e4d1861b55697d25e04a70b9f98609e0fcd8eb0f",
+   "startLine": 1,
+   "endLine": 45,
+   "fileLines": 45
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/admin_contracts.ts",
+   "blob": "8ac299985131708967212a6bf93ee8555dc5e6c3",
+   "startLine": 397,
+   "endLine": 496,
+   "fileLines": 2574
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/investor_cohorts.ts",
+   "blob": "e10b4a67ea1413ff708c6c7b8003fbda737a2d52",
+   "startLine": 182,
+   "endLine": 281,
+   "fileLines": 343
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/crunchbase.ts",
+   "blob": "df27debb741713a946980e792ab45dc69fc6b089",
+   "startLine": 36,
+   "endLine": 135,
+   "fileLines": 212
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts",
+   "blob": "08cb524f07a9b7acc250a6f634858ccd82aec9dd",
+   "startLine": 231,
+   "endLine": 330,
+   "fileLines": 393
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/programGrants.ts",
+   "blob": "70b5895432937ee0a15cf8738057f88748f1ef6e",
+   "startLine": 320,
+   "endLine": 419,
+   "fileLines": 468
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/dataRoomActivity.ts",
+   "blob": "aa6fd49913d37b4ffe586148ade958d55a37e8d4",
+   "startLine": 95,
+   "endLine": 194,
+   "fileLines": 298
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/researchBenchmarks.ts",
+   "blob": "1a17cbafcd4d52e48549143faae52ec82065c148",
+   "startLine": 1,
+   "endLine": 163,
+   "fileLines": 163
+  },
+  {
+   "stratum": "tools",
+   "path": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts",
+   "blob": "08cb524f07a9b7acc250a6f634858ccd82aec9dd",
+   "startLine": 231,
+   "endLine": 330,
+   "fileLines": 393
+  },
+  {
+   "stratum": "tools",
+   "path": "cloudflare-worker/src/integrations/providers/vercel.ts",
+   "blob": "d4dad6513ef7ae25313c7b1a65d6a3a07ccaf69d",
+   "startLine": 123,
+   "endLine": 222,
+   "fileLines": 414
+  },
+  {
+   "stratum": "tools",
+   "path": "cloudflare-worker/src/integrations/providers/stripe.ts",
+   "blob": "9995a7ff19b6babcf6a6d9f0f0d12011c43871f3",
+   "startLine": 35,
+   "endLine": 134,
+   "fileLines": 800
+  },
+  {
+   "stratum": "app-entry",
+   "path": "cloudflare-worker/src/index.ts",
+   "blob": "f191f7e01114128faa2bc434e56fdfc60e74f5a9",
+   "startLine": 943,
+   "endLine": 1042,
+   "fileLines": 3658
+  },
+  {
+   "stratum": "wrangler",
+   "path": "wrangler.agent-compute.toml",
+   "blob": "fd489817c6b78f72a37c483bc2d73c9c165ef3b3",
+   "startLine": 1,
+   "endLine": 57,
+   "fileLines": 57
+  },
+  {
+   "stratum": "wrangler",
+   "path": "wrangler.merge-control.toml",
+   "blob": "07f40f3b79b23eefc3ba9446c0edd15a847bc14c",
+   "startLine": 1,
+   "endLine": 52,
+   "fileLines": 52
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/api/deps.py",
+   "blob": "a85b8752d04a30bc26e9e7c31b5c0c70d7a692ff",
+   "startLine": 1,
+   "endLine": 63,
+   "fileLines": 63
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/api/routes/introductions.py",
+   "blob": "5807d05f424277d653c325df405d0d13a7bf0b59",
+   "startLine": 331,
+   "endLine": 430,
+   "fileLines": 676
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/services/notify.py",
+   "blob": "6ddd067fd29a04147d2d7e9740d51c786dec99a4",
+   "startLine": 22,
+   "endLine": 121,
+   "fileLines": 220
+  },
+  {
+   "stratum": "test",
+   "path": "frontend/test/use_of_funds_api_d1176.test.mjs",
+   "blob": "f4f41da11e267cc72401e8174df172be959ab94e",
+   "startLine": 1,
+   "endLine": 32,
+   "fileLines": 32
+  },
+  {
+   "stratum": "test",
+   "path": "frontend/test/landing_bot_manual_conflict_7109.test.mjs",
+   "blob": "6afacc77fe507cda75627d057fbf93b755461835",
+   "startLine": 1,
+   "endLine": 157,
+   "fileLines": 157
+  },
+  {
+   "stratum": "test",
+   "path": "frontend/test/research_packet_10613.test.mjs",
+   "blob": "16e1936f2b1f81b8503132e0814046b29c8d1182",
+   "startLine": 1,
+   "endLine": 160,
+   "fileLines": 160
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/lib/releaseLockPeers.mjs",
+   "blob": "fda1458c4c7337a7afbe859c7a0bc02ee08c00b1",
+   "startLine": 1,
+   "endLine": 152,
+   "fileLines": 152
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/local-files.mjs",
+   "blob": "c5009dcbb88e1cc60702bb5d1df6e8cb22a91394",
+   "startLine": 1,
+   "endLine": 60,
+   "fileLines": 60
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/714_deck_card_uids.sql",
+   "blob": "66b3e8123685c58e0edc847478c1288b5e753207",
+   "startLine": 1,
+   "endLine": 30,
+   "fileLines": 30
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/546_events_review_columns.sql",
+   "blob": "b6c3a1ade9c774360e8a8be0cf60b23c8e20acf0",
+   "startLine": 1,
+   "endLine": 9,
+   "fileLines": 9
+  }
+ ]
+}
