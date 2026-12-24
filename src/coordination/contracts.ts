@@ -65,8 +65,8 @@ export const publishReceipt = (receipt: OperationReceipt, taskId: string): Artif
   inputDigest: receipt.inputDigest, outputDigest: receipt.outputDigest, errorCode: receipt.error?.code ?? null, cost: receipt.cost,
 });
 
-/** Who may decide, and what was revoked. Owned by #4; the planner's Authority has the same shape. */
-export type Deciders = { mayDecide(actorId: string, action: string): boolean; isRevoked(decisionId: string): boolean };
+/** Who may decide, and whether this exact decision is signed and not revoked. Owned by #4; the planner's Authority has the same shape. */
+export type Deciders = { mayDecide(actorId: string, action: string): boolean; isAuthentic(decision: Decision): boolean };
 export type Rules = { clock: Clock; policyVersion: string; deciders: Deciders };
 
 /** Null when this decision covers the action on the subject now. Anything that fails counts as a refusal. */
@@ -77,6 +77,6 @@ export function refusalOf(rules: Rules, decision: Decision, subject: { id: strin
   if (refusal) return refusal;
   try {
     if (rules.deciders.mayDecide(decision.actor.id, action) !== true) return 'NOT_ALLOWED';
-    return rules.deciders.isRevoked(decision.id) === false ? null : 'REVOKED';
+    return rules.deciders.isAuthentic(decision) === true ? null : 'NOT_AUTHENTIC';
   } catch { return 'AUTHORITY_UNAVAILABLE'; }
 }

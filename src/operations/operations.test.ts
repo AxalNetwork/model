@@ -104,6 +104,8 @@ test('a pin needs a permitted, unrevoked decision for these exact files', () => 
   assert.deepEqual(pins.current(), model);
   h.authority.revoked.add(ok.id);
   assert.throws(() => pins.current(), { code: 'NOT_APPROVED' });
+  const strict = new ModelPins(h.db, { clock: h.clock, project: PROJECT, policyVersion: POLICY, deciders: { mayDecide: () => true, isAuthentic: (d) => d.digest === ok.digest }, measure: () => model.manifestDigest });
+  assert.throws(() => { strict.pin(model, decide(h, pinSubject(model, PROJECT), ['model.pin'], { id: ok.id, reasons: [{ code: 'OTHER', message: 'Copied id.' }] })); }, { code: 'NOT_APPROVED' });
 });
 
 test('rollback skips the same files under another name and a model whose approval ended', () => {

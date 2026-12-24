@@ -4,7 +4,7 @@ import { AxalError, decisionRefusal, deriveId, nowUtc, validateRecord, type Cloc
 export type ModelPin = { modelId: string; revision: string; manifestDigest: string };
 /** Digest of what is on disk now, or null when it is missing. Owned by #11. */
 export type Measure = (pin: ModelPin) => string | null;
-type Deciders = { mayDecide(actorId: string, action: string): boolean; isRevoked(decisionId: string): boolean };
+type Deciders = { mayDecide(actorId: string, action: string): boolean; isAuthentic(decision: Decision): boolean };
 
 export const pinSubject = (pin: ModelPin, project: string): { id: string; digest: string; project: string } => ({ id: deriveId('art', 'model', pin.modelId, pin.revision, pin.manifestDigest), digest: pin.manifestDigest, project });
 
@@ -51,7 +51,7 @@ export class ModelPins {
     if (!validateRecord(decision, { project, kind: 'Decision' }).ok) return 'DECISION_INVALID';
     const refusal = decisionRefusal(decision, { subject: pinSubject(pin, project), action: 'model.pin', policyVersion, now: nowUtc(clock) });
     if (refusal) return refusal;
-    try { return deciders.mayDecide(decision.actor.id, 'model.pin') === true && deciders.isRevoked(decision.id) === false ? null : 'NOT_APPROVED'; } catch { return 'AUTHORITY_UNAVAILABLE'; }
+    try { return deciders.mayDecide(decision.actor.id, 'model.pin') === true && deciders.isAuthentic(decision) === true ? null : 'NOT_APPROVED'; } catch { return 'AUTHORITY_UNAVAILABLE'; }
   }
   #problem(pin: ModelPin): string | null {
     let found: string | null;

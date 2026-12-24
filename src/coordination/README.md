@@ -28,4 +28,4 @@ Decision actions: `coordination.enable`, `coordination.replay` and `coordination
 - A digest hides content but confirms a guess: someone who already has the exact input can recognise it.
 - The alias salt must stay on this machine. If it is lost, new aliases do not match old ones.
 - An envelope that expired in the outbox stays blocked. Resume the stream at a newer one.
-- `mayDecide` and `isRevoked` come from #4. Until then, tests use synthetic ones.
+- `mayDecide` and `isAuthentic` come from #4. Until then, tests use synthetic ones.

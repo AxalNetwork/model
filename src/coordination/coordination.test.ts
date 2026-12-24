@@ -18,7 +18,7 @@ const task = (n = 1): string => c.opaqueTaskId(SALT, `task_${String(n).padStart(
 function world(options: { enable?: boolean; lockMs?: number; maxAttempts?: number } = {}) {
   const clock = new ManualClock(T0);
   const revoked = new Set<string>();
-  const rules: c.Rules = { clock, policyVersion: POLICY, deciders: { mayDecide: (id) => id === 'human:approver-1', isRevoked: (id) => revoked.has(id) } };
+  const rules: c.Rules = { clock, policyVersion: POLICY, deciders: { mayDecide: (id) => id === 'human:approver-1', isAuthentic: (d) => !revoked.has(d.id) } };
   const db = (): ReturnType<typeof openDatabase> => openDatabase(':memory:', { clock });
   const authorityDb = db(); const evidenceDb = db(); const localDb = db();
   const authority = new c.AuthorityLedger(authorityDb, PROJECT, rules);
@@ -259,6 +259,20 @@ test('the kill switch works between two messages, and an older approval cannot u
   w.enable();
   assert.equal((await w.outbox.dispatch(w.queue)).sent, 2);
   assert.equal(w.outbox.withdraw('ROLLBACK'), 0);
+});
+
+test('the id of a genuine decision on another one approves nothing', () => {
+  const w = world({ enable: false });
+  const genuine = new Set([w.approval.digest]);
+  const rules: c.Rules = { ...w.rules, deciders: { mayDecide: () => true, isAuthentic: (d) => genuine.has(d.digest) } };
+  const authority = new c.AuthorityLedger(openDatabase(':memory:', { clock: w.clock }), PROJECT, rules);
+  assert.throws(() => authority.enable(w.config, w.decide(w.config, 'coordination.enable', { id: w.approval.id })), rejects('NOT_AUTHENTIC'));
+  const real = w.decide(w.config, 'coordination.enable');
+  genuine.add(real.digest);
+  authority.enable(w.config, real);
+  assert.ok(authority.remote());
+  genuine.delete(real.digest);
+  assert.equal(authority.remote(), null, 'asked again at every use');
 });
 
 test('enabling needs a current human decision about the exact config', () => {

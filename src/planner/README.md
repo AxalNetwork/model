@@ -54,8 +54,8 @@ running writer becomes `unknown` first, because its tree may have changed.
 
 | Interface | Owner | Purpose |
 | --- | --- | --- |
-| `Authority` | #4 | Who may decide, and what was revoked. An error means no |
-| `BudgetPort` | #12 | Reserve before an attempt, settle after it. Keys are `<task id>:<attempt>` |
+| `Authority` | #4 | Who may decide, and whether this exact decision is signed and not revoked. An error means no |
+| `BudgetGate` | #12 | Says whether the step's account covers an attempt. It holds nothing. Each operation inside the step reserves for itself |
 | `StepExecutor` | #11, #16, #17, #18 | Does the work of one step |
 | `writeRefusal` | used by #16 | Checked before each write |
 | `EvidenceItem` | #8, #9, #10 | Input for `assembleContext` |

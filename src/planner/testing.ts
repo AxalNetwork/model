@@ -27,7 +27,7 @@ export function harness(over: Partial<EngineOptions> = {}, path = ':memory:'): H
   const clock = new ManualClock(T0);
   const db = over.db ?? openDatabase(path, { clock });
   const revoked = new Set<string>();
-  const authority = { revoked, mayDecide: (id: string) => id.startsWith('human:approver'), isRevoked: (id: string) => revoked.has(id) };
+  const authority = { revoked, mayDecide: (id: string) => id.startsWith('human:approver'), isAuthentic: (d: Decision) => !revoked.has(d.id) };
   return { db, clock, authority, engine: new PlannerEngine({ db, clock, project: PROJECT, policyVersion: POLICY, authority, ...over }) };
 }
 
