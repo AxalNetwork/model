@@ -70,6 +70,8 @@ The first failure wins, and an unexpected error is a denial.
 [`types.ts`](types.ts) lists every denial code. A path grant with a trailing slash covers its subtree.
 Everything else matches exactly.
 
+What these rules defend against, and what they do not, is in [THREAT-MODEL.md](THREAT-MODEL.md).
+
 ## Revocation
 
 `engine.revoke(revocation, attestation)` takes effect at the next check and cannot be undone. New work
