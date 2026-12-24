@@ -53,9 +53,20 @@ local socket and stub MLX modules.
 
 | Port | Owner | Default without it |
 | --- | --- | --- |
-| `Authorizer` | #4, #13 | Required |
-| `EvidenceSource` | #9 | A request with evidence is refused |
+| `Authorizer`, from `policyAuthorizer({ engine, rightsValid })` | #4, #13 | Required |
+| `EvidenceSource`, from `storeEvidence({ read, sensitivityOf })` | #9 | A request with evidence is refused |
+| `gatewayEmbedder`, `gatewayReranker` | #9 uses them | Its built-in lexical search |
 | `BudgetLedger` | #12 | Required |
+
+**With the policy engine (#4).** Sign a request for `inference.local` that names one registered model,
+with `gateway.quote(...)` as its cost, and pass it as `authorization`. The engine's hold becomes the
+gateway's reservation. The gateway asks the engine again before it reserves and before the model runs, so
+a revoked grant stops a call that is waiting. A prompt may not be more sensitive than the data class of
+the request.
+
+These adapters also ran against the unmerged code of #4 and #9.
+[integration-check.ts.txt](integration-check.ts.txt) has the test and the commits. Make it a normal test
+once those branches are in `main`.
 
 ## Cost of a call that was stopped
 

@@ -36,11 +36,17 @@ export type ReserveRequest = {
   /** The most the operation can use. The caller must enforce these limits while it runs. */
   ceiling: Ceiling;
   wallMs: number;
+  /** A hold that this reservation replaces, in the same transaction. The price must fit inside the hold. */
+  holdKey?: string;
 };
+/** Money held under a caller's key, without meters. */
+export type HoldRequest = { key: string; taskId: string; currency: string; micros: number };
+export const HOLD_OPERATION = 'hold';
 export type ReservationState = 'reserved' | 'settled' | 'released' | 'unresolved';
 export type Reservation = {
   id: string; taskId: string; operation: string; idempotencyKey: string; attempt: number; inputDigest: string; model: string | null; payer: PayerClass;
-  currency: string; rateCard: { id: string; version: number; digest: string };
+  /** Null for a hold, which has an amount but no price list. */
+  currency: string; rateCard: { id: string; version: number; digest: string } | null;
   ceiling: Ceiling; wallMs: number; reservedMicros: number;
   state: ReservationState; reservedAt: string; startedAt: string | null; finishedAt: string | null;
   outcome: Outcome | null; usage: Usage | null; actualWallMs: number | null;
@@ -191,7 +197,7 @@ export class BudgetLedger {
     const id = deriveId('rsv', this.#o.project, r.taskId, r.idempotencyKey, r.attempt);
     const requestDigest = digestOf(r);
     return this.#db.transaction(() => {
-      const state = this.#need(r.taskId);
+      let state = this.#need(r.taskId);
       const siblings = [...state.reservations.values()].filter((x) => x.idempotencyKey === r.idempotencyKey);
       if (siblings.some((x) => intentOf(x) !== intentOf(r))) refuse('INTENT_CHANGED', 'this idempotency key belongs to a different operation');
       const existing = state.reservations.get(id);
@@ -208,9 +214,55 @@ export class BudgetLedger {
       if (card.currency !== state.budget.currency) refuse('CURRENCY_MISMATCH', 'the rate card uses another currency');
       const priced = priceUsage(card, r.ceiling);
       if (!priced.ok) return refuse(priced.code === 'USAGE_UNKNOWN' ? 'QUANTITY_INVALID' : priced.code, `cannot price ${priced.meter}`);
+      if (r.holdKey !== undefined) {
+        const hold = state.reservations.get(this.#holdId(r.holdKey));
+        if (!hold || hold.state !== 'reserved') return refuse('RESERVATION_STATE', 'there is no open hold for this key and task');
+        if (priced.micros > hold.reservedMicros) refuse('BUDGET_EXCEEDED', `costMicros: needs ${priced.micros}, ${hold.reservedMicros} authorized`);
+        this.#append('released', r.taskId, hold.id, { evidenceDigest: null, replacedBy: id });
+        state = this.#need(r.taskId);
+      }
       this.#fits(state, { ...totalsOf(r.ceiling, r.wallMs), costMicros: priced.micros });
       this.#append('reserved', r.taskId, id, { request: r, requestDigest, cardDigest: rateCardDigest(card), currency: card.currency, micros: priced.micros });
       return { status: 'created', reservation: this.#need(r.taskId).reservations.get(id)! };
+    });
+  }
+
+  /**
+   * Holds an amount under a key. It counts as started at once, because the ledger cannot see when the
+   * work begins, so only its owner ends it and `recover` leaves it alone.
+   */
+  hold(request: HoldRequest): Reservation {
+    const { key, taskId, currency, micros } = request;
+    if (!/^[A-Za-z0-9][A-Za-z0-9:._-]{0,199}$/.test(key)) refuse('QUANTITY_INVALID', 'invalid key');
+    assertQuantity(micros, 'micros');
+    const id = this.#holdId(key);
+    return this.#db.transaction(() => {
+      if (this.#db.get("SELECT 1 FROM ledger_events WHERE reservation_id = ? AND type = 'reserved'", [id])) {
+        const { reservation: r } = this.#find(id);
+        if (r.taskId !== taskId || r.currency !== currency || r.reservedMicros !== micros) refuse('INTENT_CHANGED', 'this key holds another amount');
+        return r.state === 'reserved' ? r : refuse('RESERVATION_STATE', `the hold is ${r.state}`);
+      }
+      const state = this.#usable(taskId);
+      if (state.budget.currency !== currency) refuse('CURRENCY_MISMATCH', 'the hold uses another currency');
+      this.#fits(state, { ...totalsOf({}, 0), costMicros: micros });
+      const body = { taskId, operation: HOLD_OPERATION, idempotencyKey: key, attempt: 1, inputDigest: digestOf(key), model: null, payer: 'imputed', rateCard: null, ceiling: {}, wallMs: 0 };
+      this.#append('reserved', taskId, id, { request: body, requestDigest: digestOf(body), cardDigest: null, currency, micros });
+      this.#append('started', taskId, id, {});
+      return this.#find(id).reservation;
+    });
+  }
+
+  /** Ends a hold. Null keeps the amount held until somebody reconciles it. */
+  settleHold(key: string, billedMicros: number | null): Reservation {
+    if (billedMicros !== null) assertQuantity(billedMicros, 'billedMicros');
+    const id = this.#holdId(key);
+    return this.#db.transaction(() => {
+      const { state, reservation: r } = this.#find(id);
+      const end = (type: EventType, body: Record<string, unknown>): Reservation => { this.#append(type, state.taskId, id, { evidenceDigest: null, ...body }); return this.#find(id).reservation; };
+      if (r.state === 'reserved') return billedMicros === null ? end('unresolved', { reason: 'USAGE_UNKNOWN' }) : billedMicros === 0 ? end('released', {}) : end('settled', { micros: billedMicros, byMeter: null });
+      // Repeating the same answer is harmless. Anything else after the end needs a person.
+      const same = r.state === 'settled' ? r.billedMicros === billedMicros : r.state === 'released' ? billedMicros === 0 : billedMicros === null;
+      return same ? r : refuse('SETTLEMENT_CONFLICT', `the hold is already ${r.state}`);
     });
   }
 
@@ -241,6 +293,7 @@ export class BudgetLedger {
       const previous = state.settlements.get(reservationId);
       if (previous === digest) return { status: 'duplicate', reservation: r };
       if (r.state === 'settled') refuse('SETTLEMENT_CONFLICT', 'the reservation was settled with other usage');
+      if (r.rateCard === null) return refuse('RESERVATION_STATE', 'a hold is ended with settleHold');
       if (r.startedAt === null) refuse('NOT_STARTED', 'the attempt never started');
       // A charge can still arrive after somebody concluded that there was none. It is recorded, not dropped.
       if (r.state === 'released' && state.closed) refuse('ACCOUNT_CLOSED', 'a late charge arrived for a closed budget; report it');
@@ -296,7 +349,7 @@ export class BudgetLedger {
       const out = { released: [] as string[], unresolved: [] as string[] };
       for (const taskId of this.#taskIds()) {
         for (const r of this.#need(taskId).reservations.values()) {
-          if (r.state !== 'reserved') continue;
+          if (r.state !== 'reserved' || r.rateCard === null) continue;
           if (r.startedAt === null) {
             if (now < parseUtc(r.reservedAt) + this.#o.startWithinMs) continue;
             this.#append('released', taskId, r.id, { evidenceDigest: null });
@@ -336,6 +389,8 @@ export class BudgetLedger {
     }
     return { events: seq, head: previous };
   }
+
+  #holdId(key: string): string { return deriveId('rsv', this.#o.project, HOLD_OPERATION, key); }
 
   #taskIds(): string[] { return this.#db.all("SELECT task_id FROM ledger_events WHERE project = ? AND type = 'opened' ORDER BY seq", [this.#o.project]).map((r) => String(r['task_id'])); }
 
@@ -420,9 +475,9 @@ function apply(state: State | null, taskId: string, e: Event): State {
     case 'child_opened': state.children.set(b.childTaskId, { open: true, amount: b.amount }); break;
     case 'child_closed': state.children.set(b.childTaskId, { open: false, amount: b.amount }); break;
     case 'reserved': {
-      const { rateCard, ...r } = b.request as ReserveRequest;
+      const { rateCard, holdKey: _, ...r } = b.request as Omit<ReserveRequest, 'rateCard'> & { rateCard: ReserveRequest['rateCard'] | null };
       state.requestDigests.set(id, b.requestDigest);
-      state.reservations.set(id, { id, ...r, rateCard: { ...rateCard, digest: b.cardDigest }, currency: b.currency, reservedMicros: b.micros, state: 'reserved', reservedAt: e.at, startedAt: null, finishedAt: null, outcome: null, usage: null, actualWallMs: null, billedMicros: null, billedByMeter: null, unresolvedReason: null, evidenceDigest: null });
+      state.reservations.set(id, { id, ...r, rateCard: rateCard && { ...rateCard, digest: b.cardDigest }, currency: b.currency, reservedMicros: b.micros, state: 'reserved', reservedAt: e.at, startedAt: null, finishedAt: null, outcome: null, usage: null, actualWallMs: null, billedMicros: null, billedByMeter: null, unresolvedReason: null, evidenceDigest: null });
       break;
     }
     case 'started': change({ startedAt: e.at }); break;
@@ -480,6 +535,7 @@ function checkUsage(usage: Usage): Usage {
   return usage;
 }
 function checkRequest(r: ReserveRequest): ReserveRequest {
+  if (r.operation === HOLD_OPERATION) refuse('QUANTITY_INVALID', 'use hold()');
   if (!/^[a-z][a-z0-9_.:-]{0,79}$/.test(r.operation) || !/^[A-Za-z0-9][A-Za-z0-9:._-]{7,127}$/.test(r.idempotencyKey) || !/^sha256:[0-9a-f]{64}$/.test(r.inputDigest)) refuse('QUANTITY_INVALID', 'invalid operation, idempotency key or digest');
   if (r.payer !== 'cash' && r.payer !== 'imputed') refuse('QUANTITY_INVALID', 'invalid payer');
   if (!Number.isInteger(r.attempt) || r.attempt < 1) refuse('QUANTITY_INVALID', 'attempt starts at 1');
@@ -488,5 +544,5 @@ function checkRequest(r: ReserveRequest): ReserveRequest {
   checkUsage(r.ceiling);
   if (Object.values(r.ceiling).some((q) => q === null || q === undefined)) refuse('QUANTITY_INVALID', 'a ceiling must be known');
   // Copied field by field, so an extra property cannot enter the ledger.
-  return { taskId: r.taskId, operation: r.operation, idempotencyKey: r.idempotencyKey, attempt: r.attempt, inputDigest: r.inputDigest, model: r.model, payer: r.payer, rateCard: { id: r.rateCard.id, version: r.rateCard.version }, ceiling: { ...r.ceiling }, wallMs: r.wallMs };
+  return { taskId: r.taskId, operation: r.operation, idempotencyKey: r.idempotencyKey, attempt: r.attempt, inputDigest: r.inputDigest, model: r.model, payer: r.payer, rateCard: { id: r.rateCard.id, version: r.rateCard.version }, ceiling: { ...r.ceiling }, wallMs: r.wallMs, ...(r.holdKey === undefined ? {} : { holdKey: r.holdKey }) };
 }
