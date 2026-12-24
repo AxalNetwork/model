@@ -53,7 +53,7 @@ StudioOS venture agents, customers, billing and production are outside. No capab
 
 1. **Stop.** Any registered principal revokes the project. All earlier authority ends at the next check.
 2. **Clean.** Run `SandboxExecutor.recover()` and check that `open()` is empty. Run `ToolBroker.recover()`.
-3. **Keep the evidence.** Copy the database. Run `verify()` on the audit log against the head that was
+3. **Keep the evidence.** Copy the database. Run `problems()` on the audit log against the head that was
    recorded elsewhere.
 4. **Settle.** Decide each uncertain effect by looking, with a signed decision where one is required.
 5. **Restart** with new authority only. Old grants stay dead.

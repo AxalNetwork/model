@@ -199,7 +199,10 @@ test('the planner gets an authority that refuses unsigned decisions', () => {
   assert.ok(w.revoke({ type: 'task', id: TASK_ID }).ok);
   assert.equal(authority.isAuthentic(plan.decision), false);
   assert.equal(authority.mayDecide('human:approver-1', 'plan.run'), true);
-  for (const [who, what] of [['human:observer-1', 'plan.run'], ['agent:coordinator-1', 'plan.run'], ['human:approver-1', 'product.deploy'], ['human:nobody', 'plan.run']] as const) assert.equal(authority.mayDecide(who, what), false);
+  for (const action of ['budget.reserve', 'model.pin']) assert.equal(authority.mayDecide('human:approver-1', action), true);
+  for (const [who, what] of [['human:observer-1', 'plan.run'], ['agent:coordinator-1', 'plan.run'], ['human:approver-1', 'product.deploy'], ['human:nobody', 'plan.run'], ['human:observer-1', 'budget.reserve'], ['agent:coordinator-1', 'model.pin'],
+    ['human:approver-1', 'coordination.enable']] as const) // no remote service may be switched on, so nobody can approve it
+    assert.equal(authority.mayDecide(who, what), false);
 });
 
 test('a policy or directory that contradicts itself does not load', () => {

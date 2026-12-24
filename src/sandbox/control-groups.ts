@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Limits } from './contract.ts';
 
@@ -23,7 +23,7 @@ export class ControlGroups {
         for (const c of NEEDED) if (!read(join(mount, 'cgroup.subtree_control')).split(' ').includes(c)) writeFileSync(join(mount, 'cgroup.subtree_control'), `+${c}`);
       } else if (!NEEDED.every((c) => existsSync(join(mount, c, 'cgroup.procs')))) return null;
       const roots = v2 ? [join(mount, name)] : NEEDED.map((c) => join(mount, c, name));
-      for (const root of roots) mkdirSync(root, { recursive: true });
+      for (const root of roots) { mkdirSync(root, { recursive: true }); accessSync(root, constants.W_OK); } // another user may own it
       if (v2) for (const c of NEEDED) writeFileSync(join(roots[0] ?? '', 'cgroup.subtree_control'), `+${c}`);
       return new ControlGroups({ version: v2 ? 2 : 1, roots });
     } catch { return null; }

@@ -157,6 +157,10 @@ export async function verifyIsolation(options: { root: string; toolchain: () => 
     check('output is limited', output.outputExceeded && output.stdout.byteLength === 10_000 && output.cleaned, output.stdout.byteLength);
     check('no process of the guest user is left', [a, memory, processes, forever, output].every((r) => r.gone));
     check('the host folder is unchanged', readFileSync(sentinel, 'utf8') === secret && !existsSync(join(folder, 'created')));
+  } catch (error) {
+    // Whatever went wrong, the boundary was not proved.
+    check('the probe ran to its end', false, (error as { code?: string }).code ?? 'unknown');
+    return stop();
   } finally { rmSync(folder, { recursive: true, force: true }); }
   return { isolation: Isolation.make(report, groups, toolchain), report };
 }

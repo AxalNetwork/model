@@ -69,7 +69,7 @@ test('a launcher that cannot start is a failure, never a pass', { skip }, async 
 
 test('after the executor is killed, recovery removes its processes and folders', { skip }, async () => {
   const root = temporaryRoot();
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('./crash-fixture.ts', import.meta.url)), root], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('./crash-fixture.ts', import.meta.url)), root], { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, TMPDIR: root } });
   const [id, user] = await new Promise<[string, number]>((resolve, reject) => { child.stdout.on('data', (d: Buffer) => resolve(JSON.parse(String(d)) as [string, number])); child.on('exit', () => reject(new Error('the fixture ended early'))); });
   assert.ok(processesOf(user).length >= 2);
   const db = fileDatabase(join(root, 'state.db'), new ManualClock(START));
