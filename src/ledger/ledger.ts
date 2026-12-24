@@ -120,6 +120,16 @@ export class BudgetLedger {
     });
   }
 
+  /** Worst-case price at this moment, or null when there is no valid price. Holds nothing. */
+  quote(ref: { id: string; version: number }, ceiling: Ceiling): number | null {
+    const row = this.#db.get('SELECT 1 FROM ledger_rate_cards WHERE id = ? AND version = ?', [ref.id, ref.version]);
+    if (!row) return null;
+    const card = this.#card(ref);
+    const now = nowUtc(this.#o.clock);
+    const priced = priceUsage(card, ceiling);
+    return now >= card.validFrom && now < card.validUntil && priced.ok ? priced.micros : null;
+  }
+
   /**
    * Opens the budget of a task. A child budget is carved out of its parent, so all children together
    * can never exceed the parent. The unused part returns to the parent when the child closes.
