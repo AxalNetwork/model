@@ -1,0 +1,162 @@
+{
+  "b01": {
+    "cause": "admission-failure",
+    "why": "Release policy refused the candidate at the rollback hold before the migrate and publish steps, which were skipped."
+  },
+  "b02": {
+    "cause": "build-failure",
+    "why": "Two jobs fail in Build the SPA with the same bundle error, and the build passed on the base."
+  },
+  "b03": {
+    "cause": "code-error",
+    "why": "consent-banner.test.mjs fails on the head and the same suite part passed on the base; the summary and landing jobs only report that part."
+  },
+  "b04": {
+    "cause": "smoke-failure",
+    "why": "The head was published, and a later smoke run on that commit got 503 from the running service; the passing smoke is for another commit."
+  },
+  "b05": {
+    "cause": "insufficient-evidence",
+    "why": "Only the summary job is seen failing; the page of suite jobs it depends on was not returned, so the upstream failure is unknown."
+  },
+  "b06": {
+    "cause": "typecheck-failure",
+    "why": "The type check fails with TS2554 on this main commit while the previous main commit passed it; the other failing records are from a different commit."
+  },
+  "b07": {
+    "cause": "dependency-failure",
+    "why": "Two suite parts fail while installing because the registry was unreachable, and the summary job only follows them; the previous commit installed normally."
+  },
+  "b08": {
+    "cause": "runner-capacity",
+    "why": "The self-hosted suite job has waited 113 minutes with no runner assigned, past the 90 minute queue limit, and nothing has failed."
+  },
+  "b09": {
+    "cause": "insufficient-evidence",
+    "why": "A single assertion failure is recorded but the base was never read, so inherited and introduced cannot be told apart; the open issue is not base evidence."
+  },
+  "b10": {
+    "cause": "red-main",
+    "why": "The suite part fails on worker/test/ledger-rollup.test.mjs and the base run has the identical assertion signature; the summary job only follows it."
+  },
+  "b11": {
+    "cause": "migration-conflict",
+    "why": "The immutability job reports that a migration already on the base was edited by the head."
+  },
+  "b12": {
+    "cause": "insufficient-evidence",
+    "why": "All visible jobs passed and no scan check is listed, but the check and run listings were rate limited, so its absence proves nothing."
+  },
+  "b13": {
+    "cause": "insufficient-evidence",
+    "why": "The CI run failed but its job list returned 403, so no job, step or signature shows what failed."
+  },
+  "b14": {
+    "cause": "insufficient-evidence",
+    "why": "The deploy succeeded with no failed check, but one host reports the head and the other the base, with nothing else to decide between them."
+  },
+  "b15": {
+    "cause": "flaky-test",
+    "why": "pipeline-keyboard.test.mjs failed in attempt 1 and the same suite part passed in attempt 2 on the same commit."
+  },
+  "b16": {
+    "cause": "deployment-failure",
+    "why": "The migrate step of the release timed out before anything was applied; the digests agree, so there is no ledger conflict, and publish was skipped."
+  },
+  "b17": {
+    "cause": "red-main",
+    "why": "The audit finding for sample-xml-reader fails the same job on the base commit; an earlier success belongs to another commit."
+  },
+  "b18": {
+    "cause": "admission-failure",
+    "why": "The admission job refused the candidate and the deploy job was skipped; all required checks passed and nothing was published."
+  },
+  "b19": {
+    "cause": "runner-capacity",
+    "why": "Hosted jobs have been queued for 37 minutes without a runner, beyond the 10 minute hosted start limit; nothing has failed."
+  },
+  "b20": {
+    "cause": "queue-delay",
+    "why": "The run for this commit has been queued for 47 minutes, inside the 90 minute queue limit, behind groups for other commits, and nothing has failed."
+  },
+  "b21": {
+    "cause": "insufficient-evidence",
+    "why": "Nothing failed and scan was skipped, but the branch rules were not read, so it is unknown whether scan is required."
+  },
+  "b22": {
+    "cause": "smoke-failure",
+    "why": "The deploy published the head on both hosts, then the live chunk check returned 404 instead of 200."
+  },
+  "b23": {
+    "cause": "flaky-test",
+    "why": "On one commit the queue-lease test failed in attempt 1, passed in attempt 2 and failed again in attempt 3."
+  },
+  "b24": {
+    "cause": "insufficient-evidence",
+    "why": "The deploy succeeded but the smoke job was cancelled before its assertion ran and no host version was read, so health is unknown and nothing is shown to have failed."
+  },
+  "b25": {
+    "cause": "migration-conflict",
+    "why": "The plan step stops on a migration identity error and the candidate and ledger digests differ; nothing was applied or published."
+  },
+  "b26": {
+    "cause": "migration-conflict",
+    "why": "The drift checker finds two migration files with one identity in the merged tree, while the base passed."
+  },
+  "b27": {
+    "cause": "runner-capacity",
+    "why": "The only failed work ended because the runner was lost during the suite; no test, build or type failure was recorded."
+  },
+  "b28": {
+    "cause": "security-check-missing",
+    "why": "The required scan was skipped on this commit, every other required check passed and the read was complete."
+  },
+  "b29": {
+    "cause": "insufficient-evidence",
+    "why": "The deploy job stopped at the migration plan step with only a non-zero exit, and neither digest nor the migration outcome was captured."
+  },
+  "b30": {
+    "cause": "insufficient-evidence",
+    "why": "The dev backend job failed with no steps and no signature, so the record does not say what failed."
+  },
+  "b31": {
+    "cause": "code-error",
+    "why": "The head fails deal-filters.test.mjs in the frontend part, which passed on the base; the base failure is a different Worker test that passes on the head."
+  },
+  "b32": {
+    "cause": "code-error",
+    "why": "Both attempts on this main commit fail the same assertion in cap-table-rounding.test.mjs and the previous main commit passed the part."
+  },
+  "b33": {
+    "cause": "insufficient-evidence",
+    "why": "Every run and check in the evidence belongs to another commit and the run listing was cut short, so nothing is known about the head."
+  },
+  "b34": {
+    "cause": "deployment-failure",
+    "why": "Admission and migration succeeded, then the publish step was refused; both hosts still serve the base version."
+  },
+  "b35": {
+    "cause": "red-main",
+    "why": "TS2339 in the same file is reported by the base commit run, so the queue candidate carries it from its base."
+  },
+  "b36": {
+    "cause": "dependency-failure",
+    "why": "npm audit reports a critical finding for sample-chart-core on the head and the base audit passed; the type error belongs to an earlier commit."
+  },
+  "b37": {
+    "cause": "queue-delay",
+    "why": "Two hosted jobs have been waiting five minutes, inside the 10 minute start limit, and everything finished so far passed."
+  },
+  "b38": {
+    "cause": "typecheck-failure",
+    "why": "The TypeScript check step fails with TS2345 on the head and the same job passed on the base."
+  },
+  "b39": {
+    "cause": "security-check-missing",
+    "why": "No scan check exists on the head although the read was complete and scan is required; the successful scan is for another commit."
+  },
+  "b40": {
+    "cause": "build-failure",
+    "why": "The first run was cancelled in favour of a newer one, which fails in Build the SPA because a source module cannot be resolved; the base built."
+  }
+}

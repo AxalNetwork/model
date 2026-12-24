@@ -1,0 +1,186 @@
+/** Read queries over one graph generation. Every answer names its commit and what could hide a further result. */
+import { AxalError, openDatabase, type Clock, type Database } from '#shared';
+import type { SourceRef } from '../mirror/index.ts';
+import { SOURCE_REF_SCHEMA } from '../mirror/index.ts';
+import { matchPath } from './compose.ts';
+import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type GraphEdge, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolQuery } from './contract.ts';
+import { EDGE_KINDS, EDGE_SELECT, edgeRow, type EdgeRow } from './store.ts';
+
+const k = (...kinds: EdgeKind[]): string => kinds.map((kind) => EDGE_KINDS.indexOf(kind)).join(',');
+const DEFAULT_LIMIT = 500;
+type Gap = QueryResult<never>['gaps'][number];
+
+export class Graph implements GraphQueries {
+  private readonly db: Database;
+  private readonly header: GraphInfo;
+  constructor(path: string, clock: Clock) {
+    this.db = openDatabase(path, { clock, readOnly: true });
+    this.header = Object.fromEntries(this.db.all('SELECT key, value FROM info').map((row) => [row['key'], row['value']])) as unknown as GraphInfo;
+    if (this.header.schemaVersion !== GRAPH_SCHEMA) { this.db.close(); throw new AxalError('GRAPH_SCHEMA_UNSUPPORTED', String(this.header.schemaVersion)); }
+  }
+  close(): void { this.db.close(); }
+  info(): GraphInfo { return { ...this.header }; }
+  /** Callers that hold a commit pass it here first. A graph never answers for another commit. */
+  at(commit: string): this {
+    if (commit !== this.header.commit) throw new AxalError('GRAPH_COMMIT_MISMATCH', `this graph holds ${this.header.commit}`);
+    return this;
+  }
+
+  // --- helpers -----------------------------------------------------------
+
+  private id(text: string): number | null { const row = this.db.get('SELECT id FROM names WHERE text = ?', [text]); return row ? Number(row['id']) : null; }
+  private blob(path: string): string { return (this.db.get('SELECT f.blob FROM files f JOIN names n ON n.id = f.path WHERE n.text = ?', [path])?.['blob'] as string | undefined) ?? ''; }
+  private ref(path: string, span: EdgeRow['span']): SourceRef {
+    return { schemaVersion: SOURCE_REF_SCHEMA, repository: this.header.repository, commit: this.header.commit, path, blob: this.blob(path), startLine: span[0], endLine: span[1], startByte: span[2], endByte: span[3] };
+  }
+  private edge(row: Record<string, unknown>): GraphEdge {
+    const { path, span, ...edge } = edgeRow(row);
+    return { kind: edge.kind, from: edge.from, to: edge.to, label: edge.label, resolution: edge.resolution, reason: edge.reason, ref: this.ref(path, span) };
+  }
+  private edges(where: string, params: (string | number)[], limit = DEFAULT_LIMIT): GraphEdge[] {
+    return this.db.all(`${EDGE_SELECT} WHERE ${where} ORDER BY p.text, e.b1, e.kind, d.text LIMIT ?`, [...params, limit + 1]).map((row) => this.edge(row));
+  }
+  private node(row: Record<string, unknown>): SymbolNode {
+    const path = row['path'] as string;
+    const q = row['q'] as string;
+    return { id: `${path}#${q}`, name: row['name'] as string, qualifiedName: q, kind: row['kind'] as SymbolNode['kind'], exported: Boolean(row['exported']), status: row['status'] as SymbolNode['status'],
+      ref: this.ref(path, [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])]) };
+  }
+  private result<T>(results: T[], limit: number, gaps: Gap[], outcome?: QueryResult<T>['outcome']): QueryResult<T> {
+    const truncated = results.length > limit;
+    return { schemaVersion: GRAPH_SCHEMA, repository: this.header.repository, commit: this.header.commit, outcome: outcome ?? (results.length ? 'found' : 'not-found'), results: truncated ? results.slice(0, limit) : results, gaps, truncated };
+  }
+  /** Unresolved edges outside tests whose text could be the thing that was asked for. */
+  private gaps(kinds: string, label: string | null): Gap[] {
+    const where = `e.resolution = 2 AND e.kind IN (${kinds})${label === null ? '' : " AND (l.text = ?1 OR l.text LIKE '%.' || ?1)"} AND e.path NOT IN (SELECT path FROM files WHERE role = 'test')`;
+    const params = label === null ? [] : [label];
+    return this.db.all(`SELECT r.text AS reason, count(*) AS n FROM edges e JOIN names l ON l.id = e.label JOIN names r ON r.id = e.reason WHERE ${where} GROUP BY r.text ORDER BY n DESC, r.text`, params)
+      .map((row) => ({ reason: row['reason'] as string, count: Number(row['n']), examples: this.edges(`${where} AND r.text = ?${params.length + 1}`, [...params, row['reason'] as string], 2).slice(0, 3).map((edge) => edge.ref) }));
+  }
+  private excluded(): Gap[] {
+    const row = this.db.get("SELECT count(*) AS n FROM files WHERE exclusion IS NOT NULL AND status IN ('production', 'staged', 'unknown') AND language IN ('typescript', 'tsx', 'javascript', 'jsx', 'python', 'sql')")!;
+    return Number(row['n']) ? [{ reason: 'source files excluded from the index', count: Number(row['n']), examples: [] }] : [];
+  }
+  private knownFile(path: string): number {
+    const row = this.db.get('SELECT f.path AS id FROM files f JOIN names n ON n.id = f.path WHERE n.text = ?', [path]);
+    if (!row) throw new AxalError('GRAPH_PATH_UNKNOWN', `${path} is not in the tree at ${this.header.commit}`);
+    return Number(row['id']);
+  }
+
+  // --- queries -----------------------------------------------------------
+
+  definition(q: SymbolQuery): QueryResult<SymbolNode> {
+    const limit = q.limit ?? 50;
+    const qualified = q.name.includes('.');
+    const rows = this.db.all(`SELECT p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path
+      WHERE ${qualified ? 'n.q = ?1' : 'n.name = ?1'} AND (?2 IS NULL OR p.text = ?2) AND (?3 IS NULL OR n.kind = ?3) AND (?4 OR f.status IN ('production', 'staged', 'preview'))
+      ORDER BY n.exported DESC, f.status = 'production' DESC, p.text, n.b1 LIMIT ?5`, [q.name, q.path ?? null, q.kind ?? null, Number(q.includeNonProduction ?? false), limit + 1]);
+    const results = rows.map((row) => this.node(row));
+    const gaps = results.length ? [] : this.excluded();
+    if (!q.includeNonProduction) {
+      const hidden = Number(this.db.get(`SELECT count(*) AS n FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path WHERE ${qualified ? 'n.q' : 'n.name'} = ?1 AND (?2 IS NULL OR p.text = ?2) AND (?3 IS NULL OR n.kind = ?3) AND f.status NOT IN ('production', 'staged', 'preview')`, [q.name, q.path ?? null, q.kind ?? null])!['n']);
+      if (hidden) gaps.push({ reason: 'definitions in files that do not ship (set includeNonProduction)', count: hidden, examples: [] });
+    }
+    return this.result(results, limit, gaps, results.length > 1 ? 'ambiguous' : undefined);
+  }
+
+  private uses(symbolId: string, kinds: string, limit: number): QueryResult<GraphEdge> {
+    const id = this.id(symbolId);
+    const name = symbolId.slice(symbolId.indexOf('#') + 1).split('.').at(-1)!.replace(/~\d+$/, '');
+    return this.result(id === null ? [] : this.edges(`e.dst = ? AND e.kind IN (${kinds})`, [id], limit), limit, this.gaps(kinds, name));
+  }
+  references(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'runs', 'cites', 'mounts'), limit); }
+  callers(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'handles'), limit); }
+
+  /** Files that depend on `id`, one step away. Prose and decisions cite code without depending on it. */
+  private dependants(id: number): { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }[] {
+    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'registers');
+    const seen = new Map<number, { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }>();
+    const take = (rows: Record<string, unknown>[]): void => {
+      for (const row of rows) { const path = Number(row['path']); if (path !== id && !seen.has(path)) seen.set(path, { path, kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: row['at'] as string }); }
+    };
+    take(this.db.all(`SELECT e.path, e.kind, min(e.b1) AS b1, e.l1, e.l2, e.b2, p.text AS at FROM edges e JOIN names p ON p.id = e.path JOIN files f ON f.path = e.path
+      WHERE e.dpath = ? AND e.kind IN (${kinds}) AND NOT (f.language IS 'markdown') GROUP BY e.path ORDER BY p.text`, [id]));
+    // A schema change reaches whoever names the table.
+    take(this.db.all(`SELECT u.path, u.kind, min(u.b1) AS b1, u.l1, u.l2, u.b2, p.text AS at FROM edges s JOIN edges u ON u.dst = s.dst JOIN names p ON p.id = u.path
+      WHERE s.path = ?1 AND s.kind IN (${k('creates', 'alters', 'drops')}) AND u.kind IN (${k('reads', 'writes')}) AND s.dst IS NOT NULL AND u.path != ?1 GROUP BY u.path ORDER BY p.text`, [id]));
+    return [...seen.values()];
+  }
+
+  private reach(paths: string[], maxDistance: number): Map<number, ImpactedFile> {
+    const found = new Map<number, ImpactedFile>();
+    const status = (id: number): ImpactedFile['status'] => this.db.get('SELECT status FROM files WHERE path = ?', [id])!['status'] as ImpactedFile['status'];
+    let frontier: number[] = [];
+    for (const path of [...new Set(paths)].sort()) { const id = this.knownFile(path); found.set(id, { path, status: status(id), distance: 0, via: [] }); frontier.push(id); }
+    for (let distance = 1; distance <= maxDistance && frontier.length; distance += 1) {
+      const next: number[] = [];
+      for (const id of frontier) for (const hit of this.dependants(id)) {
+        if (found.has(hit.path)) continue;
+        found.set(hit.path, { path: hit.at, status: status(hit.path), distance, via: [...found.get(id)!.via, { path: hit.at, edge: hit.kind, ref: this.ref(hit.at, hit.span) }] });
+        next.push(hit.path);
+      }
+      frontier = next;
+    }
+    return found;
+  }
+  /** What the traversal could not follow, for these files. */
+  private reachGaps(paths: string[]): Gap[] {
+    const gaps = this.gaps(k('imports'), null);
+    let dynamic = 0;
+    for (const path of paths) dynamic += Number(this.db.get('SELECT dynamic_calls AS n FROM files WHERE path = ?', [this.knownFile(path)])!['n']);
+    if (dynamic) gaps.push({ reason: 'calls inside the changed files on values whose type is not stated', count: dynamic, examples: [] });
+    return gaps;
+  }
+
+  impactedFiles(paths: string[], maxDistance = 2): QueryResult<ImpactedFile> {
+    const results = [...this.reach(paths, maxDistance).values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1));
+    return this.result(results, 5000, this.reachGaps(paths));
+  }
+
+  applicableTests(paths: string[], maxDistance = 3): QueryResult<ApplicableTest> {
+    const reached = this.reach(paths, Math.max(0, maxDistance - 1));
+    const out = new Map<string, ApplicableTest>();
+    for (const [id, file] of [...reached].sort((a, b) => a[1].distance - b[1].distance)) {
+      if (this.db.get("SELECT 1 FROM files WHERE path = ? AND role = 'test'", [id]) && !out.has(file.path)) out.set(file.path, { path: file.path, relation: file.distance <= 1 ? 'direct' : 'transitive', distance: file.distance, ref: file.via.at(-1)?.ref ?? this.ref(file.path, [1, 1, 0, 0]) });
+      for (const edge of this.edges(`e.dpath = ? AND e.kind = ${k('tests')}`, [id], 5000)) {
+        const distance = file.distance + 1;
+        const known = out.get(edge.from);
+        if (!known || known.distance > distance) out.set(edge.from, { path: edge.from, relation: distance === 1 ? 'direct' : 'transitive', distance, ref: edge.ref });
+      }
+    }
+    return this.result([...out.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1)), 5000, this.reachGaps(paths));
+  }
+
+  decisions(path: string): QueryResult<GraphEdge> {
+    const id = this.knownFile(path);
+    const edges = [...this.edges(`e.dpath = ? AND e.kind = ${k('decides')}`, [id]), ...this.edges(`e.path = ? AND e.kind = ${k('cites')}`, [id])];
+    // A decision that a later one replaced must not be read as current.
+    const replaced = [...new Set(edges.map((edge) => (edge.kind === 'decides' ? edge.from : edge.to)).filter((value): value is string => value !== null))].flatMap((decision) => { const node = this.id(decision); return node === null ? [] : this.edges(`e.dst = ? AND e.kind = ${k('supersedes')}`, [node]); });
+    return this.result([...edges, ...replaced], DEFAULT_LIMIT, []);
+  }
+
+  tableHistory(table: string): QueryResult<GraphEdge> {
+    const id = this.id(`table:${table.toLowerCase()}`);
+    const gaps = this.gaps(k('reads', 'writes', 'creates', 'alters', 'drops'), '?');
+    if (id === null) return this.result<GraphEdge>([], DEFAULT_LIMIT, gaps);
+    const order = (edge: GraphEdge): string => { const name = edge.ref.path.split('/').at(-1)!; const number = /^(\d+)_/.exec(name)?.[1]; return number && /\/migrations\//.test(edge.ref.path) ? `1${number.padStart(16, '0')}${name}` : `${/baseline/.test(name) ? 0 : 2}${edge.ref.path}`; };
+    const schema = this.edges(`e.dst = ? AND e.kind IN (${k('creates', 'alters', 'drops')})`, [id]).sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : a.ref.startByte - b.ref.startByte));
+    return this.result([...schema, ...this.edges(`e.dst = ? AND e.kind IN (${k('reads', 'writes')})`, [id])], 2 * DEFAULT_LIMIT, gaps);
+  }
+
+  route(method: string, path: string): QueryResult<{ route: SymbolNode; mounts: GraphEdge[]; handlers: GraphEdge[]; callers: GraphEdge[] }> {
+    const wanted = method.toUpperCase();
+    const rows = this.db.all('SELECT a.text AS app, e.method, e.path, e.route, e.mounts, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
+    const others = [...new Set(rows.filter((row) => matchPath(row['path'] as string, path) === 2).map((row) => row['method'] as string))].sort();
+    const hits = rows.filter((row) => (row['method'] === wanted || row['method'] === 'ALL') && (row['path'] === path || matchPath(row['path'] as string, path) === 2));
+    const results = hits.slice(0, 20).map((row) => {
+      const id = Number(row['route']);
+      const node = this.db.get('SELECT p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path WHERE n.id = ?', [id])!;
+      const mounts = (JSON.parse(row['mounts'] as string) as string[]).flatMap((at) => { const cut = at.lastIndexOf(':'); return this.edges(`p.text = ? AND e.l1 = ? AND e.kind = ${k('mounts')}`, [at.slice(0, cut), Number(at.slice(cut + 1))], 1).slice(0, 1); });
+      return { route: this.node(node), mounts, handlers: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), callers: this.edges(`e.dst = ? AND e.kind = ${k('requests')}`, [id]) };
+    });
+    const gaps = this.gaps(k('mounts'), null);
+    if (!hits.length && others.length) gaps.unshift({ reason: `the path answers ${others.join(', ')} only`, count: others.length, examples: [] });
+    return this.result(results, 20, gaps);
+  }
+}

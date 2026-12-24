@@ -152,7 +152,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     if (ts.isVariableStatement(node) && moduleLevel) {
       for (const declaration of node.declarationList.declarations) variable(declaration, null, isExported(node), true);
-    } else if (ts.isVariableDeclaration(node) && !moduleLevel) variable(node, q, false, false);
+    } else if (ts.isVariableDeclaration(node) && !moduleLevel && !declared.has(node)) variable(node, q, false, false);
     else if (moduleLevel && ts.isExportAssignment(node)) {
       const value = unwrap(node.expression);
       if (value && ts.isObjectLiteralExpression(value)) {
@@ -410,8 +410,10 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       if (declaration && ts.isVariableDeclaration(declaration) && honoRoot(declaration.initializer)) {
         let key = routerKeys.get(declaration);
         if (key === undefined) {
+          const known = declared.get(declaration);
           const outer = enclosing(declaration.parent);
-          key = `${outer < 0 || scopes.get(declaration) === outer ? '' : `${symbols.list[outer]!.q}.`}${value.text}`;
+          // Two callbacks can each hold a local `app`; numbering keeps them apart.
+          key = symbols.list[known ?? add(value.text, `${outer < 0 ? '' : `${symbols.list[outer]!.q}.`}${value.text}`, 'router', declaration, false)]!.q;
           routerKeys.set(declaration, key);
           facts.routers.push({ key, framework: 'hono', prefix: basePath(declaration.initializer), span: span(declaration) });
         }
@@ -532,8 +534,17 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     else if (url === null && callee === 'fetch' && !own) facts.urlCalls.push({ callee, url: HOLE, method, by, span: span(node) });
   }
   function methodOf(options: ts.Expression | undefined): string | null {
-    const value = unwrap(options);
+    let value = unwrap(options);
     if (!value) return 'GET';
+    // `request(path, post(body))`: a local helper that only builds the options.
+    if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
+      const declaration = checker.getSymbolAtLocation(value.expression)?.declarations?.[0];
+      const helper = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : declaration;
+      if (helper && (isFunction(helper) || ts.isFunctionDeclaration(helper)) && helper.body) {
+        const only = ts.isBlock(helper.body) ? helper.body.statements.length === 1 && ts.isReturnStatement(helper.body.statements[0]!) ? helper.body.statements[0].expression : undefined : helper.body;
+        value = unwrap(only) ?? value;
+      }
+    }
     if (!ts.isObjectLiteralExpression(value)) return null;
     let spread = false;
     for (const property of value.properties) {

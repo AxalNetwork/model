@@ -24,6 +24,8 @@ export interface BuildOptions {
   conventions?: Conventions;
   clock: Clock;
   workers?: number;
+  /** Rows per insert. Only affects speed; tests set it low. */
+  batch?: number;
 }
 export interface BuildStats { files: number; parsed: number; linked: number; rewritten: number; removed: number; edges: number; ms: { extract: number; link: number; compose: number; write: number } }
 
@@ -85,7 +87,7 @@ export async function buildGraph(options: BuildOptions): Promise<{ info: GraphIn
     const composedAt = timer();
 
     if (options.previousPath) copyFileSync(options.previousPath, options.outPath);
-    writer = new GraphWriter(options.outPath, clock, { copied: Boolean(options.previousPath) });
+    writer = new GraphWriter(options.outPath, clock, { copied: Boolean(options.previousPath), ...(options.batch === undefined ? {} : { batch: options.batch }) });
     writer.begin();
     const before = writer.digests();
     let rewritten = 0;
@@ -102,6 +104,8 @@ export async function buildGraph(options: BuildOptions): Promise<{ info: GraphIn
       if (old) writer.remove(entry.path);
       if (item && head) { writer.add(entry.path, { symbols: head.symbols, edges: item.edges ?? cache.edges(entry.path) }); rewritten += 1; }
     }
+    // Files a build step would write: named, so that edges to them have an end, and marked as not present.
+    for (const { path } of conventions.generated) if (world.virtual(path)) rows.push({ path, blob: '', status: 'generated', role: 'source', language: null, exclusion: 'absent', digest: '', dynamicCalls: 0, problems: [] });
     for (const [path, old] of before) if (old) { writer.remove(path); removed += 1; }
     writer.files(rows);
     writer.whole(composed);

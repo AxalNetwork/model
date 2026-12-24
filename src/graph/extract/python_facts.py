@@ -33,7 +33,8 @@ class File:
     def __init__(self, text):
         self.text = text
         self.starts = [0]
-        for line in text.encode("utf-8", "surrogatepass").split(b"\n"):
+        self.bytes = text.encode("utf-8", "surrogatepass")
+        for line in self.bytes.split(b"\n"):
             self.starts.append(self.starts[-1] + len(line) + 1)
         self.symbols, self.seen = [], {}
         self.imports, self.exports, self.uses = [], [], []
@@ -41,7 +42,7 @@ class File:
         self.strings, self.paths, self.cites = [], [], []
         self.dynamic = 0
         self.module = {}
-        self.router_keys = set()
+        self.router_keys = {}
 
     def span(self, node, last=None):
         last = last or node
@@ -231,7 +232,7 @@ class Walk:
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and by == -1 and index is not None:
             by = index
         if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Call):
-            self.router(node, scopes)
+            self.router(node, by)
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             return  # A docstring.
         if isinstance(node, ast.Call):
@@ -239,7 +240,10 @@ class Walk:
             return
         text = text_of(node)
         if text is not None:
-            f.strings.append({"text": text, "by": by, "span": f.span(node)})
+            span = f.span(node)
+            # Where the text starts, when the source spells it out unescaped in one literal.
+            at = f.bytes.find(text.encode("utf-8", "surrogatepass"), span[2], span[3]) if isinstance(node, ast.Constant) else -1
+            f.strings.append({"text": text, "by": by, "span": span, "at": at})
             if PATHISH.match(text) and len(text) < 300:
                 f.paths.append({"text": text, "by": by, "span": f.span(node)})
         if isinstance(node, (ast.Attribute, ast.Name)) and isinstance(node.ctx, ast.Load):
@@ -250,14 +254,17 @@ class Walk:
         for child in ast.iter_child_nodes(node):
             self.visit(child, by, scopes, cls)
 
-    def router(self, node, scopes):
+    def router(self, node, by):
         call = node.value
         name = call.func.id if isinstance(call.func, ast.Name) else getattr(call.func, "attr", None)
         target = node.targets[0] if isinstance(node, ast.Assign) else node.target
         if name in ("APIRouter", "FastAPI") and isinstance(target, ast.Name):
             prefix = next((text_of(k.value) for k in call.keywords if k.arg == "prefix"), None) or ""
-            self.f.routers.append({"key": target.id, "framework": "fastapi", "prefix": prefix, "span": self.f.span(node)})
-            self.f.router_keys.add(target.id)
+            key = target.id
+            if self.f.module.get(key, {}).get("local") is None or by >= 0 and self.declared.get(node) != by:
+                key = self.f.symbols[self.f.add(target.id, target.id, "router", node, False)]["q"]
+            self.f.routers.append({"key": key, "framework": "fastapi", "prefix": prefix, "span": self.f.span(node)})
+            self.f.router_keys[target.id] = key
 
     def decorator(self, node, function, by, scopes, cls):
         func = node.func if isinstance(node, ast.Call) else None
@@ -271,7 +278,7 @@ class Walk:
                 known = None if path is None or HOLE in path else path
                 label = f"{method} {known if known is not None else '?'}"
                 symbol = self.f.add(label, f"route:{label}", "route", node, False)
-                self.f.routes.append({"router": {"key": func.value.id}, "method": method, "path": known, "symbol": symbol, "handlers": [{"local": self.declared[function]}] if function in self.declared else [], "span": self.f.span(node)})
+                self.f.routes.append({"router": {"key": self.f.router_keys[func.value.id]}, "method": method, "path": known, "symbol": symbol, "handlers": [{"local": self.declared[function]}] if function in self.declared else [], "span": self.f.span(node)})
         self.visit(node, by, scopes, cls)
 
     def call(self, node, by, scopes, cls):
@@ -288,7 +295,7 @@ class Walk:
             path = next((text_of(k.value) for k in node.keywords if k.arg == "prefix"), None) if node.func.attr == "include_router" else (text_of(node.args[0]) if node.args else None)
             found = self.resolve(child, scopes, cls) if child is not None else None
             if found:
-                f.mounts.append({"parent": {"key": node.func.value.id}, "path": path or "", "child": {"key": child.id} if isinstance(child, ast.Name) and child.id in f.router_keys else {"target": found}, "span": f.span(node)})
+                f.mounts.append({"parent": {"key": f.router_keys[node.func.value.id]}, "path": path or "", "child": {"key": f.router_keys[child.id]} if isinstance(child, ast.Name) and child.id in f.router_keys else {"target": found}, "span": f.span(node)})
         for child in node.args + [k.value for k in node.keywords]:
             self.visit(child, by, scopes, cls)
 

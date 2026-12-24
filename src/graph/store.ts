@@ -1,5 +1,5 @@
 /** The graph database: one immutable SQLite file per generation. */
-import { digestOf, openDatabase, type Clock, type Database } from '#shared';
+import { AxalError, digestOf, openDatabase, type Clock, type Database } from '#shared';
 import type { EdgeKind, GraphInfo } from './contract.ts';
 import type { FactSymbol, Span } from './facts.ts';
 import type { Composed, Endpoint } from './compose.ts';
@@ -39,11 +39,13 @@ export class GraphWriter {
   private readonly ids = new Map<string, number>();
   private next: number;
   private fresh: [number, string][] = [];
+  private readonly batch: number;
   private nodeRows: unknown[][] = [];
   private edgeRows: unknown[][] = [];
 
   /** Opens an empty file, or a copy of the previous graph to bring forward. */
-  constructor(path: string, clock: Clock, options: { copied: boolean }) {
+  constructor(path: string, clock: Clock, options: { copied: boolean; batch?: number }) {
+    this.batch = options.batch ?? 20_000;
     this.db = openDatabase(path, { clock });
     // The generation is synced once, when it is published. Until then a crash discards the whole file.
     this.db.run('PRAGMA synchronous = OFF');
@@ -53,11 +55,13 @@ export class GraphWriter {
   }
   private id(text: string): number {
     let id = this.ids.get(text);
-    if (id === undefined) { id = this.next; this.next += 1; this.ids.set(text, id); this.fresh.push([id, text]); if (this.fresh.length >= 20_000) this.flush(); }
+    if (id === undefined) { id = this.next; this.next += 1; this.ids.set(text, id); this.fresh.push([id, text]); }
     return id;
   }
   private insert(table: string, columns: number, rows: unknown[][]): void {
-    if (rows.length) this.db.run(`INSERT INTO ${table} SELECT ${Array.from({ length: columns }, (_, i) => `value ->> ${i}`).join(', ')} FROM json_each(?)`, [JSON.stringify(rows)]);
+    if (!rows.length) return;
+    const { changes } = this.db.run(`INSERT INTO ${table} SELECT ${Array.from({ length: columns }, (_, i) => `value ->> ${i}`).join(', ')} FROM json_each(?)`, [JSON.stringify(rows)]);
+    if (changes !== rows.length) throw new AxalError('GRAPH_ROWS_LOST', `${table}: ${changes} of ${rows.length}`);
   }
   private flush(): void {
     this.insert('names', 2, this.fresh); this.fresh = [];
@@ -75,12 +79,14 @@ export class GraphWriter {
     const target = edge.to === null ? null : ownerPath(edge.to);
     const s: Span = edge.span;
     this.edgeRows.push([this.id(path), whole, EDGE_KINDS.indexOf(edge.kind), this.id(edge.from), edge.to === null ? null : this.id(edge.to), target === null ? null : this.id(target), this.id(edge.label), RESOLUTION.indexOf(edge.resolution), edge.reason === null ? null : this.id(edge.reason), ...s]);
-    if (this.edgeRows.length >= 20_000) this.flush();
+    if (this.edgeRows.length >= this.batch) this.flush();
   }
+  /** `id` must never flush: a caller may be half way through building a row. */
   add(path: string, content: FileContent): void {
     const file = this.id(path);
     for (const symbol of content.symbols) if (symbol.q !== '<file>') this.nodeRows.push([this.id(`${path}#${symbol.q}`), file, symbol.name, symbol.q, symbol.kind, Number(symbol.exported), ...symbol.span]);
     for (const edge of content.edges) this.edge(path, 0, edge);
+    if (this.fresh.length + this.nodeRows.length >= this.batch) this.flush();
   }
   files(rows: FileRow[]): void {
     this.db.run('DELETE FROM files');
@@ -103,6 +109,9 @@ export class GraphWriter {
     this.db.run('DELETE FROM info');
     for (const [key, value] of Object.entries(info)) this.db.run('INSERT INTO info VALUES (?, ?)', [key, value]);
     for (const statement of INDEXES.split(';').filter((text) => text.trim())) this.db.run(statement);
+    const loose = this.db.get(`SELECT n.text AS text FROM edges e JOIN names n ON n.id = e.dst WHERE e.resolution = 0 AND e.dpath IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM nodes WHERE id = e.dst) AND NOT EXISTS (SELECT 1 FROM files WHERE path = e.dst) LIMIT 1`);
+    if (loose) throw new AxalError('GRAPH_EDGE_DANGLING', String(loose['text']));
     this.db.run('COMMIT');
     this.db.run('PRAGMA optimize');
     this.db.get('PRAGMA journal_mode = DELETE');

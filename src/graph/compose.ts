@@ -129,6 +129,8 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
   }
 
   const endpoints: Endpoint[] = [];
+  /** Per app: prefixes under which a route or mount has a path only known at run time. */
+  const computed = new Map<string, string[]>();
   for (const app of [...routers.keys()].sort()) {
     if (mounted.has(app)) continue;
     let seq = 0;
@@ -136,7 +138,7 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
       if (seen.includes(router)) return;
       const base = joinPath(prefix, routers.get(router)!.prefix);
       for (const entry of (entries.get(router) ?? []).slice().sort((a, b) => a.seq - b.seq || (a.edge < b.edge ? -1 : 1))) {
-        if (entry.path === null) continue; // Its edge or symbol already shows the path as unknown.
+        if (entry.path === null) { const list = computed.get(app); if (list) list.push(base); else computed.set(app, [base]); continue; }
         if (entry.kind === 'route') endpoints.push({ app, method: entry.method!, path: joinPath(base, entry.path), route: entry.route!, seq: (seq += 1), mounts: chain });
         else walk(entry.child!, joinPath(base, entry.path), [...chain, entry.edge], [...seen, router]);
       }
@@ -160,12 +162,12 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
       changed = true;
     }
   }
-  const byApp = new Map<string, Endpoint[]>();
-  for (const endpoint of endpoints) { const list = byApp.get(endpoint.app); if (list) list.push(endpoint); else byApp.set(endpoint.app, [endpoint]); }
+  const byApp = new Map<string, RouteIndex>();
+  for (const { app } of world.conventions.origins) byApp.set(app, new RouteIndex(endpoints.filter((endpoint) => endpoint.app === app)));
   for (const [path, head] of heads) {
     const origin = world.conventions.origins.find((entry) => path.startsWith(entry.from));
     if (!origin || world.files.get(path)?.role === 'test') continue;
-    const routes = byApp.get(origin.app) ?? [];
+    const routes = byApp.get(origin.app)!;
     for (const call of head.urlCalls) {
       let url = call.url;
       let method = call.method;
@@ -180,7 +182,7 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
       if (/^https?:\/\//.test(url)) { push(path, 'requests', from, `P${url.split('/').slice(0, 3).join('/').replaceAll(HOLE, '*')}`, label, call.span); continue; }
       const clean = url.replace(/[?#].*$/, '');
       if (!clean.startsWith('/')) { push(path, 'requests', from, clean.startsWith(HOLE) ? 'Uthe URL is computed' : 'Urelative URL', label, call.span); continue; }
-      const [answer, reason] = match(routes, method, clean);
+      const [answer, reason] = match(routes, method, clean, computed.get(origin.app) ?? []);
       push(path, 'requests', from, answer, label, call.span, reason);
     }
   }
@@ -225,14 +227,33 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
   return { edges, endpoints, tables: [...tables].sort() };
 }
 
+/** Endpoints by their first two segments when those are literal, in registration order. */
+export class RouteIndex {
+  private readonly buckets = new Map<string, Endpoint[]>();
+  private readonly open: Endpoint[] = [];
+  constructor(endpoints: Endpoint[]) {
+    for (const endpoint of endpoints) {
+      const [a = '', b = ''] = endpoint.path.split('/').filter(Boolean);
+      if (!a || !b || /^[:*]/.test(a) || /^[:*]/.test(b)) { this.open.push(endpoint); continue; }
+      const list = this.buckets.get(`${a}/${b}`);
+      if (list) list.push(endpoint); else this.buckets.set(`${a}/${b}`, [endpoint]);
+    }
+  }
+  candidates(url: string): Endpoint[] {
+    const [a = '', b = ''] = url.split('/').filter(Boolean);
+    const exact = a.includes(HOLE) || b.includes(HOLE) ? [...this.buckets.values()].flat() : this.buckets.get(`${a}/${b}`) ?? [];
+    return [...exact, ...this.open].sort((x, y) => x.seq - y.seq);
+  }
+}
+
 /** The route a request reaches: the first registered one that surely matches, else the possibilities, stated as such. */
-function match(routes: Endpoint[], method: string | null, url: string): [Answer, string | null] {
+export function match(routes: RouteIndex, method: string | null, url: string, computed: string[]): [Answer, string | null] {
   // An interpolation glued to the end of a segment is nearly always a query string.
   const plain = /[^/\u0001]\u0001$/.test(url) ? url.slice(0, -1) : url;
   const sure = new Set<string>();
   const possible = new Set<string>();
   let elsewhere = false;
-  for (const endpoint of routes) {
+  for (const endpoint of routes.candidates(plain)) {
     const level = matchPath(endpoint.path, plain);
     if (!level) continue;
     if (method !== null && endpoint.method !== method && endpoint.method !== 'ALL') { elsewhere = true; continue; }
@@ -244,5 +265,6 @@ function match(routes: Endpoint[], method: string | null, url: string): [Answer,
   if (sure.size) return [`Umethod is computed: ${sure.size} routes share the path`, null];
   if (possible.size === 1) return [`S${[...possible][0]!}`, 'the only route an interpolated segment could name'];
   if (possible.size) return [`Uan interpolated segment could name ${possible.size} routes`, null];
+  if (computed.some((base) => plain.startsWith(base === '/' ? '/' : `${base}/`))) return ['Uno known route matches, and one under the same prefix has a computed path', null];
   return [elsewhere ? 'Uthe path exists but not for this method' : 'Uno route at this commit matches', null];
 }
