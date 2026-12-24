@@ -1,0 +1,41 @@
+{
+  "schemaVersion": "2.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.0",
+  "createdAt": "2026-12-24T13:00:00.000Z",
+  "actor": {
+    "type": "agent",
+    "id": "agent:reviewer-1",
+    "profile": "independent-reviewer"
+  },
+  "links": [],
+  "kind": "Review",
+  "id": "rev_b074a6afd500bbf0891340a1cdda223c",
+  "subject": {
+    "rel": "subject",
+    "kind": "Task",
+    "id": "task_b074a6afd500bbf0891340a1cdda223c",
+    "digest": "sha256:0048a47d8a37039f26fe20bbbd3cb42ed5426d9d0260e75c05011389a983a6d3"
+  },
+  "authorId": "agent:writer-1",
+  "verdict": "accepted",
+  "checks": [
+    {
+      "name": "example route test",
+      "status": "passed",
+      "receipt": {
+        "rel": "receipt",
+        "kind": "OperationReceipt",
+        "id": "rcp_b074a6afd500bbf0891340a1cdda223c",
+        "digest": "sha256:52ea8e174280189f27f7f6ce6d8c1af5c71967623372b12cc867e985a95096e7"
+      }
+    }
+  ],
+  "findings": [],
+  "limitations": [
+    "Synthetic fixture."
+  ],
+  "digest": "sha256:a2150456155a9a4b339026dfbc2e71e1df6a7db0be11f41766656fa7367b74e6"
+}

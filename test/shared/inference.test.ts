@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { PythonAdapter, SyntheticAdapter, type InferenceRequest } from '#shared';
+
+const request = (content: string, maxOutputTokens = 100): InferenceRequest => ({ requestId: 'r1', messages: [{ role: 'user', content }], maxOutputTokens, temperatureMilli: 0, seed: 1 });
+
+test('the synthetic adapter answers only what was scripted', async () => {
+  const adapter = new SyntheticAdapter({ 'ping now': 'one two three' });
+  assert.deepEqual(await adapter.generate(request('ping now', 2)), { requestId: 'r1', text: 'one two', finishReason: 'length', usage: { inputTokens: 2, outputTokens: 2, measured: false } });
+  await assert.rejects(adapter.generate(request('other')), { code: 'ADAPTER_UNAVAILABLE' });
+  await assert.rejects(adapter.generate(request('ping now'), AbortSignal.abort()), { code: 'CANCELLED' });
+});
+
+const hasPython = spawnSync('python3', ['--version']).status === 0;
+// Python is optional on a developer machine. CI sets AXAL_REQUIRE_PYTHON so a skip cannot pass there.
+if (process.env['AXAL_REQUIRE_PYTHON'] === '1') test('Python is present', () => assert.ok(hasPython));
+
+const adapterWith = (t: TestContext, source: string, options = {}): PythonAdapter => {
+  const dir = mkdtempSync(join(tmpdir(), 'axal-py-'));
+  writeFileSync(join(dir, 'backend.py'), source);
+  const adapter = new PythonAdapter({ backend: join(dir, 'backend.py'), ...options });
+  t.after(async () => { await adapter.close(); rmSync(dir, { recursive: true, force: true }); });
+  return adapter;
+};
+const backend = (body: string): string => `import json, os, sys, time\nclass B:\n  def describe(self): return {}\n  def generate(self, p):\n    ${body}\ndef create(): return B()\n`;
+const answer = (text: string): string => `return {"requestId": p["requestId"], "text": ${text}, "finishReason": "stop", "usage": {"inputTokens": 1, "outputTokens": 1, "measured": True}}`;
+
+test('the Python worker answers in order over the protocol', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = new PythonAdapter();
+  t.after(() => adapter.close());
+  assert.equal((await adapter.describe()).adapterId, 'python-synthetic');
+  const results = await Promise.all(['a b c', 'dé\u2028f'].map((c) => adapter.generate(request(c, 2))));
+  assert.deepEqual(results.map((r) => r.text), ['a b', 'dé f']);
+});
+
+test('the Python worker does not inherit credentials, and is always offline', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  process.env['AXAL_TEST_SECRET'] = 'synthetic';
+  t.after(() => { delete process.env['AXAL_TEST_SECRET']; });
+  const adapter = adapterWith(t, backend(answer('json.dumps([os.environ.get("AXAL_TEST_SECRET"), os.environ.get("HF_HUB_OFFLINE")])')), { env: { HF_HUB_OFFLINE: '0' } });
+  assert.equal((await adapter.generate(request('x'))).text, '[null, "1"]');
+});
+
+test('worker failures are typed, and the next call starts a new worker', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const source = backend(`m = p["messages"][0]["content"]\n    if m == "hang": time.sleep(60)\n    if m == "exit": os._exit(1)\n    if m == "raise": raise ValueError("private prompt text")\n    if m == "bad": return {"text": 1}\n    print("library noise")\n    ${answer('m')}`);
+  const adapter = adapterWith(t, source, { timeoutMs: 3000 });
+  const call = (m: string, signal?: AbortSignal) => adapter.generate(request(m), signal);
+  await assert.rejects(call('raise'), (e: Error) => !e.message.includes('private'));
+  await assert.rejects(call('bad'), { code: 'ADAPTER_PROTOCOL' });
+  await assert.rejects(call('exit'), { code: 'ADAPTER_UNAVAILABLE' });
+  assert.equal((await call('ok')).text, 'ok');
+  await assert.rejects(call('hang', AbortSignal.timeout(200)), { code: 'CANCELLED' });
+  assert.equal((await call('again')).text, 'again');
+  await assert.rejects(call('hang'), { code: 'TIMEOUT' });
+  await assert.rejects(new PythonAdapter({ python: '/nonexistent/python' }).describe(), { code: 'ADAPTER_UNAVAILABLE' });
+});

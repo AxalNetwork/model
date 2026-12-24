@@ -1,0 +1,42 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.0",
+  "createdAt": "2026-12-24T13:00:00.000Z",
+  "actor": {
+    "type": "tool",
+    "id": "tool:test-runner",
+    "profile": null
+  },
+  "links": [],
+  "kind": "OperationReceipt",
+  "id": "rcp_b074a6afd500bbf0891340a1cdda223c",
+  "operation": "test.run",
+  "idempotencyKey": "fixture:receipt:0001",
+  "attempt": 1,
+  "status": "succeeded",
+  "effect": "none",
+  "startedAt": "2026-12-24T12:00:00.000Z",
+  "finishedAt": "2026-12-24T13:00:00.000Z",
+  "authorization": {
+    "rel": "authorized_by",
+    "kind": "Decision",
+    "id": "dec_b074a6afd500bbf0891340a1cdda223c",
+    "digest": "sha256:e2f31074e9581f870b9bb3ae1f118a8f8c5b37437f115d64d1bd696055b64083"
+  },
+  "fence": 1,
+  "inputDigest": "sha256:48aed2374cea5f3bbbee1c8742439be758dcc1e999e0e3f0e03c1ee80e3565a0",
+  "outputDigest": "sha256:4bbb1f9446ff0829909d2fa9e71d95f6c7df7e30ac16ddf96e9a6b429d6b3ebf",
+  "exitCode": 0,
+  "cost": {
+    "currency": "USD",
+    "state": "not_applicable",
+    "reservedMicros": 0,
+    "billedMicros": null
+  },
+  "error": null,
+  "evidenceState": "observed",
+  "digest": "sha256:52ea8e174280189f27f7f6ce6d8c1af5c71967623372b12cc867e985a95096e7"
+}

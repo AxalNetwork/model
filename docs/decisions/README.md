@@ -1,0 +1,11 @@
+# Architecture decisions
+
+| ADR | Decision | Status |
+| --- | --- | --- |
+| [0001](0001-authority-split.md) | Engineering authority is separate from StudioOS, and evidence is not permission | Proposed |
+| [0002](0002-evidence-states.md) | Every claim has one of eight evidence states | Proposed |
+| [0003](0003-runtime-and-tooling.md) | Node.js 22, TypeScript without a build, SQLite, optional Python | Proposed |
+| [0004](0004-contract-versioning.md) | Contracts have exact versions, and unknown versions are refused | Proposed |
+
+A proposed decision becomes accepted when someone other than its author approves the PR that contains it.
+To replace one, add a new ADR that says what it supersedes.

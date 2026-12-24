@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/v1/task.schema.json",
+  "title": "Task",
+  "description": "Immutable statement of bounded work. It requests authority and never grants it.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "Task"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^task_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "common.schema.json#/$defs/Project"
+    },
+    "taskId": {
+      "$ref": "common.schema.json#/$defs/TaskId"
+    },
+    "sourceSha": {
+      "$ref": "common.schema.json#/$defs/SourceSha"
+    },
+    "policyVersion": {
+      "$ref": "common.schema.json#/$defs/PolicyVersion"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Actor"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Link"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "taskType": {
+      "enum": [
+        "question",
+        "research",
+        "change",
+        "review",
+        "diagnosis",
+        "benchmark"
+      ]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "parentTaskId": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/TaskId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "dependsOn": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/TaskId"
+      },
+      "maxItems": 100,
+      "uniqueItems": true
+    },
+    "profile": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/ProfileId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "readPaths": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/RepoPath"
+      },
+      "maxItems": 500,
+      "uniqueItems": true
+    },
+    "writePaths": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/RepoPath"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "preconditions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "maxItems": 50
+    },
+    "exclusions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "maxItems": 50
+    },
+    "acceptance": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      },
+      "maxItems": 50,
+      "minItems": 1
+    },
+    "budget": {
+      "$ref": "common.schema.json#/$defs/Budget"
+    },
+    "deadline": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "riskTier": {
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "idempotencyKey": {
+      "$ref": "common.schema.json#/$defs/IdempotencyKey"
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "taskId",
+    "sourceSha",
+    "policyVersion",
+    "createdAt",
+    "actor",
+    "links",
+    "taskType",
+    "title",
+    "objective",
+    "parentTaskId",
+    "dependsOn",
+    "profile",
+    "readPaths",
+    "writePaths",
+    "preconditions",
+    "exclusions",
+    "acceptance",
+    "budget",
+    "deadline",
+    "riskTier",
+    "idempotencyKey",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "taskType": {
+            "enum": [
+              "question",
+              "research",
+              "review",
+              "diagnosis"
+            ]
+          }
+        },
+        "required": [
+          "taskType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "writePaths": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ]
+}
