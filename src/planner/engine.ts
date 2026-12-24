@@ -50,6 +50,8 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'planner', sql: `
   CREATE TABLE planner_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, plan_id TEXT NOT NULL, task_id TEXT NOT NULL, at TEXT NOT NULL, from_state TEXT NOT NULL, to_state TEXT NOT NULL, reason TEXT, attempt INTEGER NOT NULL) STRICT;
   CREATE TRIGGER planner_events_no_update BEFORE UPDATE ON planner_events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
   CREATE TRIGGER planner_events_no_delete BEFORE DELETE ON planner_events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+` }, { id: 2, name: 'fence_floor', sql: `
+  CREATE TABLE planner_fence_floor (only INTEGER PRIMARY KEY CHECK (only = 1), floor INTEGER NOT NULL) STRICT;
 ` }];
 
 type StepRow = StepStatus & { plan: Plan; step: PlanStep; fence: number | null; startedMs: number; changedAt: string; receiptId: string | null; spent: AttemptBudget };
@@ -289,6 +291,19 @@ export class PlannerEngine {
     });
   }
 
+  /**
+   * Call once on a database restored from a copy, before anything else uses it. Decisions and leases
+   * made after the copy are not in it, so it halts even if the copy was already halted, and it lifts
+   * every future fence above any number that could have been granted meanwhile.
+   */
+  afterRestore(input: { actorId: string; reason: string }): { id: string; digest: string } {
+    return this.#db.transaction(() => {
+      this.leases.raiseFloor();
+      this.#db.run("UPDATE planner_halts SET cleared_by = 'superseded' WHERE cleared_by IS NULL");
+      return this.halt(input);
+    });
+  }
+
   /** The halt in force, if any. */
   haltId(): string | null {
     const row = this.#db.get('SELECT id FROM planner_halts WHERE cleared_by IS NULL');
@@ -308,6 +323,10 @@ export class PlannerEngine {
       return ok(null);
     });
   }
+
+  planIds(): string[] { return this.#db.all('SELECT id FROM planner_plans ORDER BY rowid').map((r) => String(r['id'])); }
+  /** The records a plan cites. */
+  sourcesOf(planId: string): Link[] { const plan = this.#plan(planId)?.plan; return plan ? [...plan.sources, ...plan.uncertainClaims.map((u) => u.claim)] : []; }
 
   status(planId: string): StepStatus[] {
     const row = this.#plan(planId);

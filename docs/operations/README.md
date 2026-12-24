@@ -1,0 +1,110 @@
+# Operating the local system
+
+For a second operator who starts from nothing. Everything here is local. None of it deploys, restores
+or rolls back StudioOS, and a passed drill says nothing about StudioOS production. For that, use the
+runbooks in the StudioOS repository.
+
+**What exists today:** contracts, the planner, offline coordination and the commands below. No model
+is served, no private research is loaded, and no remote service is on.
+
+| Need | Go to |
+| --- | --- |
+| Something is wrong now | [Stop](#stop) |
+| Restore, revoke, rebuild, go back to an older model | [recovery.md](recovery.md) |
+| Who decides what, and what is off | [decisions.md](decisions.md) |
+| Repeat and record the drills | [verification.md](verification.md) |
+
+## Stop
+
+```bash
+npm run ops -- halt --reason "What you saw"
+```
+
+It ends every lease at once and makes every earlier approval insufficient. Anyone may run it, and running
+it twice is harmless. It works without a network. It cannot stop a process that ignores its lease: end
+that process, or the sandbox around it, yourself. Then run `npm run ops -- status`.
+
+Only a person with the `planner.resume` permission can lift a halt. No command does this yet, because
+the command line cannot prove who is typing (#4).
+
+## Install
+
+You need Git and Node.js 22.24.0. Python 3 is optional.
+
+```bash
+git clone https://github.com/AxalNetwork/model.git
+```
+
+```bash
+npm ci
+```
+
+```bash
+npm run check
+```
+
+```bash
+npm run ops -- init
+```
+
+```bash
+npm run ops -- status
+```
+
+`npm ci` needs the network once, or a filled npm cache. Nothing after it does. `status` should show `ok` on
+every line.
+
+## Settings
+
+There are no secrets and no environment variables to set.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--dir` | `.axal` | Folder for state and backups. Git ignores it. Use an encrypted disk |
+| `--project` | `studioos-engineering` | Records of another project are refused |
+| `--policy` | `policy-unset` | The policy version in force (#4) |
+| `--actor` | `human:operator` | Written into the halt. A label, not proof of identity |
+
+## Local model
+
+No model is approved, so none is pinned. When #6 has measured one and #24 has compared it:
+
+1. Download the files on a machine that may use the network. Keep them outside this repository.
+2. Compute one digest over all files, the tokenizer and the settings, with the tool from #11.
+3. Get a Decision with the action `model.pin` for exactly that digest.
+4. Pin it with `ModelPins.pin`. The files are measured again before every use, and a changed, missing or
+   no longer approved model is refused. Nothing falls back to another model.
+
+## Research
+
+Private documents never enter Git, an issue or a drill. Cite them by title only.
+
+1. Take one exact revision into the private inventory, following `docs/intake/README.md` from #3.
+2. A second person records a `rights` Decision for each use: store, index, retrieve, commercial, train,
+   redistribute. A use without a decision is not allowed.
+3. Only then index it (#9). Rebuild the index after every new source and every revocation.
+
+## Error codes
+
+| Code | What to do |
+| --- | --- |
+| `STATE_MISSING` | Wrong `--dir`, or the state is lost. Restore, or run `init` to start empty |
+| `STORAGE_CORRUPT`, or `state` failed | Do not delete it. See [damaged state](recovery.md#damaged-state) |
+| `BACKUP_MISSING`, `BACKUP_CORRUPT` | Use an older snapshot. It loses more |
+| `NOT_APPROVED` | The digest is not the one that was approved. Ask again, do not copy it from the snapshot |
+| `REVOCATIONS_REQUIRED`, `REVOCATIONS_STALE` | Get the current list from the rights owner |
+| `REVOCATION_INCOMPLETE` | Stop other processes and repeat the command |
+| `TARGET_EXISTS` | Move the existing state away. Nothing is overwritten |
+| `MODEL_CHANGED`, `MODEL_MISSING`, `EXPIRED` | See [model rollback](recovery.md#model-rollback) |
+| A step is `unknown` | Look at its worktree, then make a `step.reconcile` decision. Never just retry |
+
+## Routine
+
+| When | Do |
+| --- | --- |
+| Daily, and before every upgrade | `npm run ops -- backup --id <date>`, then copy the folder to an encrypted offline disk |
+| Weekly | `npm run ops -- retire --revocations <file>`, then delete what it lists, on every disk |
+| After every revocation | [Revoke](recovery.md#revoke), rebuild the indexes, make a new backup, delete the old ones |
+| After every release of this repository | Repeat the drills |
+
+The interval and the 30 day limit are proposals. The owner decides them, see [decisions.md](decisions.md).

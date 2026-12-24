@@ -40,7 +40,7 @@ Change only the paths you own. Ask the owner, on their issue, for anything else.
 
 | Session | Issues | Paths |
 | --- | --- | --- |
-| S01 | #2, #14, #15, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `drills/` |
+| S01 | #2, #14, #15, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `src/operations/`, `drills/` |
 | S02 | #3, #9, #21, #22 | `docs/intake/`, `fixtures/intake/`, `src/intake/`, `src/retrieval/`, `src/memory/`, `src/research/` |
 | S03 | #7, #8, #10, #20 | `src/mirror/`, `src/graph/`, `src/github/read/`, `src/diagnosis/` |
 | S04 | #4, #13, #16, #19 | `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/` |
