@@ -1,0 +1,629 @@
+/**
+ * Facts of TypeScript, TSX, JavaScript and JSX. Uses the compiler's parser and
+ * binder on one file at a time, with no library, no module resolution and no
+ * emit, so names are scoped exactly as the language scopes them and nothing
+ * outside the text is read.
+ */
+import ts from 'typescript';
+import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactTarget, type FileFacts, type RouterRef } from '../facts.ts';
+import type { SymbolKind } from '../contract.ts';
+import { HOLE, looksLikeSql, sqlFacts } from './sql.ts';
+
+const VERBS = new Set(['get', 'post', 'put', 'patch', 'delete', 'head', 'options', 'all']);
+const OPTIONS: ts.CompilerOptions = {
+  noLib: true, noResolve: true, allowJs: true, checkJs: false, types: [], skipLibCheck: true,
+  target: ts.ScriptTarget.Latest, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.Preserve,
+};
+const EXTENSION: Record<string, string> = { typescript: '.ts', tsx: '.tsx', javascript: '.js', jsx: '.jsx' };
+const PATHISH = /^(?:\.{0,2}\/)?(?:[\w@.()[\] -]+\/)*[\w@.()[\] -]+\.(?:ts|tsx|js|jsx|mjs|cjs|mts|py|sql|md|json|jsonc|toml|ya?ml|css|html|sh)$/;
+
+type FunctionLike = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction | ts.MethodDeclaration | ts.ConstructorDeclaration | ts.AccessorDeclaration;
+const isFunction = (node: ts.Node | undefined): node is ts.ArrowFunction | ts.FunctionExpression => node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+
+/** Looks through parentheses, `as`, `satisfies`, `!` and `Object.freeze(...)`. */
+function unwrap(node: ts.Expression | undefined): ts.Expression | undefined {
+  let current = node;
+  while (current) {
+    if (ts.isParenthesizedExpression(current) || ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isNonNullExpression(current) || ts.isTypeAssertionExpression(current)) current = current.expression;
+    else if (ts.isCallExpression(current) && current.arguments.length === 1 && /^Object\.(freeze|seal)$/.test(current.expression.getText())) current = current.arguments[0];
+    else break;
+  }
+  return current;
+}
+
+export function extractTypeScript(text: string, language: string): FileFacts {
+  const facts = emptyFacts();
+  const positions = new Positions(text);
+  const fileName = `/file${EXTENSION[language] ?? '.ts'}`;
+  const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const program = ts.createProgram({
+    rootNames: [fileName], options: OPTIONS,
+    host: {
+      getSourceFile: (name) => (name === fileName ? source : undefined), getDefaultLibFileName: () => '/lib.d.ts', writeFile: () => undefined,
+      getCurrentDirectory: () => '/', getCanonicalFileName: (name) => name, useCaseSensitiveFileNames: () => true, getNewLine: () => '\n',
+      fileExists: (name) => name === fileName, readFile: () => undefined,
+    },
+  });
+  const checker = program.getTypeChecker();
+  const span = (node: ts.Node) => positions.span(node.getStart(source), node.getEnd());
+  for (const diagnostic of program.getSyntacticDiagnostics(source).slice(0, 20)) {
+    facts.problems.push({ code: 'syntax-error', span: positions.span(diagnostic.start, diagnostic.start + diagnostic.length), detail: `TS${diagnostic.code}` });
+  }
+
+  const symbols = new SymbolTable();
+  /** Declaration node -> symbol index, for names; function node -> symbol index, for enclosing scope. */
+  const declared = new Map<ts.Node, number>();
+  const scopes = new Map<ts.Node, number>();
+  const importOf = new Map<ts.Node, { imp: number; name: string }>();
+
+  const add = (name: string, q: string, kind: SymbolKind, node: ts.Node, exported: boolean, closed = false): number =>
+    symbols.add({ name, q, kind, exported, span: span(node), ...(closed ? { closed: true as const } : {}) });
+  const isExported = (node: ts.Node): boolean => ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword);
+  const nameOf = (name: ts.PropertyName): string | null => (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNumericLiteral(name) || ts.isPrivateIdentifier(name) ? name.text : null);
+
+  // --- Pass 1: symbols ---------------------------------------------------
+
+  function classMembers(node: ts.ClassLikeDeclaration, q: string): void {
+    for (const member of node.members) {
+      if (ts.isMethodDeclaration(member) && !member.body && !(ts.getModifiers(member) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AbstractKeyword)) continue;
+      const name = ts.isConstructorDeclaration(member) ? 'constructor' : member.name ? nameOf(member.name) : null;
+      if (name === null || (ts.isConstructorDeclaration(member) && !member.body)) continue;
+      const functional = !ts.isPropertyDeclaration(member) || isFunction(unwrap(member.initializer));
+      const index = add(name, `${q}.${name}`, functional ? 'method' : 'property', member, false);
+      declared.set(member, index);
+      scopes.set(member, index);
+    }
+  }
+
+  function objectMembers(object: ts.ObjectLiteralExpression, q: string): boolean {
+    let closed = true;
+    for (const property of object.properties) {
+      if (ts.isSpreadAssignment(property)) { closed = false; continue; }
+      if (!property.name) continue;
+      const name = nameOf(property.name);
+      if (name === null) { closed = false; continue; }
+      if (ts.isMethodDeclaration(property) || ts.isAccessor(property)) {
+        const index = add(name, `${q}.${name}`, 'method', property, false);
+        declared.set(property, index); scopes.set(property, index);
+      } else if (ts.isPropertyAssignment(property)) {
+        const value = unwrap(property.initializer);
+        if (isFunction(value)) {
+          const index = add(name, `${q}.${name}`, 'method', property, false);
+          declared.set(property, index); scopes.set(value, index);
+        } else if (value && ts.isObjectLiteralExpression(value)) objectMembers(value, `${q}.${name}`);
+      }
+    }
+    return closed;
+  }
+
+  function variable(declaration: ts.VariableDeclaration | ts.BindingElement, q: string | null, exported: boolean, moduleLevel: boolean): void {
+    if (!ts.isIdentifier(declaration.name)) {
+      for (const element of declaration.name.elements) if (ts.isBindingElement(element)) variable(element, q, exported, moduleLevel);
+      return;
+    }
+    const name = declaration.name.text;
+    const value = unwrap(declaration.initializer);
+    const functional = isFunction(value) && ts.isVariableDeclaration(declaration);
+    if (!moduleLevel && !functional) return;
+    const full = q ? `${q}.${name}` : name;
+    const object = value && ts.isObjectLiteralExpression(value) ? value : null;
+    // Reserve the parent first so it precedes its members.
+    const index = add(name, full, functional ? 'function' : 'variable', declaration, exported);
+    declared.set(declaration, index);
+    if (functional) scopes.set(value, index); else if (moduleLevel) scopes.set(declaration, index);
+    if (object && moduleLevel && objectMembers(object, full)) symbols.list[index]!.closed = true;
+    if (value && ts.isClassExpression(value)) classMembers(value, full);
+  }
+
+  function declareIn(node: ts.Node, q: string | null, moduleLevel: boolean): void {
+    if (ts.isFunctionDeclaration(node)) {
+      const name = node.name?.text ?? 'default';
+      const full = q ? `${q}.${name}` : name;
+      // An overload signature is part of its implementation, not another function.
+      const overload = !node.body && ts.isSourceFile(node.parent) && node.parent.statements.some((other) => ts.isFunctionDeclaration(other) && other.body && other.name?.text === name);
+      if (!overload) {
+        const index = add(name, full, 'function', node, isExported(node));
+        declared.set(node, index); scopes.set(node, index);
+      }
+      if (node.body) ts.forEachChild(node.body, (child) => declareIn(child, full, false));
+      node.parameters.forEach((parameter) => declareIn(parameter, full, false));
+      return;
+    }
+    if (ts.isClassDeclaration(node)) {
+      const name = node.name?.text ?? 'default';
+      const full = q ? `${q}.${name}` : name;
+      if (moduleLevel || node.name) {
+        const index = add(name, full, 'class', node, isExported(node), true);
+        declared.set(node, index); scopes.set(node, index);
+        classMembers(node, full);
+      }
+      ts.forEachChild(node, (child) => ts.forEachChild(child, (inner) => declareIn(inner, declared.has(child) ? symbols.list[declared.get(child)!]!.q : full, false)));
+      return;
+    }
+    if (moduleLevel && (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node))) {
+      const index = add(node.name.text, node.name.text, ts.isInterfaceDeclaration(node) ? 'interface' : ts.isEnumDeclaration(node) ? 'enum' : 'type', node, isExported(node));
+      declared.set(node, index); scopes.set(node, index);
+      return;
+    }
+    if (moduleLevel && ts.isModuleDeclaration(node) && ts.isIdentifier(node.name)) {
+      const index = add(node.name.text, node.name.text, 'namespace', node, isExported(node));
+      declared.set(node, index); scopes.set(node, index);
+      return;
+    }
+    if (ts.isVariableStatement(node) && moduleLevel) {
+      for (const declaration of node.declarationList.declarations) variable(declaration, null, isExported(node), true);
+    } else if (ts.isVariableDeclaration(node) && !moduleLevel) variable(node, q, false, false);
+    else if (moduleLevel && ts.isExportAssignment(node)) {
+      const value = unwrap(node.expression);
+      if (value && ts.isObjectLiteralExpression(value)) {
+        const index = add('default', 'default', 'variable', node, true);
+        declared.set(node, index); scopes.set(node, index);
+        if (objectMembers(value, 'default')) symbols.list[index]!.closed = true;
+      } else if (isFunction(value)) {
+        const index = add('default', 'default', 'function', node, true);
+        declared.set(node, index); scopes.set(value, index);
+      }
+    }
+    // Descend, carrying the qualified name of the nearest named scope.
+    const own = scopes.get(node) ?? (ts.isVariableStatement(node) ? undefined : declared.get(node));
+    const next = own === undefined ? q : symbols.list[own]!.q;
+    ts.forEachChild(node, (child) => declareIn(child, next, false));
+  }
+  for (const statement of source.statements) declareIn(statement, null, true);
+
+  // --- Imports and exports ----------------------------------------------
+
+  const addImport = (entry: FactImport): number => { facts.imports.push(entry); return facts.imports.length - 1; };
+  for (const statement of source.statements) {
+    if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+      const clause = statement.importClause;
+      const imp = addImport({ specifier: statement.moduleSpecifier.text, how: clause?.isTypeOnly ? 'type' : 'static', span: span(statement) });
+      if (clause?.name) importOf.set(clause, { imp, name: 'default' });
+      const bindings = clause?.namedBindings;
+      if (bindings && ts.isNamespaceImport(bindings)) importOf.set(bindings, { imp, name: '*' });
+      else if (bindings) for (const element of bindings.elements) importOf.set(element, { imp, name: (element.propertyName ?? element.name).text });
+    } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier)) {
+      const imp = addImport({ specifier: statement.moduleSpecifier.text, how: 'reexport', span: span(statement) });
+      if (!statement.exportClause) facts.exports.push({ name: '*', star: imp });
+      else if (ts.isNamespaceExport(statement.exportClause)) facts.exports.push({ name: statement.exportClause.name.text, target: { imp, name: '*' } });
+      else for (const element of statement.exportClause.elements) facts.exports.push({ name: element.name.text, target: { imp, name: (element.propertyName ?? element.name).text } });
+    }
+  }
+
+  /** What an identifier means here: a symbol of this file, an import, or null for locals, parameters and globals. */
+  function resolve(identifier: ts.Identifier): FactTarget | null {
+    let symbol: ts.Symbol | undefined;
+    try {
+      symbol = ts.isShorthandPropertyAssignment(identifier.parent) ? checker.getShorthandAssignmentValueSymbol(identifier.parent)
+        : ts.isExportSpecifier(identifier.parent) ? checker.getExportSpecifierLocalTargetSymbol(identifier.parent) : checker.getSymbolAtLocation(identifier);
+    } catch { return null; }
+    for (const declaration of symbol?.declarations ?? []) {
+      const imported = importOf.get(declaration);
+      if (imported) return { ...imported };
+      const index = declared.get(declaration);
+      if (index !== undefined) return { local: index };
+    }
+    // `const { helper } = await import('./x.js')`: the local name stands for the export.
+    const first = symbol?.declarations?.[0];
+    if (first && ts.isBindingElement(first) && ts.isObjectBindingPattern(first.parent) && ts.isVariableDeclaration(first.parent.parent)) {
+      const imp = importedModule(first.parent.parent.initializer);
+      if (imp !== null) return { imp, name: (first.propertyName ?? first.name).getText() };
+    }
+    if (first && ts.isVariableDeclaration(first)) {
+      const imp = importedModule(first.initializer);
+      if (imp !== null) return { imp, name: '*' };
+    }
+    return null;
+  }
+  const dynamicImports = new Map<ts.Node, number>();
+  function importedModule(node: ts.Expression | undefined): number | null {
+    const value = unwrap(node);
+    const call = value && ts.isAwaitExpression(value) ? unwrap(value.expression) : value;
+    if (!call || !ts.isCallExpression(call)) return null;
+    if (dynamicImports.has(call)) return dynamicImports.get(call)!;
+    const how = call.expression.kind === ts.SyntaxKind.ImportKeyword ? 'dynamic' as const
+      : ts.isIdentifier(call.expression) && call.expression.text === 'require' && !checker.getSymbolAtLocation(call.expression)?.declarations?.some((d) => ts.isParameter(d)) ? 'require' as const : null;
+    if (!how) return null;
+    const argument = call.arguments[0];
+    const specifier = argument ? evaluate(argument) : null;
+    const literal = specifier !== null && !specifier.includes(HOLE);
+    const index = addImport({ specifier: literal ? specifier : null, how, span: span(call), ...(literal ? {} : { text: argument?.getText(source).slice(0, 120) ?? '' }) });
+    if (!literal) facts.problems.push({ code: 'computed-import', span: span(call), detail: argument?.getText(source).slice(0, 120) ?? '' });
+    dynamicImports.set(call, index);
+    return index;
+  }
+
+  /** The text an expression builds, with `\u0001` for every part only known at run time. Null when nothing is known. */
+  function evaluate(node: ts.Expression, depth = 0): string | null {
+    const value = unwrap(node);
+    if (!value || depth > 6) return null;
+    if (ts.isStringLiteralLike(value)) return value.text;
+    if (ts.isTemplateExpression(value)) return value.head.text + value.templateSpans.map((part) => (evaluate(part.expression, depth + 1) ?? HOLE) + part.literal.text).join('');
+    if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      const left = evaluate(value.left, depth + 1);
+      const right = evaluate(value.right, depth + 1);
+      return left === null && right === null ? null : (left ?? HOLE) + (right ?? HOLE);
+    }
+    if (ts.isConditionalExpression(value)) {
+      const yes = evaluate(value.whenTrue, depth + 1);
+      const no = evaluate(value.whenFalse, depth + 1);
+      // `cond ? '?a=1' : ''` only ever adds a query string.
+      const query = (text: string | null): boolean => text === '' || text?.[0] === '?';
+      return query(yes) && query(no) ? '?' : yes !== null && yes === no ? yes : null;
+    }
+    if (ts.isIdentifier(value)) {
+      const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0];
+      if (declaration && ts.isVariableDeclaration(declaration) && declaration.initializer && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) return evaluate(declaration.initializer, depth + 1);
+      return null;
+    }
+    if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
+      const declaration = checker.getSymbolAtLocation(value.expression)?.declarations?.[0];
+      const callee = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : declaration;
+      if (callee && (isFunction(callee) || ts.isFunctionDeclaration(callee)) && callee.body) {
+        if (!ts.isBlock(callee.body)) return evaluate(callee.body, depth + 1);
+        const returns: ts.Expression[] = [];
+        const visit = (inner: ts.Node): void => { if (ts.isReturnStatement(inner) && inner.expression) returns.push(inner.expression); else if (!ts.isFunctionLike(inner)) ts.forEachChild(inner, visit); };
+        ts.forEachChild(callee.body, visit);
+        if (returns.length === 1) return evaluate(returns[0]!, depth + 1);
+        const texts = returns.map((inner) => evaluate(inner, depth + 1));
+        if (texts.length && texts.every((inner) => inner === '' || inner?.[0] === '?')) return '?';
+      }
+    }
+    return null;
+  }
+
+  // --- Routers -----------------------------------------------------------
+
+  const routerKeys = new Map<ts.Node, string>();
+  function honoRoot(node: ts.Expression | undefined): boolean {
+    let current = unwrap(node);
+    while (current) {
+      if (ts.isNewExpression(current)) return ts.isIdentifier(current.expression) && /^(?:Hono|OpenAPIHono)$/.test(current.expression.text);
+      if (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) current = unwrap(current.expression.expression);
+      else return false;
+    }
+    return false;
+  }
+  function enclosing(node: ts.Node): number {
+    for (let current: ts.Node | undefined = node; current; current = current.parent) {
+      const index = scopes.get(current);
+      if (index !== undefined) return index;
+    }
+    return -1;
+  }
+  function routerRef(node: ts.Expression): RouterRef | null {
+    const value = unwrap(node);
+    if (!value) return null;
+    if (ts.isIdentifier(value)) {
+      const symbol = ts.isShorthandPropertyAssignment(value.parent) ? checker.getShorthandAssignmentValueSymbol(value.parent) : checker.getSymbolAtLocation(value);
+      const declaration = symbol?.declarations?.[0];
+      if (declaration && ts.isVariableDeclaration(declaration) && honoRoot(declaration.initializer)) {
+        let key = routerKeys.get(declaration);
+        if (key === undefined) {
+          const outer = enclosing(declaration.parent);
+          key = `${outer < 0 || scopes.get(declaration) === outer ? '' : `${symbols.list[outer]!.q}.`}${value.text}`;
+          routerKeys.set(declaration, key);
+          facts.routers.push({ key, framework: 'hono', prefix: basePath(declaration.initializer), span: span(declaration) });
+        }
+        return { key };
+      }
+      if (declaration && ts.isParameter(declaration) && declaration.type && /\bHono\b/.test(declaration.type.getText(source))) {
+        const owner = scopes.get(declaration.parent);
+        return owner === undefined ? null : { param: owner, index: (declaration.parent as FunctionLike).parameters.indexOf(declaration as never) };
+      }
+      const target = resolve(value);
+      return target ? { target } : null;
+    }
+    if (ts.isPropertyAccessExpression(value)) { const target = chain(value); return target ? { target: target.target } : null; }
+    if (ts.isCallExpression(value)) {
+      if (ts.isIdentifier(value.expression)) { const target = resolve(value.expression); return target ? { target, called: true } : null; }
+      if (ts.isPropertyAccessExpression(value.expression)) return routerRef(value.expression.expression);
+    }
+    return null;
+  }
+  function basePath(node: ts.Expression | undefined): string {
+    let found = '';
+    const visit = (inner: ts.Node): void => {
+      if (ts.isCallExpression(inner) && ts.isPropertyAccessExpression(inner.expression) && inner.expression.name.text === 'basePath' && inner.arguments[0]) found = evaluate(inner.arguments[0]) ?? '';
+      if (!ts.isFunctionLike(inner)) ts.forEachChild(inner, visit);
+    };
+    if (node) visit(node);
+    return found;
+  }
+  /** Whether a receiver is a router, so that `map.get('/x')` or `headers.get(...)` is not taken for a route. */
+  function isRouter(node: ts.Expression): RouterRef | null {
+    const ref = routerRef(node);
+    return ref && !('target' in ref) ? ref : null;
+  }
+
+  function mountDescriptors(value: ts.Expression | undefined): void {
+    const node = unwrap(value);
+    if (!node) return;
+    if (ts.isArrayLiteralExpression(node)) { node.elements.forEach((element) => mountDescriptors(element)); return; }
+    if (!ts.isObjectLiteralExpression(node)) return;
+    const property = (name: string): ts.Expression | undefined => {
+      for (const item of node.properties) {
+        if (ts.isPropertyAssignment(item) && nameOf(item.name) === name) return item.initializer;
+        if (ts.isShorthandPropertyAssignment(item) && item.name.text === name) return item.name;
+      }
+      return undefined;
+    };
+    const path = property('path');
+    const router = property('router');
+    const child = router ? routerRef(router) : null;
+    if (!path || !child) return;
+    const before = unwrap(property('before'));
+    const names = before && ts.isArrayLiteralExpression(before) ? before.elements.flatMap((element) => (ts.isIdentifier(element) ? resolve(element) ?? [] : [])) : [];
+    const text = evaluate(path);
+    facts.mounts.push({ parent: null, path: text?.includes(HOLE) ? null : text, child, span: span(node), before: names });
+  }
+
+  // --- Pass 2: uses ------------------------------------------------------
+
+  /** `a.b.c` rooted at a resolvable name. `node` is the outermost access. */
+  function chain(node: ts.Expression): { target: FactTarget; root: ts.Identifier } | null {
+    const members: string[] = [];
+    let current: ts.Expression = node;
+    while (ts.isPropertyAccessExpression(current) || ts.isNonNullExpression(current) || ts.isParenthesizedExpression(current)) {
+      if (ts.isPropertyAccessExpression(current)) members.unshift(current.name.text);
+      current = current.expression;
+    }
+    if (!ts.isIdentifier(current)) return null;
+    const target = resolve(current);
+    return target ? { target: members.length ? { ...target, members } : target, root: current } : null;
+  }
+
+  const consumed = new Set<ts.Node>();
+  const wrapperParams = new Map<ts.Node, { symbol: number; index: number }>();
+  for (const [node, index] of scopes) if (ts.isFunctionLike(node)) node.parameters.forEach((parameter, at) => { if (ts.isIdentifier(parameter.name)) wrapperParams.set(parameter, { symbol: index, index: at }); });
+
+  function urlCall(callee: FactTarget | 'fetch', argument: ts.Expression, options: ts.Expression | undefined, node: ts.Node, fixed: string | null = null): void {
+    const by = enclosing(node);
+    const method = fixed ?? methodOf(options);
+    // A trailing parameter, `request(`/x${path}`)`, makes the enclosing function a request helper.
+    const inner = unwrap(argument);
+    const tail = inner && ts.isTemplateExpression(inner) && inner.templateSpans.at(-1)!.literal.text === '' ? unwrap(inner.templateSpans.at(-1)!.expression) : inner && ts.isBinaryExpression(inner) ? unwrap(inner.right) : inner;
+    const parameter = tail && ts.isIdentifier(tail) ? checker.getSymbolAtLocation(tail)?.declarations?.[0] : undefined;
+    const own = parameter ? wrapperParams.get(parameter) : undefined;
+    const url = evaluate(argument);
+    if (own) {
+      const prefix = url === null ? '' : url.endsWith(HOLE) ? url.slice(0, -1) : url;
+      if (!prefix.includes('?')) facts.wrappers.push({ symbol: own.symbol, via: callee, prefix, param: own.index, method });
+    }
+    if (url !== null && (/^(?:\/|https?:\/\/)/.test(url) || (callee === 'fetch' && !own)) && !(own && (url === HOLE || /^\/?(?:api)?\/?\u0001$/.test(url)))) facts.urlCalls.push({ callee, url, method, by, span: span(node) });
+    else if (url === null && callee === 'fetch' && !own) facts.urlCalls.push({ callee, url: HOLE, method, by, span: span(node) });
+  }
+  function methodOf(options: ts.Expression | undefined): string | null {
+    const value = unwrap(options);
+    if (!value) return 'GET';
+    if (!ts.isObjectLiteralExpression(value)) return null;
+    let spread = false;
+    for (const property of value.properties) {
+      if (ts.isSpreadAssignment(property)) spread = true;
+      const name = property.name ? nameOf(property.name as ts.PropertyName) : null;
+      if (name !== 'method') continue;
+      const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
+      return text && !text.includes(HOLE) ? text.toUpperCase() : null;
+    }
+    return spread ? null : 'GET';
+  }
+
+  function tool(object: ts.ObjectLiteralExpression): void {
+    const keys = new Set(object.properties.map((property) => (property.name ? nameOf(property.name as ts.PropertyName) : null)));
+    if (!(keys.has('name') && (keys.has('inputSchema') || keys.has('input_schema')) && (keys.has('run') || keys.has('access') || keys.has('requiredScope') || keys.has('execute') || keys.has('handler')))) return;
+    const property = object.properties.find((item) => item.name && nameOf(item.name as ts.PropertyName) === 'name');
+    const name = property && ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
+    if (!name || name.includes(HOLE)) return;
+    const container = enclosing(object);
+    const index = add(name, `tool:${name}`, 'tool', object, false);
+    scopes.set(object, index);
+    facts.tools.push({ symbol: index, container });
+  }
+
+  /** Collects string pieces joined by `+`, remembering where each piece starts. */
+  function sqlText(node: ts.Expression): { text: string; map: [number, number][] } | null {
+    let text = '';
+    const map: [number, number][] = [];
+    const put = (value: string, at: number): void => { map.push([text.length, at]); text += value; };
+    const visit = (inner: ts.Expression): void => {
+      const value = unwrap(inner)!;
+      if (ts.isStringLiteralLike(value)) put(value.getText(source).slice(1, -1), value.getStart(source) + 1);
+      else if (ts.isTemplateExpression(value)) {
+        put(value.head.getText(source).slice(1, -2), value.head.getStart(source) + 1);
+        for (const part of value.templateSpans) {
+          put(evaluate(part.expression)?.match(/^\w+$/)?.[0] ?? HOLE, part.expression.getStart(source));
+          const raw = part.literal.getText(source);
+          put(raw.slice(1, raw.endsWith('`') ? -1 : -2), part.literal.getStart(source) + 1);
+        }
+      } else if (ts.isBinaryExpression(value) && value.operatorToken.kind === ts.SyntaxKind.PlusToken) { visit(value.left); visit(value.right); }
+      else put(HOLE, value.getStart(source));
+    };
+    visit(node);
+    return { text, map };
+  }
+  function sql(node: ts.Expression): void {
+    const piece = sqlText(node);
+    if (!piece || !looksLikeSql(piece.text)) return;
+    const at = (offset: number): number => { let best = piece.map[0]!; for (const entry of piece.map) if (entry[0] <= offset) best = entry; return Math.min(best[1] + offset - best[0], node.getEnd()); };
+    const by = enclosing(node);
+    const seen = new Set<string>();
+    for (const fact of sqlFacts(piece.text)) {
+      const key = `${fact.op}:${fact.object}:${fact.name}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      facts.sql.push({ op: fact.op, object: fact.object, name: fact.name, by, span: positions.span(at(fact.start), Math.max(at(fact.start) + 1, Math.min(at(fact.end), node.getEnd()))), ...(fact.note ? { note: fact.note } : {}) });
+    }
+  }
+
+  const isDeclarationName = (node: ts.Identifier): boolean => {
+    const parent = node.parent as ts.Node & { name?: ts.Node; propertyName?: ts.Node; label?: ts.Node };
+    if (ts.isPropertyAccessExpression(parent)) return parent.name === node;
+    if (ts.isShorthandPropertyAssignment(parent)) return false;
+    if (ts.isExportSpecifier(parent)) return true;
+    if (ts.isQualifiedName(parent)) return parent.right === node;
+    if (ts.isJsxAttribute(parent) || ts.isImportSpecifier(parent) || ts.isImportClause(parent) || ts.isNamespaceImport(parent) || ts.isMetaProperty(parent)) return true;
+    return parent.name === node || parent.propertyName === node || parent.label === node;
+  };
+
+  function visit(node: ts.Node): void {
+    if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return;
+    if (ts.isObjectLiteralExpression(node)) tool(node);
+    if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken))
+      && !(ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken)) {
+      sql(node);
+    }
+    if (ts.isStringLiteralLike(node) && node.text.length < 300 && PATHISH.test(node.text)) facts.paths.push({ text: node.text, by: enclosing(node), span: span(node) });
+
+    if (ts.isCallExpression(node)) call(node);
+    else if (ts.isNewExpression(node)) {
+      const target = chain(node.expression);
+      if (target) { consumed.add(target.root); facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: node.expression.getText(source), span: span(node) }); }
+      if (ts.isIdentifier(node.expression) && node.expression.text === 'EventSource' && node.arguments?.[0]) urlCall('fetch', node.arguments[0], undefined, node);
+    } else if (ts.isJsxOpeningLikeElement(node)) {
+      const target = ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text) ? null : chain(node.tagName as ts.Expression);
+      if (target) { consumed.add(target.root); facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: `<${node.tagName.getText(source)}>`, span: span(node.tagName) }); }
+      if (ts.isIdentifier(node.tagName)) consumed.add(node.tagName);
+    } else if (ts.isJsxClosingElement(node)) return;
+    else if (ts.isHeritageClause(node)) {
+      for (const type of node.types) {
+        const target = chain(type.expression);
+        if (target) { consumed.add(target.root); facts.uses.push({ kind: 'extends', by: enclosing(node), target: target.target, label: type.expression.getText(source), span: span(type) }); }
+      }
+    } else if (ts.isPropertyAccessExpression(node) && /^[A-Z][A-Z0-9_]+$/.test(node.name.text)) {
+      const receiver = node.expression.getText(source);
+      if (/(?:^|\.)env\)?$/.test(receiver) && receiver !== 'process.env' && receiver !== 'import.meta.env') facts.env.push({ name: node.name.text, by: enclosing(node), span: span(node) });
+    } else if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && ts.isVariableDeclaration(node.parent.parent)) {
+      const name = (node.propertyName ?? node.name).getText(source);
+      if (/^[A-Z][A-Z0-9_]+$/.test(name) && /(?:^|\.)env$/.test(node.parent.parent.initializer?.getText(source) ?? '')) facts.env.push({ name, by: enclosing(node), span: span(node) });
+    } else if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name)) {
+      if (honoRoot(node.initializer)) routerRef(node.name);
+      if (node.name.text === 'mount' && ts.isVariableStatement(node.parent.parent) && isExported(node.parent.parent)) mountDescriptors(node.initializer);
+    } else if (ts.isReturnStatement(node) && node.expression) {
+      const ref = routerRef(node.expression);
+      const router = ref && 'key' in ref ? facts.routers.find((candidate) => candidate.key === ref.key) : undefined;
+      const by = enclosing(node);
+      if (router && by >= 0) router.factory = by;
+    } else if (ts.isIdentifier(node) && !consumed.has(node) && !isDeclarationName(node)) {
+      const target = resolve(node);
+      if (target) {
+        let outer: ts.Expression = node;
+        const members: string[] = [];
+        while (ts.isPropertyAccessExpression(outer.parent) && outer.parent.expression === outer) { outer = outer.parent; members.push((outer as ts.PropertyAccessExpression).name.text); }
+        facts.uses.push({ kind: 'references', by: enclosing(node), target: members.length ? { ...target, members } : target, label: outer.getText(source).slice(0, 120), span: span(outer) });
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  function call(node: ts.CallExpression): void {
+    const callee = node.expression;
+    importedModule(node);
+    if (callee.kind === ts.SyntaxKind.ImportKeyword) return;
+    const access = ts.isPropertyAccessExpression(callee) ? callee : null;
+
+    if (access && access.name.text === 'glob' && access.expression.getText(source) === 'import.meta') {
+      const patterns = node.arguments[0] && ts.isArrayLiteralExpression(node.arguments[0]) ? [...node.arguments[0].elements] : node.arguments.slice(0, 1);
+      for (const pattern of patterns) { const text = evaluate(pattern); if (text && !text.includes(HOLE)) addImport({ specifier: text, how: 'glob', span: span(node) }); }
+      return;
+    }
+    // Hono: `router.get('/path', ...handlers)`, `.on(methods, path, ...)`, `.use(path?, ...)`, `.route(path, child)`.
+    if (access && (VERBS.has(access.name.text) || access.name.text === 'on' || access.name.text === 'use' || access.name.text === 'route')) {
+      const router = isRouter(access.expression);
+      if (router) { route(node, access, router); }
+    }
+    // Requests: the platform's fetch, XMLHttpRequest.open, or a function given a URL-like string.
+    const first = node.arguments[0];
+    const target = chain(callee);
+    if (first) {
+      if (ts.isIdentifier(callee) && callee.text === 'fetch' && !target) urlCall('fetch', first, node.arguments[1], node);
+      else if (access && access.name.text === 'fetch' && /^(?:window|globalThis|self)$/.test(access.expression.getText(source))) urlCall('fetch', first, node.arguments[1], node);
+      else if (access && access.name.text === 'open' && node.arguments.length >= 2 && ts.isStringLiteralLike(first) && /^(?:GET|POST|PUT|PATCH|DELETE)$/.test(first.text)) urlCall('fetch', node.arguments[1]!, undefined, node, first.text);
+      else if (target) urlCall(target.target, first, node.arguments[1], node);
+    }
+    if (target) {
+      consumed.add(target.root);
+      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node) });
+    } else facts.dynamicCalls += 1;
+  }
+
+  function route(node: ts.CallExpression, access: ts.PropertyAccessExpression, router: RouterRef): void {
+    const verb = access.name.text;
+    const args = [...node.arguments];
+    const nameSpan = positions.span(access.name.getStart(source), node.getEnd());
+    if (verb === 'route') {
+      const child = args[1] ? routerRef(args[1]) : null;
+      const path = args[0] ? evaluate(args[0]) : null;
+      if (args.length === 2) facts.mounts.push({ parent: router, path: path?.includes(HOLE) ? null : path, child: child ?? { key: `?${args[1]!.getText(source).slice(0, 60)}` }, span: nameSpan });
+      return;
+    }
+    let methods = [verb.toUpperCase()];
+    if (verb === 'on') {
+      const list = unwrap(args.shift());
+      methods = list && ts.isArrayLiteralExpression(list) ? list.elements.map((element) => evaluate(element) ?? HOLE) : [list ? evaluate(list) ?? HOLE : HOLE];
+    }
+    const pathNode = args[0];
+    const known = pathNode ? evaluate(pathNode) : null;
+    const functional = pathNode !== undefined && (isFunction(unwrap(pathNode)) || (verb === 'use' && known === null && args.length === 1));
+    const path = functional ? '*' : known === null || known.includes(HOLE) ? null : known;
+    const rest = functional ? args : args.slice(1);
+    const handlers = rest.flatMap((argument) => {
+      const value = unwrap(argument)!;
+      const found = ts.isCallExpression(value) ? chain(value.expression) : chain(value);
+      return found ? [found.target] : [];
+    });
+    if (verb === 'use') {
+      facts.mounts.push({ parent: router, path, child: { key: '' }, span: nameSpan, before: handlers, middleware: true });
+      return;
+    }
+    for (const method of methods) {
+      const shown = method === HOLE ? '?' : method;
+      const label = `${shown} ${path ?? (pathNode?.getText(source).slice(0, 80) ?? '?')}`;
+      const index = symbols.add({ name: label, q: `route:${label}`, kind: 'route', exported: false, span: nameSpan });
+      facts.routes.push({ router, method: shown, path, symbol: index, handlers, span: nameSpan });
+      const inline = rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument));
+      for (const handler of inline) if (!scopes.has(handler)) scopes.set(handler, index);
+    }
+  }
+
+  visit(source);
+
+  // Exports that depend on resolved names.
+  for (const statement of source.statements) {
+    if (ts.isExportDeclaration(statement) && !statement.moduleSpecifier && statement.exportClause && ts.isNamedExports(statement.exportClause)) {
+      for (const element of statement.exportClause.elements) {
+        const local = element.propertyName ?? element.name;
+        const target = ts.isIdentifier(local) ? resolve(local) : null;
+        if (target) facts.exports.push({ name: element.name.text, target });
+      }
+    } else if (ts.isExportAssignment(statement)) {
+      const value = unwrap(statement.expression)!;
+      const own = declared.get(statement);
+      const calling = ts.isCallExpression(value);
+      const found = chain(calling ? value.expression : value);
+      if (own !== undefined) facts.exports.push({ name: 'default', target: { local: own } });
+      else if (found) facts.exports.push({ name: 'default', target: found.target, ...(calling ? { called: true as const } : {}) });
+    } else if ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) && isExported(statement)) {
+      const index = declared.get(statement);
+      const isDefault = (ts.getModifiers(statement) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword);
+      if (index !== undefined) facts.exports.push({ name: isDefault ? 'default' : statement.name!.text, target: { local: index } });
+    }
+  }
+  symbols.list.forEach((symbol, index) => {
+    if (symbol.exported && !symbol.q.includes('.') && !facts.exports.some((entry) => entry.target && 'local' in entry.target && entry.target.local === index)) facts.exports.push({ name: symbol.name, target: { local: index } });
+  });
+
+  // Decision ids are read from comments only: in strings they are SVG path commands.
+  const cited = new Set<string>();
+  const comments = new Map<number, number>();
+  const gather = (node: ts.Node): void => {
+    for (const range of ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []) comments.set(range.pos, range.end);
+    for (const range of ts.getTrailingCommentRanges(text, node.getEnd()) ?? []) comments.set(range.pos, range.end);
+    if (ts.isJsxExpression(node) || ts.isJsxText(node)) return void ts.forEachChild(node, gather);
+    node.getChildren(source).forEach(gather);
+  };
+  if (/\bD\d{2,5}\b/.test(text)) gather(source);
+  for (const [start, end] of [...comments].sort((a, b) => a[0] - b[0])) citations(text.slice(start, end), start, positions, facts.cites, cited);
+
+  facts.symbols = symbols.list;
+  return facts;
+}

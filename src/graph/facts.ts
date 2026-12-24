@@ -1,0 +1,164 @@
+/**
+ * What one file says on its own. Facts are a pure function of the bytes and
+ * the language: no path, commit or other file is consulted, so they can be
+ * cached by blob id for ever. Everything cross-file happens in `link.ts`
+ * and `compose.ts`.
+ */
+import type { SymbolKind } from './contract.ts';
+
+/** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
+export const EXTRACTOR_VERSION = 'extract/1';
+
+/** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
+export type Span = [number, number, number, number];
+
+export interface FactSymbol {
+  name: string;
+  /** Qualified inside the file, with `~n` for the nth declaration of the same name. */
+  q: string;
+  kind: SymbolKind;
+  exported: boolean;
+  span: Span;
+  /** An object literal, class or namespace whose members are listed, so a missing member is a real finding. */
+  closed?: true;
+}
+
+export interface FactImport {
+  specifier: string | null;
+  how: 'static' | 'type' | 'reexport' | 'dynamic' | 'require' | 'glob';
+  span: Span;
+  /** Set when the specifier is computed: the source text, shortened. */
+  text?: string;
+}
+
+/** Something a name can stand for: a symbol of this file, or an export of an imported module. */
+export type FactTarget =
+  | { local: number; members?: string[] }
+  | { imp: number; name: string; members?: string[] };
+
+export interface FactExport {
+  name: string;
+  target?: FactTarget;
+  /** `export * from`: index of the import. */
+  star?: number;
+  /** `export default make()`: the target is a factory whose result is exported. */
+  called?: true;
+}
+
+export interface FactUse {
+  kind: 'calls' | 'references' | 'extends';
+  /** Index of the enclosing symbol, or -1 for module level. */
+  by: number;
+  target: FactTarget;
+  label: string;
+  span: Span;
+}
+
+/** A router variable: `local` symbol index, or a name inside a factory function. */
+export interface FactRouter { key: string; framework: 'hono' | 'fastapi'; prefix: string; factory?: number; span: Span }
+/** How code refers to a router. */
+export type RouterRef = { key: string } | { param: number; index: number } | { target: FactTarget; called?: true };
+
+export interface FactRoute { router: RouterRef; method: string; path: string | null; symbol: number; handlers: FactTarget[]; span: Span }
+export interface FactMount { parent: RouterRef | null; path: string | null; child: RouterRef; span: Span; before?: FactTarget[]; middleware?: true }
+
+/** A call that hands a URL-like string to `callee` (or to the platform's `fetch`). `\u0001` marks an interpolation. */
+export interface FactUrlCall { callee: FactTarget | 'fetch'; url: string; method: string | null; by: number; span: Span }
+/** A function that forwards its parameter into a request, e.g. `request(path) => fetch('/api' + path)`. */
+export interface FactWrapper { symbol: number; via: FactTarget | 'fetch'; prefix: string; param: number; method: string | null }
+
+export interface FactSql { op: 'reads' | 'writes' | 'creates' | 'alters' | 'drops'; object: 'table' | 'index' | 'trigger' | 'view'; name: string | null; by: number; span: Span; note?: string }
+export interface FactBinding { name: string; kind: string; env: string; className?: string; script?: string; span: Span; symbol: number }
+
+export interface FileFacts {
+  symbols: FactSymbol[];
+  imports: FactImport[];
+  exports: FactExport[];
+  uses: FactUse[];
+  routers: FactRouter[];
+  routes: FactRoute[];
+  mounts: FactMount[];
+  urlCalls: FactUrlCall[];
+  wrappers: FactWrapper[];
+  sql: FactSql[];
+  /** `env.NAME` reads. */
+  env: { name: string; by: number; span: Span }[];
+  /** Tools declared in this file: symbol index and the constant that lists them. */
+  tools: { symbol: number; container: number }[];
+  bindings: FactBinding[];
+  /** Wrangler: Worker name and entry module. */
+  worker?: { name: string; main: string; span: Span };
+  /** Repository paths written as string literals or in prose. */
+  paths: { text: string; by: number; span: Span }[];
+  /** Commands of a CI job or npm script. */
+  runs: { by: number; command: string; cwd: string; span: Span }[];
+  /** Decision ids cited in comments or prose, first mention each. */
+  cites: { id: string; span: Span }[];
+  supersedes: { from: string; to: string; span: Span }[];
+  /** tsconfig `paths`. */
+  aliases?: Record<string, string>;
+  /** Calls whose target is a value the parser cannot follow (parameters, results, collections). */
+  dynamicCalls: number;
+  problems: { code: 'syntax-error' | 'computed-import' | 'parser-unavailable' | 'too-deep'; span: Span; detail: string }[];
+}
+
+export const emptyFacts = (): FileFacts => ({
+  symbols: [], imports: [], exports: [], uses: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [],
+  tools: [], bindings: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+});
+
+/** Converts UTF-16 offsets to lines and UTF-8 bytes. */
+export class Positions {
+  private readonly starts: number[] = [0];
+  private readonly bytes: Uint32Array | null;
+  constructor(text: string) {
+    let ascii = true;
+    for (let i = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      if (code === 10) this.starts.push(i + 1);
+      else if (code > 127) ascii = false;
+    }
+    if (ascii) { this.bytes = null; return; }
+    this.bytes = new Uint32Array(text.length + 1);
+    for (let i = 0, at = 0; i < text.length; i += 1) {
+      const code = text.charCodeAt(i);
+      // Each half of a surrogate pair counts two of the four bytes.
+      at += code < 0x80 ? 1 : code < 0x800 ? 2 : code >= 0xd800 && code <= 0xdfff ? 2 : 3;
+      this.bytes[i + 1] = at;
+    }
+  }
+  line(offset: number): number {
+    let low = 0;
+    let high = this.starts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (this.starts[middle]! <= offset) low = middle; else high = middle - 1;
+    }
+    return low + 1;
+  }
+  byte(offset: number): number { return this.bytes ? this.bytes[offset]! : offset; }
+  span(start: number, end: number): Span { return [this.line(start), this.line(Math.max(start, end - 1)), this.byte(start), this.byte(end)]; }
+}
+
+/** Allocates symbols and numbers repeats, so an id is stable for one version of a file. */
+export class SymbolTable {
+  readonly list: FactSymbol[] = [];
+  private readonly seen = new Map<string, number>();
+  add(symbol: Omit<FactSymbol, 'q'> & { q: string }): number {
+    const count = (this.seen.get(symbol.q) ?? 0) + 1;
+    this.seen.set(symbol.q, count);
+    this.list.push(count === 1 ? symbol : { ...symbol, q: `${symbol.q}~${count}` });
+    return this.list.length - 1;
+  }
+}
+
+const CITE = /\bD(\d{2,5})\b/g;
+/** `D1` is left out: in this repository it nearly always means the Cloudflare D1 database. */
+export function citations(text: string, base: number, positions: Positions, into: FileFacts['cites'], seen: Set<string>): void {
+  for (const match of text.matchAll(CITE)) {
+    const id = `D${Number(match[1])}`;
+    if (match[0] !== id || seen.has(id)) continue;
+    seen.add(id);
+    into.push({ id, span: positions.span(base + match.index, base + match.index + match[0].length) });
+  }
+}
