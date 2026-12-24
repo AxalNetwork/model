@@ -9,7 +9,7 @@ const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max })
 const obj = (properties: Record<string, object>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 export const reportIssues = compileSchema(obj({
   snapshot: text(100),
-  findings: { type: 'array', maxItems: 60, items: obj({ question: text(100), statement: text(2000), citations: { type: 'array', minItems: 1, maxItems: 10, items: obj({ chunkId: text(200), sourceId: text(1024), lane: { enum: ['research', 'code', 'live'] }, revision: text(200), locator: { type: 'object' }, quote: text(4000), chunkDigest: text(100) }) } }) },
+  findings: { type: 'array', maxItems: 60, items: obj({ question: text(100), statement: text(2000), citations: { type: 'array', minItems: 1, maxItems: 10, items: obj({ chunkId: text(200), sourceId: text(1024), lane: { enum: ['research', 'code', 'live'] }, revision: text(200), locator: { type: 'object' }, quote: text(4000), chunkDigest: text(100), rightsKey: text(200), fileDigest: text(100) }) } }) },
   unanswered: { type: 'array', maxItems: 60, items: obj({ question: text(100), reason: text(200) }) },
 }));
 

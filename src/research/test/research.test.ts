@@ -169,7 +169,7 @@ test('merging is the same in every order, joins repeats, keeps the minority and 
   const say = (f: typeof q1, statement = f.statement) => ({ question: f.question, statement, citations: f.citations });
   const reports = [
     { reader: 'reader-1', report: { snapshot: 's', findings: [say(q1), say(q1, q1.statement.toUpperCase()), say(q2)], unanswered: [] } },
-    { reader: 'reader-2', report: { snapshot: 's', findings: [say(q1)], unanswered: [] } },
+    { reader: 'reader-2', report: { snapshot: 's', findings: [say(q1, q1.statement.toUpperCase())], unanswered: [] } },
   ];
   const m = merge(shared, reports, resolve);
   const flipped = merge(shared, [...reports].reverse().map((r) => ({ ...r, report: { ...r.report, findings: [...r.report.findings].reverse() } })), resolve);
@@ -181,7 +181,7 @@ test('merging is the same in every order, joins repeats, keeps the minority and 
 
 test('sources that disagree are both kept and sent to a person', async () => {
   const w = world(), filter = { reader: { principal: 'p', purpose: 'internal_engineering_research', scopes: ['engineering'], lanes: ['research' as const] }, now: corpus.now, ledger: w.state.ledger, commit: corpus.commit };
-  const quote = (id: string) => { const h = w.store.search('reader budget limit per task', filter, 20).hits.find((x) => x.sourceId === id)!; return { question: 'q1', statement: h.text, citations: [{ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator, quote: h.text, chunkDigest: h.digest }] }; };
+  const quote = (id: string) => { const h = w.store.search('reader budget limit per task', filter, 20).hits.find((x) => x.sourceId === id)!; return { question: 'q1', statement: h.text, citations: [{ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator, quote: h.text, chunkDigest: h.digest, rightsKey: h.rightsKey, fileDigest: h.fileDigest }] }; };
   const p = { ...w.plan, assignments: w.plan.assignments.map((a) => ({ ...a, questions: [{ ...Q[0]!, text: 'What is the reader budget limit per task?', highRisk: true }] })) };
   const m = merge(p, [{ reader: 'reader-1', report: { snapshot: 's', findings: [quote('r-budget-old')], unanswered: [] } }, { reader: 'reader-2', report: { snapshot: 's', findings: [quote('r-budget-new')], unanswered: [] } }], (id) => w.store.recheck(id, filter));
   assert.equal(m.findings.length, 2);
@@ -191,10 +191,10 @@ test('sources that disagree are both kept and sent to a person', async () => {
 
 test('a person is asked about any open disagreement, any high-risk one and any high-risk silence', () => {
   const w = world(), text = 'The export queue keeps at most 5 jobs before it stops.', other = 'The export queue keeps at most 9 jobs before it stops.';
-  const hit = (id: string, lane: 'research' | 'code', t: string) => ({ chunkId: id, sourceId: `s-${id}`, rightsKey: 'k', lane, revision: 'r1', title: 'T', reliability: 1, observedAt: corpus.now, text: t, digest: digestOf(t), heading: [], locator: { kind: 'lines' as const, start: 1, end: 1 }, score: 1 });
+  const hit = (id: string, lane: 'research' | 'code', t: string) => ({ chunkId: id, sourceId: `s-${id}`, rightsKey: 'k', lane, revision: 'r1', title: 'T', reliability: 1, observedAt: corpus.now, text: t, digest: digestOf(t), fileDigest: digestOf(['file', id]), heading: [], locator: { kind: 'lines' as const, start: 1, end: 1 }, score: 1 });
   const run = (hits: ReturnType<typeof hit>[], highRisk: boolean) => {
     const plan = { ...w.plan, assignments: [{ ...w.plan.assignments[0]!, questions: [{ ...Q[0]!, text: 'How many jobs does the export queue keep?', highRisk }] }] };
-    const findings = hits.map((h) => ({ question: 'q1', statement: h.text, citations: [{ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator, quote: h.text, chunkDigest: h.digest }] }));
+    const findings = hits.map((h) => ({ question: 'q1', statement: h.text, citations: [{ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator, quote: h.text, chunkDigest: h.digest, rightsKey: h.rightsKey, fileDigest: h.fileDigest }] }));
     // One finding may cite several places that say the same thing.
     const joined = new Map(findings.map((f) => [f.statement, { ...f, citations: findings.filter((x) => x.statement === f.statement).flatMap((x) => x.citations) }]));
     return merge(plan, [{ reader: plan.assignments[0]!.reader, report: { snapshot: 's', findings: [...joined.values()], unanswered: [] } }], (id) => hits.find((h) => h.chunkId === id) ?? null);
