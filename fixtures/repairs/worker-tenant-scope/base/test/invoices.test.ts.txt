@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { invoicesApp } from '../src/routes/invoices.ts';
+
+test('an unknown invoice is 404', () => {
+  assert.equal(invoicesApp([]).request('GET', '/api/invoices/none').status, 404);
+});
