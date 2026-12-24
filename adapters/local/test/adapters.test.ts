@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { sha256 } from '#shared';
+import type { ChatRequest } from '../../../src/inference/index.ts';
+import { hashWeights, LlamaCppAdapter, localTransport, MlxAdapter, OllamaAdapter, weightsDigest, type Transport } from '../index.ts';
+
+const signal = new AbortController().signal;
+const request = (over: Partial<ChatRequest> = {}): ChatRequest => ({ requestId: 'r1', messages: [{ role: 'user', content: 'hello there' }], images: [], maxOutputTokens: 5, temperatureMilli: 200, seed: 7, reasoning: false, jsonSchema: null, ...over });
+type Reply = { status?: number; body: unknown } | { chunks: string[] };
+/** Answers from a table and records what was sent. The shapes follow the pinned server documentation. */
+function fake(replies: Record<string, Reply>): { transport: Transport; sent: { path: string; body: any }[] } {
+  const sent: { path: string; body: any }[] = [];
+  return { sent, transport: async ({ path, body }) => {
+    sent.push({ path, body });
+    const r = replies[path] ?? { status: 404, body: {} };
+    const chunks = 'chunks' in r ? r.chunks : [JSON.stringify(r.body)];
+    return { status: 'chunks' in r ? 200 : r.status ?? 200, chunks: (async function* () { yield* chunks; })() };
+  } };
+}
+function directory(t: TestContext, files: Record<string, string>): string {
+  const dir = mkdtempSync(join(tmpdir(), 'axal-adapter-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  return dir;
+}
+const sse = (...events: unknown[]): string => events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join('') + 'data: [DONE]\n\n';
+
+test('only loopback addresses and Unix sockets are accepted', () => {
+  for (const target of [{ host: 'localhost', port: 80 }, { host: '0.0.0.0', port: 80 }, { host: '10.0.0.2', port: 80 }, { host: '127.0.0.1', port: 0 }, { socketPath: 'relative.sock' }]) assert.throws(() => localTransport(target as never), { code: 'NETWORK_DISABLED' });
+  localTransport({ host: '127.0.0.1', port: 8080 });
+});
+
+test('llama.cpp: identity comes from the hashed file, not from the name', async (t) => {
+  const dir = directory(t, { 'm.gguf': 'synthetic weights' });
+  const file = join(dir, 'm.gguf');
+  const props = { model_path: file, build_info: 'b9000-abc', chat_template: '{{x}}', default_generation_settings: { n_ctx: 4096 } };
+  const id = await new LlamaCppAdapter({ ...fake({ '/props': { body: props } }), weightFiles: [file], mode: 'chat' }).describe(signal);
+  const expected = weightsDigest([{ name: 'm.gguf', size: 17, sha256: sha256('synthetic weights').slice(7) }]);
+  assert.deepEqual(id, { runtime: 'llama.cpp', runtimeVersion: 'b9000-abc', weightsDigest: expected, templateDigest: sha256('{{x}}'), contextTokens: 4096, locality: 'local' });
+  writeFileSync(file, 'other weights');
+  assert.notEqual(await hashWeights([file], signal), expected);
+  await assert.rejects(new LlamaCppAdapter({ ...fake({ '/props': { body: { ...props, model_path: '/else/m.gguf' } } }), weightFiles: [file], mode: 'chat' }).describe(signal), { code: 'MODEL_MISMATCH' });
+  await assert.rejects(hashWeights([join(dir, 'absent.gguf')], signal), { code: 'ADAPTER_UNAVAILABLE' });
+});
+
+test('llama.cpp: a streamed answer, with usage and a schema', async () => {
+  const body = sse({ choices: [{ delta: { role: 'assistant' } }] }, { choices: [{ delta: { reasoning_content: 'hidden' } }] }, { choices: [{ delta: { content: '{"a"' } }] }, { choices: [{ delta: { content: ':1}' } }] }, { choices: [{ delta: {}, finish_reason: 'stop' }] }, { choices: [], usage: { prompt_tokens: 12, completion_tokens: 6, prompt_tokens_details: { cached_tokens: 4 } } });
+  // Split in the middle of a line, as a socket would.
+  const { transport, sent } = fake({ '/v1/chat/completions': { chunks: [': ping\n\n', body.slice(0, 95), body.slice(95)] } });
+  let now = 0;
+  const r = await new LlamaCppAdapter({ transport, weightFiles: [], mode: 'chat', monotonicMs: () => (now += 5) }).chat!(request({ jsonSchema: { type: 'object' } }), signal);
+  assert.deepEqual(r, { text: '{"a":1}', finishReason: 'stop', usage: { inputTokens: 12, cachedInputTokens: 4, outputTokens: 6 }, timeToFirstTokenMs: 5, peakMemoryBytes: null });
+  assert.deepEqual([sent[0]!.body.max_tokens, sent[0]!.body.temperature, sent[0]!.body.seed, sent[0]!.body.response_format.type, sent[0]!.body.chat_template_kwargs], [5, 0.2, 7, 'json_schema', { enable_thinking: false }]);
+});
+
+test('llama.cpp: cut streams, errors and refusals are typed and never repeat the prompt', async () => {
+  const chat = (reply: Reply) => new LlamaCppAdapter({ ...fake({ '/v1/chat/completions': reply }), weightFiles: [], mode: 'chat' }).chat!(request(), signal);
+  await assert.rejects(chat({ chunks: [sse({ choices: [{ delta: { content: 'half' } }] })] }), { code: 'ADAPTER_PROTOCOL' });
+  await assert.rejects(chat({ chunks: ['data: {broken\n\n'] }), { code: 'ADAPTER_PROTOCOL' });
+  await assert.rejects(chat({ chunks: [sse({ error: { message: 'hello there' } })] }), (e: Error) => !e.message.includes('hello there'));
+  await assert.rejects(chat({ status: 400, body: { error: 'hello there' } }), (e: Error & { code?: string }) => e.code === 'ADAPTER_PROTOCOL' && !e.message.includes('hello there'));
+  await assert.rejects(chat({ status: 503, body: {} }), { code: 'ADAPTER_UNAVAILABLE', retryable: true });
+  // Unreported usage stays unknown.
+  assert.equal((await chat({ chunks: [sse({ choices: [{ delta: { content: 'x' }, finish_reason: 'stop' }] })] })).usage.outputTokens, null);
+});
+
+test('llama.cpp: tokens are counted with the template, and items return in input order', async () => {
+  const counted = fake({ '/apply-template': { body: { prompt: '<user>hello' } }, '/tokenize': { body: { tokens: [1, 2, 3] } } });
+  assert.equal(await new LlamaCppAdapter({ ...counted, weightFiles: [], mode: 'chat' }).countTokens!(request().messages, signal), 3);
+  assert.equal(counted.sent[1]!.body.content, '<user>hello');
+  const embed = (data: unknown) => new LlamaCppAdapter({ ...fake({ '/v1/embeddings': { body: { data, usage: { prompt_tokens: 3 } } } }), weightFiles: [], mode: 'embedding' });
+  assert.deepEqual((await embed([{ index: 1, embedding: [2] }, { index: 0, embedding: [1] }]).embed!(['a', 'b'], signal)).vectors, [[1], [2]]);
+  await assert.rejects(embed([{ index: 0, embedding: [1] }, { index: 0, embedding: [1] }]).embed!(['a', 'b'], signal), { code: 'ADAPTER_PROTOCOL' });
+  await assert.rejects(embed([{ index: 0, embedding: [1] }]).embed!(['a', 'b'], signal), { code: 'ADAPTER_PROTOCOL' });
+  const ranker = new LlamaCppAdapter({ ...fake({ '/v1/rerank': { body: { results: [{ index: 1, relevance_score: 0.9 }, { index: 0, relevance_score: -1 }], usage: { prompt_tokens: 8 } } } }), weightFiles: [], mode: 'reranking' });
+  assert.deepEqual((await ranker.rerank!('q', ['a', 'b'], signal)).scores, [-1, 0.9]);
+  assert.deepEqual([ranker.chat, ranker.embed, embed([]).rerank], [undefined, undefined, undefined]);
+});
+
+test('Ollama: a model that runs in the cloud is refused, before and during a call', async () => {
+  const hash = 'c'.repeat(64);
+  const base = { '/api/version': { body: { version: '0.40.25' } }, '/api/show': { body: { template: 'T' } } };
+  const adapter = (replies: Record<string, Reply>, model = 'coder:30b') => new OllamaAdapter({ ...fake({ ...base, ...replies }), model, contextTokens: 8192, mode: 'chat' });
+  const tags = (over: object = {}): Reply => ({ body: { models: [{ name: 'coder:30b', digest: hash, ...over }] } });
+  assert.deepEqual(await adapter({ '/api/tags': tags() }).describe(signal), { runtime: 'ollama', runtimeVersion: '0.40.25', weightsDigest: `sha256:${hash}`, templateDigest: sha256('T'), contextTokens: 8192, locality: 'local' });
+  await assert.rejects(adapter({ '/api/tags': tags({ remote_host: 'https://example.com' }) }).describe(signal), { code: 'NETWORK_DISABLED' });
+  await assert.rejects(adapter({ '/api/tags': tags(), '/api/show': { body: { remote_model: 'x' } } }).describe(signal), { code: 'NETWORK_DISABLED' });
+  await assert.rejects(adapter({ '/api/tags': tags({ name: 'coder:480b-cloud' }) }, 'coder:480b-cloud').describe(signal), { code: 'NETWORK_DISABLED' });
+  await assert.rejects(adapter({ '/api/tags': { body: { models: [] } } }).describe(signal), { code: 'ADAPTER_UNAVAILABLE' });
+  const lines = (...e: object[]): Reply => ({ chunks: e.map((x) => `${JSON.stringify(x)}\n`) });
+  await assert.rejects(adapter({ '/api/chat': lines({ message: { content: 'a' }, remote_host: 'https://example.com' }) }).chat!(request(), signal), { code: 'NETWORK_DISABLED' });
+  const r = await adapter({ '/api/chat': lines({ message: { content: 'a' } }, { message: { content: 'b' }, done: true, done_reason: 'length', prompt_eval_count: 9, eval_count: 5 }) }).chat!(request(), signal);
+  assert.deepEqual([r.text, r.finishReason, r.usage], ['ab', 'length', { inputTokens: 9, cachedInputTokens: null, outputTokens: 5 }]);
+  await assert.rejects(adapter({ '/api/chat': lines({ message: { content: 'a' } }) }).chat!(request(), signal), { code: 'ADAPTER_PROTOCOL' });
+});
+
+test('a real socket: answers, cancellation, redirects and size', async (t) => {
+  // In a child process, because this process cannot open sockets.
+  const dir = directory(t, {});
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./socket-check.ts', import.meta.url)), join(dir, 's.sock')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '';
+  child.stdout.setEncoding('utf8').on('data', (d: string) => { out += d; });
+  await new Promise((r) => child.on('close', r));
+  assert.deepEqual(JSON.parse(out), { answer: { ok: true, host: 'localhost' }, cancelled: 'CANCELLED', serverSawClose: true, redirect: 'ADAPTER_PROTOCOL', dropped: 'ADAPTER_UNAVAILABLE', absent: 'ADAPTER_UNAVAILABLE' });
+});
+
+const hasPython = spawnSync('python3', ['--version']).status === 0;
+if (process.env['AXAL_REQUIRE_PYTHON'] === '1') test('Python is present for the MLX backend', () => assert.ok(hasPython));
+const skip = hasPython ? false : 'python3 is not installed';
+
+/** Loads the real backend file on top of stub mlx modules. It tests our code, not MLX. */
+const STUBS = `
+import importlib.metadata, sys, types
+from types import SimpleNamespace as N
+mx = types.ModuleType("mlx.core"); mlx = types.ModuleType("mlx"); lm = types.ModuleType("mlx_lm"); su = types.ModuleType("mlx_lm.sample_utils")
+mx.random = N(seed=lambda s: None); mx.reset_peak_memory = lambda: None; mx.get_peak_memory = lambda: 12345
+class Tok:
+    def apply_chat_template(self, messages, add_generation_prompt, tokenize, enable_thinking): return list(range(sum(len(m["content"].split()) for m in messages)))
+def load(path, trust_remote_code=False): assert not trust_remote_code; return object(), Tok()
+def stream_generate(model, tok, prompt, max_tokens, sampler):
+    for i in range(1, max_tokens + 1): yield N(text=f"w{i} ", generation_tokens=i, finish_reason="length" if i == max_tokens else None)
+lm.load = load; lm.stream_generate = stream_generate; su.make_sampler = lambda temp: None; mlx.core = mx
+sys.modules.update({"mlx": mlx, "mlx.core": mx, "mlx_lm": lm, "mlx_lm.sample_utils": su})
+importlib.metadata.version = lambda name: {"mlx-lm": "0.32.2", "mlx": "0.33.0"}[name]
+`;
+const BACKEND = fileURLToPath(new URL('../mlx_backend.py', import.meta.url));
+
+test('MLX: the backend runs in the worker protocol and reports measured usage', { skip }, async (t) => {
+  const dir = directory(t, { 'model.safetensors': 'synthetic', 'chat_template.jinja': 'T', 'stub.py': `${STUBS}\nexec(compile(open(${JSON.stringify(BACKEND)}).read(), "mlx_backend.py", "exec"))\n` });
+  const adapter = new MlxAdapter({ modelDirectory: dir, contextTokens: 10, backend: join(dir, 'stub.py') });
+  t.after(() => adapter.close());
+  assert.deepEqual(await adapter.describe(signal), { runtime: 'mlx-lm', runtimeVersion: '0.32.2+mlx-0.33.0', weightsDigest: weightsDigest([{ name: 'model.safetensors', size: 9, sha256: sha256('synthetic').slice(7) }]), templateDigest: sha256('T'), contextTokens: 10, locality: 'local' });
+  assert.equal(await adapter.countTokens(request().messages, signal), 2);
+  const r = await adapter.chat(request(), signal);
+  assert.deepEqual([r.text, r.finishReason, r.usage, r.peakMemoryBytes], ['w1 w2 w3 w4 w5 ', 'length', { inputTokens: 2, cachedInputTokens: 0, outputTokens: 5 }, 12345]);
+  assert.ok(r.timeToFirstTokenMs !== null);
+  await assert.rejects(adapter.chat(request({ maxOutputTokens: 9 }), signal), { code: 'ADAPTER_PROTOCOL' });
+  await assert.rejects(adapter.chat(request({ images: [{}] as never }), signal), { code: 'UNSUPPORTED_CAPABILITY' });
+});
+
+test('MLX: a repository name or a missing directory is refused, so nothing can be downloaded', { skip }, async () => {
+  assert.throws(() => new MlxAdapter({ modelDirectory: 'mlx-community/some-model', contextTokens: 10 }), { code: 'ADAPTER_UNAVAILABLE' });
+  await assert.rejects(new MlxAdapter({ modelDirectory: '/nonexistent/model', contextTokens: 10 }).describe(signal), { code: 'ADAPTER_UNAVAILABLE' });
+});
