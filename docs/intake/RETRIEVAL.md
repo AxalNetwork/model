@@ -11,14 +11,15 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    parses it, and checks the right again before handing anything on.
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
-   fonts without a character map, or any damage. Hidden and off-page text is dropped with a warning.
+   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
 3. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
 
 ## Path of a question
 
 1. The store decides which sources this reader may see now: rights, purpose, scope, lane, commit, age.
 2. Only those are ranked. Word rarity is computed over them alone, so a hidden document cannot move a score.
-3. `ask` quotes the best passage. It writes no text of its own.
+3. `ask` quotes the best passage. It writes no text of its own. With a code graph, "Where is X defined?" is
+   answered from the place the graph gives.
 4. Conflicting documents cause a refusal that shows both. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
 5. Just before release, every quoted passage is read again under the rights of that moment.
@@ -61,6 +62,11 @@ Measured on 24 December 2026 with the word index alone.
   read the synthetic column as evidence of quality.
 - "Cited an expected source" is strict. A useful passage from a file that the author did not list counts against it.
 - No Drive document has been indexed. Research retrieval is tested on synthetic documents only.
+- `qualified` also needs 98% right answers and refusals, 100 answerable and 20 unanswerable cases, and an
+  independent reviewer. The case floors are ours, because the issue sets none.
+- With the code graph from [issue #8](https://github.com/AxalNetwork/model/issues/8), both StudioOS columns stay the same. Only 3 of the 80 questions
+  name a symbol that it holds. For 60 generated questions of the form "Where is X defined?", the right file
+  rose from 38 to 60. The graph supplied both the questions and the answers, so this shows only that its hint is used.
 - A local reranking model was not measured. Its weights could not be downloaded in that environment. The
   interfaces exist, and the included trigram embedder only catches spelling variants.
 
@@ -80,4 +86,6 @@ Reproduce the held-out column with the file pattern below and `eval --now <a tim
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.
-- The PDF reader has no OCR and does not detect text hidden by colour or covered by a shape.
+- The PDF reader has no OCR and does not detect text hidden by colour or covered by a shape. It clips to the box
+  around a path, not to its exact shape. It reads objects in file order, without the cross-reference table.
+- It refuses some valid files: those over a fixed amount of work, and those with a symbol font that has no map.
