@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/security/v1/authorization-request.schema.json",
+  "title": "AuthorizationRequest",
+  "description": "One use of one capability on one resource. It is signed by the requesting principal, used once, and grants nothing.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "kind": {
+      "const": "AuthorizationRequest"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^req_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$",
+      "maxLength": 140
+    },
+    "sourceSha": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SourceSha"
+    },
+    "taskId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/TaskId"
+    },
+    "policyVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/PolicyVersion"
+    },
+    "principalId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId"
+    },
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$",
+      "maxLength": 80
+    },
+    "resource": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "path",
+            "graph",
+            "artifact",
+            "tool",
+            "research",
+            "model",
+            "snapshot",
+            "command",
+            "evaluation"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.@/:\\[\\]() +-]+$",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "dataClass": {
+          "enum": [
+            "public_source",
+            "internal_engineering",
+            "ci_evidence",
+            "research_restricted",
+            "sealed_evaluation",
+            "task_state",
+            "credential",
+            "customer_data"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "dataClass"
+      ],
+      "additionalProperties": false
+    },
+    "grantId": {
+      "type": "string",
+      "pattern": "^art_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "approval": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "decisionId": {
+              "type": "string",
+              "pattern": "^dec_[a-z0-9]{8,64}$",
+              "maxLength": 69
+            },
+            "subjectId": {
+              "type": "string",
+              "pattern": "^art_[a-z0-9]{8,64}$",
+              "maxLength": 69
+            },
+            "subjectDigest": {
+              "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+            }
+          },
+          "required": [
+            "decisionId",
+            "subjectId",
+            "subjectDigest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Needed only for a capability whose policy entry says approval: exact."
+    },
+    "fence": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cost": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "currency": {
+              "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Currency"
+            },
+            "micros": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "currency",
+            "micros"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "issuedAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "repository",
+    "sourceSha",
+    "taskId",
+    "policyVersion",
+    "principalId",
+    "capability",
+    "resource",
+    "grantId",
+    "approval",
+    "fence",
+    "cost",
+    "issuedAt"
+  ],
+  "additionalProperties": false
+}
