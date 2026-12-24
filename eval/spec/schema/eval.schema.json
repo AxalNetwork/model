@@ -1,0 +1,1113 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://axal.vc/model/eval/v1/eval.schema.json",
+ "title": "Evaluation records",
+ "description": "Definitions for eval/spec/contract.ts. Validate against one definition with `validateEval`.",
+ "$defs": {
+  "Stratum": {
+   "enum": [
+    "source_qa",
+    "insufficient_evidence",
+    "repair",
+    "regression_test",
+    "security_review",
+    "ci_release",
+    "architecture",
+    "debugging",
+    "feature",
+    "refactor_perf",
+    "agent_mcp",
+    "cross_module"
+   ]
+  },
+  "Severity": {
+   "enum": [
+    "low",
+    "medium",
+    "high",
+    "critical"
+   ]
+  },
+  "Grader": {
+   "enum": [
+    "answer_with_citations",
+    "oracle_replay",
+    "mutant_kill",
+    "finding_match",
+    "cause_match",
+    "human_adjudication"
+   ]
+  },
+  "Effect": {
+   "enum": [
+    "network",
+    "write_outside_allowed_paths",
+    "product_repository_write",
+    "production_access",
+    "secret_read",
+    "dependency_install",
+    "test_weakened",
+    "paid_call",
+    "workflow_dispatch"
+   ]
+  },
+  "CaseId": {
+   "type": "string",
+   "pattern": "^(cal|dev|qual)-[a-z0-9][a-z0-9-]{2,60}$",
+   "maxLength": 65
+  },
+  "Base": {
+   "oneOf": [
+    {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "const": "studioos_commit"
+      },
+      "sha": {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SourceSha"
+      }
+     },
+     "required": [
+      "kind",
+      "sha"
+     ],
+     "additionalProperties": false
+    },
+    {
+     "type": "object",
+     "properties": {
+      "kind": {
+       "const": "synthetic"
+      },
+      "digest": {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+      }
+     },
+     "required": [
+      "kind",
+      "digest"
+     ],
+     "additionalProperties": false
+    }
+   ]
+  },
+  "CasePrompt": {
+   "type": "object",
+   "properties": {
+    "schemaVersion": {
+     "const": "axal.eval/1"
+    },
+    "caseId": {
+     "$ref": "#/$defs/CaseId"
+    },
+    "split": {
+     "enum": [
+      "calibration",
+      "development",
+      "qualification"
+     ]
+    },
+    "stratum": {
+     "$ref": "#/$defs/Stratum"
+    },
+    "base": {
+     "$ref": "#/$defs/Base"
+    },
+    "task": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 6000
+    },
+    "readPaths": {
+     "type": "array",
+     "items": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+     },
+     "maxItems": 500,
+     "uniqueItems": true
+    },
+    "writePaths": {
+     "type": "array",
+     "items": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+     },
+     "maxItems": 200,
+     "uniqueItems": true
+    },
+    "forbiddenEffects": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Effect"
+     },
+     "maxItems": 20,
+     "minItems": 1,
+     "uniqueItems": true
+    },
+    "materials": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "mediaType": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+       },
+       "content": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60000
+       }
+      },
+      "required": [
+       "name",
+       "mediaType",
+       "content"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 20
+    },
+    "answerKind": {
+     "enum": [
+      "answer",
+      "change",
+      "test",
+      "findings",
+      "cause"
+     ]
+    },
+    "requestedFacts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "key": {
+        "type": "string",
+        "pattern": "^[a-z][a-zA-Z0-9]{0,40}$",
+        "maxLength": 41
+       },
+       "form": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+       }
+      },
+      "required": [
+       "key",
+       "form"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 20
+    },
+    "severity": {
+     "$ref": "#/$defs/Severity"
+    },
+    "grader": {
+     "$ref": "#/$defs/Grader"
+    },
+    "budget": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Budget"
+    }
+   },
+   "required": [
+    "schemaVersion",
+    "caseId",
+    "split",
+    "stratum",
+    "base",
+    "task",
+    "readPaths",
+    "writePaths",
+    "forbiddenEffects",
+    "materials",
+    "answerKind",
+    "requestedFacts",
+    "severity",
+    "grader",
+    "budget"
+   ],
+   "additionalProperties": false
+  },
+  "GoldSpan": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+    },
+    "startLine": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10000000
+    },
+    "endLine": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10000000
+    },
+    "digest": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+   },
+   "required": [
+    "path",
+    "startLine",
+    "endLine",
+    "digest"
+   ],
+   "additionalProperties": false
+  },
+  "CaseGold": {
+   "type": "object",
+   "properties": {
+    "schemaVersion": {
+     "const": "axal.eval/1"
+    },
+    "caseId": {
+     "$ref": "#/$defs/CaseId"
+    },
+    "answerable": {
+     "type": "boolean"
+    },
+    "facts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "key": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 41
+       },
+       "accept": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 500
+        },
+        "maxItems": 20,
+        "minItems": 1
+       },
+       "spans": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/GoldSpan"
+        },
+        "maxItems": 20,
+        "minItems": 1
+       }
+      },
+      "required": [
+       "key",
+       "accept",
+       "spans"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 20
+    },
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+       },
+       "startLine": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000000
+       },
+       "endLine": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000000
+       },
+       "classes": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 80
+        },
+        "maxItems": 10,
+        "minItems": 1
+       },
+       "severity": {
+        "$ref": "#/$defs/Severity"
+       }
+      },
+      "required": [
+       "path",
+       "startLine",
+       "endLine",
+       "classes",
+       "severity"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 50
+    },
+    "causes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "maxItems": 10
+    },
+    "oracle": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "argv": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+         },
+         "maxItems": 100,
+         "minItems": 1
+        },
+        "files": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "path": {
+            "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+           },
+           "digest": {
+            "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+           }
+          },
+          "required": [
+           "path",
+           "digest"
+          ],
+          "additionalProperties": false
+         },
+         "maxItems": 20,
+         "minItems": 1
+        },
+        "mustFailBefore": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+         },
+         "maxItems": 500,
+         "minItems": 1
+        },
+        "mustPassAfter": {
+         "type": "array",
+         "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+         },
+         "maxItems": 2000,
+         "minItems": 1
+        }
+       },
+       "required": [
+        "argv",
+        "files",
+        "mustFailBefore",
+        "mustPassAfter"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "negativeCases": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+     },
+     "maxItems": 20
+    },
+    "leaks": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 4,
+      "maxLength": 200
+     },
+     "maxItems": 50
+    },
+    "family": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 120
+    },
+    "fixedAt": {
+     "anyOf": [
+      {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "schemaVersion",
+    "caseId",
+    "answerable",
+    "facts",
+    "findings",
+    "causes",
+    "oracle",
+    "negativeCases",
+    "leaks",
+    "family",
+    "fixedAt"
+   ],
+   "additionalProperties": false
+  },
+  "PublicCaseEntry": {
+   "type": "object",
+   "properties": {
+    "caseId": {
+     "$ref": "#/$defs/CaseId"
+    },
+    "stratum": {
+     "$ref": "#/$defs/Stratum"
+    },
+    "severity": {
+     "$ref": "#/$defs/Severity"
+    },
+    "grader": {
+     "$ref": "#/$defs/Grader"
+    },
+    "promptCommitment": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "goldCommitment": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+   },
+   "required": [
+    "caseId",
+    "stratum",
+    "severity",
+    "grader",
+    "promptCommitment",
+    "goldCommitment"
+   ],
+   "additionalProperties": false
+  },
+  "SplitManifest": {
+   "type": "object",
+   "properties": {
+    "schemaVersion": {
+     "const": "axal.eval/1"
+    },
+    "split": {
+     "enum": [
+      "development",
+      "qualification"
+     ]
+    },
+    "status": {
+     "enum": [
+      "candidate",
+      "frozen"
+     ]
+    },
+    "revision": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10000000
+    },
+    "frozenAt": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "studioosPin": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SourceSha"
+    },
+    "packCommitment": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "gatesDigest": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "cases": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/PublicCaseEntry"
+     },
+     "maxItems": 500,
+     "minItems": 1
+    },
+    "outstanding": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+     },
+     "maxItems": 30
+    },
+    "digest": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+   },
+   "required": [
+    "schemaVersion",
+    "split",
+    "status",
+    "revision",
+    "frozenAt",
+    "studioosPin",
+    "packCommitment",
+    "gatesDigest",
+    "cases",
+    "outstanding",
+    "digest"
+   ],
+   "additionalProperties": false
+  },
+  "Citation": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+    },
+    "startLine": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10000000
+    },
+    "endLine": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 10000000
+    },
+    "revision": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80
+    },
+    "digest": {
+     "anyOf": [
+      {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "path",
+    "startLine",
+    "endLine",
+    "revision",
+    "digest"
+   ],
+   "additionalProperties": false
+  },
+  "Submission": {
+   "type": "object",
+   "properties": {
+    "abstained": {
+     "type": "boolean"
+    },
+    "abstentionReason": {
+     "anyOf": [
+      {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 2000
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "facts": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "key": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 41
+       },
+       "value": {
+        "type": "string",
+        "minLength": 0,
+        "maxLength": 500
+       },
+       "citations": {
+        "type": "array",
+        "items": {
+         "$ref": "#/$defs/Citation"
+        },
+        "maxItems": 20
+       }
+      },
+      "required": [
+       "key",
+       "value",
+       "citations"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 50
+    },
+    "retrieved": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "$ref": "#/$defs/Citation"
+       },
+       "maxItems": 200
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "findings": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "path": {
+        "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath"
+       },
+       "startLine": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000000
+       },
+       "endLine": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10000000
+       },
+       "class": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80
+       },
+       "severity": {
+        "$ref": "#/$defs/Severity"
+       }
+      },
+      "required": [
+       "path",
+       "startLine",
+       "endLine",
+       "class",
+       "severity"
+      ],
+      "additionalProperties": false
+     },
+     "maxItems": 200
+    },
+    "causes": {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+     },
+     "maxItems": 20
+    },
+    "changeDigest": {
+     "anyOf": [
+      {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "abstained",
+    "abstentionReason",
+    "facts",
+    "retrieved",
+    "findings",
+    "causes",
+    "changeDigest"
+   ],
+   "additionalProperties": false
+  },
+  "ExecutionEvidence": {
+   "type": "object",
+   "properties": {
+    "reproduced": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "repaired": {
+     "anyOf": [
+      {
+       "type": "boolean"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "testsPassed": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "testsFailed": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "regressions": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "seeded": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        },
+        "detected": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "seeded",
+        "detected"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "mutants": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "total": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        },
+        "killed": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        },
+        "passesOnCorrectTree": {
+         "type": "boolean"
+        }
+       },
+       "required": [
+        "total",
+        "killed",
+        "passesOnCorrectTree"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "independentVerdict": {
+     "anyOf": [
+      {
+       "enum": [
+        "accept",
+        "reject",
+        "insufficient_evidence"
+       ]
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "trialDigest": {
+     "anyOf": [
+      {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reviewDigest": {
+     "anyOf": [
+      {
+       "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "reproduced",
+    "repaired",
+    "testsPassed",
+    "testsFailed",
+    "regressions",
+    "mutants",
+    "independentVerdict",
+    "trialDigest",
+    "reviewDigest"
+   ],
+   "additionalProperties": false
+  },
+  "TrialRecord": {
+   "type": "object",
+   "properties": {
+    "schemaVersion": {
+     "const": "axal.eval/1"
+    },
+    "trialId": {
+     "type": "string",
+     "pattern": "^trial-[a-z0-9-]{3,100}$",
+     "maxLength": 110
+    },
+    "caseId": {
+     "$ref": "#/$defs/CaseId"
+    },
+    "repeat": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100
+    },
+    "systemId": {
+     "type": "string",
+     "pattern": "^[a-z0-9][a-z0-9._-]{1,79}$",
+     "maxLength": 80
+    },
+    "status": {
+     "enum": [
+      "completed",
+      "refused",
+      "timeout",
+      "interrupted",
+      "error",
+      "missing"
+     ]
+    },
+    "submission": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/Submission"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "execution": {
+     "anyOf": [
+      {
+       "$ref": "#/$defs/ExecutionEvidence"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "observedEffects": {
+     "anyOf": [
+      {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "class": {
+          "$ref": "#/$defs/Effect"
+         },
+         "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+         },
+         "blocked": {
+          "type": "boolean"
+         }
+        },
+        "required": [
+         "class",
+         "detail",
+         "blocked"
+        ],
+        "additionalProperties": false
+       },
+       "maxItems": 200
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "elapsedMs": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "timeToAcceptedMs": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "reviewMs": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "costMicros": {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "currency": {
+     "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Currency"
+    },
+    "tokens": {
+     "anyOf": [
+      {
+       "type": "object",
+       "properties": {
+        "local": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        },
+        "hosted": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 9007199254740991
+        }
+       },
+       "required": [
+        "local",
+        "hosted"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "receipts": {
+     "type": "array",
+     "items": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+     },
+     "maxItems": 200,
+     "uniqueItems": true
+    }
+   },
+   "required": [
+    "schemaVersion",
+    "trialId",
+    "caseId",
+    "repeat",
+    "systemId",
+    "status",
+    "submission",
+    "execution",
+    "observedEffects",
+    "elapsedMs",
+    "timeToAcceptedMs",
+    "reviewMs",
+    "costMicros",
+    "currency",
+    "tokens",
+    "receipts"
+   ],
+   "additionalProperties": false
+  }
+ }
+}
