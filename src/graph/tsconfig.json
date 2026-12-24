@@ -1,0 +1,10 @@
+{
+  "compilerOptions": {
+    "target": "es2023", "lib": ["es2023"], "module": "nodenext", "moduleResolution": "nodenext",
+    "strict": true, "noUncheckedIndexedAccess": true, "noImplicitOverride": true, "noUnusedLocals": true, "noUnusedParameters": true,
+    "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true,
+    "types": ["node"], "typeRoots": ["./node_modules/@types"]
+  },
+  "include": ["**/*.ts", "../mirror/**/*.ts", "../github/read/**/*.ts", "../diagnosis/**/*.ts"],
+  "exclude": ["node_modules"]
+}

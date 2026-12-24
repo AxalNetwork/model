@@ -1,0 +1,23 @@
+{
+  "name": "@axal/graph",
+  "private": true,
+  "type": "module",
+  "description": "Pinned parsers of the code graph (#8). The other modules of session 03 use Node built-ins only.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test ../mirror/test/*.test.ts test/*.test.ts ../github/read/test/*.test.ts ../diagnosis/test/*.test.ts"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1",
+    "tree-sitter-python": "0.25.0",
+    "typescript": "5.9.3",
+    "web-tree-sitter": "0.27.3",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8"
+  }
+}
