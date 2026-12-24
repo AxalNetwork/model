@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/2';
+export const CLASSIFIER_VERSION = 'rules/3';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -137,6 +137,19 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...found.map((entry) => item(`signature:${entry.jobId}/${entry.code}`, job.headSha, `${entry.code}: ${entry.subject}`, url(job))),
   ];
   const { migration } = input;
+  // `worker-3-of-6` promises six jobs. If one is not there, the list is incomplete even when no gap was reported.
+  const shards = new Map<string, { total: number; seen: Set<number> }>();
+  for (const job of jobs) {
+    const match = /^(.*?)(\d+)-?(?:of|\/)-?(\d+)(.*)$/i.exec(job.name.replace(/\s+/g, ''));
+    if (!match) continue;
+    const key = `${job.runId}/${job.attempt}/${match[1]}/${match[3]}${match[4]}`;
+    const group = shards.get(key) ?? { total: Number(match[3]), seen: new Set<number>() };
+    group.seen.add(Number(match[2]));
+    shards.set(key, group);
+  }
+  // A re-run repeats only the failed jobs, so only a first attempt must be complete.
+  const shardMissing = (job: JobRecord): boolean => job.attempt === 1 && !/\d+\s*-?(?:of|\/)-?\s*\d+/i.test(job.name) && [...shards].some(([key, group]) => key.startsWith(`${job.runId}/${job.attempt}/`) && group.seen.size < group.total);
+  const publishSeen = (): boolean => jobs.some((job) => job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)) || (/^(?:deploy|publish)/i.test(job.name) && job.conclusion === 'success'));
   const jobsPartial = input.coverage.gaps.some((gap) => /job|run/i.test(gap.resource));
   const digests = migration ? (migration.candidateDigest === null || migration.ledgerDigest === null ? 'unknown' : migration.candidateDigest === migration.ledgerDigest ? 'equal' : 'different') : 'unknown';
 
@@ -151,7 +164,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       continue;
     }
     // With only an exit code, this may be the echo of a job that was not read.
-    if ((!primary || primary.code === 'exit-nonzero') && jobsPartial) {
+    if ((!primary || primary.code === 'exit-nonzero') && (jobsPartial || shardMissing(job))) {
       missing.add('the complete job list of the run');
       add('insufficient-evidence', 0.6, `${job.name} reports only an exit code, and other jobs of its run were not read.`, evidence);
       continue;
@@ -182,6 +195,17 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     if (cause === 'runner-capacity' || primary?.code === 'registry-unreachable') { add(cause, 0.85, cause === 'runner-capacity' ? `${job.name} lost its runner or ran out of machine resources.` : 'The package registry could not be reached.', evidence); continue; }
 
     const passed = passedOnHead(failure);
+    // A later attempt got past this, so it explains the past and not what is failing now.
+    if (passed && passed.attempt > job.attempt && failures.some((other) => other.job !== job && other.job.attempt >= passed.attempt && !passedOnHead(other))) {
+      add(cause, 0.45, `${job.name} failed on attempt ${job.attempt} and succeeded on attempt ${passed.attempt}.`, evidence, [jobItem(passed, 'a later attempt succeeded')]);
+      continue;
+    }
+    if (subject === 'release' && cause === 'smoke-failure' && !publishSeen()) {
+      missing.add('the result of the publish step, which decides whether the old or the new version was checked');
+      add('insufficient-evidence', 0.6, 'The service failed its check, but whether this version was published was not read.', evidence);
+      add('smoke-failure', 0.4, 'The new version may be faulty.', evidence); add('deployment-failure', 0.35, 'The new version may never have been published.', evidence);
+      continue;
+    }
     if (passed && (!primary || RETRY_SENSITIVE.has(primary.code)) && cause === 'code-error') {
       add('flaky-test', 0.88, `${job.name} failed and passed on the same commit.`, [...evidence, jobItem(passed, `${passed.name}, attempt ${passed.attempt}: success on the same commit`)]);
       add('code-error', 0.2, 'A real defect that shows only sometimes.', evidence, [jobItem(passed, 'the same job passed on this commit')]);
@@ -202,7 +226,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       if (basePassed) {
         evidence.push(item(`job:${basePassed.jobId}`, basePassed.headSha, `${basePassed.name} passed on the base commit`, url(basePassed)));
         add(cause, 0.9, `${job.name} fails here and passes on the base commit.`, evidence);
-      } else if (baseRun.length && base!.signatures.length) {
+      } else if (baseRun.length && baseRun.every((other) => baseSignatures.some((entry) => entry.jobId === other.jobId))) {
         add(cause, 0.75, `${job.name} also fails on the base commit, but with a different error.`, evidence, baseRun.map((other) => item(`job:${other.jobId}`, other.headSha, `${other.name}: ${other.conclusion} on the base commit`, url(other))));
       } else if (cause === 'code-error' || (baseRun.length && cause !== 'migration-conflict')) {
         missing.add(`result and failure signature of "${job.name}" on the base commit${input.baseSha ? ` ${input.baseSha.slice(0, 12)}` : ''}`);

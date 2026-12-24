@@ -5,7 +5,7 @@
  * outside the text is read.
  */
 import ts from 'typescript';
-import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactTarget, type FileFacts, type RouterRef } from '../facts.ts';
+import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type WrapperMethod } from '../facts.ts';
 import type { SymbolKind } from '../contract.ts';
 import { HOLE, looksLikeSql, sqlFacts } from './sql.ts';
 
@@ -520,6 +520,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   function urlCall(callee: FactTarget | 'fetch', argument: ts.Expression, options: ts.Expression | undefined, node: ts.Node, fixed: string | null = null): void {
     const by = enclosing(node);
     const method = fixed ?? methodOf(options);
+    const rest = callee !== 'fetch' && ts.isCallExpression(node) && node.arguments.length > 1 ? { rest: node.arguments.slice(1, 5).map((item): FactArgument => { const text = evaluate(item); return { method: methodOf(item), text: text === null || text.includes(HOLE) ? null : text }; }) } : {};
     // A trailing parameter, `request(`/x${path}`)`, makes the enclosing function a request helper.
     const inner = unwrap(argument);
     const tail = inner && ts.isTemplateExpression(inner) && inner.templateSpans.at(-1)!.literal.text === '' ? unwrap(inner.templateSpans.at(-1)!.expression) : inner && ts.isBinaryExpression(inner) ? unwrap(inner.right) : inner;
@@ -528,10 +529,52 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     const url = evaluate(argument);
     if (own) {
       const prefix = url === null ? '' : url.endsWith(HOLE) ? url.slice(0, -1) : url;
-      if (!prefix.includes('?')) facts.wrappers.push({ symbol: own.symbol, via: callee, prefix, param: own.index, method });
+      if (!prefix.includes('?')) facts.wrappers.push({ symbol: own.symbol, via: callee, prefix, param: own.index, method: fixed ?? wrapperMethod(options, own.symbol), ...rest });
     }
-    if (url !== null && (/^(?:\/|https?:\/\/)/.test(url) || (callee === 'fetch' && !own)) && !(own && (url === HOLE || /^\/?(?:api)?\/?\u0001$/.test(url)))) facts.urlCalls.push({ callee, url, method, by, span: span(node) });
+    if (url !== null && (/^(?:\/|https?:\/\/)/.test(url) || (callee === 'fetch' && !own)) && !(own && (url === HOLE || /^\/?(?:api)?\/?\u0001$/.test(url)))) facts.urlCalls.push({ callee, url, method, by, span: span(node), ...rest });
     else if (url === null && callee === 'fetch' && !own) facts.urlCalls.push({ callee, url: HOLE, method, by, span: span(node) });
+  }
+  /** The parameter of function `symbol` that an expression is, or takes a property of. */
+  function parameterIn(expression: ts.Node | undefined, symbol: number): { index: number; whole: boolean; fallback: ts.Expression | undefined } | null {
+    let found: ReturnType<typeof parameterIn> = null;
+    const look = (node: ts.Node): void => {
+      if (found) return;
+      if (ts.isIdentifier(node)) {
+        let declaration: ts.Node | undefined = (ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node))?.declarations?.[0];
+        const element = declaration && ts.isBindingElement(declaration) ? declaration : null;
+        if (element) declaration = element.parent.parent;
+        if (!declaration || !ts.isParameter(declaration)) return;
+        const owner = declaration.parent as ts.Node;
+        if (scopes.get(owner) !== symbol) return;
+        found = { index: (owner as ts.SignatureDeclaration).parameters.indexOf(declaration), whole: !element && node === expression, fallback: element ? element.initializer : declaration.initializer };
+      } else ts.forEachChild(node, look);
+    };
+    if (expression) look(expression);
+    return found;
+  }
+  /** Where a request helper takes its method from. The caller's body is not its options, so an unclear case stays unknown. */
+  function wrapperMethod(options: ts.Expression | undefined, symbol: number): WrapperMethod {
+    let value = unwrap(options);
+    if (!value) return 'GET';
+    if (ts.isIdentifier(value)) {
+      const own = parameterIn(value, symbol);
+      if (own) return { options: own.index };
+      const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0];
+      value = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : undefined;
+    }
+    if (!value || !ts.isObjectLiteralExpression(value)) return value ? methodOf(value) : null;
+    let from: WrapperMethod = 'GET';
+    for (const property of value.properties) {
+      if (ts.isSpreadAssignment(property)) { const own = parameterIn(property.expression, symbol); from = own ? { options: own.index } : null; continue; }
+      if (!property.name || nameOf(property.name) !== 'method') continue;
+      const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
+      if (text !== null && !text.includes(HOLE)) { from = text.toUpperCase(); continue; }
+      const source = ts.isPropertyAssignment(property) ? unwrap(property.initializer)! : ts.isShorthandPropertyAssignment(property) ? property.name : undefined;
+      const own = parameterIn(source, symbol);
+      const fallback = own?.fallback ? evaluate(own.fallback) : null;
+      from = !own ? null : own.whole ? { param: own.index, fallback: fallback?.toUpperCase() ?? null } : own.fallback && fallback?.toUpperCase() !== 'GET' ? null : { options: own.index };
+    }
+    return from;
   }
   function methodOf(options: ts.Expression | undefined): string | null {
     let value = unwrap(options);

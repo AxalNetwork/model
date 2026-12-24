@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/4';
+export const EXTRACTOR_VERSION = 'extract/5';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -67,9 +67,13 @@ export interface FactRoute { router: RouterRef; method: string; path: string | n
 export interface FactMount { parent: RouterRef | null; path: string | null; child: RouterRef; span: Span; before?: FactTarget[]; middleware?: true }
 
 /** A call that hands a URL-like string to `callee` (or to the platform's `fetch`). `\u0001` marks an interpolation. */
-export interface FactUrlCall { callee: FactTarget | 'fetch'; url: string; method: string | null; by: number; span: Span }
+export interface FactUrlCall { callee: FactTarget | 'fetch'; url: string; method: string | null; by: number; span: Span; rest?: FactArgument[] }
+/** An argument after the URL, read both ways: as fetch options, and as a constant text. Which one it is depends on the callee. */
+export interface FactArgument { method: string | null; text: string | null }
+/** Where a request helper takes its method from: fixed, the caller's options, one of its own parameters, or unknown. */
+export type WrapperMethod = string | null | { options: number } | { param: number; fallback: string | null };
 /** A function that forwards its parameter into a request, e.g. `request(path) => fetch('/api' + path)`. */
-export interface FactWrapper { symbol: number; via: FactTarget | 'fetch'; prefix: string; param: number; method: string | null }
+export interface FactWrapper { symbol: number; via: FactTarget | 'fetch'; prefix: string; param: number; method: WrapperMethod; rest?: FactArgument[] }
 
 export interface FactSql { op: 'reads' | 'writes' | 'creates' | 'alters' | 'drops'; object: 'table' | 'index' | 'trigger' | 'view'; name: string | null; by: number; span: Span; note?: string }
 export interface FactBinding { name: string; kind: string; env: string; className?: string; script?: string; span: Span; symbol: number }

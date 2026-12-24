@@ -5,7 +5,7 @@
  * build from per-file facts, so it needs no invalidation rule of its own.
  */
 import { posix } from 'node:path';
-import type { FactTarget, RouterRef, Span } from './facts.ts';
+import type { FactArgument, FactTarget, RouterRef, Span, WrapperMethod } from './facts.ts';
 import type { Answer, Edge, Head, World } from './link.ts';
 
 export interface Endpoint { app: string; method: string; path: string; route: string; seq: number; mounts: string[] }
@@ -148,7 +148,14 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
 
   // --- Requests ----------------------------------------------------------
 
-  interface Wrapper { prefix: string; param: number; method: string | null }
+  interface Wrapper { prefix: string; param: number; method: WrapperMethod }
+  /** The method a call has once its helper is known. */
+  const methodFor = (method: WrapperMethod, rest: FactArgument[] | undefined): string | null => {
+    if (method === null || typeof method === 'string') return method;
+    if ('options' in method) return rest?.[method.options - 1] ? rest[method.options - 1]!.method : 'GET';
+    const given = rest?.[method.param - 1];
+    return given ? given.text?.toUpperCase() ?? null : method.fallback;
+  };
   const wrappers = new Map<string, Wrapper>();
   // A wrapper of a wrapper needs the inner one first; four rounds cover any chain seen, and a fifth would change nothing.
   for (let round = 0, changed = true; changed && round < 8; round += 1) {
@@ -156,9 +163,9 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     for (const [path, head] of heads) for (const wrapper of head.wrappers) {
       const key = id(path, head, wrapper.symbol);
       if (wrappers.has(key)) continue;
-      const inner: Wrapper | undefined = wrapper.via === 'fetch' ? { prefix: '', param: 0, method: null } : wrappers.get(world.target(path, head, wrapper.via).slice(1));
+      const inner: Wrapper | undefined = wrapper.via === 'fetch' ? { prefix: '', param: 0, method: { options: 1 } } : wrappers.get(world.target(path, head, wrapper.via).slice(1));
       if (!inner || inner.param !== 0) continue;
-      wrappers.set(key, { prefix: inner.prefix + wrapper.prefix, param: wrapper.param, method: wrapper.method === 'GET' ? null : wrapper.method });
+      wrappers.set(key, { prefix: inner.prefix + wrapper.prefix, param: wrapper.param, method: typeof inner.method === 'object' && inner.method !== null && 'options' in inner.method && inner.method.options === 1 ? wrapper.method : methodFor(inner.method, wrapper.rest) });
       changed = true;
     }
   }
@@ -175,7 +182,7 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
         const wrapper = wrappers.get(world.target(path, head, call.callee).slice(1));
         if (!wrapper || wrapper.param !== 0) continue;
         url = wrapper.prefix + url;
-        method = wrapper.method ?? method;
+        method = methodFor(wrapper.method, call.rest);
       }
       const from = id(path, head, call.by);
       const label = `${method ?? '?'} ${url.replaceAll(HOLE, '${}')}`;
