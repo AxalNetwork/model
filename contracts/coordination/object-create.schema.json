@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/coordination/object-create.schema.json",
+  "title": "ObjectCreate",
+  "description": "Create one object only if its key is free. The key and the digest must agree.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "ObjectCreate"
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "objectKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}/evidence/[0-9a-f]{64}$",
+      "maxLength": 140
+    },
+    "contentDigest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16384
+    },
+    "ifNoneMatch": {
+      "const": "*"
+    },
+    "retainUntil": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "project",
+    "objectKey",
+    "contentDigest",
+    "bytes",
+    "ifNoneMatch",
+    "retainUntil",
+    "digest"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/coordination/outbox-event.schema.json",
+  "title": "OutboxEvent",
+  "description": "Delivery state of one envelope, kept beside the change it reports.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "OutboxEvent"
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "messageId": {
+      "type": "string",
+      "pattern": "^art_[a-f0-9]{32}$",
+      "maxLength": 36
+    },
+    "envelopeDigest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "state": {
+      "enum": [
+        "pending",
+        "sent",
+        "blocked",
+        "withdrawn"
+      ]
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "nextAttemptAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "lastCode": {
+      "anyOf": [
+        {
+          "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Code"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "project",
+    "messageId",
+    "envelopeDigest",
+    "state",
+    "attempts",
+    "nextAttemptAt",
+    "lastCode",
+    "digest"
+  ],
+  "additionalProperties": false
+}
