@@ -184,7 +184,7 @@ test('a merge queue change and a renamed branch need their own reads', async () 
 test('a head that moves during the read drops the file list', async () => {
   const fake = new FakeGitHub();
   fake.pulls = [rawPull(4, 1)];
-  fake.files.set(4, [{ filename: 'src/pages/home/index.ts', status: 'modified', sha: sha(8), additions: 1, deletions: 0 }]);
+  fake.files.set(4, [{ filename: ['src', 'pages', 'home', 'index.ts'].join('/'), status: 'modified', sha: sha(8), additions: 1, deletions: 0 }]);
   const context = fake.setup();
   assert.equal((await syncPull(context, 4)).coverage.complete, true);
   assert.equal(context.store.current('changed-files').length, 1);
