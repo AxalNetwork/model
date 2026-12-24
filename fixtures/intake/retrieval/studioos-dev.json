@@ -1,0 +1,285 @@
+{
+ "name": "studioos-blind-dev",
+ "corpus": "real",
+ "author": "blind-author-agent",
+ "independentReviewer": null,
+ "cases": [
+  {
+   "id": "q01",
+   "kind": "docs",
+   "question": "How long are signup funnel events kept before they are purged?",
+   "expect": [
+    "documentation/architecture/ANALYTICS_FUNNEL.md",
+    "documentation/operations/PROCESSING_AND_RETENTION_5510.md",
+    "CHANGELOG.md",
+    "cloudflare-worker/src/index.ts"
+   ],
+   "contains": "180 days"
+  },
+  {
+   "id": "q06",
+   "kind": "docs",
+   "question": "Which AWS region does the CodeBuild runner guide use as its example?",
+   "expect": [
+    "documentation/operations/CODEBUILD_RUNNER_6724.md"
+   ],
+   "contains": "eu-central-1"
+  },
+  {
+   "id": "q08",
+   "kind": "code",
+   "question": "What does MAX_TOOL_CALLS_PER_TURN limit Eadwyn to, and what happens to calls beyond it?",
+   "expect": [
+    "cloudflare-worker/src/services/eadwynTools.ts",
+    "documentation/architecture/decisions/D854.md",
+    "documentation/architecture/decisions/D1496.md",
+    "cloudflare-worker/src/services/agents/agentTools.ts"
+   ],
+   "contains": "MAX_TOOL_CALLS_PER_TURN"
+  },
+  {
+   "id": "q09",
+   "kind": "live",
+   "question": "What is the current p95 latency of the API in production?",
+   "expect": [],
+   "reason": "needs_live_observation"
+  },
+  {
+   "id": "q13",
+   "kind": "docs",
+   "question": "In the usage retention plan, how many months of AI usage and runs stay in D1 as the hot tier?",
+   "expect": [
+    "documentation/operations/USAGE_RETENTION.md"
+   ],
+   "contains": "the last 13 months of usage"
+  },
+  {
+   "id": "q24",
+   "kind": "docs",
+   "question": "While reconciling the country catalogue I got a 207 partial answer. Should I resend the same body?",
+   "expect": [
+    "documentation/operations/COUNTRY_CATALOGUE_RECONCILE.md"
+   ],
+   "contains": "Never resend a body"
+  },
+  {
+   "id": "q25",
+   "kind": "live",
+   "question": "How many founders have a subscription in past_due today?",
+   "expect": [],
+   "reason": "needs_live_observation"
+  },
+  {
+   "id": "q26",
+   "kind": "docs",
+   "question": "How long do rows stay in error_logs and rate_limit_logs?",
+   "expect": [
+    "documentation/operations/DATA_RETENTION.md",
+    "documentation/architecture/decisions/D9033.md",
+    "cloudflare-worker/src/services/logRetention.ts"
+   ],
+   "contains": "30 days"
+  },
+  {
+   "id": "q28",
+   "kind": "code",
+   "question": "What refusal code does a WorkGraph lease call return while the feature is not switched on?",
+   "expect": [
+    "wrangler.toml",
+    "cloudflare-worker/src/durable-objects/work-graph-lease.ts",
+    "cloudflare-worker/src/services/workGraphLeases.ts",
+    "cloudflare-worker/src/types.ts",
+    "documentation/architecture/decisions/D5581-p2.md"
+   ],
+   "contains": "flag_off"
+  },
+  {
+   "id": "q30",
+   "kind": "code",
+   "question": "How often is the workflow that comments on expired task claims scheduled?",
+   "expect": [
+    ".github/workflows/claims-reaper.yml",
+    "documentation/architecture/decisions/D9051.md"
+   ],
+   "contains": "claims-reaper"
+  },
+  {
+   "id": "q32",
+   "kind": "absent",
+   "question": "Which auditor carried out our SOC 2 Type II examination?",
+   "expect": []
+  },
+  {
+   "id": "q34",
+   "kind": "code",
+   "question": "How long must a sender wait before sending a second reminder for the same referral invite?",
+   "expect": [
+    "cloudflare-worker/src/routes/email.ts"
+   ],
+   "contains": "REMINDER_COOLDOWN_HOURS = 24 * 7"
+  },
+  {
+   "id": "q37",
+   "kind": "docs",
+   "question": "How do I stop the landing bot from making any model calls without turning off the rest of it?",
+   "expect": [
+    "documentation/operations/LANDING_BOT.md"
+   ],
+   "contains": "`LANDING_BOT_DAILY_MODEL_RUNS` to `0`"
+  },
+  {
+   "id": "q38",
+   "kind": "docs",
+   "question": "Support tickets are saved but no GitHub issue appears and the write probe gets a 403. Which token permission is missing?",
+   "expect": [
+    "documentation/operations/TICKET_GITHUB_SYNC.md",
+    "cloudflare-worker/src/routes/admin_github.ts"
+   ],
+   "contains": "Issues: Read and write"
+  },
+  {
+   "id": "q44",
+   "kind": "code",
+   "question": "Two release receipts with the same run, attempt and timestamp report different states. What does releasePhases do?",
+   "expect": [
+    "engineering-notifications/release-policy-5667.mjs"
+   ],
+   "contains": "release_receipt_conflict"
+  },
+  {
+   "id": "q45",
+   "kind": "live",
+   "question": "Did last night's D1 backup finish successfully?",
+   "expect": [],
+   "reason": "needs_live_observation"
+  },
+  {
+   "id": "q46",
+   "kind": "docs",
+   "question": "What is the largest tenant count the D1 benchmark script accepts?",
+   "expect": [
+    "documentation/operations/D1_BENCHMARK.md"
+   ],
+   "contains": "1,000 tenants, 20,000 operations"
+  },
+  {
+   "id": "q47",
+   "kind": "docs",
+   "question": "How do I verify the Lovable connector API is live after deploying it?",
+   "expect": [
+    "documentation/operations/LOVABLE_CONNECTOR.md"
+   ],
+   "contains": "/api/connector/v1/me"
+  },
+  {
+   "id": "q52",
+   "kind": "code",
+   "question": "Why is upload_source_maps set to false for the Worker?",
+   "expect": [
+    "wrangler.toml",
+    "documentation/architecture/decisions/D5532-p2.md"
+   ],
+   "contains": "15 MiB"
+  },
+  {
+   "id": "q54",
+   "kind": "absent",
+   "question": "What eviction policy is configured for the Redis cluster that backs sessions?",
+   "expect": []
+  },
+  {
+   "id": "q56",
+   "kind": "absent",
+   "question": "What trace sample rate do we send to Sentry from the frontend?",
+   "expect": []
+  },
+  {
+   "id": "q59",
+   "kind": "live",
+   "question": "Are the self-hosted CI runners online at the moment?",
+   "expect": [],
+   "reason": "needs_live_observation"
+  },
+  {
+   "id": "q67",
+   "kind": "code",
+   "question": "Do we write a system_metrics row in D1 for every API request, or only some of them, and at what rate?",
+   "expect": [
+    "cloudflare-worker/src/middleware/observability.ts",
+    "documentation/architecture/decisions/D9202.md"
+   ],
+   "contains": "REQUEST_METRIC_SAMPLE_EVERY"
+  },
+  {
+   "id": "q68",
+   "kind": "code",
+   "question": "An agent run is parked waiting for someone to accept or reject its proposal. How long before the run gives up?",
+   "expect": [
+    "cloudflare-worker/src/agents/loop.ts",
+    "documentation/architecture/decisions/D4535.md",
+    "documentation/architecture/decisions/D1528.md",
+    "cloudflare-worker/src/services/agents/evaluation.ts",
+    "cloudflare-worker/src/services/agents/skillWorkflow.ts"
+   ],
+   "contains": "decision_expired"
+  },
+  {
+   "id": "q71",
+   "kind": "docs",
+   "question": "When integrating a workspace canvas, do we bring over its left-hand licence navigation?",
+   "expect": [
+    "documentation/architecture/SHELL_MIGRATION.md"
+   ],
+   "contains": "Never re-import"
+  },
+  {
+   "id": "q72",
+   "kind": "code",
+   "question": "What is the smallest cohort for which the wellbeing aggregate will report numbers?",
+   "expect": [
+    "cloudflare-worker/src/routes/wellbeing.ts"
+   ],
+   "contains": "MIN_AGGREGATE_COHORT = 7"
+  },
+  {
+   "id": "q74",
+   "kind": "docs",
+   "question": "How many exit values can one cap table scenario model at once?",
+   "expect": [
+    "documentation/architecture/decisions/D1018.md",
+    "documentation/architecture/decisions/D1024.md",
+    "documentation/architecture/decisions/D1015.md",
+    "cloudflare-worker/src/services/captable.ts",
+    "cloudflare-worker/src/routes/captable.ts",
+    "documentation/architecture/route-map/canvases/part-5/0330-cap-table.md"
+   ],
+   "contains": "four exit"
+  },
+  {
+   "id": "q75",
+   "kind": "code",
+   "question": "How long does Cloudflare Workflows keep instances of the agent task workflow that ended in error?",
+   "expect": [
+    "wrangler.toml"
+   ],
+   "contains": "error_retention = \"30 days\""
+  },
+  {
+   "id": "q78",
+   "kind": "code",
+   "question": "What response does an AI deck image edit give when the Worker has no IMAGES binding?",
+   "expect": [
+    "wrangler.toml",
+    "cloudflare-worker/src/services/decks/imageEdits.ts",
+    "documentation/architecture/decisions/D1544.md"
+   ],
+   "contains": "resize_unavailable"
+  },
+  {
+   "id": "q79",
+   "kind": "absent",
+   "question": "Which Kafka topic do the billing events get published to?",
+   "expect": []
+  }
+ ]
+}
