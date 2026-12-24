@@ -275,7 +275,7 @@ function checkRequest(r: GatewayRequest): void {
 }
 
 /** The registry pins an exact combination. A runtime that cannot prove what it loaded is refused. */
-function checkIdentity(e: ModelEntry, i: RuntimeIdentity): void {
+export function checkIdentity(e: ModelEntry, i: RuntimeIdentity): void {
   const differs = [
     i.locality !== e.locality && 'locality', i.runtime !== e.runtime.name && 'runtime', i.runtimeVersion !== e.runtime.version && 'runtime version',
     i.weightsDigest !== e.weightsDigest && 'weights', e.templateDigest !== null && i.templateDigest !== e.templateDigest && 'chat template',
