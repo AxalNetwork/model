@@ -1,5 +1,5 @@
 import {
-  AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, RecordStore, validateRecord,
+  AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, RecordStore, toUtc, validateRecord,
   type Clock, type Database, type Decision, type Link, type Migration, type OperationReceipt, type Review, type TaskState,
 } from '#shared';
 import { Leases, type Lease } from './leases.ts';
@@ -471,7 +471,17 @@ export class PlannerEngine {
 
   #evidenceProblem(s: StepRow, evidence: readonly OperationReceipt[]): ReturnType<typeof no> | null {
     if (evidence.length && s.step.role !== 'review') return no('RECEIPT_INVALID', 'only a review step hands in extra receipts');
-    for (const e of evidence) { const bad = this.#receiptProblem(s, e, { inputTokens: 0, outputTokens: 0 }); if (bad) return bad; }
+    // An operation inside the step counts its own attempts, and needs no lease if it changes nothing.
+    const author = this.#step(s.step.verifies ?? '')?.step.assignee;
+    const started = toUtc(s.startedMs);
+    const decisionId = this.#plan(s.plan.id)?.decisionId;
+    for (const e of evidence) {
+      const valid = validateRecord(e, { project: this.#o.project, kind: 'OperationReceipt' });
+      if (!valid.ok) return no('RECEIPT_INVALID', valid.issues[0]?.code ?? 'invalid');
+      if (e.taskId !== s.taskId || e.sourceSha !== s.plan.sourceSha || e.authorization?.id !== decisionId || (e.fence === null ? e.effect !== 'none' : e.fence !== s.fence)) return no('RECEIPT_MISMATCH', 'the evidence is for another step');
+      if (e.startedAt < started) return no('EVIDENCE_STALE', 'the evidence is older than this attempt');
+      if (e.actor.id === author) return no('EVIDENCE_NOT_INDEPENDENT', 'the author made this evidence');
+    }
     return null;
   }
 

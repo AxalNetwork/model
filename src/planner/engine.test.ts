@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { digestOf, ManualClock, openDatabase } from '#shared';
+import { digestOf, ManualClock, openDatabase, toUtc } from '#shared';
 import { actor, T0, T2 } from '#test-support/records';
 import type { BudgetGate, Outcome, StepLease } from './engine.ts';
 import { Leases } from './leases.ts';
@@ -205,6 +205,15 @@ test('receipts and reviews must match the attempt they claim', () => {
   assert.equal(hand({}, []), 'EVIDENCE_MISSING');
   assert.equal(hand(cite({ id: 'rcp_invented001', digest: digestOf('x') })), 'EVIDENCE_MISSING');
   assert.equal(hand(cite(own)), 'EVIDENCE_NOT_INDEPENDENT');
+  // A replay counts its own attempts and holds no lease, but it belongs to this step, this attempt and another person.
+  const replay = (over: Parameters<typeof receiptFor>[3]) => { const e = receiptFor(h, r, l, { operation: 'trial.oracle', attempt: 4, fence: null, ...over }); return hand(cite(e), [e]); };
+  assert.equal(replay({ effect: 'applied' }), 'RECEIPT_MISMATCH');
+  assert.equal(replay({ fence: 999 }), 'RECEIPT_MISMATCH');
+  assert.equal(replay({ taskId: s.task.id }), 'RECEIPT_MISMATCH');
+  assert.equal(replay({ sourceSha: 'b'.repeat(40) }), 'RECEIPT_MISMATCH');
+  assert.equal(replay({ authorization: null }), 'RECEIPT_MISMATCH');
+  assert.equal(replay({ startedAt: toUtc(h.clock.nowMs() - 1) }), 'EVIDENCE_STALE');
+  assert.equal(replay({ actor: actor('agent', 'writer-1') }), 'EVIDENCE_NOT_INDEPENDENT');
   assert.equal(code(submit(h, plan, 'review-worker', l, { review: undefined })), 'REVIEW_INVALID');
   assert.equal(code(submit(h, plan, 'review-worker', l, good)), 'OK');
   assert.equal(h.engine.planState(plan.id), 'complete');
