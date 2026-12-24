@@ -57,7 +57,7 @@ const SECRETS: [string, RegExp][] = [
   ['anthropic-key', /\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_-]{80,}/],
   ['openai-key', /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,}/],
 ];
-/** Placeholders such as `AKIAIOSFODNN7EXAMPLE` or a run of one letter are documentation, not credentials. */
+/** Values that say EXAMPLE, or repeat one letter, are documentation, not credentials. */
 const PLACEHOLDER = /EXAMPLE|(.)\1{7}|x{6}|0123456789|abcdef(?:ghij|0123)|1234567890/i;
 
 export function contentExclusion(content: Buffer): { code: ExclusionCode; detail: string } | null {

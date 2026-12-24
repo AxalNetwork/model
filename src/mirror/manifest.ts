@@ -7,7 +7,8 @@
 import type { BlobId, CommitSha, EvidenceRef, Gate, Manifest, ManifestEntry, PathStatus } from './contract.ts';
 import { MANIFEST_SCHEMA } from './contract.ts';
 import { contentExclusion, languageOf, pathExclusion } from './admission.ts';
-import { digestOf, isFullSha, sha256 } from './canonical.ts';
+import { AxalError, digestOf, sha256 } from '#shared';
+import { isFullSha } from './canonical.ts';
 import type { ReadOnlyGit, TreeEntry } from './git.ts';
 import { policyDigest, type MirrorPolicy } from './policy.ts';
 
@@ -25,7 +26,7 @@ export interface BuildOptions {
 }
 
 export async function buildManifest({ git, policy, commit, previous }: BuildOptions): Promise<{ manifest: Manifest; stats: BuildStats }> {
-  if (!isFullSha(commit)) throw new Error('manifest_needs_full_sha');
+  if (!isFullSha(commit)) throw new AxalError('MANIFEST_NEEDS_FULL_SHA', 'manifest needs full sha');
   const policyId = policyDigest(policy);
   const tree = git.listTree(commit);
   const pathExclusions = new Map(tree.map((entry) => [entry.path, pathExclusion(entry, policy.admission)]));
@@ -128,11 +129,11 @@ function classify(path: string, policy: MirrorPolicy, found: Evidence): Pick<Man
 
 /** Throws unless the manifest is complete, unaltered and about the expected repository. */
 export function verifyManifest(manifest: Manifest, expected?: { repository?: string; commit?: CommitSha; policyDigest?: string }): void {
-  if (manifest.schemaVersion !== MANIFEST_SCHEMA) throw new Error('manifest_schema_unsupported');
+  if (manifest.schemaVersion !== MANIFEST_SCHEMA) throw new AxalError('MANIFEST_SCHEMA_UNSUPPORTED', 'manifest schema unsupported');
   const { digest, ...body } = manifest;
-  if (digestOf(body) !== digest) throw new Error('manifest_digest_mismatch');
-  if (!isFullSha(manifest.commit)) throw new Error('manifest_commit_invalid');
-  if (expected?.repository !== undefined && manifest.repository !== expected.repository) throw new Error('manifest_wrong_repository');
-  if (expected?.commit !== undefined && manifest.commit !== expected.commit) throw new Error('manifest_wrong_commit');
-  if (expected?.policyDigest !== undefined && manifest.policyDigest !== expected.policyDigest) throw new Error('manifest_stale_policy');
+  if (digestOf(body) !== digest) throw new AxalError('MANIFEST_DIGEST_MISMATCH', 'manifest digest mismatch');
+  if (!isFullSha(manifest.commit)) throw new AxalError('MANIFEST_COMMIT_INVALID', 'manifest commit invalid');
+  if (expected?.repository !== undefined && manifest.repository !== expected.repository) throw new AxalError('MANIFEST_WRONG_REPOSITORY', 'manifest wrong repository');
+  if (expected?.commit !== undefined && manifest.commit !== expected.commit) throw new AxalError('MANIFEST_WRONG_COMMIT', 'manifest wrong commit');
+  if (expected?.policyDigest !== undefined && manifest.policyDigest !== expected.policyDigest) throw new AxalError('MANIFEST_STALE_POLICY', 'manifest stale policy');
 }

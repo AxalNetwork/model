@@ -8,7 +8,7 @@
  */
 import type { PathRole, PathStatus, Shipping } from './contract.ts';
 import type { AdmissionPolicy } from './admission.ts';
-import { digestOf } from './canonical.ts';
+import { digestOf } from '#shared';
 
 export interface EvidenceNeedle { path: string; text: string }
 

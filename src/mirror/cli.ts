@@ -12,7 +12,7 @@ import { GenerationStore } from './generations.ts';
 import { buildManifest, verifyManifest } from './manifest.ts';
 import { STUDIOOS_POLICY as policy } from './policy.ts';
 import { freshness, sync } from './sync.ts';
-import { canonicalJson } from './canonical.ts';
+import { canonicalize, systemClock } from '#shared';
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   'git-dir': { type: 'string' }, out: { type: 'string' }, commit: { type: 'string' }, path: { type: 'string' }, offline: { type: 'boolean' },
@@ -20,7 +20,7 @@ const { values, positionals } = parseArgs({ allowPositionals: true, options: {
 const need = (name: 'git-dir' | 'out' | 'path'): string => { const value = values[name]; if (!value) throw new Error(`--${name} is required`); return value; };
 const print = (value: unknown): void => { console.log(JSON.stringify(value, null, 2)); };
 
-const store = new GenerationStore(need('out'));
+const store = new GenerationStore(need('out'), systemClock);
 const active = store.current();
 const previous = active?.artifacts['manifest.json'] ? JSON.parse(readFileSync(store.path(active.id, 'manifest.json'), 'utf8')) as Manifest : null;
 if (previous) verifyManifest(previous);
@@ -32,7 +32,7 @@ if (positionals[0] === 'sync') {
   const started = performance.now();
   const { manifest, stats } = await buildManifest({ git, policy, commit, previous });
   const generation = await store.publish(policy.repository, commit, async (dir) => {
-    writeFileSync(join(dir, 'manifest.json'), canonicalJson(manifest));
+    writeFileSync(join(dir, 'manifest.json'), canonicalize(manifest));
     return [{ name: 'manifest.json', commit, contentDigest: manifest.digest }];
   });
   print({ generation: generation.id, commit, digest: manifest.digest, ...manifest.counts, ...stats, ms: Math.round(performance.now() - started),

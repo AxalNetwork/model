@@ -1,24 +1,6 @@
-/** Canonical JSON and digests. The only place in this module that hashes. */
+/** Git identities and ordering. Hashing and canonical JSON come from `#shared`. */
 import { createHash } from 'node:crypto';
-import type { BlobId, Digest } from './contract.ts';
-
-/** JSON with sorted keys and no whitespace. Rejects values JSON would silently drop or alter. */
-export function canonicalJson(value: unknown): string {
-  if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) throw new Error('canonical_json_number');
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (typeof value === 'object') {
-    const object = value as Record<string, unknown>;
-    return `{${Object.keys(object).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(object[key])}`).join(',')}}`;
-  }
-  throw new Error(`canonical_json_${typeof value}`);
-}
-
-export const sha256 = (data: string | Uint8Array): Digest => `sha256:${createHash('sha256').update(data).digest('hex')}`;
-export const digestOf = (value: unknown): Digest => sha256(canonicalJson(value));
+import type { BlobId } from './contract.ts';
 
 /** The id git gives a blob, recomputed so a corrupt or swapped object cannot enter a manifest. */
 export function gitBlobId(content: Uint8Array): BlobId {

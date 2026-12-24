@@ -1,16 +1,17 @@
 /** Answers "is this commit live?" from dated observations only. */
-import type { DeploymentObservation, DeploymentVerdict, Digest, ManifestEntry } from './contract.ts';
+import type { DeploymentObservation, DeploymentVerdict, ManifestEntry } from './contract.ts';
 import { OBSERVATION_SCHEMA } from './contract.ts';
-import { digestOf, isFullSha } from './canonical.ts';
+import { AxalError, digestOf } from '#shared';
+import { isFullSha } from './canonical.ts';
 
 const UTC = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
 export function observation(fields: Omit<DeploymentObservation, 'schemaVersion' | 'evidenceDigest'>): DeploymentObservation {
-  if (fields.reportedCommit !== null && !isFullSha(fields.reportedCommit)) throw new Error('observation_commit_invalid');
-  if (!UTC.test(fields.observedAt) || Number.isNaN(Date.parse(fields.observedAt))) throw new Error('observation_time_invalid');
-  if (!/^https:\/\//.test(fields.source)) throw new Error('observation_source_invalid');
+  if (fields.reportedCommit !== null && !isFullSha(fields.reportedCommit)) throw new AxalError('OBSERVATION_COMMIT_INVALID', 'observation commit invalid');
+  if (!UTC.test(fields.observedAt) || Number.isNaN(Date.parse(fields.observedAt))) throw new AxalError('OBSERVATION_TIME_INVALID', 'observation time invalid');
+  if (!/^https:\/\//.test(fields.source)) throw new AxalError('OBSERVATION_SOURCE_INVALID', 'observation source invalid');
   const body = { schemaVersion: OBSERVATION_SCHEMA, ...fields };
-  return { ...body, evidenceDigest: digestOf(body) as Digest };
+  return { ...body, evidenceDigest: digestOf(body) };
 }
 
 export function deploymentVerdict(options: {

@@ -3,7 +3,8 @@ import { after, describe, it } from 'node:test';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildManifest, verifyManifest } from '../manifest.ts';
-import { GitError, ReadOnlyGit } from '../git.ts';
+import { AxalError } from '#shared';
+import { ReadOnlyGit } from '../git.ts';
 import { freshness, sync } from '../sync.ts';
 import { STUDIOOS_POLICY } from '../policy.ts';
 import type { Manifest } from '../contract.ts';
@@ -30,7 +31,7 @@ describe('read-only git', () => {
     const git = new ReadOnlyGit({ gitDir: '/nonexistent' });
     const run = (git as unknown as { run(args: string[]): unknown }).run.bind(git);
     for (const command of ['push', 'checkout', 'commit', 'merge', 'worktree', 'config', 'submodule', 'lfs', 'gc', 'clone', 'update-ref']) {
-      assert.throws(() => run([command]), (error: unknown) => error instanceof GitError && error.code === 'git_subcommand_refused');
+      assert.throws(() => run([command]), (error: unknown) => error instanceof AxalError && error.code === 'GIT_SUBCOMMAND_REFUSED');
     }
   });
 
@@ -38,15 +39,15 @@ describe('read-only git', () => {
     const repo = upstream({ 'a.md': 'a' });
     const git = new ReadOnlyGit({ gitDir: repo.mirrorDir });
     git.init();
-    assert.throws(() => git.resolveRemote(repo.dir, null), GitError);
-    assert.throws(() => git.resolveRemote(`ext::sh -c touch% ${repo.root}/owned`, null), GitError);
+    assert.throws(() => git.resolveRemote(repo.dir, null), AxalError);
+    assert.throws(() => git.resolveRemote(`ext::sh -c touch% ${repo.root}/owned`, null), AxalError);
     assert.ok(!existsSync(join(repo.root, 'owned')));
   });
 
   it('refuses branch names that are options, ranges or refspecs', () => {
     const git = upstream({ 'a.md': 'a' }).mirror();
     for (const name of ['--upload-pack=x', 'a..b', 'a:b', 'a b', '+main', 'x@{1}', 'a.lock']) {
-      assert.throws(() => git.fetchBranch('unused', name, null), (error: unknown) => error instanceof GitError && error.code === 'branch_name_refused', name);
+      assert.throws(() => git.fetchBranch('unused', name, null), (error: unknown) => error instanceof AxalError && error.code === 'BRANCH_NAME_REFUSED', name);
     }
   });
 
@@ -67,7 +68,7 @@ describe('read-only git', () => {
 
   it('reports a missing blob instead of skipping it', async () => {
     const { git } = await indexed(upstream({ 'a.md': 'a' }));
-    await assert.rejects(git.readBlobs(['1'.repeat(40)], () => undefined), /blob_unreadable/);
+    await assert.rejects(git.readBlobs(['1'.repeat(40)], () => undefined), { code: 'BLOB_UNREADABLE' });
   });
 
   it('streams large and empty blobs byte for byte', async () => {
@@ -87,7 +88,7 @@ describe('admission', () => {
     const repo = upstream({
       'src/ok.ts': 'export const a = 1;\n', 'link.ts': { link: '/etc/passwd' }, '.env': 'A=1', 'deploy/server.pem': 'x', 'cfg/.dev.vars': 'A=1',
       'a.zip': 'PK', 'b.docx': 'PK', 'c.png': 'x', 'nul.ts': Buffer.from([97, 0, 98]), 'latin.md': Buffer.from([0xe9, 0x0a]),
-      'leak.ts': `// one\nconst t = "${token}";\n`, 'placeholder.md': 'AKIAIOSFODNN7EXAMPLE', 'model.ts': 'version https://git-lfs.github.com/spec/v1\noid sha256:0\n',
+      'leak.ts': `// one\nconst t = "${token}";\n`, 'placeholder.md': `AKIA${'IOSFODNN7EXAMPLE'}`, 'model.ts': 'version https://git-lfs.github.com/spec/v1\noid sha256:0\n',
       'data/file_storage/contracts/x/meta.json': '{}', 'docs/index.html': '<p>', 'package-lock.json': '{}', 'odd.xyz': 'x', 'big.md': 'x'.repeat(4 * 1024 * 1024 + 1),
       'tab\tname.ts': 'export {}',
     });
@@ -228,7 +229,7 @@ describe('synchronization', () => {
   it('an interrupted fetch leaves the previous pin usable', async () => {
     const repo = upstream({ 'a.md': '1' });
     const first = await indexed(repo);
-    assert.throws(() => sync(first.git, { ...first.policy, url: join(repo.root, 'gone') }, first.manifest.commit, null), GitError);
+    assert.throws(() => sync(first.git, { ...first.policy, url: join(repo.root, 'gone') }, first.manifest.commit, null), AxalError);
     const again = await buildManifest({ git: first.git, policy: first.policy, commit: first.manifest.commit });
     assert.equal(again.manifest.digest, first.manifest.digest);
   });
@@ -262,11 +263,11 @@ describe('manifest integrity', () => {
     verifyManifest(manifest, { repository: 'AxalNetwork/StudioOS', commit: manifest.commit, policyDigest: manifest.policyDigest });
     const altered = structuredClone(manifest);
     altered.entries[0]!.status = 'production';
-    assert.throws(() => verifyManifest(altered), /manifest_digest_mismatch/);
-    assert.throws(() => verifyManifest(manifest, { repository: 'Other/Repo' }), /wrong_repository/);
-    assert.throws(() => verifyManifest(manifest, { commit: 'f'.repeat(40) }), /wrong_commit/);
-    assert.throws(() => verifyManifest(manifest, { policyDigest: 'sha256:0' }), /stale_policy/);
-    assert.throws(() => verifyManifest({ ...manifest, schemaVersion: 'axal.mirror.manifest/2' } as never), /schema_unsupported/);
+    assert.throws(() => verifyManifest(altered), { code: 'MANIFEST_DIGEST_MISMATCH' });
+    assert.throws(() => verifyManifest(manifest, { repository: 'Other/Repo' }), { code: 'MANIFEST_WRONG_REPOSITORY' });
+    assert.throws(() => verifyManifest(manifest, { commit: 'f'.repeat(40) }), { code: 'MANIFEST_WRONG_COMMIT' });
+    assert.throws(() => verifyManifest(manifest, { policyDigest: 'sha256:0' }), { code: 'MANIFEST_STALE_POLICY' });
+    assert.throws(() => verifyManifest({ ...manifest, schemaVersion: 'axal.mirror.manifest/2' } as never), { code: 'MANIFEST_SCHEMA_UNSUPPORTED' });
     assert.deepEqual(freshness(manifest, policy, manifest.commit), { state: 'current' });
     assert.equal(freshness(manifest, policy, 'f'.repeat(40)).state, 'stale');
     assert.equal(freshness(manifest, policy, null).state, 'unknown');
@@ -282,7 +283,7 @@ describe('manifest integrity', () => {
 
   it('refuses a branch name or short id as the commit', async () => {
     const { git, policy } = await indexed(upstream({ 'a.md': 'a' }));
-    await assert.rejects(buildManifest({ git, policy, commit: 'main' }), /manifest_needs_full_sha/);
+    await assert.rejects(buildManifest({ git, policy, commit: 'main' }), { code: 'MANIFEST_NEEDS_FULL_SHA' });
   });
 
   it('cites only evidence paths the policy admits', () => {

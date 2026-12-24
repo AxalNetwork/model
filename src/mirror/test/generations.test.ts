@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GenerationStore, type Artifact } from '../generations.ts';
-import { sha256 } from '../canonical.ts';
+import { sha256, systemClock } from '#shared';
 import { deploymentVerdict, observation } from '../observation.ts';
 
 const A = 'a'.repeat(40);
@@ -20,7 +20,7 @@ const write = (text: string, commit: string, name = 'manifest.json') => async (d
 
 describe('generations', () => {
   it('activates a complete generation and keeps the older one readable', async () => {
-    const store = new GenerationStore(root);
+    const store = new GenerationStore(root, systemClock);
     assert.equal(store.current(), null);
     const first = await store.publish('o/r', A, write('one', A));
     const second = await store.publish('o/r', B, write('two', B));
@@ -31,7 +31,7 @@ describe('generations', () => {
   });
 
   it('keeps the old generation when a build is interrupted at any stage', async () => {
-    const store = new GenerationStore(root);
+    const store = new GenerationStore(root, systemClock);
     const first = await store.publish('o/r', A, write('one', A));
     await assert.rejects(store.publish('o/r', B, async (dir) => { writeFileSync(join(dir, 'manifest.json'), 'half'); throw new Error('killed'); }), /killed/);
     assert.equal(store.current()!.id, first.id);
@@ -43,35 +43,35 @@ describe('generations', () => {
   });
 
   it('clears a crashed writer’s staging directory and dead lock, but not a live one', async () => {
-    const store = new GenerationStore(root);
+    const store = new GenerationStore(root, systemClock);
     mkdirSync(join(root, 'staging-dead'));
     writeFileSync(join(root, 'LOCK'), '2147483646');
     await store.publish('o/r', A, write('one', A));
     assert.ok(!existsSync(join(root, 'staging-dead')));
     writeFileSync(join(root, 'LOCK'), String(process.pid));
-    await assert.rejects(store.publish('o/r', B, write('two', B)), /generation_writer_busy/);
+    await assert.rejects(store.publish('o/r', B, write('two', B)), { code: 'GENERATION_WRITER_BUSY' });
   });
 
   it('refuses artifacts of different commits, bad names and an empty build', async () => {
-    const store = new GenerationStore(root);
-    await assert.rejects(store.publish('o/r', A, async (dir) => [...await write('one', A)(dir), ...await write('two', B, 'graph.sqlite')(dir)]), /generation_inconsistent_revision: graph\.sqlite/);
-    await assert.rejects(store.publish('o/r', A, async () => [{ name: '../x', commit: A, contentDigest: 'x' }]), /artifact_name/);
-    await assert.rejects(store.publish('o/r', A, async () => []), /generation_empty/);
-    await assert.rejects(store.publish('o/r', 'main', write('one', A)), /full_sha/);
+    const store = new GenerationStore(root, systemClock);
+    await assert.rejects(store.publish('o/r', A, async (dir) => [...await write('one', A)(dir), ...await write('two', B, 'graph.sqlite')(dir)]), { code: 'GENERATION_INCONSISTENT_REVISION' });
+    await assert.rejects(store.publish('o/r', A, async () => [{ name: '../x', commit: A, contentDigest: 'x' }]), { code: 'GENERATION_ARTIFACT_NAME' });
+    await assert.rejects(store.publish('o/r', A, async () => []), { code: 'GENERATION_EMPTY' });
+    await assert.rejects(store.publish('o/r', 'main', write('one', A)), { code: 'GENERATION_NEEDS_FULL_SHA' });
     assert.equal(store.current(), null);
   });
 
   it('refuses to serve an altered artifact', async () => {
-    const store = new GenerationStore(root);
+    const store = new GenerationStore(root, systemClock);
     const { id } = await store.publish('o/r', A, write('one', A));
     writeFileSync(store.path(id, 'manifest.json'), 'changed');
-    assert.throws(() => store.current(), /generation_artifact_altered/);
+    assert.throws(() => store.current(), { code: 'GENERATION_ARTIFACT_ALTERED' });
     writeFileSync(join(root, 'CURRENT'), '../../etc\n');
-    assert.throws(() => store.current(), /generation_id_refused/);
+    assert.throws(() => store.current(), { code: 'GENERATION_ID_REFUSED' });
   });
 
   it('republishing equal content reuses the generation', async () => {
-    const store = new GenerationStore(root);
+    const store = new GenerationStore(root, systemClock);
     const first = await store.publish('o/r', A, write('one', A));
     assert.deepEqual(await store.publish('o/r', A, write('one', A)), first);
     assert.equal(store.list().length, 1);
@@ -102,8 +102,8 @@ describe('configured is not observed', () => {
   });
 
   it('rejects an observation of a branch, a bad time or an unverifiable source', () => {
-    assert.throws(() => seen('one.example', 'main'), /commit_invalid/);
-    assert.throws(() => seen('one.example', A, 'yesterday'), /time_invalid/);
-    assert.throws(() => observation({ unit: 'u', host: 'h', reportedCommit: A, observedAt: now, source: 'http://h' }), /source_invalid/);
+    assert.throws(() => seen('one.example', 'main'), { code: 'OBSERVATION_COMMIT_INVALID' });
+    assert.throws(() => seen('one.example', A, 'yesterday'), { code: 'OBSERVATION_TIME_INVALID' });
+    assert.throws(() => observation({ unit: 'u', host: 'h', reportedCommit: A, observedAt: now, source: 'http://h' }), { code: 'OBSERVATION_SOURCE_INVALID' });
   });
 });

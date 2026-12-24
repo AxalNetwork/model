@@ -12,7 +12,8 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, rea
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import type { CommitSha, Digest } from './contract.ts';
-import { canonicalJson, digestOf, isFullSha } from './canonical.ts';
+import { AxalError, canonicalize, digestOf, type Clock } from '#shared';
+import { isFullSha } from './canonical.ts';
 
 export const GENERATION_SCHEMA = 'axal.mirror.generation/1' as const;
 
@@ -42,8 +43,10 @@ function writeDurably(path: string, text: string): void {
 
 export class GenerationStore {
   readonly root: string;
-  constructor(root: string) {
+  private readonly clock: Clock;
+  constructor(root: string, clock: Clock) {
     this.root = root;
+    this.clock = clock;
     mkdirSync(join(root, 'generations'), { recursive: true });
   }
 
@@ -52,18 +55,18 @@ export class GenerationStore {
    * One writer at a time; a second one is refused rather than queued.
    */
   async publish(repository: string, commit: CommitSha, build: (dir: string) => Promise<Artifact[]>, hooks: { beforeActivate?: () => void } = {}): Promise<Generation> {
-    if (!isFullSha(commit)) throw new Error('generation_needs_full_sha');
+    if (!isFullSha(commit)) throw new AxalError('GENERATION_NEEDS_FULL_SHA', 'generation needs full sha');
     const unlock = this.lock();
     const staging = join(this.root, `staging-${process.pid}-${process.hrtime.bigint()}`);
     try {
       for (const name of readdirSync(this.root)) if (name.startsWith('staging-')) rmSync(join(this.root, name), { recursive: true, force: true });
       mkdirSync(staging);
       const artifacts = await build(staging);
-      if (!artifacts.length) throw new Error('generation_empty');
+      if (!artifacts.length) throw new AxalError('GENERATION_EMPTY', 'generation empty');
       for (const artifact of artifacts) {
-        if (!NAME.test(artifact.name) || artifact.name === 'generation.json') throw new Error('generation_artifact_name');
+        if (!NAME.test(artifact.name) || artifact.name === 'generation.json') throw new AxalError('GENERATION_ARTIFACT_NAME', 'generation artifact name');
         // A manifest of one commit with a graph of another would cite lines that do not exist.
-        if (artifact.commit !== commit) throw new Error(`generation_inconsistent_revision: ${artifact.name}`);
+        if (artifact.commit !== commit) throw new AxalError('GENERATION_INCONSISTENT_REVISION', `generation inconsistent revision: ${artifact.name}`);
       }
       const contentDigests = Object.fromEntries(artifacts.map((artifact) => [artifact.name, artifact.contentDigest]));
       const id = `${commit.slice(0, 12)}-${digestOf({ repository, commit, contentDigests }).slice(7, 23)}`;
@@ -77,7 +80,7 @@ export class GenerationStore {
         schemaVersion: GENERATION_SCHEMA, id, repository, commit, contentDigests,
         artifacts: Object.fromEntries(artifacts.map(({ name }) => [name, fileDigest(join(staging, name))])),
       };
-      writeDurably(join(staging, 'generation.json'), canonicalJson(generation));
+      writeDurably(join(staging, 'generation.json'), canonicalize(generation));
       renameSync(staging, target);
       this.activate(id, hooks);
       return generation;
@@ -106,11 +109,11 @@ export class GenerationStore {
   }
 
   read(id: string): Generation {
-    if (!NAME.test(id)) throw new Error('generation_id_refused');
+    if (!NAME.test(id)) throw new AxalError('GENERATION_ID_REFUSED', 'generation id refused');
     const generation = JSON.parse(readFileSync(join(this.root, 'generations', id, 'generation.json'), 'utf8')) as Generation;
-    if (generation.schemaVersion !== GENERATION_SCHEMA || generation.id !== id) throw new Error('generation_metadata_invalid');
+    if (generation.schemaVersion !== GENERATION_SCHEMA || generation.id !== id) throw new AxalError('GENERATION_METADATA_INVALID', 'generation metadata invalid');
     for (const [name, digest] of Object.entries(generation.artifacts)) {
-      if (!NAME.test(name) || fileDigest(this.path(id, name)) !== digest) throw new Error(`generation_artifact_altered: ${name}`);
+      if (!NAME.test(name) || fileDigest(this.path(id, name)) !== digest) throw new AxalError('GENERATION_ARTIFACT_ALTERED', `generation artifact altered: ${name}`);
     }
     return generation;
   }
@@ -132,8 +135,8 @@ export class GenerationStore {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
       const owner = Number(readFileSync(path, 'utf8'));
       // An empty file can be a writer that has just created it: give it the benefit of the doubt.
-      const abandoned = owner > 0 ? !isAlive(owner) : Date.now() - statSync(path).mtimeMs > 60_000;
-      if (!abandoned) throw new Error('generation_writer_busy');
+      const abandoned = owner > 0 ? !isAlive(owner) : this.clock.nowMs() - statSync(path).mtimeMs > 60_000;
+      if (!abandoned) throw new AxalError('GENERATION_WRITER_BUSY', 'generation writer busy');
       rmSync(path, { force: true });
       writeFileSync(path, String(process.pid), { flag: 'wx' });
     }

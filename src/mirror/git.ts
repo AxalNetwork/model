@@ -5,17 +5,13 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync } from 'node:fs';
+import { AxalError } from '#shared';
 import type { BlobId, ChangedPath, CommitSha, HistoryRelation } from './contract.ts';
 import { compare, gitBlobId, isFullSha } from './canonical.ts';
 
 const SUBCOMMANDS = new Set(['init', 'fetch', 'ls-remote', 'rev-parse', 'cat-file', 'ls-tree', 'diff-tree', 'merge-base', 'rev-list', 'version']);
 const BRANCH = /^(?!.*(?:\.\.|@\{|\/\/|\.lock(?:\/|$)))[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 const NULL_ID = '0'.repeat(40);
-
-export class GitError extends Error {
-  readonly code: string;
-  constructor(code: string, detail = '') { super(detail ? `${code}: ${detail}` : code); this.name = 'GitError'; this.code = code; }
-}
 
 export interface TreeEntry { mode: string; type: string; id: string; size: number; path: string }
 
@@ -58,17 +54,17 @@ export class ReadOnlyGit {
 
   private args(args: string[]): string[] {
     const subcommand = args[0] ?? '';
-    if (!SUBCOMMANDS.has(subcommand)) throw new GitError('git_subcommand_refused', subcommand);
+    if (!SUBCOMMANDS.has(subcommand)) throw new AxalError('GIT_SUBCOMMAND_REFUSED', `refused: ${subcommand}`);
     return [...this.config, `--git-dir=${this.gitDir}`, ...args];
   }
 
   /** Exit status and stdout. `accept` lists the non-zero codes that carry an answer. */
   private run(args: string[], accept: number[] = []): { status: number; stdout: Buffer } {
     const result = spawnSync('git', this.args(args), { env: this.env, timeout: this.timeoutMs, maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] });
-    if (result.error) throw new GitError('git_unavailable', result.error.message);
+    if (result.error) throw new AxalError('GIT_UNAVAILABLE', result.error.message);
     const status = result.status ?? -1;
     if (status !== 0 && !accept.includes(status)) {
-      throw new GitError(`git_${args[0]}_failed`, result.stderr.toString('utf8').trim().split('\n').slice(-2).join(' ').slice(0, 300));
+      throw new AxalError(`GIT_${args[0]!.toUpperCase().replace('-', '_')}_FAILED`, result.stderr.toString('utf8').trim().split('\n').slice(-2).join(' ').slice(0, 300));
     }
     return { status, stdout: result.stdout };
   }
@@ -85,13 +81,13 @@ export class ReadOnlyGit {
     let name = branch;
     if (!name) {
       const match = lines.map((line) => /^ref: refs\/heads\/(\S+)\tHEAD$/.exec(line)).find(Boolean);
-      if (!match) throw new GitError('default_branch_unresolved');
+      if (!match) throw new AxalError('DEFAULT_BRANCH_UNRESOLVED', 'default branch unresolved');
       name = match[1]!;
     }
-    if (!BRANCH.test(name)) throw new GitError('branch_name_refused', name.slice(0, 80));
+    if (!BRANCH.test(name)) throw new AxalError('BRANCH_NAME_REFUSED', name.slice(0, 80));
     const wanted = branch ? `refs/heads/${branch}` : 'HEAD';
     const commit = lines.map((line) => line.split('\t')).find(([id, ref]) => ref === wanted && isFullSha(id))?.[0];
-    if (!isFullSha(commit)) throw new GitError('remote_ref_missing', wanted);
+    if (!isFullSha(commit)) throw new AxalError('REMOTE_REF_MISSING', wanted);
     return { branch: name, commit };
   }
 
@@ -100,7 +96,7 @@ export class ReadOnlyGit {
    * It can differ from an earlier `resolveRemote` when the branch moved.
    */
   fetchBranch(url: string, branch: string, depth: number | null): CommitSha {
-    if (!BRANCH.test(branch)) throw new GitError('branch_name_refused', branch.slice(0, 80));
+    if (!BRANCH.test(branch)) throw new AxalError('BRANCH_NAME_REFUSED', branch.slice(0, 80));
     const target = `refs/mirror/${branch}`;
     this.run(['fetch', '--quiet', '--no-tags', '--no-recurse-submodules', '--no-write-fetch-head', ...(depth ? [`--depth=${depth}`] : []),
       '--', url, `+refs/heads/${branch}:${target}`]);
@@ -109,7 +105,7 @@ export class ReadOnlyGit {
 
   commit(rev: string): CommitSha {
     const out = this.run(['rev-parse', '--verify', '--quiet', '--end-of-options', `${rev}^{commit}`]).stdout.toString('utf8').trim();
-    if (!isFullSha(out)) throw new GitError('commit_unresolved', rev.slice(0, 80));
+    if (!isFullSha(out)) throw new AxalError('COMMIT_UNRESOLVED', rev.slice(0, 80));
     return out;
   }
 
@@ -178,7 +174,7 @@ export class ReadOnlyGit {
    */
   async readBlobs(ids: BlobId[], onBlob: (id: BlobId, content: Buffer) => void): Promise<void> {
     if (!ids.length) return;
-    if (ids.some((id) => !isFullSha(id))) throw new GitError('blob_id_refused');
+    if (ids.some((id) => !isFullSha(id))) throw new AxalError('BLOB_ID_REFUSED', 'blob id refused');
     const child = spawn('git', this.args(['cat-file', '--batch']), { env: this.env, stdio: ['pipe', 'pipe', 'ignore'] });
     const closed = new Promise<number>((resolve, reject) => { child.on('error', reject); child.on('close', (code) => resolve(code ?? -1)); });
     child.stdin.on('error', () => undefined); // EPIPE surfaces as an incomplete stream below.
@@ -199,7 +195,7 @@ export class ReadOnlyGit {
             header = [];
             at = newline + 1;
             const [id, type, size] = line.split(' ');
-            if (id !== ids[index] || type !== 'blob') throw new GitError('blob_unreadable', line.slice(0, 80));
+            if (id !== ids[index] || type !== 'blob') throw new AxalError('BLOB_UNREADABLE', line.slice(0, 80));
             body = Buffer.allocUnsafe(Number(size) + 1);
             filled = 0;
           }
@@ -209,7 +205,7 @@ export class ReadOnlyGit {
           if (filled === body.length) {
             const content = body.subarray(0, body.length - 1);
             const id = ids[index]!;
-            if (gitBlobId(content) !== id) throw new GitError('blob_hash_mismatch', id);
+            if (gitBlobId(content) !== id) throw new AxalError('BLOB_HASH_MISMATCH', id);
             onBlob(id, content);
             index += 1;
             body = null;
@@ -220,6 +216,6 @@ export class ReadOnlyGit {
       child.kill();
     }
     await closed;
-    if (index !== ids.length) throw new GitError('blob_stream_incomplete', `${index}/${ids.length}`);
+    if (index !== ids.length) throw new AxalError('BLOB_STREAM_INCOMPLETE', `${index}/${ids.length}`);
   }
 }
