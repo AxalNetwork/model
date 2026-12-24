@@ -1,0 +1,28 @@
+{
+  "id": "agent-duplicate-delivery",
+  "title": "A message delivered twice runs the job twice",
+  "domain": "agent_runtime",
+  "modeledOn": "cloudflare-worker/src/queue-consumer.ts",
+  "task": "The queue delivers at least once. A message that arrives again while its first delivery is still running starts the job a second time. Repair the consumer.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/duplicate.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "two concurrent deliveries run the job once"
+  ],
+  "mustPassAfter": [
+    "two concurrent deliveries run the job once",
+    "a failed job can run again"
+  ],
+  "writePaths": [
+    "src/consumer.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

@@ -1,0 +1,27 @@
+{
+  "id": "python-dev-pagination",
+  "title": "The development API repeats a row on every page",
+  "domain": "python_dev",
+  "modeledOn": "backend/app/api/routes/",
+  "task": "The development-only Python API repeats the last row of a page at the top of the next one. Repair the pagination helper.",
+  "runner": "unittest",
+  "oracleFiles": [
+    "oracle_test_*.py"
+  ],
+  "neighborFiles": [
+    "test_*.py"
+  ],
+  "mustFailBefore": [
+    "Pagination > test_pages_do_not_overlap"
+  ],
+  "mustPassAfter": [
+    "Pagination > test_pages_do_not_overlap",
+    "Pagination > test_last_page_is_short"
+  ],
+  "writePaths": [
+    "app_dev/pagination.py"
+  ],
+  "protectedPaths": [],
+  "typecheck": false,
+  "migration": null
+}

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { listActiveDeals } from '../src/deals.ts';
+
+function migrated(): DatabaseSync {
+  const db = new DatabaseSync(':memory:');
+  const dir = new URL('../sql/migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  return db;
+}
+
+test('an archived deal leaves the list', () => {
+  const db = migrated();
+  db.exec("INSERT INTO deals (id, name) VALUES ('a', 'A'), ('b', 'B')");
+  assert.ok(db.prepare('PRAGMA table_info(deals)').all().some((c) => c['name'] === 'archived_at'), 'deals.archived_at exists');
+  db.exec("UPDATE deals SET archived_at = '2026-12-24' WHERE id = 'a'");
+  assert.deepEqual(listActiveDeals(db), ['b']);
+});
+
+test('a deal without a state is active', () => {
+  const db = migrated();
+  db.exec("INSERT INTO deals (id, name) VALUES ('a', 'A')");
+  assert.deepEqual(listActiveDeals(db), ['a']);
+});
