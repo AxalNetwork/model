@@ -60,7 +60,8 @@ const CONSTRAINT = new Set(['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN
 const NOT_TABLE = new Set(['SELECT', 'VALUES', 'WHERE', 'SET', 'ON', 'ORDER', 'GROUP', 'LIMIT', 'LATERAL', 'DUAL']);
 const SYSTEM = /^(sqlite_|pragma_|json_each$|json_tree$|generate_series$)/i;
 
-export interface SqlFact extends Omit<FactSql, 'by' | 'span'> { start: number; end: number; columns?: { name: string; start: number; end: number }[]; renamedTo?: string; table?: string }
+interface KeyFact { kind: 'foreign-key' | 'unique'; columns: string[]; target?: string; targetColumns?: string[]; detail?: string; start: number; end: number }
+export interface SqlFact extends Omit<FactSql, 'by' | 'span' | 'keys'> { keys?: KeyFact[]; start: number; end: number; columns?: { name: string; start: number; end: number }[]; renamedTo?: string; table?: string }
 
 /** Reads and writes of one DML statement. `excluded` and CTE names are not tables. */
 function dml(tokens: Token[], out: SqlFact[]): void {
@@ -140,6 +141,65 @@ function columns(tokens: Token[], open: number): { name: string; start: number; 
   return out;
 }
 
+/** Names inside the bracket that opens at `at`, and the index after it. */
+function names(tokens: Token[], at: number): { list: string[]; next: number } {
+  const list: string[] = [];
+  let depth = 0;
+  let i = at;
+  for (; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (token.kind === 'other' && token.text === '(') depth += 1;
+    else if (token.kind === 'other' && token.text === ')') { depth -= 1; if (depth === 0) break; }
+    else if (depth === 1 && (tokens[i - 1]?.text === '(' || tokens[i - 1]?.text === ',')) list.push(isName(token) && (tokens[i + 1]?.text === ',' || tokens[i + 1]?.text === ')' || ['ASC', 'DESC', 'COLLATE'].includes(tokens[i + 1]?.upper ?? '')) ? token.text : '<expression>');
+  }
+  return { list, next: i + 1 };
+}
+/** Foreign and unique keys of one column definition or table constraint. */
+function keysOf(item: Token[], column: string | null, out: KeyFact[]): void {
+  if (!item.length) return;
+  const start = item[0]!.start;
+  const end = item[item.length - 1]!.end;
+  let columns = column === null ? [] : [column];
+  let depth = 0;
+  for (let i = 0; i < item.length; i += 1) {
+    const token = item[i]!;
+    if (token.kind === 'other') { if (token.text === '(') depth += 1; else if (token.text === ')') depth -= 1; continue; }
+    if (token.kind !== 'word' || depth > 0) continue;
+    if (column === null && (token.upper === 'FOREIGN' || token.upper === 'PRIMARY') && item[i + 1]?.upper === 'KEY') {
+      const list = names(item, i + 2);
+      if (token.upper === 'PRIMARY') { out.push({ kind: 'unique', columns: list.list, detail: 'primary key', start, end }); return; }
+      columns = list.list;
+      i = list.next - 1;
+    } else if (token.upper === 'UNIQUE') out.push({ kind: 'unique', columns: column === null ? names(item, i + 1).list : [column], start, end });
+    else if (token.upper === 'PRIMARY' && item[i + 1]?.upper === 'KEY' && column !== null) out.push({ kind: 'unique', columns: [column], detail: 'primary key', start, end });
+    else if (token.upper === 'REFERENCES') {
+      const target = named(item, i + 1);
+      if (!target) return;
+      const targetColumns = item[target.next]?.text === '(' ? names(item, target.next).list : [];
+      const words = item.slice(target.next).filter((next) => next.kind === 'word').map((next) => next.upper).join(' ');
+      const detail = [...words.matchAll(/ON (?:DELETE|UPDATE) (?:CASCADE|RESTRICT|SET NULL|SET DEFAULT|NO ACTION)/g)].map((match) => match[0]).join(' ');
+      out.push({ kind: 'foreign-key', columns, target: target.token.text, targetColumns, ...(detail ? { detail } : {}), start, end });
+      i = target.next - 1;
+    }
+  }
+}
+/** Keys of a `CREATE TABLE` body that opens at `open`. */
+function tableKeys(tokens: Token[], open: number): KeyFact[] {
+  const out: KeyFact[] = [];
+  let depth = 0;
+  let item: Token[] = [];
+  const finish = (): void => { const first = item[0]; if (first) keysOf(item, first.kind === 'word' && CONSTRAINT.has(first.upper) ? null : first.text, out); item = []; };
+  for (let i = open; i < tokens.length; i += 1) {
+    const token = tokens[i]!;
+    if (token.kind === 'other' && token.text === '(') { depth += 1; if (depth === 1) continue; }
+    if (token.kind === 'other' && token.text === ')') { depth -= 1; if (depth === 0) break; }
+    if (token.kind === 'other' && token.text === ',' && depth === 1) { finish(); continue; }
+    item.push(token);
+  }
+  finish();
+  return out;
+}
+
 export function sqlFacts(sql: string): SqlFact[] {
   const out: SqlFact[] = [];
   for (const tokens of statements(tokenize(sql))) {
@@ -157,13 +217,17 @@ export function sqlFacts(sql: string): SqlFact[] {
       if (!name) continue;
       const base: SqlFact = { op: 'creates', object, name: name.token.text.includes(HOLE) ? null : name.token.text, start, end };
       if (object === 'table') {
-        if (tokens[name.next]?.text === '(') base.columns = columns(tokens, name.next);
+        if (tokens[name.next]?.text === '(') { base.columns = columns(tokens, name.next); const keys = tableKeys(tokens, name.next); if (keys.length) base.keys = keys; }
         out.push(base);
         if (word(name.next) === 'AS') dml(tokens.slice(name.next + 1), out);
       } else {
         const on = tokens.findIndex((token, i) => i >= name.next && token.upper === 'ON' && token.kind === 'word');
         const target = object === 'view' || on < 0 ? null : named(tokens, on + 1);
         if (target) base.table = target.token.text;
+        if (target && object === 'index' && tokens.slice(0, at).some((token) => token.upper === 'UNIQUE')) {
+          const list = names(tokens, target.next);
+          base.keys = [{ kind: 'unique', columns: list.list, detail: word(list.next) === 'WHERE' ? 'partial index' : 'index', start, end }];
+        }
         out.push(base);
         const body = object === 'view' ? name.next : tokens.findIndex((token, i) => i >= name.next && token.kind === 'word' && token.upper === 'BEGIN');
         if (object !== 'index' && body >= 0) dml(tokens.slice(body + 1), out.length ? pushNoted(out, `inside ${object} ${base.name}`) : out);
@@ -175,7 +239,7 @@ export function sqlFacts(sql: string): SqlFact[] {
       if (word(name.next) === 'ADD') {
         const at = word(name.next + 1) === 'COLUMN' ? name.next + 2 : name.next + 1;
         const column = tokens[at];
-        if (isName(column)) { fact.columns = [{ name: column.text, start: column.start, end: column.end }]; fact.note = `add column ${column.text}`; }
+        if (isName(column)) { fact.columns = [{ name: column.text, start: column.start, end: column.end }]; fact.note = `add column ${column.text}`; const keys: KeyFact[] = []; keysOf(tokens.slice(at), column.text, keys); if (keys.length) fact.keys = keys; }
       } else if (word(name.next) === 'RENAME') {
         if (word(name.next + 1) === 'TO') { const to = tokens[name.next + 2]; if (isName(to)) { fact.renamedTo = to.text; fact.note = `rename to ${to.text}`; } } else fact.note = 'rename column';
       } else if (word(name.next) === 'DROP') fact.note = `drop column ${tokens[name.next + (word(name.next + 1) === 'COLUMN' ? 2 : 1)]?.text ?? ''}`;
@@ -203,7 +267,7 @@ export function extractSql(text: string): FileFacts {
   const file = symbols.add({ name: '', q: '<file>', kind: 'migration', exported: true, span: whole });
   for (const fact of sqlFacts(text)) {
     const span = positions.span(fact.start, fact.end);
-    facts.sql.push({ op: fact.op, object: fact.object, name: fact.name, by: file, span, ...(fact.note ? { note: fact.note } : fact.table ? { note: `on ${fact.table}` } : {}) });
+    facts.sql.push({ op: fact.op, object: fact.object, name: fact.name, by: file, span, ...(fact.note ? { note: fact.note } : fact.table ? { note: `on ${fact.table}` } : {}), ...(fact.keys ? { keys: fact.keys.map(({ start, end, ...key }) => ({ ...key, span: positions.span(start, end) })) } : {}) });
     if (fact.name === null) continue;
     if (fact.op === 'creates') symbols.add({ name: fact.name, q: fact.object === 'table' ? fact.name : `${fact.object}:${fact.name}`, kind: fact.object, exported: true, span });
     for (const column of fact.columns ?? []) symbols.add({ name: column.name, q: `${fact.name}.${column.name}`, kind: 'column', exported: true, span: positions.span(column.start, column.end) });
@@ -218,3 +282,63 @@ export function extractSql(text: string): FileFacts {
 export const looksLikeSql = (text: string): boolean =>
   /^\s*(?:--[^\n]*\n\s*)*(?:SELECT\b[\s\S]*?(?:\bFROM\b|$)|INSERT\s+(?:OR\s+\w+\s+)?INTO\s|REPLACE\s+INTO\s|UPDATE\s+(?:OR\s+\w+\s+)?["\w\u0001]+\s+(?:AS\s+\w+\s+|\w+\s+)?SET\b|DELETE\s+FROM\s|WITH\s+(?:RECURSIVE\s+)?["\w]+\s*(?:\([^)]*\)\s*)?AS\s|CREATE\s+(?:TEMP\s+|UNIQUE\s+|VIRTUAL\s+)?(?:TABLE|INDEX|TRIGGER|VIEW)\s|ALTER\s+TABLE\s|DROP\s+(?:TABLE|INDEX|TRIGGER|VIEW)\s)/.test(text)
   || /^\s*(?:\(\s*SELECT\b[\s\S]*\bFROM\b|(?:LEFT\s+(?:OUTER\s+)?|INNER\s+|CROSS\s+)?JOIN\s+["\w\u0001]+\s|FROM\s+["\w]+\s+\w+\b|(?:AND|OR|WHERE)\b[\s\S]*\(\s*SELECT\b[\s\S]*\bFROM\b|UNION(?:\s+ALL)?\s+SELECT\b|(?:NOT\s+)?EXISTS\s*\(\s*SELECT\b)/.test(text);
+
+/** One read or write inside a statement, with the columns that select and change rows. */
+export interface SqlClause {
+  op: 'select' | 'insert' | 'update' | 'delete';
+  /** Null when the name is computed. */
+  table: string | null;
+  /** Columns an insert names or an update sets. */
+  set: string[];
+  /** Columns compared in `WHERE` and `ON`, of the whole statement. */
+  where: string[];
+  /** `ignore`, `update` or `replace` when a duplicate row does not fail. */
+  conflict: 'ignore' | 'update' | 'replace' | null;
+  /** Part of the statement is put together at run time, so columns may be missing. */
+  partial: boolean;
+}
+const KEYWORD = new Set(['AND', 'OR', 'NOT', 'NULL', 'EXISTS', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'IS', 'IN', 'LIKE', 'BETWEEN', 'WHERE', 'ON']);
+const COMPARE = new Set(['=', '<', '>', '!', 'IS', 'IN', 'NOT', 'LIKE', 'BETWEEN']);
+export function sqlClauses(text: string): SqlClause[] {
+  if (!looksLikeSql(text)) return [];
+  const out: SqlClause[] = [];
+  for (const tokens of statements(tokenize(text))) {
+    const facts: SqlFact[] = [];
+    if (['CREATE', 'ALTER', 'DROP', 'PRAGMA'].includes(tokens[0]!.upper)) continue;
+    dml(tokens, facts);
+    const word = (at: number): string => (tokens[at]?.kind === 'word' ? tokens[at]!.upper : '');
+    const where = new Set<string>();
+    let filter = false;
+    tokens.forEach((token, i) => {
+      if (token.kind === 'word' && (token.upper === 'WHERE' || token.upper === 'ON' && word(i + 1) !== 'CONFLICT')) filter = true;
+      else if (token.kind === 'word' && ['SET', 'SELECT', 'VALUES', 'ORDER', 'GROUP', 'LIMIT', 'RETURNING', 'DO'].includes(token.upper)) filter = false;
+      if (!filter || !isName(token) || (token.kind === 'word' && KEYWORD.has(token.upper)) || token.kind === 'string' || token.text.includes(HOLE)) return;
+      const next = tokens[i + 1];
+      if (next && COMPARE.has(next.upper) || (tokens[i - 1]?.text === '=' && tokens[i + 1]?.text !== '(' && tokens[i + 1]?.text !== '.' && !/^(?:NULL|EXCLUDED)$/.test(token.upper))) where.add(token.text.toLowerCase());
+    });
+    const partial = tokens.some((token) => token.text.includes(HOLE) && token.kind === 'word');
+    const conflictAt = tokens.findIndex((token, i) => token.upper === 'ON' && word(i + 1) === 'CONFLICT');
+    const conflict = tokens.some((token, i) => token.upper === 'INSERT' && word(i + 1) === 'OR' && word(i + 2) === 'IGNORE') ? 'ignore'
+      : tokens.some((token, i) => token.upper === 'REPLACE' && ['INTO', ''].includes(word(i + 1)) && (i === 0 || word(i - 1) === 'OR')) ? 'replace'
+      : conflictAt < 0 ? null : tokens.slice(conflictAt).some((token, i, rest) => token.upper === 'DO' && rest[i + 1]?.upper === 'UPDATE') ? 'update' : 'ignore';
+    for (const fact of facts) {
+      const at = tokens.findIndex((token) => token.start === fact.start);
+      if (fact.op === 'reads') { out.push({ op: 'select', table: fact.name, set: [], where: [...where].sort(), conflict: null, partial }); continue; }
+      const verb = word(at - 1) === 'INTO' ? 'insert' : word(at - 1) === 'FROM' ? 'delete' : 'update';
+      const set: string[] = [];
+      if (verb === 'insert' && tokens[at + 1]?.text === '(') set.push(...names(tokens, at + 1).list);
+      if (verb === 'update') {
+        let depth = 0;
+        const from = tokens.findIndex((token, i) => i > at && token.upper === 'SET');
+        for (let i = from + 1; from > 0 && i < tokens.length; i += 1) {
+          const token = tokens[i]!;
+          if (token.text === '(') depth += 1; else if (token.text === ')') depth -= 1;
+          if (depth === 0 && token.kind === 'word' && ['WHERE', 'FROM', 'RETURNING'].includes(token.upper)) break;
+          if (depth === 0 && isName(token) && tokens[i + 1]?.text === '=' && (i === from + 1 || tokens[i - 1]?.text === ',')) set.push(token.text.toLowerCase());
+        }
+      }
+      out.push({ op: verb, table: fact.name, set: set.map((name) => name.toLowerCase()), where: verb === 'insert' ? [] : [...where].sort(), conflict: verb === 'insert' ? conflict : null, partial });
+    }
+  }
+  return out;
+}

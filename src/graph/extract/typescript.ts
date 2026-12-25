@@ -622,7 +622,26 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     const container = enclosing(object);
     const index = add(name, `tool:${name}`, 'tool', object, false);
     scopes.set(object, index);
-    facts.tools.push({ symbol: index, container });
+    const requires: string[] = [];
+    for (const item of object.properties) {
+      if (!ts.isPropertyAssignment(item)) continue;
+      const key = nameOf(item.name);
+      const text = key === 'requiredScope' || key === 'access' || key === 'entitlement' ? evaluate(item.initializer) : null;
+      const known = text !== null && !text.includes(HOLE) ? text : '?';
+      if (key === 'requiredScope') requires.push(`scope:${known}`);
+      else if (key === 'access') requires.push(`access:${known}`);
+      else if (key === 'entitlement') requires.push(`plan:${known}`);
+      else if (item.initializer.kind === ts.SyntaxKind.TrueKeyword && (key === 'company' || key === 'requiresConnection' || key === 'outsideOnly')) requires.push(`grant:${key === 'company' ? 'company' : key === 'outsideOnly' ? 'outside-binding' : 'connection'}`);
+    }
+    facts.tools.push({ symbol: index, container, ...(requires.length ? { requires } : {}) });
+  }
+  /** Tools of a remote server that the code may call: `read_tools: ['a', 'b']`, or a constant list of tool names. */
+  function toolList(value: ts.Expression, access: string | null): void {
+    for (const element of elementsOf(value) ?? []) {
+      if (!ts.isStringLiteralLike(element)) continue;
+      const container = enclosing(element);
+      facts.tools.push({ symbol: add(element.text, `tool:${element.text}`, 'tool', element, false), container, ...(access ? { requires: [`access:${access}`] } : {}) });
+    }
   }
 
   /** Collects string pieces joined by `+`, remembering where each piece starts. */
@@ -656,7 +675,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const key = `${fact.op}:${fact.object}:${fact.name}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      facts.sql.push({ op: fact.op, object: fact.object, name: fact.name, by, span: positions.span(at(fact.start), Math.max(at(fact.start) + 1, Math.min(at(fact.end), node.getEnd()))), ...(fact.note ? { note: fact.note } : {}) });
+      facts.sql.push({ op: fact.op, object: fact.object, name: fact.name, by, span: positions.span(at(fact.start), Math.max(at(fact.start) + 1, Math.min(at(fact.end), node.getEnd()))), ...(fact.note ? { note: fact.note } : fact.table ? { note: `on ${fact.table}` } : {}), ...(fact.keys && fact.name && !/[^\w]/.test(fact.name) ? { keys: fact.keys.map(({ start, end, ...key }) => ({ ...key, span: positions.span(at(start), Math.max(at(start) + 1, Math.min(at(end), node.getEnd()))) })) } : {}) });
     }
   }
 
@@ -673,6 +692,15 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   function visit(node: ts.Node): void {
     if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return;
     if (ts.isObjectLiteralExpression(node)) tool(node);
+    if (ts.isPropertyAssignment(node) || (ts.isVariableDeclaration(node) && node.initializer)) {
+      const name = ts.isIdentifier(node.name) ? node.name.text : '';
+      const access = /^(read|write|setup)_tools$/.exec(name)?.[1];
+      if (access && ts.isPropertyAssignment(node)) toolList(node.initializer, access);
+      else if (/(?:^|_)TOOL_NAMES$/.test(name)) toolList(node.initializer!, null);
+      const own = ts.isVariableDeclaration(node) ? declared.get(node) : undefined;
+      const list = own !== undefined && symbols.list[own]!.kind === 'variable' ? elementsOf(node.initializer) : null;
+      if (list?.length && list.length <= 500 && list.every((element) => ts.isStringLiteralLike(element) && element.text.startsWith('/'))) facts.lists.push({ symbol: own!, values: list.map((element) => (element as ts.StringLiteral).text) });
+    }
     if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken))
       && !(ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken)) {
       sql(node);
@@ -756,6 +784,19 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     } else facts.dynamicCalls += 1;
   }
 
+  /** `for (const p of PREFIXES) app.use(`${p}/*`, …)` where another file holds the list. */
+  function overList(node: ts.Expression): { list: FactTarget; prefix: string; suffix: string } | null {
+    const value = unwrap(node)!;
+    const simple = ts.isTemplateExpression(value) && value.templateSpans.length === 1 ? value : null;
+    const name = simple ? unwrap(simple.templateSpans[0]!.expression) : value;
+    if (!name || !ts.isIdentifier(name)) return null;
+    const declaration = checker.getSymbolAtLocation(name)?.declarations?.[0];
+    if (!declaration || !ts.isVariableDeclaration(declaration) || !ts.isForOfStatement(declaration.parent.parent)) return null;
+    const over = unwrap(declaration.parent.parent.expression);
+    const list = over ? chain(over) : null;
+    return list ? { list: list.target, prefix: simple?.head.text ?? '', suffix: simple?.templateSpans[0]!.literal.text ?? '' } : null;
+  }
+
   function route(node: ts.CallExpression, access: ts.PropertyAccessExpression, router: RouterRef): void {
     const verb = access.name.text;
     const args = [...node.arguments];
@@ -783,7 +824,15 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       return found ? [found.target] : [];
     });
     if (verb === 'use') {
-      facts.mounts.push({ parent: router, path: paths.length === 1 ? paths[0]! : null, child: { key: '' }, span: nameSpan, before: handlers, middleware: true });
+      const inline = rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument) && !scopes.has(argument));
+      for (const handler of inline) {
+        const shown = paths.length === 1 ? paths[0] ?? '?' : '?';
+        const index = symbols.add({ name: `use ${shown}`, q: `use:${shown}`, kind: 'middleware', exported: false, span: nameSpan });
+        scopes.set(handler, index);
+        handlers.push({ local: index });
+      }
+      const over = paths.length === 1 && paths[0] === null && pathNode ? overList(pathNode) : null;
+      for (const path of paths) facts.mounts.push({ parent: router, path, child: { key: '' }, span: nameSpan, before: handlers, middleware: true, text: rest.map((argument) => (isFunction(unwrap(argument)) ? 'inline function' : argument.getText(source).replace(/\s+/g, ' '))).join(', ').slice(0, 120), ...(over ? { over } : {}) });
       return;
     }
     for (const method of methods) for (const path of paths) {
