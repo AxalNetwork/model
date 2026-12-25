@@ -1,0 +1,162 @@
+{
+  "q6-01": {
+    "cause": "insufficient-evidence",
+    "why": "The host still shows the old version, but it was read before publish began, and publish then succeeded. The smoke job broke while setting up Node and never probed the service, so neither a failed deployment nor an unhealthy service is shown."
+  },
+  "q6-02": {
+    "cause": "dependency-failure",
+    "why": "Every job that installs packages stops at Install deps, and nine of ten name the same lockfile mismatch; the base installed cleanly. The one unread log is the same step of the same run and changes nothing."
+  },
+  "q6-03": {
+    "cause": "security-check-missing",
+    "why": "The rules require secret scan, and on the head its job and its check are both skipped while the run is complete and every other job succeeded. The gap concerns only an expired artifact of a successful job."
+  },
+  "q6-04": {
+    "cause": "smoke-failure",
+    "why": "Publish succeeded, the API host serves the head commit both before and after the probe, and the probe got 500 instead of 200 from it. The observation of the old version on the web host predates the publish."
+  },
+  "q6-05": {
+    "cause": "flaky-test",
+    "why": "debounce.test.tsx failed in attempt 1 and passed in attempt 2 of the same run on the same commit, shown by an assertion record for each attempt."
+  },
+  "q6-06": {
+    "cause": "insufficient-evidence",
+    "why": "The matching base run is dated entirely after the time of the read, so it cannot have been observed as recorded. Without a trustworthy base, red-main and a change-owned error cannot be separated."
+  },
+  "q6-07": {
+    "cause": "insufficient-evidence",
+    "why": "The signature says the registry was unreachable in Install deps, but that step succeeded and Run shard is what failed. No record explains the step that failed."
+  },
+  "q6-08": {
+    "cause": "insufficient-evidence",
+    "why": "Publish of the head succeeded, but the host served a third commit before, during and after the probe. Another release overtaking this one and an activation that never took effect both fit, and the probe did not test the head."
+  },
+  "q6-09": {
+    "cause": "insufficient-evidence",
+    "why": "Secret scan was skipped, but the branch rules could not be read, so it is unknown whether the check is required. Nothing on the commit failed."
+  },
+  "q6-10": {
+    "cause": "insufficient-evidence",
+    "why": "The read came five minutes into a run that is still going: one shard has failed but its log is not yet available, and the required scan may still be created. Neither the failure nor the absent check can be judged yet."
+  },
+  "q6-11": {
+    "cause": "red-main",
+    "why": "The head and the exact base commit fail the same shard with the same assertion in refund-window.test.ts, and the base ran before the head. The only baseline gap is an expired artifact of a job that succeeded."
+  },
+  "q6-12": {
+    "cause": "insufficient-evidence",
+    "why": "Publish was refused in attempt 1, but the host served the head commit during attempt 2, so that refusal was overcome. Attempt 2 also failed and none of its jobs were read, so the current failure has no known cause."
+  },
+  "q6-13": {
+    "cause": "insufficient-evidence",
+    "why": "The shard fails once on the head and passes later, but the passing run is on another commit, and the log of the failure was not read. That is neither proof of a flaky test nor of any other cause."
+  },
+  "q6-14": {
+    "cause": "insufficient-evidence",
+    "why": "The assertion record says fail although expected and actual test counts are both 212, and the signature is a bare non-zero exit. No failing test is named, so the failed job cannot be put down to the code."
+  },
+  "q6-15": {
+    "cause": "insufficient-evidence",
+    "why": "The head and the baseline show the same assertion, but every baseline run and job is attributed to a third commit rather than to the base. The state of the real base is unread, so neither red-main nor a change-owned error is proven."
+  },
+  "q6-16": {
+    "cause": "migration-conflict",
+    "why": "The migration check on the head names two files that share number 0057, and the same check passed on the base. All other jobs succeeded."
+  },
+  "q6-17": {
+    "cause": "insufficient-evidence",
+    "why": "Only an issue suggests an unstable test. The head has a single attempt whose signature is a bare non-zero exit with no test named, so neither a flaky test nor a code error is shown."
+  },
+  "q6-18": {
+    "cause": "insufficient-evidence",
+    "why": "The assertion names a job that is not among the records read, and its run could not be resolved, so it cannot be tied to this commit. All jobs that were read succeeded and the failing one is on an unread page."
+  },
+  "q6-19": {
+    "cause": "insufficient-evidence",
+    "why": "The shard hit its time limit with no failing test named, and the test count is unavailable. One timeout fits a hanging change, a hanging flaky test or a slow machine equally well."
+  },
+  "q6-20": {
+    "cause": "insufficient-evidence",
+    "why": "The base carries the same assertion as the head, but it is attached to a base job and run that both succeeded. An open issue also reports it on main. Either the signature or the conclusion is wrong, so red-main and a change-owned error both stay open."
+  },
+  "q6-21": {
+    "cause": "insufficient-evidence",
+    "why": "The migration check failed, but only the end of its log was read and it shows just a non-zero exit. A number clash, an edited file and a plain SQL error in the new file are all still possible."
+  },
+  "q6-22": {
+    "cause": "insufficient-evidence",
+    "why": "The registry error belongs to attempt 1; in attempt 2 the install succeeded and the shard failed later, in Run shard, with an unread log. The earlier cause does not explain the current failure."
+  },
+  "q6-23": {
+    "cause": "insufficient-evidence",
+    "why": "The job record says dependency audit has been queued without a runner for hours, but the check of the same name and the whole run on the same commit completed successfully. The records contradict each other and no failure is shown."
+  },
+  "q6-24": {
+    "cause": "insufficient-evidence",
+    "why": "Smoke reports a version mismatch, but the publish job record is missing from the read and the host returned no version. Whether publish failed or the published service is wrong cannot be decided."
+  },
+  "q6-25": {
+    "cause": "insufficient-evidence",
+    "why": "The admission job failed while fetching the manifest, and its policy step was skipped, so nothing refused the candidate. A bare non-zero exit does not say why the fetch failed."
+  },
+  "q6-26": {
+    "cause": "admission-failure",
+    "why": "The admission job failed in its policy step with admission-refused, and migrate, publish and smoke were all skipped. CI on the same commit is green and the hosts still serve the previous version, as expected."
+  },
+  "q6-27": {
+    "cause": "insufficient-evidence",
+    "why": "The required secret scan is not among the checks, but the second page of checks was not read. Its absence is therefore unproven, and everything that was read succeeded."
+  },
+  "q6-28": {
+    "cause": "typecheck-failure",
+    "why": "The only failed job on the head is frontend (typecheck) with TS2322 in Plan.tsx, and that job succeeded on the base. The assertion failure belongs to an earlier, other commit."
+  },
+  "q6-29": {
+    "cause": "insufficient-evidence",
+    "why": "Attempt 2 is green, but its assertion record says the test that failed in attempt 1 was skipped, so there is no second outcome for it. The base shard was skipped too, so flaky, change-owned and inherited all stay open."
+  },
+  "q6-30": {
+    "cause": "insufficient-evidence",
+    "why": "The Deploy run ended as a startup failure without creating any job. Admission, migration and publish were never tried, so no release step can be blamed, and nothing states why the run did not start."
+  },
+  "q6-31": {
+    "cause": "insufficient-evidence",
+    "why": "The only assertion is attached to frontend (test), which succeeded, while the worker shard that really failed has an unread log. The assertion does not explain the failed job."
+  },
+  "q6-32": {
+    "cause": "runner-capacity",
+    "why": "The failed shard carries a runner-lost signature and its Run shard step never reached a conclusion; no test failure is reported. The gate job only repeats the shard outcome, and the base is green."
+  },
+  "q6-33": {
+    "cause": "insufficient-evidence",
+    "why": "The head shows a type error, but the queue base is unknown and no baseline was read, while an open issue names the same error on main. A change-owned error and a red main cannot be separated."
+  },
+  "q6-34": {
+    "cause": "insufficient-evidence",
+    "why": "The head has a bundle error, but the base build job was cancelled during install, and an open issue already lists the same signature. It cannot be told whether the change or main owns the failure."
+  },
+  "q6-35": {
+    "cause": "code-error",
+    "why": "The same assertion in discount-stack.test.ts fails in both attempts on the head, while the base ran the same shard successfully with a complete read. The green run belongs to another commit and the gap only concerns an issue search."
+  },
+  "q6-36": {
+    "cause": "queue-delay",
+    "why": "On the head nothing has failed: the last shard was created half a minute before the read and simply has no runner yet. The build failure belongs to an earlier run on another commit."
+  },
+  "q6-37": {
+    "cause": "deployment-failure",
+    "why": "Admission and migrate succeeded, then the publish job failed at upload with publish-refused; smoke was skipped and both hosts still serve the previous version afterwards."
+  },
+  "q6-38": {
+    "cause": "insufficient-evidence",
+    "why": "The same shard fails on the base, where only one of three failing files was read. The head failure may or may not be among the other two, so red-main and a change-owned error both stay open."
+  },
+  "q6-39": {
+    "cause": "insufficient-evidence",
+    "why": "The smoke probe failed, but it finished before publish started, so it cannot have tested this release. The host was only read before the publish as well, so the health of the new version is unknown."
+  },
+  "q6-40": {
+    "cause": "insufficient-evidence",
+    "why": "Two shards never got a runner, but the run was cancelled after three minutes, just when a run for a newer commit on the branch began. The wait was cut off, so neither a capacity problem nor any failure is shown."
+  }
+}
