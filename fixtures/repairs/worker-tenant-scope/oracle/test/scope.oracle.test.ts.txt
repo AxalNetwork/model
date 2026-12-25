@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { invoicesApp } from '../src/routes/invoices.ts';
+
+const rows = [{ id: 'i1', tenant: 't1', total: 100 }, { id: 'i2', tenant: 't2', total: 200 }];
+
+test('another tenant gets 404 and no content', () => {
+  const r = invoicesApp(rows).request('GET', '/api/invoices/i2', { tenant: 't1' });
+  assert.deepEqual(r, { status: 404, body: { error: 'not_found' } });
+});
+
+test('the owner reads the invoice', () => {
+  assert.deepEqual(invoicesApp(rows).request('GET', '/api/invoices/i2', { tenant: 't2' }).body, { id: 'i2', total: 200 });
+});

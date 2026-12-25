@@ -1,0 +1,101 @@
+/** A synthetic product repository, a mock publisher and complete signed evidence. Nothing here opens a socket. */
+import { deriveId, digestOf, linkTo, seal, type Draft, type OperationReceipt, type Review } from '#shared';
+import type { Attested, CapabilityGrant } from '../../../security/index.ts';
+import { POLICY, PROJECT, REPOSITORY, SOURCE_SHA, TASK_ID, World, type SyntheticPrincipal } from '../../../security/testing.ts';
+import { HandoffDesk, rulesDigestOf, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffPacket, type PacketDraft, type ProductReader, type ProductState, type ReceiptEvidence } from './index.ts';
+
+export const ISSUE = 4242;
+export const APP = 15368;
+export const CONFIG: HandoffConfig = { repository: REPOSITORY, branchPrefix: 'agent/axal-model/', claimHolder: 'axal-model', fallbackAppId: null, maxStateAgeMs: 60_000 };
+export const PATCH: HandoffPacket['patch'] = { digest: digestOf('synthetic patch'), files: [{ path: 'cloudflare-worker/src/routes/example.ts', before: digestOf('old'), after: digestOf('new') }] };
+
+/** The mock publisher. Like a careful real one, it keeps one draft for each idempotency key. */
+export class MockDrafts implements DraftPort {
+  readonly created: Parameters<DraftPort['createDraft']>[0][] = [];
+  readonly #ids = new Map<string, string>();
+  /** `lost`: the draft is created and the answer never arrives. `refused`: nothing is created. */
+  failure: 'none' | 'lost' | 'refused' = 'none';
+  before: () => Promise<void> | void = () => {};
+  async createDraft(draft: Parameters<DraftPort['createDraft']>[0]): Promise<{ draftId: string }> {
+    await this.before();
+    if (this.failure === 'refused') throw new Error('synthetic refusal');
+    const known = this.#ids.get(draft.idempotencyKey);
+    const draftId = known ?? `mock-draft-${draft.idempotencyKey.slice(7, 19)}`;
+    if (!known) { this.created.push(draft); this.#ids.set(draft.idempotencyKey, draftId); }
+    if (this.failure === 'lost') throw new Error('synthetic lost answer');
+    return { draftId };
+  }
+  async find(key: string): Promise<{ draftId: string } | null> { const draftId = this.#ids.get(key); return draftId ? { draftId } : null; }
+}
+
+export class HandoffWorld {
+  readonly world: World;
+  readonly drafts = new MockDrafts();
+  readonly desk: HandoffDesk;
+  readonly grants = new Map<string, CapabilityGrant>();
+  state: ProductState;
+  reads = 0;
+  onRead: () => void = () => {};
+
+  constructor(world = new World(), config: Partial<HandoffConfig> = {}) {
+    this.world = world;
+    const required = ['frontend (build)', 'worker (typecheck)', 'scan'];
+    this.state = {
+      repository: REPOSITORY, readAt: '', complete: true, main: { branch: 'main', sha: SOURCE_SHA }, issue: { number: ISSUE, state: 'open' }, claim: null, redMain: null, pulls: [],
+      rules: { branch: 'main', requiredChecks: required.map((context) => ({ context, appId: APP })), requiresPullRequest: true, requiredApprovals: 0, requiresMergeQueue: true, strictUpToDate: false },
+      checks: required.map((name, i) => ({ name, appId: APP, headSha: SOURCE_SHA, status: 'completed', conclusion: 'success', checkId: i + 1 })),
+    };
+    const reader: ProductReader = { read: async () => { this.reads += 1; const copy = structuredClone({ ...this.state, readAt: this.state.readAt || this.world.now() }); this.onRead(); return copy; } };
+    this.desk = new HandoffDesk({ db: world.db, clock: world.clock, engine: world.engine, config: { ...CONFIG, ...config }, reader, drafts: this.drafts });
+  }
+
+  receipt(type: 'test' | 'security', over: Partial<Draft<'OperationReceipt'>> = {}, subject: Record<string, unknown> = { patchDigest: PATCH.digest, commandId: 'node.test', type }, by: SyntheticPrincipal = 'tool:test-runner'): ReceiptEvidence {
+    const now = this.world.now();
+    const record: OperationReceipt = seal<'OperationReceipt'>({
+      kind: 'OperationReceipt', id: deriveId('rcp', type, now), project: PROJECT, taskId: TASK_ID, sourceSha: SOURCE_SHA, policyVersion: POLICY, createdAt: now, actor: { type: by.split(':')[0] as 'tool', id: by, profile: null }, links: [], operation: 'sandbox.exec', idempotencyKey: `synthetic:${type}:${now}`,
+      attempt: 1, status: 'succeeded', effect: 'none', startedAt: now, finishedAt: now, authorization: null, fence: 1, inputDigest: digestOf(subject), outputDigest: digestOf('ok'), exitCode: 0, cost: { currency: 'USD', state: 'not_applicable', reservedMicros: 0, billedMicros: null }, error: null, evidenceState: 'observed', ...over,
+    });
+    return { type, name: `synthetic ${type} run`, record, attestation: this.world.sign(by, 'receipt', record.digest), subject };
+  }
+  review(tested: OperationReceipt, over: Partial<Draft<'Review'>> = {}, by: SyntheticPrincipal = 'agent:reviewer-1', patchDigest = PATCH.digest): Attested<Review> {
+    const now = this.world.now();
+    const record = seal<'Review'>({
+      kind: 'Review', id: deriveId('rev', by, now), project: PROJECT, taskId: TASK_ID, sourceSha: SOURCE_SHA, policyVersion: POLICY, createdAt: now, actor: { type: 'agent', id: by, profile: 'independent-reviewer' }, links: [],
+      subject: { rel: 'subject', kind: 'Artifact', id: deriveId('art', 'patch', patchDigest), digest: patchDigest }, authorId: 'agent:writer-1', verdict: 'accepted', checks: [{ name: 'clean replay', status: 'passed', receipt: linkTo('receipt', tested) }], findings: [], limitations: ['Synthetic.'], ...over,
+    });
+    return { record, attestation: this.world.sign(by, 'review', record.digest) };
+  }
+  evidence(): Pick<HandoffBundle, 'receipts' | 'review'> { const receipts = [this.receipt('test'), this.receipt('security')]; return { receipts, review: this.review(receipts[0]!.record) }; }
+  draft(over: Partial<PacketDraft> = {}): PacketDraft {
+    return {
+      taskId: TASK_ID, purpose: 'change', authorId: 'agent:writer-1', issue: ISSUE, base: { branch: 'main', sha: SOURCE_SHA }, branch: `agent/axal-model/${ISSUE}-return-404`, patch: PATCH, rulesDigest: rulesDigestOf(this.state.rules),
+      title: 'Return 404 for an unknown synthetic id', summary: 'The synthetic handler answered 500 for an unknown id. It now answers 404.', limitations: ['Synthetic change.'], securityNotes: ['No new endpoint, secret or dependency.'], rollback: 'Revert this one commit. No data changes.', ...over,
+    };
+  }
+  #grant(who: SyntheticPrincipal, capability: string, packetId: string): CapabilityGrant {
+    const key = `${who} ${packetId}`;
+    const grant = this.grants.get(key) ?? this.world.issue(who, { capabilities: [capability], resources: [{ type: 'artifact', id: packetId }], dataClasses: ['task_state'] }).grant;
+    this.grants.set(key, grant);
+    return grant;
+  }
+  signedFor(who: SyntheticPrincipal, capability: string, packet: Pick<HandoffPacket, 'id'>, approval: { decisionId: string; subjectId: string; subjectDigest: string } | null = null) {
+    this.world.clock.advance(1);
+    return this.world.signed(this.#grant(who, capability, packet.id), capability, { type: 'artifact', id: packet.id, dataClass: 'task_state' }, { approval });
+  }
+  approve(packet: HandoffPacket, over: Parameters<World['decide']>[1] = {}): string {
+    const d = this.world.decide({ kind: 'Artifact', id: packet.id, digest: packet.digest }, { decisionType: 'publication', actions: ['handoff.publish_mock'], requestedBy: 'agent:coordinator-1', expiresAt: this.world.now(3_600_000), ...over });
+    const admitted = this.world.engine.admitDecision(d.decision, d.attestation);
+    if (!admitted.ok) throw new Error(`the synthetic approval was refused: ${admitted.code}`);
+    return d.decision.id;
+  }
+  /** The bundle of `prepare`, or a failed test. */
+  async prepared(draft = this.draft(), evidence = this.evidence()): Promise<HandoffBundle> {
+    const answer = await this.prepare(draft, evidence);
+    if (!answer.ok) throw new Error(`the packet was refused: ${answer.code}`);
+    return answer.bundle;
+  }
+  prepare(draft = this.draft(), evidence = this.evidence()) { return this.desk.prepare({ signed: this.signedFor('agent:coordinator-1', 'handoff.prepare', { id: deriveId('art', 'handoff', REPOSITORY, draft.issue, draft.base.sha, draft.patch.digest) }), draft, evidence }); }
+  publish(bundle: HandoffBundle, decisionId: string, subjectDigest = bundle.packet.digest) {
+    return this.desk.publish({ signed: this.signedFor('system:publisher-1', 'handoff.publish_mock', bundle.packet, { decisionId, subjectId: bundle.packet.id, subjectDigest }), bundle });
+  }
+}

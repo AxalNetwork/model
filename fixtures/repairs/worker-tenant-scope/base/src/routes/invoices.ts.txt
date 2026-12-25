@@ -1,0 +1,10 @@
+import { Router } from '../router.ts';
+
+export interface Invoice { id: string; tenant: string; total: number }
+
+export function invoicesApp(rows: readonly Invoice[]): Router {
+  return new Router().on('GET', '/api/invoices/:id', (c) => {
+    const row = rows.find((r) => r.id === c.params['id']);
+    return row ? { status: 200, body: { id: row.id, total: row.total } } : { status: 404, body: { error: 'not_found' } };
+  });
+}

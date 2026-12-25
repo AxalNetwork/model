@@ -1,0 +1,5 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+export function listActiveDeals(db: DatabaseSync): string[] {
+  return db.prepare('SELECT id, name FROM deals ORDER BY id').all().map((r) => String(r['id']));
+}

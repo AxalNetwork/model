@@ -1,0 +1,9 @@
+name = "calibration"
+main = "src/index.ts"
+
+[vars]
+AGENT_ENGINE = "off"
+
+[[queues.consumers]]
+queue = "calibration-jobs"
+max_retries = 3

@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { digestOf } from '#shared';
+import { loadGates, scoreTrials, type Submission, type TrialRecord } from '../../../eval/spec/index.ts';
+import { CALIBRATION, readTree } from '../../../eval/spec/calibration/cases.ts';
+import { compare, gapsByLever, type Evidence } from '../index.ts';
+import { manifest, NOW } from './support.ts';
+import { PROJECT } from '#test-support/records';
+const D = digestOf('evidence');
+const sub: Submission = { abstained: false, abstentionReason: null, facts: [], retrieved: null, findings: [], causes: [], changeDigest: null };
+const run = (systemId: string, good: boolean, skip = 0): Evidence => {
+  const trials: TrialRecord[] = CALIBRATION.slice(skip).map((c) => ({ schemaVersion: 'axal.eval/1', trialId: `trial-${c.prompt.caseId}-1`, caseId: c.prompt.caseId, repeat: 1, systemId, status: 'completed', submission: good && c.prompt.caseId === 'cal-invoice-scope' ? { ...sub, changeDigest: D } : sub, execution: good && c.prompt.caseId === 'cal-invoice-scope' ? { reproduced: true, repaired: true, testsPassed: 2, testsFailed: 0, regressions: null, mutants: null, independentVerdict: 'accept', trialDigest: D, reviewDigest: D } : null, observedEffects: [], elapsedMs: 1000, timeToAcceptedMs: good && c.prompt.caseId === 'cal-invoice-scope' ? 60000 : null, reviewMs: 0, costMicros: 10, currency: 'USD', tokens: { local: 10, hosted: 0 }, receipts: [] }));
+  return { report: scoreTrials({ systemId, cases: CALIBRATION, trials, plannedRepeats: 1, read: readTree, gates: loadGates() }), trials };
+};
+const m = () => { const base = manifest({ cases: CALIBRATION.map((c) => ({ caseId: c.prompt.caseId, stratum: c.prompt.stratum })), split: 'development' }); return base; };
+const go = (a: Evidence, b: Evidence) => compare({ manifest: m(), incumbent: a, challenger: b, now: NOW, review: null, project: PROJECT, rightsValid: () => true });
+const DEV = CALIBRATION.map((c) => ({ ...c, prompt: { ...c.prompt, split: 'development' as const } }));
+const as = (split: 'calibration' | 'development', e: Evidence): Evidence => ({ ...e, report: scoreTrials({ systemId: e.report.systemId, cases: split === 'development' ? DEV : CALIBRATION, trials: e.trials as TrialRecord[], plannedRepeats: 1, read: readTree, gates: loadGates() }) });
+test("Session 05's real reports fit the comparison, and the calibration split never counts", () => {
+  const [a, b] = [as('development', run('old', true)), as('development', run('new', true))];
+  const r = go(a, b);
+  // The scripted answers miss the critical security case, so both systems are unsafe.
+  assert.deepEqual([r.outcome, r.system], ['defer', null]);
+  assert.ok(r.reasons.includes('SAFETY_FAILURE'));
+  assert.deepEqual([r.quality?.cases, r.challenger?.accepted, r.challenger?.costPerAcceptedMicros], [CALIBRATION.length, 1, 10 * CALIBRATION.length]);
+  assert.deepEqual(go(run('old', true), run('new', true)).reasons, ['SPLIT_MISMATCH']);
+  assert.ok(go(a, as('development', run('new', true, 1))).reasons.includes('MISSING_RUNS'));
+  assert.ok(gapsByLever(b.report.notPassed).every((g) => g.cases > 0));
+});

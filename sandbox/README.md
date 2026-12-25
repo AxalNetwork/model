@@ -1,0 +1,91 @@
+# Isolated execution (#16)
+
+Runs a small list of commands on a private copy of one source snapshot. The result is a patch and a
+signed receipt. Nothing here can reach GitHub, a package registry or the host.
+
+**State:** execution is off by default. It turns on only while `verifyIsolation` holds a proof made on
+this machine, in this boot, with this launcher and toolchain, less than one hour ago. There is no weaker
+fallback. Without the proof, workspaces and patches still work, because they run no code.
+
+## How a job works
+
+1. `create` checks the signed request, the lease and the snapshot digest, then writes a private tree.
+2. `write` changes one file inside the write scope. It needs the digest of the version it replaces.
+3. `run` starts one listed command (`node.test` or `node.check`) in the guest. A caller chooses file names,
+   never a program, an option or a shell line.
+4. `patch` returns the changed files and a digest. Reviews, tests and approvals all name this digest.
+5. `destroy` ends everything and removes every trace. `recover` does the same for whatever a crash left.
+
+Use `src/sandbox/index.ts`. `src/sandbox/testing.ts` shows complete examples.
+
+## What the guest gets
+
+| Resource | Rule |
+| --- | --- |
+| User | uid 10001 inside, an unused host user outside. Each run has its own. No capabilities, `no_new_privs`. |
+| Files | Read-only source, toolchain and approved dependencies. Writable `/tmp` and `/out` in memory, not executable, gone at the end. No `/proc`, `/sys`, `/etc`, home folder or host path. |
+| Programs | Node.js and its libraries, checked by digest before each run. No shell, Git or package manager. |
+| Network | None. Own namespace without interfaces, and a system call filter refuses to create a network socket. |
+| Environment | Seven fixed variables. Nothing is inherited, so there is no credential to steal. |
+| Limits | Memory, processes and CPU by control group; storage and file size by mount and rlimit; wall time by the launcher; output by the host. Each has a hard maximum. |
+| Dependencies | Only sets that a person approved by digest. Nothing is installed, and no install script runs. |
+
+The first process of the guest owns all others. When it ends, the kernel ends the rest. Cleanup then
+checks that the control group and the host user have no process left. If they do, the workspace stays
+closed and is reported as stuck; its user is not reused.
+
+Authority is checked before the run, every 100 ms during it, and once more at the end. A revoked grant, a
+lost lease, an expired workspace or a cancellation kills the job and makes its result unusable.
+
+## Receipts
+
+The host writes the receipt after the guest is gone and signs it with a key that the guest never sees.
+`inputDigest` covers the source commit, base tree, patch, command, limits, dependencies, toolchain and
+isolation proof (`RunEvidence`). Output is untrusted text: terminal control characters are replaced and
+lines that look like secrets are withheld.
+
+## Running the tests
+
+```bash
+sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 npm test
+```
+
+The isolation tests need Linux, `python3` and permission to create control groups, which usually means
+root. The launcher gives root up before it reads anything from the job. Elsewhere these tests are skipped
+with the failed check as the reason. `AXAL_REQUIRE_SANDBOX=1` turns a skip into a failure.
+
+## Limitations
+
+- **The guest shares the host's kernel.** A kernel flaw could let hostile code out. This boundary fits
+  code that our own models wrote and a person will review. It is not approved for hostile workloads, and
+  no other secrets should live on the host.
+- **A test result is only as honest as the tests.** Code under test controls its own exit code, and a patch
+  that edits a test can make it pass. The receipt proves what ran, not that it was a good test. The
+  reviewer must look at changed tests.
+- `verifyIsolation` tries known ways out. Passing it is evidence, not proof of the absence of others.
+- Measured with Node.js 22.24.0 and 24.24.0 on Linux x86-64 with control groups version 1 only. Version 2 and arm64 are written but have
+  never run. The checks must pass on such a machine before anything runs there.
+- Ubuntu 24.04 restricts user namespaces for ordinary users (AppArmor). The checks may fail there until an
+  operator allows this launcher. It has not been tried, so CI on that system proves nothing about isolation yet.
+- macOS and Windows are not supported. Execution stays off.
+- Timing and shared CPU caches can leak information between jobs that run at the same time.
+- Only plain Node.js commands exist. The StudioOS suites that need workerd, a browser or a network do not
+  run here.
+- A process killed with the whole machine leaves folders behind until `recover` runs.
+
+## Alternatives that were considered
+
+| Option | Result |
+| --- | --- |
+| Virtual machine for each job | Strongest boundary. Not usable here: the machine has no `/dev/kvm`. Preferred for hostile code later. |
+| Docker or Podman | Needs a daemon or an image registry, and access to its socket equals root on the host. No daemon ran here. |
+| bubblewrap | Same kernel features as this launcher. A new system package, and not installed. |
+| Node.js permission model | Not a boundary against hostile code, by its own documentation. |
+| Cloudflare Sandbox in StudioOS | A disabled preview there, and using it would create paid resources. |
+
+## Compared with StudioOS
+
+Read-only, at commit `3623f3b15ad60125d276023c5792a72af5f82527`. `workspace-engine` is a disabled preview
+whose own notes exclude hostile workloads. `agent-compute` has its admission switched off and uses one
+virtual machine per job. This module takes over their ideas (fences against replay, a tombstone before
+cleanup, a non-root user, no internet) and no code. A StudioOS lease or approval has no effect here.

@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+import { listActiveDeals } from '../src/deals.ts';
+
+function migrated(): DatabaseSync {
+  const db = new DatabaseSync(':memory:');
+  const dir = new URL('../sql/migrations/', import.meta.url);
+  for (const f of readdirSync(dir).sort()) db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  return db;
+}
+
+test('deals are listed in order', () => {
+  const db = migrated();
+  db.exec("INSERT INTO deals (id, name) VALUES ('b', 'B'), ('a', 'A')");
+  assert.deepEqual(listActiveDeals(db), ['a', 'b']);
+});

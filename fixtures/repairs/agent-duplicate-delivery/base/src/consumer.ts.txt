@@ -1,0 +1,19 @@
+export interface Message { key: string }
+export type Outcome = 'done' | 'duplicate' | 'retry';
+
+export class Consumer {
+  readonly #claims = new Set<string>();
+  readonly #job: (m: Message) => Promise<void>;
+  constructor(job: (m: Message) => Promise<void>) { this.#job = job; }
+
+  async deliver(m: Message): Promise<Outcome> {
+    if (this.#claims.has(m.key)) return 'duplicate';
+    try {
+      await this.#job(m);
+      this.#claims.add(m.key);
+      return 'done';
+    } catch {
+      return 'retry';
+    }
+  }
+}
