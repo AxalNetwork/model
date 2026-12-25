@@ -16,6 +16,14 @@ const latest = (checks: CheckRecord[]): CheckRecord | null => checks.reduce<Chec
   return a > b || (a === b && item.checkId > best.checkId) ? item : best;
 }, null);
 
+const SEVERITY: RequiredCheckState[] = ['failed', 'pending', 'skipped', 'satisfied'];
+const stateOf = (check: CheckRecord): RequiredCheckState => (check.status !== 'completed' ? 'pending' : check.conclusion === 'skipped' ? 'skipped' : check.conclusion === 'success' || check.conclusion === 'neutral' ? 'satisfied' : 'failed');
+/** A commit status and check runs of several apps can share a name. None of them replaces another, so the worst one counts. */
+const deciding = (checks: CheckRecord[]): CheckRecord | null => [...new Set(checks.map((item) => item.appId))]
+  .map((appId) => latest(checks.filter((item) => item.appId === appId))!)
+  .sort((a, b) => SEVERITY.indexOf(stateOf(a)) - SEVERITY.indexOf(stateOf(b)))[0] ?? null;
+const answers = (rule: RequiredRulesRecord['requiredChecks'][number], check: CheckRecord): boolean => check.name === rule.context && check.nameDigest === rule.contextDigest;
+
 /** Required checks on exactly `headSha`. Successes elsewhere are listed as ignored and change nothing. */
 export function checkStatus(store: EvidenceStore, options: { headSha: string; branch: string; clock: Clock; maxAgeMs?: number }): CheckStatusReport & { freshness: Freshness } {
   const { headSha, branch, clock } = options;
@@ -27,17 +35,16 @@ export function checkStatus(store: EvidenceStore, options: { headSha: string; br
   const observedAt = observed.every((time) => time !== undefined) ? (observed as string[]).sort()[0]! : null;
   const freshness = age(observedAt, clock, options.maxAgeMs ?? 5 * 60_000);
   if (freshness.state === 'stale') gaps.push({ resource: `checks:${headSha}`, code: 'partial-page', detail: 'the last read is too old to rely on' });
+  if (rules?.unevaluated?.length) gaps.push({ resource: `rules:${branch}`, code: 'unsupported-rule', detail: `not evaluated: ${rules.unevaluated.join(', ')}` });
   const mine = store.onCommit<CheckRecord>('check', headSha);
   const complete = readChecks?.coverage.complete ?? false;
   const others = store.current<CheckRecord>('check').filter((item) => item.headSha !== headSha && item.conclusion === 'success');
   const required = (rules?.requiredChecks ?? []).map((rule) => {
-    const named = mine.filter((item) => item.name === rule.context);
-    const found = latest(named.filter((item) => rule.appId === null || item.appId === rule.appId));
+    const named = mine.filter((item) => answers(rule, item));
+    const found = deciding(named.filter((item) => rule.appId === null || item.appId === rule.appId));
     let state: RequiredCheckState;
     if (!found) state = !complete ? 'unavailable' : named.length ? 'wrong-app' : 'missing';
-    else if (found.status !== 'completed') state = 'pending';
-    else if (found.conclusion === 'skipped') state = 'skipped';
-    else state = found.conclusion === 'success' || found.conclusion === 'neutral' ? 'satisfied' : 'failed';
+    else state = stateOf(found);
     // A success we saw may since have been replaced by a re-run that an incomplete read did not show.
     if (state === 'satisfied' && !complete) state = 'unavailable';
     return { context: rule.context, state, checkId: found?.checkId ?? null, sourceUrl: found?.sourceUrl ?? null, observedAt: found?.observedAt ?? null };
@@ -46,7 +53,7 @@ export function checkStatus(store: EvidenceStore, options: { headSha: string; br
   const verdict = has('failed') ? 'not-satisfied' : gaps.length || !rules ? 'inconclusive' : has('skipped', 'missing', 'wrong-app') ? 'not-satisfied' : has('pending') ? 'pending' : 'all-satisfied';
   return {
     schemaVersion: EVIDENCE_SCHEMA, repository: store.repository, headSha, observedAt, verdict, required, coverage: { complete: gaps.length === 0, gaps }, freshness,
-    ignoredOtherCommits: (rules?.requiredChecks ?? []).flatMap((rule) => others.filter((item) => item.name === rule.context).map((item) => ({ context: rule.context, headSha: item.headSha, checkId: item.checkId }))),
+    ignoredOtherCommits: (rules?.requiredChecks ?? []).flatMap((rule) => others.filter((item) => answers(rule, item)).map((item) => ({ context: rule.context, headSha: item.headSha, checkId: item.checkId }))),
   };
 }
 
@@ -58,11 +65,13 @@ export interface EvaluationWindow {
 }
 /** What an evaluation may see. `hidden` counts what was left out, without naming it. */
 export function evaluationView(store: EvidenceStore, window: EvaluationWindow): { issues: IssueRecord[]; pulls: PullRecord[]; hidden: number } {
-  if (!Number.isFinite(Date.parse(window.cutoff))) throw new AxalError('EVIDENCE_CUTOFF_INVALID', 'expected a timestamp');
+  // Without a zone the text would mean another moment on another machine.
+  if (!/T.*(?:Z|[+-]\d\d:\d\d)$/.test(window.cutoff) || !Number.isFinite(Date.parse(window.cutoff))) throw new AxalError('EVIDENCE_CUTOFF_INVALID', 'expected a timestamp');
+  const cutoff = new Date(window.cutoff).toISOString();
   const pick = <T extends IssueRecord | PullRecord>(records: T[]): Map<number, T> => {
     const seen = new Map<number, T>();
     // A revision written after the cutoff describes the future, so an older stored revision is used or none at all.
-    for (const record of records) if (record.updatedAt <= window.cutoff && record.updatedAt >= (seen.get(record.number)?.updatedAt ?? '')) seen.set(record.number, record);
+    for (const record of records) if (record.updatedAt <= cutoff && record.updatedAt >= (seen.get(record.number)?.updatedAt ?? '')) seen.set(record.number, record);
     return seen;
   };
   const allIssues = store.revisions<IssueRecord>('issue');
@@ -106,12 +115,14 @@ export function relatedWork(store: EvidenceStore, query: { issues?: readonly num
     for (const record of pulls) if (record.closes.includes(number)) add(record, `closes #${number}`);
   }
   const paths = new Set(query.paths ?? []);
+  let unread = 0;
   if (paths.size) for (const record of pulls) {
     const files = store.one<ChangedFilesRecord>('changed-files', `${record.number}@${record.headSha}`);
-    if (!files || !files.complete) { if (record.state === 'open') gaps.push({ resource: `pull:${record.number}`, code: 'partial-page', detail: 'changed files of the current head are not fully known' }); }
+    if (!files || !files.complete) { if (record.state === 'open') gaps.push({ resource: `pull:${record.number}`, code: 'partial-page', detail: 'changed files of the current head are not fully known' }); else unread += 1; }
     const shared = files?.files.filter((file) => paths.has(file.path) || (file.previousPath !== null && paths.has(file.previousPath))).map((file) => file.path) ?? [];
     if (shared.length) add(record, `changes ${shared.slice(0, 3).join(', ')}${shared.length > 3 ? ` and ${shared.length - 3} more` : ''}`);
   }
+  if (unread) gaps.push({ resource: 'pulls', code: 'partial-page', detail: `changed files of ${unread} closed pull requests are not fully known` });
   const wanted = words(query.title ?? '');
   if (wanted.size >= 2) for (const record of [...issues, ...pulls]) {
     const own = words(record.title);

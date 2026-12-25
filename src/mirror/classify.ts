@@ -12,7 +12,7 @@ const classOf = (entry: ManifestEntry): MirrorDataClass | null => {
 
 /**
  * A path is known only if this manifest admitted it. A trailing slash names a subtree, which is as sensitive as the
- * worst file in it. A graph or snapshot is named `owner/name@<full commit>` and must be the one that was mirrored.
+ * worst file in it, and is refused when it holds a file that would be refused alone. A graph or snapshot is named `owner/name@<full commit>` and must be the one that was mirrored.
  */
 export function classifier(manifest: Manifest): (resource: { type: string; id: string }) => MirrorDataClass | null {
   const known = new Map(manifest.entries.map((entry) => [entry.path, classOf(entry)]));
@@ -21,7 +21,11 @@ export function classifier(manifest: Manifest): (resource: { type: string; id: s
     if (type !== 'path') return null;
     if (!id.endsWith('/')) return known.get(id) ?? null;
     let worst: MirrorDataClass | null = null;
-    for (const [path, found] of known) if (found && path.startsWith(id) && RANK.indexOf(found) > (worst ? RANK.indexOf(worst) : -1)) worst = found;
+    for (const [path, found] of known) {
+      if (!path.startsWith(id)) continue;
+      if (!found) return null;
+      if (RANK.indexOf(found) > (worst ? RANK.indexOf(worst) : -1)) worst = found;
+    }
     return worst;
   };
 }

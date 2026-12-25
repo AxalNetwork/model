@@ -47,7 +47,7 @@ export class FakeGitHub {
     }
     if (part[0] === 'rules') { const rules = this.rules.get(decodeURIComponent(part[2]!)); return rules ? reply(page(rules)) : reply({}, 404); }
     if (part[0] === 'commits' && part[2] === 'check-runs') { const all = this.checks.get(part[1]!) ?? []; return reply({ total_count: all.length, check_runs: page(all) }); }
-    if (part[0] === 'commits' && part[2] === 'status') return reply({ sha: part[1], statuses: page(this.statuses.get(part[1]!) ?? []) });
+    if (part[0] === 'commits' && part[2] === 'status') return reply({ sha: part[1], total_count: (this.statuses.get(part[1]!) ?? []).length, statuses: page(this.statuses.get(part[1]!) ?? []) });
     if (path === 'actions/runs') { const all = this.runs.get(url.searchParams.get('head_sha')!) ?? []; return reply({ total_count: all.length, workflow_runs: page(all) }); }
     if (part[1] === 'runs' && part[5] === 'jobs') { const all = this.jobs.get(`${part[2]}/${part[4]}`) ?? []; return reply({ total_count: all.length, jobs: page(all) }); }
     if (part[1] === 'runs' && part[3] === 'attempts') return reply(this.attempts.get(`${part[2]}/${part[4]}`) ?? {}, this.attempts.has(`${part[2]}/${part[4]}`) ? 200 : 404);

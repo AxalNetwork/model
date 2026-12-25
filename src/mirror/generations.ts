@@ -41,6 +41,12 @@ function writeDurably(path: string, text: string): void {
   try { writeSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
 }
 
+/** Forces a finished file, or the names in a folder, to disk. */
+function sync(path: string): void {
+  const fd = openSync(path, 'r');
+  try { fsyncSync(fd); } finally { closeSync(fd); }
+}
+
 export class GenerationStore {
   readonly root: string;
   private readonly clock: Clock;
@@ -68,6 +74,7 @@ export class GenerationStore {
         // A manifest of one commit with a graph of another would cite lines that do not exist.
         if (artifact.commit !== commit) throw new AxalError('GENERATION_INCONSISTENT_REVISION', `generation inconsistent revision: ${artifact.name}`);
       }
+      for (const artifact of artifacts) sync(join(staging, artifact.name));
       const contentDigests = Object.fromEntries(artifacts.map((artifact) => [artifact.name, artifact.contentDigest]));
       const id = `${commit.slice(0, 12)}-${digestOf({ repository, commit, contentDigests }).slice(7, 23)}`;
       const target = join(this.root, 'generations', id);
@@ -81,7 +88,9 @@ export class GenerationStore {
         artifacts: Object.fromEntries(artifacts.map(({ name }) => [name, fileDigest(join(staging, name))])),
       };
       writeDurably(join(staging, 'generation.json'), canonicalize(generation));
+      sync(staging);
       renameSync(staging, target);
+      sync(join(this.root, 'generations'));
       this.activate(id, hooks);
       return generation;
     } finally {
@@ -96,6 +105,7 @@ export class GenerationStore {
     writeDurably(next, `${id}\n`);
     hooks.beforeActivate?.();
     renameSync(next, join(this.root, 'CURRENT'));
+    sync(this.root);
   }
 
   /** The active generation, or null before the first one. Verifies file digests. */

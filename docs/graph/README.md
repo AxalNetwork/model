@@ -51,8 +51,8 @@ node --disable-warning=ExperimentalWarning src/graph/score.ts --graph DB --inven
 
 ## StudioOS at the pinned commit
 
-Commit `cac104bc9730cf2c80942a48e9d924b1fb06a669`, indexer `extract/6+link/3`, 20,124 files, digest
-`sha256:f6caebeca930e1ab457f0a41d835cc5ce6e64fff8174d486eb6b892ae4e0ba64`.
+Commit `cac104bc9730cf2c80942a48e9d924b1fb06a669`, indexer `extract/6+link/4`, 20,124 files, digest
+`sha256:b9e84e468eb2f013459d308c75dbcfb93db954e13a1645f1ccbe539f753aa8c2`.
 
 | Unresolved | Count | Resolved | Main reasons |
 | --- | --- | --- | --- |
@@ -95,5 +95,7 @@ database is 251 MB, and a query takes 2 to 5 s from the command line, including 
 ## Limits
 
 - A static edge does not say that code runs. Calls through values, dependency injection and reflection are not followed.
+- Impact and test selection list what they could not follow: computed imports, excluded or unparsed files, and files beyond
+  the depth limit. On StudioOS that list is never empty, so do not use them alone to skip tests.
 - `impact` stops at distance 2 by default, because hub files reach most of the repository at 3.
 - Conventions such as the generated route registry are written in `conventions.ts` and will drift with StudioOS.

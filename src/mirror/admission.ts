@@ -39,7 +39,8 @@ export function pathExclusion(entry: TreeEntry, policy: AdmissionPolicy): { code
 export function languageOf(path: string, policy: AdmissionPolicy): string | null {
   const base = path.slice(path.lastIndexOf('/') + 1);
   const dot = base.lastIndexOf('.');
-  return policy.languages[base] ?? (dot > 0 ? policy.languages[base.slice(dot).toLowerCase()] : undefined) ?? null;
+  const known = (name: string): string | null => (Object.hasOwn(policy.languages, name) ? policy.languages[name]! : null);
+  return known(base) ?? (dot > 0 ? known(base.slice(dot).toLowerCase()) : null);
 }
 
 /**
@@ -48,7 +49,6 @@ export function languageOf(path: string, policy: AdmissionPolicy): string | null
  * names the format and line, never the value.
  */
 const SECRETS: [string, RegExp][] = [
-  ['private-key-block', /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----\s+(?:[A-Za-z0-9+/=]{40,}\s+){2}/],
   ['github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})\b/],
   ['aws-access-key', /\b(?:AKIA|ASIA)[A-Z2-7]{16}\b/],
   ['stripe-live-key', /\b[sr]k_live_[A-Za-z0-9]{20,}\b/],
@@ -57,6 +57,24 @@ const SECRETS: [string, RegExp][] = [
   ['anthropic-key', /\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_-]{80,}/],
   ['openai-key', /\bsk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}T3BlbkFJ[A-Za-z0-9_-]{20,}/],
 ];
+const KEY_HEADER = /-----BEGIN (?:[A-Z0-9]{1,12} ){0,3}PRIVATE KEY(?: BLOCK)?-----/g;
+/**
+ * Offset of a private key, or -1. A key is judged by its shape alone, because the fixed header of a real key looks like
+ * filler. Line breaks may be real or written as escapes, and header lines may come first. Each marker looks at a bounded
+ * piece of text, so hostile input cannot make this slow.
+ */
+function privateKeyAt(text: string): number {
+  for (const marker of text.matchAll(KEY_HEADER)) {
+    const start = marker.index + marker[0].length;
+    for (const line of text.slice(start, start + 1_000).split(/\\+[nrt]|[\r\n]/)) {
+      const body = line.replace(/^[\s"'`+,>|#*\\]+/, '');
+      if (body === '' || /^[A-Za-z-]{3,20}: /.test(body)) continue;
+      if (/^[A-Za-z0-9+/]{16}/.test(body)) return marker.index;
+      break;
+    }
+  }
+  return -1;
+}
 /** Values that say EXAMPLE, or repeat one letter, are documentation, not credentials. */
 const PLACEHOLDER = /EXAMPLE|(.)\1{7}|x{6}|0123456789|abcdef(?:ghij|0123)|1234567890/i;
 
@@ -65,6 +83,8 @@ export function contentExclusion(content: Buffer): { code: ExclusionCode; detail
   if (content.includes(0)) return { code: 'binary-content', detail: 'contains a NUL byte' };
   let text: string;
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(content); } catch { return { code: 'invalid-utf8', detail: 'not valid UTF-8' }; }
+  const key = privateKeyAt(text);
+  if (key >= 0) return { code: 'secret-content', detail: `private-key-block at line ${text.slice(0, key).split('\n').length}` };
   for (const [name, pattern] of SECRETS) {
     for (const match of text.matchAll(new RegExp(pattern, 'g'))) {
       if (!PLACEHOLDER.test(match[0])) return { code: 'secret-content', detail: `${name} at line ${text.slice(0, match.index).split('\n').length}` };
