@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/7';
+export const CLASSIFIER_VERSION = 'rules/8';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -234,6 +234,24 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       continue;
     }
 
+    // One attempt has one outcome. A run or a check that says otherwise was read at another moment, or the failure was allowed.
+    const opposite = runs.find((run) => run.runId === job.runId && run.attempt === job.attempt && run.conclusion === 'success')
+      ?? (passedOnHead(failure) ? undefined : checks.find((check) => check.conclusion === 'success' && (check.checkId === job.jobId || check.name === job.name)));
+    if (opposite) {
+      const ref = 'checkId' in opposite ? `check:${opposite.checkId}` : `run:${opposite.runId}/${opposite.attempt}`;
+      missing.add(`one later reading of job:${job.jobId} (${job.name}) and ${ref}, which disagree`);
+      add('insufficient-evidence', 0.6, `${job.name} is recorded as failed, and ${ref} as success.`, evidence);
+      add(cause, 0.4, 'The record of the job may be right.', evidence, [item(ref, opposite.headSha, `${ref}: success`, opposite.sourceUrl)]);
+      continue;
+    }
+    // A test that runs out of time is a failed test. Any other step that does so was stopped before it could say what is wrong.
+    if (primary?.code === 'timeout' && cause === 'code-error' && place !== 'code-error') {
+      missing.add(`what "${failure.step ?? job.name}" was waiting for when it ran out of time`);
+      add('insufficient-evidence', 0.6, `${job.name} ran out of time${failure.step ? ` in "${failure.step}"` : ''}, before it gave a result.`, evidence);
+      if (place) add(place, 0.35, 'The name of the step points to this.', evidence);
+      continue;
+    }
+
     // Infrastructure outcomes do not depend on the change, so the base does not matter.
     if (cause === 'runner-capacity' || primary?.code === 'registry-unreachable') { add(cause, 0.85, cause === 'runner-capacity' ? `${job.name} lost its runner or ran out of machine resources.` : 'The package registry could not be reached.', evidence); continue; }
 
@@ -303,7 +321,12 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       const baseRun = baseJobs.filter((other) => onBaseToo(other, job) && other.status === 'completed');
       const basePassed = baseRun.find((other) => other.conclusion === 'success');
       const again = repeated(failure);
-      if (basePassed) {
+      const unreadOnBase = basePassed && primary && RETRY_SENSITIVE.has(primary.code) ? baseRun.find((other) => other.conclusion !== null && FAILED.has(other.conclusion) && baseSignatures.every((entry) => entry.jobId !== other.jobId || entry.code === 'exit-nonzero')) : undefined;
+      if (unreadOnBase) {
+        missing.add(`failure signature of job:${unreadOnBase.jobId} (${unreadOnBase.name}) on the base commit`);
+        add('insufficient-evidence', 0.6, `${job.name} failed here, and on the base commit it failed once for a reason that was not read.`, [...evidence, item(`job:${unreadOnBase.jobId}`, unreadOnBase.headSha, `${unreadOnBase.name}: ${unreadOnBase.conclusion} on the base commit`, url(unreadOnBase))]);
+        add(cause, 0.4, `${job.name} may fail because of this change.`, evidence); add('flaky-test', 0.4, 'It may be the same unstable test.', evidence);
+      } else if (basePassed) {
         evidence.push(item(`job:${basePassed.jobId}`, basePassed.headSha, `${basePassed.name} passed on the base commit`, url(basePassed)));
         add(cause, 0.9, `${job.name} fails here and passes on the base commit.`, evidence);
       } else if (baseRun.length && !baseGaps.length && baseRun.every((other) => baseSignatures.some((entry) => entry.jobId === other.jobId))) {
@@ -343,7 +366,13 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     const waited = between(job.createdAt, job.completedAt);
     if (waited !== null && waited > LIMITS.queueMs && !jobs.some((other) => other !== job && slot(other) === slot(job) && other.attempt > job.attempt)) add('runner-capacity', 0.8, `${job.name} waited past its limit for a runner and was cancelled.`, [jobItem(job, `${job.name} waited ${minutes(waited)}, never had a runner and was cancelled; the limit is ${minutes(LIMITS.queueMs)}`)]);
   }
-  const waiting = jobs.filter((job) => WAITING.has(job.status) && !job.runnerAssigned);
+  // A finished run has no waiting job, so one of the two records is out of date.
+  const outdated = (job: JobRecord): RunRecord | undefined => runs.find((run) => run.runId === job.runId && run.attempt === job.attempt && run.status === 'completed');
+  const waiting = jobs.filter((job) => WAITING.has(job.status) && !job.runnerAssigned && !outdated(job));
+  for (const job of jobs) if (job.status !== 'completed' && outdated(job)) {
+    missing.add(`one later reading of job:${job.jobId} (${job.name}) and its run, which disagree`);
+    add('insufficient-evidence', 0.6, `${job.name} is recorded as ${job.status}, and its run as completed.`, [jobItem(job, `${job.name}: ${job.status}`)]);
+  }
   for (const job of waiting) {
     const age = job.createdAt === null ? null : now - Date.parse(job.createdAt);
     if (age === null) { missing.add(`creation time of job:${job.jobId}`); continue; }
@@ -375,15 +404,18 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     ...jobs.filter((job) => digest === undefined && job.name === name).map((job) => ({ conclusion: job.conclusion, status: job.status, ref: `job:${job.jobId}`, url: job.sourceUrl })),
   ];
   const checksComplete = !gapFor(/check|run|job/i) && (input.coverage.complete || gaps.length > 0);
+  // A run that was cancelled or could not start leaves out every check it holds. That says nothing about this one.
+  const halted = runs.find((run) => (run.conclusion === 'startup_failure' || run.conclusion === 'cancelled') && !runs.some((other) => other.runId === run.runId && other.attempt > run.attempt));
   for (const { context, contextDigest } of required) {
     const found = seen(context, contextDigest);
     if (found.some((entry) => entry.conclusion === 'success' || entry.conclusion === 'neutral' || (entry.conclusion !== null && FAILED.has(entry.conclusion)) || entry.status !== 'completed')) continue;
     const security = SECURITY.test(context);
     if (found.length) {
       const evidence = found.map((entry) => item(entry.ref, headSha, `${context}: ${entry.conclusion}`, entry.url));
-      if (security) add('security-check-missing', 0.8, `${context} is required and was ${found[0]!.conclusion} on this commit.`, evidence);
+      if (security && !(halted && found.every((entry) => entry.conclusion === 'cancelled'))) add('security-check-missing', 0.8, `${context} is required and was ${found[0]!.conclusion} on this commit.`, evidence);
       else missing.add(`a completed "${context}" on this commit; it was ${found[0]!.conclusion}`);
     } else if (!checksComplete) missing.add(`the complete list of checks on ${headSha.slice(0, 12)}, to know whether "${context}" exists`);
+    else if (security && halted) missing.add(`"${context}" on this commit; run:${halted.runId}/${halted.attempt} ended as ${halted.conclusion}`);
     else if (security) add('security-check-missing', 0.8, `${context} is required and does not exist on this commit.`, [item('rules', null, `${context} is required`, input.rules!.sourceUrl)], rejected.length ? [item('rejected', null, 'results on other commits were found and do not count', null)] : []);
     else missing.add(`"${context}" on this commit; it is required and was never reported`);
   }

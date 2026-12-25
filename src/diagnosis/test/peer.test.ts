@@ -40,7 +40,7 @@ test('D3 a partial read of the base is named and leaves the owner open', () => {
 
 // --- Less evidence never makes another answer firm ---------------------------
 
-const CASES = ['blind', 'blind-2', 'blind-3'].flatMap((set) => JSON.parse(readFileSync(new URL(`../../../fixtures/diagnosis/${set}/cases.json`, import.meta.url), 'utf8')) as Case[]);
+const CASES = ['blind', 'blind-2', 'blind-3', 'blind-4', 'blind-5'].flatMap((set) => JSON.parse(readFileSync(new URL(`../../../fixtures/diagnosis/${set}/cases.json`, import.meta.url), 'utf8')) as Case[]);
 const without: [string, (input: ReturnType<typeof expand>) => Partial<ReturnType<typeof expand>>][] = [
   ['error lines', () => ({ signatures: [] })],
   ['steps', (input) => ({ jobs: input.jobs.map((entry) => ({ ...entry, steps: [] })) })],
@@ -48,7 +48,7 @@ const without: [string, (input: ReturnType<typeof expand>) => Partial<ReturnType
   ['error lines, with a partial log read', (input) => ({ signatures: [], coverage: { complete: false, gaps: [...input.coverage.gaps, { resource: 'logs', code: 'partial-page', detail: 'the log was cut' }] } })],
 ];
 for (const [name, cut] of without) test(`D5 without ${name}, each case keeps its cause or becomes inconclusive`, () => {
-  assert.equal(CASES.length, 120);
+  assert.equal(CASES.length, 200);
   for (const entry of CASES) {
     const input = expand(entry);
     const [full, less] = [diagnose(input), diagnose({ ...input, ...cut(input) })];
@@ -78,11 +78,47 @@ test('D8 an exit code with a step name is still only a name', () => {
   open(ask({ subject: 'release', runs: [run(1, 'failure')], jobs: [{ ...job(1, 'deploy', 'failure'), steps: [{ name: 'Deploy to production', conclusion: 'failure' }] }], signatures: [code(1, 'exit-nonzero', 'exit 1')] }), /failure signature/);
 });
 test('D9 a compiler error that a second attempt does not show is not a firm cause', () => {
-  open(ask({ runs: [run(1, 'success')], jobs: [job(1, 'typecheck', 'failure'), { ...job(2, 'typecheck', 'success'), attempt: 2 }], signatures: [code(1, 'ts-error', 'TS2345 a.ts')], ...base([job(9, 'typecheck', 'success', { run: 9, commit: 'base' })]) }), /both failed and passed/);
+  open(ask({ runs: [run(1, 'failure')], jobs: [job(1, 'typecheck', 'failure'), { ...job(2, 'typecheck', 'success'), attempt: 2 }], signatures: [code(1, 'ts-error', 'TS2345 a.ts')], ...base([job(9, 'typecheck', 'success', { run: 9, commit: 'base' })]) }), /both failed and passed/);
 });
 test('D10 a failed probe says nothing until the publish step was read', () => {
   open(ask({ subject: 'release', runs: [run(1, 'failure')], jobs: [job(1, 'admission', 'success')], assertions: [{ id: 'p', run: 1, attempt: 1, job: 1, commit: 'head', oracle: 'http-status', outcome: 'fail', subject: 'GET /', expected: '200', actual: '500' }] }), /publish step/);
 });
 test('D11 a job of the same name in another workflow is not the same job', () => {
   open(ask({ runs: [run(1, 'failure')], jobs: [job(1, T, 'failure')], signatures: [code(1, 'assertion', 'a.test')], ...base([job(9, T, 'success', { run: 9, commit: 'base' })], 'Docs') }), /on the base commit/);
+});
+
+// --- The misses of the fifth blind set, as rules on differently shaped cases ---------------
+
+const green = (name: string) => base([job(9, name, 'success', { run: 9, commit: 'base' })]);
+const first = (d: ReturnType<typeof diagnose>) => d.hypotheses[0]?.cause;
+test('D12 a job and its run or check that disagree prove nothing', () => {
+  const broken = { jobs: [job(1, 'frontend (build)', 'failure')], signatures: [code(1, 'bundle-error', 'src/a.tsx')], ...green('frontend (build)') };
+  open(ask({ ...broken, runs: [run(1, 'success')] }), /disagree/);
+  open(ask({ ...broken, runs: [run(1, 'failure')], checks: [check(1, 'frontend (build)', 'completed', 'success')] }), /disagree/);
+  assert.equal(first(ask({ ...broken, runs: [run(1, 'failure')], checks: [check(1, 'frontend (build)', 'completed', 'failure')] })), 'build-failure');
+});
+test('D13 a job that still waits in a finished run is an old reading', () => {
+  const wait = { status: 'queued', started: null, completed: null, runner: false };
+  open(ask({ asOf: 300, runs: [run(1, 'success')], jobs: [job(1, 'e2e', null as never, wait)] }), /disagree/);
+  assert.equal(first(ask({ asOf: 300, runs: [{ ...run(1, null as never), status: 'in_progress' }], jobs: [job(1, 'e2e', null as never, wait)] })), 'runner-capacity');
+});
+test('D14 a cancelled or unstarted run does not make a security check missing', () => {
+  const required = ['gitleaks'];
+  open(ask({ runs: [run(1, 'cancelled')], jobs: [job(1, 'gitleaks', 'cancelled')], required }), /./);
+  open(ask({ runs: [run(1, 'startup_failure')], jobs: [], required }), /./);
+  assert.equal(first(ask({ runs: [run(1, 'success')], jobs: [job(1, 'gitleaks', 'skipped')], required })), 'security-check-missing');
+  assert.equal(first(ask({ runs: [run(1, 'cancelled')], jobs: [job(1, 'gitleaks', 'skipped'), job(2, 'unit', 'cancelled')], required })), 'security-check-missing');
+});
+test('D15 only a test that runs out of time is a failed test', () => {
+  const slow = (name: string) => ask({ runs: [run(1, 'failure')], jobs: [{ ...job(1, 'checks', 'failure'), steps: [{ name, conclusion: 'failure' }] }], signatures: [code(1, 'timeout', 'no answer')], ...green('checks') });
+  open(slow('npm ci'), /ran out of time/);
+  open(slow('Restore cache'), /ran out of time/);
+  assert.equal(first(slow('Run unit tests')), 'code-error');
+});
+test('D16 an unread failure on the base leaves a new failure open', () => {
+  const failure = { runs: [run(1, 'failure')], jobs: [job(1, T, 'failure')], signatures: [code(1, 'timeout', 'a.test')] };
+  const twice = [job(8, T, 'failure', { run: 9, commit: 'base' }), job(9, T, 'success', { run: 9, commit: 'base', attempt: 2 })];
+  open(ask({ ...failure, ...base(twice) }), /on the base commit/);
+  const other = base(twice);
+  assert.equal(first(ask({ ...failure, ...other, baseline: { ...other.baseline, signatures: [code(8, 'assertion', 'b.test')] } })), 'code-error');
 });
