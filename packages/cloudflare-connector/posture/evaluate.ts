@@ -1,5 +1,5 @@
 import { AxalError, deriveId, digestOf, parseUtc } from '#shared';
-import { CHECKS, SELF_GATED, type Hit } from './checks.ts';
+import { CHECKS, SELF_GATED, WANTED, type Hit } from './checks.ts';
 import { controlOf, CONTROLS } from './controls.ts';
 import type { Baseline, Capture, Confidence, SectionName, Severity } from './contract.ts';
 
@@ -38,6 +38,7 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
   const findings: Finding[] = []; const exceptions: PostureReport['exceptions'] = [];
   const results = CONTROLS.map((control): ControlResult => {
     const base = { control: control.id, severity: control.severity };
+    if (WANTED[control.id]?.(baseline) === false) return { ...base, state: 'passed', reason: 'NOT_WANTED' };
     let hits: Hit[]; let undecided: string | undefined;
     if (control.id === 'drift.changed') {
       const approved = Object.entries(baseline.approved) as [SectionName, string][];

@@ -5,7 +5,7 @@ import { grade, load } from '../../testing/posture-grade.ts';
 
 /** Labels the author of the checks disputes. They stay in the score. See the documentation. */
 const DISPUTED = new Set(['events-04']);
-for (const set of ['blind-1']) test(`the independently written set ${set} meets the thresholds of the issue`, (t) => {
+for (const set of ['blind-1', 'blind-2']) test(`the independently written set ${set} meets the thresholds of the issue`, (t) => {
   const cases = load(set); const g = grade(cases);
   t.diagnostic(JSON.stringify({ ...g, misses: g.misses.length }));
   assert.ok(g.cases >= 100); assert.ok(g.controls >= 60);

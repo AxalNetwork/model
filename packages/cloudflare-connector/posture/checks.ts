@@ -140,6 +140,8 @@ function namesCredential(name: string): boolean {
   return CREDENTIAL.has(words.at(-1) ?? '') && !words.some((w) => HARMLESS.has(w));
 }
 const couldBeCredential = (text: string): boolean => text.length >= 8 && !/^(?:true|false|none|null|disabled|enabled|\d+|https?:\/\/[^@\s]+)$/i.test(text);
+/** A connection string that carries its own password, whatever the variable is called. */
+const ASSIGNED = /(?:^|[;\s&?])(?:password|passwd|pwd|secret|accountkey|sharedaccesskey|access_token|api_?key)\s*=\s*[^;\s&]{6,}/i;
 const plain = (b: WorkerBinding): string | null => (['plain_text', 'json', 'var'].includes(b.type) ? b.text ?? '' : null);
 const PER_ACCOUNT = new Set(['ai', 'browser', 'browser_rendering', 'images', 'version_metadata', 'assets', 'plain_text', 'json', 'var', 'secret_text', 'secret_key', 'inherit']);
 /** What a binding points at, or null for something that no environment can own. */
@@ -156,7 +158,7 @@ const workers: Record<string, Check> = {
   'worker.secret_in_plain_text': (c) => seen(c.workers, (read(c.workers) ?? []).flatMap((w) => w.bindings.flatMap((x) => {
     const text = plain(x);
     if (text === null) return [];
-    if (scanText(text).length > 0) return [workerHit(w.script, `variable ${x.name}`, 'the value has the form of a credential', 'certain')];
+    if (scanText(text).length > 0 || ASSIGNED.test(text)) return [workerHit(w.script, `variable ${x.name}`, 'the value has the form of a credential', 'certain')];
     return namesCredential(x.name) && couldBeCredential(text) ? [workerHit(w.script, `variable ${x.name}`, 'the name says credential', 'likely')] : [];
   }))),
   'worker.unlisted_binding': (c, b) => seen(c.workers, (read(c.workers) ?? []).flatMap((w) => { const known = b.workers[w.script]; return known ? w.bindings.filter((x) => !known.bindings.includes(x.name)).map((x) => workerHit(w.script, `binding ${x.name}`, 'not in the baseline')) : [workerHit(w.script, 'worker', 'not in the baseline')]; })),
@@ -189,6 +191,13 @@ const events: Record<string, Check> = {
     const total = rows.reduce((n, e) => n + e.count, 0);
     return seen(c.events, total > b.events.maxLoggedOnly ? [{ ...zoneHit('events', 'action = log', `${total} events`), confidence: rows.some((e) => e.sampleInterval > 1) ? 'likely' : 'certain' }] : []);
   },
+};
+/** Whether the owner asks for a control at all. If not, an unread section changes nothing. */
+export const WANTED: Record<string, (b: Baseline) => boolean> = {
+  'dns.dnssec_off': (b) => b.dnssec, 'tls.http_allowed': (b) => b.tls.httpsOnly, 'tls.hsts_weak': (b) => b.tls.hstsMinAge !== null, 'waf.managed_rules_missing': (b) => b.waf.managedRules, 'waf.managed_rules_not_blocking': (b) => b.waf.managedRules, 'waf.rate_limit_missing': (b) => b.waf.rateLimit,
+  ...Object.fromEntries(['access.app_missing', 'access.anyone_can_log_in', 'access.bypassed', 'access.any_service_token', 'access.session_too_long'].map((id) => [id, (b: Baseline) => b.access.protectedHosts.length > 0])),
+  ...Object.fromEntries(['api.schema_missing', 'api.schema_not_enforced', 'api.unknown_endpoints_allowed'].map((id) => [id, (b: Baseline) => b.api.hosts.length > 0])),
+  'token.any_address': (b) => b.tokens.requireIp,
 };
 /** Controls that can be answered although a section they name is unread. They say themselves when they cannot. */
 export const SELF_GATED = new Set(['api.schema_not_enforced']);

@@ -35,24 +35,50 @@ function unwrap(text: string): string {
   return t;
 }
 
-export function reach(expression: string, facts: ZoneFacts): Reach {
+/**
+ * A condition as logic. An atom is one comparison. Its value for a request is not known, but the same
+ * comparison always has the same value, so `ssl or not ssl` holds for everybody.
+ */
+type Node = { op: 'and' | 'or'; of: Node[] } | { op: 'not'; of: Node } | { op: 'atom'; name: string } | { op: 'const'; value: boolean };
+/** Values that an atom can have for the whole zone when the capture does not say: `null` means that it differs by request. */
+type Open = Map<string, readonly (boolean | null)[]>;
+const MAX_ATOMS = 12;
+
+function parse(expression: string, facts: ZoneFacts, open: Open): Node {
   const text = unwrap(expression);
-  const either = split(text, ['or', '||']);
-  if (either.length > 1) { const all = either.map((e) => reach(e, facts)); return all.includes('all') ? 'all' : all.includes('undecided') ? 'undecided' : all.every((r) => r === 'none') ? 'none' : 'some'; }
-  const both = split(text, ['and', '&&']);
-  if (both.length > 1) { const all = both.map((e) => reach(e, facts)); return all.includes('none') ? 'none' : all.includes('undecided') ? 'undecided' : all.every((r) => r === 'all') ? 'all' : 'some'; }
+  for (const [op, words] of [['or', ['or', '||']], ['and', ['and', '&&']]] as const) { const parts = split(text, words); if (parts.length > 1) return { op, of: parts.map((p) => parse(p, facts, open)) }; }
   const negated = /^(?:not\s+|not(?=\()|!)(.+)$/s.exec(text)?.[1];
-  if (negated) { const r = reach(negated, facts); return r === 'all' ? 'none' : r === 'none' ? 'all' : r; }
-  if (text === 'true') return 'all';
-  if (text === 'false') return 'none';
-  if (ALWAYS.some((p) => p.test(text))) return 'all';
-  const [, field, operator, rest = ''] = /^cf\.zone\.(name|plan)\s+(eq|==|ne|!=|in)\s+(.+)$/s.exec(text) ?? [];
-  if (!field) return 'some';
-  if (rest.trimStart().startsWith('$')) return 'undecided'; // a list that is not part of the capture
-  const values = [...rest.matchAll(/"([^"]*)"/g)].map(([, v = '']) => (field === 'plan' ? PLANS[v] ?? v : v.toLowerCase()));
-  const own = field === 'plan' ? facts.plan : facts.zone.toLowerCase();
-  if (own === null) return 'undecided';
-  return values.includes(own) === (operator !== 'ne' && operator !== '!=') ? 'all' : 'none';
+  if (negated) return { op: 'not', of: parse(negated, facts, open) };
+  if (text === 'true' || text === 'false') return { op: 'const', value: text === 'true' };
+  if (ALWAYS.some((p) => p.test(text))) return { op: 'const', value: true };
+  const [, field = '', operator = '', rest = ''] = /^([a-z_][\w.()[\]"-]*)\s+(eq|==|ne|!=|in)\s+(.+)$/s.exec(text) ?? [];
+  if (operator === 'ne' || operator === '!=') return { op: 'not', of: parse(`${field} eq ${rest}`, facts, open) };
+  const name = text.replace(' == ', ' eq ').replace(/\s+/g, ' ');
+  const zone = /^cf\.zone\.(name|plan)$/.exec(field)?.[1];
+  // A list that is not in the capture can hold this zone, every host, or neither.
+  if (rest.trimStart().startsWith('$')) { if (zone) open.set(name, [true, false]); else if (/http\.host/.test(field)) open.set(name, [true, null]); return { op: 'atom', name }; }
+  if (!zone) return { op: 'atom', name };
+  const own = zone === 'plan' ? facts.plan : facts.zone.toLowerCase();
+  if (own === null) { open.set(name, [true, false]); return { op: 'atom', name }; }
+  return { op: 'const', value: [...rest.matchAll(/"([^"]*)"/g)].some(([, v = '']) => (zone === 'plan' ? PLANS[v] ?? v : v.toLowerCase()) === own) };
+}
+const atoms = (n: Node): string[] => (n.op === 'atom' ? [n.name] : n.op === 'const' ? [] : n.op === 'not' ? atoms(n.of) : n.of.flatMap(atoms));
+const holds = (n: Node, value: ReadonlyMap<string, boolean>): boolean => (n.op === 'const' ? n.value : n.op === 'atom' ? value.get(n.name) === true : n.op === 'not' ? !holds(n.of, value) : n.op === 'and' ? n.of.every((x) => holds(x, value)) : n.of.some((x) => holds(x, value)));
+
+export function reach(expression: string, facts: ZoneFacts): Reach {
+  const open: Open = new Map(); const tree = parse(expression, facts, open);
+  const names = [...new Set(atoms(tree))];
+  if (names.length > MAX_ATOMS) return 'undecided';
+  /** Tries every combination of the comparisons that differ by request. */
+  const outcome = (fixed: ReadonlyMap<string, boolean>): Reach => {
+    const free = names.filter((n) => !fixed.has(n)); let yes = false; let no = false;
+    for (let bits = 0; bits < 2 ** free.length && !(yes && no); bits += 1) { if (holds(tree, new Map([...fixed, ...free.map((n, i) => [n, (bits >> i & 1) === 1] as const)]))) yes = true; else no = true; }
+    return yes && no ? 'some' : yes ? 'all' : 'none';
+  };
+  let cases: Map<string, boolean>[] = [new Map()];
+  for (const [name, values] of open) cases = cases.flatMap((c) => values.map((v) => (v === null ? c : new Map([...c, [name, v]]))));
+  const results = new Set(cases.map(outcome));
+  return results.size === 1 ? [...results][0] ?? 'undecided' : 'undecided';
 }
 
 /** Enabled rules of one phase that can match a request of this zone, account rules included. */
