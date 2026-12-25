@@ -36,7 +36,7 @@ export function policyAuthorizer(o: PolicyAuthorizerOptions): Authorizer {
       const limit = DATA_CLASS_LIMIT[r.resource.dataClass];
       if (r.capability !== 'inference.local' || r.resource.type !== 'model' || r.taskId !== use.taskId) return no('REQUEST_MISMATCH', budgetKey);
       if (limit === undefined || SENSITIVITIES.indexOf(use.sensitivity) > SENSITIVITIES.indexOf(limit)) return no('DATA_CLASS_MISMATCH', budgetKey);
-      return { allowed: true, reason: 'ALLOWED', humanReviewed: o.humanReviewed?.(use) === true, models: [r.resource.id], holdKey: budgetKey, stillValid: () => o.engine.recheck(verdict.receipt.entry.digest) === null };
+      return { allowed: true, reason: 'ALLOWED', humanReviewed: o.humanReviewed?.(use) === true, localOnly: true, models: [r.resource.id], holdKey: budgetKey, stillValid: () => o.engine.recheck(verdict.receipt.entry.digest) === null };
     },
   };
 }

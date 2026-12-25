@@ -64,6 +64,10 @@ Power needs administrator rights on macOS. Write `powermetrics` output to a file
   the same order of cases and the same time limits.
 - **Cold and warm.** Each cell starts from an ended process when the harness manages the runtime. That is
   true for MLX-LM. For `llama-server` there is no cold result.
+- **Loading apart.** `loadMs` covers hashing and loading the weights. The first answer after a cold start
+  takes `loadMs` plus the time of the cold call.
+- **One model in memory.** Before each cell the harness ends every other runtime that it manages. A
+  `llama-server` keeps running, so its memory counts against the other models.
 - **No cached prompts.** Each prompt starts with a different value. `cacheUncertain` counts calls where
   the runtime did not confirm that nothing was reused.
 - **A planned cell is never left out.** A refused or failed one appears with its reason.
@@ -75,7 +79,9 @@ Power needs administrator rights on macOS. Write `powermetrics` output to a file
   measured by #17 and #23.
 - A percentile needs 10, 100 or 500 calls for p50, p95 or p99. Three rounds of eight cases give p50 only.
 - MLX-LM reports its own peak memory. For llama.cpp only the memory of the whole machine is measured.
-- `loadMs` includes hashing the weights the first time.
+- MLX-LM answers one call at a time. With two calls at once, the second waits, and its first-token time
+  includes that wait.
+- Weights are hashed in full only the first time, so the first `loadMs` of a model is longer.
 - The harness accepts the approval in the configuration as a statement of the operator, and marks the
   report `AUTHORIZATION_NOT_VERIFIED`. The signed grants of #4 replace it after they are merged.
 - The private model register was not read. Compare its candidate table with `candidates.json`.

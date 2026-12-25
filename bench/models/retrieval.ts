@@ -1,6 +1,6 @@
 import { AxalError, digestOf, sha256 } from '#shared';
 import { checkIdentity, type ModelAdapter } from '../../src/inference/index.ts';
-import type { BenchOptions } from './harness.ts';
+import { closeOthers, residentBeside, type BenchOptions } from './harness.ts';
 
 export type RetrievalSet = { documents: readonly { id: string; text: string }[]; queries: readonly { text: string; relevant: readonly string[]; kind: 'same_words' | 'other_words' }[] };
 /** Synthetic notes. Half of the questions share words with their answer and half do not. */
@@ -83,7 +83,7 @@ export async function scoreRetrieval(name: string, set: RetrievalSet, rank: Rank
 }
 export const retrievalSetDigest = (set: RetrievalSet = RETRIEVAL_SET) => digestOf(set);
 
-export type RetrievalOptions = Pick<BenchOptions, 'subjects' | 'machine' | 'authorization' | 'modelBytesAllowed' | 'mayRun' | 'ledger' | 'taskId' | 'monotonicMs'> & { seed: string; set?: RetrievalSet; timeoutMs?: number };
+export type RetrievalOptions = Pick<BenchOptions, 'subjects' | 'loaded' | 'machine' | 'authorization' | 'modelBytesAllowed' | 'mayRun' | 'ledger' | 'taskId' | 'monotonicMs'> & { seed: string; set?: RetrievalSet; timeoutMs?: number };
 export type RetrievalResult = { modelId: string; status: 'run' | 'refused' | 'failed'; reason: string | null; score: RetrievalScore | null; costMicros: number | null };
 /** Compares embedding and reranking models with lexical search under the same rules as the other benchmark. */
 export async function runRetrieval(o: RetrievalOptions, signal: AbortSignal = new AbortController().signal) {
@@ -97,7 +97,7 @@ export async function runRetrieval(o: RetrievalOptions, signal: AbortSignal = ne
     try { allowed = o.mayRun(entry) === true; } catch { /* An unavailable check refuses. */ }
     if (!allowed) { stop('refused', 'RIGHTS_MISSING'); continue; }
     const room = o.modelBytesAllowed({ build: false });
-    if (room === null || entry.memory.peakBytes > room) { stop('refused', 'INSUFFICIENT_MEMORY'); continue; }
+    if (room === null || entry.memory.peakBytes + residentBeside(o, entry) > room) { stop('refused', 'INSUFFICIENT_MEMORY'); continue; }
     const wallMs = o.timeoutMs ?? 600_000;
     const energy = (ms: number): number => Math.ceil((entry.power.milliwatts * ms) / 3_600_000);
     let id: string;
@@ -110,6 +110,7 @@ export async function runRetrieval(o: RetrievalOptions, signal: AbortSignal = ne
     const limit = AbortSignal.any([signal, timer.signal]);
     let score: RetrievalScore | null = null; let reason: string | null = null;
     try {
+      await closeOthers(o, adapter);
       checkIdentity(entry, await adapter.describe(limit));
       const rank = entry.capabilities.includes('embed') ? await embeddingRank(set, adapter, limit) : rerankTop(set, lexicalRank(set), adapter, 10, limit);
       score = await scoreRetrieval(entry.id, set, rank, o.monotonicMs);

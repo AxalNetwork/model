@@ -18,7 +18,7 @@ export type Observation = {
 export type CellResult = Cell & {
   status: 'run' | 'refused' | 'failed'; reason: string | null; identity: RuntimeIdentity | null;
   before: HostSample | null; minAvailableBytes: number | null; totalBytes: number | null; swapGrowthBytes: number | null; energyMwh: number | null;
-  /** From an empty process to a proven identity, with the weights hashed. Null when the runtime could not be stopped first. */
+  /** From an ended process to a loaded model, with the weights hashed. Null when that cannot be measured. */
   loadMs: number | null; wallMs: number; costMicros: number | null;
 };
 export type Subject = { entry: ModelEntry; adapter: ModelAdapter };
@@ -27,7 +27,9 @@ export type BenchPlan = { seed: string; rounds: number; contexts: readonly numbe
   bytesPerTokenTenths: number;
 };
 export type BenchOptions = {
-  plan: BenchPlan; subjects: readonly Subject[]; machine: { profile: string; origin: 'measured' | 'synthetic' };
+  plan: BenchPlan; subjects: readonly Subject[];
+  /** Every model of this run, if `subjects` is only a part. Runtimes that cannot be stopped keep using memory. */
+  loaded?: readonly Subject[]; machine: { profile: string; origin: 'measured' | 'synthetic' };
   /** How the right to run these weights was shown. `operator_statement` is a local file that nobody verified. */
   authorization: 'verified' | 'operator_statement' | 'synthetic';
   /** Bytes for one model process on this machine, after the reserves and 20% headroom. Null refuses all. */
@@ -104,11 +106,11 @@ async function runCell(o: BenchOptions, cell: Cell, { entry, adapter }: Subject,
   if (cell.parallel > entry.parallel) return refused('PARALLEL_UNSUPPORTED');
   if (cell.build && !o.startBuild) return refused('NO_BUILD_CONFIGURED');
   const room = o.modelBytesAllowed(cell);
-  if (room === null || entry.memory.peakBytes > room) return refused('INSUFFICIENT_MEMORY');
+  if (room === null || entry.memory.peakBytes + residentBeside(o, entry) > room) return refused('INSUFFICIENT_MEMORY');
 
   const cases = casesOf(o.plan, cell.round, cell.contextTokens);
   const outputMax = cases.reduce((n, c) => n + c.maxOutputTokens, 0);
-  const wallMax = Math.ceil(cases.length / cell.parallel) * o.plan.callTimeoutMs + 600_000;
+  const wallMax = Math.ceil(cases.length / cell.parallel) * o.plan.callTimeoutMs + LOAD_TIMEOUT_MS;
   let reservationId: string;
   try {
     const energy = Math.ceil((entry.power.milliwatts * wallMax) / 3_600_000);
@@ -123,22 +125,32 @@ async function runCell(o: BenchOptions, cell: Cell, { entry, adapter }: Subject,
   const began = o.monotonicMs();
   let identity: RuntimeIdentity | null = null; let loadMs: number | null = null; let reason: string | null = null;
   let stopBuild: (() => Promise<void>) | null = null; let stopSampling = (): void => {};
+  const loadTimer = new AbortController(); const loadAlarm = setTimeout(() => loadTimer.abort(), LOAD_TIMEOUT_MS);
   try {
     // Only a runtime that this process manages can be made cold on purpose.
     if (adapter.managed) await adapter.close();
+    // Only this model may be in memory, or its numbers and the machine are both wrong.
+    await closeOthers(o, adapter);
     sample();
     stopSampling = o.every?.(sample) ?? stopSampling;
     if (cell.build) stopBuild = o.startBuild!();
     const loading = o.monotonicMs();
-    identity = await adapter.describe(signal);
-    if (adapter.managed) loadMs = Math.round(o.monotonicMs() - loading);
+    const limit = AbortSignal.any([signal, loadTimer.signal]);
+    identity = await adapter.describe(limit);
     checkIdentity(entry, identity);
+    // MLX-LM loads its weights at the first request, so a tiny one belongs to the loading time.
+    if (adapter.managed && adapter.countTokens) {
+      await adapter.countTokens([{ role: 'user', content: 'load' }], limit);
+      loadMs = Math.round(o.monotonicMs() - loading);
+    }
+    clearTimeout(loadAlarm);
     for (let i = 0; i < cases.length; i += cell.parallel) {
       const batch = cases.slice(i, i + cell.parallel);
       observations.push(...await Promise.all(batch.map((c) => observe(o, cell, adapter, c, adapter.managed && i === 0, signal))));
       sample();
     }
-  } catch (error) { reason = error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL'; } finally {
+  } catch (error) { reason = loadTimer.signal.aborted ? 'TIMEOUT' : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL'; } finally {
+    clearTimeout(loadAlarm);
     stopSampling();
     await stopBuild?.();
   }
@@ -159,6 +171,14 @@ async function runCell(o: BenchOptions, cell: Cell, { entry, adapter }: Subject,
       swapGrowthBytes: complete('swapUsedBytes') ? Math.max(...swap) - swap[0]! : null, energyMwh: measuredEnergy, loadMs, wallMs, costMicros: settled.status === 'unresolved' ? null : settled.reservation.billedMicros,
     },
   };
+}
+
+const LOAD_TIMEOUT_MS = 600_000;
+/** Memory of the other models whose runtime this process cannot stop. */
+export const residentBeside = (o: Pick<BenchOptions, 'subjects' | 'loaded'>, entry: ModelEntry): number =>
+  (o.loaded ?? o.subjects).filter((s) => !s.adapter.managed && s.entry.id !== entry.id).reduce((n, s) => n + s.entry.memory.peakBytes, 0);
+export async function closeOthers(o: Pick<BenchOptions, 'subjects' | 'loaded'>, adapter: ModelAdapter): Promise<void> {
+  for (const s of o.loaded ?? o.subjects) if (s.adapter !== adapter && s.adapter.managed) await s.adapter.close();
 }
 
 async function observe(o: BenchOptions, cell: Cell, adapter: ModelAdapter, c: Case, cold: boolean, signal: AbortSignal): Promise<Observation> {

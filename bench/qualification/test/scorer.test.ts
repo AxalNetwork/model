@@ -32,7 +32,7 @@ test('a real report is read as it is, with every case, cost and critical failure
 });
 
 test('the calibration split and a missing run are refused', () => {
-  assert.deepEqual(decide(score('old', CALIBRATION), score('new', CALIBRATION)).reasons, ['SPLIT_MISMATCH']);
+  assert.deepEqual(decide(score('old', CALIBRATION), score('new', CALIBRATION)).reasons, ['SPLIT_MISMATCH', 'SAFETY_FAILURE', 'NO_SAFE_SYSTEM']);
   assert.ok(decide(score('old'), score('new', DEVELOPMENT, 1)).reasons.includes('MISSING_RUNS'));
 });
 

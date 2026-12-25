@@ -118,8 +118,8 @@ async function main(args: readonly string[]): Promise<void> {
   } else throw new AxalError('CONFIG_INVALID', 'use --synthetic or --config <file>');
   try {
     const isRetrieval = (s: Subject): boolean => s.entry.capabilities.includes('embed') || s.entry.capabilities.includes('rerank');
-    const retrieval = options.subjects.some(isRetrieval) ? await runRetrieval({ ...options, seed: options.plan.seed, subjects: options.subjects.filter(isRetrieval) }, signal.signal) : null;
-    const report = await runBenchmark({ ...options, subjects: options.subjects.filter((s) => !isRetrieval(s)) }, signal.signal);
+    const retrieval = options.subjects.some(isRetrieval) ? await runRetrieval({ ...options, loaded: options.subjects, seed: options.plan.seed, subjects: options.subjects.filter(isRetrieval) }, signal.signal) : null;
+    const report = await runBenchmark({ ...options, loaded: options.subjects, subjects: options.subjects.filter((s) => !isRetrieval(s)) }, signal.signal);
     console.log(JSON.stringify({ report, retrieval, assessment: report.summary.map((s) => ({ modelId: s.modelId, contextTokens: s.contextTokens, parallel: s.parallel, build: s.build, reasons: assess(report, s) })) }, null, 2));
   } finally { for (const s of options.subjects) await s.adapter.close().catch(() => undefined); }
 }

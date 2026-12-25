@@ -52,7 +52,6 @@ class Backend:
         mx.reset_peak_memory()
         sampler = make_sampler(temp=params["temperatureMilli"] / 1000)
         parts, last, first = [], None, None
-        began = time.monotonic()
         for last in stream_generate(self.model, self.tokenizer, prompt, max_tokens=limit, sampler=sampler):
             if first is None:
                 first = time.monotonic()
@@ -63,7 +62,8 @@ class Backend:
             **base, "text": "".join(parts), "finishReason": last.finish_reason,
             "usage": {"inputTokens": len(prompt), "outputTokens": last.generation_tokens, "measured": True},
             "axal": {
-                "timeToFirstTokenMs": round((first - began) * 1000),
+                # The caller subtracts this from its own clock, so waiting and loading count too.
+                "afterFirstTokenMs": round((time.monotonic() - first) * 1000),
                 "peakMemoryBytes": int(mx.get_peak_memory()),
             },
         }

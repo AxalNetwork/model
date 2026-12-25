@@ -115,14 +115,17 @@ const skip = hasPython ? false : 'python3 is not installed';
 
 /** Loads the real backend file on top of stub mlx modules. It tests our code, not MLX. */
 const STUBS = `
-import importlib.metadata, sys, types
+import importlib.metadata, sys, time, types
 from types import SimpleNamespace as N
 mx = types.ModuleType("mlx.core"); mlx = types.ModuleType("mlx"); lm = types.ModuleType("mlx_lm"); su = types.ModuleType("mlx_lm.sample_utils")
 mx.random = N(seed=lambda s: None); mx.reset_peak_memory = lambda: None; mx.get_peak_memory = lambda: 12345
 class Tok:
     def apply_chat_template(self, messages, add_generation_prompt, tokenize, enable_thinking): return list(range(sum(len(m["content"].split()) for m in messages)))
 def load(path, trust_remote_code=False): assert not trust_remote_code; return object(), Tok()
+state = N(ms=0)
+mx.random.seed = lambda s: setattr(state, "ms", s if s >= 100 else 0)
 def stream_generate(model, tok, prompt, max_tokens, sampler):
+    time.sleep(state.ms / 2000)
     for i in range(1, max_tokens + 1): yield N(text=f"w{i} ", generation_tokens=i, finish_reason="length" if i == max_tokens else None)
 lm.load = load; lm.stream_generate = stream_generate; su.make_sampler = lambda temp: None; mlx.core = mx
 sys.modules.update({"mlx": mlx, "mlx.core": mx, "mlx_lm": lm, "mlx_lm.sample_utils": su})
@@ -139,6 +142,10 @@ test('MLX: the backend runs in the worker protocol and reports measured usage', 
   const r = await adapter.chat(request(), signal);
   assert.deepEqual([r.text, r.finishReason, r.usage, r.peakMemoryBytes], ['w1 w2 w3 w4 w5 ', 'length', { inputTokens: 2, cachedInputTokens: 0, outputTokens: 5 }, 12345]);
   assert.ok(r.timeToFirstTokenMs !== null);
+  // The worker answers one call at a time, so the later answer waited for the whole earlier one.
+  const both = await Promise.all([adapter.chat(request({ seed: 700 }), signal), adapter.chat(request({ seed: 700 }), signal)]);
+  const [early, late] = both.map((x) => x.timeToFirstTokenMs!).sort((a, b) => a - b);
+  assert.ok(late! >= 700 && late! - early! >= 300, `${early} and ${late} ms`);
   await assert.rejects(adapter.chat(request({ maxOutputTokens: 9 }), signal), { code: 'ADAPTER_PROTOCOL' });
   await assert.rejects(adapter.chat(request({ images: [{}] as never }), signal), { code: 'UNSUPPORTED_CAPABILITY' });
 });

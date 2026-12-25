@@ -330,3 +330,42 @@ test('many calls at once never overspend, run twice or leave money or memory beh
   const after = await g.gw.run(g.request({ exclude: ['a'] }));
   assert.equal(after.status, 'completed', 'the memory is free again');
 });
+
+test('a credential is found wherever it stands in evidence or in a schema', async () => {
+  const secret = `ghp_${'Zz09'.repeat(9)}`; // Has the shape of a token and opens nothing.
+  for (const text of [`key ${secret}`, `first line\n${secret}`, `tab\t${secret}\nend`]) {
+    const g = one({}, {}, { options: { evidence: { fetch: async () => [{ id: 'src_a', text, contentDigest: sha256(text), rights: 'permitted', evidenceState: 'observed', sensitivity: 'internal' }] } } });
+    assert.equal(code(await g.gw.run(g.request({ input: g.chat({ evidenceIds: ['src_a'] }) }))), 'SECRET_DETECTED', JSON.stringify(text.slice(0, 11)));
+    assert.equal(g.model('small').calls, 0);
+  }
+  const g = one();
+  const schema = { type: 'object', description: `line\n${secret}` };
+  assert.equal(code(await g.gw.run(g.request({ input: g.chat({ output: { kind: 'json', schema } }) }))), 'SECRET_DETECTED');
+});
+
+test('rights, license or evidence that end while the weights load stop the model', async () => {
+  const passage: EvidenceItem = { id: 'src_a', text: 'passage', contentDigest: sha256('passage'), rights: 'permitted', evidenceState: 'observed', sensitivity: 'internal' };
+  for (const [what, expected] of [['rights', 'RIGHTS_MISSING'], ['license', 'RIGHTS_EXPIRED'], ['evidence', 'EVIDENCE_REFUSED'], ['nothing', null]] as const) {
+    let rights = true; let items = [passage];
+    const g = one({ license: { spdx: 'Apache-2.0', evidenceDigest: sha256('license'), commercialUse: 'permitted', decisionId: 'dec_synthetic1', expiresAt: '2026-12-24T13:30:00.000Z' } }, {}, { authorizer: { rightsValid: () => rights }, options: { evidence: { fetch: async () => items } } });
+    const model = g.model('small'); const describe = model.describe.bind(model);
+    model.describe = () => { if (what === 'rights') rights = false; if (what === 'evidence') items = []; if (what === 'license') g.clock.advance(3_600_000); return describe(); };
+    const r = await g.gw.run(g.request({ input: g.chat({ evidenceIds: ['src_a'] }) }));
+    assert.deepEqual([what, r.status === 'completed' ? null : r.code, model.calls], [what, expected, expected ? 0 : 1]);
+    assert.equal(g.ledger.account(g.task.id).reserved.costMicros, 0);
+  }
+});
+
+test('nobody uses a new model until the one that it replaces has left memory', async () => {
+  const big = { memory: { peakBytes: 70, basis: 'projected' as const } };
+  const g = gateway({ models: [{ entry: entry('old', big) }, { entry: entry('new', { ...big, parallel: 2 }) }] });
+  let unloaded = (): void => {};
+  g.model('old').close = () => new Promise<void>((resolve) => { unloaded = resolve; });
+  assert.equal((await g.gw.run(g.request({ exclude: ['new'] }))).status, 'completed');
+  const first = g.gw.run(g.request({ exclude: ['old'] }));
+  const second = await g.gw.run(g.request({ exclude: ['old'] }));
+  assert.deepEqual([code(second), second.status !== 'completed' && second.retryable, g.model('new').calls], ['MODEL_BUSY', true, 0]);
+  unloaded();
+  assert.equal((await first).status, 'completed');
+  assert.equal((await g.gw.run(g.request({ exclude: ['old'] }))).status, 'completed');
+});
