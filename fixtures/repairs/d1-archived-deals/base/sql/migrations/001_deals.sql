@@ -1,0 +1,4 @@
+CREATE TABLE deals (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL
+);

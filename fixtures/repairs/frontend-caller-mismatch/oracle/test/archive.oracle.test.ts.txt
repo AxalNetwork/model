@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { pressArchive } from '../frontend/src/components/dealRow.ts';
+import { listDeals } from '../frontend/src/lib/api/deals.ts';
+import { dealsApp } from '../worker/src/routes/deals.ts';
+
+test('archiving from the interface reaches the Worker', () => {
+  const { app, archived } = dealsApp();
+  assert.equal(pressArchive((m, p) => app.request(m, p), 'd1').removed, true);
+  assert.deepEqual([...archived], ['d1']);
+});
+
+test('the deal list still loads', () => {
+  const { app } = dealsApp();
+  assert.equal(listDeals((m, p) => app.request(m, p)).status, 200);
+});

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "axal.comparators/1",
+  "currency": "USD",
+  "collectedAt": "2026-12-24",
+  "note": "Documented prices only. Nothing here was run, and nothing here permits a hosted call.",
+  "models": [
+    {
+      "id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "evidence": "vendor_page", "source": "Vendor pricing documentation (platform.claude.com)",
+      "microsPerMTok": { "input_tokens": 2000000, "cache_write_tokens": 2500000, "cached_input_tokens": 100000, "output_tokens": 10000000 },
+      "contextTokens": 1000000, "maxOutputTokens": 128000, "longContext": null,
+      "note": "The cache write price is for five minutes; one hour costs 4000000. The vendor says its tokenizer makes about 30% more tokens for the same text, so compare cost per task and not per token."
+    },
+    {
+      "id": "gpt-6.2-sol", "name": "GPT-6.2 Sol", "evidence": "secondary", "source": "Third-party price lists. The vendor page was not reachable from this environment.",
+      "microsPerMTok": { "input_tokens": 2000000, "cached_input_tokens": 100000, "output_tokens": 10000000 },
+      "contextTokens": null, "maxOutputTokens": null, "longContext": { "aboveInputTokens": 272000, "inputTimes": 2, "outputTimesTenths": 15 },
+      "note": "Check the vendor price sheet before anybody uses these numbers in a decision."
+    }
+  ]
+}

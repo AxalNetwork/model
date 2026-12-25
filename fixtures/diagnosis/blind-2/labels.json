@@ -1,0 +1,162 @@
+{
+  "c01": {
+    "cause": "insufficient-evidence",
+    "why": "Nothing has failed and nothing waits for a runner; shards are still running, so there is no outcome to explain."
+  },
+  "c02": {
+    "cause": "queue-delay",
+    "why": "The only unfinished job waits for a self-hosted runner for 82 minutes, inside the 90 minute limit, and nothing failed on this commit."
+  },
+  "c03": {
+    "cause": "insufficient-evidence",
+    "why": "All runs, jobs and signatures belong to other commits; nothing was recorded for this one."
+  },
+  "c04": {
+    "cause": "security-check-missing",
+    "why": "The complete read shows no secret scan on this commit; the only success belongs to the commit before the rebase and everything else passed."
+  },
+  "c05": {
+    "cause": "code-error",
+    "why": "The same assertion fails in both attempts on the same commit, so it is deterministic, and on main it is named by its concrete cause."
+  },
+  "c06": {
+    "cause": "insufficient-evidence",
+    "why": "The assertion failed once and the same shard is still running on the base, so it is not yet known whether the base fails too."
+  },
+  "c07": {
+    "cause": "insufficient-evidence",
+    "why": "The failed job is attributed to a different commit than its run, and the read reports the mismatch, so the failure cannot be assigned to this head."
+  },
+  "c08": {
+    "cause": "insufficient-evidence",
+    "why": "The failed job has no step list and no signature, so neither the failing phase nor its cause is known."
+  },
+  "c09": {
+    "cause": "runner-capacity",
+    "why": "The only failed shard lost its runner; no test failure was recorded and the summary only repeats the shard result."
+  },
+  "c10": {
+    "cause": "insufficient-evidence",
+    "why": "Only the summary job is red; five shards passed and the sixth has no record, so the failure behind the summary is unseen."
+  },
+  "c11": {
+    "cause": "insufficient-evidence",
+    "why": "Every recorded stage succeeded and only the host versions disagree, read at different times; that alone fits a rollout, a cache or a partial publish."
+  },
+  "c12": {
+    "cause": "insufficient-evidence",
+    "why": "The assertion failed on attempt 1, the second attempt was cancelled before that shard reported, and the base was not read; repeat, flake and inherited failure stay open."
+  },
+  "c13": {
+    "cause": "insufficient-evidence",
+    "why": "The failed job runs install, compile and tests in one step and left only an exit code, so the failing phase is unknown."
+  },
+  "c14": {
+    "cause": "smoke-failure",
+    "why": "The second attempt published and both hosts serve this commit; the running service then failed the page check."
+  },
+  "c15": {
+    "cause": "typecheck-failure",
+    "why": "The type error is the first failure on this commit, the shards were cancelled after it, and the base type check passes."
+  },
+  "c16": {
+    "cause": "insufficient-evidence",
+    "why": "The base is red in the same shard but its signature was not read, so an inherited failure and a new one look the same."
+  },
+  "c17": {
+    "cause": "admission-failure",
+    "why": "The admission job refused the candidate, so deploy and smoke never ran; the publish error belongs to an earlier candidate."
+  },
+  "c18": {
+    "cause": "insufficient-evidence",
+    "why": "The run failed but every job that was read passed; the second page of jobs was not returned."
+  },
+  "c19": {
+    "cause": "insufficient-evidence",
+    "why": "No scan is visible, but the list of checks and runs is incomplete, so its absence is not established."
+  },
+  "c20": {
+    "cause": "migration-conflict",
+    "why": "The migration step stopped and the ledger digest differs from the candidate digest, so publish never started."
+  },
+  "c21": {
+    "cause": "insufficient-evidence",
+    "why": "One assertion failed once and the base commit was not read, so ownership of the failure is open."
+  },
+  "c22": {
+    "cause": "insufficient-evidence",
+    "why": "The run ended as a failure before any job was created and no signature or gap explains why."
+  },
+  "c23": {
+    "cause": "insufficient-evidence",
+    "why": "One shard hit its time limit once, no test is named and the base was not read; a hang, a slow machine and an inherited problem all fit."
+  },
+  "c24": {
+    "cause": "build-failure",
+    "why": "Two jobs on the latest attempt fail in the bundler on the same file while installs succeed and the base builds; attempt 1 was only cancelled."
+  },
+  "c25": {
+    "cause": "insufficient-evidence",
+    "why": "The migration step failed with a bare exit code and neither ledger digest nor outcome was captured, so conflict and statement failure cannot be told apart."
+  },
+  "c26": {
+    "cause": "code-error",
+    "why": "The failing test passes on the base; the base failure is in another shard, with another test, and is gone on this head."
+  },
+  "c27": {
+    "cause": "deployment-failure",
+    "why": "The migrations applied and the ledger matches the candidate, then the publish step was refused; smoke was skipped."
+  },
+  "c28": {
+    "cause": "insufficient-evidence",
+    "why": "Everything that ran passed and no scan exists, but the branch rules were not read, so whether a scan is required is unknown."
+  },
+  "c29": {
+    "cause": "dependency-failure",
+    "why": "The type check, drift job and shards all stop at a lockfile install error, before their own checks run."
+  },
+  "c30": {
+    "cause": "red-main",
+    "why": "Both failed jobs stop on a type error that the tested base commit already has."
+  },
+  "c31": {
+    "cause": "runner-capacity",
+    "why": "A hosted job has had no runner for 12 minutes, over the 10 minute limit, while its sibling jobs finished."
+  },
+  "c32": {
+    "cause": "dependency-failure",
+    "why": "Every failed job stopped while installing packages because the registry could not be reached; no check or test ran in them."
+  },
+  "c33": {
+    "cause": "red-main",
+    "why": "The same assertion in the same shard is recorded on the queue base; the failure on the other commit is a different test."
+  },
+  "c34": {
+    "cause": "migration-conflict",
+    "why": "Two migration files claim the same number once the group is combined; the queue base has no such failure."
+  },
+  "c35": {
+    "cause": "flaky-test",
+    "why": "The same test passed in the push run and failed in the scheduled run on the same commit."
+  },
+  "c36": {
+    "cause": "insufficient-evidence",
+    "why": "The assertion failed once and the baseline was taken from another commit, not from the tested base, so it says nothing about ownership."
+  },
+  "c37": {
+    "cause": "security-check-missing",
+    "why": "The required scan was skipped on this exact commit while every other required check passed."
+  },
+  "c38": {
+    "cause": "insufficient-evidence",
+    "why": "All jobs were cancelled at the same moment with no failure and no recorded reason; a newer push, a person or a limit would look identical."
+  },
+  "c39": {
+    "cause": "red-main",
+    "why": "The audit finding repeats on both attempts and the base commit carries the identical finding."
+  },
+  "c40": {
+    "cause": "insufficient-evidence",
+    "why": "Smoke reports the wrong version, but the deploy job was not readable and the live hosts were not resolved, so a publish that never landed and a faulty service cannot be separated."
+  }
+}
