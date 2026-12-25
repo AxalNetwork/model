@@ -1,0 +1,71 @@
+// Not part of the test run: it imports modules that are not in main yet.
+// Passed (2 of 2) on 2026-12-24 with these commits copied into one tree, saved as src/integration.test.ts:
+//   security/                                     ca2ae27  (#4)
+//   src/retrieval/, src/intake/, fixtures/intake/  7e429b7  (#9)
+//   src/planner/ (types only)                     b7d8950  (#14)
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { deriveId, linkTo, openDatabase } from '#shared';
+import { decision, task } from '#test-support/records';
+import { World, TASK_ID, POLICY, PROJECT, classify, signerOf } from '../security/testing.ts';
+import { PolicyEngine, loadPolicy, parseDirectory } from '../security/index.ts';
+import { directoryDocument } from '../security/testing.ts';
+import { BudgetLedger, budgetPort } from './ledger/index.ts';
+import type { BudgetPort as PlannerPort } from './planner/engine.ts';
+import { InferenceGateway, ModelRegistry, SyntheticModel, policyAuthorizer, storeEvidence, gatewayEmbedder, gatewayReranker } from './inference/index.ts';
+import { entry, qualification, MACHINE, gateway } from './inference/test/support.ts';
+import { ask } from './retrieval/index.ts';
+import { build, reader, withdraw } from './retrieval/test/corpus.ts';
+
+test('S04 engine + ledger + gateway', async () => {
+  const world = new World();
+  const db = openDatabase(':memory:', { clock: world.clock });
+  const ledger = new BudgetLedger(db, { project: PROJECT, policyVersion: POLICY, clock: world.clock, isAuthentic: () => true });
+  const support = gateway({ models: [] });
+  const port: PlannerPort = budgetPort(ledger);
+  const engine = new PolicyEngine({ db: openDatabase(':memory:', { clock: world.clock }), clock: world.clock, policy: loadPolicy(), directory: parseDirectory(directoryDocument()), signer: signerOf('policy:kernel'), classify: (r) => r.type === 'model' ? 'internal_engineering' : classify(r), fence: world.fence, budget: port });
+  const t = task({ taskId: TASK_ID, budget: { currency: 'USD', maxCostMicros: 1_000_000, maxInputTokens: 1_000_000, maxOutputTokens: 100_000, maxWallMs: 10_000_000, maxAttempts: 3 } });
+  ledger.open({ task: t, maxCalls: 50, decision: decision({ taskId: t.id, id: deriveId('dec', 'x'), decisionType: 'budget', subject: linkTo('subject', t), actions: ['budget.reserve'], policyVersion: POLICY }) });
+  const card: any = { id: 'cheap', version: 1, currency: 'USD', validFrom: '2026-12-01T00:00:00.000Z', validUntil: '2027-01-15T00:00:00.000Z', maxInputTokens: null, source: 's', evidenceDigest: 'sha256:' + '0'.repeat(64), rates: Object.fromEntries(['input_tokens', 'cached_input_tokens', 'output_tokens', 'hardware_ms', 'energy_mwh'].map((m) => [m, { micros: 1, per: 1000 }])) };
+  ledger.addRateCard(card);
+  const e = entry('coder'); const registry = new ModelRegistry(); registry.register(e); registry.qualify(qualification(e));
+  const model = new SyntheticModel(e, () => 'done');
+  const gw = new InferenceGateway({ policyVersion: POLICY, clock: world.clock, registry, ledger, authorizer: policyAuthorizer({ engine, rightsValid: () => true }), adapters: new Map([['coder', model]]), hardwareProfile: MACHINE, capacityBytes: 100 });
+  const b = world.bundle(world.grant('agent:writer-1', { capabilities: ['inference.local'], resources: [{ type: 'model', id: 'coder' }] as any, dataClasses: ['internal_engineering'] }));
+  assert.deepEqual(engine.admitGrant(b).ok, true);
+  const micros = gw.quote('coder', { inputTokensMax: 2000, maxOutputTokens: 100, wallMs: 5000 })!;
+  const signed = () => world.signed(b.grant, 'inference.local', { type: 'model', id: 'coder', dataClass: 'internal_engineering' } as any, { cost: { currency: 'USD', micros } } as any);
+  const ok = await gw.run(support.request({ taskId: t.id, taskDigest: t.digest as any, authorization: signed() }));
+  assert.equal(ok.status, 'completed', JSON.stringify(ok));
+  assert.deepEqual(ledger.attempts([t.id]).map((a) => a.state), ['released', 'settled']);
+  const bad = signed(); (bad.request as any).cost.micros += 1;
+  assert.equal((await gw.run(support.request({ taskId: t.id, taskDigest: t.digest as any, authorization: bad }))).status, 'refused');
+  // Revoke the grant while the runtime describes itself.
+  const slow = signed();
+  const orig = model.describe.bind(model);
+  model.describe = async () => { const r = world.revocation({ type: 'grant', id: b.grant.id } as any); assert.ok(engine.revoke(r.revocation, r.attestation).ok); return orig(); };
+  const revoked = await gw.run(support.request({ taskId: t.id, taskDigest: t.digest as any, authorization: slow }));
+  assert.equal((revoked as any).code, 'NOT_AUTHORIZED', JSON.stringify(revoked));
+  assert.equal(model.calls, 1);
+});
+
+test('S02 store: embedder, reranker, evidence', async () => {
+  const { store, state, options } = build();
+  const e = entry('embedder', { capabilities: ['embed'], embeddingDimensions: 64, maxOutputTokens: 0, contextTokens: 100_000 });
+  const k = entry('reranker', { capabilities: ['rerank'], maxOutputTokens: 0, contextTokens: 100_000 });
+  const filter = () => ({ reader, now: state.now, ledger: state.ledger, commit: options.commit! });
+  const evidence = storeEvidence({ read: (id) => store.recheck(id, filter()), sensitivityOf: () => 'internal' });
+  const g = gateway({ models: [{ entry: e, qualify: { taskClass: 'embedding' } }, { entry: k, qualify: { taskClass: 'reranking' } }, { entry: entry('a', { contextTokens: 100_000 }) }], options: { evidence } });
+  const ctx = () => { const { capability: _c, taskClass: _t, sensitivity: _s, input: _i, ...rest } = g.request(); return rest; };
+  const m = (id: string) => ({ id, digest: g.registry.get(id)!.digest, sensitivity: 'internal' as const });
+  const embedder = gatewayEmbedder(g.gw, { ...m('embedder'), dims: 64 }, ctx);
+  assert.ok(await store.embedAll(embedder) > 0);
+  const answer = await ask('How long does a lease last?', { ...options, embedder, reranker: gatewayReranker(g.gw, m('reranker'), ctx) });
+  assert.ok(answer.status);
+  const hit = store.search('lease retry limit', filter()).hits[0]!;
+  const run = () => g.gw.run(g.request({ input: g.chat({ evidenceIds: [hit.chunkId] }) }));
+  assert.equal((await run()).status, 'completed');
+  state.ledger = withdraw(state.ledger, hit.rightsKey);
+  const gone: any = await run();
+  assert.equal(gone.code, 'EVIDENCE_REFUSED');
+});
