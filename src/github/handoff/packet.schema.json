@@ -26,15 +26,17 @@
     },
     "branch": { "type": "string", "maxLength": 120 },
     "patch": {
-      "type": "object", "additionalProperties": false, "required": ["digest", "files"],
+      "type": "object", "additionalProperties": false, "required": ["digest", "baseTreeDigest", "files"],
       "properties": {
         "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
+        "baseTreeDigest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
         "files": {
           "type": "array", "minItems": 1, "maxItems": 300,
           "items": {
-            "type": "object", "additionalProperties": false, "required": ["path", "before", "after"],
+            "type": "object", "additionalProperties": false, "required": ["path", "before", "after", "executable"],
             "properties": {
               "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+              "executable": { "type": "boolean" },
               "before": { "anyOf": [{ "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }, { "type": "null" }] },
               "after": { "anyOf": [{ "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }, { "type": "null" }] }
             }

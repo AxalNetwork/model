@@ -20,7 +20,8 @@ export type HandoffPacket = {
   /** `main_repair` is the one repair that product rules allow while main is red. */
   purpose: 'change' | 'main_repair';
   authorId: string; issue: number; base: { branch: string; sha: string }; branch: string;
-  patch: { digest: string; files: { path: string; before: string | null; after: string | null }[] };
+  /** The `PatchManifest` of #16. `digest` covers it together with `sourceSha`, so the listed files are the ones that were tested. */
+  patch: { digest: string; baseTreeDigest: string; files: { path: string; before: string | null; after: string | null; executable: boolean }[] };
   receipts: { type: 'test' | 'security'; name: string; id: string; digest: string }[];
   review: { id: string; digest: string; reviewerId: string };
   /** Digest of the live branch rules that the packet was made under. */
@@ -32,9 +33,9 @@ export const packetIssues = compileSchema(JSON.parse(readFileSync(new URL('./pac
 /**
  * A signed receipt and what it was about. `subject` is the object whose digest is the receipt's
  * `inputDigest`: `RunEvidence` of the sandbox (#16) or the digests of a trial (#17). It names the change
- * in `patchDigest` or `change`.
+ * in `patchDigest` or `change`. What the receipt proves is read from there, never from a label of the caller.
  */
-export type ReceiptEvidence = Attested<OperationReceipt> & { type: 'test' | 'security'; name: string; subject: Record<string, unknown> };
+export type ReceiptEvidence = Attested<OperationReceipt> & { subject: Record<string, unknown> };
 /** The packet and everything it refers to. It is checked in full at every use. */
 export type HandoffBundle = { packet: HandoffPacket; receipts: ReceiptEvidence[]; review: Attested<Review> };
 
@@ -73,6 +74,8 @@ export type HandoffConfig = {
   claimHolder: string;
   /** App that must report a check when the live rule names none. Null refuses such rules. */
   fallbackAppId: number | null;
+  /** Exact paths of the security tests. A run counts as security evidence only if it ran nothing else and the change left them alone. */
+  securityTests: readonly string[];
   /** Oldest product state that may be acted on. */
   maxStateAgeMs: number;
 };

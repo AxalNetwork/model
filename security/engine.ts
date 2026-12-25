@@ -41,7 +41,7 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'authority', sql: `
   ${['grants', 'decisions', 'revocations', 'requests'].map((t) => `
   CREATE TRIGGER security_${t}_no_update BEFORE UPDATE ON security_${t} BEGIN SELECT RAISE(ABORT, 'authority records are append-only'); END;
   CREATE TRIGGER security_${t}_no_delete BEFORE DELETE ON security_${t} BEGIN SELECT RAISE(ABORT, 'authority records are append-only'); END;`).join('')}
-` }];
+` }, { id: 2, name: 'the signature of each request', sql: 'ALTER TABLE security_requests ADD COLUMN proof TEXT;' }];
 
 class Deny extends Error {
   readonly code: Denial;
@@ -102,7 +102,7 @@ export class PolicyEngine {
           // A nested transaction, so a failure cannot leave an allow in the log next to the denial.
           return this.#db.transaction(() => {
             const receipt = this.audit.append('authorization', { ...this.#describe(use, digest), verdict: 'allow', code: null, decision: { id: decision.id, digest: decision.digest } });
-            this.#db.run('INSERT INTO security_requests VALUES (?, ?, ?, 1, ?, ?)', [use.id, digest, grant.id, receipt.entry.digest, canonicalize(use)]);
+            this.#db.run('INSERT INTO security_requests (id, digest, grant_id, allowed, receipt_digest, body, proof) VALUES (?, ?, ?, 1, ?, ?, ?)', [use.id, digest, grant.id, receipt.entry.digest, canonicalize(use), canonicalize(signed.proof)]);
             return { allowed: true, receipt, request: use, decision, budgetKey };
           });
         } catch (error) {
@@ -120,12 +120,15 @@ export class PolicyEngine {
    */
   recheck(receiptDigest: string): Denial | null {
     return this.#db.transaction(() => {
-      const row = this.#db.get('SELECT digest, body FROM security_requests WHERE receipt_digest = ? AND allowed = 1', [receiptDigest]);
+      const row = this.#db.get('SELECT digest, body, proof FROM security_requests WHERE receipt_digest = ? AND allowed = 1', [receiptDigest]);
       if (!row) return 'REQUEST_INVALID';
       let request: AuthorizationRequest | null = null;
       try {
         request = JSON.parse(String(row['body'])) as AuthorizationRequest;
         if (digestOf(request) !== row['digest']) deny('REQUEST_INVALID');
+        // The key that signed it may have been revoked since. Then the request is void, even if its principal is not.
+        const refusal = this.signatureRefusal(row['proof'] === null ? null : JSON.parse(String(row['proof'])), { purpose: 'request', digest: String(row['digest']), principalId: request.principalId });
+        if (refusal) deny(refusal as Denial);
         this.#evaluate(request);
         return null;
       } catch (error) {
@@ -298,6 +301,8 @@ export class PolicyEngine {
     if (signature) return signature;
     if (decision.outcome !== 'approved' || decision.decisionType !== 'tool_grant' || decision.subject.kind !== 'Artifact' || decision.subject.id !== grant.id || decision.subject.digest !== grant.digest
       || decision.taskId !== grant.taskId || decision.sourceSha !== grant.sourceSha || decision.policyVersion !== grant.policyVersion || !decision.actions.includes('grant.issue')) return 'DECISION_MISMATCH';
+    // The lifetime above counts from the grant's own time, which is only a claim. The decision's time is tied to its signature.
+    if (grant.createdAt > decision.createdAt) return 'GRANT_TOO_LONG';
     if (!this.mayDecide(decision.actor.id, 'grant.issue')) return 'DECIDER_NOT_ALLOWED';
     const grantee = directory.get(grant.granteeId);
     if (!grantee) return 'PRINCIPAL_UNKNOWN';
@@ -366,7 +371,7 @@ export class PolicyEngine {
     const receipt = this.audit.append('authorization', { ...(request && digest ? this.#describe(request, digest) : { requestId: null }), verdict: 'deny', code });
     // Only an authenticated request uses up its id. Otherwise anybody could burn somebody else's.
     const authenticated = !['REQUEST_INVALID', 'PROJECT_MISMATCH', 'PROOF_INVALID', 'KEY_REVOKED', 'PRINCIPAL_UNKNOWN', 'PRINCIPAL_INACTIVE', 'PRINCIPAL_REVOKED', 'REQUEST_REPLAYED'].includes(code);
-    if (first && request && digest && authenticated) this.#db.run('INSERT INTO security_requests VALUES (?, ?, ?, 0, NULL, NULL) ON CONFLICT DO NOTHING', [request.id, digest, request.grantId]);
+    if (first && request && digest && authenticated) this.#db.run('INSERT INTO security_requests (id, digest, grant_id, allowed, receipt_digest, body) VALUES (?, ?, ?, 0, NULL, NULL) ON CONFLICT DO NOTHING', [request.id, digest, request.grantId]);
     return receipt;
   }
 
