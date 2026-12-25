@@ -66,7 +66,7 @@ const CASES: [string, Cause | 'nothing-failed', Partial<CompactCase>][] = [
   ['one shard has no record and only the summary is red', 'insufficient-evidence', { jobs: [job(1, 'worker-1-of-3', 'success'), job(2, 'worker-2-of-3', 'success'), job(3, 'test:drift (full suite)', 'failure', { step: 'Require every shard' })], signatures: [sig(3, 'exit-nonzero', 'summary')], baseline: base([job(90, 'test:drift (full suite)', 'success')]) }],
   ['the base is red in the same job for an unread reason', 'insufficient-evidence', { jobs: [job(1, TESTS, 'failure')], signatures: [sig(1, 'assertion', 'a.test')], baseline: base([job(90, TESTS, 'failure'), job(91, 'frontend (build)', 'failure')], [sig(91, 'bundle-error', 'x')]) }],
   ['smoke fails and nothing shows a publish', 'insufficient-evidence', release({ jobs: [job(3, 'spa-smoke', 'failure')], signatures: [sig(3, 'version-mismatch', '/version')] })],
-  ['publish fails, succeeds on retry, then smoke fails', 'smoke-failure', release({ jobs: [job(1, 'deploy', 'failure', { step: 'Deploy to Cloudflare Worker' }), { ...DEPLOYED[1]!, id: 4, attempt: 2 }, job(3, 'spa-smoke', 'failure', { attempt: 2, started: 11, completed: 40 })], signatures: [sig(1, 'publish-refused', '10021'), sig(3, 'http-mismatch', 'GET /')] })],
+  ['publish fails, succeeds on retry, then smoke fails', 'smoke-failure', release({ asOf: 45, jobs: [job(1, 'deploy', 'failure', { step: 'Deploy to Cloudflare Worker' }), { ...DEPLOYED[1]!, id: 4, attempt: 2 }, job(3, 'spa-smoke', 'failure', { attempt: 2, started: 11, completed: 40 })], signatures: [sig(1, 'publish-refused', '10021'), sig(3, 'http-mismatch', 'GET /')] })],
   ['out of memory once', 'insufficient-evidence', { jobs: [job(1, TESTS, 'failure')], signatures: [sig(1, 'out-of-memory', 'heap')], baseline: greenBase }],
   ['out of memory, then a retry passes', 'runner-capacity', { jobs: [job(1, TESTS, 'failure'), job(2, TESTS, 'success', { attempt: 2 })], signatures: [sig(1, 'out-of-memory', 'heap')], baseline: greenBase }],
   ['one step that builds and tests', 'insufficient-evidence', { jobs: [job(1, 'verify', 'failure', { step: 'Typecheck, build and test' })], signatures: [sig(1, 'exit-nonzero', 'verify')], baseline: base([job(90, 'verify', 'success')]) }],
@@ -114,7 +114,7 @@ test('only an equal signature links an issue', () => {
 });
 
 test('original failure, later attempts and timing stay apart', () => {
-  const result = ask({ jobs: [job(1, TESTS, 'failure', { created: 0, started: 4, completed: 9 }), job(2, TESTS, 'success', { attempt: 2, created: 20, started: 21, completed: 30 })], signatures: [sig(1, 'assertion', 'a')] });
+  const result = ask({ asOf: 35, jobs: [job(1, TESTS, 'failure', { created: 0, started: 4, completed: 9 }), job(2, TESTS, 'success', { attempt: 2, created: 20, started: 21, completed: 30 })], signatures: [sig(1, 'assertion', 'a')] });
   assert.match(result.attempts.original!, /run:1\/1 .*failure/);
   assert.deepEqual(result.attempts.later.length, 1);
   assert.deepEqual(result.timing.map((item) => [item.queueMs, item.runMs]), [[240_000, 300_000], [60_000, 540_000]]);

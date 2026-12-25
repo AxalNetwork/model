@@ -41,7 +41,7 @@ time, two to eight cases got a firm answer that the evidence did not support.
 
 **The output is advice for a person. It must not start any action by itself**, such as a repeat of a job, a revert or a merge.
 
-The rules were changed after each run. The present `rules/8` gets all 200 cases right, but the sets are no longer
+The rules were changed after each run. The present `rules/9` gets all 240 cases right, but the sets are no longer
 blind, so that shows only that the known faults are fixed. `blind-5` is the set
 the issue asks for, made by Session 06. Its cases came without labels, the [40 predictions](blind-5-predictions.json) were committed, and only then
 were the labels published. Without the 8 cases its second labeller called arguable, the score is 20 of 20 and 9 of 12.
@@ -59,7 +59,12 @@ fixed in `rules/5` and kept as tests in [`peer.test.ts`](../../src/diagnosis/tes
 `rules/6` came from removing evidence. With the error lines, the steps or the run taken away, `rules/5` moved some of
 the 120 cases to another cause and stayed sure of it. Now the name of a failed step or job alone gives `inconclusive`, with the unread
 record named. The one exception is a pull request whose type check fails and whose base commit passed the same job; it gets 0.65 and still names the
-missing error. [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts) removes evidence from all 200 cases on every run.
+missing error. [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts) removes evidence from all 240 cases on every run.
+
+`rules/9` fixes the nine misses of `blind-6`. An error counts only if its step failed, an earlier attempt does not explain a newer failure, records dated after
+the read are rejected, a retry that skipped the failed test is no second result, and a job that ran out of its whole time names no cause. An open issue with
+the same error leaves the owner open when the base was not read. **It has no blind score, and no more sets of this kind are planned:** they would
+mostly tune the rules to their author's style. The open need is failures from real history, graded by a person.
 
 `rules/8` fixes the six misses of `blind-5` as four general rules: records of one job or run that disagree prove nothing, a cancelled or unstarted run does
 not make a security check "missing", only a test that runs out of time is a failed test, and an unread failure on the base leaves the cause open.
@@ -74,11 +79,11 @@ If a record is missing and the input also says the read was complete, the diagno
 Limits of this evidence:
 
 - The authors were given the definitions of the causes, so agreement with the labels is easier than on real failures.
-- No person has checked the labels. The authors called 3 cases of the first set, 10 of the second, 5 of the third and 10 of the fourth debatable. The second labeller of the fifth called 8 arguable.
+- No person has checked the labels. The authors called 3 cases of the first set, 10 of the second, 5 of the third and 10 of the fourth debatable. The second labeller of the fifth called 8 arguable, and of the sixth 9.
 - Nothing was scored on real StudioOS failures, because this session has no GitHub access to that repository.
 
 ```bash
-node --disable-warning=ExperimentalWarning src/diagnosis/evaluate.ts --cases fixtures/diagnosis/blind-5 --misses
+node --disable-warning=ExperimentalWarning src/diagnosis/evaluate.ts --cases fixtures/diagnosis/blind-6 --misses
 ```
 
 The output also holds the confusion matrix, and queue and run minutes apart.

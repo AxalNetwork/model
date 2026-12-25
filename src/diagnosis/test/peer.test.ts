@@ -40,7 +40,7 @@ test('D3 a partial read of the base is named and leaves the owner open', () => {
 
 // --- Less evidence never makes another answer firm ---------------------------
 
-const CASES = ['blind', 'blind-2', 'blind-3', 'blind-4', 'blind-5'].flatMap((set) => JSON.parse(readFileSync(new URL(`../../../fixtures/diagnosis/${set}/cases.json`, import.meta.url), 'utf8')) as Case[]);
+const CASES = ['blind', 'blind-2', 'blind-3', 'blind-4', 'blind-5', 'blind-6'].flatMap((set) => JSON.parse(readFileSync(new URL(`../../../fixtures/diagnosis/${set}/cases.json`, import.meta.url), 'utf8')) as Case[]);
 const without: [string, (input: ReturnType<typeof expand>) => Partial<ReturnType<typeof expand>>][] = [
   ['error lines', () => ({ signatures: [] })],
   ['steps', (input) => ({ jobs: input.jobs.map((entry) => ({ ...entry, steps: [] })) })],
@@ -48,7 +48,7 @@ const without: [string, (input: ReturnType<typeof expand>) => Partial<ReturnType
   ['error lines, with a partial log read', (input) => ({ signatures: [], coverage: { complete: false, gaps: [...input.coverage.gaps, { resource: 'logs', code: 'partial-page', detail: 'the log was cut' }] } })],
 ];
 for (const [name, cut] of without) test(`D5 without ${name}, each case keeps its cause or becomes inconclusive`, () => {
-  assert.equal(CASES.length, 200);
+  assert.equal(CASES.length, 240);
   for (const entry of CASES) {
     const input = expand(entry);
     const [full, less] = [diagnose(input), diagnose({ ...input, ...cut(input) })];
@@ -121,4 +121,50 @@ test('D16 an unread failure on the base leaves a new failure open', () => {
   open(ask({ ...failure, ...base(twice) }), /on the base commit/);
   const other = base(twice);
   assert.equal(first(ask({ ...failure, ...other, baseline: { ...other.baseline, signatures: [code(8, 'assertion', 'b.test')] } })), 'code-error');
+});
+
+// --- The misses of the sixth blind set, as rules on differently shaped cases ---------------
+
+const step = (name: string, conclusion: string) => ({ name, conclusion });
+test('D17 an error of a step that succeeded explains nothing', () => {
+  const part = (install: string) => ({ runs: [run(1, 'failure')], jobs: [job(1, 'frontend (build)', 'failure', { steps: [step('npm ci', install), step('vite build', install === 'success' ? 'failure' : 'skipped')] })], signatures: [{ ...code(1, 'install-error', 'left-pad'), step: 'npm ci' }], ...green('frontend (build)') });
+  const d = ask(part('success'));
+  open(d, /failure signature/);
+  assert.ok(d.rejectedEvidence.some((entry) => /its step succeeded/.test(entry.reason)));
+  assert.equal(first(ask(part('failure'))), 'dependency-failure');
+});
+test('D18 an earlier attempt does not explain why the newest one failed', () => {
+  const again = (signatures: object[]) => ask({ runs: [run(1, 'failure'), { ...run(1, 'failure'), attempt: 2 }], jobs: [job(1, 'frontend (build)', 'failure'), job(2, 'frontend (build)', 'failure', { attempt: 2 })], signatures: [code(1, 'bundle-error', 'src/a.tsx'), ...signatures], ...green('frontend (build)') });
+  open(again([]), /failure signature|newest attempt/);
+  assert.equal(first(again([code(2, 'bundle-error', 'src/a.tsx')])), 'build-failure');
+});
+test('D19 a record dated after the read is not evidence', () => {
+  const broken = { runs: [run(1, 'failure')], jobs: [job(1, T, 'failure')], signatures: [code(1, 'assertion', 'a.test')] };
+  const d = ask({ ...broken, ...base([job(9, T, 'success', { run: 9, commit: 'base', started: 90, completed: 95 })]) });
+  open(d, /on the base commit/);
+  assert.ok(d.rejectedEvidence.some((entry) => /after the time of the read/.test(entry.reason)));
+});
+test('D20 a retry that skipped the failed test is no second result', () => {
+  const retry = (outcome: string) => ask({ runs: [run(1, 'failure'), { ...run(1, 'success'), attempt: 2 }], jobs: [job(1, T, 'failure'), job(2, T, 'success', { attempt: 2 })], signatures: [code(1, 'assertion', 'a.test')], assertions: [{ id: 'a', run: 1, attempt: 2, job: 2, commit: 'head', oracle: 'exit-code', outcome, subject: 'a.test', expected: '0', actual: null }] });
+  open(retry('skipped'), /second result/);
+  assert.equal(first(retry('pass')), 'flaky-test');
+});
+test('D21 a job that used all its time names no cause', () => {
+  const slow = { runs: [run(1, 'failure')], jobs: [job(1, T, 'timed_out')], signatures: [code(1, 'timeout', 'job limit')], ...green(T) };
+  open(ask(slow), /reached its limit/);
+});
+test('D22 an error on the base from a job that succeeded is a contradiction', () => {
+  const known = green(T);
+  open(ask({ runs: [run(1, 'failure')], jobs: [job(1, T, 'failure')], signatures: [code(1, 'assertion', 'a.test')], ...known, baseline: { ...known.baseline, signatures: [code(9, 'assertion', 'a.test')] } }), /disagree/);
+});
+test('D23 an open issue with the same error leaves the owner open when the base was not read', () => {
+  const issue = (signature: string, state: string) => ask({ runs: [run(1, 'failure')], jobs: [job(1, 'worker (typecheck)', 'failure')], signatures: [code(1, 'ts-error', 'TS2345 a.ts')], issues: [{ number: 5, title: 'x', state, signature }] });
+  open(issue('ts-error:TS2345 a.ts', 'open'), /on the base commit/);
+  assert.equal(first(issue('ts-error:TS2345 a.ts', 'closed')), 'typecheck-failure');
+  assert.equal(first(issue('ts-error:TS2345 b.ts', 'open')), 'typecheck-failure');
+});
+test('D24 a smoke check counts only when a host served this version', () => {
+  const live = (hosts: object[]) => ask({ subject: 'release', hasBase: true, asOf: 40, runs: [run(1, 'failure')], jobs: [job(1, 'release / publish', 'success'), job(2, 'release / smoke', 'failure', { started: 12, completed: 14 })], signatures: [code(2, 'http-mismatch', 'GET /')], hosts });
+  open(live([{ host: 'a', commit: 'other', at: 11 }, { host: 'a', commit: 'other', at: 15 }]), /every host reports another one/);
+  assert.equal(first(live([{ host: 'a', commit: 'head', at: 11 }])), 'smoke-failure');
 });

@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/8';
+export const CLASSIFIER_VERSION = 'rules/9';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -39,6 +39,8 @@ const SECURITY = /\bscan\b|gitleaks|codeql|secret|security|\bsast\b/i;
 /** Failures that a second attempt on the same commit may legitimately not show. */
 const RETRY_SENSITIVE = new Set<Code>(['assertion', 'timeout', 'exit-nonzero']);
 /** An error that says a file is absent, which can be the fault of whatever should have made it. */
+/** A job or step that puts a version into service, also as part of a longer name. */
+const PUBLISH_JOB = /(?:^|\/\s*)(?:deploy|publish)/i;
 const MISSING_FILE = /module-not-found|\bTS2307\b|cannot find/i;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 /** Endings that let a reader say that nothing failed. A cancelled or stale record proves nothing. */
@@ -47,6 +49,7 @@ const WAITING = new Set(['queued', 'waiting', 'pending', 'requested']);
 const ms = (time: string | null): number | null => (time === null ? null : Date.parse(time));
 const between = (from: string | null, to: string | null): number | null => { const [a, b] = [ms(from), ms(to)]; return a === null || b === null ? null : Math.max(0, b - a); };
 const minutes = (value: number): string => `${Math.round(value / 60_000)} min`;
+const sameName = (name: string, entry: FailureSignature): boolean => name.replace(/^([a-z-]+)[: ]\s*/, '$1:') === `${entry.code}:${entry.subject}`;
 const same = (a: FailureSignature, b: FailureSignature): boolean => a.code === b.code && a.subject === b.subject;
 
 const ORDER: Cause[] = ['admission-failure', 'dependency-failure', 'migration-conflict', 'typecheck-failure', 'build-failure', 'code-error', 'red-main', 'security-check-missing', 'deployment-failure', 'smoke-failure', 'runner-capacity', 'flaky-test', 'queue-delay', 'insufficient-evidence'];
@@ -98,7 +101,8 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   // 1. Only evidence of this commit and repository counts.
   const rejected: Diagnosis['rejectedEvidence'] = [];
   const own = <T extends { headSha: string; repository: string }>(records: T[], ref: (record: T) => string, commit = headSha): T[] => records.filter((record) => {
-    const reason = record.repository !== input.repository ? 'another repository' : record.headSha !== commit ? `another commit (${record.headSha.slice(0, 12)})` : null;
+    const late = ['createdAt', 'startedAt', 'completedAt'].some((key) => Date.parse(String((record as Record<string, unknown>)[key] ?? '')) > now);
+    const reason = record.repository !== input.repository ? 'another repository' : record.headSha !== commit ? `another commit (${record.headSha.slice(0, 12)})` : late ? 'dated after the time of the read' : null;
     if (reason) rejected.push({ ref: ref(record), reason });
     return !reason;
   });
@@ -107,7 +111,12 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const checks = own(input.checks, (check) => `check:${check.checkId}`);
   const assertions = own(input.assertions, (item) => `assertion:${item.assertionId}`);
   const jobIds = new Set(jobs.map((job) => job.jobId));
-  const signatures = input.signatures.filter((item) => jobIds.has(item.jobId) || (rejected.push({ ref: `signature:${item.jobId}/${item.code}`, reason: 'its job is not on this commit' }), false));
+  const stepOf = (list: JobRecord[], entry: FailureSignature): string | null => list.find((job) => job.jobId === entry.jobId)?.steps.find((step) => step.name === entry.step)?.conclusion ?? null;
+  const signatures = input.signatures.filter((item) => {
+    const reason = !jobIds.has(item.jobId) ? 'its job is not on this commit' : stepOf(jobs, item) === 'success' ? 'its step succeeded, so it does not explain the failure' : null;
+    if (reason) rejected.push({ ref: `signature:${item.jobId}/${item.code}`, reason });
+    return !reason;
+  });
   const baseUsable = input.baseline !== null && input.baseline.commit === input.baseSha;
   if (input.baseline && !baseUsable) rejected.push({ ref: `baseline:${input.baseline.commit.slice(0, 12)}`, reason: 'not the commit this change was tested against' });
   const base = baseUsable ? input.baseline! : null;
@@ -158,13 +167,17 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   }
   // A re-run repeats only the failed jobs, so only a first attempt must be complete.
   const shardMissing = (job: JobRecord): boolean => job.attempt === 1 && !/\d+\s*-?(?:of|\/)-?\s*\d+/i.test(job.name) && [...shards].some(([key, group]) => key.startsWith(`${job.runId}/${job.attempt}/`) && group.seen.size < group.total);
-  const publishSeen = (): boolean => jobs.some((job) => job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)) || (/^(?:deploy|publish)/i.test(job.name) && job.conclusion === 'success'));
+  const publishSeen = (): boolean => jobs.some((job) => job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)) || (PUBLISH_JOB.test(job.name) && job.conclusion === 'success'));
   /** When this commit was published, as far as a finished job says. */
-  const published = jobs.filter((job) => job.conclusion === 'success' && (/^(?:deploy|publish)/i.test(job.name) || job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)))).map((job) => ({ job, at: ms(job.completedAt) }));
+  const published = jobs.filter((job) => job.conclusion === 'success' && (PUBLISH_JOB.test(job.name) || job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)))).map((job) => ({ job, at: ms(job.completedAt) }));
   /** Why a failed check of the service says nothing about this version, or null. */
   const untested = (jobId: number): string | null => {
     if (!publishSeen()) return 'the result of the publish step, which decides whether the old or the new version was checked';
     const started = ms(jobs.find((job) => job.jobId === jobId)?.startedAt ?? null);
+    // After the publish step, every reading shows a version that is neither this one nor the one before it.
+    const since = Math.max(...published.map(({ at }) => at ?? Infinity));
+    const served = input.hosts.filter((host) => Date.parse(host.observedAt) >= since);
+    if (served.length && served.every((host) => host.commit !== null && host.commit !== headSha && host.commit !== input.baseSha)) return 'a check of the service while it served this version; every host reports another one';
     return started !== null && published.length > 0 && published.every(({ job, at }) => job.jobId !== jobId && at !== null && started < at) ? 'a check of the service that began after this version was published' : null;
   };
   const jobsPartial = input.coverage.gaps.some((gap) => /job|run/i.test(gap.resource));
@@ -234,6 +247,21 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       continue;
     }
 
+    // The run was tried again and failed again. This attempt does not say why the newest one failed.
+    const latest = runs.filter((run) => run.runId === job.runId).reduce((a, b) => (b.attempt > a.attempt ? b : a));
+    if (latest.attempt > job.attempt && latest.conclusion !== null && FAILED.has(latest.conclusion) && !failures.some((other) => other.job.runId === job.runId && other.job.attempt === latest.attempt && other.signatures.some((entry) => entry.code !== 'exit-nonzero'))) {
+      missing.add(`the failed job and error of run:${latest.runId}/${latest.attempt}, the newest attempt`);
+      add('insufficient-evidence', 0.6, `${job.name} explains attempt ${job.attempt}. Attempt ${latest.attempt} failed too, and why was not read.`, evidence);
+      add(cause, 0.4, 'The newest attempt may have failed for the same reason.', evidence);
+      continue;
+    }
+    // The error comes from another kind of step than the job is for, and no step was read to say that this one failed.
+    if (primary && primary.step !== null && !job.steps.length && purpose(primary.step) !== null && purpose(job.name) !== null && purpose(primary.step) !== purpose(job.name)) {
+      missing.add(`the steps of job:${job.jobId} (${job.name}), to know whether "${primary.step}" is the one that failed`);
+      add('insufficient-evidence', 0.6, `${job.name} reports an error from "${primary.step}", and its steps were not read.`, evidence);
+      add(cause, 0.4, 'That step may be the one that failed.', evidence);
+      continue;
+    }
     // One attempt has one outcome. A run or a check that says otherwise was read at another moment, or the failure was allowed.
     const opposite = runs.find((run) => run.runId === job.runId && run.attempt === job.attempt && run.conclusion === 'success')
       ?? (passedOnHead(failure) ? undefined : checks.find((check) => check.conclusion === 'success' && (check.checkId === job.jobId || check.name === job.name)));
@@ -266,6 +294,21 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       missing.add(early);
       add('insufficient-evidence', 0.6, 'The service failed its check, and nothing shows that it served this version then.', evidence);
       add('smoke-failure', 0.4, 'The new version may be faulty.', evidence); add('deployment-failure', 0.35, 'The new version may never have been published.', evidence);
+      continue;
+    }
+    // The whole job ran out of its time, and no test is named. A slow machine, a hanging test and a hanging change look the same.
+    if (primary?.code === 'timeout' && job.conclusion === 'timed_out' && !repeated(failure)) {
+      missing.add(`the test that was running when job:${job.jobId} (${job.name}) reached its limit`);
+      add('insufficient-evidence', 0.6, `${job.name} reached its time limit, and nothing says what it was doing.`, evidence);
+      add(cause, 0.4, 'The change may hang.', evidence); add('runner-capacity', 0.3, 'The machine may be slow.', evidence);
+      continue;
+    }
+    // The second attempt is green, but it did not run what failed.
+    const notRun = passed && primary && assertions.find((one) => one.jobId === passed.jobId && one.subject === primary.subject && (one.outcome === 'skipped' || one.outcome === 'unavailable'));
+    if (notRun) {
+      missing.add(`a second result of ${primary!.subject}; attempt ${passed!.attempt} did not run it`);
+      add('insufficient-evidence', 0.6, `${primary!.subject} failed once, and the attempt that passed did not run it.`, evidence);
+      add(cause, 0.4, 'The failure may still be there.', evidence); add('flaky-test', 0.3, 'It may be unstable.', evidence);
       continue;
     }
     // Two records of one attempt that disagree cannot both be right.
@@ -305,6 +348,13 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
 
     if (subject === 'pull-request' || subject === 'merge-queue') {
       const seenOnBase = failure.signatures.filter((entry) => baseSignatures.some((other) => same(entry, other)));
+      const doubtful = seenOnBase.length ? baseJobs.find((other) => other.conclusion === 'success' && baseSignatures.some((entry) => entry.jobId === other.jobId && seenOnBase.some((one) => same(one, entry)))) : undefined;
+      if (doubtful) {
+        missing.add(`one later reading of job:${doubtful.jobId} (${doubtful.name}) on the base commit, whose error and result disagree`);
+        add('insufficient-evidence', 0.6, `The base commit reports the same error from a job that succeeded, so one of the two is wrong.`, evidence);
+        add(cause, 0.4, `${job.name} may fail because of this change.`, evidence); add('red-main', 0.35, 'The base commit may already be failing.', evidence);
+        continue;
+      }
       const recovered = seenOnBase.length ? baseJobs.find((other) => onBaseToo(other, job) && other.conclusion === 'success') : undefined;
       if (recovered && cause === 'code-error' && RETRY_SENSITIVE.has(seenOnBase[0]!.code)) {
         add('flaky-test', 0.7, `${job.name} failed the same way on the base commit and also passed there.`, [...evidence, jobItem(recovered, `${recovered.name} passed on the base commit after the same failure`)]);
@@ -340,6 +390,13 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
         }
       } else {
         missing.add(`result of "${job.name}" on the base commit, which decides who owns the repair`);
+        // An open issue with this very error says that the base may have it too.
+        const reported = input.relatedIssues.find((issue) => issue.state === 'open' && issue.signature !== null && failure.signatures.some((entry) => sameName(issue.signature!, entry)));
+        if (reported) {
+          add('insufficient-evidence', 0.6, `${job.name} failed with an error that open issue ${reported.number} already names, and the base commit was not read.`, evidence);
+          add(cause, 0.4, 'This change may cause it.', evidence); add('red-main', 0.4, 'The base commit may already have it.', evidence);
+          continue;
+        }
         add(cause, 0.7, `${job.name} failed. The base commit was not read, so who owns the repair is open.`, evidence);
       }
       continue;

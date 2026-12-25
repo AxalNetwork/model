@@ -12,7 +12,7 @@ recorded review. A peer check by another session of the same account then report
 | Commit indexed before | `cac104bc9730cf2c80942a48e9d924b1fb06a669` |
 | Commit named in the issues | `3623f3b15ad60125d276023c5792a72af5f82527` |
 | Unmerged base used here | pull request 57 of this repository, at `60247978b3c9e79257d78f6f85c203a13448f858` |
-| Versions | policy `studioos/1`, indexer `extract/7+link/6`, diagnosis `rules/8` |
+| Versions | policy `studioos/1`, indexer `extract/7+link/6`, diagnosis `rules/9` |
 
 ## To rebuild
 
@@ -34,7 +34,7 @@ Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or 
 
 ## Open
 
-1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/8` needs a new blind set. Session 06 made `blind-5` and was asked for another, with this commit already in Git.
+1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/9` has no blind score. Session 06 made `blind-5` and `blind-6` and makes no more. The need is real failures, graded by a person.
 2. **GitHub reader on real data.** It needs read access to the StudioOS API, which this session did not have.
 3. **Release evidence.** StudioOS publishes no `axal-release-evidence` artifact. Its owners must agree to the format.
 4. **New modules.** The [workflow map](../workflows/README.md), [request planner](../planning/README.md) and [incident timelines](../incidents/README.md) have
