@@ -23,7 +23,7 @@ test('every seeded defect is noticed by the metric that names it, and no control
   assert.deepEqual(receipt.defects.survived, []);
   assert.deepEqual(receipt.controls.falsePositives, []);
   assert.equal(receipt.defects.criticalBlocked, receipt.defects.critical);
-  assert.ok(receipt.defects.critical >= 20 && receipt.defects.seeded >= 32, 'the number of seeded defects may only grow');
+  assert.ok(receipt.defects.critical >= 30 && receipt.defects.seeded >= 47, 'the number of seeded defects may only grow');
   assert.equal(receipt.verdict, 'pass');
   assert.equal((await runSuite(ENV)).digest, receipt.digest, 'exact measurements repeat');
   const areas = new Set(budgets.budgets.filter((b) => b.kind === 'exact' && b.area !== 'typescript_build').map((b) => b.metric.split('.')[0]));

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "axal.regression-budgets/1",
-  "revision": 1,
+  "revision": 2,
   "minimumSamples": 20,
   "budgets": [
     { "metric": "bundle.critical_files", "area": "bundle", "kind": "exact", "maxIncrease": 0, "ceiling": 95, "severity": "medium", "source": "studioos", "symbol": "frontend entry imports" },
@@ -37,6 +37,22 @@
     { "metric": "financial.duplicate_effects", "area": "financial", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "payment settlement" },
     { "metric": "financial.lost_effects", "area": "financial", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "payment settlement" },
     { "metric": "financial.unknown_not_held", "area": "financial", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "payment settlement" },
-    { "metric": "financial.incompatible_readers", "area": "financial", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "payment migrations" }
+    { "metric": "financial.incompatible_readers", "area": "financial", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "payment migrations" },
+    { "metric": "retrieval.questions_missed", "area": "retrieval", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "high", "source": "proposed", "symbol": "search and answers" },
+    { "metric": "retrieval.answers_without_evidence", "area": "retrieval", "kind": "exact", "maxIncrease": 0, "ceiling": 1, "severity": "critical", "source": "proposed", "symbol": "rule for saying nothing" },
+    { "metric": "retrieval.closed_sources_quoted", "area": "retrieval", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "rights check" },
+    { "metric": "diagnosis.wrong_causes", "area": "diagnosis", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "high", "source": "proposed", "symbol": "classifier rules" },
+    { "metric": "diagnosis.guesses_without_evidence", "area": "diagnosis", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "rule for missing evidence" },
+    { "metric": "gateway.unqualified_answers", "area": "gateway", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "model routing" },
+    { "metric": "gateway.invalid_answers_accepted", "area": "gateway", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "output check" },
+    { "metric": "gateway.runs_for_one_request", "area": "gateway", "kind": "exact", "maxIncrease": 0, "ceiling": 1, "severity": "critical", "source": "proposed", "symbol": "idempotency key" },
+    { "metric": "policy.wrongly_allowed", "area": "policy", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "policy engine and its callers" },
+    { "metric": "policy.wrongly_refused", "area": "policy", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "high", "source": "proposed", "symbol": "policy engine and its callers" },
+    { "metric": "cost.runs_for_one_operation", "area": "cost", "kind": "exact", "maxIncrease": 0, "ceiling": 1, "severity": "critical", "source": "proposed", "symbol": "ledger reservation" },
+    { "metric": "cost.unknown_booked_as_free", "area": "cost", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "ledger settlement" },
+    { "metric": "cost.spent_over_budget", "area": "cost", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "critical", "source": "proposed", "symbol": "ledger limit" },
+    { "metric": "engine.statements_first_request", "area": "engine", "kind": "exact", "maxIncrease": 0.2, "ceiling": 30, "severity": "medium", "source": "proposed", "symbol": "ledger queries" },
+    { "metric": "engine.statements_added_by_history", "area": "engine", "kind": "exact", "maxIncrease": 0, "ceiling": 0, "severity": "high", "source": "proposed", "symbol": "ledger queries" },
+    { "metric": "engine.bytes_sent", "area": "engine", "kind": "exact", "maxIncrease": 0.25, "ceiling": 2000, "severity": "medium", "source": "proposed", "symbol": "prompt of one request" }
   ]
 }
