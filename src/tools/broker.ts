@@ -106,10 +106,10 @@ export class ToolBroker {
     }
   }
 
-  /** What a person approves to settle an uncertain effect. The outcome is part of the subject. */
+  /** What a person approves to settle an uncertain effect. The attempt and the outcome are part of the subject, so an old approval cannot settle a later attempt. */
   reconciliationSubject(key: string, outcome: 'happened' | 'did_not_happen'): { kind: 'Artifact'; id: `art_${string}`; digest: string } | null {
-    const row = this.#db.get("SELECT tool_id, input_digest FROM tools_operations WHERE key = ? AND state = 'unknown'", [key]);
-    return row ? { kind: 'Artifact', id: deriveId('art', 'tool-operation', key), digest: digestOf({ key, toolId: row['tool_id'], inputDigest: row['input_digest'], outcome }) } : null;
+    const row = this.#db.get("SELECT tool_id, input_digest, attempts FROM tools_operations WHERE key = ? AND state = 'unknown'", [key]);
+    return row ? { kind: 'Artifact', id: deriveId('art', 'tool-operation', key), digest: digestOf({ key, toolId: row['tool_id'], inputDigest: row['input_digest'], attempt: row['attempts'], outcome }) } : null;
   }
   /** Settles an uncertain effect with an admitted decision. Only `did_not_happen` lets the same intent run again. */
   reconcile(key: string, outcome: 'happened' | 'did_not_happen', decisionId: string): void {

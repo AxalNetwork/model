@@ -389,3 +389,28 @@ test('recovery settles the money of interrupted calls, and a late answer settles
   t.world.clock.advance(1);
   assert.equal(codeOf(await t.broker.call(t.call(TEST, { key: 'lost:sent' }))), 'RECONCILIATION_REQUIRED');
 });
+
+test('an approval that settled one attempt cannot settle the next', async () => {
+  const t = new ToolWorld((r) => ({ ...r, limits: { ...r.limits, timeoutMs: 20 } }));
+  const lose = (): void => { t.server.behaviour = (r) => (r.method === 'tools/call' ? new Promise(() => {}) : null); };
+  const call = async (): Promise<string> => { t.world.clock.advance(1); return codeOf(await t.broker.call(t.call(TEST, { key: 'intent:twice' }))); };
+  lose();
+  assert.equal(await call(), 'TIMEOUT');
+  const key = t.broker.operationKey(t.call(TEST).signed.request.taskId, 'agent:writer-1', 'intent:twice');
+  const subject = t.broker.reconciliationSubject(key, 'did_not_happen');
+  assert.ok(subject);
+  const d = t.world.decide(subject, { actions: ['tool.reconcile'] });
+  t.world.engine.admitDecision(d.decision, d.attestation);
+  t.broker.reconcile(key, 'did_not_happen', d.decision.id);
+  assert.equal(await call(), 'TIMEOUT');
+  assert.throws(() => t.broker.reconcile(key, 'did_not_happen', d.decision.id), { code: 'RECONCILIATION_REQUIRED' });
+  assert.equal(await call(), 'RECONCILIATION_REQUIRED');
+});
+
+test('a key that is revoked during a call stops the effect', async () => {
+  const t = new ToolWorld();
+  const call = t.call(TEST);
+  t.server.behaviour = (r) => { if (r.method === 'tools/list') t.world.revoke({ type: 'key', id: call.signed.proof.keyId }); return null; };
+  assert.equal(codeOf(await t.broker.call(call)), 'KEY_REVOKED');
+  assert.equal(t.server.effects.length, 0);
+});

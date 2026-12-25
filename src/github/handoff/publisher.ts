@@ -2,7 +2,7 @@ import { AxalError, digestOf, type Clock, type Database, type Migration } from '
 import type { PolicyEngine, SignedRequest } from '../../../security/index.ts';
 import { refuse, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffFailure, type HandoffRefusal, type ProductReader, type ProductState } from './contract.ts';
 import { assertAdmissible, assertReadable, rulesDigestOf } from './live.ts';
-import { buildPacket, renderBody, verifyBundle, type PacketDraft } from './packet.ts';
+import { buildPacket, renderBody, renderTitle, verifyBundle, type PacketDraft } from './packet.ts';
 
 const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'handoffs', sql: `
   CREATE TABLE handoff_drafts (
@@ -11,7 +11,7 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'handoffs', sql: `
   ) STRICT;
 ` }];
 export type HandoffOptions = { db: Database; clock: Clock; engine: PolicyEngine; config: HandoffConfig; reader: ProductReader; drafts: DraftPort };
-export type Prepared = { ok: true; bundle: HandoffBundle; body: string } | HandoffFailure;
+export type Prepared = { ok: true; bundle: HandoffBundle; title: string; body: string } | HandoffFailure;
 export type Published = { ok: true; draftId: string; replayed: boolean } | HandoffFailure;
 
 /** One draft for one issue, whatever its content. Two packets can never open two pull requests for it. */
@@ -45,7 +45,7 @@ export class HandoffDesk {
       this.#authorize(call.signed, bundle, 'handoff.prepare');
       assertAdmissible(bundle.packet, state, this.#o.config, this.#o.clock);
       this.#audit('prepared', id, null, bundle.packet.digest);
-      return { ok: true, bundle, body: renderBody(bundle.packet) };
+      return { ok: true, bundle, title: renderTitle(bundle.packet), body: renderBody(bundle.packet) };
     } catch (error) { return this.#failed(error, id); }
   }
 
@@ -80,7 +80,7 @@ export class HandoffDesk {
       this.#db.run("INSERT INTO handoff_drafts VALUES (?, ?, ?, 'sending', NULL)", [key, packet.id, packet.digest]);
       this.#sending.add(key);
       try {
-        const { draftId } = await this.#o.drafts.createDraft({ idempotencyKey: key, repository: packet.repository, branch: packet.branch, base: packet.base, patchDigest: packet.patch.digest, title: packet.title, body: renderBody(packet) });
+        const { draftId } = await this.#o.drafts.createDraft({ idempotencyKey: key, repository: packet.repository, branch: packet.branch, base: packet.base, patchDigest: packet.patch.digest, title: renderTitle(packet), body: renderBody(packet) });
         this.#done(key, draftId);
         this.#audit('published', id, null, packet.digest);
         return { ok: true, draftId, replayed: false };
