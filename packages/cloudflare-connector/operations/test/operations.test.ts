@@ -39,7 +39,7 @@ test('migrations, secrets, deletion, DNS, WAF, Access and anything outside devel
     const p = await l.plan(change); assert.equal(p.execution.mode, 'disabled', change.kind); assert.equal(p.steps.length, 0);
     assert.equal((await preview(p, l.platform)).verdict, 'blocked'); assert.throws(() => eng.submit(p, approvalOf(l.who, p)), refuses('EXECUTION_DISABLED'));
   }
-  for (const environment of ['production', 'preview'] as Environment[]) { const p = await l.plan(next, { ...TARGET, environment }); assert.throws(() => eng.submit(p, approvalOf(l.who, p)), refuses('EXECUTION_DISABLED')); }
+  for (const environment of ['production', 'staging', 'preview'] as Environment[]) { const p = await l.plan(next, { ...TARGET, environment }); assert.throws(() => eng.submit(p, approvalOf(l.who, p)), refuses('EXECUTION_DISABLED')); }
   await assert.rejects(l.plan(next, { ...TARGET, environment: 'prod' as Environment }), refuses('ENVIRONMENT_UNKNOWN'));
   await assert.rejects(l.plan({ kind: 'shell.run', command: 'x' } as unknown as Change), refuses('CHANGE_UNKNOWN'));
   await assert.rejects(l.plan({ kind: 'constructor' } as unknown as Change), refuses('CHANGE_UNKNOWN'));
