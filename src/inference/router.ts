@@ -1,9 +1,10 @@
 import { digestOf, type Sha256Digest } from '#shared';
 import type { Capability, GatewayCode, Sensitivity, TaskClass } from './contract.ts';
+import type { Specialty } from './specialty.ts';
 import type { ModelEntry, ModelRegistry, Qualification } from './registry.ts';
 
 export type RouteRequest = {
-  capability: Capability; needsImages: boolean; taskClass: TaskClass; sensitivity: Sensitivity;
+  capability: Capability; needsImages: boolean; taskClass: TaskClass; specialty?: Specialty; sensitivity: Sensitivity;
   /** An estimate for the context check, and an upper bound for the price. */
   inputTokens: number; inputTokensMax: number; maxOutputTokens: number; minAcceptedPpm: number; exclude: readonly string[];
   /** The only models that the permission covers. Absent means all. */
@@ -15,6 +16,8 @@ export type RouteFacts = {
   /** Memory for models after the operating system, builds and headroom. Null when unknown, which refuses. */
   capacityBytes: number | null;
   hasAdapter: (modelId: string) => boolean;
+  /** False while the runtime keeps failing. Absent means that nobody watches. */
+  healthy?: (modelId: string) => boolean;
   rightsValid: (entry: ModelEntry) => boolean;
   /** Worst-case cost of this request in micro-units, or null when it has no price. */
   price: (entry: ModelEntry, inputTokens: number, outputTokens: number) => number | null;
@@ -52,6 +55,7 @@ function refusals(r: RouteRequest, f: RouteFacts, m: { entry: ModelEntry; digest
   when(e.locality !== 'hosted' && (f.capacityBytes === null || e.memory.peakBytes > f.capacityBytes), 'INSUFFICIENT_MEMORY');
   when(price === null, 'RATE_MISSING');
   when(!f.hasAdapter(e.id), 'ADAPTER_MISSING');
+  when(f.healthy?.(e.id) === false, 'MODEL_UNHEALTHY');
   return out;
 }
 
@@ -61,7 +65,7 @@ function refusals(r: RouteRequest, f: RouteFacts, m: { entry: ModelEntry; digest
  */
 export function route(r: RouteRequest, registry: ModelRegistry, f: RouteFacts): RouteDecision {
   const all = registry.models().map((m) => {
-    const q = registry.latest(m.entry.id, r.taskClass, f.hardwareProfile);
+    const q = registry.latest(m.entry.id, r.taskClass, f.hardwareProfile, r.specialty);
     const price = f.price(m.entry, r.inputTokensMax, r.maxOutputTokens);
     return { ...m, q, price, refusals: refusals(r, f, m, q, price) };
   });

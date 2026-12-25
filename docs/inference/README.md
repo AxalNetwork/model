@@ -13,6 +13,36 @@ returns `completed`, `refused` (nothing ran), `failed` (it ran and was paid for)
 6. The loaded weights, runtime version and chat template equal the registry entry.
 7. The output matches its schema. A tool call is only a proposal and is never executed here.
 
+## Kinds of work
+
+A request may name a `specialty`. Then only a model that was qualified for exactly that kind of work may
+answer. A general qualification does not count for a specialty, and one specialty does not count for another.
+`SPECIALTY_RULES` gives the task class, the capability and the planner profile of each one:
+
+`codebase_reasoning`, `typescript_react`, `hono_workers`, `d1_sql`, `agent_orchestration`, `mcp_tools`,
+`bug_diagnosis`, `security_review`, `ci_deployment`, `venture_workflow`.
+
+No planner profile covers `venture_workflow`, so the gateway refuses it and a person does the work.
+[STATUS.md](../qualification/STATUS.md) lists the candidates. **No model is qualified for any of them.**
+
+## Streaming
+
+`run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
+result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
+Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, because its worker answers once.
+
+## Health
+
+After three failures of a runtime in a row the gateway leaves it alone for a minute, then allows one more
+try. Wrong answers and cancelled calls do not count. `gateway.health()` asks each local runtime whether it
+answers; that loads no model and costs nothing. A runtime that answers but fails to generate stays paused.
+
+Before it generates, the gateway also asks the runtime what the loaded model can do. A denied capability stops
+the call. One that the runtime does not mention is unknown and does not.
+
+`result.contextUsedPpm` is the share of the context that prompt and answer used. The planner's
+`assembleContext` decides what goes into a prompt.
+
 `result.route.considered` lists every registered model with all the reasons that ruled it out. Among the
 eligible models the cheapest wins, then the fastest, then the most accurate, then the lowest id.
 
@@ -37,6 +67,9 @@ eligible models the cheapest wins, then the fastest, then the most accurate, the
 | Reranking | No | Yes | No API |
 | Images | No | Yes, with a projector file | Yes |
 | Exact token count before the call | Yes | Yes | No, so the byte count is used |
+| Text arrives in pieces | No | Yes | Yes |
+| Reports what the model can do | No | Images only | Yes, on recent versions |
+| Can be asked whether it is ready | No, it starts on demand | Yes | Yes |
 | Memory freed by the gateway | Yes | No | No |
 | Identity | SHA-256 of each file | SHA-256 of each file | Manifest digest |
 

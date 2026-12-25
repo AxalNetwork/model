@@ -1,4 +1,5 @@
 import { AxalError, compileSchema, digestOf, isUtc, type Sha256Digest } from '#shared';
+import { SPECIALTIES, type Specialty } from './specialty.ts';
 import { CAPABILITIES, TASK_CLASSES, type Capability, type RuntimeName, type TaskClass } from './contract.ts';
 
 /** One exact combination of weights, conversion, runtime and settings. Changing any field makes a new model. */
@@ -26,6 +27,8 @@ export type ModelEntry = {
 /** The result of one evaluation of one model on one machine for one class of task. */
 export type Qualification = {
   id: string; modelId: string; modelDigest: Sha256Digest; taskClass: TaskClass; hardwareProfile: string;
+  /** Measured on this kind of work only. Absent: measured on a general suite, which counts for no specialty. */
+  specialty?: Specialty;
   /** Synthetic evidence can never qualify a real model. */
   origin: 'measured' | 'synthetic';
   verdict: 'qualified' | 'rejected';
@@ -35,7 +38,7 @@ export type Qualification = {
 };
 
 const D = 'https://axal.vc/model/contracts/v1/common.schema.json#/$defs';
-const obj = (properties: Record<string, object>): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const obj = (properties: Record<string, object>, optional: Record<string, object> = {}): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties: { ...properties, ...optional } });
 const int = (minimum: number, maximum = Number.MAX_SAFE_INTEGER): object => ({ type: 'integer', minimum, maximum });
 const orNull = (schema: object): object => ({ anyOf: [schema, { type: 'null' }] });
 const digest = { $ref: `${D}/Digest` };
@@ -55,7 +58,7 @@ const entryIssues = compileSchema(MODEL_ENTRY_SCHEMA);
 const qualificationIssues = compileSchema(obj({
   id, modelId: id, modelDigest: digest, taskClass: { enum: [...TASK_CLASSES] }, hardwareProfile: id, origin: { enum: ['measured', 'synthetic'] }, verdict: { enum: ['qualified', 'rejected'] },
   suiteDigest: digest, reportDigest: digest, reviewId: orNull({ $ref: `${D}/RecordId` }), sampleSize: int(0), acceptedPpm: int(0, 1_000_000), latencyP95Ms: orNull(int(0)), measuredAt: time, expiresAt: time,
-}));
+}, { specialty: { enum: [...SPECIALTIES] } }));
 
 export function assertModelEntry(value: unknown): ModelEntry {
   const issues = entryIssues(value);
@@ -98,9 +101,9 @@ export class ModelRegistry {
   get(modelId: string): { entry: ModelEntry; digest: Sha256Digest } | undefined { return this.#models.get(modelId); }
   /** Sorted by id, so the registration order cannot change a route. */
   models(): { entry: ModelEntry; digest: Sha256Digest }[] { return [...this.#models.values()].sort((a, b) => (a.entry.id < b.entry.id ? -1 : 1)); }
-  /** The newest result for this task and machine. A newer rejection therefore replaces an older pass. */
-  latest(modelId: string, taskClass: TaskClass, hardwareProfile: string): Qualification | undefined {
-    return [...this.#qualifications.values()].filter((q) => q.modelId === modelId && q.taskClass === taskClass && q.hardwareProfile === hardwareProfile)
+  /** The newest result for exactly this task, machine and specialty. A newer rejection therefore replaces an older pass. */
+  latest(modelId: string, taskClass: TaskClass, hardwareProfile: string, specialty?: Specialty): Qualification | undefined {
+    return [...this.#qualifications.values()].filter((q) => q.modelId === modelId && q.taskClass === taskClass && q.hardwareProfile === hardwareProfile && q.specialty === specialty)
       .sort((a, b) => (a.measuredAt === b.measuredAt ? (a.verdict === b.verdict ? (a.id < b.id ? 1 : -1) : a.verdict === 'rejected' ? -1 : 1) : a.measuredAt < b.measuredAt ? 1 : -1))[0];
   }
 }
