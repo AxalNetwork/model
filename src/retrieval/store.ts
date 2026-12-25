@@ -14,7 +14,11 @@ export type SourceInput = {
   lane: Lane; scope: string; revision: string; contentDigest: string; title: string;
   reliability: number; observedAt: string; chunks: Chunk[];
 };
-export type Reader = { principal: string; purpose: string; scopes: string[]; lanes: Lane[] };
+export type Reader = {
+  principal: string; purpose: string; scopes: string[]; lanes: Lane[];
+  /** Limits code to these files. A trailing slash is a whole subtree. Left out, every file in scope counts. */
+  paths?: string[];
+};
 export type Filter = { reader: Reader; now: string; ledger: LedgerEntry[]; commit?: string; liveMaxAgeMs?: number };
 export type Hit = {
   chunkId: string; sourceId: string; rightsKey: string; lane: Lane; revision: string; title: string; reliability: number; observedAt: string;
@@ -25,13 +29,19 @@ export type PurgeReceipt = { seq: number; head: string; sources: number; chunks:
 type Row = Record<string, unknown>;
 
 const SCHEMA = 'retrieval/1';
+const TEMP = `CREATE VIRTUAL TABLE IF NOT EXISTS temp.lex_term USING fts5vocab(main, lex, instance);
+      CREATE TEMP TABLE IF NOT EXISTS allowed(source INTEGER PRIMARY KEY);`;
 const K1 = 1.2, B = 0.75, HEAD_WEIGHT = 2;
 
 export class EvidenceStore {
   readonly #db: DatabaseSync;
+  readonly #lanes: readonly Lane[] | null; readonly #readOnly: boolean;
 
-  constructor(path: string) {
-    this.#db = new DatabaseSync(path);
+  /** `lanes` keeps a file to its own kind of source. A read-only store must exist already, and caches no answers. */
+  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean } = {}) {
+    this.#lanes = o.lanes ?? null; this.#readOnly = o.readOnly ?? false;
+    this.#db = new DatabaseSync(path, { readOnly: this.#readOnly });
+    if (this.#readOnly) { this.#db.exec(TEMP); if (this.#meta('schema') !== SCHEMA) throw new RetrievalError('evidence index has another schema version'); return; }
     // secure_delete overwrites removed content, so a revoked passage does not linger in free pages.
     this.#db.exec(`PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; PRAGMA foreign_keys=ON;
       CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -45,8 +55,7 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS answer(key TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS answer_source(key TEXT NOT NULL REFERENCES answer(key) ON DELETE CASCADE, rights_key TEXT NOT NULL, PRIMARY KEY(key, rights_key)) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(body, head, tokenize="unicode61 remove_diacritics 0");
-      CREATE VIRTUAL TABLE IF NOT EXISTS temp.lex_term USING fts5vocab(main, lex, instance);
-      CREATE TEMP TABLE IF NOT EXISTS allowed(source INTEGER PRIMARY KEY);
+      ${TEMP}
       INSERT INTO lex(lex, rank) VALUES('secure-delete', 1);`);
     const v = this.#meta('schema');
     if (v === undefined) this.#set('schema', SCHEMA);
@@ -87,6 +96,7 @@ export class EvidenceStore {
   }
   #put(s: SourceInput, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
     utcMs(s.observedAt);
+    if (this.#lanes && !this.#lanes.includes(s.lane)) throw new RetrievalError('this store does not hold that kind of source');
     const v = evaluateRights(this.#decisions(s.rightsKey), ctx.ledger, { sourceKey: s.rightsKey, revision: s.revision, contentDigest: s.contentDigest, use: 'indexing', purpose: ctx.purpose, now: ctx.now });
     if (!v.allowed) throw new RetrievalError(`indexing refused: ${v.reason}`);
     // Code keeps several commits side by side. Research and observations keep the latest revision only.
@@ -123,6 +133,7 @@ export class EvidenceStore {
     if (s.lane === 'code' && s.revision !== f.commit) return 'skip';
     if (s.lane === 'live') { const age = now - utcMs(s.observed_at as string); if (age < 0 || age > (f.liveMaxAgeMs ?? 0)) return 'skip'; }
     if (!f.reader.lanes.includes(s.lane as Lane) || !f.reader.scopes.includes(s.scope as string)) return 'withheld';
+    if (s.lane === 'code' && f.reader.paths && !f.reader.paths.some((p) => s.source_id === p || (p.endsWith('/') && (s.source_id as string).startsWith(p)))) return 'withheld';
     const k = `${s.rights_key}|${s.revision}`;
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
     // A withdrawal can also name bytes, which differ from file to file under one key.
@@ -134,7 +145,7 @@ export class EvidenceStore {
     this.#db.exec('DELETE FROM allowed');
     const now = utcMs(f.now), memo = new Map<string, boolean>(), out = { allowed: 0, withheld: 0 };
     const add = this.#db.prepare('INSERT INTO allowed VALUES(?)');
-    for (const s of this.#db.prepare('SELECT id, rights_key, lane, scope, revision, digest, observed_at FROM source').all()) {
+    for (const s of this.#db.prepare('SELECT id, source_id, rights_key, lane, scope, revision, digest, observed_at FROM source').all()) {
       const g = this.#gate(s, f, now, memo);
       if (g !== 'skip') out[g]++;
       if (g === 'allowed') add.run(s.id as number);
@@ -199,6 +210,7 @@ export class EvidenceStore {
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
   cached(key: string): unknown { const r = this.#db.prepare('SELECT json FROM answer WHERE key=?').get(key); return r ? JSON.parse(r.json as string) : undefined; }
   cache(key: string, value: unknown, rightsKeys: string[]): void {
+    if (this.#readOnly) return;
     this.#tx(() => { this.#db.prepare('INSERT OR REPLACE INTO answer VALUES(?,?)').run(key, canonicalJson(value)); for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k); });
   }
 
