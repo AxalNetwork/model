@@ -49,13 +49,13 @@ closes. All children together can therefore never exceed the parent.
 
 ## Callers that know an amount but no meters
 
-`budgetPort(ledger)` is the `BudgetPort` that the planner (#14) and the policy engine (#4) declare.
-`reserve` holds an amount under a key, and `settle(key, null)` keeps it held until somebody reconciles it.
+`budgetPort(ledger)` is the `BudgetPort` that the policy engine (#4) declares. `reserve` holds an amount
+under a key, and `settle(key, null)` keeps it held until somebody reconciles it. The planner (#14) holds
+nothing. It asks `account(taskId)` whether the step can still pay for an attempt.
 
 **Hold money once per piece of work.** When metered work takes over, pass the key as `holdKey` to
 `ledger.reserve`. The hold ends and the metered reservation starts in one transaction, and the work is
-refused if it costs more than the hold. Attach the port to one layer only: if the policy engine has it,
-start the planner without a `budget`. The planner still enforces the limits of its own plan.
+refused if it costs more than the hold. Attach the port to one layer only.
 
 `recover()` never ends a hold. The ledger cannot know whether its work ran, so the owner settles it.
 

@@ -1,7 +1,7 @@
 import { AxalError } from '#shared';
 import type { BudgetLedger } from './ledger.ts';
 
-/** The budget interface that the planner (#14) and the policy engine (#4) declare for themselves. */
+/** The budget interface that the policy engine (#4) declares for itself. */
 export interface BudgetPort {
   reserve(request: { key: string; taskId: string; currency: string; micros: number }): { ok: true } | { ok: false; code: string };
   settle(key: string, billedMicros: number | null): void;
