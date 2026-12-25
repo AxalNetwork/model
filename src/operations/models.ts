@@ -1,0 +1,62 @@
+import { AxalError, decisionRefusal, deriveId, nowUtc, validateRecord, type Clock, type Database, type Decision } from '#shared';
+
+/** One exact set of model files. `manifestDigest` covers every file, the tokenizer and the settings (#6, #11). */
+export type ModelPin = { modelId: string; revision: string; manifestDigest: string };
+/** Digest of what is on disk now, or null when it is missing. Owned by #11. */
+export type Measure = (pin: ModelPin) => string | null;
+type Deciders = { mayDecide(actorId: string, action: string): boolean; isAuthentic(decision: Decision): boolean };
+
+export const pinSubject = (pin: ModelPin, project: string): { id: string; digest: string; project: string } => ({ id: deriveId('art', 'model', pin.modelId, pin.revision, pin.manifestDigest), digest: pin.manifestDigest, project });
+
+/** Which model may run. A pin needs a `model.pin` decision, and is measured again before every use. */
+export class ModelPins {
+  readonly #db: Database;
+  readonly #o: { clock: Clock; project: string; policyVersion: string; deciders: Deciders; measure: Measure };
+  constructor(db: Database, options: { clock: Clock; project: string; policyVersion: string; deciders: Deciders; measure: Measure }) {
+    db.migrate('operations_models', [{ id: 1, name: 'pins', sql: 'CREATE TABLE operations_pins (seq INTEGER PRIMARY KEY AUTOINCREMENT, model_id TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL, decision TEXT NOT NULL, at TEXT NOT NULL, withdrawn TEXT) STRICT' }]);
+    this.#db = db;
+    this.#o = options;
+  }
+
+  pin(pin: ModelPin, decision: Decision): void {
+    const refusal = this.#refusal(pin, decision) ?? this.#problem(pin);
+    if (refusal) throw new AxalError(refusal, 'the model cannot be pinned');
+    this.#db.run('INSERT INTO operations_pins (model_id, revision, digest, decision, at) VALUES (?, ?, ?, ?, ?)', [pin.modelId, pin.revision, pin.manifestDigest, JSON.stringify(decision), nowUtc(this.#o.clock)]);
+  }
+  /** The pinned model, or a refusal. It never falls back to another model on its own. */
+  current(): ModelPin {
+    const row = this.#rows()[0];
+    if (!row) throw new AxalError('NO_MODEL', 'no model is pinned');
+    const refusal = this.#refusal(row.pin, row.decision) ?? this.#problem(row.pin);
+    if (refusal) throw new AxalError(refusal, 'the pinned model cannot be used');
+    return row.pin;
+  }
+  /** Goes back to the last pin that is still approved and unchanged. Withdraws every newer one. */
+  rollback(reasonCode: string): ModelPin {
+    return this.#db.transaction(() => {
+      const [active, ...older] = this.#rows();
+      if (!active) throw new AxalError('NO_MODEL', 'no model is pinned');
+      const target = older.find((r) => r.pin.manifestDigest !== active.pin.manifestDigest && this.#refusal(r.pin, r.decision) === null && this.#problem(r.pin) === null);
+      if (!target) throw new AxalError('NO_ROLLBACK_TARGET', 'no earlier model is still approved and unchanged');
+      this.#db.run('UPDATE operations_pins SET withdrawn = ? WHERE seq > ? AND withdrawn IS NULL', [reasonCode, target.seq]);
+      return target.pin;
+    });
+  }
+
+  #rows(): { seq: number; pin: ModelPin; decision: Decision }[] {
+    return this.#db.all('SELECT * FROM operations_pins WHERE withdrawn IS NULL ORDER BY seq DESC').map((r) => ({ seq: Number(r['seq']), pin: { modelId: String(r['model_id']), revision: String(r['revision']), manifestDigest: String(r['digest']) }, decision: JSON.parse(String(r['decision'])) as Decision }));
+  }
+  #refusal(pin: ModelPin, decision: Decision): string | null {
+    const { project, policyVersion, clock, deciders } = this.#o;
+    if (!validateRecord(decision, { project, kind: 'Decision' }).ok) return 'DECISION_INVALID';
+    const refusal = decisionRefusal(decision, { subject: pinSubject(pin, project), action: 'model.pin', policyVersion, now: nowUtc(clock) });
+    if (refusal) return refusal;
+    try { return deciders.mayDecide(decision.actor.id, 'model.pin') === true && deciders.isAuthentic(decision) === true ? null : 'NOT_APPROVED'; } catch { return 'AUTHORITY_UNAVAILABLE'; }
+  }
+  #problem(pin: ModelPin): string | null {
+    let found: string | null;
+    try { found = this.#o.measure(pin); } catch { found = null; }
+    if (found === null) return 'MODEL_MISSING';
+    return found === pin.manifestDigest ? null : 'MODEL_CHANGED';
+  }
+}
