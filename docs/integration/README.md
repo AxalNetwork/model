@@ -28,10 +28,14 @@ merge. Nothing was cherry-picked, so no change exists twice.
 | --- | --- | --- |
 | Policy engine, planner | The planner takes the signed decision itself. The policy engine asks the planner for the current lease | `test/integration/seams.test.ts` |
 | Policy engine, broker, ledger | They share one database. Authorizing, holding money and claiming the operation are one commit | `test/integration/crash.test.ts` |
+| Planner, worker process | A killed reader is tried again. A killed writer waits for a person, and a recorded change is not made twice | `test/integration/planner-crash.test.ts` |
 | Gateway, ledger | A model call replaces its hold with a metered reservation before the model runs | `src/inference/` |
 | Sandbox, handoff | Tests, review and approval name the digest of one `PatchManifest`, which covers the base commit | `src/github/handoff/end-to-end.test.ts` |
 | Review, handoff | The review cites only receipts of the packet, and its named author holds the `write` role | `src/github/handoff/handoff.test.ts` |
 | Retrieval, planner, operations | A withdrawn source leaves the answers, the plan and the state | `test/integration/seams.test.ts` |
+| Code graph, retrieval, memory | One graph finds definitions and callers, and tells memory when a symbol changed | `test/integration/knowledge.test.ts` |
+| Policy engine, memory | A lesson is served only while its signed review and decision stand | `test/integration/knowledge.test.ts` |
+| GitHub reader, diagnosis | Stored records are enough for a diagnosis. An incomplete read is inconclusive | `test/integration/knowledge.test.ts` |
 
 There are two ways to isolate code, and they are not interchangeable. `src/sandbox/` is the one for generated
 patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
