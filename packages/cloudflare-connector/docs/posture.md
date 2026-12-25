@@ -84,6 +84,9 @@ node packages/cloudflare-connector/testing/posture-grade.ts blind-2           # 
 
 ## Not covered
 
+- **`collect` does not run over the shared connector yet.** It has to see rule expressions, Access policies and token
+  metadata. An operation of the connector is visible to every client, models included, and these must not be. It
+  needs reads that only the host can use.
 - No real zone, and no independent human labels. Both gates stay open.
 - API tokens of a person. Only account tokens are listed, and only that person can read their own.
 - Rules inside custom rulesets, rate limits that are too high, mTLS, bot settings, email records.

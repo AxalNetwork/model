@@ -24,7 +24,8 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 
 ## Specialist modules
 
-They use the connector and add no way around it. Nothing here is connected: every result comes from a mock.
+None of them has a transport or a credential of its own. Observations read through the connector above. The posture
+collector still needs a port from it. Every result comes from a mock.
 
 | Folder | Issue | What it does |
 | --- | --- | --- |

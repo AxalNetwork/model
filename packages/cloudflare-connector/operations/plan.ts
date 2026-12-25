@@ -14,7 +14,7 @@ export type PlanRequest = { project: string; change: Change; target: Target; fro
 export function makePlan(request: PlanRequest, at: { clock: Clock; profile: ReleaseProfile; maxStateAgeMs?: number }): Plan {
   const { project, change, target, from, requestedBy } = structuredClone(request);
   const rule = Object.hasOwn(KIND_RULES, change.kind) ? KIND_RULES[change.kind] : refuse('CHANGE_UNKNOWN', 'there is no rule for this kind of change');
-  if (!['production', 'preview', 'development'].includes(target.environment)) refuse('ENVIRONMENT_UNKNOWN', 'the target needs a known environment');
+  if (!['production', 'staging', 'preview', 'development'].includes(target.environment)) refuse('ENVIRONMENT_UNKNOWN', 'the target needs a known environment');
   if (scanValue(change).length > 0) refuse('SECRET_IN_PLAN', 'the change holds something that looks like a credential');
   const now = at.clock.nowMs();
   const age = now - Date.parse(from.observedAt);
@@ -31,7 +31,7 @@ export function makePlan(request: PlanRequest, at: { clock: Clock; profile: Rele
   const reasons = [
     ...(rule.never ? [rule.never] : []),
     ...(change.kind === 'route.set' && change.customDomain ? ['CUSTOM_DOMAIN_CREATES_DNS'] : []),
-    ...(target.environment === 'development' ? [] : [target.environment === 'production' ? 'PRODUCTION_DISABLED' : 'PREVIEW_DISABLED']),
+    ...(target.environment === 'development' ? [] : [`${target.environment.toUpperCase()}_DISABLED`]),
   ];
   const execution: Execution = reasons.length ? { mode: 'disabled', reasons } : { mode: 'mock' };
   const irreversible = rule.impact === 'irreversible';

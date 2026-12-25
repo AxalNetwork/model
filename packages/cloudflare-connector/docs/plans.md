@@ -27,7 +27,7 @@ covers all of it, so an edited plan is refused. There is no shell command in it.
 | Migrate or restore a database | **never** | Stop. A Worker rollback does not undo a migration |
 | DNS, custom domain, WAF, Access, secret, deletion | **never** | Stop |
 
-"Never" plans can still be made and previewed. The same holds for every plan for preview or production.
+"Never" plans can still be made and previewed. The same holds for every plan for preview, staging or production.
 
 ## StudioOS release
 
