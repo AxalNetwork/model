@@ -2,7 +2,7 @@ import type { Locator } from '../intake/index.ts';
 import { identifiers, looksLikeInstruction, negated, numbers, terms } from './text.ts';
 import type { Hit } from './store.ts';
 
-export type Citation = { chunkId: string; sourceId: string; lane: Hit['lane']; revision: string; locator: Locator; quote: string; chunkDigest: string };
+export type Citation = { chunkId: string; sourceId: string; lane: Hit['lane']; revision: string; locator: Locator; quote: string; chunkDigest: string; rightsKey: string; fileDigest: string };
 export type Claim = { text: string; citations: Citation[] };
 export type Support = { verdict: 'supported' | 'contradicted' | 'unsupported'; reason: string };
 
@@ -55,7 +55,7 @@ export function verifyClaim(claim: Claim, resolve: (chunkId: string) => Hit | nu
     const h = resolve(c.chunkId);
     let v: Support;
     if (!h) v = { verdict: 'unsupported', reason: 'citation_not_available' };
-    else if (h.digest !== c.chunkDigest || h.sourceId !== c.sourceId || h.revision !== c.revision || h.lane !== c.lane) v = { verdict: 'unsupported', reason: 'citation_changed' };
+    else if (h.digest !== c.chunkDigest || h.sourceId !== c.sourceId || h.revision !== c.revision || h.lane !== c.lane || h.rightsKey !== c.rightsKey || h.fileDigest !== c.fileDigest) v = { verdict: 'unsupported', reason: 'citation_changed' };
     else if (!c.quote.trim() || !h.text.includes(c.quote)) v = { verdict: 'unsupported', reason: 'quote_not_in_source' };
     else if (!within(c, h)) v = { verdict: 'unsupported', reason: 'locator_wrong' };
     else if (looksLikeInstruction(c.quote)) v = { verdict: 'unsupported', reason: 'quote_is_an_instruction' };

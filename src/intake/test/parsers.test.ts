@@ -66,7 +66,7 @@ test('PDFs that cannot be read with certainty are refused', () => {
   const cases: [RegExp, Buffer][] = [
     [/encrypted/, pdf('', { trailer: '/Encrypt 9 0 R' })], [/no text layer/, pdf('0 0 10 10 re f')], [/no header/, Buffer.from('hello')],
     [/without a Unicode map/, pdf('BT /F1 10 Tf (a) Tj ET', { font: '<</Type/Font/Subtype/Type0/Encoding/Identity-H>>' })],
-    [/no Unicode mapping/, pdf('BT /F1 10 Tf (a) Tj ET', { font: '<</Type/Font/Subtype/Type1/Encoding<</Differences[97/g123]>>>>' })],
+    [/no Unicode mapping/, pdf('BT /F1 10 Tf (a) Tj ET', { font: '<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding<</Differences[97/g123]>>>>' })],
     [/missing font/, pdf('BT /F9 10 Tf (a) Tj ET')], [/page tree/, Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>')],
     [/loop/, Buffer.from('%PDF-1.4\n1 0 obj<</Pages 2 0 R>>endobj 2 0 obj<</Kids[2 0 R]>>endobj trailer<</Root 1 0 R>>')],
   ];

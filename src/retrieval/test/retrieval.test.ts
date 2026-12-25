@@ -9,12 +9,12 @@ import { TASK_ID } from '#test-support/records';
 import { ask, untrustedBlock, type Answer } from '../ask.ts';
 import { judge, verifyClaim, type Citation } from '../claims.ts';
 import { TrigramEmbedder } from '../embed.ts';
-import { evaluate, ratio } from '../evaluate.ts';
+import { evaluate, ratio, type CaseSet } from '../evaluate.ts';
 import { placesFor, type CodeGraph } from '../graph.ts';
 import { toRecords } from '../records.ts';
 import { EvidenceStore } from '../store.ts';
 import { looksLikeInstruction, numbers, sentences, tokens } from '../text.ts';
-import { build, cases, corpus, decide, PURPOSE, reader, toSource, withdraw } from './corpus.ts';
+import { build, cases, corpus, decide, PURPOSE, reader, rights, toSource, withdraw } from './corpus.ts';
 
 const cited = (a: Answer) => a.claims.flatMap((c) => c.citations.map((x) => x.sourceId));
 const Q = 'How many times does the relay queue retry a failed delivery?';
@@ -210,6 +210,22 @@ test('a code graph adds definitions and callers at its own commit, and never wid
   assert.equal(none.status, 'abstained');
 });
 
+test('where a name is defined comes from the graph, not from a file that repeats the name', async () => {
+  const store = new EvidenceStore(':memory:'), code = (id: string, text: string) => ({ ...corpus.documents.find((d) => d.lane === 'code')!, id, title: id, text });
+  const docs = [code('src/make.ts', "const unrelated = 'nothing to see here';\n\nexport function parkMessage(id: string) {\n  return queue.hold(id);\n}\n"), code('src/use.ts', '// Where parkMessage is defined matters: parkMessage, parkMessage and parkMessage again.\nparkMessage(defined);\n')];
+  for (const d of docs) store.putDecisions(decide(rights(d), toSource(d).revision));
+  for (const d of docs) store.putSource(toSource(d), { purpose: PURPOSE, now: corpus.now, ledger: [] });
+  const at = (path: string, startLine: number) => ({ id: path, ref: { commit: corpus.commit, path, startLine, endLine: startLine + 2 } });
+  const graph = (...results: ReturnType<typeof at>[]): CodeGraph => ({ info: () => ({ commit: corpus.commit }), definition: () => ({ commit: corpus.commit, outcome: 'found', results }), callers: () => ({ commit: corpus.commit, outcome: 'found', results: [] }) });
+  const o = { ...build().options, store, ledger: () => [], useCache: false }, q = 'Where is parkMessage defined?';
+  assert.equal(cited(await ask(q, o))[0], 'src/use.ts');
+  const a = await ask(q, { ...o, graph: graph(at('src/make.ts', 3)) }), l = a.claims[0]!.citations[0]!.locator;
+  assert.deepEqual(cited(a), ['src/make.ts']);
+  assert.ok(l.kind === 'lines' && l.start <= 3 && l.end >= 3 && a.answer.includes('export function parkMessage'));
+  // Every place is given when a name is defined twice.
+  assert.deepEqual(cited(await ask(q, { ...o, graph: graph(at('src/make.ts', 3), at('src/use.ts', 2)) })).sort(), ['src/make.ts', 'src/use.ts']);
+});
+
 test('answers become valid shared records that name private sources by key only', async () => {
   const b = build(), actor = { type: 'agent' as const, id: 'agent:reader-1', profile: null };
   const x = { project: 'studioos-engineering', taskId: TASK_ID, sourceSha: corpus.commit, policyVersion: 'policy-2026.12.0', createdAt: '2026-01-15T12:00:00.000Z', actor, repository: 'github:AxalNetwork/StudioOS' };
@@ -219,6 +235,21 @@ test('answers become valid shared records that name private sources by key only'
     for (const rec of [...r.claims, ...r.sources]) assert.equal(validateRecord(rec, { project: x.project }).ok, true);
     assert.ok(r.claims.every((c) => c.evidenceState === (c.basis === 'research_proposal' ? 'reported' : 'observed')));
   }
+});
+
+test('a result cannot be inflated by refusing, repeating, borrowing words or being out of order', async () => {
+  const b = build(), real = (list: CaseSet['cases']): CaseSet => ({ name: 'x', corpus: 'real', author: 'a', independentReviewer: 'b', cases: list }), good = cases.cases.filter((c) => c.expect.length);
+  const few = await evaluate(real(good.slice(0, 1)), b.options);
+  assert.deepEqual([few.qualified, few.blockers], [false, ['abstentions_below_threshold', 'too_few_cases']]);
+  await assert.rejects(evaluate(real([good[0]!, { ...good[0]!, id: 'again', question: `${good[0]!.question.toUpperCase()}` }]), b.options), /repeats a question/);
+  const noise = good.slice(0, 20).map((c, i) => (i ? { ...c, question: `${c.question} zebra quokka marmalade umbrella trombone glacier pickle saffron walrus` } : c));
+  assert.ok((await evaluate(real(noise), b.options)).blockers.includes('answers_below_threshold'));
+  const none = cases.cases.filter((c) => !c.expect.length).map(({ reason: _r, ...c }) => c);
+  // One question is refused as too vague before any ledger is read. The other 14 refusals come from the outage.
+  assert.equal((await evaluate(real(none), { ...b.options, ledger: () => { throw new Error('down'); } })).correctAbstentions.passed, 1);
+  const two = ['Lisbon', 'Madrid'].map((city) => ({ id: city, lane: 'research' as const, title: 'Relay notes', text: `The gadget frobnicator cooldown window follows the operator schedule in ${city}.` }));
+  const borrowed = await evaluate(real([{ id: 'z', question: 'Which gadget frobnicator cooldown window schedule does the operator follow?', expect: ['Lisbon'], contains: 'Madrid' }]), build(':memory:', [...corpus.documents.slice(0, 15), ...two]).options);
+  assert.equal(borrowed.correctAnswers.passed, 0);
 });
 
 test('text helpers', () => {

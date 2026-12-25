@@ -3,7 +3,7 @@ import { RetrievalError } from './error.ts';
 import { randomBytes } from 'node:crypto';
 import { conflictBetween, environments, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import type { Embedder, Reranker } from './embed.ts';
-import { placesFor, type CodeGraph } from './graph.ts';
+import { ASKS_FOR_DEFINITION, placesFor, type CodeGraph } from './graph.ts';
 import type { EvidenceStore, Filter, Hit, Reader } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
 
@@ -22,7 +22,7 @@ export type AskOptions = {
   graph?: CodeGraph;
   embedder?: Embedder; reranker?: Reranker; liveMaxAgeMs?: number; maxClaims?: number; useCache?: boolean;
 };
-export const POLICY = 'ask/1';
+export const POLICY = 'ask/2';
 /** Share of the question's weight, rare words counting more, that one passage must cover. */
 export const MIN_COVERAGE = 0.6;
 
@@ -44,7 +44,7 @@ function cite(p: Passage, part: 'quote' | 'focus' = 'quote'): Citation {
   const text = p[part], from = part === 'quote' ? p.from : p.focusFrom;
   let locator = p.hit.locator;
   if (locator.kind === 'lines') { const line = (at: number) => p.hit.text.slice(0, at).split('\n').length - 1; const start = locator.start + line(from); locator = { kind: 'lines', start, end: locator.start + line(from + text.length - 1) }; }
-  return { chunkId: p.hit.chunkId, sourceId: p.hit.sourceId, lane: p.hit.lane, revision: p.hit.revision, locator, quote: text, chunkDigest: p.hit.digest };
+  return { chunkId: p.hit.chunkId, sourceId: p.hit.sourceId, lane: p.hit.lane, revision: p.hit.revision, locator, quote: text, chunkDigest: p.hit.digest, rightsKey: p.hit.rightsKey, fileDigest: p.hit.fileDigest };
 }
 
 /** Quotes authorized passages or says why it cannot. It writes no sentence of its own, so it cannot invent one. */
@@ -67,10 +67,17 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([question]))[0]! } : undefined;
   const found = o.store.search(question, f, 20, vector);
   let hits = found.hits;
+  /** The line each chunk's definition starts on, when the question asks where a name is defined. */
+  const defined = new Map<string, number>();
   if (o.graph) {
     const lead = Math.max(0, ...hits.map((h) => h.score)) || 1;
-    const placed = placesFor(question, o.graph, o.commit).flatMap((p) => o.store.chunksAt(p.path, p.startLine, p.endLine, f)).map((h) => ({ ...h, score: lead }));
+    const places = placesFor(question, o.graph, o.commit), placed = places.flatMap((p) => o.store.chunksAt(p.path, p.startLine, p.endLine, f)).map((h) => ({ ...h, score: lead }));
+    if (ASKS_FOR_DEFINITION.test(question)) for (const p of places) for (const h of placed) {
+      const l = h.locator;
+      if (h.sourceId === p.path && l.kind === 'lines' && l.start <= p.startLine && l.end >= p.startLine) defined.set(h.chunkId, p.startLine - l.start);
+    }
     hits = [...new Map([...placed, ...hits].map((h) => [h.chunkId, h])).values()].sort((a, b) => b.score - a.score).slice(0, 20);
+    if (defined.size) hits = placed.filter((h) => defined.has(h.chunkId));
   }
   if (o.reranker && hits.length) {
     const s = await o.reranker.score(question, hits.map((h) => h.text));
@@ -92,7 +99,9 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (live && hit.lane !== 'live') continue;
     // Titles and headings say what a passage is about, so they count, but the text must carry a good part itself.
     const own = terms(hit.text), whole = weigh([...own, ...terms([hit.title, ...hit.heading].join(' '))]);
-    if (whole < MIN_COVERAGE || weigh(own) < MIN_COVERAGE / 2) continue;
+    const line = defined.get(hit.chunkId);
+    // The graph already says that this passage is the answer, so its wording need not repeat the question.
+    if (line === undefined && (whole < MIN_COVERAGE || weigh(own) < MIN_COVERAGE / 2)) continue;
     const where = `${hit.text} ${hit.title} ${hit.heading.join(' ')} ${hit.sourceId}`.toLowerCase();
     if (names.some((n) => !where.includes(n))) continue;
     const usable = sentences(hit.text).map((s) => {
@@ -104,6 +113,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     });
     let best = -1;
     usable.forEach((s, i) => { if (s.ok && s.weight > 0 && (best < 0 || s.weight > usable[best]!.weight)) best = i; });
+    if (line !== undefined) { const at = hit.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0); best = usable.findIndex((s) => s.ok && s.to > at); }
     if (best < 0) continue;
     // An answer often sits beside the sentence that matches the question, so the quote grows to its neighbours.
     let a = best, b = best;
@@ -121,7 +131,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     const strength = o.reranker || o.embedder ? 1 / (1 + rank * 0.1) : hit.score / top;
     if (quantity && !AMOUNT.test(hit.text.slice(from, usable[b]!.to))) continue;
     // Without the refused sentences, what is left must still be about the question.
-    if (weigh([...terms(hit.text.slice(from, usable[b]!.to)), ...terms([hit.title, ...hit.heading].join(' '))]) < MIN_COVERAGE) continue;
+    if (line === undefined && weigh([...terms(hit.text.slice(from, usable[b]!.to)), ...terms([hit.title, ...hit.heading].join(' '))]) < MIN_COVERAGE) continue;
     passages.push({ hit, quote: hit.text.slice(from, usable[b]!.to), from, focus: focus.text, focusFrom: focus.from, score: (whole + strength) / 2 });
   }
   if (!passages.length) return live ? abstain('needs_live_observation', [], ['configuration and documents do not show what is running']) : abstain('weak_evidence', [], [...notes].sort());
@@ -132,7 +142,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   let open = false;
   for (let i = 0; i < passages.length; i++) for (let j = i + 1; j < passages.length; j++) {
     const a = passages[i]!, b = passages[j]!, c = conflictBetween(cite(a, 'focus'), cite(b, 'focus'), question);
-    if (!c) continue;
+    // Two definitions of one name are two places, not two opinions.
+    if (!c || defined.size) continue;
     conflicts.push(c);
     const preferred = c.resolution === 'live_over_config' ? 'live' : c.resolution === 'code_over_research' ? 'code' : null;
     if (preferred) losers.add(a.hit.lane === preferred ? b : a);
@@ -146,7 +157,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const claims: Answer['claims'] = [], shown = new Set<string>();
   for (const p of usable) {
     const norm = p.quote.toLowerCase().replace(/\W+/g, ' ').trim(), c = cite(p);
-    if (shown.has(norm) || p.score < lead.score * SHOW_SHARE) continue;
+    if (shown.has(norm) || (!defined.size && p.score < lead.score * SHOW_SHARE)) continue;
     const claim = { text: p.quote, citations: [c] };
     const support = verifyClaim(claim, (id) => (id === p.hit.chunkId ? p.hit : null));
     if (support.verdict !== 'supported') continue;

@@ -11,6 +11,8 @@ export interface CodeGraph {
 }
 export type Place = { path: string; startLine: number; endLine: number };
 
+/** Asks for the place itself. The graph knows that exactly, so a file that only mentions the name must not win. */
+export const ASKS_FOR_DEFINITION = /^\s*(?:where|(?:in )?(?:which|what) (?:file|module))\b.*\b(?:defined|defines?|declared|declares?|implemented|implements?)\b/i;
 const ASKS_FOR_CALLERS = /\b(?:who|what|which|where)\b.*\b(?:calls?|uses?|used|callers?|invokes?)\b/i;
 
 /**
