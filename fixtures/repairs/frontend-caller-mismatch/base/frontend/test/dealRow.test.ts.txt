@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { pressArchive } from '../src/components/dealRow.ts';
+
+test('a refused archive keeps the row', () => {
+  assert.deepEqual(pressArchive(() => ({ status: 500, body: null }), 'd1'), { message: 'Could not archive', removed: false });
+});
