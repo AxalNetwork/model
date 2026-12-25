@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { expand } from '../cases.ts';
 import { diagnose } from '../index.ts';
@@ -35,4 +36,32 @@ test('D3 a partial read of the base is named and leaves the owner open', () => {
   const d = ask({ runs: [run(1, 'failure')], jobs: [job(1, T, 'failure')], signatures: [{ job: 1, step: null, code: 'assertion', subject: 'a.test' }],
     baseline: { runs: [run(9, 'failure', 'base')], jobs: [job(90, T, 'failure', { run: 9, commit: 'base' })], signatures: [{ job: 90, step: null, code: 'assertion', subject: 'b.test' }], gaps: [{ resource: 'signatures:job:90', code: 'partial-page', detail: 'read 1 of 2' }] } });
   assert.equal(d.verdict, 'inconclusive', brief(d) + d.owner);
+});
+
+// --- Less evidence never makes another answer firm ---------------------------
+
+const CASES = ['blind', 'blind-2', 'blind-3'].flatMap((set) => JSON.parse(readFileSync(new URL(`../../../fixtures/diagnosis/${set}/cases.json`, import.meta.url), 'utf8')) as Case[]);
+const without: [string, (input: ReturnType<typeof expand>) => Partial<ReturnType<typeof expand>>][] = [
+  ['error lines', () => ({ signatures: [] })],
+  ['steps', (input) => ({ jobs: input.jobs.map((entry) => ({ ...entry, steps: [] })) })],
+  ['error lines and the base commit', () => ({ signatures: [], baseline: null })],
+  ['error lines, with a partial log read', (input) => ({ signatures: [], coverage: { complete: false, gaps: [...input.coverage.gaps, { resource: 'logs', code: 'partial-page', detail: 'the log was cut' }] } })],
+];
+for (const [name, cut] of without) test(`D5 without ${name}, each case keeps its cause or becomes inconclusive`, () => {
+  assert.equal(CASES.length, 120);
+  for (const entry of CASES) {
+    const input = expand(entry);
+    const [full, less] = [diagnose(input), diagnose({ ...input, ...cut(input) })];
+    if (less.verdict === 'inconclusive') { assert.ok(less.missingReceipts.length, `${entry.id} names what to read`); continue; }
+    assert.equal(less.hypotheses[0]?.cause, full.hypotheses[0]?.cause, `${entry.id}: ${brief(less)}`);
+  }
+});
+test('D6 a waiting job does not explain a failed one', () => {
+  const d = ask({ runs: [run(1, 'failure')], jobs: [job(1, 'unit', 'failure'), { ...job(2, 'e2e', 'success'), created: 14, status: 'queued', conclusion: null, started: null, completed: null, runner: false }] });
+  assert.equal(d.verdict, 'inconclusive', brief(d));
+});
+test('D7 a failed job whose run was not read gives no firm cause', () => {
+  const d = ask({ runs: [], jobs: [job(1, T, 'failure')], signatures: [{ job: 1, step: null, code: 'assertion', subject: 'a.test' }] });
+  assert.equal(d.verdict, 'inconclusive', brief(d));
+  assert.ok(d.missingReceipts.some((entry) => entry.startsWith('run:1')), brief(d));
 });

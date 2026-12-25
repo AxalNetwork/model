@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/5';
+export const CLASSIFIER_VERSION = 'rules/6';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -204,6 +204,21 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       continue;
     }
 
+    // A step or job name says where it stopped, not why. Without the error, or the run it belongs to, the name only ranks a guess.
+    const unread = !primary || (primary.code === 'exit-nonzero' && failure.step === null) ? `failure signature of job:${job.jobId} (${job.name})` : !workflow.has(job.runId) ? `run:${job.runId} of job:${job.jobId} (${job.name})` : null;
+    // One exception: a type check, which has a single purpose, when the same job passed on the base commit, and nothing else failed.
+    const purposeful = failures.length === 1 && !mixed(job.name) && failure.step !== null && cause === 'typecheck-failure' && subject !== 'release' && subject !== 'main' && !passedOnHead(failure) && baseJobs.find((other) => other.name === job.name && other.conclusion === 'success');
+    if (unread) missing.add(unread);
+    if (unread && workflow.has(job.runId) && purposeful) {
+      add(cause, 0.65, `${job.name} fails in "${failure.step}" and passes on the base commit. The error itself was not read.`, [...evidence, item(`job:${purposeful.jobId}`, purposeful.headSha, `${purposeful.name} passed on the base commit`, url(purposeful))]);
+      continue;
+    }
+    if (unread) {
+      add('insufficient-evidence', 0.6, `${job.name} failed${failure.step ? ` in "${failure.step}"` : ''}, and ${primary && workflow.has(job.runId) ? 'only its exit code' : primary ? 'its workflow run' : 'its error'} ${primary && workflow.has(job.runId) ? 'was read' : 'was not read'}.`, evidence);
+      add(cause, 0.4, `The name of the failed step or job points to this.`, evidence);
+      continue;
+    }
+
     // Infrastructure outcomes do not depend on the change, so the base does not matter.
     if (cause === 'runner-capacity' || primary?.code === 'registry-unreachable') { add(cause, 0.85, cause === 'runner-capacity' ? `${job.name} lost its runner or ran out of machine resources.` : 'The package registry could not be reached.', evidence); continue; }
 
@@ -378,7 +393,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
 
   // 5. Rank. Waiting and missing checks never outrank a failure that was seen.
   const real = hypotheses.filter((entry) => !['queue-delay', 'security-check-missing', 'insufficient-evidence'].includes(entry.cause) && entry.confidence >= 0.5);
-  if (real.length) for (const entry of hypotheses) if (entry.cause === 'queue-delay' || entry.cause === 'security-check-missing') entry.confidence = Math.min(entry.confidence, 0.45);
+  if (real.length || failures.length) for (const entry of hypotheses) if (entry.cause === 'queue-delay' || entry.cause === 'security-check-missing') entry.confidence = Math.min(entry.confidence, 0.45);
   // Within a release the earliest failed stage explains the later ones.
   const stageOf = (cause: Cause): number => ORDER.indexOf(cause);
   if (subject === 'release') { const first = Math.min(...real.map((entry) => stageOf(entry.cause))); for (const entry of real) if (stageOf(entry.cause) > first && entry.cause !== 'runner-capacity') entry.confidence = Math.min(entry.confidence, 0.6); }
