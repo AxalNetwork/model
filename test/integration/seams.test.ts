@@ -20,7 +20,6 @@ import { ToolWorld } from '../../src/tools/testing.ts';
 import { newSigner, operationReceipts, signBody, type TrialManifest } from '../../src/runner/index.ts';
 
 const value = <T>(o: Outcome<T>): T => { if (!o.ok) throw new Error(`${o.code}: ${o.message}`); return o.value; };
-const refusedAs = (r: ReturnType<typeof assembleContext>): string | null => (r.ok ? null : r.excluded[0]?.code ?? null);
 const at = (plan: Plan, i: number): PlanStep => { const s = plan.steps[i]; assert.ok(s); return s; };
 const CHEAP: RateCard = { id: 'cheap', version: 1, currency: 'USD', validFrom: '2026-12-01T00:00:00.000Z', validUntil: '2027-01-15T00:00:00.000Z', maxInputTokens: null, source: 'synthetic', evidenceDigest: digestOf('synthetic'), rates: { input_tokens: { micros: 1, per: 1000 }, cached_input_tokens: { micros: 1, per: 1000 }, output_tokens: { micros: 1, per: 1000 }, hardware_ms: { micros: 1, per: 1000 }, energy_mwh: { micros: 1, per: 1000 } } };
 
@@ -44,7 +43,7 @@ class System {
     this.planner = new PlannerEngine({ db, clock, project: PROJECT, policyVersion: POLICY, authority, budget: accountGate((id) => this.ledger.account(id)) });
     ports.planner = this.planner;
   }
-  /** The signed record itself, not only one with the same id. `plannerAuthority()` in #47 does not compare the digest yet. */
+  /** The signed record itself, not only one with the same id. */
   isAuthentic(d: Decision): boolean { const known = this.policy.usableDecision(d.id); return known.ok && known.decision.digest === d.digest; }
   sign(subject: { id: string; digest: string }, action: string, kind: 'Artifact' | 'Task' = 'Artifact', over: Partial<Decision> = {}): Decision {
     const { decision, attestation } = this.w.decide({ kind, id: subject.id, digest: subject.digest }, { decisionType: 'task_authorization', actions: [action], ...over } as never);
@@ -168,12 +167,8 @@ test('retrieval, planner and operations: cited research reaches a plan, and a wi
   assert.ok(profile);
   const text = answer.claims[0]?.citations[0]?.quote ?? '';
   const context = (item: typeof source, revoked = false) => assembleContext({ task: root, profile, evidence: [{ source: item, kind, text, priority: 1 }], maxTokens: 1000, isRevoked: () => revoked });
-  // Known gap: #48 hashes the JSON form of the quote, not its text, so its sources are refused. When it is fixed, this line fails: delete it and `exact`.
-  assert.equal(refusedAs(context(source)), 'CONTENT_CHANGED');
-  const { schemaVersion: _v, digest: _d, ...body } = source;
-  const exact = seal<'SourceRef'>({ ...body, contentDigest: sha256(text) });
-  assert.ok(context(exact).ok);
-  assert.equal(context(exact, true).ok, false);
+  assert.ok(context(source).ok);
+  assert.equal(context(source, true).ok, false);
 
   revocations = appendRevocation(revocations, { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: AS_OF });
   assert.equal((await ask(question, options)).status, 'abstained');
