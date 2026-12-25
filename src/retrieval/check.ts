@@ -22,11 +22,17 @@ export type Checked = {
 export const MIN_ABOUT = 0.2;
 
 /** Whether a true quotation is about this question at all. Related words count half. */
-export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 'heading' | 'sourceId'>, quote: string, weights: Map<string, number>): { ok: boolean; share: number; reason: string } {
+export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 'heading' | 'sourceId'> & { text?: string }, quote: string, weights: Map<string, number>): { ok: boolean; share: number; reason: string } {
   const q = [...new Set(terms(question))], have = new Set(terms([quote, hit.title, ...hit.heading].join(' '))), total = q.reduce((s, t) => s + (weights.get(t) ?? 0), 0) || 1;
   const share = q.reduce((s, t) => s + (weights.get(t) ?? 0) * (have.has(t) ? 1 : related(t).some((r) => have.has(r)) ? 0.5 : 0), 0) / total;
   const names = identifiers(question), where = `${quote} ${hit.title} ${hit.heading.join(' ')} ${hit.sourceId}`.toLowerCase(), want = wants(question);
-  if (names.length && !names.some((n) => where.includes(n))) return { ok: false, share, reason: 'quote_does_not_name_the_subject' };
+  // A path says where to look. What the question is about is the other name, if there is one.
+  const inner = names.filter((n) => !/\/|\.\w{1,5}$/.test(n)), subject = inner.length ? inner : names;
+  // "It retries 5 times" may lean on the sentence before it, unless the quotation names something of its own.
+  const nearby = !identifiers(quote).length && subject.some((n) => (hit.text ?? '').toLowerCase().includes(n));
+  // `relayQueue` and "relay queue" are one name.
+  const plain = (t: string) => t.replace(/[\s_-]+/g, ''), all = plain(where);
+  if (subject.length && !nearby && !subject.some((n) => all.includes(plain(n).replace(/s$/, '')))) return { ok: false, share, reason: 'quote_does_not_name_the_subject' };
   if (share < MIN_ABOUT) return { ok: false, share, reason: 'quote_is_about_something_else' };
   if (want === 'amount' || want === 'duration') if (!FORMS.amount.test(claim) && !/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|once|twice|half|hourly|daily|weekly|monthly|never|no|unlimited)\b/i.test(claim)) return { ok: false, share, reason: 'claim_gives_no_amount' };
   return { ok: true, share, reason: 'quote_is_about_the_question' };

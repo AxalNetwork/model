@@ -181,7 +181,7 @@ test('many denials at once are obeyed, and so is an approval that is no longer t
   const no = START.flatMap((d) => [...allowed(d.n), ...(d.n < 4 ? [{ ...allowed(d.n)[2]!, id: `no-${d.n}`, verdict: 'deny' as const }] : [])]);
   const r = await w.run(START, { asOf: '2026-01-16T00:00:00Z', decisions: no });
   assert.deepEqual([r.status, r.removed, w.held()], ['complete', 3, keys(4, 5)]);
-  const lost = await w.run(START, { asOf: '2026-01-17T00:00:00Z', decisions: no.filter((d) => d.sourceKey !== keyOf(4) || d.use === 'storage') });
+  const lost = await w.run(START, { asOf: '2026-01-17T00:00:00Z', decisions: no.filter((d) => d.sourceKey !== keyOf(4) || d.use === 'storage'), share: 0.5 });
   assert.deepEqual([lost.unchanged, w.held()], [1, keys(5)]);
   // A denial that was recorded once is not undone by leaving it out.
   await w.run(START, { asOf: '2026-01-18T00:00:00Z' }); assert.deepEqual(w.held(), keys(4, 5));
@@ -212,7 +212,7 @@ test('a line that is down stops the run, so nobody takes it for a finished one',
   const w = world(), g = new GoogleReader(() => 't', async () => { throw new TypeError('fetch failed'); });
   await assert.rejects(g.listFolder('SYNTHETIC-folder'), /could not be reached/);
   const r = await w.run(START, { before: () => { throw new DriveAccessError(0); } });
-  assert.deepEqual([r.status, r.stoppedBy, r.notReached], ['interrupted', 'access_0', 4]);
+  assert.deepEqual([r.status, r.stoppedBy, r.notReached], ['interrupted', 'access_0', 0]);
 });
 
 test('the command removes a withdrawn text even if its file is gone from the export', () => {
@@ -224,4 +224,22 @@ test('the command removes a withdrawn text even if its file is gone from the exp
   rmSync(join(dir, 'files', '1.md')); put({ revocations: appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }) });
   assert.match(run().stderr, /missing/);
   const s = new EvidenceStore(db, { readOnly: true }); assert.deepEqual(s.holding('research'), []); s.close();
+});
+
+test('approvals that vanish in bulk stop the run and leave everything as it was', async () => {
+  const w = world(); await w.run(START);
+  for (const decisions of [[], allowed(1)]) await assert.rejects(w.run(START, { asOf: '2026-01-16T00:00:00Z', decisions }), /would remove [45] of 5/);
+  assert.equal(w.held().length, 5);
+  assert.equal((await w.run(START, { asOf: '2026-01-16T00:00:00Z' })).unchanged, 5);
+  // One approval that says something new under an old id is refused, and the others are not lost over it.
+  const renewed = START.flatMap((d) => allowed(d.n).map((x) => (d.n === 5 ? { ...x, expiresAt: '2026-08-01T00:00:00Z' } : { ...x, id: `${x.id}-new` })));
+  for (let i = 0; i < 2; i++) await assert.rejects(w.run(START, { asOf: '2026-01-17T00:00:00Z', decisions: renewed }), /already says something else/);
+  assert.equal(w.held().length, 5); assert.equal((await ask('How many times does the relay queue retry a failed delivery?', w.o)).status, 'answered');
+});
+
+test('one file that never answers does not hold up the others, and several in a row do', async () => {
+  const w = world(), r = await w.run(START, { before: (k) => { if (k === keyOf(1)) throw new DriveAccessError(0); } });
+  assert.deepEqual([r.status, r.stoppedBy, r.added, w.held()], ['interrupted', 'access_0', 4, keys(2, 3, 4, 5)]);
+  const many = Array.from({ length: 8 }, (_, i) => md(i + 1, `# T${i}\n\nText ${i}.\n`)), v = await world().run(many, { before: () => { throw new DriveAccessError(0); } });
+  assert.deepEqual([v.status, v.failed, v.notReached], ['interrupted', { access_0: 5 }, 3]);
 });

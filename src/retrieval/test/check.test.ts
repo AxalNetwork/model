@@ -98,6 +98,7 @@ test('a document loses against the code of this commit, and a claim must give th
   const true_ = await answered(), words = 'The relay queue retries a failed delivery', cite = true_.claims[0]!.citations[0]!;
   const swapped = await checkAnswer(Q, [{ text: `The Stripe ${cite.quote.replace(/^The /, '')}`, citations: [cite] }], true_.b.options);
   assert.equal(swapped.reason, 'name_not_in_quote');
+  for (const text of [`Stripe ${cite.quote}`, `${cite.quote} (Stripe)`, `${cite.quote}  Tim`]) assert.equal((await checkAnswer(Q, [{ text, citations: [cite] }], true_.b.options)).reason, 'name_not_in_quote', text);
   for (const locator of [{ kind: 'lines', end: 3 }, { kind: 'lines', start: 'line 900', end: 3 }, { ...cite.locator, path: 'src/other.ts' }]) assert.equal((await checkAnswer(Q, [{ text: cite.quote, citations: [{ ...cite, locator: locator as never }] }], true_.b.options)).status, 'refused');
   const vague = await checkAnswer(Q, [{ text: words, citations: [cite] }], true_.b.options);
   assert.deepEqual([vague.status, vague.reason], ['refused', 'claim_gives_no_amount']);
@@ -108,4 +109,8 @@ test('a passage about another table is not an answer, however alike the sentence
   const of = (t: string) => about(q, t, h, t, new Map([...'long row error_log error log kept before cleanup job delet'.split(' ')].map((x) => [x, 1])));
   assert.equal(of('Rows in `audit_logs` are kept for 90 days before the cleanup job deletes them.').reason, 'quote_does_not_name_the_subject');
   assert.equal(of('Rows in `error_logs` are kept for 14 days before the cleanup job deletes them.').reason, 'quote_is_about_the_question');
+  const more = (question: string, quote: string, text: string) => about(question, quote, { ...(h as object), text } as never, quote, new Map([['retry', 1], ['time', 1], ['long', 1], ['row', 1]])).ok;
+  assert.ok(more('How many times does `relayQueue` retry?', 'It retries 5 times.', '`relayQueue` reads jobs. It retries 5 times.'), 'the name stands one sentence earlier');
+  assert.ok(more('How many times does relayQueue retry?', 'The relay queue retries 5 times.', ''), 'the same name, written apart');
+  assert.ok(!more('How long do rows in error_logs stay, see docs/retention.md?', 'Rows in `audit_logs` stay 90 days.', 'Rows in `audit_logs` stay 90 days. Rows in `error_logs` stay 14 days.'));
 });

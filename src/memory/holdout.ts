@@ -2,20 +2,24 @@ import { digestOf, sha256 } from '#shared';
 import { terms } from '../retrieval/index.ts';
 import { refuse } from './error.ts';
 
-const RUN = 8, SHORT = 3;
-/** Invisible characters inside words would hide any copy. */
-const clean = (t: string): string => t.normalize('NFKC').replace(/\p{Cf}/gu, '');
+const RUN = 8, /** Shorter texts are too common to refuse on. */ SHORT = 5;
+/** Characters that are not shown would hide any copy. */
+const clean = (t: string): string => t.normalize('NFKC').replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]/gu, '');
 const words = (t: string): string[] => t.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
 const runs = (t: string, n = RUN): string[] => { const w = words(t); return w.slice(0, Math.max(0, w.length - n + 1)).map((_, i) => w.slice(i, i + n).join(' ')); };
-/** Every way one issue is written: as a link, with its repository, as #12, or as a bare number in a list of keys. */
-const spellings = (k: string): string[] => { const n = /(?:#|\/(?:issues|pull)\/)(\d+)$/.exec(k)?.[1] ?? /^\d+$/.exec(k)?.[0]; return n ? [k, `#${n}`] : [k]; };
-const LINKED = /(?:\/(?:issues|pull)\/|\b(?:issue|pr|pull request)\s+)(\d+)/g;
+type Issue = { repo: string | null; n: string };
+const ISSUES = [/(?:([\w.-]{1,100}\/[\w.-]{1,100})\/)?(?:issues|pulls?)\/(\d+)/g, /([\w.-]{1,100}\/[\w.-]{1,100})?#(\d+)(?![\p{L}\p{N}])/gu, /()\b(?:issues?|prs?|pull[ -]requests?|gh)(?![\p{L}\p{N}])[\s:#_*-]*(?:(?:no|nr|number)\b\.?\s*#?)?(\d+(?:\s*(?:,|and|&|or)\s*#?\d+)*)/gu];
+/** Issues and pull requests in a text, as a link, with or without a repository, as #12, PR 12, GH-12 or issues 12 and 13. */
+const issues = (t: string): Issue[] => ISSUES.flatMap((re) => [...t.toLowerCase().matchAll(re)].flatMap((m) => m[2]!.match(/\d+/g)!.map((n) => ({ repo: m[1] || null, n }))));
+/** A sealed issue is guarded with its repository and as a bare number. A number of another named repository is another issue. */
+const sealedMarks = (key: string): string[] => (/^\d+$/.test(key) ? [{ repo: null, n: key }] : issues(key)).flatMap(({ repo, n }) => [repo ? `issue ${repo}#${n}` : `issue *#${n}`, `issue #${n}`]);
+const issueMarks = (t: string): string[] => issues(t).flatMap(({ repo, n }) => (repo ? [`issue ${repo}#${n}`, `issue *#${n}`] : [`issue #${n}`]));
 /** What could be a name in a text: a commit, a record, a digest, an issue such as #12. A bare number is not one. */
-const names = (t: string): string[] => { const s = t.normalize('NFKC').toLowerCase(); return [...new Set([...(s.match(/[^\s"'`,;()<>[\]{}]+/gu) ?? []).map((w) => w.replace(/[.:!?]+$/u, '')), ...(s.match(/[\p{L}\p{N}_]+/gu) ?? []), ...(s.match(/#\p{N}+/gu) ?? []), ...[...s.matchAll(LINKED)].map((m) => `#${m[1]}`)])].filter((w) => w && !/^\p{N}+$/u.test(w)); };
+const names = (t: string): string[] => { const s = t.normalize('NFKC').toLowerCase(); return [...new Set([...(s.match(/[^\s"'`,;()<>[\]{}]+/gu) ?? []).map((w) => w.replace(/[.:!?]+$/u, '')), ...(s.match(/[\p{L}\p{N}_]+/gu) ?? [])])].filter((w) => w && !/^\p{N}+$/u.test(w)); };
 const mark = (salt: string, kind: 'key' | 'run' | 'short', v: string) => sha256(JSON.stringify([salt, kind, v]));
 
 export type SealedCase = { id: string; /** Issue, commit, record or file digests that identify the case. */ keys: string[]; texts: string[] };
-export type HoldoutFile = { format: 'holdout/2'; salt: string; cases: number; keys: string[]; short: string[]; runs: string[]; /** Sealed texts shorter than a run, whole, and how many words they have. */ brief: string[]; briefLengths: number[]; /** Cases without a text that could be compared. Only their keys are guarded. */ keysOnly: number; meaning: string[]; code: string[]; shape: string[]; digest: string };
+export type HoldoutFile = { format: 'holdout/3'; salt: string; cases: number; keys: string[]; short: string[]; runs: string[]; /** Sealed texts shorter than a run, whole, and how many words they have. */ brief: string[]; briefLengths: number[]; /** Cases without a text that could be compared. Only their keys are guarded. */ keysOnly: number; meaning: string[]; code: string[]; shape: string[]; digest: string };
 
 /** A shortened commit or digest is known by its first seven characters. It needs a letter and a digit, or words and dates would count. */
 const HEX = /^(?:sha256:)?(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])([0-9a-f]{7})[0-9a-f]{0,57}$/;
@@ -63,8 +67,8 @@ export function holdoutFile(cases: readonly SealedCase[], salt: string): Holdout
   const set = (xs: string[]) => [...new Set(xs)].sort();
   const texts = cases.flatMap((c) => c.texts).map(clean), count = (t: string) => words(t).length, brief = texts.filter((t) => count(t) >= SHORT && count(t) < RUN);
   const body = {
-    format: 'holdout/2' as const, salt, cases: cases.length,
-    keys: set(cases.flatMap((c) => [c.id, ...c.keys]).map(clean).flatMap(spellings).map((k) => mark(salt, 'key', k.toLowerCase()))),
+    format: 'holdout/3' as const, salt, cases: cases.length,
+    keys: set(cases.flatMap((c) => [c.id, ...c.keys, ...c.keys.map(clean).flatMap(sealedMarks)]).map(clean).map((k) => mark(salt, 'key', k.toLowerCase()))),
     short: set(cases.flatMap((c) => c.keys).flatMap(shorts).map((k) => mark(salt, 'short', k))),
     runs: set(texts.flatMap((t) => runs(t)).map((r) => mark(salt, 'run', r))),
     brief: set(brief.map((t) => mark(salt, 'run', words(t).join(' ')))), briefLengths: [...new Set(brief.map(count))].sort(), keysOnly: cases.filter((c) => !c.texts.some((t) => count(clean(t)) >= SHORT)).length,
@@ -84,7 +88,7 @@ export class HoldoutGuard {
   constructor(f: HoldoutFile) {
     const { digest, ...body } = f;
     // An empty set would clear everything, which looks the same as a check that ran.
-    if (f.format !== 'holdout/2' || digestOf(body) !== digest || !f.salt || !f.keys.length) refuse('HOLDOUT_GUARD_UNAVAILABLE', 'the holdout file is empty, damaged or of an older format');
+    if (f.format !== 'holdout/3' || digestOf(body) !== digest || !f.salt || !f.keys.length) refuse('HOLDOUT_GUARD_UNAVAILABLE', 'the holdout file is empty, damaged or of an older format');
     const open = (xs: string[]) => xs.map((x) => Uint8Array.from(Buffer.from(x, 'base64')));
     this.#f = f; this.digest = digest; this.#keys = new Set(f.keys); this.#short = new Set(f.short); this.#runs = new Set(f.runs); this.#brief = new Set(f.brief); this.#meaning = open(f.meaning); this.#code = open(f.code); this.#shape = open(f.shape);
     if ([...this.#meaning, ...this.#code, ...this.#shape].some((x) => x.length !== SLOTS)) refuse('HOLDOUT_GUARD_UNAVAILABLE', 'a sketch in the holdout file has the wrong size');
@@ -92,9 +96,9 @@ export class HoldoutGuard {
   /** Cases of which only the keys are guarded. The reviewer has to know about them. */
   get keysOnly(): number { return this.#f.keysOnly; }
   overlaps(given: readonly string[], names_: readonly string[]): boolean {
-    const { salt, briefLengths } = this.#f, texts = given.map(clean), keys = names_.map(clean).flatMap(spellings);
+    const { salt, briefLengths } = this.#f, texts = given.map(clean), keys = names_.map(clean);
     if (texts.some((t) => briefLengths.some((n) => runs(t, n).some((r) => this.#brief.has(mark(salt, 'run', r)))))) return true;
-    return [...keys, ...texts.flatMap(names)].some((k) => this.#keys.has(mark(salt, 'key', k.toLowerCase()))) || [...keys, ...texts].flatMap(shorts).some((k) => this.#short.has(mark(salt, 'short', k)))
+    return [...keys, ...texts.flatMap(names), ...[...keys, ...texts].flatMap(issueMarks)].some((k) => this.#keys.has(mark(salt, 'key', k.toLowerCase()))) || [...keys, ...texts].flatMap(shorts).some((k) => this.#short.has(mark(salt, 'short', k)))
       || texts.some((t) => runs(t).some((r) => this.#runs.has(mark(salt, 'run', r)))) || this.closeness(texts).some((x) => x.share >= x.limit);
   }
   /** How near the texts come to any sealed text. It names no case. */

@@ -109,7 +109,7 @@ measured**: no weights are approved, and the download host is blocked in this en
 
 On development questions it accepted 89 of 106 true citations and 6 of 526 quotations picked from unrelated questions. It
 cannot tell a near miss: 93 of 106 quotations from the right area that miss the fact were accepted. Up to one word in five of a
-claim may be missing from its quotation, unless it is a name, a number or an environment. So an invented adverb can pass.
+claim may be missing from its quotation, unless it is a name, a number or an environment. So an invented adverb, or a name in small letters, can pass.
 
 ## Known faults
 

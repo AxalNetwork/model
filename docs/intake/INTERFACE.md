@@ -32,7 +32,7 @@ answer, and a declared split. Sealed cases should reach the scorer only, never t
 
 Memory refuses every lesson until the scorer supplies a holdout file made with `holdoutFile`. Each case should
 list its fix commit and issue as keys, and its text. The file holds hashes and
-sketches, and no text. Its format is `holdout/2`. The scorer makes it, and only the file travels: memory never sees a case.
+sketches, and no text. Its format is `holdout/3`. The scorer makes it, and only the file travels: memory never sees a case.
 
 ## Identity and authority (issue #4)
 

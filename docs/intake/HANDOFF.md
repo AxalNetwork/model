@@ -23,7 +23,8 @@ Guides: [README](README.md) for the register, [RETRIEVAL](RETRIEVAL.md), [MEMORY
 
 Three reviews by other sessions, up to pull request 55, reproduced 16, 23 and 12 defects. They are fixed, except one that is a
 documented limit. On the newer branch a separate agent of the same session reproduced 17 more. They are fixed too, except two
-documented limits: long code lines and invented adverbs. All sessions ran under one account, so none of this is
+documented limits: long code lines and invented adverbs. A second agent then found nine faults in those fixes, which are
+fixed as well. The last fixes have only been checked with that agent's reproductions. All sessions ran under one account, so none of this is
 independent review.
 
 ## Next steps

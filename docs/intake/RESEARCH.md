@@ -64,7 +64,7 @@ questions about StudioOS, with a reader that only repeats what the search quotes
 
 Splitting the questions changes nothing by itself: the search runs in one process, so two readers take turns. Whatever a
 second reader is worth would have to come from the model. The gate returned `keep_one`. It always does for a reader without
-a model. A result counts as measured only with the digest of the weights and output tokens in every run. Tasks that could not be split
+a model. A result counts as measured only with the digest of the weights and if no findings came without output tokens. Tasks that could not be split
 between two readers are left out and counted in `downgraded`.
 
 | Real evaluation | State |

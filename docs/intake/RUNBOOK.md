@@ -39,11 +39,12 @@ change a file.
 | Outcome | What to do |
 |---|---|
 | Exit 0 | Done. `failed` counts files that were held back, by reason |
-| Exit 3, `interrupted` | Drive did not answer, the line was down, or the token ended. Run the same command again: finished files are not read twice |
-| `the manifest would remove N of M sources` | The register is probably incomplete. If the removal is right, add `--max-removed-share 1` |
+| Exit 3, `interrupted` | Drive did not answer, the line was down, or the token ended. Run the same command again: finished files are not read twice. If one file never answers, the others are still imported |
+| `the manifest would remove N of M sources` | The register or the list of approvals is probably incomplete. If the removal is right, add `--max-removed-share 1` |
 | `a newer manifest was already applied` | Set `asOf` in the config to the time of this check |
 
-A denial or a lost approval removes the source at once and does not count as a sign of a broken register. A recorded denial stays
+A denial removes the source at once. A missing entry or approval removes it too, but if many are missing, the run stops and changes
+nothing, because an empty or half-read file looks the same. A recorded denial stays
 in the index: to undo one, build a new index. Export approved files only, because every listed file is opened to take its digest.
 
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.

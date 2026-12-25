@@ -106,13 +106,12 @@ export class EvidenceStore {
     return memo.get(k)!;
   }
 
-  putDecisions(decisions: RightsDecision[]): void {
-    this.#tx(() => {
-      // A decision never changes. Otherwise an approval under an old id could replace a denial.
-      for (const d of decisions) if ((this.#db.prepare('SELECT json FROM decision WHERE id=? AND rights_key=?').get(d.id, d.sourceKey)?.json as string ?? canonicalJson(d)) !== canonicalJson(d)) throw new RetrievalError('a decision with this id already says something else');
-      for (const d of decisions) this.#db.prepare('INSERT INTO decision VALUES(?,?,?) ON CONFLICT(id, rights_key) DO NOTHING').run(d.id, d.sourceKey, canonicalJson(d));
-      this.#bump();
-    });
+  putDecisions(decisions: RightsDecision[]): void { this.#tx(() => this.#add(decisions)); }
+  #add(decisions: RightsDecision[]): void {
+    // A decision never changes. Otherwise an approval under an old id could replace a denial.
+    for (const d of decisions) if ((this.#db.prepare('SELECT json FROM decision WHERE id=? AND rights_key=?').get(d.id, d.sourceKey)?.json as string ?? canonicalJson(d)) !== canonicalJson(d)) throw new RetrievalError('a decision with this id already says something else');
+    for (const d of decisions) this.#db.prepare('INSERT INTO decision VALUES(?,?,?) ON CONFLICT(id, rights_key) DO NOTHING').run(d.id, d.sourceKey, canonicalJson(d));
+    this.#bump();
   }
   #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
 
@@ -143,9 +142,9 @@ export class EvidenceStore {
       this.#newest(m);
       const now = new Set(decisions.map((d) => `${d.sourceKey} ${d.id}`));
       for (const k of new Set([...keys, ...decisions.map((d) => d.sourceKey)])) for (const d of this.#decisions(k)) if (d.verdict === 'allow' && !now.has(`${k} ${d.id}`)) this.#db.prepare('DELETE FROM decision WHERE id=? AND rights_key=?').run(d.id, k);
-      this.#bump();
+      // In the same step: if one of them is refused, the old approvals are still there.
+      this.#add(decisions);
     });
-    this.putDecisions(decisions);
   }
 
   /** Replaces the source. Indexing is refused here too, so a caller that skipped the intake gate gains nothing. */

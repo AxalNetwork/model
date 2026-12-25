@@ -47,8 +47,12 @@ test('a very long text is checked in reasonable time', () => {
 });
 
 test('short sealed texts, hidden characters and other ways to write an issue are found', () => {
-  const g = new HoldoutGuard(holdoutFile([{ id: 'c1', keys: ['Org/Repo#412'], texts: ['How long do relay rows live?', 'const LIMIT = 45;'] }, { id: 'c2', keys: ['77'], texts: [] }], 'salt'));
-  for (const t of ['We asked: how long do relay rows live? It said 5.', 'x; const LIMIT = 45; y', 'ho\u00ADw lo\u200Bng do relay rows live', 'https://github.com/Org/Repo/issues/412', 'fixed in #412', 'see issue 77']) assert.ok(g.overlaps([t], []), t);
-  for (const t of ['How long do relay jobs live?', 'const LIMIT = 46;', '412 rows', 'issue 78']) assert.ok(!g.overlaps([t], []), t);
+  const g = new HoldoutGuard(holdoutFile([{ id: 'c1', keys: ['Org/Repo#412'], texts: ['How long do relay rows live?', 'if (age > 45) return expired;', 'Fix the tests'] }, { id: '1', keys: ['77'], texts: [] }], 'salt'));
+  for (const t of ['We asked: how long do relay rows live? It said 5.', 'x; if (age > 45) return expired; y', 'https://github.com/org/repo/issues/412#issuecomment-9', 'ho\u00ADw lo\u200Bng do relay rows live', 'https://github.com/Org/Repo/issues/412', 'fixed in #412', 'see issue 77', 'issues 411 and 412', 'issue-412', 'Issue no. 412', 'GH-412', 'PRs 412', 'other/repo#77', 'how lo\uFE0Fng do rel\u3164ay ro\u034Fws live']) assert.ok(g.overlaps([t], []), t);
+  for (const t of ['How long do relay jobs live?', 'if (age > 46) return expired;', '412 rows', 'Do not fix the tests first.', 'nodejs/node#412', 'https://github.com/nodejs/node/issues/412', 'issue 4120', 'since PR 1 changed it', 'issue 78']) assert.ok(!g.overlaps([t], []), t);
   assert.equal(g.keysOnly, 1);
+});
+
+test('a sealed link is found however it ends', () => {
+  for (const k of ['https://github.com/o/r/issues/412/', 'https://github.com/o/r/pull/412/files', 'https://github.com/o/r/issues/412#issuecomment-9', 'PR 412', 'GH-412']) assert.ok(new HoldoutGuard(holdoutFile([{ id: 'c', keys: [k], texts: [] }], 's')).overlaps(['done in #412'], []), k);
 });

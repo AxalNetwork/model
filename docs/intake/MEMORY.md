@@ -70,12 +70,12 @@ safe one is left, lookups stop until a new generation is approved.
 
 ## Known limits
 
-- The sealed-case check finds shared names, issue numbers, shortened commits, eight equal words in a row, whole sealed texts of three to seven words, retellings and renamed code. On 40
+- The sealed-case check finds shared names, issue numbers, shortened commits, eight equal words in a row, whole sealed texts of five to seven words, retellings and renamed code. On 40
   held-back pairs from another writer it caught 40 of 40 light and 37 of 40 heavy retellings, and 35 of 40 when these stood
   inside other text. It wrongly stopped 0 of 40 texts on the same subject and 3 of 400 random StudioOS passages. A translation
   or a retelling with other subject words still passes, so a reviewer has to look.
 - Sealed cases should list their fix commit and issue as keys, not the base commit, which many lessons share.
-- Of a sealed case without a text of at least three words, only the names are guarded. `HoldoutGuard.keysOnly` counts these cases.
+- Of a sealed case without a text of at least five words, only the names are guarded. `HoldoutGuard.keysOnly` counts these cases.
 - If the bytes of a source were never noted, any withdrawal that names bytes hides the lesson.
 - A holdout file lets its holder test guesses, so treat it as private. Files of the format `holdout/1` are refused: make them again.
 - Order-giving text and raw logs are found by pattern. A reviewer still has to read the lesson.

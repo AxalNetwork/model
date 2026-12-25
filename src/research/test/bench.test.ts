@@ -68,3 +68,10 @@ test('nothing without a second reader or without a model counts as a measurement
   const single = tasks(3).map((t) => ({ ...t, questions: t.questions.slice(0, 1) }));
   await assert.rejects(setup().go(single), /no task could be split/);
 });
+
+test('a real reader is measured even if the warm-up fails or one task had nothing to say', async () => {
+  let calls = 0;
+  const model: ReaderFn = async (x) => { const r = await quotingReader(x), use = { inputTokens: 0, outputTokens: 20, costMicros: 0 }; if (calls++ > 0 && r.findings.length) x.meter.hold(use)(use); return r; };
+  const r = await setup({ readerKind: 'model', reader: model, modelDigest: `sha256:${'a'.repeat(64)}` }).go(tasks(32));
+  assert.ok(!r.blockers.includes('simulated_not_measured'), r.blockers.join());
+});
