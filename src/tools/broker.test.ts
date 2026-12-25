@@ -363,3 +363,29 @@ test('a token that expires between two calls is noticed', async () => {
   assert.equal(codeOf(await t.broker.call(t.call(REPO))), 'TOKEN_EXPIRED');
   assert.ok(toUtc(t.world.clock.nowMs()) > '2026-12-24T12:59');
 });
+
+test('recovery settles the money of interrupted calls, and a late answer settles nothing again', async () => {
+  const t = new ToolWorld((r) => ({ ...r, cost: { currency: 'USD', micros: 100 } }));
+  const { settled } = t.world.budget;
+  const release: (() => void)[] = [];
+  const hold = (method: string): void => { t.server.behaviour = (request) => (request.method === method ? new Promise((r) => { release.push(() => r(null)); }) : null); };
+  hold('tools/list');
+  const unsent = t.broker.call(t.call(REPO, { key: 'lost:unsent' }));
+  while (release.length < 1) await new Promise((r) => setImmediate(r));
+  assert.deepEqual([t.broker.recover(), [...settled.values()]], [{ released: 1, unknown: 0 }, [0]], 'nothing was sent, so nothing was charged');
+  hold('tools/call');
+  const sent = t.broker.call(t.call(TEST, { key: 'lost:sent' }));
+  while (release.length < 2) await new Promise((r) => setImmediate(r));
+  assert.deepEqual([t.broker.recover(), [...settled.values()]], [{ released: 0, unknown: 1 }, [0, null]], 'the charge is unknown, so it stays held');
+  let repeated = 0;
+  const settle = t.world.budget.settle.bind(t.world.budget);
+  t.world.budget.settle = (key, billed) => { repeated += 1; settle(key, billed); };
+  t.server.behaviour = () => null;
+  for (const answer of release) answer();
+  assert.equal(codeOf(await sent), 'RECONCILIATION_REQUIRED');
+  assert.equal(codeOf(await unsent), 'RECONCILIATION_REQUIRED');
+  assert.equal(t.server.calls('tools/call'), 1, 'a call that recovery ended is never sent');
+  assert.equal(repeated, 0);
+  t.world.clock.advance(1);
+  assert.equal(codeOf(await t.broker.call(t.call(TEST, { key: 'lost:sent' }))), 'RECONCILIATION_REQUIRED');
+});
