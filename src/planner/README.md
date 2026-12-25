@@ -37,16 +37,20 @@ running writer becomes `unknown` first, because its tree may have changed.
 
 ## Rules worth knowing
 
-- **One tree, one writer.** Change steps of a plan share one writer and one lease, and run in order.
+- **One tree, one writer.** Change steps of a plan share one writer and one lease, and run in order:
+  a later one depends on the earlier one itself, so it waits for the review too.
   Two plans cannot change overlapping paths at the same time.
 - **Fences only go up.** Each lease has a higher number than any before it. A holder that lost its
   lease can never write again. Call `writeRefusal` before every write.
 - **Checkers never produce.** Whoever tests or reviews cannot do any other work in the plan, and an
-  approver cannot work on it at all.
+  approver cannot work on it at all. One actor cannot both test and review.
 - **A pass needs evidence.** Each check in an accepted review cites a successful receipt from the
   current attempt, and not one from the author's own step.
 - **Unknown stops.** Nothing retries after an unclear effect. A person reconciles it, and the plan
   then needs a new decision.
+- **The deadline ends the work.** After it, nothing starts, renews or writes. A receipt still counts.
+- **A plan links to its claims.** Pass the claims to `renderPlan` to show why one is uncertain.
+  `eraseText` removes the free text of an ended plan when a record behind it is revoked.
 - **Budgets include retries.** A step's budget covers all its attempts. An unknown charge counts in full.
 - **One step at a time.** `maxParallel` stays 1 until parallel readers are evaluated (#22).
 

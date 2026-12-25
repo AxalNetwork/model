@@ -103,7 +103,7 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 | When | Do |
 | --- | --- |
 | Daily, and before every upgrade | `npm run ops -- backup --id <date>`, then copy the folder to an encrypted offline disk |
-| Weekly | `npm run ops -- retire --revocations <file>`, then delete what it lists, on every disk |
+| Weekly | `npm run ops -- retire --revocations <file>`, then delete what it lists, on every disk. Not while a backup runs: it would be listed as `INTERRUPTED` |
 | After every revocation | [Revoke](recovery.md#revoke), rebuild the indexes, make a new backup, delete the old ones |
 | After every release of this repository | Repeat the drills |
 

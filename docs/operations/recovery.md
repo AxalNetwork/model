@@ -27,7 +27,8 @@ This is safe while the system runs. The folder appears only when it is complete.
 You need the snapshot, its approved digest and the current revocation list from the rights owner.
 
 1. Halt, and stop every process that uses the state.
-2. Move `state.sqlite`, `state.sqlite-wal` and `state.sqlite-shm` to a private folder. Keep them.
+2. Move `state.sqlite`, `state.sqlite-wal` and `state.sqlite-shm` to a private folder. Keep them. The
+   restore refuses with `TARGET_EXISTS` while one of them is there, because SQLite would replay the old log.
 3. Run:
 
 ```bash
@@ -74,7 +75,9 @@ npm run ops -- revoke --revocations revocations.json
 
 This deletes the source and every claim that rests on it, cancels open plans that cite them, and removes the
 text from the database files. Then rebuild every index, make a new backup, and delete the backups that
-`retire` lists. Task and review text stays for audit. If it quotes the source, revoke those records too.
+`retire` lists. A plan that cites
+one of them, running or finished, loses its free text and keeps its states, events and approved digest. The
+records of tasks and reviews stay for audit. If one quotes the source, revoke that record too.
 
 A decision or a tool: the authority (#4) stops recognising it, and the next start or write is refused.
 Nothing needs a restart.
@@ -88,8 +91,9 @@ commit. Two builds from the same input have the same digest. The code graph uses
 ## Model rollback
 
 `ModelPins.rollback(reason)` goes back to the last model that is still approved and unchanged, and withdraws
-every newer one. It refuses when none is left. Then the system has no model, which is safe: planning, code
-search and recovery do not need one. Never point it at files that nobody approved.
+every newer one. When none is left it throws `NO_ROLLBACK_TARGET` and withdraws the rejected model too. Then the
+system has no model, which is safe: planning, code search and recovery do not need one. A withdrawn model
+needs a decision made after the withdrawal. Never point it at files that nobody approved.
 
 ## Costs after a crash
 

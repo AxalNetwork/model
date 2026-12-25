@@ -1,5 +1,5 @@
-import { compileSchema, deriveId, digestOf, linkTo, seal, validateRecord, type Budget, type Claim, type Link, type SourceRef, type Task } from '#shared';
-import { ancestors, topologicalOrder } from './dag.ts';
+import { AxalError, compileSchema, deriveId, digestOf, linkTo, seal, validateRecord, type Budget, type Claim, type Link, type SourceRef, type Task } from '#shared';
+import { settledBefore, topologicalOrder } from './dag.ts';
 import { coveredBy } from './paths.ts';
 import type { Profile } from './profiles.ts';
 
@@ -22,7 +22,8 @@ export type Plan = {
   /** In execution order. */
   steps: PlanStep[];
   sources: Link[];
-  uncertainClaims: { claim: Link; state: Claim['evidenceState']; uncertainty: string }[];
+  /** Every claim the plan rests on. Links only: the text of a claim must be removable without the plan. */
+  claims: { claim: Link; state: Claim['evidenceState']; uncertain: boolean }[];
   exclusions: string[]; rollback: string; budget: Budget; totals: Omit<Budget, 'currency' | 'maxAttempts'>;
   /** The digest a Decision must name. Changing anything in the plan changes it. */
   digest: string;
@@ -37,7 +38,7 @@ export const DEFAULT_LIMITS: PlanLimits = { maxSteps: 20, maxFanOut: 4 };
 export type PlanCode =
   | 'ROOT_INVALID' | 'PROPOSAL_INVALID' | 'DUPLICATE_STEP' | 'UNKNOWN_DEPENDENCY' | 'CYCLE' | 'TOO_MANY_STEPS' | 'FAN_OUT_EXCEEDED' | 'RECURSION_LIMIT' | 'ROOT_BLOCKED'
   | 'UNKNOWN_PROFILE' | 'PROFILE_MISMATCH' | 'PATH_NOT_GRANTED' | 'MULTIPLE_WRITERS' | 'WRITERS_NOT_ORDERED' | 'NO_WRITER'
-  | 'INVALID_VERIFICATION' | 'REVIEWER_IS_AUTHOR' | 'MISSING_REVIEW' | 'MISSING_TESTS' | 'MISSING_SOURCES' | 'MISSING_ROLLBACK' | 'SOURCE_INVALID' | 'CLAIM_INVALID'
+  | 'INVALID_VERIFICATION' | 'REVIEWER_IS_AUTHOR' | 'REVIEWER_IS_TESTER' | 'MISSING_REVIEW' | 'MISSING_TESTS' | 'MISSING_SOURCES' | 'MISSING_ROLLBACK' | 'SOURCE_INVALID' | 'CLAIM_INVALID'
   | 'BUDGET_EXCEEDED' | 'DEADLINE_PASSED';
 export type PlanIssue = { code: PlanCode; message: string; step: string | null };
 export type PlanResult = { ok: true; plan: Plan } | { ok: false; issues: PlanIssue[] };
@@ -109,13 +110,17 @@ export function createPlan(request: PlanRequest): PlanResult {
     }
     // A verifier that also produced anything in this plan would be checking its own side's work.
     if (verifier && producers.some((p) => p.assignee === s.assignee)) add('REVIEWER_IS_AUTHOR', `${s.assignee} also produces work in this plan`, s.key);
+    if (profile.role === 'review' && proposals.some((p) => roleOf(p.key) === 'test' && p.assignee === s.assignee)) add('REVIEWER_IS_TESTER', `${s.assignee} also tests in this plan`, s.key);
     if (profile.role === 'review' && proposals.some((p) => roleOf(p.key) === 'test' && p.verifies === s.verifies && !s.dependsOn.includes(p.key))) add('INVALID_VERIFICATION', 'a review must depend on the tests of the same step', s.key);
   }
 
   // One writer per tree, in one order
   const writers = proposals.filter((s) => roleOf(s.key) === 'write');
   if (new Set(writers.map((s) => s.assignee)).size > 1) add('MULTIPLE_WRITERS', 'one plan has one tree and one writer');
-  if (sorted.ok) for (const [i, a] of writers.entries()) for (const b of writers.slice(i + 1)) if (!ancestors(edges, a.key).has(b.key) && !ancestors(edges, b.key).has(a.key)) add('WRITERS_NOT_ORDERED', `${a.key} and ${b.key} could run at the same time`);
+  const verifies = new Map(proposals.map((s) => [s.key, s.verifies]));
+  const settled = new Map(writers.map((s) => [s.key, settledBefore(edges, verifies, s.key)]));
+  // Reviewed, not only tested: a review can still send the earlier step back to change the tree again.
+  if (sorted.ok) for (const [i, a] of writers.entries()) for (const b of writers.slice(i + 1)) if (!settled.get(a.key)?.has(b.key) && !settled.get(b.key)?.has(a.key)) add('WRITERS_NOT_ORDERED', `one of ${a.key} and ${b.key} must depend on the other itself, not only on its tests or review`);
   if (root.taskType === 'change' && writers.length === 0) add('NO_WRITER', 'a change needs a change step');
 
   // What every accepted plan contains
@@ -155,22 +160,35 @@ export function createPlan(request: PlanRequest): PlanResult {
 
   const taskIds = new Map(proposals.map((s) => [s.key, deriveId('task', root.digest, s.key)]));
   const id = (key: string): string => taskIds.get(key) ?? '';
-  const steps = sorted.order.map((key): PlanStep => {
+  const steps: PlanStep[] = [];
+  for (const key of sorted.order) {
     const s = byKey.get(key) as StepProposal;
-    const task = seal<'Task'>({
+    let task: Task;
+    try { task = seal<'Task'>({
       kind: 'Task', id: id(key), taskId: id(key), project: root.project, sourceSha: root.sourceSha, policyVersion: root.policyVersion, createdAt: root.createdAt, actor: root.actor, links: [linkTo('parent', root)],
       taskType: s.taskType, title: s.title, objective: s.objective, parentTaskId: root.id, dependsOn: [...s.dependsOn].sort().map(id), profile: s.profile, readPaths: [...s.readPaths].sort(), writePaths: [...s.writePaths].sort(),
       preconditions: root.preconditions, exclusions: root.exclusions, acceptance: s.tests.length ? s.tests : root.acceptance, budget: s.budget, deadline: root.deadline, riskTier: root.riskTier, idempotencyKey: `step:${id(key)}`,
-    });
-    return { key, task, assignee: s.assignee, role: (profiles.get(s.profile) as Profile).role, verifies: s.verifies === null ? null : id(s.verifies), tests: s.tests };
-  });
+    }); } catch (error) {
+      if (!(error instanceof AxalError)) throw error;
+      add('PROPOSAL_INVALID', error.message, key);
+      continue;
+    }
+    steps.push({ key, task, assignee: s.assignee, role: (profiles.get(s.profile) as Profile).role, verifies: s.verifies === null ? null : id(s.verifies), tests: s.tests });
+  }
+  if (issues.length) return { ok: false, issues };
   const body: Omit<Plan, 'digest'> = {
     planVersion: '1.0.0', id: deriveId('art', 'plan', root.digest), project: root.project, rootTaskId: root.id, rootDigest: root.digest, sourceSha: root.sourceSha, policyVersion: root.policyVersion, createdAt: root.createdAt, requestedBy: root.actor.id, steps,
     sources: request.sources.map((s) => linkTo('input', s)).sort((a, b) => (a.id < b.id ? -1 : 1)),
-    uncertainClaims: request.claims.filter((c) => c.uncertainty !== null || (c.evidenceState !== 'verified' && c.evidenceState !== 'observed')).map((c) => ({ claim: linkTo('input', c), state: c.evidenceState, uncertainty: c.uncertainty ?? 'reported by a source, not checked' })).sort((a, b) => (a.claim.id < b.claim.id ? -1 : 1)),
+    claims: request.claims.map((c) => ({ claim: linkTo('input', c), state: c.evidenceState, uncertain: c.uncertainty !== null || (c.evidenceState !== 'verified' && c.evidenceState !== 'observed') })).sort((a, b) => (a.claim.id < b.claim.id ? -1 : 1)),
     exclusions: root.exclusions, rollback: request.rollback, budget: root.budget, totals,
   };
   return { ok: true, plan: { ...body, digest: digestOf(body) } };
 }
 
+const REMOVED = '[removed]';
+/** The plan without any free text: who, where, when and how much stay. It keeps the approved digest. */
+export function withoutText(plan: Plan): Plan {
+  const steps = plan.steps.map((s) => ({ ...s, tests: [], task: { ...s.task, title: REMOVED, objective: REMOVED, preconditions: [], exclusions: [], acceptance: [REMOVED] as [string] } }));
+  return { ...plan, steps, exclusions: [], rollback: REMOVED };
+}
 export const planDigest = (plan: Plan): string => { const { digest: _digest, ...body } = plan; return digestOf(body); };

@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { AxalError, compileSchema, digestOf, nowUtc, scanValue, type Clock } from '#shared';
 import type { Observation, Scenario } from './scenarios.ts';
 
-export type Manifest = { manifestVersion: '1.0.0'; id: string; scope: string; targets: { state: 'owner_decision_pending' | 'approved'; haltMs: number | null; restoreMs: number | null; maxLostRecords: number | null }; scenarios: { id: string; expected: string; authority: string }[] };
+/** What a scenario must measure. A value that is missing is a gap, not a zero. */
+export type Measure = 'haltMs' | 'restoreMs' | 'lostRecords';
+export type Manifest = { manifestVersion: '1.0.0'; id: string; scope: string; targets: { state: 'owner_decision_pending' | 'approved'; haltMs: number | null; restoreMs: number | null; maxLostRecords: number | null }; scenarios: { id: string; expected: string; authority: string; measures: Measure[] }[] };
 export type Result = Observation & { id: string; status: 'passed' | 'failed'; startedAt: string };
 export type RunRecord = {
   recordVersion: '1.0.0'; manifestId: string; manifestDigest: string; sourceCommit: string; cleanTree: boolean; operator: string; node: string; platform: string;
@@ -49,6 +51,7 @@ export function readRecord(value: unknown): RunRecord {
   const issues = [...check(value), ...scanValue(value)];
   if (issues.length) throw new AxalError('RECORD_INVALID', issues.map((i) => `${i.path} ${i.message}`).join('; '));
   const record = value as RunRecord;
+  if (new Set(record.results.map((r) => r.id)).size !== record.results.length) throw new AxalError('RECORD_INVALID', 'a scenario has two results');
   const { digest, ...rest } = record;
   if (digestOf(rest) !== digest) throw new AxalError('DIGEST_MISMATCH', 'the run record was changed');
   return record;
@@ -63,7 +66,11 @@ export function blockers(manifest: Manifest, records: readonly RunRecord[]): str
   if (new Set(current.map((r) => r.operator)).size < 2) out.push('Two operators have not both run this manifest.');
   if (new Set(current.map((r) => r.sourceCommit)).size > 1) out.push('The runs used different commits.');
   if (current.some((r) => !r.cleanTree)) out.push('A run used uncommitted changes.');
-  for (const r of current) for (const s of manifest.scenarios) if (r.results.find((x) => x.id === s.id)?.status !== 'passed') out.push(`${r.operator}: ${s.id} did not pass.`);
+  for (const r of current) for (const s of manifest.scenarios) {
+    const found = r.results.filter((x) => x.id === s.id);
+    if (found.length !== 1 || found[0]?.status !== 'passed') out.push(`${r.operator}: ${s.id} did not pass.`);
+    else for (const m of s.measures) if (found[0][m] === null) out.push(`${r.operator}: ${s.id} did not measure ${m}.`);
+  }
   const { targets } = manifest;
   if (targets.state !== 'approved' || targets.haltMs === null || targets.restoreMs === null || targets.maxLostRecords === null) out.push('Recovery targets: owner decision pending.');
   else for (const r of current) for (const x of r.results) if ((x.haltMs ?? 0) > targets.haltMs || (x.restoreMs ?? 0) > targets.restoreMs || (x.lostRecords ?? 0) > targets.maxLostRecords) out.push(`${r.operator}: ${x.id} missed a target.`);

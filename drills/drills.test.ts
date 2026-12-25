@@ -59,3 +59,25 @@ test('signoff needs two operators, one manifest, one commit, clean trees and app
   assert.deepEqual(blockers(ready, [a, b, resealed(b, { manifestDigest: digestOf('other') })]), ['A run record is for another manifest.']);
   assert.ok(blockers({ ...ready, targets: { ...ready.targets, haltMs: null } }, [a, b]).includes('Recovery targets: owner decision pending.'));
 });
+
+test('a time that nobody measured, or a scenario with two results, blocks signoff', async () => {
+  const ready = { ...manifest, targets: { state: 'approved' as const, haltMs: 5, restoreMs: 9, maxLostRecords: 0 } };
+  const a = await runDrills(all, manifest, by('operator-a'));
+  const b = await runDrills(all, manifest, by('operator-b'));
+  const blank = resealed(b, { results: b.results.map((r) => ({ ...r, haltMs: null, restoreMs: null, lostRecords: null })) });
+  const expected = manifest.scenarios.flatMap((s) => s.measures.map((m) => `operator-b: ${s.id} did not measure ${m}.`));
+  for (const m of ['haltMs', 'restoreMs', 'lostRecords']) assert.ok(expected.some((e) => e.endsWith(`${m}.`)), m);
+  assert.deepEqual(blockers(ready, [a, blank]), expected);
+  const twice = resealed(b, { results: [...b.results, { ...(b.results[0] as RunRecord['results'][number]), status: 'failed' }] });
+  assert.equal(blockers(ready, [a, twice]).length, 1);
+  assert.throws(() => readRecord(twice), { code: 'RECORD_INVALID' });
+});
+
+test('the drills measure what the manifest asks for', async (t) => {
+  for (const s of manifest.scenarios.filter((x) => x.measures.length)) {
+    const dir = mkdtempSync(join(tmpdir(), 'axal-drill-test-'));
+    t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+    const seen = await (SCENARIOS[s.id] as Scenario)(dir);
+    for (const m of s.measures) assert.notEqual(seen[m], null, `${s.id} ${m}`);
+  }
+});

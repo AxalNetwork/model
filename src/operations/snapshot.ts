@@ -11,6 +11,7 @@ export const STATE_FILE = 'state.sqlite';
 export type SnapshotManifest = { snapshotVersion: '1.0.0'; id: string; project: string; createdAt: string; files: { name: typeof STATE_FILE; bytes: number; digest: string }[]; records: number; digest: string };
 /** Records that must not come back. Kept apart from every backup, because a backup is always older. */
 export type RevocationList = { project: string; asOf: string; revoked: string[] };
+export type RetireReason = 'HOLDS_REVOKED' | 'TOO_OLD' | 'UNREADABLE' | 'INTERRUPTED';
 export type RestoreReport = { manifestDigest: string; restoredRecords: number; removed: string[]; cancelledPlans: string[]; haltId: string };
 
 const text = (pattern: string, maxLength: number) => ({ type: 'string', pattern, maxLength });
@@ -38,19 +39,24 @@ export async function createSnapshot(state: Database, folder: string, options: {
   rmSync(partial, { recursive: true, force: true });
   mkdirSync(partial, { recursive: true, mode: 0o700 });
   const copy = join(partial, STATE_FILE);
-  await state.backupTo(copy);
-  const db = openDatabase(copy, { clock: options.clock });
-  let records: number;
-  // One self-contained file: without this, every later reader would leave a log beside it.
-  try { records = recordCount(db); if (db.get('PRAGMA journal_mode = DELETE')?.['journal_mode'] !== 'delete') throw new AxalError('STORAGE_BUSY', 'the copy is in use'); } finally { db.close(); }
-  const draft = { snapshotVersion: '1.0.0' as const, id: options.id, project: options.project, createdAt: nowUtc(options.clock), files: [{ name: STATE_FILE as typeof STATE_FILE, bytes: statSync(copy).size, digest: fileDigest(copy) }], records };
-  const manifest: SnapshotManifest = { ...draft, digest: digestOf(draft) };
-  const issues = checkManifest(manifest);
-  if (issues.length) throw new AxalError('SCHEMA_INVALID', 'the snapshot id or project is not valid', { issues });
-  writeFileSync(join(partial, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
-  for (const name of readdirSync(partial)) sync(join(partial, name));
-  renameSync(partial, target);
-  return manifest;
+  try {
+    await state.backupTo(copy);
+    const db = openDatabase(copy, { clock: options.clock });
+    let records: number;
+    // One self-contained file: without this, every later reader would leave a log beside it.
+    try { records = recordCount(db); if (db.get('PRAGMA journal_mode = DELETE')?.['journal_mode'] !== 'delete') throw new AxalError('STORAGE_BUSY', 'the copy is in use'); } finally { db.close(); }
+    const draft = { snapshotVersion: '1.0.0' as const, id: options.id, project: options.project, createdAt: nowUtc(options.clock), files: [{ name: STATE_FILE as typeof STATE_FILE, bytes: statSync(copy).size, digest: fileDigest(copy) }], records };
+    const manifest: SnapshotManifest = { ...draft, digest: digestOf(draft) };
+    const issues = checkManifest(manifest);
+    if (issues.length) throw new AxalError('SCHEMA_INVALID', 'the snapshot id or project is not valid', { issues });
+    writeFileSync(join(partial, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+    for (const name of readdirSync(partial)) sync(join(partial, name));
+    renameSync(partial, target);
+    return manifest;
+  } catch (error) {
+    rmSync(partial, { recursive: true, force: true }); // even a failed copy can hold the whole state
+    throw error;
+  }
 }
 
 /** Reads and checks a snapshot. Any difference from its manifest is a refusal. */
@@ -80,7 +86,8 @@ export function restoreSnapshot(path: string, target: string, options: Operator 
   revocations: RevocationList;
   beforeActivate?: () => void;
 }): RestoreReport {
-  if (existsSync(target)) throw new AxalError('TARGET_EXISTS', 'move the existing state away first');
+  // SQLite would replay a leftover log over the restored file, and undo the halt and the revocations.
+  for (const suffix of ['', '-wal', '-shm', '-journal']) if (existsSync(target + suffix)) throw new AxalError('TARGET_EXISTS', `move the existing state away first${suffix && `, also ${STATE_FILE}${suffix}`}`);
   const manifest = verifySnapshot(path, options.project);
   if (manifest.digest !== options.approvedDigest) throw new AxalError('NOT_APPROVED', 'this is not the approved snapshot');
   const list = checked(options);
@@ -107,7 +114,7 @@ export function restoreSnapshot(path: string, target: string, options: Operator 
 }
 
 type Revoking = Operator & { revocations: RevocationList };
-const checked = (o: Revoking): RevocationList => {
+const checked = (o: { project: string; revocations: RevocationList }): RevocationList => {
   if (checkRevocations(o.revocations).length || o.revocations.project !== o.project) throw new AxalError('REVOCATIONS_REQUIRED', 'the current revocation list is missing or invalid');
   return o.revocations;
 };
@@ -123,18 +130,25 @@ export function applyRevocations(db: Database, options: Revoking): { removed: st
 }
 function revokeIn(db: Database, engine: PlannerEngine, options: Revoking): { removed: string[]; cancelledPlans: string[] } {
   const listed = new Set(options.revocations.revoked);
-  const removed = removeRevoked(db, engine.records, options.project, listed);
+  const removed = restingOn(db, engine.records, options.project, listed);
+  for (const id of removed) engine.records.purge(id);
   const gone = new Set([...removed, ...listed]);
-  const cancelledPlans = engine.planIds().filter((id) => engine.sourcesOf(id).some((l) => gone.has(l.id)) && !['complete', 'refused'].includes(engine.planState(id) ?? ''));
+  const citing = engine.planIds().filter((id) => engine.recordsOf(id).some((r) => gone.has(r)));
+  // A cancelled plan can keep a writer in `unknown`. Somebody has to look at it, but it is stopped already.
+  const cancelledPlans = citing.filter((id) => !engine.isCancelled(id) && !['complete', 'refused'].includes(engine.planState(id) ?? ''));
   for (const planId of cancelledPlans) {
     const done = engine.cancel({ requestId: `revoke:${digestOf(options.revocations)}:${planId}`, planId, actorId: options.actorId });
     if (!done.ok) throw new AxalError('REVOCATION_INCOMPLETE', `a plan that cites a revoked source could not be cancelled: ${done.code}`);
   }
+  for (const planId of citing) {
+    const done = engine.eraseText(planId);
+    if (!done.ok) throw new AxalError('REVOCATION_INCOMPLETE', `the text of a plan that cites a revoked source could not be removed: ${done.code}`);
+  }
   return { removed, cancelledPlans };
 }
 
-/** Deletes revoked records, and every claim that rests on one, directly or through another claim. */
-function removeRevoked(db: Database, store: RecordStore, project: string, revoked: ReadonlySet<string>): string[] {
+/** Stored records that are revoked, and every claim that rests on one, directly or through another claim. */
+function restingOn(db: Database, store: RecordStore, project: string, revoked: ReadonlySet<string>): string[] {
   const gone = new Set<string>();
   const ids = (kind: string): string[] => db.all('SELECT id FROM records WHERE kind = ? AND project = ? ORDER BY id', [kind, project]).map((r) => String(r['id']));
   const all = CONTRACT_KINDS.flatMap(ids);
@@ -144,22 +158,26 @@ function removeRevoked(db: Database, store: RecordStore, project: string, revoke
     grew = false;
     for (const c of claims) if (!gone.has(c.id) && c.links.some((l) => gone.has(l.id) || revoked.has(l.id))) { gone.add(c.id); grew = true; }
   }
-  for (const id of gone) store.purge(id);
   return [...gone].sort();
 }
 
-/** Snapshots that still hold a revoked record, or are older than the limit. They should be replaced and deleted. */
-export function snapshotsToRetire(folder: string, options: { project: string; clock: Clock; revocations: RevocationList; maxAgeMs: number }): { id: string; reason: 'HOLDS_REVOKED' | 'TOO_OLD' | 'UNREADABLE' }[] {
-  const out: { id: string; reason: 'HOLDS_REVOKED' | 'TOO_OLD' | 'UNREADABLE' }[] = [];
-  for (const id of existsSync(folder) ? readdirSync(folder).filter((n) => !n.endsWith('.partial')).sort() : []) {
+/**
+ * Copies that hold a revoked record or a claim that rests on one, are older than the limit, or were
+ * never finished. They should be replaced and deleted. A backup that runs right now looks interrupted.
+ */
+export function snapshotsToRetire(folder: string, options: { project: string; clock: Clock; revocations: RevocationList; maxAgeMs: number }): { id: string; reason: RetireReason }[] {
+  const revoked = new Set(checked(options).revoked);
+  if (!(options.maxAgeMs >= 0)) throw new AxalError('USAGE', 'the age limit must be a number of days');
+  const out: { id: string; reason: RetireReason }[] = [];
+  for (const id of existsSync(folder) ? readdirSync(folder).sort() : []) {
+    if (id.endsWith('.partial')) { out.push({ id, reason: 'INTERRUPTED' }); continue; }
     let manifest: SnapshotManifest;
     try { manifest = verifySnapshot(join(folder, id), options.project); } catch { out.push({ id, reason: 'UNREADABLE' }); continue; }
     const db = openDatabase(join(folder, id, STATE_FILE), { clock: options.clock, readOnly: true });
     try {
-      const holds = db.all('SELECT id FROM records').some((r) => options.revocations.revoked.includes(String(r['id'])));
-      if (holds) out.push({ id, reason: 'HOLDS_REVOKED' });
+      if (restingOn(db, new RecordStore(db, options.project), options.project, revoked).length) out.push({ id, reason: 'HOLDS_REVOKED' });
       else if (options.clock.nowMs() - Date.parse(manifest.createdAt) > options.maxAgeMs) out.push({ id, reason: 'TOO_OLD' });
-    } finally { db.close(); }
+    } catch { out.push({ id, reason: 'UNREADABLE' }); } finally { db.close(); }
   }
   return out;
 }

@@ -13,7 +13,7 @@ export class ModelPins {
   readonly #db: Database;
   readonly #o: { clock: Clock; project: string; policyVersion: string; deciders: Deciders; measure: Measure };
   constructor(db: Database, options: { clock: Clock; project: string; policyVersion: string; deciders: Deciders; measure: Measure }) {
-    db.migrate('operations_models', [{ id: 1, name: 'pins', sql: 'CREATE TABLE operations_pins (seq INTEGER PRIMARY KEY AUTOINCREMENT, model_id TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL, decision TEXT NOT NULL, at TEXT NOT NULL, withdrawn TEXT) STRICT' }]);
+    db.migrate('operations_models', [{ id: 1, name: 'pins', sql: 'CREATE TABLE operations_pins (seq INTEGER PRIMARY KEY AUTOINCREMENT, model_id TEXT NOT NULL, revision TEXT NOT NULL, digest TEXT NOT NULL, decision TEXT NOT NULL, at TEXT NOT NULL, withdrawn TEXT) STRICT' }, { id: 2, name: 'withdrawn_at', sql: 'ALTER TABLE operations_pins ADD COLUMN withdrawn_at TEXT' }]);
     this.#db = db;
     this.#o = options;
   }
@@ -21,6 +21,9 @@ export class ModelPins {
   pin(pin: ModelPin, decision: Decision): void {
     const refusal = this.#refusal(pin, decision) ?? this.#problem(pin);
     if (refusal) throw new AxalError(refusal, 'the model cannot be pinned');
+    // Whoever approves files that were taken out of service must know that, so the decision has to be newer.
+    const last = this.#db.get('SELECT max(coalesce(withdrawn_at, at)) AS at FROM operations_pins WHERE digest = ? AND withdrawn IS NOT NULL', [pin.manifestDigest])?.['at'];
+    if (last && decision.createdAt <= String(last)) throw new AxalError('REAUTHORIZATION_REQUIRED', 'this model was withdrawn after the decision');
     this.#db.run('INSERT INTO operations_pins (model_id, revision, digest, decision, at) VALUES (?, ?, ?, ?, ?)', [pin.modelId, pin.revision, pin.manifestDigest, JSON.stringify(decision), nowUtc(this.#o.clock)]);
   }
   /** The pinned model, or a refusal. It never falls back to another model on its own. */
@@ -31,16 +34,20 @@ export class ModelPins {
     if (refusal) throw new AxalError(refusal, 'the pinned model cannot be used');
     return row.pin;
   }
-  /** Goes back to the last pin that is still approved and unchanged. Withdraws every newer one. */
+  /**
+   * Goes back to the last pin that is still approved and unchanged, and withdraws every newer one.
+   * With no such pin it withdraws them all and throws: no model is safer than the rejected one.
+   */
   rollback(reasonCode: string): ModelPin {
-    return this.#db.transaction(() => {
+    const found = this.#db.transaction(() => {
       const [active, ...older] = this.#rows();
       if (!active) throw new AxalError('NO_MODEL', 'no model is pinned');
       const target = older.find((r) => r.pin.manifestDigest !== active.pin.manifestDigest && this.#refusal(r.pin, r.decision) === null && this.#problem(r.pin) === null);
-      if (!target) throw new AxalError('NO_ROLLBACK_TARGET', 'no earlier model is still approved and unchanged');
-      this.#db.run('UPDATE operations_pins SET withdrawn = ? WHERE seq > ? AND withdrawn IS NULL', [reasonCode, target.seq]);
-      return target.pin;
+      this.#db.run('UPDATE operations_pins SET withdrawn = ?, withdrawn_at = ? WHERE seq > ? AND withdrawn IS NULL', [reasonCode, nowUtc(this.#o.clock), target?.seq ?? 0]);
+      return target;
     });
+    if (!found) throw new AxalError('NO_ROLLBACK_TARGET', 'no earlier model is still approved and unchanged, so none is pinned now');
+    return found.pin;
   }
 
   #rows(): { seq: number; pin: ModelPin; decision: Decision }[] {
