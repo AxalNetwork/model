@@ -57,3 +57,12 @@ test('worker failures are typed, and the next call starts a new worker', { skip:
   await assert.rejects(call('hang'), { code: 'TIMEOUT' });
   await assert.rejects(new PythonAdapter({ python: '/nonexistent/python' }).describe(), { code: 'ADAPTER_UNAVAILABLE' });
 });
+
+test('a closed adapter answers nothing, not even a call that was waiting', { skip: hasPython ? false : 'python3 is not installed' }, async () => {
+  const adapter = new PythonAdapter();
+  const calls = Promise.allSettled([adapter.describe(), adapter.describe()]);
+  await new Promise((resolve) => { setTimeout(resolve, 0); });
+  await adapter.close();
+  for (const r of await calls) assert.equal(r.status === 'rejected' && (r.reason as { code: string }).code, 'CANCELLED');
+  await assert.rejects(adapter.describe(), { code: 'CANCELLED' });
+});
