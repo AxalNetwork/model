@@ -23,7 +23,7 @@ a set of written rules, with no model and no network. The types are in
 
 ## Accuracy
 
-Five sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
+Six sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
 Git before the first score. The issue asks for the right top cause in at least 90% of answerable cases, and an
 inconclusive result in every case with missing evidence.
 
@@ -34,16 +34,22 @@ inconclusive result in every case with missing evidence.
 | `blind-3`, 40 cases | `rules/3` | 20 of 20 | 18 of 20 | [first run](blind-3-first-run.txt) |
 | `blind-4`, 40 cases | `rules/6` | 19 of 20 | 16 of 20 | [first run](blind-4-first-run.txt) |
 | `blind-5`, 40 cases, made by Session 06 | `rules/7` | 20 of 20 | 14 of 20 | [first run](blind-5-first-run.txt) |
+| `blind-6`, 40 cases, made by Session 06 to be harder | `rules/8` | 11 of 12 | 20 of 28 | [first run](blind-6-first-run.txt) |
 
-**The accuracy target was met in every first run. The target for missing evidence was not met in any of them.** Each
-time, two to six cases got a firm answer that the evidence did not support.
+**The accuracy target of 90% was met in every first run. The target for missing evidence was not met in any of them.** Each
+time, two to eight cases got a firm answer that the evidence did not support.
+
+**The output is advice for a person. It must not start any action by itself**, such as a repeat of a job, a revert or a merge.
 
 The rules were changed after each run. The present `rules/8` gets all 200 cases right, but the sets are no longer
 blind, so that shows only that the known faults are fixed. `blind-5` is the set
 the issue asks for, made by Session 06. Its cases came without labels, the [40 predictions](blind-5-predictions.json) were committed, and only then
 were the labels published. Without the 8 cases its second labeller called arguable, the score is 20 of 20 and 9 of 12.
 
-Two limits of that run: the commit that holds `rules/7` is dated three minutes after the commit that holds the cases, so Git does not prove
+`blind-6` was made the same way, after `rules/8` was in Git, and its scoring was fixed before the [predictions](blind-6-predictions.json). Without the
+9 cases that were arguable or labelled differently, the score is 11 of 12 and 16 of 19. It was built to be harder, so it does not show that `rules/8` is worse than `rules/7`.
+
+Two limits of the `blind-5` run: the commit that holds `rules/7` is dated three minutes after the commit that holds the cases, so Git does not prove
 that the rules were finished before the cases could be read; that rests on the author's statement. And no person has reviewed the labels.
 
 The sets also missed real faults. A peer check of `rules/4` by another session of the same account found six wrong
@@ -57,7 +63,7 @@ missing error. [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts) removes e
 
 `rules/8` fixes the six misses of `blind-5` as four general rules: records of one job or run that disagree prove nothing, a cancelled or unstarted run does
 not make a security check "missing", only a test that runs out of time is a failed test, and an unread failure on the base leaves the cause open.
-**It has no blind score**, so the target for missing evidence is still not shown to be met.
+Its first blind run is `blind-6`.
 
 `rules/7` fixes the five misses of `blind-4` and four faults that a second reader reproduced: an exit code counted as an error message,
 a compiler error stayed firm although a second attempt passed, a failed probe was believed before the publish step was read, and a job of the
