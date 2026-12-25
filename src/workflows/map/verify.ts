@@ -2,7 +2,7 @@
 import { AxalError, digestOf } from '#shared';
 import type { GraphQueries } from '../../graph/index.ts';
 import { WORKFLOW_SCHEMA, type Actor, type AuthorityBasis, type Change, type ContractCase, type ContractCases, type Guard, type StaleInput, type TraceCheck, type TraceDiff, type WorkflowTrace } from './contract.ts';
-import { Loader, routeDigest, schemaDigest, type BlobReader, type ThrownErrors } from './trace.ts';
+import { loaderFor, routeDigest, schemaDigest, type BlobReader, type ThrownErrors } from './trace.ts';
 
 /** Refuses a trace whose content does not match its own digest. */
 export function assertTrace(trace: WorkflowTrace): void {
@@ -16,7 +16,7 @@ export async function validateTrace(trace: WorkflowTrace, graph: GraphQueries, s
   assertTrace(trace);
   const info = graph.info();
   if (info.repository !== trace.repository) throw new AxalError('WORKFLOW_REPOSITORY_MISMATCH', `${trace.repository} and ${info.repository}`);
-  const loader = new Loader(graph, source, errors);
+  const loader = loaderFor(graph, source, errors);
   const changes: StaleInput[] = [];
   const seen = (kind: StaleInput['kind'], id: string, was: string, now: string | null): void => { if (now !== was) changes.push({ kind, id, change: now === null ? 'removed' : 'changed' }); };
   const tests = new Map(graph.applicableTests([trace.route.ref.path], 1).results.map((test) => [test.path, digestOf(test.ref.blob)]));

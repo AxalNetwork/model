@@ -6,7 +6,7 @@
  * and a call or a condition that cannot be joined is listed as unknown.
  */
 import { AxalError, digestOf } from '#shared';
-import type { EdgeKind, GraphEdge, GraphQueries, SymbolNode } from '../../graph/index.ts';
+import type { EdgeKind, GraphEdge, GraphQueries, RouteView, SymbolNode } from '../../graph/index.ts';
 import type { SourceRef } from '../../mirror/index.ts';
 import { WORKFLOW_SCHEMA, type AuthorityBasis, type Effect, type Guard, type GuardKind, type Idempotency, type Transition, type Unknown, type WorkflowEdge, type WorkflowTrace } from './contract.ts';
 import { SourceFile, type CallFact, type FunctionFacts, type Place, type RefusalFact } from './source.ts';
@@ -75,6 +75,15 @@ export class Loader {
     this.loaded.set(id, result);
     return result;
   }
+  private readonly schemas = new Map<string, string>();
+  schema(table: string): string { let digest = this.schemas.get(table); if (digest === undefined) this.schemas.set(table, digest = schemaDigest(this.graph, table)); return digest; }
+  private readonly used = new Map<string, GraphEdge[]>();
+  /** Calls and references to a symbol outside tests. */
+  users(symbol: string): GraphEdge[] {
+    let edges = this.used.get(symbol);
+    if (!edges) this.used.set(symbol, edges = this.graph.references(symbol).results.filter((edge) => (edge.kind === 'calls' || edge.kind === 'references') && edge.from.includes('#') && !/(?:^|\/)tests?\/|\.(?:test|spec)\./.test(edge.ref.path)));
+    return edges;
+  }
   private table: Promise<Map<string, { status: number }>> | null = null;
   /** The status the app's error handler gives to each thrown message, read from the table that states it. */
   private errors(): Promise<Map<string, { status: number }>> {
@@ -99,6 +108,16 @@ export class Loader {
   }
 }
 
+const loaders = new WeakMap<GraphQueries, { source: BlobReader; thrown: ThrownErrors; loader: Loader }>();
+/** One loader for each open graph. A graph and its blobs never change, so what was read stays true. */
+export function loaderFor(graph: GraphQueries, source: BlobReader, errors: ThrownErrors = STUDIOOS_ERRORS): Loader {
+  const kept = loaders.get(graph);
+  if (kept && kept.source === source && kept.thrown.path === errors.path && kept.thrown.constant === errors.constant) return kept.loader;
+  const loader = new Loader(graph, source, errors);
+  loaders.set(graph, { source, thrown: errors, loader });
+  return loader;
+}
+
 function kindOf(status: number): GuardKind {
   if (status === 401) return 'authentication';
   if (status === 402) return 'plan';
@@ -111,7 +130,7 @@ function kindOf(status: number): GuardKind {
 export async function traceWorkflow(entry: { method: string; path: string }, options: TraceOptions): Promise<WorkflowTrace> {
   const { graph } = options;
   const info = graph.info();
-  const loader = new Loader(graph, options.source, options.errors);
+  const loader = loaderFor(graph, options.source, options.errors);
   const answer = graph.route(entry.method, entry.path);
   // Several apps can answer one URL. Only code that ships counts, and two shipping answers are not a choice this tool makes.
   const shipping = answer.results.filter((view) => view.route.status === 'production' || view.route.status === 'staged' || view.route.status === 'preview');
@@ -146,7 +165,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       seen.add(item.symbol);
       frontend.push({ symbol: item.symbol, distance, ref: item.ref });
       if (distance === 3) continue;
-      const users = graph.references(item.symbol).results.filter((edge) => (edge.kind === 'calls' || edge.kind === 'references') && edge.from.includes('#') && !/(?:^|\/)tests?\/|\.(?:test|spec)\./.test(edge.ref.path) && !seen.has(edge.from));
+      const users = loader.users(item.symbol).filter((edge) => !seen.has(edge.from));
       if (distance === 0 && !users.length) missing('the page that uses this API method was not found', item.ref);
       for (const edge of users) { link('renders', edge.from, item.symbol, edge.ref, edge.reason); next.push({ symbol: edge.from, ref: edge.ref }); }
     }
@@ -304,7 +323,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   for (const effect of effects) link(verbs[effect.kind], effect.in, effect.target === null ? null : `${effect.kind === 'binding' ? 'binding' : effect.kind === 'external' ? 'host' : 'table'}:${effect.target}`, effect.ref, effect.target === null ? 'the name is computed' : effect.basis);
 
   const tables = [...new Set(effects.filter((effect) => ['read', 'write', 'notification'].includes(effect.kind) && effect.target).map((effect) => effect.target!))].sort();
-  const { idempotency, keys } = replay(graph, effects, tables, [...bodies].filter(([id]) => id === view.route.id || handlers.some((edge) => edge.to === id)).map(([, body]) => body.facts?.text ?? '').join('\n'));
+  const { idempotency, keys } = replay(graph, loader, effects, tables, [...bodies].filter(([id]) => id === view.route.id || handlers.some((edge) => edge.to === id)).map(([, body]) => body.facts?.text ?? '').join('\n'));
   if ((idempotency.status === 'none-found' || idempotency.status === 'internal') && writes.length) missing('no replay key was found for the writes; whether one is needed is not known', view.route.ref);
 
   // --- Tests and inputs ---------------------------------------------------
@@ -316,7 +335,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   if (!tests.length) missing('no test imports the route file', view.route.ref);
 
   const inputs: WorkflowTrace['inputs'] = [
-    { kind: 'route' as const, id: `${entry.method.toUpperCase()} ${entry.path}`, digest: routeDigest(graph, entry) },
+    { kind: 'route' as const, id: `${entry.method.toUpperCase()} ${entry.path}`, digest: digestRoute(answer.results) },
     ...[...bodies].map(([id, body]) => ({ kind: 'function' as const, id, digest: digestOf(body.facts?.text ?? body.node.ref.blob) })),
     ...tables.map((table) => ({ kind: 'schema' as const, id: table, digest: keys.get(table)! })),
     ...tests.map((test) => ({ kind: 'test' as const, id: test.path, digest: digestOf(test.ref.blob) })),
@@ -368,12 +387,12 @@ export const schemaDigest = (graph: GraphQueries, table: string): string => {
   const ddl = graph.tableHistory(table).results.filter((edge) => ['creates', 'alters', 'drops'].includes(edge.kind)).map((edge) => [edge.kind, edge.label, edge.reason, edge.ref.path, edge.ref.blob]);
   return digestOf([ddl, graph.tableKeys(table).results.filter((edge) => edge.from === `table:${table}`).map((edge) => [edge.kind, edge.label])]);
 };
-export const routeDigest = (graph: GraphQueries, entry: { method: string; path: string }): string => {
-  const { results } = graph.route(entry.method, entry.path);
+export const routeDigest = (graph: GraphQueries, entry: { method: string; path: string }): string => digestRoute(graph.route(entry.method, entry.path).results);
+function digestRoute(results: RouteView[]): string {
   return digestOf(results.map((view) => [view.route.id, view.path, view.route.status, view.middleware.map((use) => [use.pattern, use.text, use.target, use.applies]), view.handlers.map((edge) => edge.to), view.callers.map((edge) => [edge.from, edge.label])]));
-};
+}
 
-function replay(graph: GraphQueries, effects: Effect[], tables: string[], handler: string): { idempotency: Idempotency; keys: Map<string, string> } {
+function replay(graph: GraphQueries, loader: Loader, effects: Effect[], tables: string[], handler: string): { idempotency: Idempotency; keys: Map<string, string> } {
   const written = new Set(effects.filter((effect) => effect.kind === 'write').map((effect) => effect.target));
   const proven: Idempotency['keys'] = [];
   const loose: Idempotency['keys'] = [];
@@ -386,6 +405,6 @@ function replay(graph: GraphQueries, effects: Effect[], tables: string[], handle
     for (const edge of covering) proven.push({ table, columns: columnsOf(edge.label), ref: edge.ref, readAt: read?.ref ?? null });
     if (!covering.length) loose.push({ table, columns: [...new Set(uses.flatMap((effect) => [...effect.where, ...effect.set]).filter((column) => REPLAY.test(column)))], ref: uses[0]!.ref, readAt: read?.ref ?? null });
   }
-  return { idempotency: proven.length ? { status: ASKS.test(handler) ? 'proven' : 'internal', keys: proven } : loose.length ? { status: 'unproven', keys: loose } : { status: 'none-found', keys: [] }, keys: new Map(tables.map((table) => [table, schemaDigest(graph, table)])) };
+  return { idempotency: proven.length ? { status: ASKS.test(handler) ? 'proven' : 'internal', keys: proven } : loose.length ? { status: 'unproven', keys: loose } : { status: 'none-found', keys: [] }, keys: new Map(tables.map((table) => [table, loader.schema(table)])) };
 }
 const columnsOf = (label: string): string[] => (/^\(([^)]*)\)/.exec(label)?.[1] ?? '').split(', ').map((name) => name.toLowerCase());
