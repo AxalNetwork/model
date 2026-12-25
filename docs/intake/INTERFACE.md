@@ -31,24 +31,22 @@ Retrieval needs frozen cases with a question, the expected source spans, whether
 answer, and a declared split. Sealed cases should reach the scorer only, never the index or the memory.
 
 Memory refuses every lesson until the scorer supplies a holdout file made with `holdoutFile`. Each case should
-list its fix commit and issue as keys, and its text. The file holds hashes only.
+list its fix commit and issue as keys, and its text. The file holds hashes and
+sketches, and no text. Its format is `holdout/2`. The scorer makes it, and only the file travels: memory never sees a case.
 
 ## Identity and authority (issue #4)
 
-Memory takes a `Trust` with `isAuthentic(record)`. For a decision, all three of these must hold:
+`signedTrust` in `src/memory/signed.ts` uses four things from `security/`: `isAuthentic`, `mayDecide`, `signatureRefusal` and the
+directory. All exist since [PR 56](https://github.com/AxalNetwork/model/pull/56), and the policy allows `memory.*`, `research.read`
+and `rights.store`, `rights.index` and `rights.retrieve`. It denies training, commercial use and redistribution.
 
-- `usableDecision(id)` succeeds and returns the same digest
-- `mayDecide(actor, action)` is true for the action used
-- nothing has withdrawn it
+The engine does not store reviews, so whoever collects a review also hands its signature to `ReviewProofs.put`.
+`planResearch` takes the engine's `isAuthentic` in the same way.
 
-Two things are missing in the policy engine before this can work:
+## Local models (issue #11)
 
-| Missing | Effect |
-|---|---|
-| A rule for `memory.admit`, `memory.resolve`, `memory.activate`, `research.read` and the six `rights.*` actions | `mayDecide` answers no for everyone |
-| A signature for `Review` records | A review cannot be proven genuine, so no lesson can be admitted |
-
-Until then these modules fail closed or compare names as text.
+`gatewayEmbedder` and `gatewayReranker` from `src/inference` fit `Embedder` and `Reranker` here. Vectors are kept under the
+name and digest of the model, so new weights never meet old vectors.
 
 ## Budget (issue #12)
 

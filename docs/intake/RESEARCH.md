@@ -31,13 +31,13 @@ works out overruns from the figures and refuses missing or impossible ones.
 
 | Simulated, 36 paired tasks | One reader | Two readers |
 |---|---|---|
-| Supported answers | 132/144 | 142/144 |
-| Distinct evidence | 99 | 106 |
+| Supported answers | 129/144 | 138/144 |
+| Distinct evidence | 96 | 102 |
 | Repeated findings | 0 | 0 |
-| Review time for each task | 124 s | 133 s |
+| Review time for each task | 120 s | 128 s |
 | Slowest 5% of tasks, from | 103 s | 65 s |
-| Cost, including thrown-away work | 501,832 | 453,134 |
-| Of which thrown away | 39,857 | 5,578 |
+| Cost, including thrown-away work | 501,482 | 452,959 |
+| Of which thrown away | 39,757 | 5,578 |
 
 **These figures are not evidence for two readers.** Speed, price, faults and review time are invented. The gap
 comes from two of those choices. A reader that times out or fails twice loses its whole report, and a lone
@@ -51,6 +51,21 @@ Tasks reuse 41 questions, so they are not independent.
 node src/research/test/simulate.ts
 ```
 
+`benchmark` runs the same comparison on tasks you supply: equal questions and total budget, the order changing with every
+task, one uncounted run first, and answers that no reader sees. On 25 December 2026 it ran 52 tasks with 208 development
+questions about StudioOS, with a reader that only repeats what the search quotes:
+
+| Real search, no model | One reader | Two readers |
+|---|---|---|
+| Right answers | 98/208 | 98/208 |
+| Distinct evidence | 115 | 115 |
+| Median time for a task | 2.0 s | 2.1 s |
+| Slowest 5% of tasks, from | 4.1 s | 3.9 s |
+
+Splitting the questions changes nothing by itself: the search runs in one process, so two readers take turns. Whatever a
+second reader is worth would have to come from the model. The gate returned `keep_one`. It always does for a reader without
+a model.
+
 | Real evaluation | State |
 |---|---|
 | Paired comparison with a local or hosted model | Unavailable: no model ran in this environment, and paid calls are not allowed |
@@ -62,4 +77,4 @@ node src/research/test/simulate.ts
 - Citation checking accepts quotations and near-quotations. A true paraphrase is dropped and shows in `rejected`.
 - `Meter` limits one run. The task ledger from issue #12 should hold the whole task budget around it.
 - When a reader is stopped, its unfinished findings are lost.
-- Whether a quotation fits its question is judged by shared words, and only for high-risk questions.
+- Whether a quotation fits its question is judged by shared and related words. A near miss passes.

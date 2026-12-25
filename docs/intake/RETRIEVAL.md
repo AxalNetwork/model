@@ -12,17 +12,21 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
    fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
-3. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
+3. Code is cut along its structure: a route, function, table or job with its comment is one passage and carries its name.
+4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
 
 ## Path of a question
 
 1. The store decides which sources this reader may see now: rights, purpose, scope, lane, commit, age.
-2. Only those are ranked. Word rarity is computed over them alone, so a hidden document cannot move a score.
-3. `ask` quotes the best passage. It writes no text of its own. With a code graph, "Where is X defined?" is
-   answered from the place the graph gives.
-4. Conflicting documents cause a refusal that shows both. Code at the pinned commit outranks a document. Only a
+2. Only those are ranked. Word rarity is computed over them alone, so a hidden document cannot move a score. `--in`,
+   `--role` and `--type` narrow the search further and never widen it.
+3. A second ranking weighs how much of the question a passage covers, how close together, in which kind of file, and
+   whether it has the form the question asks for, such as a duration. With a code graph, named routes, tables and symbols
+   lead to where they are declared, and the functions that a good passage calls are looked at too.
+4. `ask` quotes the best passage and writes no text of its own. Below a certainty of 0.3 it refuses and lists places to look.
+5. Conflicting documents cause a refusal that shows both. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
-5. Just before release, every quoted passage is read again under the rights of that moment.
+6. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
 `purge` then removes the text, index entries, vectors and cached answers, and reports what is left. It also
@@ -43,39 +47,67 @@ complete one. Exit code 3 means a refusal.
 
 ## Results
 
-Measured on 24 December 2026 with the word index alone.
+**Still far below 98%.** Measured on 25 December 2026 with search code frozen at commit `61dfb18`, on 159 questions about
+StudioOS at commit `3623f3b1` (13,011 files). Separate agents wrote them and this session never read them. Their digest,
+`sha256:fa2929a5…`, was taken before the search code was finished. The set was measured once.
 
-| Measure | Synthetic, 45 cases | StudioOS dev, 30 cases | StudioOS held-out, 50 cases |
-|---|---|---|---|
-| Recall at 5 | 30/30 | 21/22 | **34/38 (89.5%)** |
-| Cited an expected source | 30/31 | 26/32 | **32/46 (69.6%)** |
-| Right answer in the quote | 30/30 | 12/22 | **17/38 (44.7%)** |
-| Refused when it should | 14/15 | 8/8 | **10/12 (83.3%)** |
-| Read without a right | 0 | 0 | **0** |
+| Search | Right file in 5 | Right passage in 5 | Citation at the right passage | Right answers | Refused when it should | p50 / p95 | Memory |
+|---|---|---|---|---|---|---|---|
+| Pull request 55 | 100/128 (78%) | 79/128 (62%) | 30/90 (33%) | 26/128 (20%) | 26/31 (84%) | 367 / 702 ms | 411 MB |
+| `words`: word search | 98/128 (77%) | 78/128 (61%) | 28/67 (42%) | 27/128 (21%) | 24/31 (77%) | 295 / 759 ms | 656 MB |
+| `context`: and the whole file, related words | 104/128 (81%) | 88/128 (69%) | 29/71 (41%) | 28/128 (22%) | 22/31 (71%) | 508 / 1138 ms | 850 MB |
+| `ranked`: and a second ranking | 107/128 (84%) | 91/128 (71%) | 41/64 (64%) | 37/128 (29%) | 27/31 (87%) | 494 / 1058 ms | 1118 MB |
+| **`linked`: and the code graph (default)** | **108/128 (84%)** | **91/128 (71%)** | **42/65 (65%)** | **38/128 (30%)** | **27/31 (87%)** | 537 / 1265 ms | 1121 MB |
+| `linked` on the old way of cutting files | 108/128 (84%) | 92/128 (72%) | 39/65 (60%) | 37/128 (29%) | 29/31 (94%) | 552 / 1297 ms | 1063 MB |
 
-- The StudioOS sets use 7,538 files of the public repository at commit `3623f3b1`. A separate agent wrote
-  the questions without seeing this code. No person has reviewed them.
-- The table describes the committed code, but the true held-out run came just before its last fix. That run
-  scored 34/38, 32/45, 18/38 and 10/12. A test then showed that words such as "does" and "where" were being
-  weighed as content. The fix was kept because it is right, although one held-out answer was lost by it.
-- The held-out set has now been seen, so a future claim needs a new one.
-- The first dev run scored 3/22 right answers, while the synthetic set was already near perfect. Do not
-  read the synthetic column as evidence of quality.
-- "Cited an expected source" is strict. A useful passage from a file that the author did not list counts against it.
-- No Drive document has been indexed. Research retrieval is tested on synthetic documents only.
-- `qualified` also needs 98% right answers and refusals, 100 answerable and 20 unanswerable cases, and an
-  independent reviewer. The case floors are ours, because the issue sets none.
-- With the code graph from [issue #8](https://github.com/AxalNetwork/model/issues/8), both StudioOS columns stay the same. Only 3 of the 80 questions
-  name a symbol that it holds. For 60 generated questions of the form "Where is X defined?", the right file
-  rose from 38 to 60. The graph supplied both the questions and the answers, so this shows only that its hint is used.
-- A local reranking model was not measured. Its weights could not be downloaded in that environment. The
-  interfaces exist, and the included trigram embedder only catches spelling variants.
+What this says:
 
-Reproduce the held-out column with the file pattern below and `eval --now <a time inside your rights> --cases fixtures/intake/retrieval/studioos-heldout.json`:
+- The second ranking brings most of the gain. The code graph and the new way of cutting files add one to five cases, which
+  is within chance on a set of this size.
+- The default refuses 74 of the 128 questions that have an answer. A refusal now lists places to look.
+- Most misses use other words than the code does. On development questions, no floor on certainty reached 98%:
+  accepting only the surest answers gave 71%. Closing the gap needs a model that compares meaning.
+- "Right answer" is strict: the quotation has to stand at a listed place and hold the fact. The set is spent now.
+- One question that also stood in the development set was dropped by a rule fixed before the run.
+- No person has reviewed the questions, so `qualified` stays false whatever the figures.
+- Latency was taken while other work ran on the same four processors. The index is 463 MB and takes about a minute to build.
+- The figures of 24 December (89.5% recall, 69.6% support) came from another set, a smaller corpus and a looser rule that
+  asked for the right file only. They cannot be compared with these.
 
-```text
-^([^/]+\.md|wrangler\.toml|package\.json|documentation/.*\.md|cloudflare-worker/src/.*\.(ts|mjs|json|toml|md)|\.github/workflows/.*\.yml|(engineering-notifications|agent-compute)/.*\.(ts|mjs|py|md|toml|jsonc?))$
+On the synthetic set every search reaches 30/30 recall, 29/30 right answers and 15/15 refusals. That shows only that the
+parts work together. No Drive document has been indexed.
+
+## Compare searches
+
+```bash
+node src/retrieval/cli.ts compare --db ~/axal-private/evidence.db --access ~/axal-private/access.json --commit 3623f3b15ad60125d276023c5792a72af5f82527 --cases ~/axal-private/cases.json --graph ~/axal-private/graph.db --models synthetic
 ```
+
+It runs every search over the same questions, one after another, and prints counts, latency, memory and index size. The
+last line lists the ids of failed cases and no question text. Keep real questions and answers out of Git.
+
+`--models` adds searches with a local embedder, a reranker, or both. It names a TypeScript file that exports `embedder`
+and `reranker`. `gatewayEmbedder` and `gatewayReranker` in `src/inference` return objects of that form. `synthetic` uses two
+stand-ins that know no meaning. A model that is not local is refused before it sees a passage. **No real model was
+measured**: no weights are approved, and the download host is blocked in this environment.
+
+## Check an answer that a model wrote
+
+`checkAnswer(question, claims, options)` returns the claims that hold, those it dropped with a reason, and `verified`,
+`partial` or `refused`.
+
+| Refused because | Reason given |
+|---|---|
+| The quotation is real and about something else | `quote_is_about_something_else`, `quote_does_not_name_the_subject` |
+| An amount was asked for and none is given | `claim_gives_no_amount` |
+| The source has a newer revision | `citation_is_stale` |
+| The source is withdrawn, hidden or invented | `citation_not_available`, `evidence_withdrawn` |
+| The quotation or its digest was changed | `quote_not_in_source`, `citation_changed` |
+| Sources disagree, or the code or an observation says otherwise | `sources_disagree`, `the_code_says_otherwise`, `an_observation_says_otherwise` |
+| It is about now, and no fresh observation says so | `needs_live_observation` |
+
+On development questions it accepted 90 of 106 true citations and 6 of 526 quotations picked from unrelated questions. It
+cannot tell a near miss: 103 of 106 quotations from the right area that miss the fact were accepted.
 
 ## Known faults
 
@@ -83,7 +115,6 @@ Reproduce the held-out column with the file pattern below and `eval --now <a tim
 - A question about something close to what the sources describe can be answered with the neighbour. Synthetic
   case `n42` asks about a medium encoder and is told about the small and large ones.
 - In an index of only a few passages, one word that none of them uses can outweigh the rest and cause a refusal.
-- Two held-out questions about live state were answered from documents.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.
