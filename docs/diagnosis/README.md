@@ -23,7 +23,7 @@ a set of written rules, with no model and no network. The types are in
 
 ## Accuracy
 
-Four sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
+Five sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
 Git before the first score. The issue asks for the right top cause in at least 90% of answerable cases, and an
 inconclusive result in every case with missing evidence.
 
@@ -33,13 +33,18 @@ inconclusive result in every case with missing evidence.
 | `blind-2`, 40 cases | `rules/2` | 19 of 20 | 17 of 20 | [first run](blind-2-first-run.txt) |
 | `blind-3`, 40 cases | `rules/3` | 20 of 20 | 18 of 20 | [first run](blind-3-first-run.txt) |
 | `blind-4`, 40 cases | `rules/6` | 19 of 20 | 16 of 20 | [first run](blind-4-first-run.txt) |
+| `blind-5`, 40 cases, made by Session 06 | `rules/7` | 20 of 20 | 14 of 20 | [first run](blind-5-first-run.txt) |
 
 **The accuracy target was met in every first run. The target for missing evidence was not met in any of them.** Each
-time, two to four cases got a firm answer that the evidence did not support.
+time, two to six cases got a firm answer that the evidence did not support.
 
 The rules were changed after each run. The present `rules/7` gets all 160 cases right, but the sets are no longer
-blind, so that shows only that the known faults are fixed. `rules/7` has no blind score. The issue asks for
-a set made with Session 06, which has been asked and has not answered; `blind-4` stands in for it.
+blind, so that shows only that the known faults are fixed. `blind-5` is the set
+the issue asks for, made by Session 06. Its cases came without labels, the [40 predictions](blind-5-predictions.json) were committed, and only then
+were the labels published. Without the 8 cases its second labeller called arguable, the score is 20 of 20 and 9 of 12.
+
+Two limits of that run: the commit that holds `rules/7` is dated three minutes after the commit that holds the cases, so Git does not prove
+that the rules were finished before the cases could be read; that rests on the author's statement. And no person has reviewed the labels.
 
 The sets also missed real faults. A peer check of `rules/4` by another session of the same account found six wrong
 answers that none of the 120 cases covered: four false `nothing-failed`, a flaky base called red main, and an ignored gap. They are
