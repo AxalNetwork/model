@@ -1,7 +1,8 @@
 /** Incremental, resumable reads. Every function reports what it could not read instead of throwing it away. */
-import { nowUtc, type Clock } from '#shared';
+import { AxalError, nowUtc, type Clock } from '#shared';
 import type { Coverage, EvidenceRecord, GapCode, PullRecord } from './contract.ts';
 import { changedFiles, check, commit, commitStatus, issue, job, list, obj, pull, requireRepository, rules, run, type Origin, type Raw } from './normalize.ts';
+import { isClean } from './redact.ts';
 import type { EvidenceStore, PutResult } from './store.ts';
 import { ReadError, type ReadOnlyGitHub } from './transport.ts';
 
@@ -21,13 +22,14 @@ class Read {
     this.report = { resource, coverage: { complete: false, gaps: this.gaps }, records: { new: 0, changed: 0, same: 0, older: 0 } };
   }
   gap(code: GapCode, detail: string): void { this.gaps.push({ resource: this.report.resource, code, detail }); }
-  put(record: EvidenceRecord): void { this.report.records[this.options.store.put(record)] += 1; }
+  put(record: EvidenceRecord, authoritative = false): void { this.report.records[this.options.store.put(record, authoritative)] += 1; }
   origin(sourceUrl: string): Origin { return { repository: this.options.github.repository, sourceUrl, observedAt: nowUtc(this.options.clock) }; }
   /** Runs the read, turns a failed one into a gap, and records the coverage either way. */
   async done(work: () => Promise<void>): Promise<SyncReport> {
     try { await work(); } catch (error) {
-      if (!(error instanceof ReadError)) throw error;
-      this.gap(error.gap, error.message);
+      if (error instanceof ReadError) this.gap(error.gap, error.message);
+      else if (error instanceof AxalError && error.code === 'EVIDENCE_NOT_REDACTED') this.gap('malformed', 'a record still looked private after redaction and was refused');
+      else throw error;
     }
     this.report.coverage.complete = this.gaps.length === 0;
     this.options.store.setCoverage(this.report.resource, this.report.coverage, nowUtc(this.options.clock));
@@ -127,7 +129,9 @@ export function syncPull(options: SyncOptions, number: number): Promise<SyncRepo
     const after = await fetch();
     if (before.headSha !== after.headSha) { read.put(after); read.gap('head-moved', 'the head changed during the read, so the file list was dropped'); return; }
     if (files.items.length >= MAX_CHANGED_FILES && !read.gaps.length) read.gap('page-limit', 'GitHub lists at most 3,000 files');
-    const record = changedFiles(read.origin(files.url), number, after.headSha, files.items, read.gaps.length === 0);
+    const shown = files.items.filter((item) => isClean([obj(item, 'file')['filename'], obj(item, 'file')['previous_filename'] ?? null], { paths: true }));
+    if (shown.length < files.items.length) read.gap('malformed', `${files.items.length - shown.length} paths look like credentials and were left out`);
+    const record = changedFiles(read.origin(files.url), number, after.headSha, shown, read.gaps.length === 0);
     store.transaction(() => { read.put(after); read.put(record); });
   });
 }
@@ -169,12 +173,13 @@ export function syncChecks(options: SyncOptions, sha: string): Promise<SyncRepor
     const checks = await read.pages(`commits/${sha}/check-runs`, { filter: 'all' }, (json) => list(obj(json)['check_runs'], 'check runs'));
     expectTotal(read, checks.first, checks.items.length);
     const statuses = await read.pages(`commits/${sha}/status`, {}, (json) => list(obj(json)['statuses'], 'statuses'));
+    expectTotal(read, statuses.first, statuses.items.length);
     if (obj(statuses.first)['sha'] !== sha) read.gap('attribution-mismatch', 'the statuses name another commit');
     const records = [
       ...own(read, sha, checks.items.map((item) => check(read.origin(checks.url), obj(item, 'check')))),
       ...(obj(statuses.first)['sha'] === sha ? statuses.items.map((item) => commitStatus(read.origin(statuses.url), sha, obj(item, 'status'))) : []),
     ];
-    options.store.transaction(() => { for (const record of records) read.put(record); });
+    options.store.transaction(() => { for (const record of records) read.put(record, true); });
   });
 }
 

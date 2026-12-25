@@ -1,6 +1,8 @@
 # Repository intelligence: where the work stands
 
-Covers #7, #8, #10 and #20. All four are implemented and tested. None is reviewed or merged, so none can be closed.
+Covers #7, #8, #10 and #20. The first version was merged into the branch of pull request 42, not into `main`, without a
+recorded review. A peer check by another session of the same account then reported 18 defects. They are fixed and kept as
+`peer.test.ts` in each module. None of the four issues can be closed until an independent review and the merge to `main`.
 
 ## Pins
 
@@ -8,8 +10,8 @@ Covers #7, #8, #10 and #20. All four are implemented and tested. None is reviewe
 | --- | --- |
 | StudioOS commit indexed | `cac104bc9730cf2c80942a48e9d924b1fb06a669` |
 | Commit named in the issues | `3623f3b15ad60125d276023c5792a72af5f82527` |
-| Unmerged base used here | pull request 42 of this repository, at `5c114e75e47e514e9361f4a9f02378c4f6345351` |
-| Versions | policy `studioos/1`, indexer `extract/6+link/3`, diagnosis `rules/4` |
+| Unmerged base used here | pull request 42 of this repository, at `b209fba977d2d35d855947046378cead8e4e0857` |
+| Versions | policy `studioos/1`, indexer `extract/6+link/4`, diagnosis `rules/5` |
 
 ## To rebuild
 
@@ -31,7 +33,7 @@ Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or 
 
 ## Open
 
-1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/4` needs a new blind set.
+1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/5` needs a new blind set.
 2. **GitHub reader on real data.** It needs read access to the StudioOS API, which this session did not have.
 3. **Release evidence.** StudioOS publishes no `axal-release-evidence` artifact. Its owners must agree to the format.
 4. **Agent tools.** The graph finds 95, and no inventory window measures them.
