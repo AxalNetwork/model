@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ManualClock, scanValue } from '#shared';
 import { DEFAULT_LIMITS, QueryBudget, Scope } from '../../observations/index.ts';
-import { limited, session } from '../../testing/cloudflare.ts';
+import { limited, ok, session } from '../../testing/cloudflare.ts';
 import { serve } from '../../testing/posture-api.ts';
 import { checkPosture, collect, CONTROLS, sectionDigest, type Baseline, type Capture, type PostureReport } from '../index.ts';
 import { CHECKS } from '../checks.ts';
@@ -123,4 +123,16 @@ test('a rule that runs a custom ruleset hides rules, so absence is not proven', 
   capture.rulesets.value[2]?.rules.splice(1, 2, { id: 'e', ref: 'e', action: 'execute', enabled: true, expression: 'true', action_parameters: { id: 'abc' } });
   const { at, target } = open(capture);
   assert.equal(state(checkPosture(await collect(at, target), base.baseline), 'api.schema_not_enforced'), 'unknown');
+});
+
+test('an earlier block of everybody makes a later open policy harmless', () => {
+  const policies = (first: number) => run((c) => { c.access.value[0].policies = [{ id: 'd', decision: 'deny', precedence: first, include: [{ everyone: {} }], exclude: [], require: [] }, { id: 'a', decision: 'allow', precedence: 5, include: [{ everyone: {} }], exclude: [], require: [] }]; });
+  assert.equal(state(policies(1), 'access.anyone_can_log_in'), 'passed'); assert.equal(state(policies(9), 'access.anyone_can_log_in'), 'violated');
+});
+
+test('a list that is shorter than its own total is incomplete', async () => {
+  const o = open(base.capture); const events = o.port.fault;
+  o.port.fault = (r) => (r.path.endsWith('/access/apps') ? ok({ success: true, errors: [], result: [], result_info: { total_count: 4 } }) : events(r));
+  const c = await collect(o.at, o.target);
+  assert.equal(c.access.state === 'read' && c.access.complete, false); assert.equal(state(checkPosture(c, base.baseline), 'access.app_missing'), 'unknown');
 });

@@ -164,7 +164,7 @@ const workers: Record<string, Check> = {
     const list = read(c.workers) ?? [];
     const isProduction = (script: string): boolean => b.workers[script]?.environment === 'production';
     const owned = new Set([...Object.keys(b.workers).filter(isProduction).map((s) => `script/${s}`), ...list.filter((w) => isProduction(w.script)).flatMap((w) => w.bindings.map(target))]);
-    return seen(c.workers, list.filter((w) => !isProduction(w.script)).flatMap((w) => w.bindings.filter((x) => { const t = target(x); return t !== null && owned.has(t) && t !== `script/${w.script}`; }).map((x) => workerHit(w.script, `binding ${x.name}`, 'same resource as production'))));
+    return seen(c.workers, list.filter((w) => !isProduction(w.script)).flatMap((w) => w.bindings.filter((x) => { const t = target(x); return t !== null && owned.has(t); }).map((x) => workerHit(w.script, `binding ${x.name}`, 'same resource as production'))));
   },
   'worker.no_logs': (c, b) => seen(c.workers, (read(c.workers) ?? []).filter((w) => b.workers[w.script]?.environment === 'production' && !w.observability).map((w) => workerHit(w.script, 'observability', 'off'))),
 };
