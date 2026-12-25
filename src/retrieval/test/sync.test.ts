@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { appendRevocation, DriveAccessError, openExport, runIntake, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
+import { allowRag, AS_OF, config, keyOf, PURPOSE, ROOT, tabsOf, url, type Row } from '../../intake/test/synthetic.ts';
+import { writeXlsx } from '../../intake/test/zip-writer.ts';
+import { ask, EvidenceStore, syncResearch } from '../index.ts';
+
+const NOW = '2026-01-20T00:00:00Z';
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const samples = JSON.parse(readFileSync(new URL('../../../fixtures/intake/documents.json', import.meta.url), 'utf8')).files as Record<string, string>;
+type Doc = { n: number; name: string; type: string; body: Buffer; revision?: string; trashed?: boolean; parents?: string[] };
+const md = (n: number, text: string, over: Partial<Doc> = {}): Doc => ({ n, name: `${n}.md`, type: 'text/markdown', body: Buffer.from(text), ...over });
+const START: Doc[] = [
+  md(1, `# Relay\n\nThe relay queue retries a failed delivery at most 5 times. See ${url(2)} and ${url(9)}.\n`),
+  md(2, '# Sessions\n\nA member session ends after 45 minutes without a request.\n'),
+  { n: 3, name: 'three.pdf', type: 'application/pdf', body: Buffer.from(samples['chromium.pdf']!, 'base64') },
+  { n: 4, name: 'four.docx', type: DOCX, body: Buffer.from(samples['libreoffice.docx']!, 'base64') },
+  { n: 5, name: 'five.xlsx', type: XLSX, body: writeXlsx([{ name: 'Limits', rows: [['Plan', 'Seats'], ['Harbour', '14']] }]) },
+];
+const allowed = (n: number, revision = 'r1') => allowRag(n).map((d) => ({ ...d, id: `${d.id}-${revision}`, revision }));
+
+function folder(docs: Doc[]): string {
+  const dir = mkdtempSync(join(tmpdir(), 'export-')); mkdirSync(join(dir, 'files'));
+  for (const d of docs) writeFileSync(join(dir, 'files', d.name), d.body);
+  const index: ExportIndex = { schemaVersion: 'intake-export/1', capturedAt: '2026-01-14T00:00:00Z', files: docs.map((d) => ({ file: `files/${d.name}`, locator: url(d.n), revision: d.revision ?? 'r1', mimeType: d.type, parents: d.parents ?? [ROOT], isShortcut: false, trashed: d.trashed ?? false })) };
+  writeFileSync(join(dir, 'export.json'), JSON.stringify(index));
+  return dir;
+}
+function world() {
+  const store = new EvidenceStore(':memory:'), state = { ledger: [] as LedgerEntry[] }, reads: string[] = [];
+  const run = (docs: Doc[], x: { asOf?: string; decisions?: RightsDecision[]; rows?: Row[]; before?: (key: string) => void; share?: number } = {}) => {
+    const rows = x.rows ?? docs.map((d): Row => [`A-${d.n}`, d.n, d.revision ?? 'r1']), decisions = x.decisions ?? docs.flatMap((d) => allowed(d.n, d.revision ?? 'r1')), e = openExport(folder(docs));
+    const { manifest } = runIntake(tabsOf(rows, rows), config({ asOf: x.asOf ?? AS_OF, observations: e.observations, decisions, revocations: state.ledger }));
+    const reader: ContentReader = { read: async (entry) => { reads.push(entry.sourceKey); x.before?.(entry.sourceKey); return e.reader.read(entry); } };
+    return syncResearch({ store, manifest, decisions, revocations: () => state.ledger, reader, now: () => NOW, scope: 'engineering', ...(x.share === undefined ? {} : { maxRemovedShare: x.share }) });
+  };
+  const o = { store, reader: { principal: 'p', purpose: PURPOSE, scopes: ['engineering'], lanes: ['research' as const] }, now: () => NOW, ledger: () => state.ledger };
+  const held = () => store.holding('research').map((h) => h.sourceId).sort(), revoke = (n: number) => { state.ledger = appendRevocation(state.ledger, { sourceKey: keyOf(n), uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }); };
+  return { store, state, reads, run, o, held, revoke };
+}
+const keys = (...n: number[]) => n.map((x) => keyOf(x)).sort();
+
+test('an export of Markdown, PDF, DOCX and a spreadsheet becomes answers with a place in each', async () => {
+  const w = world(), r = await w.run(START);
+  assert.deepEqual([r.status, r.added, r.failed], ['complete', 5, {}]);
+  for (const [q, n, text] of [['How many times does the relay queue retry a failed delivery?', [1], /5 times/], ['After how many minutes do snapshots expire?', [3, 4], /20 minutes/], ['How many seats does the Harbour plan have?', [5], /14/]] as const) {
+    const a = await ask(q, w.o); assert.equal(a.status, 'answered', q); assert.ok(keys(...n).includes(a.claims[0]!.citations[0]!.sourceId)); assert.match(a.claims[0]!.text, text);
+  }
+  assert.equal(r.links.approved, 1); assert.equal(r.links.unknown, 1);
+  assert.ok(!/SYNTHETIC|google/.test(JSON.stringify(r)), 'the receipt names no source');
+});
+
+test('a second run reads only what changed', async () => {
+  const w = world(); await w.run(START); w.reads.length = 0;
+  const same = await w.run(START);
+  assert.deepEqual([same.unchanged, same.added, w.reads.length], [5, 0, 0]);
+  const edited = START.map((d) => (d.n === 2 ? md(2, '# Sessions\n\nA member session ends after 30 minutes without a request.\n', { revision: 'r2' }) : d));
+  const r = await w.run(edited, { asOf: '2026-01-16T00:00:00Z' });
+  assert.deepEqual([r.replaced, r.unchanged, w.reads], [1, 4, [keyOf(2)]]);
+  const a = await ask('After how many minutes does a member session end?', w.o);
+  assert.match(a.claims[0]!.text, /30 minutes/); assert.ok(!JSON.stringify(a).includes('45 minutes'));
+});
+
+test('a new revision that nobody reviewed removes the old text and brings nothing', async () => {
+  const w = world(); await w.run(START);
+  const r = await w.run(START.map((d) => (d.n === 2 ? md(2, 'x y z', { revision: 'r2' }) : d)), { asOf: '2026-01-16T00:00:00Z', decisions: START.flatMap((d) => allowed(d.n)) });
+  assert.equal(r.removed, 1); assert.deepEqual(w.held(), keys(1, 3, 4, 5));
+});
+
+test('a run that breaks off keeps whole sources, and the next run reads the rest', async () => {
+  const w = world(); let n = 0;
+  const r = await w.run(START, { before: () => { if (++n === 3) throw new DriveAccessError(503); } });
+  assert.deepEqual([r.status, r.stoppedBy, r.added, r.notReached], ['interrupted', 'access_503', 2, 2]);
+  assert.equal(w.held().length, 2);
+  w.reads.length = 0;
+  const again = await w.run(START);
+  assert.deepEqual([again.status, again.unchanged, again.added, w.reads.length], ['complete', 2, 3, 3]);
+  const crash = world(); let k = 0;
+  const dying: LedgerEntry[] = [];
+  await assert.rejects(crash.run(START, { before: () => { if (++k === 2) Object.defineProperty(crash.state, 'ledger', { get: () => { throw new Error('process dies'); }, configurable: true }); } }));
+  Object.defineProperty(crash.state, 'ledger', { value: dying, writable: true });
+  assert.equal(crash.held().length, 1); assert.equal((await crash.run(START)).added, 4);
+});
+
+test('one bad file does not stop the others', async () => {
+  const w = world(), r = await w.run(START, { before: (k) => { if (k === keyOf(3)) throw new DriveAccessError(403); } });
+  assert.deepEqual([r.status, r.added, r.failed], ['complete', 4, { access_403: 1 }]);
+});
+
+test('a withdrawal before, during and after a run leaves no text behind', async () => {
+  const w = world(); await w.run(START);
+  w.revoke(1);
+  const r = await w.run(START, { asOf: '2026-01-16T00:00:00Z' });
+  assert.equal(r.withdrawn.sources, 1); assert.equal(r.withdrawn.remaining, 0); assert.deepEqual(w.held(), keys(2, 3, 4, 5));
+  const v = world(), mid = await v.run(START, { before: (k) => { if (k === keyOf(START.length)) v.revoke(5); } });
+  assert.deepEqual([v.held(), mid.failed], [keys(1, 2, 3, 4), { rights_revoked: 1 }]);
+  const late = world(); let last = 0;
+  const x = await late.run(START, { before: () => { if (++last === 5) for (const n of [1, 2, 3, 4]) if (keyOf(n) !== late.reads.at(-1)) { late.revoke(n); break; } } });
+  assert.equal(x.withdrawn.sources, 1); assert.equal(late.held().length, 4);
+});
+
+test('a source that left the register, the folder or the bin goes, and an empty register does not empty the index', async () => {
+  const w = world(); await w.run(START);
+  const moved = START.map((d) => (d.n === 4 ? { ...d, parents: ['SYNTHETIC-elsewhere'] } : d));
+  assert.equal((await w.run(moved, { asOf: '2026-01-16T00:00:00Z' })).removed, 1);
+  assert.equal((await w.run(moved.map((d) => (d.n === 5 ? { ...d, trashed: true } : d)), { asOf: '2026-01-17T00:00:00Z' })).removed, 1);
+  await assert.rejects(w.run([], { asOf: '2026-01-18T00:00:00Z' }), /would remove 3 of 3/);
+  assert.equal(w.held().length, 3);
+  assert.equal((await w.run([], { asOf: '2026-01-18T00:00:00Z', share: 1 })).removed, 3);
+});
+
+test('an older manifest cannot bring back what a newer one removed', async () => {
+  const w = world(); await w.run(START.slice(0, 3), { asOf: '2026-01-16T00:00:00Z' });
+  await assert.rejects(w.run(START), /newer manifest/);
+  await assert.rejects(w.run(START, { asOf: '2026-02-16T00:00:00Z' }), /future/);
+});
+
+test('files are only read from inside the export folder, and a swapped file is caught', async () => {
+  const outside = join(mkdtempSync(join(tmpdir(), 'other-')), 'secret.md'); writeFileSync(outside, 'secret');
+  const dir = folder([START[0]!]), set = (file: string) => { const i = JSON.parse(readFileSync(join(dir, 'export.json'), 'utf8')); i.files[0].file = file; writeFileSync(join(dir, 'export.json'), JSON.stringify(i)); };
+  symlinkSync(outside, join(dir, 'files', 'link.md'));
+  for (const f of ['../secret.md', outside, 'files/link.md', 'files', 'files/none.md', '']) { set(f); assert.throws(() => openExport(dir), /export:/, f); }
+  set('files/1.md');
+  const e = openExport(dir), decisions = allowed(1), { manifest } = runIntake(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ observations: e.observations, decisions }));
+  writeFileSync(join(dir, 'files', '1.md'), 'Another text entirely.');
+  const r = await syncResearch({ store: new EvidenceStore(':memory:'), manifest, decisions, revocations: () => [], reader: e.reader, now: () => NOW, scope: 's' });
+  assert.deepEqual(r.failed, { digest_mismatch: 1 });
+});
+
+test('the command imports a folder, prints counts only and refuses an index inside Git', () => {
+  const home = mkdtempSync(join(tmpdir(), 'sync-')), rows = START.map((d): Row => [`A-${d.n}`, d.n]);
+  writeFileSync(join(home, 'register.xlsx'), writeXlsx(tabsOf(rows, rows)));
+  writeFileSync(join(home, 'config.json'), JSON.stringify(config({ decisions: START.flatMap((d) => allowed(d.n)) })));
+  const cli = fileURLToPath(new URL('../sync-cli.ts', import.meta.url)), run = (db: string, ...more: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, '--db', db, '--register', join(home, 'register.xlsx'), '--config', join(home, 'config.json'), '--scope', 'engineering', '--now', NOW, ...more], { encoding: 'utf8', env: { ...process.env, AXAL_DRIVE_TOKEN: '' } });
+  const ok = run(join(home, 'private', 'research.db'), '--export', folder(START));
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(JSON.parse(ok.stdout).sync.added, 5); assert.ok(!/SYNTHETIC|google/.test(ok.stdout + ok.stderr));
+  assert.match(run(fileURLToPath(new URL('./research.db', import.meta.url)), '--export', folder(START)).stderr, /outside every Git/);
+  assert.match(run(join(home, 'private', 'research.db'), '--drive').stderr, /AXAL_DRIVE_TOKEN/);
+  assert.equal(run(join(home, 'private', 'research.db')).status, 2);
+});

@@ -76,9 +76,9 @@ export class EvidenceStore {
   #meta(key: string) { return this.#db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value as string | undefined; }
   #set(key: string, value: string) { this.#db.prepare('INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); }
   #tx<T>(f: () => T): T { this.#db.exec('BEGIN IMMEDIATE'); try { const r = f(); this.#db.exec('COMMIT'); return r; } catch (e) { this.#db.exec('ROLLBACK'); throw e; } }
-  /** Changes whenever the index does, so an answer cached against older contents is not found again. */
   /** Size of the index on disk, or in memory for a store without a file. */
   get bytes(): number { const n = (p: string) => Number(Object.values(this.#db.prepare(`PRAGMA ${p}`).get()!)[0]); return n('page_count') * n('page_size'); }
+  /** Changes whenever the index does, so an answer cached against older contents is not found again. */
   get generation(): number { return Number(this.#meta('generation') ?? 0); }
   /** Answers cached against older contents can never be found again, so their text goes at once. */
   #bump() { this.#db.exec('DELETE FROM answer'); this.#set('generation', String(this.generation + 1)); }
@@ -112,6 +112,25 @@ export class EvidenceStore {
     });
   }
   #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
+
+  /** What this index holds in one lane, without any text. */
+  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string }[] {
+    return this.#db.prepare('SELECT source_id, rights_key, revision, digest, title FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string }));
+  }
+  /** Removes sources that are no longer part of the approved set, with their passages, vectors and cached answers. */
+  remove(lane: Lane, sourceIds: readonly string[]): number {
+    return this.#tx(() => {
+      let n = 0;
+      for (const id of sourceIds) for (const r of this.#db.prepare('SELECT id FROM source WHERE lane=? AND source_id=?').all(lane, id)) { this.#drop(r.id as number); n++; }
+      if (n) this.#bump();
+      return n;
+    });
+  }
+  /** The newest register state applied here. An older one is refused, or it would bring back what a newer one removed. */
+  get applied(): { asOf: string; digest: string } | null { const x = this.#meta('manifest'); return x ? JSON.parse(x) : null; }
+  setApplied(m: { asOf: string; digest: string }): void {
+    this.#tx(() => { const a = this.applied; if (a && (utcMs(m.asOf) < utcMs(a.asOf) || (m.asOf === a.asOf && m.digest !== a.digest))) throw new RetrievalError('a newer manifest was already applied'); this.#set('manifest', JSON.stringify({ asOf: m.asOf, digest: m.digest })); });
+  }
 
   /** Replaces the source. Indexing is refused here too, so a caller that skipped the intake gate gains nothing. */
   putSource(s: SourceInput, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void { this.putSources([s], ctx); }

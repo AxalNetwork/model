@@ -1,4 +1,11 @@
 /** Everything other modules may use from intake. */
+export { runIntake, type IntakeConfig } from './cli.ts';
+export { GoogleContentReader, type Content, type ContentReader } from './content.ts';
+export { DriveAccessError, GoogleReader, walkApproved, type FetchLike } from './drive.ts';
+export { openExport, type ExportIndex } from './export.ts';
+export { privateDir, writePrivate } from './private-output.ts';
+export { readXlsx } from './xlsx.ts';
+export { sourceKeyOf } from './locator.ts';
 export { byText, canonicalJson, deriveId, digestOf, IntakeError, sha256, utcMs } from './canonical.ts';
 export { buildManifest, deletionManifest, sanitizedSummary, verifyManifest, type DeletionItem, type Manifest, type ManifestEntry, type QuarantineEntry } from './manifest.ts';
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';

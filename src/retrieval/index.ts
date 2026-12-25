@@ -11,4 +11,5 @@ export { placesFor, type CodeGraph } from './graph.ts';
 export { toRecords, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';
 export { EvidenceStore, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
+export { syncResearch, type SyncReceipt } from './sync.ts';
 export { looksLikeInstruction, terms } from './text.ts';
