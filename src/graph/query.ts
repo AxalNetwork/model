@@ -166,6 +166,10 @@ export class Graph implements GraphQueries {
     return this.result([...out.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1)), 5000, [...cut, ...this.reachGaps(paths)]);
   }
 
+  testFiles(): QueryResult<string> {
+    return this.result(this.db.all("SELECT n.text AS path FROM files f JOIN names n ON n.id = f.path WHERE f.role = 'test' ORDER BY n.text").map((row) => row['path'] as string), 100_000, []);
+  }
+
   decisions(path: string): QueryResult<GraphEdge> {
     const id = this.knownFile(path);
     const edges = [...this.edges(`e.dpath = ? AND e.kind = ${k('decides')}`, [id]), ...this.edges(`e.path = ? AND e.kind = ${k('cites')}`, [id])];

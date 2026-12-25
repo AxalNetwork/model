@@ -1,8 +1,8 @@
 /** What a trace is used for: is it still true, what changed, and which cases should a test hold. */
 import { AxalError, digestOf } from '#shared';
-import type { GraphQueries } from '../../graph/index.ts';
+import type { GraphQueries, RouteChecks } from '../../graph/index.ts';
 import { WORKFLOW_SCHEMA, type Actor, type AuthorityBasis, type Change, type ContractCase, type ContractCases, type Guard, type StaleInput, type TraceCheck, type TraceDiff, type WorkflowTrace } from './contract.ts';
-import { loaderFor, routeDigest, schemaDigest, type BlobReader, type ThrownErrors } from './trace.ts';
+import { loaderFor, routeDigest, schemaDigest, traceWorkflow, type BlobReader, type ThrownErrors } from './trace.ts';
 
 /** Refuses a trace whose content does not match its own digest. */
 export function assertTrace(trace: WorkflowTrace): void {
@@ -105,4 +105,15 @@ export function contractCases(trace: WorkflowTrace): ContractCases {
   }
   cases.push({ id: digestOf([trace.route.id, 'permitted']).slice(7, 19), name: 'a permitted request succeeds', actor: 'permitted', request: trace.entry, expect: { status: 'success', code: null, noWriteTo: [] }, guard: null, certain: true, ref: trace.route.ref });
   return { cases, without };
+}
+
+/** Connects traces to the question interface of the graph. */
+export function routeChecks(graph: GraphQueries, source: BlobReader): RouteChecks {
+  return async (method, path) => {
+    const trace = await traceWorkflow({ method, path }, { graph, source });
+    return {
+      statements: trace.guards.filter((guard) => guard.reaches !== 'assumed').map((guard) => ({ text: `${guard.kind}: ${guard.status}${guard.code ? ` ${guard.code}` : ''} when ${guard.condition ?? 'reached'}${guard.basis.length ? `, from ${[...new Set(guard.basis.map((item) => item.kind))].join(', ')}` : ''}${guard.conditional ? ' (in some branches)' : ''}`, symbol: guard.in, evidence: guard.ref })),
+      missing: trace.unknowns.map((item) => ({ reason: item.what, count: item.count, examples: item.examples })),
+    };
+  };
 }

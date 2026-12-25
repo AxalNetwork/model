@@ -132,6 +132,8 @@ export interface GraphQueries {
   callers(symbolId: string, limit?: number): QueryResult<GraphEdge>;
   impactedFiles(paths: string[], maxDistance?: number): QueryResult<ImpactedFile>;
   applicableTests(paths: string[], maxDistance?: number): QueryResult<ApplicableTest>;
+  /** Paths of every test file. */
+  testFiles(): QueryResult<string>;
   /** Decisions that name the path, and decisions the path cites. */
   decisions(path: string): QueryResult<GraphEdge>;
   /** The migrations that create, alter or drop a table, oldest first, then the code that reads or writes it. */
