@@ -3,6 +3,9 @@ import { AxalError } from './errors.ts';
 
 export type Sha256Digest = `sha256:${string}`;
 
+/** Far deeper than any record. It keeps a hostile value from exhausting the stack. */
+const MAX_DEPTH = 100;
+
 /**
  * RFC 8785 canonical JSON. Keys sort by UTF-16 code unit. Anything JSON cannot
  * represent exactly (undefined, NaN, bigint, class instances, lone surrogates) throws
@@ -22,6 +25,7 @@ function write(value: unknown, path: string, seen: Set<object>): string {
   if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : refuse(path, 'a non-finite number');
   if (typeof value !== 'object') return refuse(path, `a ${typeof value}`);
   if (seen.has(value)) return refuse(path, 'a cycle');
+  if (seen.size >= MAX_DEPTH) return refuse('', `nesting deeper than ${MAX_DEPTH} levels`);
   seen.add(value);
   let out: string;
   if (Array.isArray(value)) {

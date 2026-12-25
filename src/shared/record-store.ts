@@ -2,7 +2,7 @@ import { canonicalize } from './canonical.ts';
 import { assertRecord, parseRecord, describe } from './contracts/validate.ts';
 import type { ContractKind, ContractRecord, RecordByKind } from './contracts/types.generated.ts';
 import { AxalError } from './errors.ts';
-import type { Database, Migration } from './sqlite.ts';
+import type { Database, Migration, Row } from './sqlite.ts';
 
 const MIGRATIONS: readonly Migration[] = [{
   id: 1,
@@ -43,12 +43,12 @@ export class RecordStore {
   }
 
   get<K extends ContractKind>(kind: K, id: string): RecordByKind[K] | undefined {
-    const row = this.#db.get('SELECT body FROM records WHERE id = ? AND kind = ? AND project = ?', [id, kind, this.project]);
-    return row && this.#read(kind, String(row['body']));
+    const row = this.#db.get('SELECT * FROM records WHERE id = ? AND kind = ? AND project = ?', [id, kind, this.project]);
+    return row && this.#read(kind, row);
   }
 
   listByTask<K extends ContractKind>(kind: K, taskId: string): RecordByKind[K][] {
-    return this.#db.all('SELECT body FROM records WHERE project = ? AND task_id = ? AND kind = ? ORDER BY created_at, id', [this.project, taskId, kind]).map((r) => this.#read(kind, String(r['body'])));
+    return this.#db.all('SELECT * FROM records WHERE project = ? AND task_id = ? AND kind = ? ORDER BY created_at, id', [this.project, taskId, kind]).map((r) => this.#read(kind, r));
   }
 
   /** Retention only. Returns whether a record was removed. The caller records the deletion receipt. */
@@ -56,9 +56,12 @@ export class RecordStore {
     return this.#db.run('DELETE FROM records WHERE id = ? AND project = ?', [id, this.project]).changes === 1;
   }
 
-  #read<K extends ContractKind>(kind: K, body: string): RecordByKind[K] {
-    const result = parseRecord(body, { project: this.project, kind });
+  #read<K extends ContractKind>(kind: K, row: Row): RecordByKind[K] {
+    const result = parseRecord(String(row['body']), { project: this.project, kind });
     if (!result.ok) throw new AxalError('STORAGE_CORRUPT', `stored record is invalid: ${describe(result.issues)}`, { issues: result.issues });
-    return result.record;
+    const { record } = result;
+    // The columns choose which body is read, so they must describe that body.
+    if (row['id'] !== record.id || row['task_id'] !== record.taskId || row['digest'] !== record.digest || row['created_at'] !== record.createdAt) throw new AxalError('STORAGE_CORRUPT', `the row of ${String(row['id'])} holds another record`);
+    return record;
   }
 }
