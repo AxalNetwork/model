@@ -36,12 +36,19 @@ inconclusive result in every case with missing evidence.
 **The accuracy target was met in every first run. The target for missing evidence was not met in any of them.** Each
 time, two or three cases got a firm answer that the evidence did not support.
 
-The rules were changed after each run. The present `rules/5` gets all 120 cases right, but the sets are no longer
-blind, so that shows only that the known faults are fixed. A new set is needed to show that `rules/5` meets the target.
+The rules were changed after each run. The present `rules/6` gets all 120 cases right, but the sets are no longer
+blind, so that shows only that the known faults are fixed. A new set is needed to show that `rules/6` meets the target.
 
 The sets also missed real faults. A peer check of `rules/4` by another session of the same account found six wrong
 answers that none of the 120 cases covered: four false `nothing-failed`, a flaky base called red main, and an ignored gap. They are
 fixed in `rules/5` and kept as tests in [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts).
+
+`rules/6` came from removing evidence. With the error lines, the steps or the run taken away, `rules/5` moved some of
+the 120 cases to another cause and stayed sure of it. Now the name of a failed step or job alone gives `inconclusive`, with the unread
+record named. The one exception is a pull request whose type check fails and whose base commit passed the same job; it gets 0.65 and still names the
+missing error. [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts) removes evidence from all 120 cases on every run.
+
+If a record is missing and the input also says the read was complete, the diagnosis cannot notice. Whoever builds the input must report gaps.
 
 Limits of this evidence:
 

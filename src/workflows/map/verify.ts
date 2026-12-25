@@ -117,3 +117,14 @@ export function routeChecks(graph: GraphQueries, source: BlobReader): RouteCheck
     };
   };
 }
+
+/** Guards of known routes, in the form the request planner takes. A route without a trace, or with a guard that is not followed, is not established. */
+export function routeGuards(traces: readonly WorkflowTrace[]): (method: string, path: string) => { established: boolean; guards: { name: string; ref: Guard['ref'] }[] } {
+  for (const trace of traces) assertTrace(trace);
+  return (method, path) => {
+    const trace = traces.find((item) => item.entry.method === method.toUpperCase() && (item.entry.path === path || item.route.path === path));
+    const guards = (trace?.guards ?? []).filter((guard) => ['authentication', 'authorization', 'plan'].includes(guard.kind) && guard.reaches !== 'assumed');
+    // An authorization refusal whose basis was not found is not proof of who may call.
+    return { established: guards.some((guard) => guard.kind === 'authentication') && guards.some((guard) => guard.basis.some((item) => item.kind !== 'feature-flag')), guards: guards.map((guard) => ({ name: `${guard.status}${guard.code ? ` ${guard.code}` : ''}${guard.basis.length ? ` (${[...new Set(guard.basis.map((item) => item.kind))].join(', ')})` : ''}`, ref: guard.ref })) };
+  };
+}

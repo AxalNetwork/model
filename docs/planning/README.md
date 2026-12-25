@@ -85,6 +85,6 @@ empty backlog.
 - **Not run on the real backlog.** This session cannot read StudioOS issues, claims or pull requests.
 - **Duplicates are found by title words, files and names.** Two issues that describe one problem in different words are not matched.
 - **A marker can be copied.** Somebody who copies one into another issue can make a request look already filed. The proposal names that issue, so a reviewer can see it.
-- **Access is not decided here.** Unless a workflow map (#27) supplies the guards of a route, they are an open question.
+- **Access is not decided here.** Unless a [workflow trace](../workflows/README.md) supplies the guards of a route (`--trace FILE`), they are an open question.
 - **Packages** are read from `package.json` only.
 - **No person has reviewed** the cases or the expected results. The author of the rules wrote both.

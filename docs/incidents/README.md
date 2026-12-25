@@ -90,7 +90,7 @@ Measured on a shared 4-core cloud machine with Node 22, on synthetic events:
 | Peak heap in that test | 51 MB |
 | Largest lag between event and receipt (set by the test data) | 60 s |
 | Dropped events, repeated notifications | 0, 0 |
-| 10,000 events in one incident, read after each batch | 0.9 s |
+| 10,000 events in one incident, read after each batch | 1.0 to 1.2 s |
 
 ## Limits
 
