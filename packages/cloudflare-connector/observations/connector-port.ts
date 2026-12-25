@@ -108,7 +108,11 @@ export function connectorPort(connector: Connector, profile: ProjectProfile, tar
   async function page(operation: string, request: WireRequest, input: Json, make: (item: Item) => Json, wrap: (list: Json[]) => unknown): Promise<WireResponse> {
     const n = Number(request.query['page'] ?? 1); const cursor = n > 1 ? cursors.get(`${request.path}#${n}`) : undefined;
     if (n > 1 && cursor === undefined) return rest(wrap([]));
-    return invoke(operation, { ...input, pageSize: Number(request.query['per_page'] ?? 50), ...(cursor === undefined ? {} : { cursor }) }, (items, _flags, next) => { if (next !== null) cursors.set(`${request.path}#${n + 1}`, next); return rest(wrap(items.map(make))); });
+    return invoke(operation, { ...input, pageSize: Number(request.query['per_page'] ?? 50), ...(cursor === undefined ? {} : { cursor }) }, (items, _flags, next) => {
+      // A shorter list than last time must not leave an old cursor behind.
+      if (next === null) cursors.delete(`${request.path}#${n + 1}`); else cursors.set(`${request.path}#${n + 1}`, next);
+      return rest(wrap(items.map(make)));
+    });
   }
 
   return { async exchange(request) {
