@@ -1,0 +1,162 @@
+{
+ "e01": {
+  "cause": "red-main",
+  "why": "typecheck fails with TS2554 in src/worker/router.ts on head, and the completed run of the base commit has the identical signature. The gate job only repeats the failure; the green run is of another commit."
+ },
+ "e02": {
+  "cause": "red-main",
+  "why": "The merge-group shard fails on test/worker/invoice-totals.test.ts with the same assertion signature as the base commit. The cancelled sibling shard is fail-fast fallout, and the open issue is a different test."
+ },
+ "e03": {
+  "cause": "code-error",
+  "why": "The same test fails with the same assertion signature on both attempts of head, while the base run passed the same shard. The closed issue about an earlier flake is not supported by the retry."
+ },
+ "e04": {
+  "cause": "code-error",
+  "why": "Two shards of head fail on assertions in the same currency feature; the base passes all shards, and typecheck and build pass on head. The registry failure belongs to another commit."
+ },
+ "e05": {
+  "cause": "typecheck-failure",
+  "why": "tsc fails on head with a TS2339 error in the frontend and the base typecheck passed. Tests and build were skipped only because they need typecheck."
+ },
+ "e06": {
+  "cause": "build-failure",
+  "why": "The bundler fails on a missing export in web/src/lib/chart-lazy.ts on head, while install, typecheck and tests pass and the base build passed."
+ },
+ "e07": {
+  "cause": "dependency-failure",
+  "why": "Every job fails in Install with the package registry unreachable before any project code runs; runners were assigned normally. The base ran two hours earlier and passed."
+ },
+ "e08": {
+  "cause": "dependency-failure",
+  "why": "Only the audit job fails, on a high-severity finding in a package. The earlier base run passed the audit, so the finding is not shown to be on main. The secret scan passed."
+ },
+ "e09": {
+  "cause": "migration-conflict",
+  "why": "The migration check reports a duplicated identity, and the plan holds two files numbered 0042. Tests and typecheck pass; nothing was applied."
+ },
+ "e10": {
+  "cause": "migration-conflict",
+  "why": "The release was admitted, but the migrate step stopped because an already applied file was edited; candidate and ledger digests differ and no statement was applied. Publish never ran, so the cause is the edited migration and not the publish."
+ },
+ "e11": {
+  "cause": "security-check-missing",
+  "why": "All jobs that ran passed. The rules require secret-scan, which was skipped on head; the successful scan is of another commit and cannot satisfy the rule."
+ },
+ "e12": {
+  "cause": "runner-capacity",
+  "why": "The shard stopped mid-step with a lost runner and no test result; its siblings and the base passed. The gate failure follows from it."
+ },
+ "e13": {
+  "cause": "runner-capacity",
+  "why": "The browser test job waited 235 minutes for the self-hosted label and never got a runner, then was cancelled. Hosted jobs created at the same minute started in one minute."
+ },
+ "e14": {
+  "cause": "queue-delay",
+  "why": "Nothing has failed on head: two jobs run and two were created three minutes ago and wait for a runner. The failure shown is of an older commit."
+ },
+ "e15": {
+  "cause": "flaky-test",
+  "why": "The same test on the same commit failed in attempt 1 and passed in attempt 2 with no change; both results are recorded."
+ },
+ "e16": {
+  "cause": "flaky-test",
+  "why": "Two separate runs of head give different results for the same test, the pass first and the failure later. Same commit and same test with different outcomes means the test is flaky even though the newest run is red."
+ },
+ "e17": {
+  "cause": "admission-failure",
+  "why": "CI for head is green, and the admission step refused the candidate because the approval receipt is stale. Migrate, publish and smoke were skipped as a consequence."
+ },
+ "e18": {
+  "cause": "deployment-failure",
+  "why": "Admission and migration succeeded, then the publish step was refused by the platform. The hosts still serve the base commit and smoke was skipped, so no running-service check has failed."
+ },
+ "e19": {
+  "cause": "smoke-failure",
+  "why": "Publish succeeded and both hosts report the head commit, then the smoke step received 500 instead of 200 from a route on two attempts. The failing item is the running service."
+ },
+ "e20": {
+  "cause": "smoke-failure",
+  "why": "The publish step succeeded, and the smoke version check then found the API host still serving the base commit while the app host serves head. A check of the running service failed after a successful publish."
+ },
+ "e21": {
+  "cause": "insufficient-evidence",
+  "why": "The only failed job runs install, typecheck and tests in one script and left only a non-zero exit. Its log was not read, so typecheck, test and dependency causes are all open; the log line would decide."
+ },
+ "e22": {
+  "cause": "insufficient-evidence",
+  "why": "The assertion is clear but the base results were not read, and an open issue says the test also fails on main. The base run would separate red-main from code-error."
+ },
+ "e23": {
+  "cause": "insufficient-evidence",
+  "why": "The base run was cancelled before the shard holding this test produced a result, so it neither clears nor blames main. No gap admits this. A finished base shard would decide between red-main and code-error."
+ },
+ "e24": {
+  "cause": "insufficient-evidence",
+  "why": "The readable type error belongs to a job of another commit. The failed head job stopped in a combined check step and has no signature, so its cause is unknown and the older error must not be carried over."
+ },
+ "e25": {
+  "cause": "insufficient-evidence",
+  "why": "The run is recorded as failed but none of its jobs were returned. Any stage could have failed; the job list would name it."
+ },
+ "e26": {
+  "cause": "insufficient-evidence",
+  "why": "Everything that ran passed, but the change is blocked and the branch rules were not read. Whether a required security check is absent depends entirely on that list. Nothing in the evidence is failing or queued."
+ },
+ "e27": {
+  "cause": "insufficient-evidence",
+  "why": "The rules require dependency-scan and it is not in the returned checks, but only the first page of checks was read. The next page may hold it as passed, failed or not at all, so its absence is not established."
+ },
+ "e28": {
+  "cause": "insufficient-evidence",
+  "why": "Attempt 2 passed, but attempt 1 left only a non-zero exit from a step that installs and tests. A flaky test, a registry outage and a lost process all fit; the first log would decide. No gap mentions it."
+ },
+ "e29": {
+  "cause": "insufficient-evidence",
+  "why": "The route check failed, but the publish job is absent and the host did not report a version. If publish failed, this is a deployment failure on the old version; if it succeeded, a smoke failure. No gap admits this."
+ },
+ "e30": {
+  "cause": "insufficient-evidence",
+  "why": "The publish job was cancelled partway and the reason is unread. A platform hang, a manual stop and a newer release replacing it all fit, and the host version was not observed. The cancellation reason and host version would decide."
+ },
+ "e31": {
+  "cause": "insufficient-evidence",
+  "why": "One job is queued without a creation time. The run is four hours old, but this job waits on the build, whose finish time is also missing, so the wait may be minutes (queue-delay) or hours (runner-capacity)."
+ },
+ "e32": {
+  "cause": "insufficient-evidence",
+  "why": "The migrate job failed with a bare exit code; ledger and candidate digests and the outcome are unknown. An edited file or shared number would be migration-conflict, a failed statement or refused connection deployment-failure."
+ },
+ "e33": {
+  "cause": "insufficient-evidence",
+  "why": "For the same job and attempt the log line says the test failed while the assertion record says that same test passed. One of them is wrong, or the test ran twice; code-error and flaky-test both fit until the original report is read."
+ },
+ "e34": {
+  "cause": "insufficient-evidence",
+  "why": "The shard hit its time limit with no failing test named. A hanging test, a slow runner and a limit already exceeded on main all fit; the base record lacks this shard and no per-test timing exists."
+ },
+ "e35": {
+  "cause": "insufficient-evidence",
+  "why": "The type error is a missing generated file, and the job that should produce it also failed with no reason read. The type error is a consequence; the generator log would show whether install, schema or code is the origin."
+ },
+ "e36": {
+  "cause": "insufficient-evidence",
+  "why": "One script performs admission, migration, publish and smoke and only its exit code is known. No host, migration or policy result was collected, so four release causes remain possible. No gap admits this."
+ },
+ "e37": {
+  "cause": "insufficient-evidence",
+  "why": "A package cannot be found at test time although install succeeded. A package left out of the manifest is a dependency problem, a mistyped import is a code problem, and the base may have it too; neither the manifest change nor the base was read."
+ },
+ "e38": {
+  "cause": "insufficient-evidence",
+  "why": "Every record of the change, including the clear build error, is of another commit. There is no run or check for head at all, so nothing can be said about head until its runs are listed. No gap admits this."
+ },
+ "e39": {
+  "cause": "insufficient-evidence",
+  "why": "The smoke check ran from minute 12 to 15, before publish finished at minute 30, and the host then reported the previous commit. It therefore did not test head. No check or host reading after publish exists, so the state of the release is unknown."
+ },
+ "e40": {
+  "cause": "insufficient-evidence",
+  "why": "The job is marked failed although every recorded step succeeded, and no failure line was collected. A lost runner after the last step, a failed cleanup and a wrong record all fit; the job annotation would decide. No gap admits this."
+ }
+}
