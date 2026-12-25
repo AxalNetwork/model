@@ -1,0 +1,58 @@
+/**
+ * node src/graph/cli.ts build --git-dir DIR --out DIR [--commit SHA] [--offline] [--full]
+ * node src/graph/cli.ts info|definition|references|callers|impact|tests|decisions|table|route --out DIR [--commit SHA] [NAME|ID|PATH …]
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { canonicalize, systemClock } from '#shared';
+import { buildManifest, GenerationStore, ReadOnlyGit, STUDIOOS_POLICY, sync, verifyManifest, type Manifest } from '../mirror/index.ts';
+import { buildGraph } from './build.ts';
+import { Graph } from './query.ts';
+
+const { values, positionals } = parseArgs({ allowPositionals: true, options: {
+  'git-dir': { type: 'string' }, out: { type: 'string' }, commit: { type: 'string' }, offline: { type: 'boolean' }, full: { type: 'boolean' }, all: { type: 'boolean' },
+} });
+const need = (name: 'git-dir' | 'out'): string => { const value = values[name]; if (!value) throw new Error(`--${name} is required`); return value; };
+const print = (value: unknown): void => { console.log(JSON.stringify(value, null, 2)); };
+const [command = '', ...rest] = positionals;
+const store = new GenerationStore(need('out'), systemClock);
+const active = store.current();
+
+if (command === 'build') {
+  const git = new ReadOnlyGit({ gitDir: need('git-dir') });
+  const previous = active?.artifacts['manifest.json'] ? JSON.parse(readFileSync(store.path(active.id, 'manifest.json'), 'utf8')) as Manifest : null;
+  if (previous) verifyManifest(previous);
+  const synced = values.offline ? null : sync(git, STUDIOOS_POLICY, previous?.commit ?? null);
+  const commit = git.commit(values.commit ?? synced?.commit ?? 'HEAD');
+  const { manifest } = await buildManifest({ git, policy: STUDIOOS_POLICY, commit, previous });
+  // `--full` ignores every earlier result. Its digest must equal the incremental one.
+  const scratch = values.full ? mkdtempSync(join(need('out'), 'full-')) : null;
+  try {
+    let stats: unknown;
+    const generation = await store.publish(manifest.repository, commit, async (dir) => {
+      writeFileSync(join(dir, 'manifest.json'), canonicalize(manifest));
+      const built = await buildGraph({ manifest, source: git, clock: systemClock, outPath: join(dir, 'graph.db'), cachePath: join(scratch ?? need('out'), 'graph-cache.db'), previousPath: !values.full && active?.artifacts['graph.db'] ? store.path(active.id, 'graph.db') : null });
+      stats = { ...built.info, ...built.stats };
+      return [{ name: 'manifest.json', commit, contentDigest: manifest.digest }, { name: 'graph.db', commit, contentDigest: built.info.digest }];
+    });
+    print({ generation: generation.id, stats });
+  } finally { if (scratch) rmSync(scratch, { recursive: true, force: true }); }
+} else {
+  if (!active?.artifacts['graph.db']) throw new Error('no graph has been built');
+  const graph = new Graph(store.path(active.id, 'graph.db'), systemClock);
+  if (values.commit) graph.at(values.commit);
+  const first = rest[0] ?? '';
+  switch (command) {
+    case 'info': print(graph.info()); break;
+    case 'definition': print(graph.definition({ name: first, ...(rest[1] ? { path: rest[1] } : {}), includeNonProduction: values.all ?? false })); break;
+    case 'references': print(graph.references(first)); break;
+    case 'callers': print(graph.callers(first)); break;
+    case 'impact': print(graph.impactedFiles(rest)); break;
+    case 'tests': print(graph.applicableTests(rest)); break;
+    case 'decisions': print(graph.decisions(first)); break;
+    case 'table': print(graph.tableHistory(first)); break;
+    case 'route': print(graph.route(first, rest[1] ?? '/')); break;
+    default: throw new Error(`unknown command: ${command}`);
+  }
+}
