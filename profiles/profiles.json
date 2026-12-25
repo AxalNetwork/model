@@ -1,0 +1,243 @@
+{
+  "version": "1.0.0",
+  "profiles": [
+    {
+      "id": "coordinator",
+      "title": "Coordinator",
+      "role": "coordinate",
+      "taskTypes": ["question", "research", "diagnosis"],
+      "context": ["issue", "code_graph", "policy", "receipt", "review"],
+      "tools": ["graph.query", "budget.read", "lease.read"],
+      "models": ["deterministic", "local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["plan"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "repository-architect",
+      "title": "Repository architect",
+      "role": "read",
+      "taskTypes": ["question", "research", "diagnosis", "review"],
+      "context": ["studioos_source", "adr", "code_graph", "issue"],
+      "tools": ["graph.query", "source.read"],
+      "models": ["local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["impact_map", "cited_claims"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "research-librarian",
+      "title": "Research librarian",
+      "role": "read",
+      "taskTypes": ["question", "research"],
+      "context": ["research_register", "adr", "issue"],
+      "tools": ["register.search", "revision.read"],
+      "models": ["small_extractor", "local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["cited_claims"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "react-developer",
+      "title": "React developer",
+      "role": "write",
+      "taskTypes": ["change"],
+      "context": ["studioos_source", "code_graph", "adr", "issue", "test_fixture"],
+      "tools": ["graph.query", "source.read", "patch.write", "test.run"],
+      "models": ["local_coder"],
+      "writeScopes": ["frontend/"],
+      "outputs": ["patch", "build_receipt", "test_receipt"],
+      "limits": {
+        "maxInputTokens": 80000,
+        "maxOutputTokens": 16000,
+        "maxWallMs": 1800000,
+        "maxAttempts": 3
+      }
+    },
+    {
+      "id": "worker-developer",
+      "title": "Worker developer",
+      "role": "write",
+      "taskTypes": ["change"],
+      "context": ["studioos_source", "code_graph", "adr", "issue", "test_fixture"],
+      "tools": ["graph.query", "source.read", "patch.write", "test.run"],
+      "models": ["local_coder"],
+      "writeScopes": ["cloudflare-worker/src/", "cloudflare-worker/test/"],
+      "outputs": ["patch", "test_receipt"],
+      "limits": {
+        "maxInputTokens": 80000,
+        "maxOutputTokens": 16000,
+        "maxWallMs": 1800000,
+        "maxAttempts": 3
+      }
+    },
+    {
+      "id": "d1-specialist",
+      "title": "D1 specialist",
+      "role": "write",
+      "taskTypes": ["change"],
+      "context": ["studioos_source", "code_graph", "adr", "issue", "test_fixture"],
+      "tools": ["graph.query", "source.read", "patch.write", "sqlite.local", "test.run"],
+      "models": ["local_coder"],
+      "writeScopes": ["cloudflare-worker/sql/migrations/"],
+      "outputs": ["patch", "replay_receipt", "compatibility_receipt"],
+      "limits": {
+        "maxInputTokens": 80000,
+        "maxOutputTokens": 16000,
+        "maxWallMs": 1800000,
+        "maxAttempts": 3
+      }
+    },
+    {
+      "id": "runtime-specialist",
+      "title": "Runtime specialist",
+      "role": "write",
+      "taskTypes": ["change"],
+      "context": ["studioos_source", "code_graph", "adr", "issue", "test_fixture"],
+      "tools": ["graph.query", "source.read", "patch.write", "simulation.run", "test.run"],
+      "models": ["local_coder"],
+      "writeScopes": ["cloudflare-worker/src/agents/", "cloudflare-worker/src/durable-objects/"],
+      "outputs": ["patch", "state_transition_receipt", "test_receipt"],
+      "limits": {
+        "maxInputTokens": 80000,
+        "maxOutputTokens": 16000,
+        "maxWallMs": 1800000,
+        "maxAttempts": 3
+      }
+    },
+    {
+      "id": "inference-specialist",
+      "title": "Inference specialist",
+      "role": "read",
+      "taskTypes": ["benchmark", "research", "diagnosis"],
+      "context": ["model_card", "receipt", "issue"],
+      "tools": ["inference.offline", "benchmark.run"],
+      "models": ["deterministic", "local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["revision_matrix"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "mcp-specialist",
+      "title": "MCP specialist",
+      "role": "write",
+      "taskTypes": ["change"],
+      "context": ["studioos_source", "tool_schema", "policy", "issue", "test_fixture"],
+      "tools": ["source.read", "patch.write", "mcp.mock", "test.run"],
+      "models": ["local_coder"],
+      "writeScopes": ["cloudflare-worker/test/fixtures/mcp/"],
+      "outputs": ["patch", "contract_receipt"],
+      "limits": {
+        "maxInputTokens": 80000,
+        "maxOutputTokens": 16000,
+        "maxWallMs": 1800000,
+        "maxAttempts": 3
+      }
+    },
+    {
+      "id": "security-reviewer",
+      "title": "Security reviewer",
+      "role": "review",
+      "taskTypes": ["review"],
+      "context": ["patch", "studioos_source", "policy", "receipt"],
+      "tools": ["source.read", "diff.read"],
+      "models": ["deterministic", "local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["review"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "test-engineer",
+      "title": "Test engineer",
+      "role": "test",
+      "taskTypes": ["review"],
+      "context": ["patch", "studioos_source", "test_fixture", "issue"],
+      "tools": ["test.run", "diff.read"],
+      "models": ["deterministic"],
+      "writeScopes": [],
+      "outputs": ["test_receipt"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "release-engineer",
+      "title": "Release engineer",
+      "role": "read",
+      "taskTypes": ["diagnosis", "question"],
+      "context": ["ci_evidence", "github_history", "studioos_source"],
+      "tools": ["github.read", "ci.read"],
+      "models": ["deterministic"],
+      "writeScopes": [],
+      "outputs": ["admission_gaps"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "independent-reviewer",
+      "title": "Independent reviewer",
+      "role": "review",
+      "taskTypes": ["review"],
+      "context": ["patch", "studioos_source", "receipt", "issue", "adr"],
+      "tools": ["source.read", "diff.read", "test.run"],
+      "models": ["deterministic", "local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["review"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    },
+    {
+      "id": "evidence-custodian",
+      "title": "Evidence custodian",
+      "role": "read",
+      "taskTypes": ["question", "diagnosis"],
+      "context": ["receipt", "review", "policy"],
+      "tools": ["receipt.verify"],
+      "models": ["deterministic"],
+      "writeScopes": [],
+      "outputs": ["evidence_chain"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
+    }
+  ]
+}
