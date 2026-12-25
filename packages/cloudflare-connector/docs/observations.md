@@ -9,13 +9,17 @@ the types in its `cloudflare` npm package 7.5.0, both read on 2026-12-25.
 ## Use
 
 ```ts
-const { graph, rest } = openReader({ session, port, clock });
-const list = await graph.read('cf.worker.invocations', 'api-dev', { from, to });
+const registry = createRegistry(coreOperations, observationOperations);
+const connector = createConnector({ registry, profile, authorization, credentials, rest: transport, graphql: transport, clock, cursorKey });
+const session = sessionOf(profile, 'main', { isCurrent });
+const { graph, rest } = openReader({ session, port: connectorPort(connector, profile, 'main'), clock });
+const list = await graph.read('cf.worker.invocations', 'main-worker-api', { from, to });
 ```
 
 - `session` is a `HostSession` from the authenticated host. It lists the permitted resources and is asked again before
   every request. An agent names an alias. It never sees or sends an identifier.
-- `port` is a `ReadPort` from the shared connector (#32). It sends one request, never retries, and adds the credential.
+- `connectorPort` runs each read through the shared [connector](architecture.md). So its checks of authority, credential,
+  scope and pace apply, and each read is in its audit log. This module has no other way out.
 - There is no way to pass a query. The templates are in [`catalog.ts`](../observations/catalog.ts).
 
 | Signal | Read | Source |
@@ -53,6 +57,13 @@ the same version after it.
 
 **Cost.** A bill names a product and sometimes a zone, never a Worker. That cost stays `shared` until an owner approves
 an attribution rule.
+
+## For the incident engine (#29)
+
+`toReading` turns the error rate, the backlog or the age of the oldest message into the record of
+[#69](https://github.com/AxalNetwork/model/pull/69), `axal.operational-observation/1`. Unknown values keep their gap. A
+reading about a mixed or unknown version is unknown, so it can neither open nor close an incident. Development
+resources return null, because that record has no such environment.
 
 ## Paging and budgets
 
@@ -99,10 +110,15 @@ The issue's gate, on two synthetic accounts that share a hostname, a Worker name
 | Requests for the other account refused before sending | | 16 of 16 |
 
 "Correct read" starts from a structured request. Turning a sentence into a request is not measured here. The author
-also wrote these cases, so an independent grader still has to confirm them.
+also wrote these cases, so an independent grader still has to confirm them. This gate ran over a plain port.
+`observations/test/connector.test.ts` repeats the main reads and the refusals over the real connector with its mock.
 
 ## Not covered
 
+- **Log and trace counts do not work through the connector yet.** Cloudflare's telemetry query needs numbers and nested
+  filters in its body, and version 1 of the connector sends text fields only. They answer `not_eligible`.
+- An account that returns fewer than 1,000 rows at once. The connector's document has a fixed limit.
+- Resources that a profile opens with `*`. List them by name.
 - Every product is unverified until a real account is read under its own approval.
 - `datetimeHour`, the trace filter and the CPU unit are not stated on the linked pages. Each has a caveat code.
 - Cloudflare's page names the backlog dataset both `queueBacklogAdaptiveGroups` and `queuesBacklogAdaptiveGroups`.

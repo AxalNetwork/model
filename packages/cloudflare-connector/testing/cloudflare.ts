@@ -58,13 +58,13 @@ export class MockCloudflare implements ReadPort {
     if (!parent) return ok({ data: null, errors: [{ message: 'no scope filter' }] });
     const wants = /settings \{ (\w+)/.exec(query)?.[1];
     if (wants) return ok({ data: { viewer: { [parent]: [{ settings: { [wants]: { enabled: true, availableFields: null, maxDuration: 30 * DAY_S, maxPageSize: 10_000, notOlderThan: 31 * DAY_S, ...this.settings.get(wants) } } }] } }, errors: null });
-    const [, dataset = '', field = '', rest = ''] = /rows: (\w+)\(limit: \$limit, filter: \{ (\w+): \$resource, datetime_geq: \$from, datetime_lt: \$to([^}]*) \}/.exec(query) ?? [];
+    const [, dataset = '', field = '', rest = ''] = /rows: (\w+)\(limit: (?:\$limit|1000), filter: \{ (\w+): \$resource, datetime_geq: \$from, datetime_lt: \$to([^}]*) \}/.exec(query) ?? [];
     const where = [...rest.matchAll(/, (\w+): ("[^"]*"|\d+)/g)].map(([, name = '', value = '']) => [name, JSON.parse(value) as unknown] as const);
     const [from, to] = [Date.parse(String(v['from'])), Date.parse(String(v['to']))];
     const found = this.rows
       .filter((r) => r.dataset === dataset && r.scope === v['scope'] && r.dimensions[field] === v['resource'] && r.at >= from && r.at < to && where.every(([name, value]) => r.dimensions[name] === value))
       .sort((a, b) => a.at - b.at || (JSON.stringify(a.dimensions) < JSON.stringify(b.dimensions) ? -1 : 1))
-      .slice(0, Number(v['limit']));
+      .slice(0, Number(v["limit"] ?? 1000));
     return ok({ data: { viewer: { [parent]: [{ rows: found.map((r) => ({ dimensions: { ...r.dimensions, datetimeHour: new Date(r.at).toISOString().replace('.000Z', 'Z') }, ...r.values })) }] } }, errors: null });
   }
 }
