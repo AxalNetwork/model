@@ -187,7 +187,7 @@ test('runner and planner: a signed trial becomes evidence that the contracts acc
   assert.deepEqual([only.receipt.fence, only.receipt.effect, only.receipt.status], [null, 'none', 'succeeded'], 'the planner accepts exactly this shape as review evidence');
 });
 
-test('tool broker, policy engine and ledger: a tool call is paid from the account, and a crash keeps its money held', async () => {
+test('tool broker, policy engine and ledger: a tool call is paid from the account, and recovery after a crash gives back what was not sent', async () => {
   const t = new ToolWorld((x) => ({ ...x, cost: { currency: 'USD', micros: 5 } }));
   const { clock, db } = t.world;
   const ledger = new BudgetLedger(db, { project: PROJECT, policyVersion: POLICY, clock, isAuthentic: () => true });
@@ -206,9 +206,9 @@ test('tool broker, policy engine and ledger: a tool call is paid from the accoun
   const lost = t.broker.call(t.call(tool.id), crash.signal);
   const next = new ToolBroker({ db, clock, engine: t.world.engine, registry: t.registry, connections: t.connections, transport: t.server });
   assert.deepEqual(next.recover(), { released: 1, unknown: 0 });
-  // Known gap (#13): recovery settles the operation, not its money. Nothing is overspent, but the account can never close.
-  assert.ok(ledger.account(TASK_ID).reserved.costMicros > 0);
-  assert.throws(() => ledger.close(TASK_ID), { code: 'ACCOUNT_BUSY' });
+  assert.equal(ledger.account(TASK_ID).reserved.costMicros, 0, 'nothing was sent, so recovery gives the money back');
   crash.abort();
   await lost;
+  assert.equal(ledger.account(TASK_ID).used.costMicros, tool.cost.micros, 'the lost call changes nothing afterwards');
+  ledger.close(TASK_ID);
 });
