@@ -78,7 +78,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (still) return still;
   }
 
-  const { candidates, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, ...(o.commit ? { commit: o.commit } : {}), ...(o.graph ? { graph: o.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
+  const { candidates, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(o.graph ? { graph: o.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
   const live = needsLive(question);
   if (!candidates.length) return abstain(live ? 'needs_live_observation' : 'insufficient_authorized_evidence');
   leads = candidates.slice(0, LEADS).map(({ hit }) => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator }));

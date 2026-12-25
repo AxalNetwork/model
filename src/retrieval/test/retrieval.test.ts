@@ -260,3 +260,13 @@ test('text helpers', () => {
   assert.deepEqual(ratio(0, 0), { passed: 0, of: 0, rate: null, lower95: null });
   assert.ok(ratio(30, 30).lower95! < 0.9, 'thirty out of thirty does not show 98%');
 });
+
+test('a text withdrawn while the question is embedded never reaches the reranker, and documents have no code role', async () => {
+  const b = build(), src = (await ask(Q, b.options)).claims[0]!.citations[0]!; let seen: string[] | null = null;
+  const embedder = { local: true as const, model: 'slow', dims: 2, embed: async (t: string[]) => { b.state.ledger = withdraw(b.state.ledger, src.rightsKey); return t.map(() => new Float32Array([1, 0])); } };
+  const reranker = { local: true as const, model: 'spy', score: async (_q: string, t: string[]) => { seen = t; return t.map(() => 0); } };
+  await ask(Q, { ...b.options, embedder, reranker });
+  assert.ok(seen && !(seen as string[]).some((t) => t.includes(src.quote)));
+  const hits = build().store.search('relay queue retries', { reader: b.options.reader, now: b.state.now, ledger: [], commit: corpus.commit, where: { roles: ['code'] } }).hits;
+  assert.ok(hits.every((h) => h.lane === 'code'));
+});

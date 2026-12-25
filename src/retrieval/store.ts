@@ -22,11 +22,14 @@ export type Reader = {
 };
 export type Filter = { reader: Reader; now: string; ledger: LedgerEntry[]; commit?: string; liveMaxAgeMs?: number; where?: Where };
 /** Narrows a question to some sources. It can only take away: rights and scopes are checked as before. */
-export type Where = { lanes?: readonly Lane[]; /** A path ends in a slash when it means everything below it. */ paths?: readonly string[]; roles?: readonly Role[]; /** File endings without the dot, such as `ts`. */ types?: readonly string[] };
+export type Where = { lanes?: readonly Lane[]; /** A path ends in a slash when it means everything below it. */ paths?: readonly string[]; /** What a repository file is for. Documents and observations have no role. */ roles?: readonly Role[]; /** File endings without the dot, such as `ts`. */ types?: readonly string[] };
 export type Hit = {
   chunkId: string; sourceId: string; rightsKey: string; lane: Lane; revision: string; title: string; reliability: number; observedAt: string;
   text: string; digest: string; /** Of the whole file, which is what a withdrawal can name. */ fileDigest: string; heading: string[]; locator: Locator; score: number;
 };
+export type Applied = { asOf: string; digest: string; /** Length of its withdrawal list. */ seq: number };
+/** With `manifest`, the write counts only while that manifest is the one in force. */
+export type PutContext = { purpose: string; now: string; ledger: LedgerEntry[]; manifest?: string };
 export type PurgeReceipt = { seq: number; head: string; sources: number; chunks: number; vectors: number; cachedAnswers: number; remaining: number };
 
 type Row = Record<string, unknown>;
@@ -35,7 +38,7 @@ const HIT = 'SELECT c.chunk_id, c.text, c.heading, c.locator, s.*, c.digest cd F
 const toHit = (r: Row, score: number): Hit => ({ chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, fileDigest: r.digest, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score }) as Hit;
 
 const under = (paths: readonly string[], id: string) => paths.some((p) => id === p || (p.endsWith('/') && id.startsWith(p)));
-const within = (w: Where, s: Row) => { const id = s.source_id as string; return (!w.lanes || w.lanes.includes(s.lane as Lane)) && (!w.paths || under(w.paths, id)) && (!w.roles || w.roles.includes(roleOf(id))) && (!w.types || w.types.some((t) => id.endsWith(`.${t}`))); };
+const within = (w: Where, s: Row) => { const id = s.source_id as string; return (!w.lanes || w.lanes.includes(s.lane as Lane)) && (!w.paths || under(w.paths, id)) && (!w.roles || (s.lane === 'code' && w.roles.includes(roleOf(id)))) && (!w.types || w.types.some((t) => id.endsWith(`.${t}`))); };
 
 const SCHEMA = 'retrieval/1';
 const TEMP = `CREATE VIRTUAL TABLE IF NOT EXISTS temp.lex_term USING fts5vocab(main, lex, instance);
@@ -114,8 +117,8 @@ export class EvidenceStore {
   #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
 
   /** What this index holds in one lane, without any text. */
-  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string }[] {
-    return this.#db.prepare('SELECT source_id, rights_key, revision, digest, title FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string }));
+  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string; scope: string }[] {
+    return this.#db.prepare('SELECT source_id, rights_key, revision, digest, title, scope FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string, scope: r.scope as string }));
   }
   /** Removes sources that are no longer part of the approved set, with their passages, vectors and cached answers. */
   remove(lane: Lane, sourceIds: readonly string[]): number {
@@ -127,24 +130,45 @@ export class EvidenceStore {
     });
   }
   /** The newest register state applied here. An older one is refused, or it would bring back what a newer one removed. */
-  get applied(): { asOf: string; digest: string } | null { const x = this.#meta('manifest'); return x ? JSON.parse(x) : null; }
-  setApplied(m: { asOf: string; digest: string }): void {
-    this.#tx(() => { const a = this.applied; if (a && (utcMs(m.asOf) < utcMs(a.asOf) || (m.asOf === a.asOf && m.digest !== a.digest))) throw new RetrievalError('a newer manifest was already applied'); this.#set('manifest', JSON.stringify({ asOf: m.asOf, digest: m.digest })); });
+  get applied(): Applied | null { const x = this.#meta('manifest'); return x ? JSON.parse(x) : null; }
+  /** At one point in time only a longer withdrawal list makes a manifest newer. */
+  #newest(m: Applied): void {
+    const a = this.applied;
+    if (a && (utcMs(m.asOf) < utcMs(a.asOf) || (m.asOf === a.asOf && m.digest !== a.digest && m.seq <= a.seq))) throw new RetrievalError('a newer manifest was already applied');
+  }
+  setApplied(m: Applied): void { this.#tx(() => { this.#newest(m); this.#set('manifest', JSON.stringify({ asOf: m.asOf, digest: m.digest, seq: m.seq })); }); }
+  /** Makes the approvals for these sources exactly the given ones. A denial that was ever recorded stays: to undo one, build a new index. */
+  setDecisions(decisions: RightsDecision[], keys: Iterable<string>, m: Applied): void {
+    this.#tx(() => {
+      this.#newest(m);
+      const now = new Set(decisions.map((d) => `${d.sourceKey} ${d.id}`));
+      for (const k of new Set([...keys, ...decisions.map((d) => d.sourceKey)])) for (const d of this.#decisions(k)) if (d.verdict === 'allow' && !now.has(`${k} ${d.id}`)) this.#db.prepare('DELETE FROM decision WHERE id=? AND rights_key=?').run(d.id, k);
+      this.#bump();
+    });
+    this.putDecisions(decisions);
   }
 
   /** Replaces the source. Indexing is refused here too, so a caller that skipped the intake gate gains nothing. */
-  putSource(s: SourceInput, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void { this.putSources([s], ctx); }
+  putSource(s: SourceInput, ctx: PutContext): void { this.putSources([s], ctx); }
   /** All or nothing. */
-  putSources(list: Iterable<SourceInput>, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
+  putSources(list: Iterable<SourceInput>, ctx: PutContext): void {
     // On its own, so that a refused source does not undo it.
     this.#tx(() => this.#see(ctx.ledger));
-    this.#tx(() => { this.assertCurrent(ctx.ledger); for (const s of list) this.#put(s, ctx); this.#bump(); });
+    this.#tx(() => {
+      this.assertCurrent(ctx.ledger);
+      if (ctx.manifest && this.applied?.digest !== ctx.manifest) throw new RetrievalError('a newer manifest was applied while this one was being read');
+      for (const s of list) this.#put(s, ctx);
+      this.#bump();
+    });
   }
   #put(s: SourceInput, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
     utcMs(s.observedAt);
     if (this.#lanes && !this.#lanes.includes(s.lane)) throw new RetrievalError('this store does not hold that kind of source');
-    const v = evaluateRights(this.#decisions(s.rightsKey), ctx.ledger, { sourceKey: s.rightsKey, revision: s.revision, contentDigest: s.contentDigest, use: 'indexing', purpose: ctx.purpose, now: ctx.now });
-    if (!v.allowed) throw new RetrievalError(`indexing refused: ${v.reason}`);
+    // Text that nobody may retrieve is not kept either.
+    for (const use of ['indexing', 'retrieval'] as const) {
+      const v = evaluateRights(this.#decisions(s.rightsKey), ctx.ledger, { sourceKey: s.rightsKey, revision: s.revision, contentDigest: s.contentDigest, use, purpose: ctx.purpose, now: ctx.now });
+      if (!v.allowed) throw new RetrievalError(`indexing refused: ${v.reason}`);
+    }
     // Code keeps several commits side by side. Research and observations keep the latest revision only.
     const old = this.#db.prepare(`SELECT id FROM source WHERE source_id=? ${s.lane === 'code' ? 'AND revision=?' : ''}`).all(...(s.lane === 'code' ? [s.sourceId, s.revision] : [s.sourceId]));
     for (const o of old) this.#drop(o.id as number);

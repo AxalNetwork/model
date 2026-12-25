@@ -34,6 +34,8 @@ function nameOf(n: ts.Node): string | null {
   return (ts.isFunctionDeclaration(n) || ts.isClassDeclaration(n) || ts.isInterfaceDeclaration(n) || ts.isTypeAliasDeclaration(n) || ts.isEnumDeclaration(n) || ts.isModuleDeclaration(n)) && n.name ? n.name.text : null;
 }
 
+/** Line ends that the compiler counts and Git does not. With one of them, no position could be trusted. */
+const ODD_LINES = /\r(?!\n)|[\u2028\u2029]/;
 /** Parsed with the compiler's own scanner. Nothing is type checked, resolved or run. */
 function script(path: string, text: string, lines: string[]): Unit[] {
   const kind = /\.tsx$/.test(path) ? ts.ScriptKind.TSX : /\.ts$/.test(path) ? ts.ScriptKind.TS : ts.ScriptKind.JSX;
@@ -131,6 +133,7 @@ function packed(lines: string[], units: Unit[]): Unit[] {
 
 /** Splits a file along its own structure, so that a passage is a whole thing with a name. Null means: no rule for this file. */
 export function structureBlocks(path: string, text: string): Block[] | null {
+  if (ODD_LINES.test(text)) return null;
   const lines = text.split(/\r?\n/);
   const units = /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) ? script(path, text, lines)
     : /\.sql$/.test(path) ? sql(lines)

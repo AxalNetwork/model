@@ -61,3 +61,10 @@ test('questions that change during the run void it', async () => {
   const list = tasks(3), sly: ReaderFn = async (x) => { list[2]!.questions[0]!.needs = []; return quotingReader(x); };
   await assert.rejects(setup({ reader: sly }).go(list), /changed during the run/);
 });
+
+test('nothing without a second reader or without a model counts as a measurement', async () => {
+  const digest = `sha256:${'a'.repeat(64)}`, counted: ReaderFn = async (x) => quotingReader(x);
+  for (const over of [{ readerKind: 'model' as const, modelDigest: digest }, { readerKind: 'model' as const, reader: counted }, { readerKind: 'model' as const, reader: counted, modelDigest: digest }]) assert.ok((await setup(over).go(tasks(32))).blockers.includes('simulated_not_measured'));
+  const single = tasks(3).map((t) => ({ ...t, questions: t.questions.slice(0, 1) }));
+  await assert.rejects(setup().go(single), /no task could be split/);
+});

@@ -16,7 +16,7 @@ export const STRATEGIES = {
 export const DEFAULT_STRATEGY: Strategy = STRATEGIES.linked;
 
 export type Candidate = { hit: Hit; signals: Signals; };
-export type FindOptions = { store: EvidenceStore; commit?: string; graph?: CodeGraph; embedder?: Embedder; reranker?: Reranker; strategy?: Strategy };
+export type FindOptions = { store: EvidenceStore; commit?: string; graph?: CodeGraph; embedder?: Embedder; reranker?: Reranker; strategy?: Strategy; /** Reads clock and withdrawals again after a model has run. */ fresh?: () => Filter };
 export type FindResult = { candidates: Candidate[]; weights: Map<string, number>; unseen: Set<string>; /** Line within the chunk where a definition starts. */ defined: Map<string, number> };
 const POOL = 150;
 /** What the best vector match adds, and the range that an unranked list is spread over. */
@@ -26,6 +26,8 @@ const VECTOR = 4, SPREAD = 15;
 export async function find(question: string, f: Filter, o: FindOptions, limit = 20): Promise<FindResult> {
   const s = o.strategy ?? DEFAULT_STRATEGY;
   const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([question]))[0]! } : undefined;
+  // Embedding takes time, and a withdrawal may have come in.
+  if (vector && o.fresh) f = o.fresh();
   const found = o.store.search(question, f, s.rank ? POOL : limit, vector, { ...(s.related ? { related } : {}), file: s.file, ...(s.rank ? { deep: 6 } : {}) });
   const defined = new Map<string, number>();
   const at = (places: Place[]) => places.flatMap((p) => o.store.chunksAt(p.path, p.startLine, p.endLine, f));
@@ -56,6 +58,7 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
     if (fresh.length) candidates = rank([...hits, ...fresh]);
   }
   candidates = candidates.slice(0, limit);
+  if (o.reranker && o.fresh) { const now = o.fresh(); candidates = candidates.filter((c) => o.store.recheck(c.hit.chunkId, now)); }
   if (o.reranker && candidates.length) {
     const scores = await o.reranker.score(question, candidates.map((c) => c.hit.text));
     if (scores.length !== candidates.length || scores.some((x) => !Number.isFinite(x))) throw new RetrievalError('reranker returned the wrong shape');

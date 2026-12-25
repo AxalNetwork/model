@@ -1,7 +1,7 @@
 import { canonicalize, type Clock, type Database, type Decision, type Digest, type Migration, type Review, type SourceRef } from '#shared';
 import type { Attestation, Directory, PolicyEngine } from '../../security/index.ts';
 import { evaluateRights, type LedgerEntry, type RightsDecision } from '../intake/index.ts';
-import type { Trust } from './admission.ts';
+import { namesBytes, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 
 /** The part of the authorization engine that memory needs. */
@@ -44,7 +44,8 @@ export function signedTrust(o: SignedTrustOptions): Trust {
   return {
     project: o.project, policyVersion: o.policyVersion,
     isAuthentic: (r) => (r.kind === 'Decision' ? decision(r) : r.kind === 'Review' ? review(r) : false),
+    independent: (reviewer, writers) => { const me = o.directory.get(reviewer); return !!me && writers.every((w) => { const x = o.directory.get(w); return !!x && x.controller !== me.controller; }); },
     mayUse: (source: SourceRef, key: string, file: string | null, now: string) =>
-      evaluateRights(o.rights.decisions(key), o.rights.ledger(), { sourceKey: key, revision: source.revision, use: 'retrieval', purpose: o.rights.purpose, now, ...(file ? { contentDigest: file } : {}) }).allowed,
+      (!!file || !namesBytes(o.rights.ledger())) && evaluateRights(o.rights.decisions(key), o.rights.ledger(), { sourceKey: key, revision: source.revision, use: 'retrieval', purpose: o.rights.purpose, now, ...(file ? { contentDigest: file } : {}) }).allowed,
   };
 }

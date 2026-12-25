@@ -26,7 +26,7 @@ export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 
   const q = [...new Set(terms(question))], have = new Set(terms([quote, hit.title, ...hit.heading].join(' '))), total = q.reduce((s, t) => s + (weights.get(t) ?? 0), 0) || 1;
   const share = q.reduce((s, t) => s + (weights.get(t) ?? 0) * (have.has(t) ? 1 : related(t).some((r) => have.has(r)) ? 0.5 : 0), 0) / total;
   const names = identifiers(question), where = `${quote} ${hit.title} ${hit.heading.join(' ')} ${hit.sourceId}`.toLowerCase(), want = wants(question);
-  if (share < 2 * MIN_ABOUT && names.length && !names.some((n) => where.includes(n))) return { ok: false, share, reason: 'quote_does_not_name_the_subject' };
+  if (names.length && !names.some((n) => where.includes(n))) return { ok: false, share, reason: 'quote_does_not_name_the_subject' };
   if (share < MIN_ABOUT) return { ok: false, share, reason: 'quote_is_about_something_else' };
   if (want === 'amount' || want === 'duration') if (!FORMS.amount.test(claim) && !/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|once|twice|half|hourly|daily|weekly|monthly|never|no|unlimited)\b/i.test(claim)) return { ok: false, share, reason: 'claim_gives_no_amount' };
   return { ok: true, share, reason: 'quote_is_about_the_question' };
@@ -42,7 +42,7 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
   const filter = () => filterOf(o);
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return refused('revocation_state_unavailable'); }
-  const { candidates, weights } = await find(question, f, o), live = needsLive(question);
+  const { candidates, weights } = await find(question, f, { ...o, fresh: filter }), live = needsLive(question);
   const rivals = candidates.slice(0, 12).flatMap(({ hit }) => sentences(hit.text).map((s): Citation => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator, quote: s.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest })));
   const kept: Checked['kept'] = [], dropped: Checked['dropped'] = [], conflicts: Conflict[] = [];
   let open = false;

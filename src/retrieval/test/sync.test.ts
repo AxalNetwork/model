@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendRevocation, DriveAccessError, openExport, runIntake, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
+import { appendRevocation, DriveAccessError, GoogleReader, openExport, runIntake, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
 import { allowRag, AS_OF, config, keyOf, PURPOSE, ROOT, tabsOf, url, type Row } from '../../intake/test/synthetic.ts';
 import { writeXlsx } from '../../intake/test/zip-writer.ts';
 import { ask, EvidenceStore, syncResearch } from '../index.ts';
@@ -109,9 +109,11 @@ test('a source that left the register, the folder or the bin goes, and an empty 
   const moved = START.map((d) => (d.n === 4 ? { ...d, parents: ['SYNTHETIC-elsewhere'] } : d));
   assert.equal((await w.run(moved, { asOf: '2026-01-16T00:00:00Z' })).removed, 1);
   assert.equal((await w.run(moved.map((d) => (d.n === 5 ? { ...d, trashed: true } : d)), { asOf: '2026-01-17T00:00:00Z' })).removed, 1);
-  await assert.rejects(w.run([], { asOf: '2026-01-18T00:00:00Z' }), /would remove 3 of 3/);
+  // The approvals are still there, only the register is empty.
+  const decisions = START.flatMap((d) => allowed(d.n));
+  await assert.rejects(w.run([], { asOf: '2026-01-18T00:00:00Z', decisions }), /would remove 3 of 3/);
   assert.equal(w.held().length, 3);
-  assert.equal((await w.run([], { asOf: '2026-01-18T00:00:00Z', share: 1 })).removed, 3);
+  assert.equal((await w.run([], { asOf: '2026-01-18T00:00:00Z', decisions, share: 1 })).removed, 3);
 });
 
 test('an older manifest cannot bring back what a newer one removed', async () => {
@@ -172,4 +174,54 @@ test('rights that end between the last check and the write stop that source only
   const gone = appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'x', actor: 'owner', at: NOW }); let asked = 0, done = false;
   const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x) => { const c = await e.reader.read(x); done = true; return c; } }, revocations: () => (done && ++asked > 2 ? gone : []) });
   assert.deepEqual([r.failed, store.holding('research')], [{ rights_ended_during_the_run: 1 }, []]);
+});
+
+test('many denials at once are obeyed, and so is an approval that is no longer there', async () => {
+  const w = world(); await w.run(START);
+  const no = START.flatMap((d) => [...allowed(d.n), ...(d.n < 4 ? [{ ...allowed(d.n)[2]!, id: `no-${d.n}`, verdict: 'deny' as const }] : [])]);
+  const r = await w.run(START, { asOf: '2026-01-16T00:00:00Z', decisions: no });
+  assert.deepEqual([r.status, r.removed, w.held()], ['complete', 3, keys(4, 5)]);
+  const lost = await w.run(START, { asOf: '2026-01-17T00:00:00Z', decisions: no.filter((d) => d.sourceKey !== keyOf(4) || d.use === 'storage') });
+  assert.deepEqual([lost.unchanged, w.held()], [1, keys(5)]);
+  // A denial that was recorded once is not undone by leaving it out.
+  await w.run(START, { asOf: '2026-01-18T00:00:00Z' }); assert.deepEqual(w.held(), keys(4, 5));
+});
+
+test('a withdrawal is carried out before anything that can fail, also within the same check', async () => {
+  const w = world(); await w.run(START, { asOf: '2026-01-15T00:00:00Z' }); w.revoke(2);
+  const r = await w.run(START, { asOf: '2026-01-15T00:00:00Z' });
+  assert.deepEqual([r.withdrawn.sources, r.withdrawn.remaining, w.held()], [1, 0, keys(1, 3, 4, 5)]);
+  w.revoke(3); await assert.rejects(w.run(START, { asOf: '2026-01-14T00:00:00Z' }), /newer manifest/);
+  assert.deepEqual(w.held(), keys(1, 4, 5));
+});
+
+test('an older run that is still reading cannot write over a newer one', async () => {
+  const w = world(); let done = false;
+  await assert.rejects(w.run(START.slice(0, 3), { before: () => { if (done) return; done = true; w.store.setApplied({ asOf: '2026-01-16T00:00:00Z', digest: 'sha256:newer', seq: 0 }); } }), /newer manifest was applied/);
+  assert.deepEqual([w.held(), w.store.applied!.asOf], [[], '2026-01-16T00:00:00Z']);
+});
+
+test('a new scope moves every source, and the old readers lose it', async () => {
+  const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runIntake(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ observations: e.observations, decisions })), store = new EvidenceStore(':memory:');
+  for (const scope of ['engineering', 'founders']) await syncResearch({ store, manifest, decisions, revocations: () => [], reader: e.reader, now: () => NOW, scope });
+  const count = (scope: string) => store.search('relay queue', { reader: { principal: 'p', purpose: PURPOSE, scopes: [scope], lanes: ['research'] }, now: NOW, ledger: [] }).hits.length;
+  assert.deepEqual([count('engineering'), count('founders') > 0], [0, true]);
+});
+
+test('a line that is down stops the run, so nobody takes it for a finished one', async () => {
+  const w = world(), g = new GoogleReader(() => 't', async () => { throw new TypeError('fetch failed'); });
+  await assert.rejects(g.listFolder('SYNTHETIC-folder'), /could not be reached/);
+  const r = await w.run(START, { before: () => { throw new DriveAccessError(0); } });
+  assert.deepEqual([r.status, r.stoppedBy, r.notReached], ['interrupted', 'access_0', 4]);
+});
+
+test('the command removes a withdrawn text even if its file is gone from the export', () => {
+  const home = mkdtempSync(join(tmpdir(), 'sync-')), rows: Row[] = [['A-1', 1]], dir = folder(START.slice(0, 1)), base = { decisions: allowed(1) };
+  writeFileSync(join(home, 'register.xlsx'), writeXlsx(tabsOf(rows, rows)));
+  const put = (more: object) => writeFileSync(join(home, 'config.json'), JSON.stringify(config({ ...base, ...more }))), db = join(home, 'research.db');
+  const run = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../sync-cli.ts', import.meta.url)), '--db', db, '--register', join(home, 'register.xlsx'), '--config', join(home, 'config.json'), '--scope', 'engineering', '--now', NOW, '--export', dir], { encoding: 'utf8' });
+  put({}); assert.equal(run().status, 0);
+  rmSync(join(dir, 'files', '1.md')); put({ revocations: appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }) });
+  assert.match(run().stderr, /missing/);
+  const s = new EvidenceStore(db, { readOnly: true }); assert.deepEqual(s.holding('research'), []); s.close();
 });

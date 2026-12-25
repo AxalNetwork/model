@@ -14,6 +14,8 @@ export type Trust = {
   isAuthentic: (r: Review | Decision) => boolean;
   /** Whether this source may be used now: its licence, its permission and their dates. Anything but true refuses. */
   mayUse: (source: SourceRef, key: string, file: string | null, now: string) => boolean;
+  /** Whether this reviewer answers to somebody other than every one of these writers. Anything but true refuses. */
+  independent: (reviewer: string, writers: readonly string[]) => boolean;
 };
 /** Rights are read again at every use. A licence that changed or ran out hides a lesson without anyone having to withdraw it. */
 export function checkRights(l: Lesson, records: readonly ContractRecord[], t: Trust, now: string): void {
@@ -87,11 +89,15 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
   return l;
 }
 
+/** Whether some withdrawal names bytes and reaches retrieval. */
+export const namesBytes = (ledger: readonly LedgerEntry[]): boolean => ledger.some((r) => r.contentDigest && isRevoked([r], { sourceKey: r.sourceKey, use: 'retrieval' }));
 /** Whether any source behind the lesson has been withdrawn, by key or by the same bytes. */
 export function isWithdrawn(l: Lesson, records: readonly ContractRecord[], ledger: readonly LedgerEntry[]): boolean {
   return records.some((r) => {
     if (r.kind !== 'SourceRef') return false;
     const k = l.sourceKeys.find((x) => x.source === r.id);
+    // The bytes are unknown, so any withdrawal that names bytes may mean this file.
+    if (!k?.file && namesBytes(ledger)) return true;
     return [r.id, k?.key].some((sourceKey) => [r.contentDigest, k?.file].some((d) => isRevoked(ledger, { sourceKey: sourceKey ?? '', use: 'retrieval', ...(d ? { contentDigest: d } : {}) })));
   });
 }
@@ -108,6 +114,9 @@ export function checkAdmission(b: Bundle, t: Trust, now: string, policyVersion: 
   if (no) refuse('ADMISSION_REFUSED', `the decision does not admit this lesson: ${no}`);
   if (review.createdAt > decision.createdAt) refuse('ADMISSION_REFUSED', 'the decision came before the review');
   if (!authentic(t, review) || !authentic(t, decision) || (outcome && !authentic(t, outcome))) refuse('NOT_AUTHENTIC', 'the review or the decision is not authentic or was withdrawn');
+  let apart = false;
+  try { apart = t.independent(review.actor.id, [...writers]) === true; } catch { /* refused below */ }
+  if (!apart) refuse('SELF_PROMOTION', 'the reviewer is not independent of everyone who wrote the lesson or its change');
   if (now >= l.expiresAt) refuse('LESSON_EXPIRED', 'the lesson has expired');
   checkRights(l, b.records, t, now);
 }

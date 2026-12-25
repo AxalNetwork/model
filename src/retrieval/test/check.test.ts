@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ask, checkAnswer, type Claim } from '../index.ts';
+import { about } from '../check.ts';
 import { build, corpus, rights, toSource, withdraw, PURPOSE, decide } from './corpus.ts';
 
 const Q = 'How many times does the relay queue retry a failed delivery?';
@@ -95,6 +96,16 @@ test('a document loses against the code of this commit, and a claim must give th
   const side = c.a.lane === 'research' ? c.a : c.b, r = await checkAnswer(q, [{ text: side.quote, citations: [side] }], b.options);
   assert.deepEqual([r.status, r.reason], ['refused', 'the_code_says_otherwise']);
   const true_ = await answered(), words = 'The relay queue retries a failed delivery', cite = true_.claims[0]!.citations[0]!;
+  const swapped = await checkAnswer(Q, [{ text: `The Stripe ${cite.quote.replace(/^The /, '')}`, citations: [cite] }], true_.b.options);
+  assert.equal(swapped.reason, 'name_not_in_quote');
+  for (const locator of [{ kind: 'lines', end: 3 }, { kind: 'lines', start: 'line 900', end: 3 }, { ...cite.locator, path: 'src/other.ts' }]) assert.equal((await checkAnswer(Q, [{ text: cite.quote, citations: [{ ...cite, locator: locator as never }] }], true_.b.options)).status, 'refused');
   const vague = await checkAnswer(Q, [{ text: words, citations: [cite] }], true_.b.options);
   assert.deepEqual([vague.status, vague.reason], ['refused', 'claim_gives_no_amount']);
+});
+
+test('a passage about another table is not an answer, however alike the sentences are', () => {
+  const h = { title: 'docs/retention.md', heading: [], sourceId: 'docs/retention.md' } as never, q = 'How long are rows in error_logs kept before the cleanup job deletes them?';
+  const of = (t: string) => about(q, t, h, t, new Map([...'long row error_log error log kept before cleanup job delet'.split(' ')].map((x) => [x, 1])));
+  assert.equal(of('Rows in `audit_logs` are kept for 90 days before the cleanup job deletes them.').reason, 'quote_does_not_name_the_subject');
+  assert.equal(of('Rows in `error_logs` are kept for 14 days before the cleanup job deletes them.').reason, 'quote_is_about_the_question');
 });

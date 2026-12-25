@@ -39,9 +39,12 @@ change a file.
 | Outcome | What to do |
 |---|---|
 | Exit 0 | Done. `failed` counts files that were held back, by reason |
-| Exit 3, `interrupted` | Drive did not answer, or the token ended. Run the same command again: finished files are not read twice |
+| Exit 3, `interrupted` | Drive did not answer, the line was down, or the token ended. Run the same command again: finished files are not read twice |
 | `the manifest would remove N of M sources` | The register is probably incomplete. If the removal is right, add `--max-removed-share 1` |
 | `a newer manifest was already applied` | Set `asOf` in the config to the time of this check |
+
+A denial or a lost approval removes the source at once and does not count as a sign of a broken register. A recorded denial stays
+in the index: to undo one, build a new index. Export approved files only, because every listed file is opened to take its digest.
 
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 
@@ -58,7 +61,7 @@ citations point at the right passage, so a person should open the citation befor
 
 1. Add an entry to the withdrawal list with `appendRevocation`. Name the digest of the file as well, or copies stay readable.
 2. Reads are blocked from the next question on, in the index, answer cache, task cache, lessons and generations.
-3. Run the import again. It deletes the text. `withdrawn.remaining` must be 0.
+3. Run the import again. It deletes the text first, even if the import then fails. `withdrawn.remaining` must be 0.
 4. Run `purge` on memory and on every machine that holds a generation. Delete backups made earlier.
 
 ## 5. Admit a lesson

@@ -43,7 +43,7 @@ dependencies and newer decisions. Each lesson comes with its author, reviewer, a
 
 - **Is it genuine?** A decision must be signed, still stand, and come from someone who may take each of its actions. A review
   must be signed by an active principal with the review role. That principal must answer to another controller than the author,
-  so two sessions of one account are never independent. `ReviewProofs` keeps the reviewers' signatures.
+  so two sessions of one account are never independent. The same holds for the author of the change that the lesson is about. `ReviewProofs` keeps the reviewers' signatures.
 - **May the source be used now?** The rights gate is asked for each source. A lapsed permission, a denial, another purpose, a
   new revision or a withdrawal by bytes hides the lesson. If the rights cannot be read, nothing is served.
 
@@ -70,11 +70,13 @@ safe one is left, lookups stop until a new generation is approved.
 
 ## Known limits
 
-- The sealed-case check finds shared names, shortened commits, eight equal words in a row, retellings and renamed code. On 40
+- The sealed-case check finds shared names, issue numbers, shortened commits, eight equal words in a row, whole sealed texts of three to seven words, retellings and renamed code. On 40
   held-back pairs from another writer it caught 40 of 40 light and 37 of 40 heavy retellings, and 35 of 40 when these stood
   inside other text. It wrongly stopped 0 of 40 texts on the same subject and 3 of 400 random StudioOS passages. A translation
   or a retelling with other subject words still passes, so a reviewer has to look.
 - Sealed cases should list their fix commit and issue as keys, not the base commit, which many lessons share.
+- Of a sealed case without a text of at least three words, only the names are guarded. `HoldoutGuard.keysOnly` counts these cases.
+- If the bytes of a source were never noted, any withdrawal that names bytes hides the lesson.
 - A holdout file lets its holder test guesses, so treat it as private. Files of the format `holdout/1` are refused: make them again.
 - Order-giving text and raw logs are found by pattern. A reviewer still has to read the lesson.
 - Conflicts depend on topic names. `stage` also returns lessons on the same symbols for the reviewer to compare.

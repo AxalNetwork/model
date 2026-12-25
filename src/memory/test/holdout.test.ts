@@ -45,3 +45,10 @@ test('a very long text is checked in reasonable time', () => {
   const start = performance.now(); hits(guard([STORY, CODE]), `${OTHER} `.repeat(200));
   assert.ok(performance.now() - start < 10_000);
 });
+
+test('short sealed texts, hidden characters and other ways to write an issue are found', () => {
+  const g = new HoldoutGuard(holdoutFile([{ id: 'c1', keys: ['Org/Repo#412'], texts: ['How long do relay rows live?', 'const LIMIT = 45;'] }, { id: 'c2', keys: ['77'], texts: [] }], 'salt'));
+  for (const t of ['We asked: how long do relay rows live? It said 5.', 'x; const LIMIT = 45; y', 'ho\u00ADw lo\u200Bng do relay rows live', 'https://github.com/Org/Repo/issues/412', 'fixed in #412', 'see issue 77']) assert.ok(g.overlaps([t], []), t);
+  for (const t of ['How long do relay jobs live?', 'const LIMIT = 46;', '412 rows', 'issue 78']) assert.ok(!g.overlaps([t], []), t);
+  assert.equal(g.keysOnly, 1);
+});

@@ -13,6 +13,8 @@ export type BenchOptions = Omit<RunOptions, 'plan' | 'reader' | 'enough' | 'sign
   gate: Gate; reader: ReaderFn;
   /** `quoting` for a reader that only repeats what the search found, `model` for one that runs a real model. */
   readerKind: 'quoting' | 'model';
+  /** Digest of the weights, for a reader that runs a model. Without it, or if some run shows no output tokens, the result stays simulated. */
+  modelDigest?: string;
   /** What a person needs to check one finding and one disagreement. */
   reviewMs: { finding: number; conflict: number };
 };
@@ -56,20 +58,26 @@ export async function benchmark(tasks: readonly BenchTask[], o: BenchOptions): P
   if (!tasks.length || new Set(tasks.map((t) => t.id)).size !== tasks.length) refuse('COMPARISON_INVALID', 'give different tasks');
   // Frozen before the first run, so that neither the gate nor an answer can follow the results.
   const gate = JSON.parse(canonicalize(o.gate)) as Gate, questionsDigest = digestOf(tasks.map((t) => ({ id: t.id, questions: t.questions })));
-  let downgraded = 0;
-  const run = async (t: BenchTask, readers: 1 | 2): Promise<Arm> => {
+  let downgraded = 0, silent = false;
+  const run = async (t: BenchTask, readers: 1 | 2): Promise<Arm | null> => {
     const questions = t.questions.map(({ needs: _hidden, ...q }) => q);
     const plan = planResearch({ task: t.task, decision: t.decision, questions, readers, policyVersion: o.policyVersion, now: new Date(o.timer.nowMs()).toISOString(), isAuthentic: o.isAuthentic });
-    if (readers === 2 && plan.downgraded) downgraded++;
-    const { gate: _g, readerKind: _k, reviewMs: _r, policyVersion: _p, isAuthentic: _a, ...rest } = o;
-    return score(t, plan, await runResearch({ ...rest, plan }), o);
+    const { gate: _g, readerKind: _k, reviewMs: _r, policyVersion: _p, isAuthentic: _a, modelDigest: _m, ...rest } = o;
+    // One reader against one reader says nothing about a second one.
+    if (readers === 2 && plan.downgraded) return null;
+    const r = await runResearch({ ...rest, plan });
+    if (!r.spent.outputTokens) silent = true;
+    return score(t, plan, r, o);
   };
   await run(tasks[0]!, 1);
   const pairs: Pair[] = [];
   for (const [i, t] of tasks.entries()) {
     const first = i % 2 ? 2 : 1, a = await run(t, first), b = await run(t, first === 1 ? 2 : 1), budget = t.task.budget;
+    if (!a || !b) { downgraded++; continue; }
     pairs.push({ task: t.id, budget: { one: budget, two: budget }, one: first === 1 ? a : b, two: first === 1 ? b : a });
   }
   if (digestOf(tasks.map((t) => ({ id: t.id, questions: t.questions }))) !== questionsDigest) refuse('COMPARISON_INVALID', 'the questions changed during the run');
-  return { ...compare(pairs, gate, o.readerKind === 'model' ? 'measured' : 'simulated'), pairs, readerKind: o.readerKind, questionsDigest, downgraded };
+  if (!pairs.length) refuse('COMPARISON_INVALID', 'no task could be split between two readers');
+  const model = o.readerKind === 'model' && o.reader !== quotingReader && !silent && /^sha256:[0-9a-f]{64}$/.test(o.modelDigest ?? '');
+  return { ...compare(pairs, gate, model ? 'measured' : 'simulated'), pairs, readerKind: o.readerKind, questionsDigest, downgraded };
 }

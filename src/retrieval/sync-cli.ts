@@ -22,17 +22,20 @@ async function main(argv: string[]): Promise<number> {
   if (share !== undefined && !(share >= 0 && share <= 1)) throw new RetrievalError('--max-removed-share is a number from 0 to 1');
   const dir = privateDir(dirname(v.db)), config = v.config, now = () => v.now ?? new Date().toISOString();
   const read = (): IntakeConfig => JSON.parse(readFileSync(config, 'utf8'));
-  const bytes = readFileSync(v.register), tabs = bytes[0] === 0x50 ? readXlsx(bytes) : JSON.parse(bytes.toString('utf8')).tabs, cfg = read();
-  let origin: Pick<ReturnType<typeof openExport>, 'observations' | 'reader'>;
-  if (v.export) origin = openExport(v.export);
-  else {
-    const token = process.env['AXAL_DRIVE_TOKEN'];
-    if (!token) throw new RetrievalError('AXAL_DRIVE_TOKEN is not set');
-    const g = new GoogleReader(() => token);
-    origin = { observations: await walkApproved(g, cfg.scope, now()), reader: new GoogleContentReader(g) };
-  }
-  const { manifest, summary } = runIntake(tabs, { ...cfg, observations: origin.observations }), store = new EvidenceStore(join(dir, basename(v.db)), { lanes: ['research'] });
+  const cfg = read(), store = new EvidenceStore(join(dir, basename(v.db)), { lanes: ['research'] });
   try {
+    // First of all, so that a missing file or an ended token cannot hold up a withdrawal.
+    store.purge(cfg.revocations ?? [], now());
+    const bytes = readFileSync(v.register), tabs = bytes[0] === 0x50 ? readXlsx(bytes) : JSON.parse(bytes.toString('utf8')).tabs;
+    let origin: Pick<ReturnType<typeof openExport>, 'observations' | 'reader'>;
+    if (v.export) origin = openExport(v.export);
+    else {
+      const token = process.env['AXAL_DRIVE_TOKEN'];
+      if (!token) throw new RetrievalError('AXAL_DRIVE_TOKEN is not set');
+      const g = new GoogleReader(() => token);
+      origin = { observations: await walkApproved(g, cfg.scope, now()), reader: new GoogleContentReader(g) };
+    }
+    const { manifest, summary } = runIntake(tabs, { ...cfg, observations: origin.observations });
     writePrivate(dir, 'manifest.json', manifest);
     // The config is read again for every check, so a withdrawal written to it during the run counts.
     const receipt = await syncResearch({ store, manifest, decisions: cfg.decisions ?? [], revocations: () => read().revocations ?? [], reader: origin.reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });

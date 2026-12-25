@@ -142,3 +142,19 @@ test('a signature alone is not authority: the actions, the role and an active ac
   assert.equal(t(true).isAuthentic({ ...m.decision, actions: [] }), false);
   assert.equal(t(true, false).isAuthentic(m.review), false);
 });
+
+test('a reviewer who answers to the same controller as the author of the change is not independent either', () => {
+  const x = signed(), author = 'human:observer-1', base = lesson({ author }), outcome = base.records.find((r): r is Review => r.kind === 'Review')!, own = reseal(outcome, REVIEWER);
+  const records = base.records.map((r) => (r.id === own.id ? own : r)), l = lesson({ author, evidence: base.lesson.evidence.map((e) => (e.id === own.id ? { ...e, digest: own.digest } : e)) }).lesson;
+  const review = reviewOf(l, { actor: { type: 'agent', id: 'agent:reviewer-same-controller', profile: null } }), decision = decisionOn(l, ADMIT, { createdAt: NOW, policyVersion: x.world.policy.version });
+  assert.equal(own.authorId, WRITER);
+  x.proofs.put(own, x.sign(own)); x.proofs.put(review, x.sign(review)); x.decide(decision); x.s.stage(l, records, []);
+  assert.throws(() => x.s.admit(l.id, review, decision, []), throwsCode('SELF_PROMOTION'));
+});
+
+test('a file whose bytes were never noted is hidden as soon as any bytes are withdrawn', () => {
+  const x = signed(), source = lesson().records.find((r) => r.kind === 'SourceRef')!, may = (file: string | null) => x.trust.mayUse(source, KEY, file, NOW);
+  assert.deepEqual([may(x.file()), may(null)], [true, true]);
+  x.rights.ledger = appendRevocation([], { sourceKey: 'src_other', contentDigest: `sha256:${'9'.repeat(64)}`, uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW });
+  assert.deepEqual([may(x.file()), may(null)], [true, false]);
+});

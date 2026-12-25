@@ -48,3 +48,8 @@ test('Python is cut at definitions, with decorators and comments', () => {
 });
 
 test('a kind of file without a rule is left to the caller', () => { assert.equal(structureBlocks('a.css', 'a{}'), null); });
+
+test('a file with line ends that Git does not count is cut without its structure, and never in the wrong place', () => {
+  for (const t of ['const a = 1;\rfunction b() {}\n', 'const sep = "a\u2028b";\nexport function first() {}\n']) assert.equal(structureBlocks('a.ts', t), null);
+  assert.ok(structureBlocks('a.ts', 'const a = 1;\r\nfunction b() {}\r\n'));
+});

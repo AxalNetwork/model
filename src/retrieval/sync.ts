@@ -1,4 +1,4 @@
-import { ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
+import { evaluateRights, ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { sourceFromIngest } from './research-source.ts';
 import type { EvidenceStore, PurgeReceipt } from './store.ts';
@@ -11,8 +11,8 @@ export type SyncReceipt = {
   /** Where the read documents point: to approved sources, to ones held back, or to nothing in the register. */
   links: { approved: number; heldBack: number; unknown: number };
 };
-/** These say that the origin is not answering now, not that one file is bad. Going on would fail every other file as well. */
-const STOPS = /^access_(?:401|429|5\d\d)$/;
+/** These say that the origin is not answering now, or not at all, and not that one file is bad. Going on would fail every other file as well. */
+const STOPS = /^access_(?:0|401|408|429|5\d\d)$/;
 
 /**
  * Brings the research index in line with one manifest. Withdrawals go first, then whatever is no longer approved or has
@@ -25,33 +25,40 @@ export async function syncResearch(o: {
   maxRemovedShare?: number;
 }): Promise<SyncReceipt> {
   const { store, manifest: m } = o;
+  // Withdrawals need nothing else to be in order, so they are carried out before anything can fail.
+  let done = store.purge(o.revocations(), o.now());
+  const purge = () => { const p = store.purge(o.revocations(), o.now()); done = { ...p, sources: done.sources + p.sources, chunks: done.chunks + p.chunks, vectors: done.vectors + p.vectors, cachedAnswers: done.cachedAnswers + p.cachedAnswers }; };
   verifyManifest(m);
   if (utcMs(m.asOf) > utcMs(o.now())) throw new RetrievalError('the manifest is from the future');
-  const a = store.applied;
-  if (a && (utcMs(m.asOf) < utcMs(a.asOf) || (m.asOf === a.asOf && m.digest !== a.digest))) throw new RetrievalError('a newer manifest was already applied');
-  const first = store.purge(o.revocations(), o.now());
-
-  const entries = new Map(m.entries.map((e) => [e.sourceKey, e])), held = store.holding('research');
-  const gone = held.filter((h) => !entries.has(h.sourceId));
-  if (gone.length > 1 && gone.length > held.length * (o.maxRemovedShare ?? 0.2)) throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; check the register, or allow it explicitly`);
-  store.putDecisions(o.decisions);
-  const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && e.revision === h.revision && e.title === h.title && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
-  const changed = new Set(held.filter((h) => entries.has(h.sourceId) && !keep.has(h.sourceId)).map((h) => h.sourceId));
+  const mark = { asOf: m.asOf, digest: m.digest, seq: m.revocationHead.seq };
+  // Next come the rights as they are now. What was denied, or lost its approval, goes at once and is no sign of a broken register.
+  const all = store.holding('research');
+  store.setDecisions(o.decisions, all.map((h) => h.rightsKey), mark);
+  const entries = new Map(m.entries.map((e) => [e.sourceKey, e])), may = (h: (typeof all)[number]) => (['storage', 'indexing', 'retrieval'] as const).every((use) => evaluateRights(o.decisions, o.revocations(), { sourceKey: h.rightsKey, revision: h.revision, contentDigest: h.digest, use, purpose: m.purpose, now: o.now() }).allowed);
+  const barred = all.filter((h) => !may(h));
+  store.remove('research', barred.map((h) => h.sourceId));
+  const held = all.filter((h) => !barred.includes(h)), gone = held.filter((h) => !entries.has(h.sourceId));
+  if ((o.maxRemovedShare !== undefined || gone.length > 1) && gone.length > held.length * (o.maxRemovedShare ?? 0.2)) throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; check the register, or allow it explicitly`);
+  const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
+  const changed = new Set(all.filter((h) => entries.has(h.sourceId) && !keep.has(h.sourceId)).map((h) => h.sourceId));
+  store.setApplied(mark);
   // An old revision goes before the new one is read. If the read fails, there is a gap, which is better than an outdated answer.
   store.remove('research', [...gone.map((h) => h.sourceId), ...changed]);
-  store.setApplied({ asOf: m.asOf, digest: m.digest });
 
-  const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: gone.length, failed: {}, notReached: 0, withdrawn: first, warnings: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
+  const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: 0, failed: {}, notReached: 0, withdrawn: done, warnings: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
   const count = (t: Record<string, number>, k: string) => { t[k] = (t[k] ?? 0) + 1; };
   const todo = m.entries.filter((e) => !keep.has(e.sourceKey)), heldBack = new Set(m.quarantine.map((q) => q.sourceKey));
   for (const [i, e] of todo.entries()) {
+    // Text that nobody may retrieve has no business in the index.
+    const verdict = evaluateRights(o.decisions, o.revocations(), { sourceKey: e.sourceKey, revision: e.revision, use: 'retrieval', purpose: m.purpose, now: o.now() });
+    if (!verdict.allowed) { count(out.failed, `rights_${verdict.reason}`); continue; }
     const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: o.decisions, revocations: o.revocations, reader: o.reader, now: o.now, only: new Set([e.sourceKey]) });
     if (!s) {
       count(out.failed, r?.reason ?? 'unreadable');
       if (r && STOPS.test(r.reason)) { Object.assign(out, { status: 'interrupted', stoppedBy: r.reason, notReached: todo.length - i - 1 }); break; }
       continue;
     }
-    try { store.putSource(sourceFromIngest(s, o.scope, o.now()), { purpose: m.purpose, now: o.now(), ledger: o.revocations() }); } catch (x) {
+    try { store.putSource(sourceFromIngest(s, o.scope, o.now()), { purpose: m.purpose, now: o.now(), ledger: o.revocations(), manifest: m.digest }); } catch (x) {
       // The store asks for rights itself. If they ended in the last moment, this source is refused and the run goes on.
       if (!(x instanceof RetrievalError) || !x.message.startsWith('indexing refused')) throw x;
       count(out.failed, 'rights_ended_during_the_run'); continue;
@@ -61,7 +68,10 @@ export async function syncResearch(o: {
     for (const l of s.links) { const k = sourceKeyOf(l, { tab: '', entryId: '' }); out.links[entries.has(k) ? 'approved' : heldBack.has(k) ? 'heldBack' : 'unknown']++; }
   }
   // Reading takes time. Whatever was withdrawn meanwhile goes before the run is called done.
-  const last = store.purge(o.revocations(), o.now());
-  out.withdrawn = { ...last, sources: first.sources + last.sources, chunks: first.chunks + last.chunks, vectors: first.vectors + last.vectors, cachedAnswers: first.cachedAnswers + last.cachedAnswers };
+  purge();
+  out.withdrawn = done;
+  // Counted at the end, so it means: was here before, and is not here now.
+  const left = new Set(store.holding('research').map((h) => h.sourceId));
+  out.removed = all.filter((h) => !left.has(h.sourceId)).length;
   return out;
 }
