@@ -47,7 +47,7 @@ flowchart LR
 - **What never crosses:** source, prompts, model output, paths, names, error messages, embeddings.
 - **Two planes:** authority and evidence are separate databases. Opening one as the other fails.
 - **Off by default:** a decision enables one exact config until it expires. Anyone can stop it, and an
-  approval older than the stop cannot start it again.
+  approval older than the stop, or than the active config, cannot bring anything back.
 
 ## When things go wrong
 
@@ -61,7 +61,7 @@ flowchart LR
 | Queue drops a message at its retention limit | `compare` finds it and `repair` sends it again |
 | Object changed | The digest check fails, the receipt is quarantined |
 | Receipt revoked while locked | Unreadable through this code at once. The bytes stay until the lock ends |
-| Rollback | Stop, withdraw unsent messages, sweep the bucket. Local records do not change |
+| Rollback | Stop, withdraw unsent messages, sweep the bucket. A message already on its way is recorded as sent. Local records do not change |
 
 ## Can R2 keep a receipt immutable?
 
