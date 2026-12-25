@@ -6,7 +6,8 @@ import { clock, processBackend } from './support.ts';
 
 const hasPython = processBackend.environment().tools.python3 !== undefined;
 const policy = { approvedSubjects: approvedFixtures(), probe: null, authorizer: null };
-const isolated = namespacesPresent();
+/** Why tests of the namespace backend are skipped, or false. With AXAL_REQUIRE_SANDBOX=1 they run and fail instead. */
+const noNamespaces = !namespacesPresent() && process.env['AXAL_REQUIRE_SANDBOX'] !== '1' ? 'namespaces are unavailable here' : false;
 
 test('every fixture is approved by digest', () => {
   assert.deepEqual([...fixtureIds().map((id) => loadFixture(id).subject)].sort(), [...policy.approvedSubjects].sort());
@@ -23,8 +24,7 @@ test('each fixture fails before and passes after, under equal conditions', { con
       const oracle = m.steps.filter((s) => s.name === 'oracle');
       assert.deepEqual(oracle.map((s) => [s.phase, s.tests!.failed > 0, s.result.exitCode === 0]), [['before', true, false], ['after', false, true]]);
       assert.deepEqual(oracle[0]!.argv, oracle[1]!.argv);
-      if (!isolated) { t.diagnostic('namespaces are unavailable here; the isolated replay did not run'); return; }
-      assert.equal(outcomeDigest(await go(new NamespaceBackend({ clock }))), outcomeDigest(m));
+      await t.test('the isolated replay gives the same result', { skip: noNamespaces }, async () => assert.equal(outcomeDigest(await go(new NamespaceBackend({ clock }))), outcomeDigest(m)));
     });
   }));
 });
@@ -40,8 +40,7 @@ test('probing a backend without isolation changes nothing on the host', async ()
   if (process.getuid?.() === 0) assert.equal(probe.checks.find((c) => c.name === 'the guest cannot mount')?.held, false);
 });
 
-test('the namespace backend holds against every probe', async (t) => {
-  if (!isolated) { t.diagnostic('namespaces are unavailable here; the probe did not run'); return; }
+test('the namespace backend holds against every probe', { skip: noNamespaces }, async () => {
   const probe = await probeIsolation(new NamespaceBackend({ clock }), clock);
   assert.deepEqual(probe.checks.filter((c) => !c.held), []);
   assert.equal(probe.verified, true);
