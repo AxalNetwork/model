@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ManualClock } from '#shared';
 import { HOUR } from '../../../security/testing.ts';
-import { createRegistry, OUTSIDE, type Answer, type ErrorCode, type Operation, type OperationData } from '../index.ts';
+import { createConnector, createRegistry, OUTSIDE, type Answer, type ErrorCode, type Operation, type OperationData } from '../index.ts';
 import { validatorsOf } from '../architecture/define.ts';
 import { sampleInput } from './cases.ts';
 import { id32, json, uuid, type Fault } from './mock-cloudflare.ts';
@@ -87,6 +87,11 @@ test('names outside the profile are not available, and the answer does not tell 
   assert.deepEqual({ ...hidden, receipt: null }, { ...missing, receipt: null });
   for (const worker of ['..', '.', 'api/../web', 'api?x=1', 'api%2f..', 'API', ' api', 'api\u200b']) assert.equal(code(await connector.invoke('workers.settings.get', { target: 'main', worker })), 'NOT_AVAILABLE', worker);
   assert.equal(w.mock.sent.length, 0);
+  // Where the profile says `*`, the name itself goes into the path.
+  const open = new ConnectorWorld();
+  const all = open.connect({ targets: (a) => [targetOf(a, 'main', 'alpha-read', '*')] }).connector;
+  for (const worker of ['..', '.', '../../zones', 'api/settings', 'api?x=1', '%2e%2e']) assert.equal(code(await all.invoke('workers.settings.get', { target: 'main', worker })), 'NOT_AVAILABLE', worker);
+  assert.equal(open.mock.sent.length, 0);
 });
 
 test('two projects with the same names read only their own resources, although each credential opens both accounts', async () => {
@@ -111,6 +116,10 @@ test('a grant for one project does not serve another project on the same engine'
   const b = w.connect({ project: 'project-b', targets: (_, beta) => [targetOf(beta, 'main', 'beta-read', ['api'])] });
   assert.equal(code(await w.open(b.profile, a.grant).invoke('workers.list', { target: 'main' })), 'NOT_AVAILABLE');
   assert.equal(w.mock.sent.length, 0);
+  const port = (project: string) => ({ project, binding: '', authorize: () => ({ allowed: false as const, code: '' }), recheck: () => null, visible: () => false, record: () => '' });
+  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32) });
+  assert.ok(make('project-a'));
+  assert.throws(() => make('project-b'), /another project/);
 });
 
 test('a project that shares its account sees neither the names nor the number of other resources', async () => {
@@ -298,12 +307,16 @@ test('malformed, oversized, drifted and foreign answers are discarded whole', as
   };
   const edit = (path: (b: { result: Record<string, unknown>[] & Record<string, unknown> }) => void): Fault => (_, __, answer) => { const b = JSON.parse(Buffer.from(answer().body).toString()); path(b); return json(b); };
   for (const body of ['', 'null', '[]', '{"success":true', '"x"']) assert.equal(await run('workers.list', () => ({ status: 200, headers: {}, body: Buffer.from(body) })), 'RESPONSE_MALFORMED', body);
-  assert.equal(await run('workers.list', () => ({ status: 200, headers: {}, body: Buffer.from([0x7b, 0xff, 0xfe, 0x7d]) })), 'RESPONSE_MALFORMED');
+  assert.equal(await run('workers.list', () => ({ status: 200, headers: {}, body: Buffer.concat([Buffer.from('{"success":true,"result":[],"x":"'), Buffer.from([0xff]), Buffer.from('"}')]) })), 'RESPONSE_MALFORMED');
   for (const status of [201, 204, 301, 302]) assert.equal(await run('workers.list', (_, __, a) => ({ ...a(), status })), 'RESPONSE_MALFORMED', String(status));
   assert.equal(await run('workers.list', () => json({ result: [] })), 'RESPONSE_DRIFT');
   assert.equal(await run('workers.list', () => json({ success: true, errors: [{ code: 1 }], result: [] })), 'RESPONSE_DRIFT');
   assert.equal(await run('workers.list', () => json({ success: false, errors: [{ code: 1 }], result: [] })), 'PROVIDER_REFUSED');
   assert.equal(await run('workers.list', () => undefined, { maxBytes: 200 }), 'RESPONSE_TOO_LARGE');
+  // A transport that does not keep the limit itself.
+  const careless = new ConnectorWorld();
+  careless.mock.send = async () => json({ success: true, result: [], pad: 'x'.repeat(500) });
+  assert.equal(code(await careless.connect({ limits: { maxBytes: 200 } }).connector.invoke('workers.list', { target: 'main' })), 'RESPONSE_TOO_LARGE');
   assert.equal(await run('workers.list', edit((b) => { b.result[0]!['id'] = 5; })), 'RESPONSE_DRIFT');
   assert.equal(await run('workers.list', edit((b) => { b.result[0]!['logpush'] = 'yes'; })), 'RESPONSE_DRIFT');
   assert.equal(await run('workers.list', edit((b) => { b.result[0]!['handlers'] = 'fetch'; })), 'RESPONSE_DRIFT');
@@ -404,6 +417,7 @@ test('nothing is returned when the audit entry cannot be written', async () => {
   w.security.engine.audit.append = (type, body) => { if (type === 'tool') throw new Error('disk full'); return append(type, body); };
   const a = await connector.invoke('workers.list', { target: 'main' });
   assert.deepEqual([code(a), a.receipt, JSON.stringify(a).includes('disk')], ['INTERNAL', null, false]);
+  assert.equal(code(await connector.invoke('workers.list', { target: 'elsewhere' })), 'INTERNAL', 'a refusal without an entry is a failure too');
 });
 
 test('discovery shows what the caller can use now, and costs no use of the grant', () => {

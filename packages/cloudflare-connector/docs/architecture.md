@@ -29,8 +29,8 @@ flowchart LR
 | Every request path is fixed. A caller fills only checked values | No operation can become a general API client | Cloudflare's own MCP server: its `execute` tool runs generated code against any endpoint that the token allows |
 | The caller names an alias. The host's profile holds the account | A model cannot choose an account | An `account_id` input |
 | Authorization, credentials, transport and time are ports | The core knows no product, and tests need no network | Importing StudioOS adapters: they act for customers |
-| Own small HTTP client | It must refuse redirects, bound the answer and never retry by itself | The `cloudflare` SDK: it retries by itself and adds a dependency for about 40 fixed paths |
-| One provider request for each call | Cost, limits and authority are checked for each page | Hidden loops over pages |
+| Own small HTTP client | It must refuse redirects, bound the answer and never retry by itself | The `cloudflare` SDK: it retries by itself and adds a dependency for fewer than 40 fixed requests |
+| One provider request for each call, except to look up named resources | Cost, limits and authority are checked for each page | Hidden loops over pages |
 
 Terraform and Pulumi describe intended state and make changes. They do not replace a scoped read.
 

@@ -1,4 +1,4 @@
-import { digestOf } from '#shared';
+import { digestOf, parseUtc, type Clock } from '#shared';
 import type { Connector, Environment, ErrorCode, Item, JsonValue, ResourceKind } from '../architecture/types.ts';
 import { OUTSIDE } from '../security/profile.ts';
 
@@ -150,6 +150,9 @@ export async function readInventory(connector: Connector, options: { targets?: r
     ...content, sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
   };
 }
+
+/** Reads that are older than allowed. Decide on none of them, and read again. */
+export const staleSources = (inventory: Inventory, clock: Clock, maxAgeMs: number): string[] => inventory.sources.filter((s) => clock.nowMs() - parseUtc(s.observedAt) > maxAgeMs).map((s) => s.id);
 
 export type Intended = { target: string; kind: NodeKind; name: string };
 /** Compares what somebody intended, for example from a Wrangler file, with what was read. `unavailable` means unknown, not absent. */

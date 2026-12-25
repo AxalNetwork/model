@@ -3,7 +3,7 @@ import test from 'node:test';
 import { json, type Account, type Fault } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, entriesOf, targetOf } from '../testing/world.ts';
 import { RESOURCE_KINDS, type ResourceKind } from '../index.ts';
-import { readInventory, reconcile, type Inventory } from './inventory.ts';
+import { readInventory, reconcile, staleSources, type Inventory } from './inventory.ts';
 
 const whole = (w: ConnectorWorld, s: Parameters<ConnectorWorld['connect']>[0] = {}) => w.connect({ targets: (a) => [targetOf(a, 'main', 'alpha-read', '*')], ...s }).connector;
 /** What the fixtures contain, taken from the fixtures and not through the connector. */
@@ -18,6 +18,9 @@ test('an inventory has every resource of the account once, and its size does not
   assert.deepEqual([full.gaps, full.conflicts, full.complete], [[], [], true]);
   for (const pageSize of [1, 7, 1000]) assert.equal((await readInventory(whole(w), { pageSize })).contentDigest, full.contentDigest, String(pageSize));
   assert.ok(full.sources.every((s) => s.receipts.length > 0));
+  assert.deepEqual(staleSources(full, w.clock, 0), []);
+  w.clock.advance(60_001);
+  assert.equal(staleSources(full, w.clock, 60_000).length, full.sources.length);
   const edge = (from: string, type: string, to: string | null) => assert.ok(full.edges.some((e) => e.from === from && e.type === type && e.to === to), `${from} ${type} ${to}`);
   for (const [kind, name] of [['d1', 'api'], ['kv', 'api'], ['r2', 'api'], ['queue', 'api'], ['vectorize', 'api'], ['workflow', 'api'], ['durable_object', 'api_Room']]) edge('main/worker/api', 'binds', `main/${kind}/${name}`);
   edge('main/zone/shared.example', 'routes_to', 'main/worker/api'); edge('main/zone/alpha.example', 'serves', 'main/worker/api'); edge('main/queue/api', 'consumed_by', 'main/worker/api'); edge('main/queue/api', 'dead_letters_to', 'main/queue/only-alpha');

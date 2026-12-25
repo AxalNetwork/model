@@ -11,10 +11,11 @@ type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
  */
 export function createHttpTransport(options: { fetch: FetchLike }): RestTransport & GraphqlTransport {
   async function call(path: string, query: Record<string, string>, body: unknown, { credential, signal, maxBytes }: TransportOptions): Promise<ProviderResponse> {
-    if (!/^(?:\/[A-Za-z0-9_.@%-]+)+$/.test(path) || path.split('/').some((s) => /^(?:\.|%2e){1,2}$/i.test(s))) throw new AxalError('PATH_INVALID', 'the path is not a plain API path');
+    if (!/^(?:\/[A-Za-z0-9_.@%-]+)+$/.test(path)) throw new AxalError('PATH_INVALID', 'the path is not a plain API path');
     if (!/^[\x21-\x7e]{1,4096}$/.test(credential)) throw new AxalError('CREDENTIAL_INVALID', 'the credential cannot be sent');
     const url = new URL(`${API_ORIGIN}${BASE}${path}`);
     for (const [name, value] of Object.entries(query)) url.searchParams.set(name, value);
+    // The parser resolves dots, also encoded ones. Then the path is no longer the one that was asked for.
     if (url.origin !== API_ORIGIN || url.pathname !== `${BASE}${path}`) throw new AxalError('PATH_INVALID', 'the path changed when it was parsed');
     const response = await options.fetch(url.href, {
       method: body === null ? 'GET' : 'POST', redirect: 'error', credentials: 'omit', signal,

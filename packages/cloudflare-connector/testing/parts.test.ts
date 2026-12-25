@@ -26,11 +26,11 @@ test('the registry refuses everything that is not one scoped, fixed read', () =>
     ['a path with dots', 'workers.list', (o) => { Object.assign(o, { request: get('/accounts/{account_id}/../x') }); }],
     ['a hole without a source', 'workers.list', (o) => { Object.assign(o, { request: get('/accounts/{account_id}/{anything}') }); }],
     ['an unused input', 'workers.list', (o) => { Object.assign(o.input, { thing: pattern }); }],
-    ['an account input', 'workers.list', (o) => { Object.assign(o.input, { accountId: pattern }); }],
+    ['an account input', 'workers.list', (o) => { Object.assign(o, { input: { accountId: pattern }, request: get('/accounts/{account_id}/{thing}') }); }],
     ['an input for the account hole', 'workers.list', (o) => { Object.assign(o.input, { thing: { ...pattern, param: 'account_id' } }); }],
     ['an open pattern', 'd1.columns.list', (o) => { Object.assign(o.input['table'] ?? {}, { pattern: '[a-z]+' }); }],
-    ['an sql input', 'workers.list', (o) => { Object.assign(o.input, { sql: pattern }); }],
-    ['a reserved input', 'workers.list', (o) => { Object.assign(o.input, { cursor: pattern }); }],
+    ['an sql input', 'workers.list', (o) => { Object.assign(o, { input: { sql: pattern }, request: get('/accounts/{account_id}/{thing}') }); }],
+    ['a reserved input', 'workers.list', (o) => { Object.assign(o, { input: { cursor: pattern }, request: get('/accounts/{account_id}/{thing}') }); }],
     ['a post without a reason', 'd1.tables.list', (o) => { Object.assign(o.request, { readBecause: '' }); }],
     ['a mutation', 'analytics.limits.get', (o) => { Object.assign(o.request, { document: 'mutation { x }' }); }],
     ['an unbound query', 'analytics.limits.get', (o) => { Object.assign(o.request, { variables: {} }); }],
@@ -87,7 +87,7 @@ test('the HTTP transport sends one plain request to the API origin and stops at 
   await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null }, { ...how, credential: 'a\r\nx: y' }), { code: 'CREDENTIAL_INVALID' });
   assert.equal(calls.length, 2);
   let pulled = 0;
-  answer = () => new Response(new ReadableStream({ pull(c) { pulled += 1; c.enqueue(new Uint8Array(60)); } }));
+  answer = () => new Response(new ReadableStream({ pull(c) { pulled += 1; if (pulled > 50) c.close(); else c.enqueue(new Uint8Array(60)); } }));
   await assert.rejects(get('/a'), { code: 'RESPONSE_TOO_LARGE' });
   assert.ok(pulled < 5, 'an endless answer is not read to the end');
 });
