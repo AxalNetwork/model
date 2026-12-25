@@ -52,15 +52,15 @@ node src/research/test/simulate.ts
 ```
 
 `benchmark` runs the same comparison on tasks you supply: equal questions and total budget, the order changing with every
-task, one uncounted run first, and answers that no reader sees. On 25 December 2026 it ran 52 tasks with 208 development
+task, one uncounted run first, and answers that no reader sees. On 25 December 2026 it ran 51 tasks with 204 development
 questions about StudioOS, with a reader that only repeats what the search quotes:
 
 | Real search, no model | One reader | Two readers |
 |---|---|---|
-| Right answers | 98/208 | 98/208 |
-| Distinct evidence | 115 | 115 |
-| Median time for a task | 2.0 s | 2.1 s |
-| Slowest 5% of tasks, from | 4.1 s | 3.9 s |
+| Right answers | 95/204 | 95/204 |
+| Distinct evidence | 113 | 113 |
+| Median time for a task | 1.8 s | 1.8 s |
+| Slowest 5% of tasks, from | 3.2 s | 3.3 s |
 
 Splitting the questions changes nothing by itself: the search runs in one process, so two readers take turns. Whatever a
 second reader is worth would have to come from the model. The gate returned `keep_one`. It always does for a reader without

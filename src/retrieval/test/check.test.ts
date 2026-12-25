@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, checkAnswer, type Claim } from '../index.ts';
+import { ask, checkAnswer, judge, type Claim } from '../index.ts';
 import { about } from '../check.ts';
 import { build, corpus, rights, toSource, withdraw, PURPOSE, decide } from './corpus.ts';
 
@@ -113,4 +113,8 @@ test('a passage about another table is not an answer, however alike the sentence
   assert.ok(more('How many times does `relayQueue` retry?', 'It retries 5 times.', '`relayQueue` reads jobs. It retries 5 times.'), 'the name stands one sentence earlier');
   assert.ok(more('How many times does relayQueue retry?', 'The relay queue retries 5 times.', ''), 'the same name, written apart');
   assert.ok(!more('How long do rows in error_logs stay, see docs/retention.md?', 'Rows in `audit_logs` stay 90 days.', 'Rows in `audit_logs` stay 90 days. Rows in `error_logs` stay 14 days.'));
+});
+
+test('a passage always supports its own words, whatever the names in it look like', () => {
+  for (const t of ['const keepRows = LIMIT_ROWS * HTTPServer.maxAge;', 'The IoT `exportRowsV2` job ends after 5 minutes.', 'Rows in dbo.AuditLog2 stay for 90 days, says ISO_8601.', 'class DOMParser extends XMLReader { MAX = 3 }', 'Über 5 Tage bleibt der Eintrag.']) assert.deepEqual([t, judge(t, t).verdict], [t, 'supported']);
 });

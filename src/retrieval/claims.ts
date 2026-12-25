@@ -34,7 +34,8 @@ export function judge(claim: string, quote: string): Support {
   const low = quote.toLowerCase();
   if (identifiers(claim).some((i) => !low.includes(i))) return { verdict: 'unsupported', reason: 'name_not_in_quote' };
   // Any capitalised word counts as a name, also the first one. A name that the quotation lacks changes whom the claim is about, however many other words agree.
-  if ((claim.match(/\p{Lu}[\p{L}\p{N}]*/gu) ?? []).some((n) => terms(n).some((t) => !have.has(t)))) return { verdict: 'unsupported', reason: 'name_not_in_quote' };
+  const whole = new Set(low.match(/[\p{L}\p{N}_]+/gu));
+  if ((claim.match(/(?<![\p{L}\p{N}_])\p{Lu}[\p{L}\p{N}_]*/gu) ?? []).some((n) => !whole.has(n.toLowerCase()) && terms(n).some((t) => !have.has(t)))) return { verdict: 'unsupported', reason: 'name_not_in_quote' };
   const qn = numbers(quote);
   if (numbers(claim).some((n) => !qn.includes(n))) return { verdict: qn.length ? 'contradicted' : 'unsupported', reason: 'number_not_in_quote' };
   if (opposed(claim, quote)) return { verdict: 'contradicted', reason: 'opposite_polarity' };

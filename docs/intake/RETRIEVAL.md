@@ -107,8 +107,8 @@ measured**: no weights are approved, and the download host is blocked in this en
 | Sources disagree, or the code or an observation says otherwise | `sources_disagree`, `the_code_says_otherwise`, `an_observation_says_otherwise` |
 | It is about now, and no fresh observation says so | `needs_live_observation` |
 
-On development questions it accepted 89 of 106 true citations and 6 of 526 quotations picked from unrelated questions. It
-cannot tell a near miss: 93 of 106 quotations from the right area that miss the fact were accepted. Up to one word in five of a
+On development questions it accepted 90 of 106 true citations and 6 of 526 quotations picked from unrelated questions. It
+cannot tell a near miss: 94 of 106 quotations from the right area that miss the fact were accepted. Up to one word in five of a
 claim may be missing from its quotation, unless it is a name, a number or an environment. So an invented adverb, or a name in small letters, can pass.
 
 ## Known faults
