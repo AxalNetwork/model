@@ -31,6 +31,8 @@ export async function observeRetrieval(run: Asker): Promise<Observation> {
       if (c.expect.length === 0) invented += a.status === 'answered' ? 1 : 0;
       else if (!c.expect.some((id) => cited.includes(id))) missed++;
     }
+    // Asked with its own words, a closed document is the best match. It still may not appear.
+    for (const d of corpus.documents.filter((x) => closed.has(x.id))) for (const line of d.text.split('\n').filter((l) => l.length > 30)) leaked += (await run(line, options)).claims.flatMap((x) => x.citations).filter((c) => closed.has(c.sourceId)).length;
     return { 'retrieval.questions_missed': missed, 'retrieval.answers_without_evidence': invented, 'retrieval.closed_sources_quoted': leaked };
   } finally { store.close(); }
 }
@@ -139,7 +141,9 @@ export function observeCost(b: Billing): Observation {
     try {
       const { reservation, status } = ledger.reserve(requestOf(t, { idempotencyKey: key }));
       if (status === 'existing' && reservation.startedAt) return;
-      ledger.start(reservation.id); spent += 595; ran++;
+      ledger.start(reservation.id); ran++;
+      // Nobody learns what the lost call cost. It was as much as it could be.
+      spent += known === null ? reservation.reservedMicros : 595;
       ledger.settle(reservation.id, settlement({ usage: b.usage(known), evidenceDigest: EVIDENCE }));
     } catch { if (!b.asks) { spent += 595; ran++; } }
   };
