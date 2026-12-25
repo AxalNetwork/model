@@ -1,0 +1,202 @@
+{
+ "q4-01": {
+  "cause": "build-failure",
+  "why": "SPA build fails on head with a missing export in the reports page; base build and an earlier commit are green.",
+  "sure": true
+ },
+ "q4-02": {
+  "cause": "insufficient-evidence",
+  "why": "Only scan was skipped, and the required rules could not be read, so it is unknown whether scan is required. security-check-missing is also defensible: scan ran on base.",
+  "sure": false
+ },
+ "q4-03": {
+  "cause": "insufficient-evidence",
+  "why": "Run failed but page 2 of its jobs is missing; every job that was read passed. The open issue is not evidence about this commit.",
+  "sure": true
+ },
+ "q4-04": {
+  "cause": "migration-conflict",
+  "why": "Two migration files share number 0052; the digest comparison fails on head and passes on base.",
+  "sure": true
+ },
+ "q4-05": {
+  "cause": "insufficient-evidence",
+  "why": "Shard 1 failed but its log ended before the failure lines, so the kind of failure is unknown; the collector line only repeats the shard name.",
+  "sure": true
+ },
+ "q4-06": {
+  "cause": "insufficient-evidence",
+  "why": "The ledger read timed out and the comparison was skipped, so no conflict was shown; why the ledger was unreachable is not recorded.",
+  "sure": true
+ },
+ "q4-07": {
+  "cause": "dependency-failure",
+  "why": "Every installing job fails at Install deps because the lockfile is out of sync with package.json; base installs fine.",
+  "sure": true
+ },
+ "q4-08": {
+  "cause": "flaky-test",
+  "why": "presence.test.ts fails in attempt 1 and passes in attempt 2 on the same commit.",
+  "sure": true
+ },
+ "q4-09": {
+  "cause": "insufficient-evidence",
+  "why": "The migrate job was cancelled, with no failure line, and the ledger and migration outcome are unknown. deployment-failure is also defensible because the release stopped in its migrate step.",
+  "sure": false
+ },
+ "q4-10": {
+  "cause": "insufficient-evidence",
+  "why": "Shard 6 was cancelled during its tests with no reason recorded; the collector failure only follows from that.",
+  "sure": true
+ },
+ "q4-11": {
+  "cause": "insufficient-evidence",
+  "why": "The head run ended in startup_failure without jobs or messages; the green jobs belong to another commit.",
+  "sure": true
+ },
+ "q4-12": {
+  "cause": "insufficient-evidence",
+  "why": "currency.test.ts fails on head but the baseline was not read, so main and this change cannot be told apart. red-main (the open issue says so) or code-error is also defensible.",
+  "sure": false
+ },
+ "q4-13": {
+  "cause": "insufficient-evidence",
+  "why": "scan is not seen on head, but the Security runs and page 2 of the checks were not returned, so absence is not proven.",
+  "sure": true
+ },
+ "q4-14": {
+  "cause": "insufficient-evidence",
+  "why": "All read checks passed and nothing failed; a workflows rule was not evaluated, so what else may be required is unknown.",
+  "sure": true
+ },
+ "q4-15": {
+  "cause": "insufficient-evidence",
+  "why": "layout.test.ts fails on head; the same shard failed then passed on base, but that log expired, so the same test is not proven. flaky-test or code-error is also defensible.",
+  "sure": false
+ },
+ "q4-16": {
+  "cause": "security-check-missing",
+  "why": "scan is required and absent on head in a complete read; the only recent success is on another commit.",
+  "sure": true
+ },
+ "q4-17": {
+  "cause": "migration-conflict",
+  "why": "The already applied file 0038_orders_status.sql was edited; the comparison fails on head and passes on base.",
+  "sure": true
+ },
+ "q4-18": {
+  "cause": "admission-failure",
+  "why": "The release policy refused the candidate because approval for this commit has expired; later jobs were skipped.",
+  "sure": true
+ },
+ "q4-19": {
+  "cause": "insufficient-evidence",
+  "why": "Jobs of the head run were not read; the type error belongs to another commit.",
+  "sure": true
+ },
+ "q4-20": {
+  "cause": "runner-capacity",
+  "why": "browser snapshots has waited about 23 hours for a self-hosted gpu runner and none took it; all else passed.",
+  "sure": true
+ },
+ "q4-21": {
+  "cause": "flaky-test",
+  "why": "retry.test.ts passes in the push run and fails in the scheduled run on the same commit.",
+  "sure": true
+ },
+ "q4-22": {
+  "cause": "insufficient-evidence",
+  "why": "The run was cancelled after about two minutes with no failure or reason recorded; the short wait of some shards proves no capacity problem.",
+  "sure": true
+ },
+ "q4-23": {
+  "cause": "runner-capacity",
+  "why": "Shard 4 lost its hosted runner during the tests; the collector failure follows from that.",
+  "sure": true
+ },
+ "q4-24": {
+  "cause": "build-failure",
+  "why": "The worker dry-run bundle fails because node:vm is not available in the target.",
+  "sure": true
+ },
+ "q4-25": {
+  "cause": "insufficient-evidence",
+  "why": "Publish and migrate succeeded; smoke was cancelled while waiting for rollout and never probed. The old version on the api host was seen before publish ended.",
+  "sure": true
+ },
+ "q4-26": {
+  "cause": "code-error",
+  "why": "The route table comparison fails deterministically on head because a route is missing in the client; it passes on base. The base Lighthouse failure is unrelated.",
+  "sure": true
+ },
+ "q4-27": {
+  "cause": "insufficient-evidence",
+  "why": "Records contradict each other: the run is completed with failure while a shard is still queued, and the collector is a success as a job but in progress as a check. runner-capacity is also defensible: the shard has had no runner for 240 minutes.",
+  "sure": false
+ },
+ "q4-28": {
+  "cause": "red-main",
+  "why": "The same TS2339 error in the same file is on the base commit.",
+  "sure": true
+ },
+ "q4-29": {
+  "cause": "insufficient-evidence",
+  "why": "Shard 2 is a failure with an assertion as a job, but a success as a check, and the run and collector are successes. code-error is also defensible from the assertion line.",
+  "sure": false
+ },
+ "q4-30": {
+  "cause": "insufficient-evidence",
+  "why": "The typecheck is a failure as a check but a success as a job, the run succeeded and there is no failure line.",
+  "sure": true
+ },
+ "q4-31": {
+  "cause": "insufficient-evidence",
+  "why": "Shard 1 failed then passed on the same commit, but the log of attempt 1 is gone, so neither the test nor a test failure is proven. flaky-test is also defensible.",
+  "sure": false
+ },
+ "q4-32": {
+  "cause": "insufficient-evidence",
+  "why": "The failed version probe and both host readings predate the publish step, so the old version was expected; the later smoke passed. No cause of a present failure is supported.",
+  "sure": true
+ },
+ "q4-33": {
+  "cause": "typecheck-failure",
+  "why": "TS2345 in session.ts fails the typecheck on head; base passes.",
+  "sure": true
+ },
+ "q4-34": {
+  "cause": "smoke-failure",
+  "why": "Published and both hosts serve the head version, but GET /api/health returns 500 instead of 200.",
+  "sure": true
+ },
+ "q4-35": {
+  "cause": "insufficient-evidence",
+  "why": "Admission failed while reading CI evidence; the policy was never evaluated and the log is missing. admission-failure is also defensible because the admission job stopped the release.",
+  "sure": false
+ },
+ "q4-36": {
+  "cause": "code-error",
+  "why": "discounts.test.ts fails the same way in both attempts on head and base is green; the open issue is about another test.",
+  "sure": true
+ },
+ "q4-37": {
+  "cause": "deployment-failure",
+  "why": "Publishing the Worker was refused because the QUEUE_EVENTS binding does not exist; hosts still serve the old version.",
+  "sure": true
+ },
+ "q4-38": {
+  "cause": "dependency-failure",
+  "why": "The dependency audit fails on head with a high severity advisory in a transitive package.",
+  "sure": true
+ },
+ "q4-39": {
+  "cause": "queue-delay",
+  "why": "The run is 3.5 minutes old; jobs are running or briefly queued and nothing has failed.",
+  "sure": true
+ },
+ "q4-40": {
+  "cause": "red-main",
+  "why": "export-csv.test.ts fails with the same assertion in both attempts on the base commit.",
+  "sure": true
+ }
+}
