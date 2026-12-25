@@ -16,8 +16,6 @@ export type RouteFacts = {
   /** Memory for models after the operating system, builds and headroom. Null when unknown, which refuses. */
   capacityBytes: number | null;
   hasAdapter: (modelId: string) => boolean;
-  /** False while the runtime keeps failing. Absent means that nobody watches. */
-  healthy?: (modelId: string) => boolean;
   rightsValid: (entry: ModelEntry) => boolean;
   /** Worst-case cost of this request in micro-units, or null when it has no price. */
   price: (entry: ModelEntry, inputTokens: number, outputTokens: number) => number | null;
@@ -55,7 +53,6 @@ function refusals(r: RouteRequest, f: RouteFacts, m: { entry: ModelEntry; digest
   when(e.locality !== 'hosted' && (f.capacityBytes === null || e.memory.peakBytes > f.capacityBytes), 'INSUFFICIENT_MEMORY');
   when(price === null, 'RATE_MISSING');
   when(!f.hasAdapter(e.id), 'ADAPTER_MISSING');
-  when(f.healthy?.(e.id) === false, 'MODEL_UNHEALTHY');
   return out;
 }
 
