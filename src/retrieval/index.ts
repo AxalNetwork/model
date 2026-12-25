@@ -5,7 +5,7 @@ export { arms, compareSearch, table, type Gauge, type SearchArm, type SearchComp
 export { conflictBetween, judge, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 export { sourcesFromGit, type Chunking, type CodeOptions } from './code-source.ts';
 export { OverlapReranker, TrigramEmbedder, type Embedder, type Reranker } from './embed.ts';
-export { evaluate, ratio, THRESHOLD, type Case, type CaseSet, type Need, type Ratio } from './evaluate.ts';
+export { evaluate, gives, needsOf, ratio, THRESHOLD, type Case, type CaseSet, type Need, type Ratio, type Spot } from './evaluate.ts';
 export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, type FindResult, type Strategy } from './find.ts';
 export { placesFor, type CodeGraph } from './graph.ts';
 export { toRecords, type RecordContext, type SourceKey } from './records.ts';

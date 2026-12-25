@@ -16,7 +16,9 @@ test('a retelling in another order and other words is found, also inside a longe
   const g = guard([STORY]);
   assert.ok(hits(g, RETOLD));
   assert.ok(hits(g, `${OTHER}\n${RETOLD}\nCookies are stored in the pantry, next to the tea and the long spoons that nobody uses in the summer months.`));
-  assert.ok(g.overlaps(RETOLD.split('. '), []), 'one sentence for each field');
+  const filler = Array.from({ length: 400 }, (_, i) => `padding${i}`).join(' ');
+  assert.ok(hits(g, `${filler} ${RETOLD} ${filler}`), 'lost in a long text');
+  assert.ok(g.overlaps(RETOLD.split(/((?:\S+\s+){5})/), []), 'five words for each field');
 });
 test('another text about the same component is not a retelling', () => { assert.ok(!hits(guard([STORY]), OTHER)); assert.ok(!hits(guard([OTHER]), STORY)); });
 test('code under other names is found, and other code is not', () => {

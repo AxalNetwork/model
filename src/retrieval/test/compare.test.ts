@@ -8,7 +8,8 @@ import { build, cases, corpus } from './corpus.ts';
 const gauge = () => { let t = 0; return { clock: () => (t += 1), memory: () => 5 * 2 ** 20 }; };
 
 test('every search runs on the same questions, and the synthetic models go through the real path', async () => {
-  const b = build(), r = await compareSearch(cases as CaseSet, b.options, arms({ embedder: new TrigramEmbedder(), reranker: new OverlapReranker() }), gauge());
+  const b = build(), real = new TrigramEmbedder(), batches: number[] = [], embedder: Embedder = { local: true, model: real.model, dims: real.dims, embed: (t) => { batches.push(t.length); return real.embed(t); } };
+  const r = await compareSearch(cases as CaseSet, b.options, arms({ embedder, reranker: new OverlapReranker() }), gauge());
   assert.deepEqual(r.rows.map((x) => x.arm), ['words', 'context', 'ranked', 'linked', 'linked + trigram-hash/1', 'linked + word-overlap/1', 'linked + trigram-hash/1 + word-overlap/1']);
   assert.equal(new Set(r.rows.map((x) => x.caseDigest)).size, 1);
   for (const x of r.rows) {
@@ -16,6 +17,7 @@ test('every search runs on the same questions, and the synthetic models go throu
     assert.equal(x.qualified, false, 'a synthetic corpus never qualifies'); assert.ok(x.blockers.includes('corpus_is_synthetic'));
     assert.ok(x.indexBytes > 0 && x.memoryBytes > 0 && x.latencyMs.p95 > 0);
   }
+  assert.ok(batches.some((n) => n > 5), 'the passages were embedded, not only the questions');
   assert.equal(table(r).split('\n').length, 9);
 });
 
@@ -37,6 +39,7 @@ test('a reranker reorders and never adds, and a wrong shape is an error', async 
 test('a question can be narrowed to some sources, which only ever takes away', async () => {
   const b = build(), q = 'What is SESSION_TTL_MINUTES?', cited = async (where: AskOptions['where']) => { const a = await ask(q, { ...b.options, ...(where ? { where } : {}) }); return a.claims.flatMap((c) => c.citations.map((x) => x.sourceId)); };
   assert.ok((await cited({ types: ['ts'] })).every((s) => s.endsWith('.ts')));
+  assert.ok(!(await cited({ types: ['sql'] })).includes('src/session.ts'));
   assert.ok((await cited({ paths: ['src/'] })).includes('src/session.ts'));
   assert.ok(!(await cited({ paths: ['src/session'] })).length, 'half a file name is not a folder');
   assert.ok(!(await cited({ roles: ['schema'] })).includes('src/session.ts'));

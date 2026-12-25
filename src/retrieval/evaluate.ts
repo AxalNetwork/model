@@ -30,13 +30,15 @@ export const MIN_ANSWERABLE = 100, MIN_UNANSWERABLE = 20;
 /** Refusals that say something was broken, not that the system knew it could not answer. */
 const FAULTS = new Set(['revocation_state_unavailable', 'evidence_withdrawn']);
 
-type Spot = { sourceId: string; locator: Hit['locator'] };
+export type Spot = { sourceId: string; locator: Hit['locator'] };
 const plain = (t: string) => t.toLowerCase().split(/\s+/).join(' ');
 const inFile = (n: Need, at: Spot) => n.passages.some((p) => p.path === at.sourceId);
 const holds = (n: Need, at: Spot, text: string) => {
   const l = at.locator;
   return n.passages.some((p) => p.path === at.sourceId && (l.kind !== 'lines' || (l.start <= p.end && l.end >= p.start))) && (!n.contains.length || n.contains.some((x) => plain(text).includes(plain(x))));
 };
+/** Whether one quote, standing where it does, gives one of the things an answer needs. */
+export const gives = holds;
 /** What a case needs, in one form. A set that names files only is satisfied by any passage of such a file that holds the text. */
 export const needsOf = (c: Case): Need[] => c.groups ?? (c.expect.length ? [{ contains: c.contains ? [c.contains] : [], passages: c.expect.map((path) => ({ path, start: 1, end: Number.MAX_SAFE_INTEGER })) }] : []);
 

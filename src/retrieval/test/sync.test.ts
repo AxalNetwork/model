@@ -144,3 +144,32 @@ test('the command imports a folder, prints counts only and refuses an index insi
   assert.match(run(join(home, 'private', 'research.db'), '--drive').stderr, /AXAL_DRIVE_TOKEN/);
   assert.equal(run(join(home, 'private', 'research.db')).status, 2);
 });
+
+test('new bytes under an old label, and an old text under a new label, are both read again', async () => {
+  const w = world(); await w.run(START.slice(0, 2)); w.reads.length = 0;
+  const swapped = await w.run([START[0]!, md(2, '# Sessions\n\nA member session ends after 31 minutes without a request.\n')], { asOf: '2026-01-16T00:00:00Z' });
+  assert.deepEqual([swapped.replaced, w.reads], [1, [keyOf(2)]]); w.reads.length = 0;
+  const renamed = await w.run([{ ...START[0]!, revision: 'r2' }, md(2, '# Sessions\n\nA member session ends after 31 minutes without a request.\n')], { asOf: '2026-01-17T00:00:00Z' });
+  assert.deepEqual([renamed.replaced, w.reads, w.store.holding('research').find((h) => h.sourceId === keyOf(1))!.revision], [1, [keyOf(1)], 'r2']);
+});
+
+test('if the new revision cannot be read, the old one is not served in its place', async () => {
+  const w = world(); await w.run(START);
+  const r = await w.run(START.map((d) => (d.n === 2 ? { ...d, revision: 'r2' } : d)), { asOf: '2026-01-16T00:00:00Z', before: () => { throw new DriveAccessError(403); } });
+  assert.deepEqual([r.failed, w.held()], [{ access_403: 1 }, keys(1, 3, 4, 5)]);
+});
+
+test('a refused manifest changes nothing, and a changed one is not accepted', async () => {
+  const w = world(); await w.run(START, { asOf: '2026-01-16T00:00:00Z' });
+  await assert.rejects(w.run(START.slice(0, 4)), /newer manifest/); assert.equal(w.held().length, 5);
+  const e = openExport(folder(START)), decisions = START.flatMap((d) => allowed(d.n)), rows = START.map((d): Row => [`A-${d.n}`, d.n]), { manifest } = runIntake(tabsOf(rows, rows), config({ asOf: '2026-01-17T00:00:00Z', observations: e.observations, decisions }));
+  await assert.rejects(syncResearch({ store: w.store, manifest: { ...manifest, entries: manifest.entries.slice(0, 4) }, decisions, revocations: () => [], reader: e.reader, now: () => NOW, scope: 'engineering' }), /digest/);
+  assert.equal(w.held().length, 5);
+});
+
+test('rights that end between the last check and the write stop that source only', async () => {
+  const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runIntake(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ observations: e.observations, decisions })), store = new EvidenceStore(':memory:');
+  const gone = appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'x', actor: 'owner', at: NOW }); let asked = 0, done = false;
+  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x) => { const c = await e.reader.read(x); done = true; return c; } }, revocations: () => (done && ++asked > 2 ? gone : []) });
+  assert.deepEqual([r.failed, store.holding('research')], [{ rights_ended_during_the_run: 1 }, []]);
+});

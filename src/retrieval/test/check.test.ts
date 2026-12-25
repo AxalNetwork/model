@@ -87,4 +87,14 @@ test('rights that end while a reranker runs still count', async () => {
   const reranker = { local: true as const, model: 'slow', score: async (_q: string, texts: string[]) => { b.state.ledger = withdraw([], rights(doc)); return texts.map(() => 0); } };
   const r = await checkAnswer(Q, claims, { ...b.options, reranker });
   assert.deepEqual([r.status, r.reason], ['refused', 'evidence_withdrawn']);
+  assert.ok(!r.leads.some((l) => l.sourceId === doc.id), 'nor is it named as a place to look');
+});
+
+test('a document loses against the code of this commit, and a claim must give the amount that was asked for', async () => {
+  const b = build(), q = 'Is the batch exporter enabled by default?', a = await ask(q, b.options), c = a.conflicts.find((x) => x.resolution === 'code_over_research')!;
+  const side = c.a.lane === 'research' ? c.a : c.b, r = await checkAnswer(q, [{ text: side.quote, citations: [side] }], b.options);
+  assert.deepEqual([r.status, r.reason], ['refused', 'the_code_says_otherwise']);
+  const true_ = await answered(), words = 'The relay queue retries a failed delivery', cite = true_.claims[0]!.citations[0]!;
+  const vague = await checkAnswer(Q, [{ text: words, citations: [cite] }], true_.b.options);
+  assert.deepEqual([vague.status, vague.reason], ['refused', 'claim_gives_no_amount']);
 });

@@ -38,7 +38,8 @@ function signed() {
   };
   const good = () => { const m = make(); proofs.put(m.own, sign(m.own)); proofs.put(m.review, sign(m.review)); assert.equal(decide(m.decision).ok, true); s.stage(m.l, m.records, []); return m; };
   const admitted = () => { const m = good(); assert.equal(s.admit(m.l.id, m.review, m.decision, []).state, 'verified'); return m; };
-  return { clock, world, db, proofs, rights, trust, s, sign, decide, make, good, admitted };
+  const file = () => lesson().lesson.sourceKeys[0]!.file!;
+  return { file, clock, world, db, proofs, rights, trust, s, sign, decide, make, good, admitted };
 }
 const revoke = (w: World, target: { type: 'key' | 'principal' | 'decision'; id: string }) => assert.equal(w.revoke(target).ok, true);
 const keyOf = (id: string) => signerOf(id).keyId;
@@ -99,6 +100,7 @@ test('a source, licence, permission, dependency or code change each hides the le
   const cases: [string, (x: ReturnType<typeof signed>) => string[]][] = [
     ['source withdrawn', (x) => find(x.s, {}, appendRevocation([], { sourceKey: KEY, uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }))],
     ['withdrawn in the rights ledger only', (x) => { x.rights.ledger = appendRevocation([], { sourceKey: KEY, uses: ['retrieval'], reason: 'withdrawn', actor: 'owner', at: NOW }); return find(x.s); }],
+    ['the bytes were withdrawn under another key', (x) => { x.rights.ledger = appendRevocation([], { sourceKey: 'src_other', contentDigest: x.file(), uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }); return find(x.s); }],
     ['licence now denies', (x) => { x.rights.decisions = [...allow(), ...allow({ verdict: 'deny' }).map((d) => ({ ...d, id: `${d.id}-deny` }))]; return find(x.s); }],
     ['permission for another purpose', (x) => { x.rights.decisions = allow({ purpose: 'marketing' }); return find(x.s); }],
     ['permission for another revision', (x) => { x.rights.decisions = allow({ revision: 'f'.repeat(40) }); return find(x.s); }],
@@ -124,7 +126,19 @@ test('a generation made while rights held is not activated after they ended', ()
   const store = new GenerationStore({ root: mkdtempSync(join(tmpdir(), 'gen-')), clock: x.clock, trust: x.trust, allowedSources: [KEY] });
   x.rights.decisions = [];
   assert.throws(() => store.activate(g, d, () => []), throwsCode('RIGHTS_NOT_CURRENT'));
+  // On the day it was made the rights still held. They ended before it was activated.
+  x.rights.decisions = allow({ expiresAt: new Date(Date.parse(NOW) + HOUR).toISOString() }); x.clock.advance(2 * HOUR);
+  assert.throws(() => store.activate(g, d, () => []), throwsCode('RIGHTS_NOT_CURRENT'));
   x.rights.decisions = allow();
   store.activate(g, d, () => []);
   assert.equal(store.lookup({ paths: [FILE], code: code(), ledger: () => [] }).lessons.length, 1);
+});
+
+test('a signature alone is not authority: the actions, the role and an active account are asked for as well', () => {
+  const m = signed().make(), who = parseDirectory(directoryDocument()), rights = { decisions: () => allow(), ledger: () => [], purpose: PURPOSE };
+  const t = (may: boolean, active = true) => signedTrust({ project: 'p', policyVersion: 'v', clock: new ManualClock(NOW), rights, proofs: { refusal: () => null }, authority: { isAuthentic: () => true, mayDecide: () => may, signatureRefusal: () => null }, directory: { project: 'p', get: (id: string) => { const x = who.get(id); return x && { ...x, active }; } } as never });
+  assert.equal(t(true).isAuthentic(m.decision), true); assert.equal(t(true).isAuthentic(m.review), true);
+  assert.equal(t(false).isAuthentic(m.decision), false);
+  assert.equal(t(true).isAuthentic({ ...m.decision, actions: [] }), false);
+  assert.equal(t(true, false).isAuthentic(m.review), false);
 });

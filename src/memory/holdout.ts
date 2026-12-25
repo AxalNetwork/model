@@ -12,7 +12,7 @@ const mark = (salt: string, kind: 'key' | 'run' | 'short', v: string) => sha256(
 export type SealedCase = { id: string; /** Issue, commit, record or file digests that identify the case. */ keys: string[]; texts: string[] };
 export type HoldoutFile = { format: 'holdout/2'; salt: string; cases: number; keys: string[]; short: string[]; runs: string[]; meaning: string[]; code: string[]; shape: string[]; digest: string };
 
-/** A shortened commit or digest is known by its first seven characters. */
+/** A shortened commit or digest is known by its first seven characters. It needs a letter and a digit, or words and dates would count. */
 const HEX = /^(?:sha256:)?(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])([0-9a-f]{7})[0-9a-f]{0,57}$/;
 const shorts = (t: string): string[] => names(t).flatMap((w) => HEX.exec(w)?.[1] ?? []);
 

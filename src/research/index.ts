@@ -1,4 +1,5 @@
 /** Everything other modules may use from research. */
+export { benchmark, quotingReader, type BenchOptions, type BenchQuestion, type BenchTask } from './bench.ts';
 export { compare, quantile, type Arm, type Comparison, type Gate, type Pair } from './compare.ts';
 export { runResearch, type Outcome, type ReaderContext, type ReaderFn, type ResearchResult, type RunOptions, type Timer } from './coordinate.ts';
 export { RESEARCH_CODES, type ResearchCode } from './error.ts';
