@@ -15,6 +15,19 @@ export type PacketDraft = Pick<HandoffPacket, 'taskId' | 'purpose' | 'authorId' 
 /** One change for one issue on one base always has the same id, whoever prepares it and whenever. */
 export const packetIdOf = (p: { repository: string; issue: number; base: { sha: string }; patch: { digest: string } }): string => deriveId('art', 'handoff', p.repository, p.issue, p.base.sha, p.patch.digest);
 
+/** The digest that the sandbox gave to exactly these files on exactly this commit. */
+export const patchDigestOf = (sourceSha: string, { baseTreeDigest, files }: Pick<HandoffPacket['patch'], 'baseTreeDigest' | 'files'>): string => digestOf({ schemaVersion: '1.0.0', kind: 'PatchManifest', sourceSha, baseTreeDigest, files });
+
+/** What a run proves, from the subject that the runner signed. */
+function evidenceOf({ subject }: ReceiptEvidence, patch: HandoffPacket['patch'], config: HandoffConfig): { type: 'test' | 'security'; name: string } {
+  const { commandId, files, change, step } = subject;
+  if (commandId === undefined && typeof change === 'string') return { type: 'test', name: `trial ${String(step)}`.slice(0, 200) };
+  if (commandId !== 'node.test' || !Array.isArray(files) || !files.length || !files.every((f) => typeof f === 'string')) return refuse('RECEIPT_MISSING', 'a receipt is not about a test run');
+  const changed = new Set(patch.files.map((f) => f.path));
+  const security = files.every((f) => config.securityTests.includes(f) && !changed.has(f));
+  return { type: security ? 'security' : 'test', name: `node.test ${files.join(' ')}`.slice(0, 200) };
+}
+
 /** Puts the evidence together. It grants nothing: `verifyBundle` decides whether the packet holds. */
 export function buildPacket(draft: PacketDraft, evidence: Pick<HandoffBundle, 'receipts' | 'review'>, context: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): HandoffBundle {
   const { ttlMs = DAY / 2, ...body } = draft;
@@ -22,7 +35,7 @@ export function buildPacket(draft: PacketDraft, evidence: Pick<HandoffBundle, 'r
   const { record: review } = evidence.review;
   const packet = withDigest({
     schemaVersion: '1.0.0', kind: 'HandoffPacket', id: packetIdOf({ repository: config.repository, ...draft }), project: engine.project, repository: config.repository, sourceSha: draft.base.sha, policyVersion: engine.policy.version, createdAt: nowUtc(clock), expiresAt: toUtc(clock.nowMs() + ttlMs), ...body,
-    receipts: evidence.receipts.map((e) => ({ type: e.type, name: e.name, id: e.record.id, digest: e.record.digest })), review: { id: review.id, digest: review.digest, reviewerId: review.actor.id },
+    receipts: evidence.receipts.map((e) => ({ ...evidenceOf(e, draft.patch, config), id: e.record.id, digest: e.record.digest })), review: { id: review.id, digest: review.digest, reviewerId: review.actor.id },
   } as Omit<HandoffPacket, 'digest'>);
   return { packet, receipts: evidence.receipts, review: evidence.review };
 }
@@ -46,11 +59,14 @@ export function verifyBundle(bundle: HandoffBundle, context: { engine: PolicyEng
     if (f.before === f.after) refuse('PACKET_INVALID', 'a listed file has no change');
   }
   if (new Set(p.patch.files.map((f) => f.path.toLowerCase())).size !== p.patch.files.length) refuse('PACKET_INVALID', 'a file is listed twice');
+  if (p.patch.digest !== patchDigestOf(p.sourceSha, p.patch)) refuse('PACKET_CHANGED', 'the listed files are not the ones that were tested');
   if (scanValue(p).length) refuse('PACKET_UNSAFE', 'the packet contains what looks like a secret or a private link');
   if (!['test', 'security'].every((type) => p.receipts.some((r) => r.type === type)) || bundle.receipts.length !== p.receipts.length) refuse('RECEIPT_MISSING', 'test and security evidence are both needed');
+  if (new Set(p.receipts.map((r) => r.id)).size !== p.receipts.length) refuse('RECEIPT_MISSING', 'one receipt is listed twice');
   p.receipts.forEach((listed, i) => {
     const e = bundle.receipts[i];
-    if (!e || e.type !== listed.type || e.name !== listed.name || e.record.id !== listed.id || e.record.digest !== listed.digest) return refuse('RECEIPT_MISSING', 'a listed receipt was not supplied');
+    const proves = e && evidenceOf(e, p.patch, config);
+    if (!e || proves?.type !== listed.type || proves.name !== listed.name || e.record.id !== listed.id || e.record.digest !== listed.digest) return refuse('RECEIPT_MISSING', 'a listed receipt was not supplied');
     checkReceipt(e, p, context);
   });
   checkReview(bundle, context);
@@ -77,15 +93,19 @@ function checkReview({ packet: p, review }: HandoffBundle, { engine, clock }: { 
   if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('REVIEW_STALE', 'the review is too old');
 }
 
+/** Text from a model must not mention people, link or close issues, or open HTML that hides something. */
+const plain = (text: string): string => text.replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;')).replace(/@(?=[A-Za-z0-9])/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b').replace(/\bGH-(?=\d)/gi, '$&\u200b')
+  .replace(/\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?\s*(?:#|\[|https?:|GH-|[\w.-]+\/[\w.-]+#))/gi, '$1\u200b');
+/** A title is plain text on GitHub, so it keeps its angle brackets. A squash merge can put it into a commit message. */
+export const renderTitle = (p: Pick<HandoffPacket, 'title'>): string => plain(p.title).replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
 /** The pull request text, in the headings of the product's own template. */
 export function renderBody(p: HandoffPacket): string {
-  // Text from a model must not mention people, link issues or open HTML that hides something.
-  const plain = (text: string): string => text.replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;')).replace(/@(?=[A-Za-z0-9])/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b').replace(/\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?\s*(?:#|https?:))/gi, '$1\u200b');
   const list = (items: string[]): string => items.map((i) => `- ${plain(i).replace(/\s+/g, ' ')}`).join('\n');
   return [
     '## Objective', plain(p.summary), `${p.purpose === 'main_repair' ? 'Repairs main. ' : ''}Closes #${p.issue}`,
-    '## Files changed', p.patch.files.map((f) => `- \`${f.path.replace(/`/g, '')}\` (${f.before === null ? 'new' : f.after === null ? 'deleted' : 'changed'})`).join('\n'),
-    '## Testing', p.receipts.map((r) => `- ${r.type}: ${plain(r.name)}, receipt \`${r.digest}\``).join('\n'), 'These runs used a copy of the base commit. The checks of this repository have not run yet.',
+    '## Files changed', p.patch.files.map((f) => `- \`${f.path.replace(/`/g, '')}\` (${f.before === null ? 'new' : f.after === null ? 'deleted' : 'changed'}${f.executable ? ', executable' : ''})`).join('\n'),
+    '## Testing', p.receipts.map((r) => `- ${r.type}: ${plain(r.name)}, receipt \`${r.digest}\``).join('\n'), 'These runs used a copy of the base commit. The checks of this repository have not run yet. The code under test chooses its own exit code, so read the tests as well.',
     '## Risks', list([...p.securityNotes, ...p.limitations]), `Rollback: ${plain(p.rollback)}`,
     '## Review requested', `Independent review \`${p.review.digest}\` by \`${p.review.reviewerId}\` accepted patch \`${p.patch.digest}\` on base \`${p.base.sha}\`. A person must still review and land this draft.`,
     `Packet \`${p.digest}\``,

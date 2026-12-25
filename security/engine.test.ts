@@ -251,6 +251,7 @@ test('an authority that changed after the allow is noticed by recheck, in every 
   const people = (change: (p: ReturnType<typeof directoryDocument>['principals']) => ReturnType<typeof directoryDocument>['principals']) => ({ ...directoryDocument(), principals: change(directoryDocument().principals) });
   const cases: [string, (w: World, digest: string) => string | null][] = [
     ['PRINCIPAL_REVOKED', (w, digest) => { w.revoke({ type: 'principal', id: 'agent:reader-1' }); return w.engine.recheck(digest); }],
+    ['KEY_REVOKED', (w, digest) => { w.revoke({ type: 'key', id: keyIdOf('agent:reader-1') }); return w.engine.recheck(digest); }],
     ['PRINCIPAL_INACTIVE', (w, digest) => new World({ db: w.db, clock: w.clock, directory: people((all) => all.map((p) => (p.id === 'agent:reader-1' ? { ...p, active: false } : p))) }).engine.recheck(digest)],
     ['PRINCIPAL_UNKNOWN', (w, digest) => new World({ db: w.db, clock: w.clock, directory: people((all) => all.filter((p) => p.id !== 'agent:reader-1')) }).engine.recheck(digest)],
     ['REQUEST_INVALID', (w, digest) => { w.db.run('DROP TRIGGER security_requests_no_update'); w.db.run("UPDATE security_requests SET body = replace(body, 'index.ts', 'other.ts')"); return w.engine.recheck(digest); }],
@@ -298,4 +299,13 @@ test('an exact approval is for one subject and one task, for a day, by somebody 
   const document = directoryDocument();
   const demoted = { ...document, principals: document.principals.map((p) => (p.id === 'human:approver-2' ? { ...p, roles: ['read'] } : p)) };
   assert.match(attempt({ directory: demoted }), /^APPROVAL_FORGED$/);
+});
+
+test('a grant cannot live longer by claiming a later start', () => {
+  const w = new World();
+  const day = 24 * HOUR;
+  const attempt = (over: object): string | null => refusedCode(w, w.bundle(w.grant('agent:reader-1', { ...read, ...over }), 'human:approver-1', { expiresAt: w.now(400 * day) }));
+  assert.equal(attempt({ createdAt: w.now(360 * day), notBefore: w.now(), expiresAt: w.now(367 * day) }), 'GRANT_TOO_LONG');
+  assert.equal(attempt({ createdAt: w.now(1), expiresAt: w.now(day) }), 'GRANT_TOO_LONG');
+  assert.equal(attempt({ createdAt: w.now(-day), notBefore: w.now(), expiresAt: w.now(6 * day) }), null);
 });
