@@ -44,7 +44,7 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 
 | Blocker | Why | Who can lift it |
 | --- | --- | --- |
-| No generated patch may run in `NamespaceBackend` | The repair in pull request 53 has no independent review, and its probe must also hold on the GitHub runner. No module supplies the authorizer that untrusted code needs, so it is refused | An independent reviewer |
+| No generated patch may run in `NamespaceBackend` | The repair in pull request 53 has no independent review. Its probe holds on the GitHub runner since 25 December 2026, but every other machine has to pass it too. No module supplies the authorizer that untrusted code needs, so it is refused | An independent reviewer |
 | A trial receipt of `src/runner/` does not fit the handoff | It names the digest of a `ChangeSet`, and the handoff needs the digest of a `PatchManifest`. It is refused. Receipts of the sandbox fit | Session 05 (#17) |
 | Code under test chooses its own exit code | `process.exit(0)` passes a run. The draft text says so, and the reviewer must read the tests | Accepted risk, needs an owner (#16) |
 | Real GitHub drafts | Only a mock publisher exists. `reconcile` cannot see that another process is still sending | Needs a separate design and approval (#19) |
