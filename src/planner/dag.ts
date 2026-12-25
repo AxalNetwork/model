@@ -22,6 +22,21 @@ function findCycle(waiting: ReadonlyMap<string, ReadonlySet<string>>): string[] 
   return [...path.slice(path.indexOf(node)), node];
 }
 
+/**
+ * Everything that is complete before a node can start. A verifier starts while the step it verifies
+ * still awaits review, so waiting for a verifier alone does not mean that its step is settled.
+ */
+export function settledBefore(edges: ReadonlyMap<string, readonly string[]>, verifies: ReadonlyMap<string, string | null>, node: string): Set<string> {
+  const settled = new Set<string>();
+  const seen = new Set<string>();
+  const stack = [node];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) for (const dep of edges.get(next) ?? []) {
+    if (verifies.get(next) !== dep) settled.add(dep);
+    if (!seen.has(dep)) { seen.add(dep); stack.push(dep); }
+  }
+  return settled;
+}
+
 /** Everything a node depends on, directly or not. */
 export function ancestors(edges: ReadonlyMap<string, readonly string[]>, node: string): Set<string> {
   const seen = new Set<string>();

@@ -1,0 +1,165 @@
+{
+  "recordVersion": "1.0.0",
+  "manifestId": "local-recovery-2026-12",
+  "manifestDigest": "sha256:ac627fb03f261640cf16f47abd9bbe99a0e781b348220e7b36c62162c0f823a7",
+  "sourceCommit": "cc09c022b4e2c4d5f40a1481e0f878f310f04d6a",
+  "cleanTree": true,
+  "operator": "author",
+  "node": "v22.24.0",
+  "platform": "linux-x64",
+  "startedAt": "2026-12-25T14:23:25.154Z",
+  "finishedAt": "2026-12-25T14:23:28.495Z",
+  "results": [
+    {
+      "id": "clean-install",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:25.154Z",
+      "observed": "Installed from the npm cache, schemas valid, status ok, working tree clean",
+      "remainingRisk": "A machine without this npm cache needs the network once",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": null
+    },
+    {
+      "id": "emergency-stop",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.091Z",
+      "observed": "Write refused, sending off, earlier approval refused, the writer needs reconciliation",
+      "remainingRisk": "A process that ignores its lease is only stopped by the sandbox (#16)",
+      "haltMs": 5.2,
+      "restoreMs": null,
+      "lostRecords": 0
+    },
+    {
+      "id": "tool-revocation",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.140Z",
+      "observed": "Next write NOT_AUTHENTIC, next start refused",
+      "remainingRisk": "The real authority and tool broker (#4, #13) are not connected yet",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": null
+    },
+    {
+      "id": "old-lease",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.163Z",
+      "observed": "All earlier leases STALE_FENCE, new numbers are higher than every old one",
+      "remainingRisk": "Needs a clock that is not behind the old machine",
+      "haltMs": null,
+      "restoreMs": 7.1,
+      "lostRecords": 0
+    },
+    {
+      "id": "missing-backup",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.221Z",
+      "observed": "BACKUP_MISSING, nothing created, new state starts empty",
+      "remainingRisk": "Every record is lost: plans, decisions, receipts. Indexes and mirrors can be rebuilt",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": null
+    },
+    {
+      "id": "interrupted-restore",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.228Z",
+      "observed": "Nothing activated, the second run restored every record, a third refuses to overwrite",
+      "remainingRisk": "Tested by an exception, not by cutting power",
+      "haltMs": null,
+      "restoreMs": 6.8,
+      "lostRecords": 0
+    },
+    {
+      "id": "revoked-source",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.260Z",
+      "observed": "Source and 2 dependent claims removed, 0 revoked records and no revoked text left, 1 plan cancelled",
+      "remainingRisk": "Task and review text is kept for audit and could paraphrase a source. The old backup still holds it until deleted",
+      "haltMs": null,
+      "restoreMs": 11.7,
+      "lostRecords": 0
+    },
+    {
+      "id": "corrupted-state",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.308Z",
+      "observed": "Damage detected, restored halted, 6 records newer than the snapshot lost. A damaged backup is refused",
+      "remainingRisk": "Everything after the last snapshot is lost, so backup frequency sets the loss",
+      "haltMs": null,
+      "restoreMs": 7.9,
+      "lostRecords": 6
+    },
+    {
+      "id": "corrupted-index",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.341Z",
+      "observed": "INDEX_CORRUPT, the rebuild has the same digest, the revoked source is absent",
+      "remainingRisk": "Uses a synthetic index. Repeat with the real one (#8, #9)",
+      "haltMs": null,
+      "restoreMs": 0.2,
+      "lostRecords": 0
+    },
+    {
+      "id": "stale-model",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.345Z",
+      "observed": "Changed model refused, rollback skipped a missing one, expired approval refused, no model left in service when none qualified",
+      "remainingRisk": "Synthetic files. No real weights or serving process (#11, #24)",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": null
+    },
+    {
+      "id": "no-network",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.353Z",
+      "observed": "Snapshot, halt and restore finished, 0 network calls",
+      "remainingRisk": "The whole suite also runs in a network namespace with no interface",
+      "haltMs": 3.5,
+      "restoreMs": 8,
+      "lostRecords": 0
+    },
+    {
+      "id": "notifications-unavailable",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.384Z",
+      "observed": "Plan completed, halt worked, 13 reports waited and were then sent",
+      "remainingRisk": "Nobody is told while the remote side is down. A person must look at the status command",
+      "haltMs": 0.2,
+      "restoreMs": null,
+      "lostRecords": 0
+    },
+    {
+      "id": "cost-reconciliation",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.441Z",
+      "observed": "The full budget of the attempt counted as spent",
+      "remainingRisk": "Only the count of the planner. Repeat with the real ledger (#12)",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": 0
+    },
+    {
+      "id": "evidence-quarantine",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.451Z",
+      "observed": "Changed receipt quarantined, expired receipt unreadable and then deleted",
+      "remainingRisk": "The bucket is an offline stand-in",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": 0
+    },
+    {
+      "id": "backup-retention",
+      "status": "passed",
+      "startedAt": "2026-12-25T14:23:28.461Z",
+      "observed": "3 of 4 backups listed with a reason and deleted by hand, the last one restores",
+      "remainingRisk": "A person deletes them. Copies made outside the backup folder are not found",
+      "haltMs": null,
+      "restoreMs": null,
+      "lostRecords": 0
+    }
+  ],
+  "digest": "sha256:8067a1c4801ffb5686b7da0d160f419c1484347477ed586159cabaab9e2762d0"
+}
