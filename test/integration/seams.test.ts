@@ -158,7 +158,7 @@ test('retrieval, planner and operations: cited research reaches a plan, and a wi
   const records = toRecords(answer, { project: PROJECT, taskId: root.id, sourceSha: SOURCE_SHA, policyVersion: POLICY, createdAt: s.w.now(), actor: actor('agent', 'reader-1'), repository: 'AxalNetwork/StudioOS' });
   assert.ok(records.sources.length && records.claims.length);
   const plan = s.propose({ sources: records.sources, claims: records.claims });
-  assert.equal(plan.uncertainClaims[0]?.state, 'reported', 'research stays a report, not a fact');
+  assert.equal(plan.claims[0]?.state, 'reported', 'research stays a report, not a fact');
 
   const source = records.sources[0];
   assert.ok(source);
