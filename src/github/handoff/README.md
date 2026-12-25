@@ -18,7 +18,8 @@ push to main, deploy or start a workflow.
 
 | Area | Refused when |
 | --- | --- |
-| Evidence | A test or security receipt is missing, failed, skipped, older than a day, about another patch, or not signed by a runner. |
+| Files | The listed files do not give the digest that was tested, reviewed and approved. |
+| Evidence | A test or security receipt is missing, listed twice, failed, skipped, older than a day, about another patch, or not signed by a runner. |
 | Review | It is not signed or not accepted, is about another patch, or comes from the author's own controller. |
 | Product | Main moved or is red; a required check on the base commit is missing, queued, failed, skipped or from another app; the rules changed; the issue is closed or claimed; an open pull request covers it; or the read was partial or over a minute old. |
 | Change | It touches workflows, agent rules, code owners, the change log or an existing migration; it names another branch pattern; or its text looks like it holds a secret. |
@@ -41,10 +42,16 @@ packet for the same issue is refused. If the publisher gives no clear answer, th
   the red-main alert. That adapter does not exist yet.
 - `ReceiptEvidence` takes receipts of the sandbox (#16) and of the trial runner (#17). Both must be signed
   with an `Attestation` for the purpose `receipt`. The trial runner signs in its own format today.
+- `HandoffConfig.securityTests` lists the exact files that count as security tests. A run is security evidence
+  only if it ran nothing else and the change left them alone. Labels of the sender are ignored.
+- The patch digest must be that of the sandbox's `PatchManifest`. The trial runner must use the same digest.
 - `review` is the shared `Review` contract, signed for the purpose `review` (#18).
 
 ## Limitations
 
+- **A passing receipt does not prove that the tests ran.** The code under test chooses its own exit code, so
+  `process.exit(0)` passes. The draft says so, and the reviewer must read the tests. The trial runner (#17)
+  expects named tests and refuses this case.
 - The checks of the product run only after a real draft exists. Before that, the packet has our own test
   runs and the state of the base commit. `stageReport` covers the time after it.
 - Main can still move between the last read and the creation of a draft. The product's own rules catch that.

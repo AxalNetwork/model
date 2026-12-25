@@ -4,7 +4,7 @@ import {
 } from '#shared';
 import { Leases, type Lease } from './leases.ts';
 import { coveredBy, overlaps } from './paths.ts';
-import { createPlan, planDigest, type Plan, type PlanIssue, type PlanRequest, type PlanStep } from './plan.ts';
+import { createPlan, planDigest, withoutText, type Plan, type PlanIssue, type PlanRequest, type PlanStep } from './plan.ts';
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; code: string; message: string; retryable: boolean };
 export type Usage = { inputTokens: number; outputTokens: number };
@@ -51,13 +51,19 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'planner', sql: `
   CREATE TABLE planner_events (seq INTEGER PRIMARY KEY AUTOINCREMENT, plan_id TEXT NOT NULL, task_id TEXT NOT NULL, at TEXT NOT NULL, from_state TEXT NOT NULL, to_state TEXT NOT NULL, reason TEXT, attempt INTEGER NOT NULL) STRICT;
   CREATE TRIGGER planner_events_no_update BEFORE UPDATE ON planner_events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
   CREATE TRIGGER planner_events_no_delete BEFORE DELETE ON planner_events BEGIN SELECT RAISE(ABORT, 'events are append-only'); END;
+` }, { id: 2, name: 'fence_floor', sql: `
+  CREATE TABLE planner_fence_floor (only INTEGER PRIMARY KEY CHECK (only = 1), floor INTEGER NOT NULL) STRICT;
+` }, { id: 3, name: 'attempt_decision_and_erasure', sql: `
+  ALTER TABLE planner_steps ADD COLUMN decision_id TEXT;
+  ALTER TABLE planner_plans ADD COLUMN erased TEXT;
 ` }];
 
-type StepRow = StepStatus & { plan: Plan; step: PlanStep; fence: number | null; startedMs: number; changedAt: string; receiptId: string | null; spent: AttemptBudget };
+type StepRow = StepStatus & { plan: Plan; step: PlanStep; fence: number | null; decisionId: string | null; startedMs: number; changedAt: string; receiptId: string | null; spent: AttemptBudget };
 type PlanRow = { plan: Plan; decisionId: string | null; cancelled: boolean; reauthorizeAfter: string };
 
 const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
 const no = (code: string, message: string, retryable = false): { ok: false; code: string; message: string; retryable: boolean } => ({ ok: false, code, message, retryable });
+const isTtl = (ms: number): boolean => Number.isSafeInteger(ms) && ms > 0;
 const isDone = (s: TaskState): boolean => s === 'complete' || s === 'refused';
 
 /**
@@ -90,12 +96,14 @@ export class PlannerEngine {
     const result = createPlan({ ...request, now: this.#now() });
     if (!result.ok) return { ok: false, code: 'PLAN_REFUSED', message: result.issues.map((i) => i.code).join(', '), retryable: false, issues: result.issues };
     const { plan } = result;
-    return this.#db.transaction(() => {
+    return this.#command((): Outcome<Plan> => {
       const existing = this.#db.get('SELECT digest FROM planner_plans WHERE root_task_id = ?', [plan.rootTaskId]);
       if (existing) return existing['digest'] === plan.digest ? ok(plan) : no('IDEMPOTENCY_CONFLICT', 'this task already has a different plan');
       this.records.put(request.root);
       for (const record of [...request.sources, ...request.claims, ...plan.steps.map((s) => s.task)]) this.records.put(record);
-      this.#db.run('INSERT INTO planner_plans (id, root_task_id, digest, body, reauthorize_after) VALUES (?, ?, ?, ?, ?)', [plan.id, plan.rootTaskId, plan.digest, canonicalize(plan), plan.createdAt]);
+      // A decision from before a halt or a restore stays void, also for a plan that is proposed again after it.
+      const halted = String(this.#db.get('SELECT max(at) AS at FROM planner_halts')?.['at'] ?? '');
+      this.#db.run('INSERT INTO planner_plans (id, root_task_id, digest, body, reauthorize_after) VALUES (?, ?, ?, ?, ?)', [plan.id, plan.rootTaskId, plan.digest, canonicalize(plan), halted > plan.createdAt ? halted : plan.createdAt]);
       plan.steps.forEach((s, i) => this.#db.run("INSERT INTO planner_steps (task_id, plan_id, position, state, changed_at) VALUES (?, ?, ?, 'proposed', ?)", [s.task.id, plan.id, i, this.#now()]));
       return ok(plan);
     });
@@ -135,6 +143,7 @@ export class PlannerEngine {
 
   /** Checks everything again at the moment of use, then grants a fenced lease for one attempt. */
   start(input: { requestId: string; taskId: string; actorId: string; ttlMs: number }): Outcome<StepLease> {
+    if (!isTtl(input.ttlMs)) return no('TTL_INVALID', 'ttlMs must be a positive whole number');
     return this.#once('start', input, () => {
       const s = this.#step(input.taskId);
       if (!s) return no('NOT_FOUND', 'no such step');
@@ -159,17 +168,19 @@ export class PlannerEngine {
       if (short) return no(short, 'the budget ledger does not cover this attempt');
       const attempt = s.attempt + 1;
       const lease = this.leases.acquire(resourceOf(s), input.actorId, Math.min(input.ttlMs, attemptBudget.wallMs));
-      this.#db.run('UPDATE planner_steps SET attempt = ?, fence = ?, started_ms = ? WHERE task_id = ?', [attempt, lease.fence, this.#o.clock.nowMs(), s.taskId]);
+      this.#db.run('UPDATE planner_steps SET attempt = ?, fence = ?, started_ms = ?, decision_id = ? WHERE task_id = ?', [attempt, lease.fence, this.#o.clock.nowMs(), row.decisionId, s.taskId]);
       this.#move({ ...s, attempt }, 'running', null);
       return ok({ ...lease, taskId: s.taskId, attempt, budget: attemptBudget });
-    });
+      // A repeat may return the lease only while it can still be used.
+    }, (lease) => this.#leaseRefusal(this.#step(input.taskId), { actorId: input.actorId, fence: lease.fence }));
   }
 
   /** Extends the lease of a running step, never past its time budget. */
   renew(input: { taskId: string; actorId: string; fence: number; ttlMs: number }): Outcome<Lease> {
+    if (!isTtl(input.ttlMs)) return no('TTL_INVALID', 'ttlMs must be a positive whole number');
     return this.#command(() => {
       const s = this.#step(input.taskId);
-      const refusal = this.#leaseRefusal(s, input) ?? (s && this.#authorization(this.#plan(s.plan.id) as PlanRow));
+      const refusal = this.#useRefusal(s, input);
       if (!s || refusal) return refusal ?? no('NOT_FOUND', 'no such step');
       const left = this.#attemptBudget(s, s.attempt - 1).wallMs - (this.#o.clock.nowMs() - s.startedMs);
       if (left < 1) return no('BUDGET_EXHAUSTED', 'the time budget of this attempt is used up');
@@ -188,7 +199,7 @@ export class PlannerEngine {
   leaseRefusal(input: { taskId: string; actorId: string; fence: number }): string | null {
     const s = this.#step(input.taskId);
     if (this.haltId()) return 'HALTED';
-    const refusal = this.#leaseRefusal(s, input) ?? (s && this.#authorization(this.#plan(s.plan.id) as PlanRow));
+    const refusal = this.#useRefusal(s, input);
     return !s || refusal ? refusal?.code ?? 'NOT_FOUND' : null;
   }
 
@@ -244,7 +255,8 @@ export class PlannerEngine {
     return this.#db.transaction(() => {
       const changed: string[] = [];
       for (const { task_id: id } of this.#db.all('SELECT task_id FROM planner_steps ORDER BY plan_id, position')) {
-        const s = this.#step(String(id)) as StepRow;
+        const s = this.#readable(String(id));
+        if (!s) continue; // every command on a damaged plan is refused, and the others must still move
         if (s.state === 'running' && this.leases.isExpired(resourceOf(s))) { this.#lose(s, 'LEASE_EXPIRED'); changed.push(s.taskId); }
         else if ((s.state === 'proposed' || s.state === 'authorized' || s.state === 'awaiting_review') && this.#now() >= s.step.task.deadline) { this.#refuse(s, 'DEADLINE_PASSED'); changed.push(s.taskId); }
       }
@@ -284,14 +296,34 @@ export class PlannerEngine {
       const halt = { id: deriveId('art', 'halt', sequence, at), digest: digestOf({ sequence, at, by: input.actorId, reason: input.reason }) };
       this.#db.run('INSERT INTO planner_halts VALUES (?, ?, ?, ?, ?, NULL)', [halt.id, halt.digest, input.actorId, input.reason, at]);
       this.#db.run('UPDATE planner_plans SET reauthorize_after = ?', [at]);
-      for (const { task_id: id } of this.#db.all("SELECT task_id FROM planner_steps WHERE state IN ('running', 'authorized')")) {
-        const s = this.#step(String(id)) as StepRow;
+      this.#db.run('UPDATE planner_leases SET holder = NULL, fence = fence + 1, expires_ms = 0');
+      // Everything is stopped now. The rest is bookkeeping, and no damaged plan may undo the stop.
+      for (const row of this.#db.all("SELECT task_id, plan_id, state, attempt FROM planner_steps WHERE state IN ('running', 'authorized')")) {
+        const s = this.#readable(String(row['task_id']));
+        if (!s) {
+          // Whether it was a writer is unknown too, so a running step counts as one.
+          const to = row['state'] === 'running' ? 'unknown' : 'proposed';
+          this.#record({ planId: String(row['plan_id']), taskId: String(row['task_id']), from: String(row['state']), to, reason: 'HALTED', attempt: Number(row['attempt']) });
+          continue;
+        }
         if (s.state === 'running') this.#lose(s, 'HALTED');
         const after = this.#step(s.taskId) as StepRow;
         if (after.state === 'authorized') this.#move(after, 'proposed', 'HALTED');
       }
-      this.#db.run('UPDATE planner_leases SET holder = NULL, fence = fence + 1, expires_ms = 0');
       return halt;
+    });
+  }
+
+  /**
+   * Call once on a database restored from a copy, before anything else uses it. Decisions and leases
+   * made after the copy are not in it, so it halts even if the copy was already halted, and it lifts
+   * every future fence above any number that could have been granted meanwhile.
+   */
+  afterRestore(input: { actorId: string; reason: string }): { id: string; digest: string } {
+    return this.#db.transaction(() => {
+      this.leases.raiseFloor();
+      this.#db.run("UPDATE planner_halts SET cleared_by = 'superseded' WHERE cleared_by IS NULL");
+      return this.halt(input);
     });
   }
 
@@ -311,6 +343,26 @@ export class PlannerEngine {
       if (input.decision.actor.type !== 'human') return no('NOT_ALLOWED', 'only a person can lift a halt');
       this.records.put(input.decision);
       this.#db.run('UPDATE planner_halts SET cleared_by = ? WHERE id = ?', [input.decision.id, String(row['id'])]);
+      return ok(null);
+    });
+  }
+
+  planIds(): string[] { return this.#db.all('SELECT id FROM planner_plans ORDER BY rowid').map((r) => String(r['id'])); }
+  isCancelled(planId: string): boolean { return this.#plan(planId)?.cancelled ?? false; }
+  /** Every record whose text a plan rests on or repeats: its sources, claims and tasks. */
+  recordsOf(planId: string): string[] { const plan = this.#plan(planId)?.plan; return plan ? [...plan.sources.map((l) => l.id), ...plan.claims.map((c) => c.claim.id), plan.rootTaskId, ...plan.steps.map((s) => s.task.id)] : []; }
+
+  /**
+   * Removes the free text of a plan that has ended, because a record behind it was revoked. States,
+   * events, paths and the approved digest stay. Proposing the same task again stores nothing.
+   */
+  eraseText(planId: string): Outcome<null> {
+    return this.#command(() => {
+      const row = this.#plan(planId);
+      if (!row) return no('NOT_FOUND', 'no such plan');
+      if (!row.cancelled && !this.#steps(row.plan).every((s) => isDone(s.state))) return no('NOT_ENDED', 'cancel the plan first');
+      const plan = withoutText(row.plan);
+      this.#db.run('UPDATE planner_plans SET body = ?, erased = ? WHERE id = ?', [canonicalize(plan), planDigest(plan), planId]);
       return ok(null);
     });
   }
@@ -403,9 +455,12 @@ export class PlannerEngine {
   }
 
   #move(s: StepRow, to: TaskState, reason: string | null): void {
+    this.#record({ planId: s.plan.id, taskId: s.taskId, from: s.state, to, reason, attempt: s.attempt });
+  }
+  #record(m: { planId: string; taskId: string; from: string; to: TaskState; reason: string | null; attempt: number }): void {
     const at = this.#now();
-    this.#db.run('UPDATE planner_steps SET state = ?, reason = ?, changed_at = ? WHERE task_id = ?', [to, reason, at, s.taskId]);
-    this.#db.run('INSERT INTO planner_events (plan_id, task_id, at, from_state, to_state, reason, attempt) VALUES (?, ?, ?, ?, ?, ?, ?)', [s.plan.id, s.taskId, at, s.state, to, reason, s.attempt]);
+    this.#db.run('UPDATE planner_steps SET state = ?, reason = ?, changed_at = ? WHERE task_id = ?', [m.to, m.reason, at, m.taskId]);
+    this.#db.run('INSERT INTO planner_events (plan_id, task_id, at, from_state, to_state, reason, attempt) VALUES (?, ?, ?, ?, ?, ?, ?)', [m.planId, m.taskId, at, m.from, m.to, m.reason, m.attempt]);
   }
 
   // ---- Checks ----
@@ -441,11 +496,23 @@ export class PlannerEngine {
     return s.state === 'running' && s.fence === by.fence ? null : no('STALE_FENCE', 'this lease belongs to another step');
   }
 
+  /** Whether a running step may go on. A receipt can still arrive after the deadline, new effects cannot. */
+  #useRefusal(s: StepRow | undefined, by: { actorId: string; fence: number }): ReturnType<typeof no> | null {
+    const refusal = this.#leaseRefusal(s, by);
+    if (refusal || !s) return refusal;
+    if (this.#now() >= s.step.task.deadline) return no('DEADLINE_PASSED', 'the deadline has passed');
+    return this.#authorization(this.#plan(s.plan.id) as PlanRow);
+  }
+
+  /** The approval can be renewed during an attempt. Work done under the earlier one still counts. */
+  #coversAttempt(s: StepRow, decisionId: string | undefined): boolean {
+    return decisionId !== undefined && (decisionId === s.decisionId || decisionId === this.#plan(s.plan.id)?.decisionId);
+  }
+
   #receiptProblem(s: StepRow, receipt: OperationReceipt, usage: Usage): ReturnType<typeof no> | null {
     const valid = validateRecord(receipt, { project: this.#o.project, kind: 'OperationReceipt' });
     if (!valid.ok) return no('RECEIPT_INVALID', valid.issues[0]?.code ?? 'invalid');
-    const decisionId = this.#plan(s.plan.id)?.decisionId;
-    if (receipt.taskId !== s.taskId || receipt.sourceSha !== s.plan.sourceSha || receipt.fence !== s.fence || receipt.attempt !== s.attempt || receipt.authorization?.id !== decisionId || receipt.cost.currency !== s.step.task.budget.currency) return no('RECEIPT_MISMATCH', 'the receipt is for another attempt');
+    if (receipt.taskId !== s.taskId || receipt.sourceSha !== s.plan.sourceSha || receipt.fence !== s.fence || receipt.attempt !== s.attempt || !this.#coversAttempt(s, receipt.authorization?.id) || receipt.cost.currency !== s.step.task.budget.currency) return no('RECEIPT_MISMATCH', 'the receipt is for another attempt');
     if (![usage.inputTokens, usage.outputTokens].every((n) => Number.isSafeInteger(n) && n >= 0)) return no('RECEIPT_INVALID', 'usage must be whole numbers');
     return null;
   }
@@ -455,11 +522,10 @@ export class PlannerEngine {
     // An operation inside the step counts its own attempts, and needs no lease if it changes nothing.
     const author = this.#step(s.step.verifies ?? '')?.step.assignee;
     const started = toUtc(s.startedMs);
-    const decisionId = this.#plan(s.plan.id)?.decisionId;
     for (const e of evidence) {
       const valid = validateRecord(e, { project: this.#o.project, kind: 'OperationReceipt' });
       if (!valid.ok) return no('RECEIPT_INVALID', valid.issues[0]?.code ?? 'invalid');
-      if (e.taskId !== s.taskId || e.sourceSha !== s.plan.sourceSha || e.authorization?.id !== decisionId || (e.fence === null ? e.effect !== 'none' : e.fence !== s.fence)) return no('RECEIPT_MISMATCH', 'the evidence is for another step');
+      if (e.taskId !== s.taskId || e.sourceSha !== s.plan.sourceSha || !this.#coversAttempt(s, e.authorization?.id) || (e.fence === null ? e.effect !== 'none' : e.fence !== s.fence)) return no('RECEIPT_MISMATCH', 'the evidence is for another step');
       if (e.startedAt < started) return no('EVIDENCE_STALE', 'the evidence is older than this attempt');
       if (e.actor.id === author) return no('EVIDENCE_NOT_INDEPENDENT', 'the author made this evidence');
     }
@@ -487,7 +553,7 @@ export class PlannerEngine {
       if (own) continue;
       const from = steps.find((x) => x.receiptId === cited.id);
       if (!from) return no('EVIDENCE_STALE', `${check.name}: the receipt is not from the current attempt`);
-      if (from.step.assignee === target.step.assignee) return no('EVIDENCE_NOT_INDEPENDENT', `${check.name}: the receipt is the author's own`);
+      if (from.step.assignee === target.step.assignee || cited.actor.id === target.step.assignee) return no('EVIDENCE_NOT_INDEPENDENT', `${check.name}: the receipt is the author's own`);
     }
     return null;
   }
@@ -545,22 +611,32 @@ export class PlannerEngine {
   }
 
   /** Only a success is remembered. A refused request can be sent again and is judged again. */
-  #once<T>(operation: string, input: { requestId: string }, work: () => Outcome<T>): Outcome<T> {
+  #once<T>(operation: string, input: { requestId: string }, work: () => Outcome<T>, stale: (value: T) => ReturnType<typeof no> | null = () => null): Outcome<T> {
     return this.#command(() => {
       const digest = digestOf({ operation, input: JSON.parse(JSON.stringify(input)) as unknown });
       const before = this.#db.get('SELECT input_digest, result FROM planner_requests WHERE request_id = ?', [input.requestId]);
-      if (before) return before['input_digest'] === digest ? ok(JSON.parse(String(before['result'])) as T) : no('IDEMPOTENCY_CONFLICT', 'this request id was used for something else');
+      if (before) {
+        if (before['input_digest'] !== digest) return no('IDEMPOTENCY_CONFLICT', 'this request id was used for something else');
+        const value = JSON.parse(String(before['result'])) as T;
+        return stale(value) ?? ok(value);
+      }
       const outcome = work();
       if (outcome.ok) this.#db.run('INSERT INTO planner_requests VALUES (?, ?, ?)', [input.requestId, digest, JSON.stringify(outcome.value)]);
       return outcome;
     });
   }
 
+  /** The step, or undefined when its plan is damaged. Only for work that must go on for the other plans. */
+  #readable(taskId: string): StepRow | undefined {
+    try { return this.#step(taskId); } catch { return undefined; }
+  }
+
   #plan(id: string): PlanRow | undefined {
     const row = this.#db.get('SELECT * FROM planner_plans WHERE id = ?', [id]);
     if (!row) return undefined;
-    const plan = JSON.parse(String(row['body'])) as Plan;
-    if (planDigest(plan) !== plan.digest || row['digest'] !== plan.digest) throw new AxalError('STORAGE_CORRUPT', `plan ${id} does not match its digest`);
+    let plan: Plan;
+    try { plan = JSON.parse(String(row['body'])) as Plan; } catch { throw new AxalError('STORAGE_CORRUPT', `plan ${id} is not readable`); }
+    if (planDigest(plan) !== (row['erased'] ?? plan.digest) || row['digest'] !== plan.digest) throw new AxalError('STORAGE_CORRUPT', `plan ${id} does not match its digest`);
     return { plan, decisionId: row['decision_id'] === null ? null : String(row['decision_id']), cancelled: row['cancelled'] === 1, reauthorizeAfter: String(row['reauthorize_after']) };
   }
 
@@ -571,7 +647,7 @@ export class PlannerEngine {
       const text = (name: string): string | null => (r[name] === null ? null : String(r[name]));
       return {
         plan, step, key: step.key, taskId: step.task.id, state: r['state'] as TaskState, reason: text('reason'), attempt: Number(r['attempt']), outputDigest: text('output_digest'), receiptId: text('receipt_id'), changedAt: String(r['changed_at']),
-        fence: r['fence'] === null ? null : Number(r['fence']), startedMs: Number(r['started_ms'] ?? 0),
+        fence: r['fence'] === null ? null : Number(r['fence']), decisionId: text('decision_id'), startedMs: Number(r['started_ms'] ?? 0),
         spent: { costMicros: Number(r['spent_cost']), inputTokens: Number(r['spent_input']), outputTokens: Number(r['spent_output']), wallMs: Number(r['spent_wall']) },
       };
     });

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "OutboxEvent",
+  "project": "studioos-engineering",
+  "messageId": "art_36cef8f0a862b206250df9835a964c50",
+  "envelopeDigest": "sha256:51c7b00f1892f58db5574d6f2c4c6cbe18a580a45aa0f682a9fe59cd3fd359c2",
+  "state": "pending",
+  "attempts": 1,
+  "nextAttemptAt": "2026-12-24T12:00:00.000Z",
+  "lastCode": "UNAVAILABLE",
+  "digest": "sha256:f06503c1904237e43f904e8863b0c4608eaa0a8115dcb3e35b3d0fc764a4ccc8"
+}

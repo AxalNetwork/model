@@ -1,0 +1,16 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "CoordinationEnvelope",
+  "project": "studioos-engineering",
+  "id": "art_36cef8f0a862b206250df9835a964c50",
+  "taskId": "task_7170bf3e95cfaa209b260ba63237d1e2",
+  "revision": 1,
+  "state": "complete",
+  "approvalDigest": "sha256:e2f31074e9581f870b9bb3ae1f118a8f8c5b37437f115d64d1bd696055b64083",
+  "expiresAt": "2026-12-31T12:00:00.000Z",
+  "receipt": {
+    "id": "art_e172555882e02c120f29f90b7bdf492f",
+    "digest": "sha256:708d9e97ab37cd726b54a2d2bd8c0b506df8af2ba57613ae14fef4ed2653ac43"
+  },
+  "digest": "sha256:51c7b00f1892f58db5574d6f2c4c6cbe18a580a45aa0f682a9fe59cd3fd359c2"
+}

@@ -28,6 +28,7 @@ export class PythonAdapter implements InferenceAdapter {
   #pending: Pending | null = null;
   #buffer = '';
   #sequence = 0;
+  #closed = false;
   #queue: Promise<unknown> = Promise.resolve();
 
   constructor(options: PythonAdapterOptions = {}) { this.#options = options; }
@@ -45,7 +46,8 @@ export class PythonAdapter implements InferenceAdapter {
     return r;
   }
 
-  async close(): Promise<void> { this.#stop(new AxalError('CANCELLED', 'the adapter was closed')); }
+  /** Final. The running call and every waiting one end with CANCELLED, and no worker starts again. */
+  async close(): Promise<void> { this.#closed = true; this.#stop(new AxalError('CANCELLED', 'the adapter was closed')); }
 
   #call(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
     const next = this.#queue.then(() => this.#send(method, params, signal));
@@ -54,6 +56,7 @@ export class PythonAdapter implements InferenceAdapter {
   }
 
   #send(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+    if (this.#closed) return Promise.reject(new AxalError('CANCELLED', 'the adapter was closed'));
     if (signal?.aborted) return Promise.reject(new AxalError('CANCELLED', 'inference was cancelled'));
     const child = this.#start();
     const id = String(++this.#sequence);

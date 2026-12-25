@@ -41,7 +41,7 @@ export class ControlGroups {
     if (this.version === 2) {
       set('memory', 'memory.max', String(limits.memoryBytes));
       if (existsSync(this.#file(id, 'memory', 'memory.swap.max'))) set('memory', 'memory.swap.max', '0');
-      set('memory', 'memory.oom.group', '1');
+      // memory.oom.group stays off: it would also kill the launcher, which reports how the job ended. Any kill already fails the job.
       set('pids', 'pids.max', String(limits.processes));
       set('cpu', 'cpu.max', `${limits.cpuPercent * 1000} 100000`);
     } else {

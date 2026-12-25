@@ -1,0 +1,23 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "ArtifactReceipt",
+  "project": "studioos-engineering",
+  "id": "art_e172555882e02c120f29f90b7bdf492f",
+  "taskId": "task_7170bf3e95cfaa209b260ba63237d1e2",
+  "receiptDigest": "sha256:52ea8e174280189f27f7f6ce6d8c1af5c71967623372b12cc867e985a95096e7",
+  "operation": "test.run",
+  "status": "succeeded",
+  "effect": "none",
+  "startedAt": "2026-12-24T12:00:00.000Z",
+  "finishedAt": "2026-12-24T13:00:00.000Z",
+  "inputDigest": "sha256:48aed2374cea5f3bbbee1c8742439be758dcc1e999e0e3f0e03c1ee80e3565a0",
+  "outputDigest": "sha256:4bbb1f9446ff0829909d2fa9e71d95f6c7df7e30ac16ddf96e9a6b429d6b3ebf",
+  "errorCode": null,
+  "cost": {
+    "currency": "USD",
+    "state": "not_applicable",
+    "reservedMicros": 0,
+    "billedMicros": null
+  },
+  "digest": "sha256:708d9e97ab37cd726b54a2d2bd8c0b506df8af2ba57613ae14fef4ed2653ac43"
+}

@@ -55,6 +55,13 @@
     {"action": "dependency.admit", "roles": ["approve"]},
     {"action": "budget.reserve", "roles": ["approve"]},
     {"action": "model.pin", "roles": ["approve"]},
+    {"action": "memory.admit", "roles": ["approve"]},
+    {"action": "memory.resolve", "roles": ["approve"]},
+    {"action": "memory.activate", "roles": ["approve"]},
+    {"action": "research.read", "roles": ["approve"]},
+    {"action": "rights.index", "roles": ["approve"]},
+    {"action": "rights.store", "roles": ["approve"]},
+    {"action": "rights.retrieve", "roles": ["approve"]},
     {"action": "handoff.publish_mock", "roles": ["approve"]}
   ]
 }
