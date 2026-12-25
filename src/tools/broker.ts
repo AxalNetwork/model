@@ -56,23 +56,34 @@ export class ToolBroker {
   async call(call: ToolCall, signal?: AbortSignal): Promise<ToolAnswer> {
     const startedAt = nowUtc(this.#o.clock);
     let r: ToolRegistration;
-    let use: Allowed;
-    let key = '';
+    let key: string;
     try {
       r = this.#registration(call.toolId);
       this.#checkCall(call, r);
       this.#checkConnection(r);
-      const verdict = this.#o.engine.authorize(call.signed);
-      if (!verdict.allowed) throw new AxalError(verdict.code, 'the policy denied this call');
-      use = verdict;
+      key = this.operationKey(call.signed.request.taskId, call.signed.request.principalId, call.idempotencyKey);
     } catch (error) { return this.#refused(call, null, error, startedAt, 1); }
 
     const inputDigest = digestOf({ args: call.args, registration: r.digest });
+    // One transaction, so a process that dies here leaves neither spent authority nor money held for an unknown call.
+    let opened: { denied: Denial } | { use: Allowed; earlier: ToolAnswer | null; error?: unknown };
     try {
-      key = digestOf([use.request.taskId, use.request.principalId, call.idempotencyKey]);
-      const earlier = this.#claim(key, r, inputDigest, use);
-      if (earlier) { this.#settle(use.budgetKey, 0); return earlier; }
-    } catch (error) { this.#settle(use.budgetKey, 0); return this.#refused(call, use, error, startedAt, 1); }
+      opened = this.#db.transaction(() => {
+        const verdict = this.#o.engine.authorize(call.signed);
+        if (!verdict.allowed) return { denied: verdict.code };
+        let earlier: ToolAnswer | null = null;
+        try {
+          earlier = this.#claim(key, r, inputDigest, verdict);
+          if (!earlier) return { use: verdict, earlier };
+        } catch (error) { this.#settle(verdict.budgetKey, 0); return { use: verdict, earlier, error }; }
+        this.#settle(verdict.budgetKey, 0);
+        return { use: verdict, earlier };
+      });
+    } catch (error) { return this.#refused(call, null, error, startedAt, 1); }
+    if ('denied' in opened) return this.#refused(call, null, new AxalError(opened.denied, 'the policy denied this call'), startedAt, 1);
+    const { use, earlier } = opened;
+    if ('error' in opened) return this.#refused(call, use, opened.error, startedAt, 1);
+    if (earlier) return earlier;
 
     let attempt = 0;
     let everSent = false;
@@ -122,6 +133,11 @@ export class ToolBroker {
       this.#db.run('UPDATE tools_operations SET state = ?, result = NULL WHERE key = ?', [outcome === 'happened' ? 'done' : 'failed', key]);
       this.#o.engine.audit.append('tool', { verdict: 'reconciled', key, outcome, decisionId });
     });
+  }
+  /** What became of the money held under this key, for `reconcileHolds`. `none`: no operation took it, so nothing was sent. */
+  holdState(budgetKey: string): 'none' | 'open' | 'ended' {
+    const row = this.#db.get('SELECT state FROM tools_operations WHERE budget_key = ?', [budgetKey]);
+    return !row ? 'none' : row['state'] === 'checking' || row['state'] === 'dispatched' ? 'open' : 'ended';
   }
   operationKey(taskId: string, principalId: string, idempotencyKey: string): string { return digestOf([taskId, principalId, idempotencyKey]); }
 

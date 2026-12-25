@@ -40,10 +40,10 @@ Change only the paths you own. Ask the owner, on their issue, for anything else.
 
 | Session | Issues | Paths |
 | --- | --- | --- |
-| S01 | #2, #14, #15, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `src/operations/`, `drills/` |
+| S01 | #2, #4, #13, #14, #15, #16, #19, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `src/operations/`, `drills/`, `docs/integration/`, `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/` |
 | S02 | #3, #9, #21, #22 | `docs/intake/`, `fixtures/intake/`, `src/intake/`, `src/retrieval/`, `src/memory/`, `src/research/` |
 | S03 | #7, #8, #10, #20 | `src/mirror/`, `src/graph/`, `src/github/read/`, `src/diagnosis/` |
-| S04 | #4, #13, #16, #19 | `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/` |
+| S04 | Assigned by the owner | Its earlier paths belong to S01 since 2026-12-25 |
 | S05 | #5, #17, #18, #23 | `eval/spec/`, `src/runner/`, `fixtures/repairs/`, `src/review/`, `eval/regression/` |
 | S06 | #6, #11, #12, #24 | `bench/hardware/`, `bench/models/`, `src/inference/`, `adapters/local/`, `src/ledger/`, `bench/qualification/` |
 

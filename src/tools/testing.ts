@@ -1,5 +1,5 @@
 /** A local mock MCP server and a signed synthetic catalogue. Nothing here opens a socket. */
-import { digestOf, nowUtc, toUtc } from '#shared';
+import { digestOf, nowUtc, toUtc, type Database } from '#shared';
 import { withDigest, type CapabilityGrant, type Resource } from '../../security/index.ts';
 import { classify as classifyDefault, HOUR, World } from '../../security/testing.ts';
 import { catalogTemplates, ToolBroker, toolRequestId, ToolRegistry, type Connection, type ConnectionPort, type Exchange, type ExchangeResponse, type SignedRegistration, type ToolCall, type ToolRegistration, type ToolTransport } from './index.ts';
@@ -62,9 +62,9 @@ export class ToolWorld {
   readonly grants = new Map<string, CapabilityGrant>();
   #sequence = 0;
 
-  constructor(change: (template: Omit<ToolRegistration, 'digest'>) => Omit<ToolRegistration, 'digest'> = (t) => t) {
+  constructor(change: (template: Omit<ToolRegistration, 'digest'>) => Omit<ToolRegistration, 'digest'> = (t) => t, db?: Database) {
     let registry: ToolRegistry | null = null;
-    this.world = new World({ classify: (r: Resource) => (r.type === 'tool' ? registry?.classify(r) ?? null : classifyDefault(r)) });
+    this.world = new World({ ...(db ? { db } : {}), classify: (r: Resource) => (r.type === 'tool' ? registry?.classify(r) ?? null : classifyDefault(r)) });
     const w = this.world;
     registry = this.registry = new ToolRegistry(w.db, w.engine);
     for (const template of catalogTemplates(SPONSOR)) {

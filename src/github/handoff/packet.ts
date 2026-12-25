@@ -88,9 +88,13 @@ function checkReview({ packet: p, review }: HandoffBundle, { engine, clock }: { 
   if (!validateRecord(r, { kind: 'Review', project: p.project }).ok || r.id !== p.review.id || r.digest !== p.review.digest || r.actor.id !== p.review.reviewerId || engine.signatureRefusal(review.attestation, { purpose: 'review', digest: r.digest, principalId: r.actor.id })) refuse('REVIEW_FORGED', 'the review was not signed by the reviewer it names');
   const [author, reviewer] = [engine.directory.get(p.authorId), engine.directory.get(r.actor.id)];
   if (r.authorId !== p.authorId || !author || !reviewer?.active || !reviewer.roles.includes('review') || reviewer.roles.includes('write') || reviewer.id === author.id || reviewer.controller === author.controller) refuse('REVIEW_NOT_INDEPENDENT', 'the reviewer and the author answer to the same controller');
+  // The directory never lets a writer review or approve. Naming somebody else as the author would step around that.
+  if (!author?.roles.includes('write')) refuse('AUTHOR_NOT_A_WRITER', 'the named author may not write changes');
   if (r.verdict !== 'accepted') refuse('REVIEW_NOT_ACCEPTED', 'the review did not accept the change');
   if (r.subject.kind !== 'Artifact' || r.subject.digest !== p.patch.digest || r.sourceSha !== p.sourceSha || r.taskId !== p.taskId) refuse('REVIEW_OTHER_CHANGE', 'the review is about another change');
   if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('REVIEW_STALE', 'the review is too old');
+  // The person who approves sees only the receipts of the packet, so the reviewer may not have relied on any other.
+  if (r.checks.some((c) => c.receipt !== null && !p.receipts.some((x) => x.id === c.receipt?.id && x.digest === c.receipt.digest))) refuse('REVIEW_OTHER_EVIDENCE', 'the review relies on a receipt that is not in the packet');
 }
 
 /** Text from a model must not mention people, link or close issues, or open HTML that hides something. */

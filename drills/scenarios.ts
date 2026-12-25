@@ -1,16 +1,18 @@
 /** Offline recovery drills on synthetic data. Each one checks its own result and throws if it is wrong. */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { AxalError, deriveId, digestOf, linkTo, nowUtc, openDatabase, type Database, type Decision } from '#shared';
+import { AxalError, deriveId, digestOf, linkTo, ManualClock, nowUtc, openDatabase, type Database, type Decision } from '#shared';
 import { claim, POLICY, PROJECT, receipt, sourceRef } from '#test-support/records';
 import { AuthorityLedger, EvidenceStore, mirrorPlan, opaqueTaskId, Outbox, publishReceipt, sealMessage, type RemoteConfig } from '../src/coordination/index.ts';
 import { BucketDouble, QueueDouble } from '../src/coordination/doubles.ts';
-import { applyRevocations, createSnapshot, ModelPins, openState, pinSubject, restoreSnapshot, snapshotsToRetire, STATE_FILE, status, type ModelPin, type RestoreReport, type RevocationList, type SnapshotManifest } from '../src/operations/index.ts';
+import { applyRevocations, createSnapshot, ModelPins, openState, pinSubject, reconcileHolds, restoreSnapshot, snapshotsToRetire, STATE_FILE, status, type ModelPin, type RestoreReport, type RevocationList, type SnapshotManifest } from '../src/operations/index.ts';
 import { runPlan, type Outcome, type Plan, type StepLease } from '../src/planner/index.ts';
+import { TASK_ID } from '../security/testing.ts';
+import { paidWorld } from '../test/integration/paid-world.ts';
 import { approvedPlan, decide, harness, request, rootTask, SyntheticExecutor, type Harness } from '../src/planner/testing.ts';
 
 export type Observation = { observed: string; haltMs: number | null; restoreMs: number | null; lostRecords: number | null; remainingRisk: string };
@@ -292,7 +294,29 @@ const costs: Scenario = async () => {
   const row = h.db.get('SELECT spent_cost FROM planner_steps WHERE task_id = ?', [plan.steps[0]?.task.id ?? '']);
   assert.equal(Number(row?.['spent_cost']), lease.budget.costMicros);
   assert.ok(lease.budget.costMicros > 0);
-  return seen('The full budget of the attempt counted as spent', 'Only the count of the planner. Repeat with the real ledger (#12)', { lostRecords: 0 });
+  return seen('The full budget of the attempt counted as spent', 'Only the count of the planner. The drill interrupted-call uses the real ledger', { lostRecords: 0 });
+};
+
+/** A second process pays for a tool call and is killed after the authorization, before the tool, and during the tool. */
+const interruptedCall: Scenario = async (dir) => {
+  const child = fileURLToPath(new URL('../test/integration/crash-child.ts', import.meta.url));
+  const held: number[] = [];
+  let restoreMs = 0;
+  for (const point of ['authorized', 'listing', 'sent'] as const) {
+    const path = join(dir, `${point}.sqlite`);
+    assert.equal(spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', child, path, point, 'test.request_run'], { timeout: 30_000 }).signal, 'SIGKILL');
+    const { t, ledger } = paidWorld((clock) => openDatabase(path, { clock }), new ManualClock('2026-12-24T12:00:00.000Z'));
+    const { db, clock, engine } = t.world;
+    const [, ms] = timed(() => { t.broker.recover(); return reconcileHolds({ db, clock, ledger, engine, broker: t.broker }); });
+    restoreMs = Math.max(restoreMs, ms);
+    held.push(ledger.account(TASK_ID).reserved.costMicros);
+    clock.advance(1);
+    const again = await t.broker.call(t.call('test.request_run', { key: 'crash:0001' }));
+    assert.equal(again.ok ? 'OK' : again.code, point === 'sent' ? 'RECONCILIATION_REQUIRED' : 'OK');
+    db.close();
+  }
+  assert.deepEqual(held, [0, 0, 5]);
+  return seen('Money for a call that was not sent came back, a call that may have happened stayed held and did not run again', 'A person must find out what the server did and charged', { restoreMs, lostRecords: 0 });
 };
 
 const quarantine: Scenario = async () => {
@@ -335,5 +359,5 @@ const backupRetention: Scenario = async (dir) => {
 export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   'clean-install': cleanInstall, 'emergency-stop': emergencyStop, 'tool-revocation': toolRevocation, 'old-lease': oldLease, 'missing-backup': missingBackup,
   'interrupted-restore': interruptedRestore, 'revoked-source': revokedSource, 'corrupted-state': corruptedState, 'corrupted-index': corruptedIndex, 'stale-model': staleModel,
-  'no-network': noNetwork, 'notifications-unavailable': notifications, 'cost-reconciliation': costs, 'evidence-quarantine': quarantine, 'backup-retention': backupRetention,
+  'no-network': noNetwork, 'notifications-unavailable': notifications, 'cost-reconciliation': costs, 'interrupted-call': interruptedCall, 'evidence-quarantine': quarantine, 'backup-retention': backupRetention,
 };

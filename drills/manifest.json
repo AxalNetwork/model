@@ -17,6 +17,7 @@
     { "id": "no-network", "expected": "Snapshot, halt and restore finish while every network call fails.", "authority": "Operator", "measures": ["haltMs", "restoreMs", "lostRecords"] },
     { "id": "notifications-unavailable", "expected": "With the remote side down, local work completes and a halt still works. Reports wait and are not lost.", "authority": "Operator", "measures": ["haltMs", "lostRecords"] },
     { "id": "cost-reconciliation", "expected": "An attempt that crashed counts its full budget as spent, never as zero.", "authority": "Budget owner (#12)", "measures": ["lostRecords"] },
+    { "id": "interrupted-call", "expected": "A process is killed during a paid tool call. Money for an unsent call comes back once. A call that may have happened stays held and does not run again.", "authority": "A human approver settles the unknown effect and its charge", "measures": ["restoreMs", "lostRecords"] },
     { "id": "evidence-quarantine", "expected": "A changed receipt is quarantined. An expired one is unreadable, then deleted.", "authority": "Evidence custodian", "measures": ["lostRecords"] },
     { "id": "backup-retention", "expected": "Backups that are too old, unreadable or hold a revoked record are listed and deleted. The remaining one restores.", "authority": "Rights owner approves deletion", "measures": ["lostRecords"] }
   ]
