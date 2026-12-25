@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digestOf } from '#shared';
-import { budgetPort } from '../index.ts';
+import { PROJECT } from '#test-support/records';
+import { budgetPort, unitEconomics } from '../index.ts';
 import { newLedger, opened, requestOf, settlement } from './support.ts';
 
 const start = () => {
@@ -84,4 +85,26 @@ test('recovery leaves holds to their owner, and a hold cannot be disguised as me
   assert.throws(() => ledger.reserve(requestOf(t, { operation: 'hold' })), { code: 'QUANTITY_INVALID' });
   assert.throws(() => ledger.close(t.id), { code: 'ACCOUNT_BUSY' });
   assert.equal(ledger.verify().events, 3);
+});
+
+test('a repeated hold is refused after the approval was revoked', () => {
+  let approved = true;
+  const { ledger } = newLedger({ isAuthentic: () => approved });
+  const request = { key: 'twice', taskId: opened(ledger).id, currency: 'USD', micros: 100 };
+  const port = budgetPort(ledger);
+  assert.deepEqual([port.reserve(request), port.reserve(request)], [{ ok: true }, { ok: true }]);
+  approved = false;
+  assert.deepEqual(port.reserve(request), { ok: false, code: 'AUTHORIZATION_REFUSED' });
+});
+
+test('a hold that became a reservation is one attempt in the cost report', () => {
+  const { ledger } = newLedger();
+  const t = opened(ledger);
+  ledger.hold({ key: 'one', taskId: t.id, currency: 'USD', micros: 5_000 });
+  const { reservation } = ledger.reserve(requestOf(t, { holdKey: 'one' }));
+  ledger.start(reservation.id);
+  ledger.settle(reservation.id, settlement());
+  const u = unitEconomics({ project: PROJECT, currency: 'USD', tasks: [{ taskId: t.id, outcome: 'abandoned', review: null, elapsedMs: null }], attempts: ledger.attempts([t.id]), notApplicable: {} });
+  assert.deepEqual([u.attempts, u.coverage.started], [1, 1]);
+  assert.equal(u.releasedMicros, reservation.reservedMicros - u.billedMicros);
 });

@@ -45,7 +45,8 @@ If `reserve` or `start` throws, do not run the operation. There is no other perm
 keep `cash` and `imputed` apart.
 
 A child task takes its limits out of its parent when it opens, and returns the unused part when it
-closes. All children together can therefore never exceed the parent.
+closes. All children together can therefore never exceed the parent. If a late charge takes a child over its
+limit, the parent counts the real amount at once.
 
 ## Callers that know an amount but no meters
 

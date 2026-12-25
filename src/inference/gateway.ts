@@ -31,6 +31,8 @@ export type Access = {
   allowed: boolean; reason: string; humanReviewed: boolean;
   /** The only models this permission covers. Absent means every registered model. */
   models?: readonly string[];
+  /** The permission does not cover a hosted model, whatever the request allows. */
+  localOnly?: boolean;
   /** Money that the policy engine already holds in the ledger for this use. */
   holdKey?: string | null;
   /** Asked again before the work starts. Anything except true stops it. */
@@ -122,7 +124,8 @@ export class InferenceGateway {
     const evidence = await this.#evidence(r, limit);
     const messages = input.kind === 'chat' ? withInstruction(withEvidence(input.messages, evidence.used), expected!.instruction) : [];
     // The evidence and the schemas are new text, so the whole prompt is scanned again.
-    if (scanValue([messages, input.kind === 'embed' ? input.texts : input.kind === 'rerank' ? [input.query, input.documents] : null]).length) return stop('refused', 'SECRET_DETECTED', 'the prompt contains a credential or a private reference');
+    // Evidence and schemas are quoted as JSON there, which can hide a credential, so they are scanned as they are too.
+    if (scanValue([messages, evidence.used.map((e) => e.text), input.kind === 'chat' ? input.output : null, input.kind === 'embed' ? input.texts : input.kind === 'rerank' ? [input.query, input.documents] : null]).length) return stop('refused', 'SECRET_DETECTED', 'the prompt contains a credential or a private reference');
 
     const texts = input.kind === 'chat' ? messages.map((m) => m.content) : input.kind === 'embed' ? input.texts : input.documents.flatMap((d) => [input.query, d]);
     const size = bytes(texts);
@@ -135,9 +138,9 @@ export class InferenceGateway {
     const decision = route({ capability: r.capability, needsImages: images.length > 0, taskClass: r.taskClass, sensitivity: r.sensitivity, inputTokens: Math.ceil(largest / 3), inputTokensMax, maxOutputTokens, minAcceptedPpm: r.minAcceptedPpm, exclude: r.exclude ?? [], ...(access.models ? { models: access.models } : {}) }, this.#o.registry, {
       policyVersion: this.#o.policyVersion, now: nowUtc(this.#o.clock), hardwareProfile: this.#o.hardwareProfile, capacityBytes: this.#o.capacityBytes,
       hasAdapter: (id) => this.#o.adapters.has(id),
-      rightsValid: (e) => { try { return this.#o.authorizer.rightsValid(e.license.decisionId!, { id: e.id, digest: this.#o.registry.get(e.id)!.digest }) === true; } catch { return false; } },
+      rightsValid: (e) => this.#rightsValid(e),
       price: (e, i, o) => this.#o.ledger.quote(e.rateCard, ceilingOf(e, i, o, r.wallMs)),
-      hostedAllowed: r.allowHosted === true && this.#o.hosted !== undefined,
+      hostedAllowed: r.allowHosted === true && access.localOnly !== true && this.#o.hosted !== undefined,
     });
     state.route = decision;
     if (decision.modelId === null) return stop('refused', 'NO_ELIGIBLE_MODEL', decision.reason);
@@ -146,6 +149,17 @@ export class InferenceGateway {
     const inputDigest = digestOf({ messages, images: images.map((i) => i.digest), other: input.kind === 'chat' ? { output: canonicalize(input.output), maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed } : canonicalize(input) });
     if (entry.locality === 'hosted' && this.#o.hosted!.approve({ taskId: r.taskId, payloadDigest: inputDigest, modelId: entry.id, maxMicros: decision.expectedMicros! }) !== true) return stop('refused', 'HOSTED_DISABLED', 'this exact payload is not approved for a hosted model');
     const recheck = (): void => { if (access.stillValid && access.stillValid() !== true) throw new AxalError('NOT_AUTHORIZED', 'the permission ended before the work started'); };
+    // Hashing and loading weights can take minutes, so everything that can be withdrawn is asked again last.
+    const beforeRun = async (): Promise<void> => {
+      if (evidence.used.length) {
+        const again = await this.#evidence(r, limit);
+        if (digestOf(again) !== digestOf(evidence)) throw new AxalError('EVIDENCE_REFUSED', 'the evidence changed before the work started');
+      }
+      limit.throwIfAborted();
+      if (!this.#rightsValid(entry)) throw new AxalError('RIGHTS_MISSING', 'the right to run this model ended before the work started');
+      if (entry.license.expiresAt !== null && entry.license.expiresAt <= nowUtc(this.#o.clock)) throw new AxalError('RIGHTS_EXPIRED', 'the license ended before the work started');
+      recheck();
+    };
     if (limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before any work');
 
     const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter);
@@ -183,14 +197,13 @@ export class InferenceGateway {
           const exact = adapter.countTokens ? await adapter.countTokens(messages, limit) : inputTokensMax;
           if (exact + maxOutputTokens + (adapter.countTokens ? 4096 * images.length : 0) > entry.contextTokens) throw new AxalError('CONTEXT_EXCEEDED', `the prompt needs ${exact} tokens and ${maxOutputTokens} for the answer; the limit is ${entry.contextTokens}`);
           const chat: ChatRequest = { requestId: r.requestId, messages, images, maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed, reasoning: r.capability === 'reason', jsonSchema: expected!.schema };
-          limit.throwIfAborted();
-          recheck();
+          await beforeRun();
           ran = true;
           const c = await adapter.chat(chat, limit);
           const base = { finishReason: c.finishReason, usage: c.usage, ttft: c.timeToFirstTokenMs, peak: c.peakMemoryBytes };
           try { return { ...base, output: expected!.parse(c), error: null }; } catch (e) { if (!(e instanceof AxalError)) throw e; return { ...base, output: { kind: 'text', text: '' }, error: e }; }
         }
-        recheck();
+        await beforeRun();
         ran = true;
         if (input.kind === 'embed') {
           if (!adapter.embed) throw new AxalError('UNSUPPORTED_CAPABILITY', 'the runtime cannot embed');
@@ -228,6 +241,10 @@ export class InferenceGateway {
       // Memory is free only when the adapter really stopped, not when the caller stopped waiting.
       void working.then(slot);
     }
+  }
+
+  #rightsValid(e: ModelEntry): boolean {
+    try { return this.#o.authorizer.rightsValid(e.license.decisionId!, { id: e.id, digest: this.#o.registry.get(e.id)!.digest }) === true; } catch { return false; }
   }
 
   /** Every requested item must exist and be usable. Items that do not fit are named, not silently cut. */

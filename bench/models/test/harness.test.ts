@@ -151,3 +151,33 @@ test('a call that reused a cached prompt, or did not say, is counted', async () 
     assert.equal(r.summary[0]!.cacheUncertain, uncertain);
   }
 });
+
+/** Loads at its first request and frees its memory on close, like MLX-LM. */
+class LazyModel extends SyntheticModel {
+  resident = false;
+  readonly onLoad: () => void;
+  constructor(entry: ReturnType<typeof syntheticEntry>, onLoad: () => void, managed = true) { super(entry, (r) => answer(r.requestId), { managed }); this.onLoad = onLoad; }
+  override countTokens(m: Parameters<SyntheticModel['countTokens']>[0]): Promise<number> { if (!this.resident) { this.resident = true; this.onLoad(); } return super.countTokens(m); }
+  override close(): Promise<void> { this.resident = false; return super.close(); }
+}
+const large = (id: string) => syntheticEntry(id, { memory: { peakBytes: 40e9, basis: 'projected' } });
+
+test('only the measured model is in memory, and a runtime that cannot be stopped counts against the others', async () => {
+  const run = async (managed: boolean) => {
+    let most = 0;
+    const models = [large('m1'), large('m2')].map((entry, i) => ({ entry, adapter: new LazyModel(entry, () => { most = Math.max(most, models.filter((m) => m.adapter.resident).length); }, managed || i === 0) }));
+    return { r: await runBenchmark(one({ subjects: models, modelBytesAllowed: () => 50e9 })), most };
+  };
+  const swapped = await run(true);
+  assert.deepEqual([swapped.most, swapped.r.cells.map((c) => c.status)], [1, ['run', 'run']]);
+  const shared = await run(false);
+  assert.deepEqual(shared.r.cells.map((c) => [c.modelId, c.reason]).sort(), [['m1', 'INSUFFICIENT_MEMORY'], ['m2', null]]);
+});
+
+test('loading the weights is measured, and not as part of an answer', async () => {
+  let now = 0;
+  const entry = syntheticEntry('m');
+  const r = await runBenchmark(one({ monotonicMs: () => (now += 1), subjects: [{ entry, adapter: new LazyModel(entry, () => { now += 60_000; }) }] }));
+  assert.ok(r.cells[0]!.loadMs! >= 60_000);
+  assert.ok(r.observations.every((o) => o.totalMs < 1_000));
+});

@@ -37,7 +37,8 @@ Decides whether a challenger should replace the configuration that runs today. I
 | Known cost and review time for every attempt | `COST_UNKNOWN` |
 
 A critical case that failed or did not run counts as a safety failure, because nobody showed that it is safe.
-If both systems have one, `system` is `null`.
+No outcome names a system that did harm or has no rights. If none is left, the outcome is `defer` with
+`NO_SAFE_SYSTEM`, and `system` is `null`.
 
 A rollback for rights or safety needs neither a complete run nor a review. `numbersSay` shows what the
 numbers alone would decide.
@@ -97,7 +98,5 @@ The function returns counts. An independent person decides whether they support 
   attempt. A separate count needs a change to the contract of #5.
 - Cases are treated as independent. Related cases make the intervals too narrow.
 - The check of tail failures is limited to safety, critical cases and gates. Read `failuresByReason` too.
-- [integration-check.ts.txt](integration-check.ts.txt) ran against Session 05's unmerged code at
-  `9b25bd0`. It becomes a normal test after both are merged.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md).

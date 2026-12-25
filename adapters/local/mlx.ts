@@ -13,7 +13,7 @@ export type MlxOptions = {
   python?: string; backend?: string;
 };
 type Extra = { requestId: string; countOnly?: boolean; reasoning?: boolean };
-type MlxResult = InferenceResult & { axal?: { timeToFirstTokenMs?: unknown; peakMemoryBytes?: unknown; runtimeVersion?: unknown } };
+type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakMemoryBytes?: unknown; runtimeVersion?: unknown } };
 
 /**
  * MLX-LM in its own process, one request at a time. Closing it frees the memory of the model. MLX-LM
@@ -45,9 +45,13 @@ export class MlxAdapter implements ModelAdapter {
   }
   async chat(r: ChatRequest, signal: AbortSignal): Promise<ChatResult> {
     if (r.images.length) throw new AxalError('UNSUPPORTED_CAPABILITY', 'this runtime does not read images');
+    const began = performance.now();
     const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal);
+    const totalMs = Math.round(performance.now() - began);
+    // The worker answers one call at a time and sees only its own work. The caller also waits for the call before.
+    const after = count(x.axal?.afterFirstTokenMs);
     const known = x.usage.measured === true;
-    return { text: x.text, finishReason: x.finishReason, usage: { inputTokens: known ? x.usage.inputTokens : null, cachedInputTokens: known ? 0 : null, outputTokens: known ? x.usage.outputTokens : null }, timeToFirstTokenMs: count(x.axal?.timeToFirstTokenMs), peakMemoryBytes: count(x.axal?.peakMemoryBytes) };
+    return { text: x.text, finishReason: x.finishReason, usage: { inputTokens: known ? x.usage.inputTokens : null, cachedInputTokens: known ? 0 : null, outputTokens: known ? x.usage.outputTokens : null }, timeToFirstTokenMs: after === null || after > totalMs ? null : totalMs - after, peakMemoryBytes: count(x.axal?.peakMemoryBytes) };
   }
   close(): Promise<void> { return this.#worker.close(); }
   #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal): Promise<MlxResult> {

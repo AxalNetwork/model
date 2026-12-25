@@ -21,7 +21,7 @@ export const qualification = (e: ModelEntry, over: Partial<Qualification> = {}):
 });
 export type Setup = {
   models: { entry: ModelEntry; reply?: (r: ChatRequest) => SyntheticReply; adapter?: ModelAdapter | null; qualify?: Partial<Qualification> | null }[];
-  authorizer?: Partial<Authorizer>; options?: Partial<GatewayOptions>; maxCostMicros?: number;
+  authorizer?: Partial<Authorizer>; options?: Partial<GatewayOptions>; maxCostMicros?: number; taskId?: `task_${string}`;
 };
 export function gateway(setup: Setup) {
   const clock = new ManualClock(T1);
@@ -29,7 +29,7 @@ export function gateway(setup: Setup) {
   const ledger = new BudgetLedger(db, { project: PROJECT, policyVersion: POLICY, clock, isAuthentic: () => true });
   ledger.addRateCard(card('cheap', 1));
   ledger.addRateCard(card('dear', 5));
-  const t = task({ taskId: deriveId('task', 'gateway'), budget: { currency: 'USD', maxCostMicros: setup.maxCostMicros ?? 1_000_000, maxInputTokens: 1_000_000, maxOutputTokens: 100_000, maxWallMs: 10_000_000, maxAttempts: 3 } });
+  const t = task({ taskId: setup.taskId ?? deriveId('task', 'gateway'), budget: { currency: 'USD', maxCostMicros: setup.maxCostMicros ?? 1_000_000, maxInputTokens: 1_000_000, maxOutputTokens: 100_000, maxWallMs: 10_000_000, maxAttempts: 3 } });
   ledger.open({ task: t, maxCalls: 100, decision: decision({ taskId: t.id, id: deriveId('dec', 'gateway'), decisionType: 'budget', subject: linkTo('subject', t), actions: ['budget.reserve'] }) });
   const registry = new ModelRegistry();
   const adapters = new Map<string, ModelAdapter>();

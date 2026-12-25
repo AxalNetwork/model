@@ -65,7 +65,9 @@ export function unitEconomics(input: CohortInput): UnitEconomics {
     const review = t.review && assertRecord(t.review, { project: input.project, kind: 'Review' });
     if (!review || review.verdict !== 'accepted' || review.taskId !== t.taskId) throw new AxalError('COHORT_INVALID', `${t.taskId}: accepted without an accepted review`);
   }
-  const started = input.attempts.filter((a) => a.startedAt !== null);
+  // A hold that became a reservation is the same attempt, and its amount lives on in that reservation.
+  const attempts = input.attempts.filter((a) => a.replacedBy === null);
+  const started = attempts.filter((a) => a.startedAt !== null);
   const settled = started.filter((a) => a.state === 'settled');
   // Evidence-backed "nothing was charged" is a known charge of zero.
   const known = started.filter((a) => a.state === 'settled' || a.state === 'released');
@@ -97,7 +99,7 @@ export function unitEconomics(input: CohortInput): UnitEconomics {
     currency: input.currency, tasks: input.tasks.length, accepted: accepted.length,
     rejected: input.tasks.filter((t) => t.outcome === 'rejected').length, abandoned: input.tasks.filter((t) => t.outcome === 'abandoned').length,
     reservedMicros: sum(input.attempts.filter((a) => a.state === 'reserved').map((r) => money(r.reservedMicros, r))), billedMicros,
-    releasedMicros: sum(input.attempts.map((r) => (r.state === 'released' ? money(r.reservedMicros, r) : r.state === 'settled' ? money(Math.max(0, r.reservedMicros - (r.billedMicros ?? 0)), r) : 0))),
+    releasedMicros: sum(attempts.map((r) => (r.state === 'released' ? money(r.reservedMicros, r) : r.state === 'settled' ? money(Math.max(0, r.reservedMicros - (r.billedMicros ?? 0)), r) : 0))),
     unresolvedMicros: sum(input.attempts.filter((a) => a.state === 'unresolved').map((r) => money(r.reservedMicros, r))), unresolvedAttempts: input.attempts.filter((a) => a.state === 'unresolved').length,
     cashMicros: billed(settled.filter((r) => r.payer === 'cash')), imputedMicros: billed(settled.filter((r) => r.payer === 'imputed')), byCategory, unattributedMicros,
     wastedMicros: billed(settled.filter((r) => !acceptedIds.has(r.taskId))),
