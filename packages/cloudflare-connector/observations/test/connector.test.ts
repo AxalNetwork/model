@@ -4,7 +4,7 @@ import { toUtc } from '#shared';
 import { coreOperations, createRegistry } from '../../index.ts';
 import { json } from '../../testing/mock-cloudflare.ts';
 import { ConnectorWorld, READ_GROUPS, targetOf } from '../../testing/world.ts';
-import { charge, invocation, MockCloudflare } from '../../testing/cloudflare.ts';
+import { build, charge, invocation, MockCloudflare } from '../../testing/cloudflare.ts';
 import { connectorPort, observationOperations, openReader, queryText, sessionOf, toReading, GRAPH_TEMPLATES, type Observation } from '../index.ts';
 
 const HOUR = 3_600_000;
@@ -68,6 +68,23 @@ test('deployments, builds, the backlog and the bill use the connector too', asyn
   account = c.w.beta.id; assert.equal((await c.reader.rest.billing('main', days)).bill.state, 'unknown', 'a bill of another account is refused');
 });
 
+test('long lists are read page by page, and a shorter list later leaves nothing behind', async () => {
+  const c = open(); const worker = c.session.grants().find((g) => g.kind === 'worker')!; const long = { from: '2026-12-01T00:00:00.000Z', to: toUtc(c.end) };
+  const make = (count: number) => Array.from({ length: count }, (_, n) => build(n, c.end - (n + 1) * 60_000, n % 10 === 0 ? 'failure' : 'success')) as (typeof c.w.alpha.builds)[string];
+  const read = async () => (await c.reader.rest.builds(worker.alias, long)).runs;
+  c.w.alpha.builds[worker.buildTag!] = make(130); assert.equal((await read()).length, 130); assert.equal(c.sent.filter((p) => p.endsWith('/builds')).length, 3);
+  c.w.alpha.builds[worker.buildTag!] = make(50); const short = await read(); assert.equal(short.length, 50); assert.equal(short.filter((r) => r.outcome === 'failure').length, 5);
+  assert.equal(c.sent.filter((p) => p.endsWith('/builds')).length, 4, 'the end is known, so no old cursor is used');
+});
+
+test('a cut list of fields is no list, and a connector of another project is refused', async () => {
+  const c = open(); const worker = names(c.target.resources.worker)[0]!; c.data.add('workersInvocationsAdaptive', c.w.alpha.id, c.end - HOUR, { scriptName: worker, status: 'success' }, invocation(5));
+  c.data.settings.set('workersInvocationsAdaptive', { availableFields: [...Array.from({ length: 200 }, (_, i) => `sum_other${i}`), 'sum_requests'] });
+  assert.deepEqual(total(await c.reader.graph.read('cf.worker.invocations', `main-worker-${worker}`, c.window(1)), 'requests').value, { state: 'observed', value: 5 });
+  assert.throws(() => connectorPort({ ...c.connector, project: 'project-b' }, c.profile, 'main'), (e: { code?: string }) => e.code === 'SCOPE_INVALID');
+  assert.throws(() => sessionOf(c.profile, 'other', { isCurrent: () => true }), (e: { code?: string }) => e.code === 'SCOPE_INVALID');
+});
+
 test('refusals of the connector become unknown values, and nothing is sent', async () => {
   const denied = open({ operations: ['workers.list'] }); const worker = names(denied.target.resources.worker)[0]!;
   assert.deepEqual(total(await denied.reader.graph.read('cf.worker.invocations', `main-worker-${worker}`, denied.window(1)), 'requests').value, { state: 'unknown', reason: 'permission_denied', lowerBound: null }); assert.deepEqual(denied.sent, []);
@@ -88,7 +105,7 @@ test('a reading for the incident engine keeps unknown values and mixed versions 
   const seen = (value: number) => ({ state: 'observed' as const, value }); const requests = at('requests', seen(1_000));
   const bad = toReading(at('errors', seen(50)), facts, 0.02, requests)!; assert.deepEqual([bad.status, bad.measure.value, bad.measure.samples, bad.gap], ['failed', 0.05, 1_000, null]);
   assert.equal(toReading(at('errors', seen(5)), facts, 0.02, requests)?.status, 'passed');
-  for (const [gap, r] of [['partial-read', toReading(at('errors', { state: 'unknown', reason: 'gaps', lowerBound: 3 }), facts, 0.02, requests)], ['result-unusable', toReading(at('errors', seen(5)), facts, 0.02)], ['result-unusable', toReading(at('errors', seen(5)), { ...facts, servedSha: null }, 0.02, requests)], ['not-collected', toReading(at('errors', seen(0)), facts, 0.02, at('requests', seen(0)))]] as const) assert.deepEqual([r?.status, r?.measure.value, r?.measure.samples, r?.gap], ['unknown', null, 0, gap]);
+  for (const [gap, r] of [['partial-read', toReading(at('errors', { state: 'unknown', reason: 'gaps', lowerBound: 3 }), facts, 0.02, requests)], ['result-unusable', toReading(at('errors', seen(5)), facts, 0.02)], ['result-unusable', toReading(at('errors', seen(5)), { ...facts, servedSha: null }, 0.02, requests)], ['not-collected', toReading(at('errors', seen(0)), facts, 0.02, at('requests', seen(0)))], ['result-unusable', toReading(at('errors', seen(5)), facts, 0.02, { ...requests, window: { ...requests.window, from: '2026-12-24T09:00:00.000Z' } })]] as const) assert.deepEqual([r?.status, r?.measure.value, r?.measure.samples, r?.gap], ['unknown', null, 0, gap]);
   assert.equal(toReading(at('errors', seen(5), 'development'), facts, 0.02, requests), null); assert.equal(toReading(at('cpu_p99', seen(5)), facts, 1), null);
   assert.equal(toReading(at('backlog_messages', seen(500), 'staging', 'queue.backlog'), facts, 100)?.status, 'failed');
 });
