@@ -23,14 +23,14 @@ const REPLAY = /(?:^|_)(?:request_id|idempotency_key|idempotency|idem_key|run_ke
 const ASKS = /\b(?:request_?id|idempotency_?key|client_?request_?id|dedupe_?key|replay_?key)\b|idempotency-key/i;
 const PERSON = /^(?:user_id|owner_id|founder_id|member_id|created_by|.*_user_id)$/;
 const PROJECT = /^(?:project_id|venture_id|company_id|org_id|team_id|room_id)$/;
-const SYMBOLS: EdgeKind[] = ['calls', 'reads', 'writes', 'uses-binding'];
+const SYMBOLS: EdgeKind[] = ['calls', 'references', 'reads', 'writes', 'uses-binding'];
 
 /** The constant that gives a status to a thrown message. */
 export interface ThrownErrors { path: string; constant: string }
 export const STUDIOOS_ERRORS: ThrownErrors = { path: 'cloudflare-worker/src/util/authErrors.ts', constant: 'AUTH_ERROR_STATUSES' };
 
 /** One function in the walk. Its order says where it runs, by the places of the calls that lead to it. */
-interface Visit { id: string; depth: number; order: number[]; chain: SourceRef[]; conditional: boolean; caught: boolean; /** Null at the top; else how the caller uses the result. */ used: 'answered' | 'assumed' | null; via: string | null; decides: string | null }
+interface Visit { id: string; depth: number; order: number[]; chain: SourceRef[]; conditional: boolean; caught: boolean; /** It runs in a promise nobody waits for. */ lost: boolean; /** Functions from the handler to this one. */ path: string[]; /** Null at the top; else how the caller uses the result. */ used: 'answered' | 'assumed' | null; via: string | null; decides: string | null }
 interface Loaded { node: SymbolNode; facts: FunctionFacts | null; edges: GraphEdge[]; calls: Map<string, GraphEdge>; gap: string | null }
 
 const before = (a: number[], b: number[]): boolean => { for (let i = 0; i < Math.max(a.length, b.length); i += 1) { const x = a[i] ?? -1; const y = b[i] ?? -1; if (x !== y) return x < y; } return false; };
@@ -75,6 +75,27 @@ export class Loader {
     this.loaded.set(id, result);
     return result;
   }
+  /** The text of a file's own constant, or null. Call it only for a file whose function was loaded. */
+  async constant(id: string): Promise<string | null> {
+    const [path, name] = [id.slice(0, id.indexOf('#')), id.slice(id.indexOf('#') + 1)];
+    const known = this.values.get(id);
+    if (known !== undefined) return known;
+    const node = this.graph.definition({ name, path, includeNonProduction: true }).results.find((item) => item.id === id);
+    let text: string | null = null;
+    let file = node && this.files.get(node.ref.blob);
+    if (node && !file) await this.source.readBlobs([node.ref.blob], (_, content) => { file = new SourceFile(content.toString('utf8'), /\.tsx$/.test(path) ? 'tsx' : /\.jsx?$/.test(path) ? 'jsx' : 'typescript'); });
+    if (node && file) { this.files.set(node.ref.blob, file); text = file.valueText(name); }
+    this.values.set(id, text);
+    return text;
+  }
+  private readonly values = new Map<string, string | null>();
+  /** Constants a function uses, from its own file and from others. */
+  constantsOf(body: Loaded): string[] {
+    const own = (body.facts?.constants ?? []).map((name) => `${body.node.id.split('#')[0]}#${name}`);
+    const imported = body.edges.filter((edge) => edge.kind === 'references' && edge.resolution === 'resolved' && edge.to?.includes('#') && /^[A-Z][A-Z0-9_]*$/.test(edge.to.split('#')[1]!)).map((edge) => edge.to!);
+    return [...new Set([...own, ...imported])];
+  }
+  get errorTable(): string { return `${this.thrown.path}#${this.thrown.constant}`; }
   private readonly schemas = new Map<string, string>();
   schema(table: string): string { let digest = this.schemas.get(table); if (digest === undefined) this.schemas.set(table, digest = schemaDigest(this.graph, table)); return digest; }
   private readonly used = new Map<string, GraphEdge[]>();
@@ -180,28 +201,35 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     link('passes', view.route.id, use.target, use.ref, use.target ? null : 'the middleware function is not known');
     if (use.target === null) missing('middleware whose function is not known', use.ref);
     else if (use.target.startsWith('pkg:')) missing('middleware from a package, whose source is not indexed', use.ref);
-    else visits.push({ id: use.target, depth: 0, order: [-1000 + index], chain: [use.ref], conditional: use.applies === 'maybe', caught: false, used: 'answered', via: view.route.id, decides: null });
+    else visits.push({ id: use.target, depth: 0, order: [-1000 + index], chain: [use.ref], conditional: use.applies === 'maybe', caught: false, lost: false, path: [], used: 'answered', via: view.route.id, decides: null });
   });
   const handlers = view.handlers.filter((edge) => edge.to !== null);
   for (const edge of view.handlers) if (edge.to === null) missing('a handler whose function is not known', edge.ref);
   // An inline handler belongs to the route symbol. Named handlers run in the order they are written.
-  handlers.forEach((edge, index) => { if (edge.resolution === 'resolved') visits.push({ id: edge.to!, depth: 0, order: [index], chain: [], conditional: false, caught: false, used: null, via: view.route.id, decides: null }); else missing('a handler from a package, whose source is not indexed', edge.ref); });
-  visits.push({ id: view.route.id, depth: 0, order: [handlers.length], chain: [], conditional: false, caught: false, used: null, via: null, decides: null });
+  handlers.forEach((edge, index) => { if (edge.resolution === 'resolved') visits.push({ id: edge.to!, depth: 0, order: [index], chain: [], conditional: false, caught: false, lost: false, path: [], used: null, via: view.route.id, decides: null }); else missing('a handler from a package, whose source is not indexed', edge.ref); });
+  visits.push({ id: view.route.id, depth: 0, order: [handlers.length], chain: [], conditional: false, caught: false, lost: false, path: [], used: null, via: null, decides: null });
 
   const limit = options.functions ?? FUNCTIONS;
   const maxDepth = options.depth ?? DEPTH;
   const place = (node: SymbolNode, at: Place): SourceRef => ({ ...node.ref, startLine: at.startLine, endLine: at.endLine, startByte: at.startByte, endByte: at.endByte });
+  const handlerIds = new Set([view.route.id, ...handlers.map((edge) => edge.to!)]);
   const done = new Map<string, Visit>();
   const bodies = new Map<string, Loaded>();
   const guards: Guard[] = [];
   const effects: (Effect & { order: number[] })[] = [];
   const guardOrder = new Map<string, number[]>();
+  const guardPath = new Map<string, string[]>();
+  /** Every followed call between two functions, so that a function called twice counts from its first call. */
+  const sites: { from: string; to: string; at: number }[] = [];
+  /** What a decision read, beyond the functions of the walk. */
+  const read = new Map<string, Loaded>();
 
   /** What a deciding function reads to decide: roles, sponsors, and rows tied to a person or a project. */
   const basisOf = async (id: string, depth: number, visited: Set<string>): Promise<Guard['basis']> => {
     if (visited.has(id) || depth < 0) return [];
     visited.add(id);
     const body = await loader.load(id);
+    if (body) read.set(id, body);
     if (!body?.facts) return [];
     return [...factsBasis(body.node, body.facts), ...(await Promise.all([...new Set(body.facts.gates)].map((key) => body.calls.get(key)).filter((edge) => edge !== undefined).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => basisOf(edge.to!, depth - 1, visited)))).flat()];
   };
@@ -268,15 +296,22 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
         // Authentication asks who it is, not what they may do. When the condition itself tests an authority, only calls written in it add to that.
         const stated = kind === 'authorization' || kind === 'plan' ? conditionBasis(body.node, facts, refusal) : [];
         const asked = stated.length ? resolved(refusal.direct) : deciders;
-        const basis = kind === 'authorization' || kind === 'plan' ? [...stated, ...(await Promise.all(asked.map((id) => basisOf(id, 2, new Set())))).flat()] : [];
+        const strong = kind === 'authentication' || kind === 'authorization' || kind === 'plan';
+        const visited = new Set<string>();
+        const basis = kind === 'authorization' || kind === 'plan' ? [...stated, ...(await Promise.all(asked.map((id) => { const own = new Set<string>(); return basisOf(id, 2, own).then((found) => { for (const one of own) visited.add(one); return found; }); }))).flat()] : [];
+        if (strong) for (const one of deciders) { const other = await loader.load(one); if (other) { read.set(one, other); visited.add(one); } }
+        // The function that holds the refusal can let a caller pass before it. A handler does that in plain sight.
+        if (strong && visit.depth > 0 || strong && visit.order[0]! < 0) visited.add(visit.id);
+        const restsOn = strong ? [...new Set([...visited].filter((one) => !handlerIds.has(one)).flatMap((one) => [one, ...loader.constantsOf(read.get(one) ?? body)]).concat(loader.constantsOf(body)))].sort() : [];
         const id = `guard:${visit.id}@${refusal.place.startByte}:${item.status}`;
         if (guardOrder.has(id)) continue;
         guardOrder.set(id, orderOf(refusal.place));
+        guardPath.set(id, [...visit.path, visit.id]);
         const top = visit.used === null;
         guards.push({
-          id, kind, status: item.status, code: item.code, condition: refusal.condition, basis: unique(basis), decidedBy: deciders, in: visit.id, phase: visit.order[0]! < 0 ? 'middleware' : 'handler',
+          id, kind, status: item.status, code: item.code, condition: refusal.condition, basis: unique(basis), decidedBy: deciders, restsOn, in: visit.id, phase: visit.order[0]! < 0 ? 'middleware' : 'handler',
           // A returned refusal passes through a `try`. Only a thrown one meets its `catch`.
-          reaches: visit.caught && refusal.thrown ? 'caught' : top || refusal.thrown || visit.used === 'answered' ? 'answered' : 'assumed',
+          reaches: visit.lost ? 'assumed' : visit.caught && refusal.thrown ? 'caught' : top || refusal.thrown || visit.used === 'answered' ? 'answered' : 'assumed',
           beforeFirstWrite: null, conditional: visit.conditional, ref: item.ref, chain: visit.chain,
         });
       }
@@ -303,17 +338,48 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const edge = body.calls.get(call.key);
       if (!edge) continue;
       if (edge.resolution === 'unresolved') { missing('a call whose target is not known', edge.ref); continue; }
-      if (edge.resolution === 'external' || !edge.to?.includes('#') || done.has(edge.to)) continue;
+      if (edge.resolution === 'external' || !edge.to?.includes('#')) continue;
+      sites.push({ from: visit.id, to: edge.to, at: call.place.startByte });
+      if (done.has(edge.to)) continue;
       if (visit.depth + 1 > maxDepth) { missing(`calls more than ${maxDepth} steps from the handler were not followed`, edge.ref); continue; }
-      visits.push(nextVisit(visit, call, edge, deciding.has(call.key), place(body.node, call.place)));
+      const target = call.floating || visit.lost ? await loader.load(edge.to) : null;
+      visits.push(nextVisit(visit, call, edge, deciding.has(call.key), place(body.node, call.place), target?.facts?.async ?? false));
     }
     if (facts.dynamic) missing('calls through a value whose function is not known', body.node.ref, facts.dynamic);
   }
 
+  // A function runs first where its earliest caller calls it, which need not be the shortest way to it.
+  const firstRun = new Map<string, { order: number[]; path: string[] }>([...done].map(([id, visit]) => [id, { order: visit.order, path: visit.path }]));
+  for (let changed = true, round = 0; changed && round < 50; round += 1) {
+    changed = false;
+    for (const site of sites) {
+      const [from, to] = [firstRun.get(site.from), firstRun.get(site.to)];
+      // What middleware also runs, such as the sign-in that touches the session, has run before any handler.
+      if (!from || !to || from.path.includes(site.to) || from.order[0]! < 0 || to.order[0]! < 0) continue;
+      const order = [...from.order, site.at];
+      if (before(order, to.order)) { firstRun.set(site.to, { order, path: [...from.path, site.from] }); changed = true; }
+    }
+  }
+  const effectPath = new Map<Effect, string[]>();
+  for (const effect of effects) {
+    const run = firstRun.get(effect.in)!;
+    effect.order = [...run.order, effect.order.at(-1)!];
+    effectPath.set(effect, [...run.path, effect.in]);
+  }
+  /** Both stand in one loop, so a later turn of the guard comes after an earlier write. */
+  const share = (a: number[], b: number[], path: string[], other: string[]): boolean => {
+    for (let i = 0; i < path.length && path[i] === other[i]; i += 1) {
+      const [x, y] = [a[i + 1], b[i + 1]];
+      if (x === undefined || y === undefined) return false;
+      if ((bodies.get(path[i]!)?.facts?.loops ?? []).some((loop) => loop.startByte <= Math.min(x, y) && loop.endByte >= Math.max(x, y))) return true;
+      if (x !== y) return false;
+    }
+    return false;
+  };
   const writes = effects.filter((effect) => effect.kind === 'write' || effect.kind === 'notification').sort((a, b) => (before(a.order, b.order) ? -1 : 1));
   // A log or counter that middleware writes comes before every handler, so only the handler's own writes count here.
   const first = writes.find((effect) => effect.order[0]! >= 0);
-  for (const guard of guards) guard.beforeFirstWrite = first ? before(guardOrder.get(guard.id)!, first.order) : null;
+  for (const guard of guards) guard.beforeFirstWrite = first ? before(guardOrder.get(guard.id)!, first.order) && !writes.some((write) => write.order[0]! >= 0 && share(guardOrder.get(guard.id)!, write.order, guardPath.get(guard.id)!, effectPath.get(write)!)) : null;
   guards.sort((a, b) => (before(guardOrder.get(a.id)!, guardOrder.get(b.id)!) ? -1 : 1));
   effects.sort((a, b) => (before(a.order, b.order) ? -1 : 1));
 
@@ -334,7 +400,15 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   for (const test of tests) link('tests', test.path, view.route.id, test.ref);
   if (!tests.length) missing('no test imports the route file', view.route.ref);
 
+  const decisive = [...new Set(guards.flatMap((guard) => guard.restsOn))];
+  for (const [id, body] of read) if (decisive.includes(id) && !bodies.has(id)) bodies.set(id, body);
+  const constants: WorkflowTrace['inputs'] = [];
+  for (const id of new Set([...[...bodies.values()].flatMap((body) => loader.constantsOf(body)), loader.errorTable])) { const text = await loader.constant(id); if (text !== null) constants.push({ kind: 'constant', id, digest: digestOf(text) }); }
+  const held = new Set([...bodies.keys(), ...constants.map((item) => item.id)]);
+  for (const guard of guards) guard.restsOn = guard.restsOn.filter((id) => held.has(id));
+
   const inputs: WorkflowTrace['inputs'] = [
+    ...constants,
     { kind: 'route' as const, id: `${entry.method.toUpperCase()} ${entry.path}`, digest: digestRoute(answer.results) },
     ...[...bodies].map(([id, body]) => ({ kind: 'function' as const, id, digest: digestOf(body.facts?.text ?? body.node.ref.blob) })),
     ...tables.map((table) => ({ kind: 'schema' as const, id: table, digest: keys.get(table)! })),
@@ -369,10 +443,12 @@ function unique(basis: Guard['basis']): Guard['basis'] {
   const seen = new Set<string>();
   return basis.filter((item) => { const key = `${item.kind} ${item.ref.path}:${item.ref.startByte}`; if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 12);
 }
-function nextVisit(visit: Visit, call: CallFact, edge: GraphEdge, decides: boolean, ref: SourceRef): Visit {
+function nextVisit(visit: Visit, call: CallFact, edge: GraphEdge, decides: boolean, ref: SourceRef, async: boolean): Visit {
   // A result that is returned, or that a refusing condition reads, reaches the caller. Any other use is not followed.
   const used = decides || call.returned ? (visit.used === null ? 'answered' : visit.used) : 'assumed';
-  return { id: edge.to!, depth: visit.depth + 1, order: [...visit.order, call.place.startByte], chain: [...visit.chain, ref], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught, used, via: visit.id, decides: null };
+  return { id: edge.to!, depth: visit.depth + 1, order: [...visit.order, call.place.startByte], chain: [...visit.chain, ref], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught,
+    // Only an async function rejects. A plain one throws at once, waited for or not.
+    lost: visit.lost || (call.floating && async), path: [...visit.path, visit.id], used, via: visit.id, decides: null };
 }
 
 function transitions(effects: Effect[]): Transition[] {

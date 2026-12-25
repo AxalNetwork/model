@@ -42,7 +42,7 @@ track fails and recovers alone. The state is a pure function of the set of obser
 | `open` | A track has a problem with no accepted recovery |
 | `acknowledged` | A person took every live track. A new problem, or a new failure after a recovery, opens it again |
 | `unknown` | No problem is open, but a needed signal is missing or came from another version |
-| `recovered` | Every track has an accepted recovery |
+| `recovered` | Every track has an accepted recovery, and no signal was lost or came from another version after it |
 
 A recovery is a complete pass of the same work, on the same host and release, that began after the last problem and is not an
 earlier or the same attempt. A live check must also report this release as served. A queue delay ends when that run gets
@@ -60,6 +60,7 @@ A message is sent when the state is news: `opened`, `updated`, `acknowledged`, `
 failure of the same open problem is not news. The design follows the StudioOS contracts D5664 and D5665: metadata only,
 a stable key for each message, and no blind repeat of a send with an unknown result.
 
+- **Refused delivery:** after three refusals the message is `failed`. The next `plan` queues it again under the same key while the incident is unchanged.
 - **Interrupted delivery:** if the answer is lost, or the process stops during a send, the message is `delivery-unknown`.
   `reconcile` asks the sink. Only proof that it did not arrive allows another send.
 - **Backpressure:** `ingest` reads up to 500 records and returns the count of the rest as `deferred`. A full outbox returns the incidents

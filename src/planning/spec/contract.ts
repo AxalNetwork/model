@@ -189,6 +189,8 @@ export interface RelatedItem {
   state: 'open' | 'closed';
   stateReason: string | null;
   relation: Relation;
+  /** It holds the same plan or strongly looks like the same work, whatever became of it. */
+  covers: boolean;
   score: number;
   /** Why it ranks here, strongest first. */
   evidence: string[];

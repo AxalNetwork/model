@@ -23,7 +23,7 @@ a set of written rules, with no model and no network. The types are in
 
 ## Accuracy
 
-Three sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
+Four sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
 Git before the first score. The issue asks for the right top cause in at least 90% of answerable cases, and an
 inconclusive result in every case with missing evidence.
 
@@ -32,12 +32,14 @@ inconclusive result in every case with missing evidence.
 | `blind`, 40 cases | `rules/1` | 30 of 30 | 8 of 10 | [first run](blind-1-first-run.txt) |
 | `blind-2`, 40 cases | `rules/2` | 19 of 20 | 17 of 20 | [first run](blind-2-first-run.txt) |
 | `blind-3`, 40 cases | `rules/3` | 20 of 20 | 18 of 20 | [first run](blind-3-first-run.txt) |
+| `blind-4`, 40 cases | `rules/6` | 19 of 20 | 16 of 20 | [first run](blind-4-first-run.txt) |
 
 **The accuracy target was met in every first run. The target for missing evidence was not met in any of them.** Each
-time, two or three cases got a firm answer that the evidence did not support.
+time, two to four cases got a firm answer that the evidence did not support.
 
-The rules were changed after each run. The present `rules/6` gets all 120 cases right, but the sets are no longer
-blind, so that shows only that the known faults are fixed. A new set is needed to show that `rules/6` meets the target.
+The rules were changed after each run. The present `rules/7` gets all 160 cases right, but the sets are no longer
+blind, so that shows only that the known faults are fixed. `rules/7` has no blind score. The issue asks for
+a set made with Session 06, which has been asked and has not answered; `blind-4` stands in for it.
 
 The sets also missed real faults. A peer check of `rules/4` by another session of the same account found six wrong
 answers that none of the 120 cases covered: four false `nothing-failed`, a flaky base called red main, and an ignored gap. They are
@@ -48,16 +50,20 @@ the 120 cases to another cause and stayed sure of it. Now the name of a failed s
 record named. The one exception is a pull request whose type check fails and whose base commit passed the same job; it gets 0.65 and still names the
 missing error. [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts) removes evidence from all 120 cases on every run.
 
+`rules/7` fixes the five misses of `blind-4` and four faults that a second reader reproduced: an exit code counted as an error message,
+a compiler error stayed firm although a second attempt passed, a failed probe was believed before the publish step was read, and a job of the
+same name in another workflow counted as the base result. It also corrects a pattern that took the test runner `vitest` for a build.
+
 If a record is missing and the input also says the read was complete, the diagnosis cannot notice. Whoever builds the input must report gaps.
 
 Limits of this evidence:
 
 - The authors were given the definitions of the causes, so agreement with the labels is easier than on real failures.
-- No person has checked the labels. The authors called 3 cases of the first set, 10 of the second and 5 of the third debatable.
+- No person has checked the labels. The authors called 3 cases of the first set, 10 of the second, 5 of the third and 10 of the fourth debatable.
 - Nothing was scored on real StudioOS failures, because this session has no GitHub access to that repository.
 
 ```bash
-node --disable-warning=ExperimentalWarning src/diagnosis/evaluate.ts --cases fixtures/diagnosis/blind-3 --misses
+node --disable-warning=ExperimentalWarning src/diagnosis/evaluate.ts --cases fixtures/diagnosis/blind-4 --misses
 ```
 
 The output also holds the confusion matrix, and queue and run minutes apart.

@@ -103,6 +103,13 @@ function trackOf(id: string, events: Known[]): Track | null {
       if (why === null) { recoveredBy = known; open = false; } else if (why !== 'other-runs-still-wait') notCounted.push({ why, evidence: evidenceOf(known) });
     }
   }
+  // After a recovery the track has no problem, so a later doubt counts as it does on a track that never failed.
+  const doubts = open ? [] : events.filter((known) => isDoubt(known.o) && known.o.observedAt > recoveredBy!.o.observedAt);
+  const last = doubts.at(-1);
+  if (last) {
+    const proof = passes.find(({ o }) => (o.kind === 'queue' ? o.observedAt >= last.o.observedAt : o.startedAt !== null && o.startedAt > last.o.observedAt));
+    if (!proof) return { ...track, state: 'unknown', since: doubts[0]!.o.observedAt, original: evidenceOf(problems[0]!), episodeStart: null, episodes, recoveredBy: null };
+  }
   return { ...track, state: open ? 'open' : 'recovered', since: start.o.observedAt, original: evidenceOf(problems[0]!), episodeStart: evidenceOf(start), episodes, recoveredBy: recoveredBy && evidenceOf(recoveredBy) };
 }
 

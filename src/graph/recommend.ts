@@ -30,6 +30,12 @@ export interface TestRecommendation {
 /** Files that decide how code is built, run or tested. Their effect is not a link between files. */
 const EVERYWHERE = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|requirements[^/]*\.txt|pyproject\.toml|tsconfig[^/]*\.json|wrangler[^/]*\.(?:toml|jsonc?)|(?:vite|vitest|jest|eslint|babel|playwright)\.config\.[cm]?[jt]s|Dockerfile|\.npmrc|\.nvmrc)$|^\.github\/|\.sql$/;
 
+/** Source whose links the graph reads. Any other file can be read by a path the graph does not see. */
+const LINKED = /\.(?:[cm]?[jt]sx?|py)$/i;
+/** Loaded by a test runner without an import. */
+const LOADED = /(?:^|\/)(?:conftest\.py|(?:global-?)?(?:setup|teardown)[^/]*\.[cm]?[jt]sx?)$|(?:^|\/)(?:tests?|__tests__|spec|e2e)\//i;
+const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.py$/i;
+
 export function recommendTests(graph: GraphQueries, changes: readonly Change[], options: { required?: readonly string[]; /** The graph before the change, for files it removed. */ before?: GraphQueries; maxDistance?: number } = {}): TestRecommendation {
   if (!changes.length) throw new AxalError('INVALID_INPUT', 'no changed path was given');
   const info = graph.info();
@@ -54,6 +60,10 @@ export function recommendTests(graph: GraphQueries, changes: readonly Change[], 
   };
   for (const change of changes) {
     if (EVERYWHERE.test(change.path) || (change.previousPath && EVERYWHERE.test(change.previousPath))) because.add(`${change.path} can change how everything builds, runs or stores data`);
+    for (const path of [change.path, ...(change.previousPath ? [change.previousPath] : [])]) {
+      if (!LINKED.test(path)) because.add(`${path} is not source code, so a test can read it by a path the graph does not see`);
+      else if (LOADED.test(path) && !TEST_NAME.test(path)) because.add(`${path} can be loaded by the test runner without an import`);
+    }
     if (change.change !== 'deleted' && !reach(graph, change.path, '')) because.add(`${change.path} is not in the graph`);
     const old = change.change === 'deleted' ? change.path : change.change === 'renamed' ? change.previousPath : undefined;
     if (change.change === 'renamed' && !old) because.add(`the earlier name of ${change.path} was not given`);

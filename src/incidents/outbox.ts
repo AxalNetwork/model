@@ -43,7 +43,7 @@ interface Snapshot { schemaVersion: typeof OUTBOX_SCHEMA; stopped: boolean; next
 /** What a reader must be told about. Another failure of the same open problem is not news. */
 function stateKeyOf(incident: Incident): string {
   const of = (state: string): unknown[] => incident.tracks.filter((track) => track.state === state).map((track) => [track.id, track.episodes]);
-  return digestOf([incident.state, incident.original?.stage ?? null, incident.original?.reason ?? null, of('open'), of('unknown'), incident.rollback]);
+  return digestOf([incident.state, incident.original?.stage ?? null, incident.state === 'recovered' ? null : incident.original?.reason ?? null, of('open'), of('unknown'), incident.rollback]);
 }
 function kindOf(incident: Incident, before: IncidentNotification | undefined): NotificationKind {
   if (incident.state !== 'open') return incident.state;
@@ -99,9 +99,17 @@ export class Outbox {
     for (const delivery of this.#in('sending', 'delivered', 'delivery-unknown', 'failed', 'superseded')) sent.set(delivery.message.incidentId, [...(sent.get(delivery.message.incidentId) ?? []), delivery]);
     for (const incident of incidents) {
       const stateKey = stateKeyOf(incident);
-      if (this.#last.get(incident.id) === stateKey) { report.unchanged += 1; continue; }
       const waiting = waitingFor.get(incident.id);
       const history = sent.get(incident.id) ?? [];
+      if (this.#last.get(incident.id) === stateKey) {
+        // Nobody was told: the sink refused the last message every time. It gets as many tries again, under the same key.
+        const refused = waiting ? undefined : history.at(-1);
+        if (refused?.state !== 'failed' || refused.stateKey !== stateKey) { report.unchanged += 1; continue; }
+        if (pending >= this.#maxPending) { report.deferred.push(incident.id); continue; }
+        refused.state = 'pending'; refused.attempts = 0;
+        waitingFor.set(incident.id, refused); pending += 1; report.queued += 1;
+        continue;
+      }
       const before = history.filter((delivery) => delivery.state !== 'failed' && delivery.state !== 'superseded').at(-1);
       // Nobody was told about a doubt that was settled before the first message.
       if (!before && incident.state === 'recovered' && !incident.original) {

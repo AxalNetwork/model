@@ -174,8 +174,12 @@ export function intake(request: WorkRequest): Intake {
     if (/\bhttps?:\/\//i.test(linked)) ignored.push({ code: 'external-link', where: 'body', line });
     const text = linked.replace(/\[([^\]]{0,300})\]\([^)]{0,2000}\)/g, '$1').replace(/\bhttps?:\/\/\S+/gi, '').replace(/^\s*(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s*)?/, '').trim();
     if (!text) continue;
+    // A link, a bullet or an emphasis mark can hide an order from the first check, and is gone from the text that would be repeated.
+    const sentences = text.split(/(?<=[.!?])\s+(?=[A-Z`"])/);
+    const hidden = [text, ...sentences, ...sentences.map((sentence) => plain(sentence))].flatMap((part) => [part, part.replace(/[*_`~]/g, '')]).map(refusal).find((found) => found !== null);
+    if (hidden) { ignored.push({ code: hidden, where: 'body', line }); continue; }
     kept.push(text);
-    for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z`"])/)) {
+    for (const sentence of sentences) {
       const own = plain(sentence);
       if (!own) continue;
       const outside = section === 'exclusions' || /\b(?:out of scope|not part of this|no changes? to|does not include)\b/i.test(own) || (UNCHANGED.test(own) && subjectsOf(sentence).some((subject) => subject.kind === 'path'));

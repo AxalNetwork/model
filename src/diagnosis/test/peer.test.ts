@@ -65,3 +65,24 @@ test('D7 a failed job whose run was not read gives no firm cause', () => {
   assert.equal(d.verdict, 'inconclusive', brief(d));
   assert.ok(d.missingReceipts.some((entry) => entry.startsWith('run:1')), brief(d));
 });
+
+// --- A second reader's findings against rules/6, and the misses of the fourth blind set ---------------
+
+const code = (jobId: number, name: string, subject: string) => ({ job: jobId, step: null, code: name, subject });
+const base = (jobs: object[], workflow = 'CI') => ({ hasBase: true, baseline: { runs: [{ ...run(9, 'success', 'base'), workflow }], jobs, signatures: [], gaps: [] } });
+const open = (d: ReturnType<typeof diagnose>, need: RegExp): void => { assert.equal(d.verdict, 'inconclusive', brief(d)); assert.ok(d.missingReceipts.some((entry) => need.test(entry)), brief(d)); };
+const install = { steps: [{ name: 'npm ci', conclusion: 'failure' }] };
+
+test('D8 an exit code with a step name is still only a name', () => {
+  open(ask({ runs: [run(1, 'failure')], jobs: [{ ...job(1, T, 'failure'), ...install }], signatures: [code(1, 'exit-nonzero', 'exit 1')], ...base([job(9, T, 'success', { run: 9, commit: 'base' })]) }), /failure signature/);
+  open(ask({ subject: 'release', runs: [run(1, 'failure')], jobs: [{ ...job(1, 'deploy', 'failure'), steps: [{ name: 'Deploy to production', conclusion: 'failure' }] }], signatures: [code(1, 'exit-nonzero', 'exit 1')] }), /failure signature/);
+});
+test('D9 a compiler error that a second attempt does not show is not a firm cause', () => {
+  open(ask({ runs: [run(1, 'success')], jobs: [job(1, 'typecheck', 'failure'), { ...job(2, 'typecheck', 'success'), attempt: 2 }], signatures: [code(1, 'ts-error', 'TS2345 a.ts')], ...base([job(9, 'typecheck', 'success', { run: 9, commit: 'base' })]) }), /both failed and passed/);
+});
+test('D10 a failed probe says nothing until the publish step was read', () => {
+  open(ask({ subject: 'release', runs: [run(1, 'failure')], jobs: [job(1, 'admission', 'success')], assertions: [{ id: 'p', run: 1, attempt: 1, job: 1, commit: 'head', oracle: 'http-status', outcome: 'fail', subject: 'GET /', expected: '200', actual: '500' }] }), /publish step/);
+});
+test('D11 a job of the same name in another workflow is not the same job', () => {
+  open(ask({ runs: [run(1, 'failure')], jobs: [job(1, T, 'failure')], signatures: [code(1, 'assertion', 'a.test')], ...base([job(9, T, 'success', { run: 9, commit: 'base' })], 'Docs') }), /on the base commit/);
+});

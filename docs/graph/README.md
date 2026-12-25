@@ -19,6 +19,8 @@ Types are in [`contract.ts`](../../src/graph/contract.ts). `Graph.at(commit)` re
   `unsupported`, never guessed.
 - `recommendTests(graph, changes)` lists the tests to run, with the reason for each. **If anything could hide a test, the scope is
   `full-suite` and `mayWait` is empty.** On StudioOS that is always the case today. Required tests are always listed.
+  A change to a file that is not source code, to a test helper or to a runner's setup file also asks for the full suite, because a test can load those without a link.
+  A test that reads *source* by a computed path is not noticed.
 
 ## Parsers
 

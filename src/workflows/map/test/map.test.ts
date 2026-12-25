@@ -144,7 +144,7 @@ test('a diff names a guard that was lost, moved behind a write, or stopped readi
   assert.deepEqual(diffTraces(agent!, (await retrace(late, AGENT)).trace).weakened, ['authorization 403 not_the_sponsor now comes after a write']);
   const blind = diffTraces(agent!, (await retrace(edit(`${WORKER}/services/access.ts`, 'project_id = ? AND user_id = ?', 'project_id = ? OR 1 = ?'), AGENT)).trace);
   assert.deepEqual(blind.weakened, ['authorization 403 not_member no longer reads project']);
-  assert.deepEqual(diffTraces(agent!, agent!), { from: agent!.digest, to: agent!.digest, equal: true, guards: [], effects: [], middleware: [], frontend: [], tests: [], weakened: [] });
+  assert.deepEqual(diffTraces(agent!, agent!), { from: agent!.digest, to: agent!.digest, equal: true, guards: [], effects: [], middleware: [], frontend: [], tests: [], weakened: [], review: [] });
   const open = diffTraces(agent!, (await retrace(edit(`${WORKER}/index.ts`, "app.use('/api/*', csrfMiddleware());\n", ''), AGENT)).trace);
   assert.ok(open.weakened.includes(`middleware ${WORKER}/middleware/csrf.ts#csrfMiddleware is gone`));
 });

@@ -200,13 +200,15 @@ export function observationId(o: OperationalObservation): string {
   return deriveId('obs', o.repository, o.service, o.environment, o.host, o.releaseSha, o.servedSha, o.runId, o.attempt, o.work, o.measure?.metric ?? null, o.stage, o.kind, o.status, o.gap, once ? null : o.observedAt);
 }
 
+const later = (a: string, b: string): string => (a > b ? a : b);
 const least = <T extends string>(a: T | null, b: T | null): T | null => (a === null ? b : b === null ? a : a < b ? a : b);
 /** Joins two copies of one fact. The order and the number of copies never change the result. */
 export function joinCopies(a: OperationalObservation, b: OperationalObservation): OperationalObservation {
   const rest = (o: OperationalObservation): string => canonicalize([o.source, o.evidenceDigest, o.jobId, o.deploymentVersion, o.measure]);
   const base = rest(a) <= rest(b) ? a : b;
-  const observedAt = least(a.observedAt, b.observedAt)!;
+  // The latest sight of a problem or a doubt counts, so that a recovery must begin after all of them. A pass counts from its earliest.
+  const observedAt = a.status === 'passed' ? least(a.observedAt, b.observedAt)! : later(a.observedAt, b.observedAt);
   const startedAt = least(a.startedAt, b.startedAt);
-  // A start that contradicts the earliest finish is dropped. Without a start, a result proves no recovery.
+  // A start that contradicts the finish is dropped. Without a start, a result proves no recovery.
   return { ...base, observedAt, receivedAt: least(a.receivedAt, b.receivedAt)!, startedAt: startedAt !== null && startedAt > observedAt ? null : startedAt, reason: least(a.reason, b.reason) };
 }

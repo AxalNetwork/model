@@ -95,7 +95,7 @@ export function search(backlog: BacklogSnapshot, wanted: Wanted, facts: Pick<Rep
     else if (strong && (item.kind === 'issue' || !closed)) relation = 'duplicate';
     if (!evidence.length) return;
     const title = refusal(record.title) ? '[title withheld]' : plain(record.title, 200);
-    related.push({ kind: item.kind, number: record.number, title, state: record.state, stateReason: record.type === 'issue' ? record.stateReason : null, relation, score: Math.round(score * 10) / 10, evidence, replacedBy: issue?.facts?.supersededBy ?? null, sourceUrl: record.sourceUrl });
+    related.push({ kind: item.kind, number: record.number, title, state: record.state, stateReason: record.type === 'issue' ? record.stateReason : null, relation, score: Math.round(score * 10) / 10, evidence, replacedBy: issue?.facts?.supersededBy ?? null, covers: samePlan || strong, sourceUrl: record.sourceUrl });
     if (issue?.facts?.supersededBy) for (const next of postings.get(`n ${issue.facts.supersededBy}`) ?? []) evaluate(next, score, `replaces #${record.number}`);
   };
   for (const [at, score] of chosen) evaluate(at, score, null);

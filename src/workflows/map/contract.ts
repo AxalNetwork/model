@@ -24,6 +24,8 @@ export interface Guard {
   basis: { kind: AuthorityBasis; detail: string; ref: SourceRef }[];
   /** Functions whose result decides, nearest first. */
   decidedBy: string[];
+  /** Functions and constants the decision rests on, as ids of `inputs`. A route handler is not listed: its own condition is compared instead. */
+  restsOn: string[];
   /** Function that holds the refusal. */
   in: string;
   phase: 'middleware' | 'handler';
@@ -105,12 +107,12 @@ export interface WorkflowTrace {
   /** `complete` only when nothing is unknown. */
   completeness: 'complete' | 'partial';
   /** What the answer was read from. A change to any of them makes the trace stale. */
-  inputs: { kind: 'route' | 'function' | 'schema' | 'test'; id: string; digest: Digest }[];
+  inputs: { kind: 'route' | 'function' | 'constant' | 'schema' | 'test'; id: string; digest: Digest }[];
   digest: Digest;
 }
 
 export interface StaleInput { kind: WorkflowTrace['inputs'][number]['kind'] | 'commit'; id: string; change: 'changed' | 'removed' | 'added' }
-export interface TraceDiff { from: Digest; to: Digest; equal: boolean; guards: Change[]; effects: Change[]; middleware: Change[]; frontend: Change[]; tests: Change[]; /** A guard that went away or lost its place before the first write. */ weakened: string[] }
+export interface TraceDiff { from: Digest; to: Digest; equal: boolean; guards: Change[]; effects: Change[]; middleware: Change[]; frontend: Change[]; tests: Change[]; /** A guard that went away or lost its place before the first write. */ weakened: string[]; /** Guards that are still there, while something that decides them changed. A person must read these: the tool cannot tell stricter from looser. */ review: string[] }
 export interface Change { change: 'added' | 'removed' | 'changed'; what: string }
 
 export type Actor = 'anonymous' | 'signed-in' | 'wrong-role' | 'other-project' | 'other-person' | 'no-sponsor' | 'support-session' | 'permitted';

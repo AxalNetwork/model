@@ -334,7 +334,7 @@ export function plan(input: PlanInput): Plan {
   if (intended !== 'no-op') for (const item of found.related) {
     if (item.number === target && item.kind === 'issue') continue;
     if (item.relation === 'reopened') block('duplicate', `#${item.number} was reopened and covers the same work`, item.number);
-    if (item.relation === 'superseded' && !found.related.some((other) => other.number === item.replacedBy) && item.evidence.some((line) => line.startsWith('carries the marker'))) block('duplicate', `#${item.number} held this plan and was replaced by #${item.replacedBy}, which was not read`, item.number);
+    if (item.relation === 'superseded' && !found.related.some((other) => other.number === item.replacedBy) && item.covers) block('duplicate', `#${item.number} covered this work and was replaced by #${item.replacedBy}, which was not read`, item.number);
     if (item.relation !== 'duplicate') continue;
     if (item.state === 'open') block('duplicate', `${item.kind === 'pull' ? 'pull request ' : ''}#${item.number} may be the same work: ${quote(item.evidence, 3)}`, item.number);
     else if (item.stateReason === 'not_planned') block('declined-before', `#${item.number} was closed as not planned: ${quote(item.evidence, 3)}`, item.number);
@@ -365,10 +365,14 @@ export function plan(input: PlanInput): Plan {
   };
   if (intended !== 'no-op') {
     if (target !== null) leased(target, `#${target}`);
-    const others = holders(backlog, own, target);
+    // A record can own a renamed file by its old name. With no file settled, the likely ones stand in.
+    const settled = [...own, ...named.filter((path) => !facts.file(path))];
+    const guessed = scope.affected.filter((entry) => entry.role === 'candidate').map((entry) => entry.path);
+    const others = holders(backlog, own.length ? settled : [...settled, ...guessed], target);
     for (const { number, path } of others.issues) { block('path-owned', `#${number} is open and owns ${path}`, number); note('issue', number); }
     for (const { number, path } of others.pulls) { block('path-conflict', `pull request #${number} is open and changes ${path}`, number); note('pull', number); }
-    if (own.length && others.unreadPulls.length) block('pull-files-unread', `the changed files of ${others.unreadPulls.length} open pull requests are not fully known: ${quote(others.unreadPulls.map((number) => `#${number}`))}`);
+    for (const { record } of backlog.pulls) if (target !== null && record.state === 'open' && record.closes.includes(target)) { block('duplicate', `pull request #${record.number} is open and closes #${target}`, record.number); note('pull', record.number); }
+    if (others.unreadPulls.length) block('pull-files-unread', `the changed files of ${others.unreadPulls.length} open pull requests are not fully known: ${quote(others.unreadPulls.map((number) => `#${number}`))}`);
     if (others.unreadIssues.length) block('issue-body-unread', `${others.unreadIssues.length} open issues were not read, so they may own these files or hold this plan: ${quote(others.unreadIssues.map((number) => `#${number}`))}`);
   }
   if (target !== null) note('issue', target);

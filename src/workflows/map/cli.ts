@@ -5,7 +5,7 @@
  *   node src/workflows/map/cli.ts cases POST /api/deals/1/export --graph graph.db --git-dir mirror.git
  *   node src/workflows/map/cli.ts ask "who calls requireAuth" --graph graph.db --git-dir mirror.git
  *   node src/workflows/map/cli.ts check TRACE.json --graph graph.db --git-dir mirror.git     (exit code 3 when the trace is stale)
- *   node src/workflows/map/cli.ts diff BEFORE.json AFTER.json                                (exit code 3 when a guard was weakened)
+ *   node src/workflows/map/cli.ts diff BEFORE.json AFTER.json                                (exit code 3 when a guard was weakened or must be read again)
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
@@ -25,7 +25,7 @@ const load = (path: string): WorkflowTrace => { const trace = JSON.parse(readFil
 if (command === 'diff') {
   const diff = diffTraces(load(first), load(second));
   print(diff);
-  if (diff.weakened.length) process.exitCode = 3;
+  if (diff.weakened.length || diff.review.length) process.exitCode = 3;
 } else if (['trace', 'cases', 'ask', 'check'].includes(command)) {
   const graph = new Graph(need('graph'), systemClock);
   const source = new ReadOnlyGit({ gitDir: need('git-dir') });

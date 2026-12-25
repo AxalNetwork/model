@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/6';
+export const CLASSIFIER_VERSION = 'rules/7';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -29,8 +29,8 @@ const PURPOSE: [RegExp, Cause][] = [
   [/type.?check|\btsc\b/i, 'typecheck-failure'],
   [/\bnpm ci\b|\binstall\b|dependenc|\baudit\b|lockfile/i, 'dependency-failure'],
   [/migration/i, 'migration-conflict'],
-  [/\bbuild\b|bundle|vite/i, 'build-failure'],
-  [/\btests?\b|test:|shard|worker-\d|\bunit\b|\be2e\b|lint|drift/i, 'code-error'],
+  [/\bbuild\b|bundle|\bvite\b/i, 'build-failure'],
+  [/\btests?\b|test:|vitest|jest|pytest|shard|worker-\d|\bunit\b|\be2e\b|lint|drift/i, 'code-error'],
 ];
 const purpose = (name: string | null): Cause | null => (name === null ? null : PURPOSE.find(([pattern]) => pattern.test(name))?.[1] ?? null);
 /** A step that compiles, bundles and tests at once does not say which of them failed. */
@@ -38,6 +38,8 @@ const mixed = (name: string): boolean => new Set(PURPOSE.filter(([pattern, cause
 const SECURITY = /\bscan\b|gitleaks|codeql|secret|security|\bsast\b/i;
 /** Failures that a second attempt on the same commit may legitimately not show. */
 const RETRY_SENSITIVE = new Set<Code>(['assertion', 'timeout', 'exit-nonzero']);
+/** An error that says a file is absent, which can be the fault of whatever should have made it. */
+const MISSING_FILE = /module-not-found|\bTS2307\b|cannot find/i;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 /** Endings that let a reader say that nothing failed. A cancelled or stale record proves nothing. */
 const CLEAN = new Set(['success', 'neutral', 'skipped']);
@@ -110,12 +112,15 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   if (input.baseline && !baseUsable) rejected.push({ ref: `baseline:${input.baseline.commit.slice(0, 12)}`, reason: 'not the commit this change was tested against' });
   const base = baseUsable ? input.baseline! : null;
   const baseJobs = base ? own(base.jobs, (job) => `job:${job.jobId}`, base.commit) : [];
+  const baseSlot = new Map((base?.runs ?? []).map((run) => [run.runId, run.workflowPath]));
   const baseSignatures = base ? base.signatures.filter((item) => baseJobs.some((job) => job.jobId === item.jobId)) : [];
 
   // 2. Facts about jobs and attempts.
   const url = (job: JobRecord): string => job.sourceUrl;
   const workflow = new Map<number, RunRecord>(runs.map((run) => [run.runId, run]));
   const slot = (job: JobRecord): string => `${workflow.get(job.runId)?.workflowPath ?? job.runId}\0${job.name}`;
+  /** Two workflows can each have a job of this name. */
+  const onBaseToo = (other: JobRecord, job: JobRecord): boolean => { const [was, now] = [baseSlot.get(other.runId), workflow.get(job.runId)?.workflowPath]; return other.name === job.name && (was === undefined || now === undefined || was === now); };
   const signed = (job: JobRecord): FailureSignature[] => signatures.filter((item) => item.jobId === job.jobId);
   const failedStep = (job: JobRecord): string | null => job.steps.find((step) => step.conclusion !== null && FAILED.has(step.conclusion))?.name ?? null;
   const failed = jobs.filter((job) => job.conclusion !== null && (FAILED.has(job.conclusion) || (job.conclusion === 'cancelled' && signed(job).length > 0)));
@@ -154,6 +159,14 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   // A re-run repeats only the failed jobs, so only a first attempt must be complete.
   const shardMissing = (job: JobRecord): boolean => job.attempt === 1 && !/\d+\s*-?(?:of|\/)-?\s*\d+/i.test(job.name) && [...shards].some(([key, group]) => key.startsWith(`${job.runId}/${job.attempt}/`) && group.seen.size < group.total);
   const publishSeen = (): boolean => jobs.some((job) => job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)) || (/^(?:deploy|publish)/i.test(job.name) && job.conclusion === 'success'));
+  /** When this commit was published, as far as a finished job says. */
+  const published = jobs.filter((job) => job.conclusion === 'success' && (/^(?:deploy|publish)/i.test(job.name) || job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)))).map((job) => ({ job, at: ms(job.completedAt) }));
+  /** Why a failed check of the service says nothing about this version, or null. */
+  const untested = (jobId: number): string | null => {
+    if (!publishSeen()) return 'the result of the publish step, which decides whether the old or the new version was checked';
+    const started = ms(jobs.find((job) => job.jobId === jobId)?.startedAt ?? null);
+    return started !== null && published.length > 0 && published.every(({ job, at }) => job.jobId !== jobId && at !== null && started < at) ? 'a check of the service that began after this version was published' : null;
+  };
   const jobsPartial = input.coverage.gaps.some((gap) => /job|run/i.test(gap.resource));
   const baseGaps = (base?.coverage.gaps ?? []).filter((gap) => /job|run|signature|check/i.test(gap.resource));
   if (failures.length) for (const gap of baseGaps) missing.add(`on the base commit, ${gap.resource}: ${gap.code}`);
@@ -205,9 +218,11 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     }
 
     // A step or job name says where it stopped, not why. Without the error, or the run it belongs to, the name only ranks a guess.
-    const unread = !primary || (primary.code === 'exit-nonzero' && failure.step === null) ? `failure signature of job:${job.jobId} (${job.name})` : !workflow.has(job.runId) ? `run:${job.runId} of job:${job.jobId} (${job.name})` : null;
+    // Digests that differ explain a failed migration step without its error.
+    const explained = cause === 'migration-conflict' && digests === 'different';
+    const unread = explained ? null : !primary || primary.code === 'exit-nonzero' ? `failure signature of job:${job.jobId} (${job.name})` : !workflow.has(job.runId) ? `run:${job.runId} of job:${job.jobId} (${job.name})` : null;
     // One exception: a type check, which has a single purpose, when the same job passed on the base commit, and nothing else failed.
-    const purposeful = failures.length === 1 && !mixed(job.name) && failure.step !== null && cause === 'typecheck-failure' && subject !== 'release' && subject !== 'main' && !passedOnHead(failure) && baseJobs.find((other) => other.name === job.name && other.conclusion === 'success');
+    const purposeful = failures.length === 1 && !mixed(job.name) && failure.step !== null && cause === 'typecheck-failure' && subject !== 'release' && subject !== 'main' && !passedOnHead(failure) && baseJobs.find((other) => onBaseToo(other, job) && other.conclusion === 'success');
     if (unread) missing.add(unread);
     if (unread && workflow.has(job.runId) && purposeful) {
       add(cause, 0.65, `${job.name} fails in "${failure.step}" and passes on the base commit. The error itself was not read.`, [...evidence, item(`job:${purposeful.jobId}`, purposeful.headSha, `${purposeful.name} passed on the base commit`, url(purposeful))]);
@@ -228,13 +243,43 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       add(cause, 0.45, `${job.name} failed on attempt ${job.attempt} and succeeded on attempt ${passed.attempt}.`, evidence, [jobItem(passed, 'a later attempt succeeded')]);
       continue;
     }
-    if (subject === 'release' && cause === 'smoke-failure' && !publishSeen()) {
-      missing.add('the result of the publish step, which decides whether the old or the new version was checked');
-      add('insufficient-evidence', 0.6, 'The service failed its check, but whether this version was published was not read.', evidence);
+    const early = subject === 'release' && cause === 'smoke-failure' ? untested(job.jobId) : null;
+    if (early) {
+      missing.add(early);
+      add('insufficient-evidence', 0.6, 'The service failed its check, and nothing shows that it served this version then.', evidence);
       add('smoke-failure', 0.4, 'The new version may be faulty.', evidence); add('deployment-failure', 0.35, 'The new version may never have been published.', evidence);
       continue;
     }
-    if (passed && (!primary || RETRY_SENSITIVE.has(primary.code)) && cause === 'code-error') {
+    // Two records of one attempt that disagree cannot both be right.
+    const denied = assertions.find((one) => one.outcome === 'pass' && one.jobId === job.jobId && one.attempt === job.attempt && primary !== undefined && one.subject === primary.subject);
+    if (denied) {
+      missing.add(`the original report of job:${job.jobId} (${job.name}), whose log and result disagree about ${primary!.subject}`);
+      add('insufficient-evidence', 0.6, `The log of ${job.name} says that ${primary!.subject} failed, and its result says that it passed.`, evidence);
+      add(cause, 0.4, 'The log may be right.', evidence, [item(`assertion:${denied.assertionId}`, denied.headSha, `${denied.oracle} ${denied.subject}: pass`, denied.sourceUrl)]);
+      continue;
+    }
+    // A job that failed first, for a reason nobody read, may have left this one without what it needs.
+    const upstream = primary && MISSING_FILE.test(`${primary.code} ${primary.subject}`) ? failures.find((other) => other !== failure && other.job.runId === job.runId && other.job.attempt === job.attempt && other.signatures.every((entry) => entry.code === 'exit-nonzero') && (ms(other.job.completedAt) ?? Infinity) <= (ms(job.startedAt) ?? -Infinity)) : undefined;
+    if (upstream) {
+      missing.add(`failure signature of job:${upstream.job.jobId} (${upstream.job.name}), which failed first`);
+      add('insufficient-evidence', 0.6, `${job.name} misses a file, and ${upstream.job.name} failed before it for a reason that was not read.`, [...evidence, ...describe(upstream)]);
+      add(cause, 0.4, `${job.name} may also fail by itself.`, evidence);
+      continue;
+    }
+    // Outside a build, a missing module can be a wrong import or a package nobody declared.
+    if (primary?.code === 'module-not-found' && place === 'code-error' && !baseJobs.some((other) => onBaseToo(other, job) && other.conclusion === 'success')) {
+      missing.add(`what this change did to the manifest and the imports of "${job.name}", and its result on the base commit`);
+      add('insufficient-evidence', 0.6, `${job.name} cannot find a module, and whether an import or a declaration is wrong was not read.`, evidence);
+      add('code-error', 0.4, 'The import may be wrong.', evidence); add('dependency-failure', 0.4, 'The package may not be declared.', evidence);
+      continue;
+    }
+    if (passed && !(cause === 'code-error' && RETRY_SENSITIVE.has(primary!.code))) {
+      missing.add(`why "${job.name}" both failed and passed on this commit`);
+      add('insufficient-evidence', 0.6, `${job.name} failed and passed on the same commit, which this kind of error does not explain.`, [...evidence, jobItem(passed, 'the same job passed on this commit')]);
+      add(cause, 0.4, `${job.name} failed once.`, evidence, [jobItem(passed, 'the same job passed on this commit')]);
+      continue;
+    }
+    if (passed && RETRY_SENSITIVE.has(primary!.code) && cause === 'code-error') {
       add('flaky-test', 0.88, `${job.name} failed and passed on the same commit.`, [...evidence, jobItem(passed, `${passed.name}, attempt ${passed.attempt}: success on the same commit`)]);
       add('code-error', 0.2, 'A real defect that shows only sometimes.', evidence, [jobItem(passed, 'the same job passed on this commit')]);
       continue;
@@ -242,7 +287,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
 
     if (subject === 'pull-request' || subject === 'merge-queue') {
       const seenOnBase = failure.signatures.filter((entry) => baseSignatures.some((other) => same(entry, other)));
-      const recovered = seenOnBase.length ? baseJobs.find((other) => other.name === job.name && other.conclusion === 'success') : undefined;
+      const recovered = seenOnBase.length ? baseJobs.find((other) => onBaseToo(other, job) && other.conclusion === 'success') : undefined;
       if (recovered && cause === 'code-error' && RETRY_SENSITIVE.has(seenOnBase[0]!.code)) {
         add('flaky-test', 0.7, `${job.name} failed the same way on the base commit and also passed there.`, [...evidence, jobItem(recovered, `${recovered.name} passed on the base commit after the same failure`)]);
         add('code-error', 0.4, 'This change may make the failure certain.', evidence);
@@ -255,7 +300,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
         if (fresh.length) add(cause, 0.7, `Besides the failure on the base, this commit adds ${fresh[0]!.code}: ${fresh[0]!.subject}.`, evidence);
         continue;
       }
-      const baseRun = baseJobs.filter((other) => other.name === job.name && other.status === 'completed');
+      const baseRun = baseJobs.filter((other) => onBaseToo(other, job) && other.status === 'completed');
       const basePassed = baseRun.find((other) => other.conclusion === 'success');
       const again = repeated(failure);
       if (basePassed) {
@@ -285,11 +330,19 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     const other = assertions.find((entry) => entry.assertionId === one.assertionId && entry.outcome === 'pass');
     if (failures.some((failure) => failure.job.jobId === one.jobId && failure.signatures.length)) continue;
     if (other && one.oracle !== 'http-status' && one.oracle !== 'version-match') add('flaky-test', 0.8, `${one.subject} has two outcomes on one commit.`, evidence);
-    else if (one.oracle === 'http-status' || one.oracle === 'version-match') add('smoke-failure', 0.85, `${one.subject} did not answer as expected.`, evidence);
+    else if ((one.oracle === 'http-status' || one.oracle === 'version-match') && subject === 'release' && untested(one.jobId)) {
+      missing.add(untested(one.jobId)!);
+      add('insufficient-evidence', 0.6, 'The service did not answer as expected, and nothing shows that it served this version then.', evidence);
+      add('smoke-failure', 0.4, 'The new version may be faulty.', evidence);
+    } else if (one.oracle === 'http-status' || one.oracle === 'version-match') add('smoke-failure', 0.85, `${one.subject} did not answer as expected.`, evidence);
     else if (one.oracle === 'ledger-digest') add('migration-conflict', 0.85, 'The ledger does not hold what this commit expects.', evidence);
   }
 
   // Jobs that never started.
+  for (const job of jobs) if (job.conclusion === 'cancelled' && !job.runnerAssigned && job.startedAt === null && !signed(job).length) {
+    const waited = between(job.createdAt, job.completedAt);
+    if (waited !== null && waited > LIMITS.queueMs && !jobs.some((other) => other !== job && slot(other) === slot(job) && other.attempt > job.attempt)) add('runner-capacity', 0.8, `${job.name} waited past its limit for a runner and was cancelled.`, [jobItem(job, `${job.name} waited ${minutes(waited)}, never had a runner and was cancelled; the limit is ${minutes(LIMITS.queueMs)}`)]);
+  }
   const waiting = jobs.filter((job) => WAITING.has(job.status) && !job.runnerAssigned);
   for (const job of waiting) {
     const age = job.createdAt === null ? null : now - Date.parse(job.createdAt);

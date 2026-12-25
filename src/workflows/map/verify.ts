@@ -23,6 +23,7 @@ export async function validateTrace(trace: WorkflowTrace, graph: GraphQueries, s
   for (const input of trace.inputs) {
     if (input.kind === 'route') seen('route', input.id, input.digest, graph.route(trace.entry.method, trace.entry.path).results.length ? routeDigest(graph, trace.entry) : null);
     else if (input.kind === 'function') { const body = await loader.load(input.id); seen('function', input.id, input.digest, body ? digestOf(body.facts?.text ?? body.node.ref.blob) : null); }
+    else if (input.kind === 'constant') { const text = await loader.constant(input.id); seen('constant', input.id, input.digest, text === null ? null : digestOf(text)); }
     else if (input.kind === 'schema') seen('schema', input.id, input.digest, schemaDigest(graph, input.id));
     else { seen('test', input.id, input.digest, tests.get(input.id) ?? null); tests.delete(input.id); }
   }
@@ -57,17 +58,26 @@ export function diffTraces(from: WorkflowTrace, to: WorkflowTrace): TraceDiff {
   const weakened: string[] = [];
   const strong = (guard: Guard): boolean => ['authentication', 'authorization', 'plan'].includes(guard.kind);
   const left = to.guards.filter(strong);
+  const review: string[] = [];
+  const digests = (trace: WorkflowTrace): Map<string, string> => new Map(trace.inputs.filter((item) => item.kind === 'function' || item.kind === 'constant').map((item) => [item.id, item.digest]));
+  const [was, now] = [digests(from), digests(to)];
+  const facts = (guard: Guard): string => [...new Set(guard.basis.map((item) => `${item.kind} ${item.detail}`))].sort().join('; ');
+  const moved = new Map<string, string[]>();
   for (const guard of from.guards.filter(strong)) {
     const same = left.filter((other) => refusal(other) === refusal(guard));
     const best = same.find((other) => other.in === guard.in && other.condition === guard.condition) ?? same.find((other) => other.in === guard.in) ?? same.find((other) => other.condition === guard.condition) ?? same[0];
     if (!best) { weakened.push(`${refusal(guard)} is gone from ${guard.in}`); continue; }
     left.splice(left.indexOf(best), 1);
+    if (guard.condition !== best.condition) review.push(`${refusal(guard)} in ${best.in} now refuses when ${best.condition ?? 'always'}, before when ${guard.condition ?? 'always'}`);
+    if (facts(guard) !== facts(best)) review.push(`${refusal(guard)} in ${best.in} now compares ${facts(best) || 'nothing known'}, before ${facts(guard) || 'nothing known'}`);
+    for (const id of new Set([...guard.restsOn, ...best.restsOn])) if (was.get(id) !== now.get(id)) moved.set(id, [...(moved.get(id) ?? []), refusal(guard)]);
     const lost = [...new Set(guard.basis.map((item) => item.kind))].filter((kind) => !best.basis.some((item) => item.kind === kind));
     if (lost.length) weakened.push(`${refusal(guard)} no longer reads ${lost.join(', ')}`);
     if (guard.beforeFirstWrite === true && best.beforeFirstWrite === false) weakened.push(`${refusal(guard)} now comes after a write`);
     if (!guard.conditional && best.conditional) weakened.push(`${refusal(guard)} now runs in some branches only`);
     if (guard.reaches === 'answered' && best.reaches !== 'answered') weakened.push(`${refusal(guard)} may no longer reach the caller`);
   }
+  for (const [id, by] of [...moved].sort(([a], [b]) => (a < b ? -1 : 1))) review.push(`${id} changed, and it decides ${[...new Set(by)].join(', ')}`);
   for (const use of from.middleware) {
     const now = to.middleware.find((other) => (other.target ?? other.text) === (use.target ?? use.text));
     if (!now) weakened.push(`middleware ${use.target ?? use.text} is gone`);
@@ -76,7 +86,7 @@ export function diffTraces(from: WorkflowTrace, to: WorkflowTrace): TraceDiff {
   return {
     from: from.digest, to: to.digest, equal: from.digest === to.digest, guards, effects, middleware,
     frontend: compare(from.frontend.map((item) => [item.symbol, '']), to.frontend.map((item) => [item.symbol, ''])),
-    tests: compare(from.tests.map((item) => [item.path, '']), to.tests.map((item) => [item.path, ''])), weakened,
+    tests: compare(from.tests.map((item) => [item.path, '']), to.tests.map((item) => [item.path, ''])), weakened, review,
   };
 }
 
@@ -112,7 +122,7 @@ export function routeChecks(graph: GraphQueries, source: BlobReader): RouteCheck
   return async (method, path) => {
     const trace = await traceWorkflow({ method, path }, { graph, source });
     return {
-      statements: trace.guards.filter((guard) => guard.reaches !== 'assumed').map((guard) => ({ text: `${guard.kind}: ${guard.status}${guard.code ? ` ${guard.code}` : ''} when ${guard.condition ?? 'reached'}${guard.basis.length ? `, from ${[...new Set(guard.basis.map((item) => item.kind))].join(', ')}` : ''}${guard.conditional ? ' (in some branches)' : ''}`, symbol: guard.in, evidence: guard.ref })),
+      statements: trace.guards.filter((guard) => guard.reaches !== 'assumed').map((guard) => ({ text: `${guard.kind}: ${guard.status}${guard.code ? ` ${guard.code}` : ''} when ${guard.condition ?? 'reached'}${guard.basis.length ? `, from ${[...new Set(guard.basis.map((item) => item.kind))].join(', ')}` : ''}${guard.conditional ? ' (in some branches)' : ''}${guard.reaches === 'caught' ? ' (an outer catch can change this answer)' : ''}`, symbol: guard.in, evidence: guard.ref })),
       missing: trace.unknowns.map((item) => ({ reason: item.what, count: item.count, examples: item.examples })),
     };
   };
@@ -125,6 +135,7 @@ export function routeGuards(traces: readonly WorkflowTrace[]): (method: string, 
     const trace = traces.find((item) => item.entry.method === method.toUpperCase() && (item.entry.path === path || item.route.path === path));
     const guards = (trace?.guards ?? []).filter((guard) => ['authentication', 'authorization', 'plan'].includes(guard.kind) && guard.reaches !== 'assumed');
     // An authorization refusal whose basis was not found is not proof of who may call.
-    return { established: guards.some((guard) => guard.kind === 'authentication') && guards.some((guard) => guard.basis.some((item) => item.kind !== 'feature-flag')), guards: guards.map((guard) => ({ name: `${guard.status}${guard.code ? ` ${guard.code}` : ''}${guard.basis.length ? ` (${[...new Set(guard.basis.map((item) => item.kind))].join(', ')})` : ''}`, ref: guard.ref })) };
+    const firm = guards.filter((guard) => guard.reaches === 'answered' && !guard.conditional);
+    return { established: firm.some((guard) => guard.kind === 'authentication') && firm.some((guard) => guard.basis.some((item) => item.kind !== 'feature-flag')), guards: guards.map((guard) => ({ name: `${guard.status}${guard.code ? ` ${guard.code}` : ''}${guard.basis.length ? ` (${[...new Set(guard.basis.map((item) => item.kind))].join(', ')})` : ''}`, ref: guard.ref })) };
   };
 }

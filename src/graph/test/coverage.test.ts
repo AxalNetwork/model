@@ -143,3 +143,19 @@ test('the tool scorer counts a lost tool, an extra one, a wrong requirement and 
   assert.deepEqual([score.tools, score.requirements, score.middleware], [{ labels: 2, found: 1, extra: 1 }, { labels: 1, found: 0, outsideVocabulary: 0, extra: 1 }, { routes: 1, exact: 0, noRoute: 1, labels: 1, found: 0, extra: 1 }]);
   assert.throws(() => scoreTools(graph, { commit: '0'.repeat(40), tools: {}, middleware: [] }), /labels are for/);
 });
+
+test('a file that a test can load without a link never lets another test wait', async () => {
+  const own = new Workbench();
+  try {
+    const { graph: small } = await own.build({
+      'src/a.ts': 'export const a = 1;\n', 'test/a.test.ts': "import { a } from '../src/a.ts';\nexport const t = a;\n", 'test/b.test.ts': "import { readFileSync } from 'node:fs';\nconst name = 'policy';\nexport const t = readFileSync(`config/${name}.yml`, 'utf8');\n",
+      'config/policy.yml': 'a: 1\n', 'test/setup.ts': 'export const s = 1;\n', 'test/helpers.ts': 'export const h = 1;\n', 'test/conftest.py': 'x = 1\n', 'test/test_api.py': 'def test_x():\n    assert True\n',
+    });
+    for (const path of ['config/policy.yml', 'test/setup.ts', 'test/helpers.ts', 'test/conftest.py']) {
+      const advice = recommendTests(small, [{ path, change: 'modified' }]);
+      assert.deepEqual([path, advice.scope, advice.mayWait], [path, 'full-suite', []]);
+      assert.notEqual((await answerQuestion(small, `which tests cover ${path}`)).completeness.level, 'complete');
+    }
+    assert.equal(recommendTests(small, [{ path: 'src/a.ts', change: 'modified' }]).scope, 'selection');
+  } finally { own.remove(); }
+});
