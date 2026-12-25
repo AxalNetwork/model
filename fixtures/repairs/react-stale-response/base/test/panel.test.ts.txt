@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mount } from '../src/hooks.ts';
+import { select, type Company } from '../src/panel.ts';
+
+test('a selection asks for that company once', () => {
+  const asked: string[] = [];
+  select(mount<Company | null>(null), (id) => { asked.push(id); return new Promise(() => {}); }, 'c1');
+  assert.deepEqual(asked, ['c1']);
+});

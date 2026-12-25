@@ -1,11 +1,12 @@
 /** Reproduce, change, replay, compare. The same commands run on both sides in fresh folders. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AxalError, canonicalize, deriveId, digestOf, nowUtc, sha256, type Clock, type Issue, type Sha256Digest } from '#shared';
 import { admit, executionSubject, type Admission, type AdmissionPolicy } from './admission.ts';
 import { dependencyIssues, migrationIssues, secretIssues, weakenedTests, type MigrationPlan } from './checks.ts';
 import { MODULES, type Command, type Environment, type ExecutionBackend, type StepResult } from './exec.ts';
+import { removeGuestFolder } from './guest-files.ts';
 import { NODE_REPORTER, PYTHON_REPORTER, completenessIssues, readReport, testCommand, type AssertionRow, type TestPlan } from './reports.ts';
 import { applyChange, changeDigest, overlay, scopeIssues, treeDigest, writeTree, type ChangeSet, type Tree } from './tree.ts';
 
@@ -68,7 +69,7 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_LISTED = 500;
 const read = (url: string): string => readFileSync(new URL(url, import.meta.url), 'utf8');
 /** Identifies the harness itself. A replay with another harness is not the same measurement. */
-export const RUNNER_DIGEST: Sha256Digest = digestOf(['./trial.ts', './exec.ts', './reports.ts', './checks.ts', './tree.ts'].map((f) => sha256(read(f))).concat([sha256(NODE_REPORTER), sha256(PYTHON_REPORTER)]));
+export const RUNNER_DIGEST: Sha256Digest = digestOf(['./trial.ts', './exec.ts', './reports.ts', './checks.ts', './tree.ts', './isolation.ts', './guest-files.ts'].map((f) => sha256(read(f))).concat([sha256(NODE_REPORTER), sha256(PYTHON_REPORTER)]));
 const lockDigest = (): Sha256Digest | null => { const p = join(MODULES, '..', 'package-lock.json'); return existsSync(p) ? sha256(readFileSync(p)) : null; };
 const issue = (code: string, message: string, path = ''): Issue => ({ code, message, path });
 
@@ -137,7 +138,7 @@ export async function runTrial(c: TrialCase, change: ChangeSet, { backend, polic
       };
       steps.push(record);
       return { record, rows };
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally { removeGuestFolder(dir); }
   };
   const runPhase = async (phase: Phase, tree: Tree): Promise<{ oracle: Ran; neighbors: Ran | null; checks: Ran[]; conditions: Sha256Digest }> => {
     const first = steps.length;

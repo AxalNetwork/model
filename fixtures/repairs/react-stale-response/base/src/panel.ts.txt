@@ -1,0 +1,10 @@
+import type { Hooks } from './hooks.ts';
+
+export interface Company { id: string; name: string }
+
+/** Loads the selected company into the panel. */
+export function select(panel: Hooks<Company | null>, load: (id: string) => Promise<Company>, id: string): void {
+  panel.effect(() => {
+    void load(id).then((company) => { panel.set(company); });
+  });
+}

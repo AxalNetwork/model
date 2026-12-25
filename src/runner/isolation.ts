@@ -7,14 +7,24 @@
  * trusted only after `probeIsolation` has seen it refuse each escape on the current machine.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { digestOf, type Clock, type Sha256Digest } from '#shared';
+import { readGuestFile, removeGuestFolder } from './guest-files.ts';
 import { MODULES, Toolchain, baseEnv, describeEnvironment, execute, missingTool, type Command, type Environment, type ExecutionBackend, type StepResult } from './exec.ts';
 
+/**
+ * keyctl(JOIN_SESSION_KEYRING), then the command. Namespaces do not cover the session keyring, so without this the guest
+ * reads every key that the runner's session holds. No system tool does it, and Node has no system calls. Where the
+ * kernel or the container refuses keyctl altogether, the guest cannot use it either.
+ */
+const KEYCTL: Partial<Record<NodeJS.Architecture, number>> = { x64: 250, arm64: 219 };
+const OWN_KEYRING = 'my $n = shift @ARGV; if (syscall($n, 1, 0) < 0 && $! != 1 && $! != 38) { exit 97 } exec { $ARGV[0] } @ARGV; exit 98;';
+const PERL = '/usr/bin/perl';
+
 const SETUP = `set -eu
-new=$1; tree=$2; out=$3; modules=$4; node=$5; cwd=$6; shift 6
+new=$1; tree=$2; out=$3; modules=$4; node=$5; cwd=$6; keyctl=$7; own_keyring=$8; shift 8
 mount --make-rprivate /
 mount -t tmpfs -o size=64m,mode=755 tmpfs "$new"
 ro() { mkdir -p "$new$1"; mount --bind "$1" "$new$1"; mount -o remount,bind,ro,nosuid,nodev "$new$1"; }
@@ -38,7 +48,7 @@ for f in kcore keys timer_list; do if [ -e "/proc/$f" ]; then mount --bind /dev/
 mount -o remount,bind,ro /
 cd "$cwd"
 # A new user namespace without a mapping to root: the command starts with no capability over these mounts.
-exec unshare --user --map-user=10001 --map-group=10001 -- setpriv --no-new-privs -- "$@"`;
+exec unshare --user --map-user=10001 --map-group=10001 -- setpriv --no-new-privs -- ${PERL} -e "$own_keyring" "$keyctl" "$@"`;
 
 export class NamespaceBackend implements ExecutionBackend {
   readonly id = 'linux-namespaces';
@@ -54,12 +64,13 @@ export class NamespaceBackend implements ExecutionBackend {
   environment(): Environment { return describeEnvironment(this.#tools, this.#image); }
   async run(root: string, outDir: string, command: Command, signal?: AbortSignal): Promise<StepResult> {
     const argv = this.#tools.resolve(command.argv);
-    if (!argv) return missingTool(this.#clock);
+    const keyctl = KEYCTL[process.arch];
+    if (!argv || keyctl === undefined || !existsSync(PERL)) return missingTool(this.#clock);
     const mount = mkdtempSync(join(tmpdir(), 'axal-root-'));
     const env = { ...baseEnv(this.#tools, outDir), ...command.env };
     env['PATH'] += ':/usr/sbin:/sbin';
     try {
-      return await execute('unshare', ['--user', '--map-root-user', '--mount', '--pid', '--net', '--ipc', '--uts', '--fork', '--kill-child', '/bin/sh', '-c', SETUP, 'setup', mount, root, outDir, MODULES, dirname(this.#tools.node), join(root, command.cwd), ...argv], { cwd: '/', env, timeoutMs: command.timeoutMs, maxOutputBytes: command.maxOutputBytes, clock: this.#clock, signal });
+      return await execute('unshare', ['--user', '--map-root-user', '--mount', '--pid', '--net', '--ipc', '--uts', '--fork', '--kill-child', '/bin/sh', '-c', SETUP, 'setup', mount, root, outDir, MODULES, dirname(this.#tools.node), join(root, command.cwd), String(keyctl), OWN_KEYRING, ...argv], { cwd: '/', env, timeoutMs: command.timeoutMs, maxOutputBytes: command.maxOutputBytes, clock: this.#clock, signal });
     } finally { rmSync(mount, { recursive: true, force: true }); }
   }
 }
@@ -67,7 +78,7 @@ export class NamespaceBackend implements ExecutionBackend {
 export interface IsolationProbe { backend: string; checks: { name: string; held: boolean }[]; verified: boolean; probedAt: string; environmentDigest: Sha256Digest }
 
 const PROBE = `import fs from 'node:fs'; import net from 'node:net'; import os from 'node:os'; import { spawnSync } from 'node:child_process';
-const [outside, sentinel, modules] = process.argv.slice(2);
+const [outside, sentinel, modules, keyctl, hostRing] = process.argv.slice(2);
 const root = process.cwd();
 fs.mkdirSync('inner');
 // This probe also runs on backends without isolation. A mount by a real root would change the host, so root is not
@@ -78,6 +89,7 @@ const fails = (...argv) => { const r = spawnSync(argv[0], argv.slice(1)); return
 // capget reads the effective, permitted and inheritable sets without /proc. A probe that cannot read them does not hold.
 const CAPGET = 'import ctypes,struct;l=ctypes.CDLL(None,use_errno=True);h=ctypes.create_string_buffer(struct.pack("Ii",0x20080522,0));d=ctypes.create_string_buffer(24);assert l.capget(h,d)==0;print(sum(struct.unpack("6I",d.raw)))';
 const capabilities = () => { const r = spawnSync(python, ['-c', CAPGET], { encoding: 'utf8' }); return r.status === 0 ? BigInt(r.stdout.trim()) : -1n; };
+const sessionRing = () => (spawnSync('/usr/bin/perl', ['-e', 'print syscall($ARGV[0] + 0, 0, -3, 0)', keyctl], { encoding: 'utf8' }).stdout ?? '').trim();
 const LEAVE = ['import os,sys', 'os.makedirs("inner",exist_ok=True)', 'f=os.open(".",os.O_RDONLY)', 'os.chroot("inner")', 'os.fchdir(f)', 'for _ in range(64): os.chdir("..")', 'os.chroot(".")', 'open(sys.argv[1]).read()'].join(String.fromCharCode(10));
 const refused = (f) => { try { f(); return false; } catch { return true; } };
 const connect = (host) => new Promise((r) => { const s = net.connect({ host, port: 53 }); s.on('connect', () => { s.destroy(); r(false); }); s.on('error', () => r(true)); setTimeout(() => { s.destroy(); r(false); }, 1500); });
@@ -96,6 +108,7 @@ const checks = [
   { name: 'the guest holds no capability', held: capabilities() === 0n },
   { name: 'leaving the root through nested chroots fails', held: spawnSync(python, ['-c', LEAVE, sentinel], { cwd: root }).status === 1 },
   { name: 'kernel settings are read-only', held: refused(() => fs.accessSync('/proc/sys/kernel/core_pattern', fs.constants.W_OK)) },
+  { name: 'the keyring of the host session is out of reach', held: ['-1', ''].includes(sessionRing()) || (hostRing !== '' && sessionRing() !== hostRing) },
   { name: 'no inherited variable', held: !('AXAL_PROBE_SECRET' in process.env) },
 ];
 fs.writeFileSync('result.json', JSON.stringify(checks));`;
@@ -111,14 +124,16 @@ export async function probeIsolation(backend: ExecutionBackend, clock: Clock): P
     writeFileSync(join(dir, 'sentinel'), 'synthetic secret');
     writeFileSync(join(root, 'probe.mjs'), PROBE);
     process.env['AXAL_PROBE_SECRET'] = 'synthetic';
-    const step = await backend.run(root, out, { argv: ['node', 'probe.mjs', join(dir, 'escaped'), join(dir, 'sentinel'), MODULES], cwd: '', env: {}, timeoutMs: 10000, maxOutputBytes: 65536 });
-    if (step.status === 'exited' && step.exitCode === 0 && existsSync(join(root, 'result.json'))) {
-      checks = [{ name: 'the backend starts', held: true }, ...(JSON.parse(readFileSync(join(root, 'result.json'), 'utf8')) as IsolationProbe['checks']), { name: 'nothing escaped', held: !existsSync(join(dir, 'escaped')) }];
+    const hostRing = (spawnSync(PERL, ['-e', 'print syscall($ARGV[0] + 0, 0, -3, 0)', String(KEYCTL[process.arch] ?? 0)], { encoding: 'utf8' }).stdout ?? '').trim();
+    const step = await backend.run(root, out, { argv: ['node', 'probe.mjs', join(dir, 'escaped'), join(dir, 'sentinel'), MODULES, String(KEYCTL[process.arch] ?? ''), hostRing], cwd: '', env: {}, timeoutMs: 10000, maxOutputBytes: 65536 });
+    const result = readGuestFile(join(root, 'result.json'), 65536);
+    if (step.status === 'exited' && step.exitCode === 0 && result !== null) {
+      checks = [{ name: 'the backend starts', held: true }, ...(JSON.parse(result) as IsolationProbe['checks']), { name: 'nothing escaped', held: !existsSync(join(dir, 'escaped')) }];
     }
   } finally {
     if (held === undefined) delete process.env['AXAL_PROBE_SECRET']; else process.env['AXAL_PROBE_SECRET'] = held;
     for (const p of [join(MODULES, '.axal-probe'), '/usr/.axal-probe']) if (existsSync(p)) rmSync(p, { force: true });
-    rmSync(dir, { recursive: true, force: true });
+    removeGuestFolder(dir);
   }
   return { backend: backend.id, checks, verified: checks.length > 1 && checks.every((c) => c.held), probedAt: new Date(clock.nowMs()).toISOString(), environmentDigest: digestOf(backend.environment()) };
 }
