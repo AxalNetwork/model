@@ -53,6 +53,8 @@
     {"action": "tool.register", "roles": ["approve"]},
     {"action": "tool.reconcile", "roles": ["approve"]},
     {"action": "dependency.admit", "roles": ["approve"]},
+    {"action": "budget.reserve", "roles": ["approve"]},
+    {"action": "model.pin", "roles": ["approve"]},
     {"action": "handoff.publish_mock", "roles": ["approve"]}
   ]
 }

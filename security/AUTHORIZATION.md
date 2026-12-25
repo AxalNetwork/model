@@ -70,6 +70,8 @@ The first failure wins, and an unexpected error is a denial.
 [`types.ts`](types.ts) lists every denial code. A path grant with a trailing slash covers its subtree.
 Everything else matches exactly.
 
+What these rules defend against, and what they do not, is in [THREAT-MODEL.md](THREAT-MODEL.md).
+
 ## Revocation
 
 `engine.revoke(revocation, attestation)` takes effect at the next check and cannot be undone. New work
@@ -91,7 +93,7 @@ it as part of any cache key.
 
 | Session | Provides | Takes |
 | --- | --- | --- |
-| S01 | `FencePort` (wrap `PlannerEngine.writeRefusal`) | `engine.plannerAuthority()` as the planner's `Authority`. A decision counts as revoked until `admitDecision` has seen its signature |
+| S01 | `FencePort` (wrap `PlannerEngine.writeRefusal`) | `engine.plannerAuthority()` as the planner's `Authority`. A decision is authentic only when `admitDecision` has seen its signature and its content is identical |
 | S02 | `classify` for `research` resources | `register.search`, `revision.read` |
 | S03 | `classify` for `path`, `graph` and `snapshot` resources | `source.read`, `graph.query`, `github.read`, `ci.read` |
 | S05 | Signed reviews and test receipts | `evaluation.read`, `review.record`, `engine.signatureRefusal` |

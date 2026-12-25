@@ -99,6 +99,7 @@ test('an answer that breaks the rules is refused and none of it comes back', asy
     ['endless answer', 'RESPONSE_TOO_LARGE', onCall(() => ({ body: (async function* () { for (;;) yield Buffer.alloc(65_536, 0x20); })() }))],
     ['broken UTF-8', 'RESPONSE_MALFORMED', onCall(() => ({ body: bytes(Buffer.from([0x22, 0xff, 0xfe, 0x22])) }))],
     ['HTML', 'RESPONSE_MALFORMED', onCall(() => ({ contentType: 'text/html', body: bytes('<html>') }))],
+    ['good JSON with another content type', 'RESPONSE_MALFORMED', onCall((id) => ({ ...rpc(id, { structuredContent: good }), contentType: 'text/plain' }))],
     ['event stream', 'RESPONSE_MALFORMED', onCall(() => ({ contentType: 'text/event-stream' }))],
     ['cut JSON', 'RESPONSE_MALFORMED', onCall(() => ({ body: bytes('{"jsonrpc":"2.0",') }))],
     ['very deep JSON', 'OUTPUT_INVALID', onCall((id) => ({ body: bytes(`{"jsonrpc":"2.0","id":"${id}","result":{"structuredContent":${'['.repeat(50_000)}${']'.repeat(50_000)}}}`) }))],
@@ -345,6 +346,14 @@ test('a replaced registration voids requests that were signed for the old one', 
   t.registry.register(t.sign({ ...old, version: 2, limits: { ...old.limits, timeoutMs: 5 } }));
   assert.equal(codeOf(await t.broker.call(call)), 'REQUEST_MISMATCH');
   assert.equal(t.server.calls(), 0);
+});
+
+test('a registration that is replaced during the call stops it before the tool runs', async () => {
+  const t = new ToolWorld();
+  const { digest: _digest, ...old } = t.registration(REPO);
+  t.server.behaviour = ({ method }) => { if (method === 'tools/list') t.registry.register(t.sign({ ...old, version: 2, limits: { ...old.limits, timeoutMs: 5 } })); return null; };
+  assert.equal(codeOf(await t.broker.call(t.call(REPO))), 'SCHEMA_DRIFT');
+  assert.equal(t.server.calls('tools/call'), 0);
 });
 
 test('a token that expires between two calls is noticed', async () => {

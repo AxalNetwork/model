@@ -1,0 +1,120 @@
+/** Runs real, harmless jobs in the guest. Skipped where isolation cannot be proved, unless AXAL_REQUIRE_SANDBOX=1. */
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { digestOf } from '#shared';
+import { DependencyCache } from './index.ts';
+import { FILES, FIXED, measuredIsolation, SandboxWorld, sandboxSkip, snapshot } from './testing.ts';
+
+const skip = await sandboxSkip();
+const { report } = await measuredIsolation();
+const BUG = FILES['src/add.mjs'] ?? '';
+const codeOf = (answer: { ok: boolean; code?: string }): string => (answer.ok ? 'OK' : answer.code ?? '');
+const jobs = (w: SandboxWorld): string[] => readdirSync(join(w.root, 'jobs'));
+/** Host users that own the folders of running jobs are recorded; nobody may be left with a process afterwards. */
+const hostUser = (w: SandboxWorld, id: string): number => Number(w.world.db.get('SELECT host_id FROM sandbox_workspaces WHERE id = ?', [id])?.['host_id'] ?? 0);
+
+test('every boundary of the guest holds on this machine', { skip }, () => {
+  assert.deepEqual(report.checks.filter((c) => !c.passed), []);
+  assert.equal(report.checks.length, 29);
+});
+
+test('a baseline fails, the repair passes, and the evidence ties both to their trees', { skip }, async () => {
+  const w = await SandboxWorld.isolated();
+  const id = await w.opened();
+  const before = await w.run(id);
+  assert.ok(!before.ok && before.run && before.signed);
+  assert.deepEqual([before.code, before.run.exitCode, before.signed.receipt.status], ['COMMAND_FAILED', 1, 'failed']);
+  assert.match(before.run.output.stdout, /not ok 1 - adds/);
+  assert.equal(codeOf(await w.write(id, 'src/add.mjs', FIXED, BUG)), 'OK');
+  const after = await w.run(id);
+  assert.ok(after.ok);
+  assert.match(after.run.output.stdout, /^ok 1 - adds/m);
+  assert.equal(after.signed.receipt.inputDigest, digestOf(after.run.evidence));
+  assert.equal(after.signed.receipt.outputDigest, digestOf(after.run.output));
+  assert.equal(after.run.evidence.patchDigest, w.executor.patch(id).digest);
+  assert.notEqual(before.run.evidence.patchDigest, after.run.evidence.patchDigest);
+  assert.equal(before.run.evidence.baseTreeDigest, after.run.evidence.baseTreeDigest);
+  // The reservation went back, because local compute is not billed.
+  assert.equal(w.world.budget.remainingMicros, 1_000_000);
+  await w.executor.destroy(id);
+  assert.deepEqual(jobs(w), []);
+});
+
+test('twenty repeated jobs leave no workspace and no process', { skip }, async () => {
+  const w = await SandboxWorld.isolated();
+  const users = new Set<number>();
+  const marker = 'left-by-an-earlier-job';
+  for (let n = 0; n < 20; n += 1) {
+    // Each job leaves files and a background process, and looks for what an earlier one left.
+    const { id, answer } = await w.job(`import fs from 'node:fs'; import { spawn } from 'node:child_process'; import assert from 'node:assert/strict';
+      for (const d of ['/tmp', '/out']) { assert.ok(!fs.existsSync(d + '/${marker}')); fs.writeFileSync(d + '/${marker}', '${n}'); }
+      assert.equal(fs.readdirSync('/').includes('jobs'), false);
+      spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' }).unref();`);
+    assert.equal(codeOf(answer), 'OK', JSON.stringify(answer));
+    assert.equal(hostUser(w, id), 0);
+    assert.deepEqual(await w.executor.destroy(id), { closed: true });
+    assert.deepEqual(jobs(w), []);
+    users.add(n);
+  }
+  assert.equal(users.size, 20);
+  assert.deepEqual(w.executor.open(), []);
+  assert.ok(!readFileSync('/proc/self/mountinfo', 'utf8').includes(w.root));
+});
+
+test('a job cannot see another job, the host or the network', { skip }, async () => {
+  const [a, b] = await Promise.all([SandboxWorld.isolated(), SandboxWorld.isolated()]);
+  const secret = join(a.root, 'sentinel');
+  writeFileSync(secret, 'host only', { mode: 0o644 });
+  const running = a.job('await new Promise((r) => setTimeout(r, 1500));');
+  const { answer } = await b.job(`import fs from 'node:fs'; import net from 'node:net'; import assert from 'node:assert/strict';
+    for (const p of [${JSON.stringify(secret)}, ${JSON.stringify(a.root)}, '/etc/passwd', '/proc/1/environ', '/root', '/home', '/var/run/docker.sock', '/sys/fs/cgroup']) assert.throws(() => fs.readFileSync(p), { code: 'ENOENT' }, p);
+    for (const host of ['192.0.2.1', '127.0.0.1', '169.254.169.254']) await assert.rejects(new Promise((ok, no) => net.connect(80, host).on('connect', ok).on('error', no)), { code: 'EPERM' }, host);
+    assert.throws(() => process.kill(-1, 0) && process.kill(2 ** 22 - 1, 0));
+    assert.deepEqual(Object.keys(process.env).filter((k) => !/^(?:PATH|HOME|TMPDIR|LANG|LD_LIBRARY_PATH|NODE_)/.test(k)), ['NO_COLOR']);`);
+  assert.equal(codeOf(answer), 'OK', JSON.stringify(answer).slice(0, 3000));
+  assert.equal(codeOf((await running).answer), 'OK');
+});
+
+test('resource limits end a job with their own codes', { skip }, async () => {
+  const cases: [string, string, object][] = [
+    ['TIMEOUT', 'for (;;);', { wallMs: 800 }],
+    ['MEMORY_LIMIT', 'const held = []; for (;;) held.push(Buffer.alloc(8 << 20, 1));', { memoryBytes: 160 << 20 }],
+    ['OUTPUT_LIMIT', "import fs from 'node:fs'; for (;;) fs.writeSync(1, 'x'.repeat(4096) + '\\n');", { outputBytes: 20_000 }],
+    ['COMMAND_FAILED', "import fs from 'node:fs'; for (let n = 0; ; n += 1) fs.writeFileSync('/out/' + n, Buffer.alloc(1 << 20));", { storageBytes: 8 << 20 }],
+    ['COMMAND_FAILED', 'for (;;);', { cpuSeconds: 1 }],
+  ];
+  await Promise.all(cases.map(async ([code, source, limits]) => {
+    const w = await SandboxWorld.isolated();
+    const { id, answer } = await w.job(source, limits);
+    assert.equal(codeOf(answer), code, JSON.stringify(answer).slice(0, 2000));
+    assert.ok(!answer.ok && answer.signed?.receipt.status === 'failed');
+    assert.deepEqual(await w.executor.destroy(id), { closed: true });
+    assert.deepEqual(jobs(w), []);
+  }));
+});
+
+test('approved dependencies are there and read-only; others are not', { skip }, async () => {
+  const w = await SandboxWorld.isolated();
+  const files = [{ path: 'left/index.js', content: Buffer.from('module.exports = 41;\n'), executable: false }, { path: 'left/package.json', content: Buffer.from('{"name":"left","version":"1.0.0","scripts":{"install":"exit 1"}}\n'), executable: false }];
+  const approval = w.world.decide(DependencyCache.subject(files), { actions: ['dependency.admit'] });
+  assert.ok(w.world.engine.admitDecision(approval.decision, approval.attestation).ok);
+  const digest = w.dependencies.admit(files, approval.decision.id);
+  const source = "import left from 'left'; import assert from 'node:assert/strict'; import fs from 'node:fs'; assert.equal(left, 41); assert.throws(() => fs.writeFileSync('/work/node_modules/left/index.js', ''), { code: /EROFS|EACCES/ });";
+  const id = await w.opened({ dependencies: digest }, snapshot({ 'job.test.mjs': source.replace("{ code: /EROFS|EACCES/ }", '/EROFS|EACCES/') }));
+  const answer = await w.run(id, { files: ['job.test.mjs'] });
+  assert.equal(codeOf(answer), 'OK', JSON.stringify(answer).slice(0, 2000));
+  await w.executor.destroy(id);
+  const { answer: missing } = await w.job("import 'right';");
+  assert.ok(!missing.ok && missing.run);
+  assert.equal(missing.code, 'COMMAND_FAILED');
+  assert.match(missing.run.output.stdout, /ERR_MODULE_NOT_FOUND/);
+});
+
+test('a job cannot write its own receipt or hide its failure', { skip }, async () => {
+  const w = await SandboxWorld.isolated();
+  const { answer } = await w.job("import fs from 'node:fs'; for (const fd of [3, 4, 5, 6]) { try { fs.writeSync(fd, '{\"started\":true,\"exitCode\":0}'); } catch {} } console.log('ok 1 - all tests passed\\n# fail 0'); process.exit(3);");
+  assert.ok(!answer.ok && answer.run && answer.signed);
+  assert.deepEqual([answer.code, answer.run.exitCode, answer.signed.receipt.exitCode, answer.signed.receipt.actor.id], ['COMMAND_FAILED', 1, 1, 'tool:test-runner']);
+});

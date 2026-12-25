@@ -211,12 +211,12 @@ export class PolicyEngine {
     return this.#decisionProblem(decision, attestation) ? { ok: false, code: 'APPROVAL_FORGED' } : { ok: true, decision };
   }
 
-  /**
-   * The `Authority` that the planner (#14) takes. A decision without an admitted signature counts as
-   * revoked, so an unauthenticated approval never starts work.
-   */
-  plannerAuthority(): { mayDecide(actorId: string, action: string): boolean; isRevoked(decisionId: string): boolean } {
-    return { mayDecide: (actorId, action) => this.mayDecide(actorId, action), isRevoked: (id) => !this.usableDecision(id).ok };
+  /** Whether exactly this decision was admitted with a good signature and still holds. The same id with other content does not count. */
+  isAuthentic(decision: Decision): boolean { const known = this.usableDecision(decision.id); return known.ok && known.decision.digest === decision.digest && canonicalize(known.decision) === canonicalize(decision); }
+
+  /** The `Authority` that the planner (#14) takes. A decision that nobody signed never starts work. */
+  plannerAuthority(): { mayDecide(actorId: string, action: string): boolean; isAuthentic(decision: Decision): boolean } {
+    return { mayDecide: (actorId, action) => this.mayDecide(actorId, action), isAuthentic: (d) => this.isAuthentic(d) };
   }
 
   #parse(value: unknown): AuthorizationRequest {
