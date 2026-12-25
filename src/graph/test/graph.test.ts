@@ -91,6 +91,30 @@ test('frontend requests reach Worker routes and never the FastAPI development ap
   assert.deepEqual(dev.callers, []);
 });
 
+test('a request helper takes its method from where it says, and a body is never read as options', async () => {
+  const tree: Tree = { ...REPO,
+    'cloudflare-worker/src/routes/deals.ts': "import { Hono } from 'hono';\nconst r = new Hono();\nr.get('/:id', h); r.patch('/:id', h); r.put('/:id', h); r.post('/:id', h); r.delete('/:id', h);\nexport default r;\n",
+    'frontend/src/lib/api/deals.js': [
+      "import { request } from '../api.js';",
+      "const write = (path, body, method = 'PATCH') => { const { t, ...rest } = body; return request(path, { method, body: rest }); };",
+      "const options = (path, { method = 'GET', body } = {}) => request(path, { method, body });",
+      "const odd = (path, { method = 'PUT' } = {}) => request(path, { method });",
+      "const through = (path, init) => request(path, init);",
+      "const removed = (path) => write(path, {}, 'DELETE');",
+      "const unclear = (path, body) => request(path, { method: pick(), body });",
+      "const spread = (path, body, headers) => request(path, { method: 'POST', body, ...(headers ? { headers } : {}) });",
+      "const open = (path, extra) => request(path, { method: 'POST', ...extra });",
+      "export const api = {",
+      "  byDefault: (id) => write(`/deals/${id}`, { a: 1 }),", "  given: (id) => write(`/deals/${id}`, { a: 1 }, 'PUT'),", "  asked: (id, m) => write(`/deals/${id}`, {}, m),",
+      "  read: (id) => options(`/deals/${id}`),", "  post: (id) => options(`/deals/${id}`, { method: 'POST' }),", "  odd: (id) => odd(`/deals/${id}`, {}),",
+      "  through: (id) => through(`/deals/${id}`, { method: 'POST' }),", "  removed: (id) => removed(`/deals/${id}`),", "  unclear: (id) => unclear(`/deals/${id}`, { a: 1 }),", "  spread: (id) => spread(`/deals/${id}`, { a: 1 }),", "  open: (id) => open(`/deals/${id}`, { b: 1 }),", "};", ""].join('\n') };
+  const { path } = await bench.build(tree);
+  const db = openDatabase(path, { clock, readOnly: true });
+  const rows = db.all(`${EDGE_SELECT} ORDER BY 7, 8, 10`).filter((row) => /^(?:[A-Z]+|\?) \/api\/deals/.test(String(row['label'])) && String(row['path']).endsWith('api/deals.js'));
+  db.close();
+  assert.deepEqual(rows.map((row) => String(row['label']).split(' ')[0]), ['PATCH', 'PUT', '?', 'GET', 'POST', '?', 'POST', 'DELETE', '?', 'POST', '?']);
+});
+
 test('unresolved edges are rows with a reason, not guesses and not silence', () => {
   const db = openDatabase(base.path, { clock, readOnly: true });
   const rows = db.all(`${EDGE_SELECT} WHERE e.resolution = 2 ORDER BY 7, 8, 1`).map((row) => `${row['path']}:${row['l1']} ${row['label']}: ${row['reason']}`);

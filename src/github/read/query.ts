@@ -1,0 +1,124 @@
+import { AxalError, type Clock } from '#shared';
+import { EVIDENCE_SCHEMA, type ChangedFilesRecord, type CheckRecord, type CheckStatusReport, type Coverage, type IssueRecord, type PullRecord, type RequiredCheckState, type RequiredRulesRecord } from './contract.ts';
+import type { EvidenceStore } from './store.ts';
+
+export type Freshness = { state: 'fresh' | 'stale' | 'never-read'; ageMs: number | null };
+export const age = (observedAt: string | null, clock: Clock, maxAgeMs: number): Freshness => {
+  if (observedAt === null) return { state: 'never-read', ageMs: null };
+  const ageMs = clock.nowMs() - Date.parse(observedAt);
+  return { state: ageMs >= 0 && ageMs <= maxAgeMs ? 'fresh' : 'stale', ageMs };
+};
+
+/** GitHub judges the most recent check of a name, so a re-run replaces the earlier result. */
+const latest = (checks: CheckRecord[]): CheckRecord | null => checks.reduce<CheckRecord | null>((best, item) => {
+  if (!best) return item;
+  const [a, b] = [item.startedAt ?? '9', best.startedAt ?? '9']; // Not started yet means newest.
+  return a > b || (a === b && item.checkId > best.checkId) ? item : best;
+}, null);
+
+/** Required checks on exactly `headSha`. Successes elsewhere are listed as ignored and change nothing. */
+export function checkStatus(store: EvidenceStore, options: { headSha: string; branch: string; clock: Clock; maxAgeMs?: number }): CheckStatusReport & { freshness: Freshness } {
+  const { headSha, branch, clock } = options;
+  const readChecks = store.coverage(`checks:${headSha}`);
+  const readRules = store.coverage(`rules:${branch}`);
+  const rules = store.one<RequiredRulesRecord>('required-rules', branch);
+  const gaps: Coverage['gaps'] = [...(readChecks?.coverage.gaps ?? [{ resource: `checks:${headSha}`, code: 'not-found' as const, detail: 'never read' }]), ...(readRules?.coverage.gaps ?? [{ resource: `rules:${branch}`, code: 'not-found' as const, detail: 'never read' }])];
+  const observed = [readChecks?.observedAt, readRules?.observedAt];
+  const observedAt = observed.every((time) => time !== undefined) ? (observed as string[]).sort()[0]! : null;
+  const freshness = age(observedAt, clock, options.maxAgeMs ?? 5 * 60_000);
+  if (freshness.state === 'stale') gaps.push({ resource: `checks:${headSha}`, code: 'partial-page', detail: 'the last read is too old to rely on' });
+  const mine = store.onCommit<CheckRecord>('check', headSha);
+  const complete = readChecks?.coverage.complete ?? false;
+  const others = store.current<CheckRecord>('check').filter((item) => item.headSha !== headSha && item.conclusion === 'success');
+  const required = (rules?.requiredChecks ?? []).map((rule) => {
+    const named = mine.filter((item) => item.name === rule.context);
+    const found = latest(named.filter((item) => rule.appId === null || item.appId === rule.appId));
+    let state: RequiredCheckState;
+    if (!found) state = !complete ? 'unavailable' : named.length ? 'wrong-app' : 'missing';
+    else if (found.status !== 'completed') state = 'pending';
+    else if (found.conclusion === 'skipped') state = 'skipped';
+    else state = found.conclusion === 'success' || found.conclusion === 'neutral' ? 'satisfied' : 'failed';
+    // A success we saw may since have been replaced by a re-run that an incomplete read did not show.
+    if (state === 'satisfied' && !complete) state = 'unavailable';
+    return { context: rule.context, state, checkId: found?.checkId ?? null, sourceUrl: found?.sourceUrl ?? null, observedAt: found?.observedAt ?? null };
+  });
+  const has = (...states: RequiredCheckState[]): boolean => required.some((item) => states.includes(item.state));
+  const verdict = has('failed') ? 'not-satisfied' : gaps.length || !rules ? 'inconclusive' : has('skipped', 'missing', 'wrong-app') ? 'not-satisfied' : has('pending') ? 'pending' : 'all-satisfied';
+  return {
+    schemaVersion: EVIDENCE_SCHEMA, repository: store.repository, headSha, observedAt, verdict, required, coverage: { complete: gaps.length === 0, gaps }, freshness,
+    ignoredOtherCommits: (rules?.requiredChecks ?? []).flatMap((rule) => others.filter((item) => item.name === rule.context).map((item) => ({ context: rule.context, headSha: item.headSha, checkId: item.checkId }))),
+  };
+}
+
+export interface EvaluationWindow {
+  /** Nothing created or last changed after this is shown. */
+  cutoff: string;
+  /** Pull requests that hold the answer, with the issues they close. */
+  heldOutPulls: readonly number[];
+}
+/** What an evaluation may see. `hidden` counts what was left out, without naming it. */
+export function evaluationView(store: EvidenceStore, window: EvaluationWindow): { issues: IssueRecord[]; pulls: PullRecord[]; hidden: number } {
+  if (!Number.isFinite(Date.parse(window.cutoff))) throw new AxalError('EVIDENCE_CUTOFF_INVALID', 'expected a timestamp');
+  const pick = <T extends IssueRecord | PullRecord>(records: T[]): Map<number, T> => {
+    const seen = new Map<number, T>();
+    // A revision written after the cutoff describes the future, so an older stored revision is used or none at all.
+    for (const record of records) if (record.updatedAt <= window.cutoff && record.updatedAt >= (seen.get(record.number)?.updatedAt ?? '')) seen.set(record.number, record);
+    return seen;
+  };
+  const allIssues = store.revisions<IssueRecord>('issue');
+  const allPulls = store.revisions<PullRecord>('pull');
+  const issues = pick(allIssues);
+  const pulls = pick(allPulls);
+  for (const number of window.heldOutPulls) pulls.delete(number);
+  const total = new Set([...allIssues, ...allPulls].map((record) => `${record.type}${record.number}`)).size;
+  return { issues: [...issues.values()], pulls: [...pulls.values()], hidden: total - issues.size - pulls.size };
+}
+
+export interface RelatedWork {
+  results: { kind: 'issue' | 'pull'; number: number; title: string; state: 'open' | 'closed'; merged: boolean; headSha: string | null; mergeSha: string | null; basis: string[]; sourceUrl: string; observedAt: string }[];
+  coverage: Coverage;
+  /** Oldest of the reads this answer depends on. */
+  freshness: Freshness;
+}
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'when', 'into', 'not', 'are', 'add', 'fix']);
+const words = (title: string): Set<string> => new Set((title.toLowerCase().match(/[a-z0-9_]{3,}/g) ?? []).filter((word) => !STOP.has(word)));
+
+/** Work that may already cover a problem. Every hit says why; "nothing found" counts only with complete, fresh coverage. */
+export function relatedWork(store: EvidenceStore, query: { issues?: readonly number[]; paths?: readonly string[]; title?: string; clock: Clock; maxAgeMs?: number }): RelatedWork {
+  const hits = new Map<string, RelatedWork['results'][number]>();
+  const add = (record: IssueRecord | PullRecord, basis: string): void => {
+    const key = `${record.type}:${record.number}`;
+    const known = hits.get(key);
+    if (known) known.basis.push(basis);
+    else hits.set(key, { kind: record.type, number: record.number, title: record.title, state: record.state, merged: record.type === 'pull' && record.merged, headSha: record.type === 'pull' ? record.headSha : null, mergeSha: record.type === 'pull' ? record.mergeSha : null, basis: [basis], sourceUrl: record.sourceUrl, observedAt: record.observedAt });
+  };
+  const issues = store.current<IssueRecord>('issue');
+  const pulls = store.current<PullRecord>('pull');
+  const gaps: Coverage['gaps'] = [];
+  const times: (string | null)[] = [];
+  for (const resource of ['issues', 'pulls']) {
+    const read = store.coverage(resource);
+    times.push(read?.observedAt ?? null);
+    gaps.push(...(read?.coverage.gaps ?? [{ resource, code: 'not-found' as const, detail: 'never read' }]));
+  }
+  for (const number of query.issues ?? []) {
+    for (const record of issues) if (record.number === number) add(record, 'the issue itself');
+    for (const record of pulls) if (record.closes.includes(number)) add(record, `closes #${number}`);
+  }
+  const paths = new Set(query.paths ?? []);
+  if (paths.size) for (const record of pulls) {
+    const files = store.one<ChangedFilesRecord>('changed-files', `${record.number}@${record.headSha}`);
+    if (!files || !files.complete) { if (record.state === 'open') gaps.push({ resource: `pull:${record.number}`, code: 'partial-page', detail: 'changed files of the current head are not fully known' }); }
+    const shared = files?.files.filter((file) => paths.has(file.path) || (file.previousPath !== null && paths.has(file.previousPath))).map((file) => file.path) ?? [];
+    if (shared.length) add(record, `changes ${shared.slice(0, 3).join(', ')}${shared.length > 3 ? ` and ${shared.length - 3} more` : ''}`);
+  }
+  const wanted = words(query.title ?? '');
+  if (wanted.size >= 2) for (const record of [...issues, ...pulls]) {
+    const own = words(record.title);
+    const shared = [...wanted].filter((word) => own.has(word)).length;
+    if (shared >= 2 && shared / Math.min(wanted.size, own.size) >= 0.6) add(record, 'similar title');
+  }
+  const oldest = times.includes(null) ? null : (times as string[]).sort()[0]!;
+  const results = [...hits.values()].sort((a, b) => (a.state === b.state ? b.basis.length - a.basis.length || b.number - a.number : a.state === 'open' ? -1 : 1));
+  return { results, coverage: { complete: gaps.length === 0, gaps }, freshness: age(oldest, query.clock, query.maxAgeMs ?? 60 * 60_000) };
+}
