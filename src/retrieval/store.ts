@@ -2,6 +2,7 @@ import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledge
 import { RetrievalError } from './error.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
+import { roleOf, type Role } from './rank.ts';
 import { terms, tokens } from './text.ts';
 
 /** Research documents, code at one commit, and dated observations of running systems. They answer different questions. */
@@ -19,7 +20,9 @@ export type Reader = {
   /** Limits code to these files. A trailing slash is a whole subtree. Left out, every file in scope counts. */
   paths?: string[];
 };
-export type Filter = { reader: Reader; now: string; ledger: LedgerEntry[]; commit?: string; liveMaxAgeMs?: number };
+export type Filter = { reader: Reader; now: string; ledger: LedgerEntry[]; commit?: string; liveMaxAgeMs?: number; where?: Where };
+/** Narrows a question to some sources. It can only take away: rights and scopes are checked as before. */
+export type Where = { lanes?: readonly Lane[]; /** A path ends in a slash when it means everything below it. */ paths?: readonly string[]; roles?: readonly Role[]; /** File endings without the dot, such as `ts`. */ types?: readonly string[] };
 export type Hit = {
   chunkId: string; sourceId: string; rightsKey: string; lane: Lane; revision: string; title: string; reliability: number; observedAt: string;
   text: string; digest: string; /** Of the whole file, which is what a withdrawal can name. */ fileDigest: string; heading: string[]; locator: Locator; score: number;
@@ -30,6 +33,9 @@ type Row = Record<string, unknown>;
 export type Found = { hits: (Hit & { passageScore: number; fileScore: number })[]; allowed: number; withheld: number; weights: Map<string, number>; unseen: Set<string>; /** The same two scores for a passage found another way. */ scoresOf: (h: Hit) => { passageScore: number; fileScore: number } };
 const HIT = 'SELECT c.chunk_id, c.text, c.heading, c.locator, s.*, c.digest cd FROM chunk c JOIN source s ON s.id=c.source';
 const toHit = (r: Row, score: number): Hit => ({ chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, fileDigest: r.digest, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score }) as Hit;
+
+const under = (paths: readonly string[], id: string) => paths.some((p) => id === p || (p.endsWith('/') && id.startsWith(p)));
+const within = (w: Where, s: Row) => { const id = s.source_id as string; return (!w.lanes || w.lanes.includes(s.lane as Lane)) && (!w.paths || under(w.paths, id)) && (!w.roles || w.roles.includes(roleOf(id))) && (!w.types || w.types.some((t) => id.endsWith(`.${t}`))); };
 
 const SCHEMA = 'retrieval/1';
 const TEMP = `CREATE VIRTUAL TABLE IF NOT EXISTS temp.lex_term USING fts5vocab(main, lex, instance);
@@ -71,6 +77,8 @@ export class EvidenceStore {
   #set(key: string, value: string) { this.#db.prepare('INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); }
   #tx<T>(f: () => T): T { this.#db.exec('BEGIN IMMEDIATE'); try { const r = f(); this.#db.exec('COMMIT'); return r; } catch (e) { this.#db.exec('ROLLBACK'); throw e; } }
   /** Changes whenever the index does, so an answer cached against older contents is not found again. */
+  /** Size of the index on disk, or in memory for a store without a file. */
+  get bytes(): number { const n = (p: string) => Number(Object.values(this.#db.prepare(`PRAGMA ${p}`).get()!)[0]); return n('page_count') * n('page_size'); }
   get generation(): number { return Number(this.#meta('generation') ?? 0); }
   /** Answers cached against older contents can never be found again, so their text goes at once. */
   #bump() { this.#db.exec('DELETE FROM answer'); this.#set('generation', String(this.generation + 1)); }
@@ -158,8 +166,9 @@ export class EvidenceStore {
   #gate(s: Row, f: Filter, now: number, memo: Map<string, boolean>): 'allowed' | 'withheld' | 'skip' {
     if (s.lane === 'code' && s.revision !== f.commit) return 'skip';
     if (s.lane === 'live') { const age = now - utcMs(s.observed_at as string); if (age < 0 || age > (f.liveMaxAgeMs ?? 0)) return 'skip'; }
+    if (f.where && !within(f.where, s)) return 'skip';
     if (!f.reader.lanes.includes(s.lane as Lane) || !f.reader.scopes.includes(s.scope as string)) return 'withheld';
-    if (s.lane === 'code' && f.reader.paths && !f.reader.paths.some((p) => s.source_id === p || (p.endsWith('/') && (s.source_id as string).startsWith(p)))) return 'withheld';
+    if (s.lane === 'code' && f.reader.paths && !under(f.reader.paths, s.source_id as string)) return 'withheld';
     const k = `${s.rights_key}|${s.revision}`;
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
     // A withdrawal can also name bytes, which differ from file to file under one key.

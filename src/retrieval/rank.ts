@@ -3,7 +3,8 @@ import { related } from './expand.ts';
 import { identifiers, terms, tokens } from './text.ts';
 
 /** What a file is, read from its path alone. */
-export type Role = 'decision' | 'guide' | 'schema' | 'config' | 'code';
+export const ROLES = ['decision', 'guide', 'schema', 'config', 'code'] as const;
+export type Role = (typeof ROLES)[number];
 export const roleOf = (path: string): Role => (/(?:^|\/)decisions?\/|(?:^|\/)(?:DECISIONS|CHANGELOG)\.md$/i.test(path) ? 'decision' : /\.mdx?$/.test(path) ? 'guide' : /\.sql$/.test(path) ? 'schema' : /\.(?:toml|ya?ml|jsonc?)$/.test(path) ? 'config' : 'code');
 
 /** The form an answer must have. The question states it more often than it names the thing. */

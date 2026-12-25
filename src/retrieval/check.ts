@@ -1,4 +1,4 @@
-import { needsLive, type Lead } from './ask.ts';
+import { filterOf, needsLive, type Lead } from './ask.ts';
 import { conflictBetween, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import { related } from './expand.ts';
 import { find, type FindOptions } from './find.ts';
@@ -39,7 +39,7 @@ export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 
  */
 export async function checkAnswer(question: string, claims: Claim[], o: CheckOptions): Promise<Checked> {
   const refused = (reason: string, x: Partial<Checked> = {}): Checked => ({ status: 'refused', kept: [], dropped: [], conflicts: [], leads: [], ...x, reason });
-  const filter = (): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
+  const filter = () => filterOf(o);
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return refused('revocation_state_unavailable'); }
   const { candidates, weights } = await find(question, f, o), live = needsLive(question);

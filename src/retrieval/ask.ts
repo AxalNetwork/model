@@ -6,7 +6,7 @@ import { DEFAULT_STRATEGY, find, type Strategy } from './find.ts';
 import type { CodeGraph } from './graph.ts';
 import { windowFor } from './quote.ts';
 import { certainty, MIN_CERTAINTY } from './rank.ts';
-import type { EvidenceStore, Filter, Hit, Reader } from './store.ts';
+import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
 
 export type AbstainReason =
@@ -30,7 +30,11 @@ export type AskOptions = {
   embedder?: Embedder; reranker?: Reranker; liveMaxAgeMs?: number; maxClaims?: number; useCache?: boolean;
   /** Which parts of the search run. Left out, all of them do. */
   strategy?: Strategy; minCertainty?: number;
+  /** Looks only at some sources. */
+  where?: Where;
 };
+/** Clock and ledger are read each time, so a later check sees what changed in between. */
+export const filterOf = (o: AskOptions): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), ...(o.where ? { where: o.where } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
 export const POLICY = 'ask/3';
 
 const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b/i;
@@ -61,7 +65,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const refuse = (reason: AbstainReason, why: string[] = []): Answer => release(abstain(reason, [], why), o, filter) ?? { ...abstain('evidence_withdrawn'), leads: [] };
   const q = [...new Set(terms(question))];
   if (q.length < 2 && !identifiers(question).length) return abstain('question_too_vague');
-  const filter = (): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
+  const filter = () => filterOf(o);
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return abstain('revocation_state_unavailable'); }
 

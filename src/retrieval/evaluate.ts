@@ -1,8 +1,8 @@
 import { digestOf } from '../intake/index.ts';
-import { ask, type Answer, type AskOptions } from './ask.ts';
+import { ask, filterOf, type Answer, type AskOptions } from './ask.ts';
 import { RetrievalError } from './error.ts';
 import { find } from './find.ts';
-import type { Filter, Hit } from './store.ts';
+import type { Hit } from './store.ts';
 import { tokens } from './text.ts';
 
 /** Lines of one file that answer on their own. */
@@ -45,7 +45,7 @@ export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number 
   if (new Set(keys).size !== keys.length || new Set(set.cases.map((c) => c.id)).size !== keys.length) throw new RetrievalError('the case set repeats a question or an id');
   const failures: { id: string; got: string }[] = [], times: number[] = [], kinds = new Map<string, { right: number; of: number }>();
   let files = 0, passages = 0, answerable = 0, answeredRight = 0, supported = 0, claims = 0, abstained = 0, unanswerable = 0, unauthorized = 0, mrr = 0, led = 0, refused = 0;
-  const f = (): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
+  const f = () => filterOf(o);
   for (const c of set.cases) {
     const start = clock();
     const a: Answer = await ask(c.question, { ...o, useCache: false });
