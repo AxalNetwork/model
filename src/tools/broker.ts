@@ -16,8 +16,13 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'broker', sql: `
   ) STRICT;
   CREATE TABLE tools_dispatches (tool_id TEXT NOT NULL, principal_id TEXT NOT NULL, at_ms INTEGER NOT NULL) STRICT;
   CREATE INDEX tools_dispatches_window ON tools_dispatches (tool_id, principal_id, at_ms);
+` }, { id: 2, name: 'who claimed an operation, and with which money', sql: `
+  ALTER TABLE tools_operations ADD COLUMN claim TEXT;
+  ALTER TABLE tools_operations ADD COLUMN budget_key TEXT;
+  ALTER TABLE tools_operations ADD COLUMN priced INTEGER NOT NULL DEFAULT 1;
 ` }];
 
+type Allowed = Extract<ReturnType<PolicyEngine['authorize']>, { allowed: true }>;
 export type ToolAnswer =
   | { ok: true; result: UntrustedResult; receipt: OperationReceipt; replayed: boolean }
   /** `receipt` is null only when the call was too malformed to say which task it belongs to. The audit log has it anyway. */
@@ -51,7 +56,7 @@ export class ToolBroker {
   async call(call: ToolCall, signal?: AbortSignal): Promise<ToolAnswer> {
     const startedAt = nowUtc(this.#o.clock);
     let r: ToolRegistration;
-    let use: Extract<ReturnType<PolicyEngine['authorize']>, { allowed: true }>;
+    let use: Allowed;
     let key = '';
     try {
       r = this.#registration(call.toolId);
@@ -65,7 +70,7 @@ export class ToolBroker {
     const inputDigest = digestOf({ args: call.args, registration: r.digest });
     try {
       key = digestOf([use.request.taskId, use.request.principalId, call.idempotencyKey]);
-      const earlier = this.#claim(key, r, inputDigest, use.request.principalId);
+      const earlier = this.#claim(key, r, inputDigest, use);
       if (earlier) { this.#settle(use.budgetKey, 0); return earlier; }
     } catch (error) { this.#settle(use.budgetKey, 0); return this.#refused(call, use, error, startedAt, 1); }
 
@@ -77,11 +82,12 @@ export class ToolBroker {
       try {
         if (attempt > 1) this.#countDispatch(r, use.request.principalId);
         await this.#exchange(r, use.receipt.entry.digest, 'tools/list', { cursor: null }, call.signed.request.id, signal, (listed) => this.#checkDrift(listed, r));
-        const result = await this.#exchange(r, use.receipt.entry.digest, 'tools/call', { name: r.tool.name, arguments: call.args, _meta: { idempotencyKey: key } }, call.signed.request.id, signal, (raw) => checkedOutput(raw, r), () => { sent = true; everSent = true; this.#db.run("UPDATE tools_operations SET state = 'dispatched', attempts = attempts + 1 WHERE key = ?", [key]); });
+        const result = await this.#exchange(r, use.receipt.entry.digest, 'tools/call', { name: r.tool.name, arguments: call.args, _meta: { idempotencyKey: key } }, call.signed.request.id, signal, (raw) => checkedOutput(raw, r), () => { this.#dispatch(key, use); sent = true; everSent = true; });
         const billed = r.cost.micros * attempt;
         return this.#db.transaction(() => {
+          if (!this.#finish(key, use, 'done')) throw new AxalError('RECONCILIATION_REQUIRED', 'recovery settled this call before it ended');
           const receipt = this.#receipt(use, call, r, { startedAt, attempt, status: 'succeeded', effect: r.effect === 'write' ? 'confirmed' : 'none', outputDigest: result.digest, error: null, billed });
-          this.#db.run("UPDATE tools_operations SET state = 'done', result = ? WHERE key = ?", [canonicalize({ result, receiptId: receipt.id }), key]);
+          this.#db.run("UPDATE tools_operations SET result = ? WHERE key = ?", [canonicalize({ result, receiptId: receipt.id }), key]);
           this.#settle(use.budgetKey, billed);
           return { ok: true, result, receipt, replayed: false };
         });
@@ -91,9 +97,9 @@ export class ToolBroker {
         const uncertain = sent && r.effect === 'write';
         if (!uncertain && RETRYABLE.has(code) && attempt < r.limits.maxAttempts && !signal?.aborted) continue;
         return this.#db.transaction(() => {
-          this.#db.run("UPDATE tools_operations SET state = ? WHERE key = ? AND state IN ('checking', 'dispatched')", [uncertain ? 'unknown' : 'failed', key]); // recovery may have settled it already
+          const mine = this.#finish(key, use, uncertain ? 'unknown' : 'failed');
           const billed = everSent && r.cost.micros > 0 ? null : 0; // the server may have charged for an attempt that failed
-          this.#settle(use.budgetKey, billed);
+          if (mine) this.#settle(use.budgetKey, billed);
           return this.#refused(call, use, error, startedAt, attempt, uncertain, billed);
         });
       }
@@ -144,7 +150,7 @@ export class ToolBroker {
   }
 
   /** Takes the operation, or returns the stored answer of an identical one. */
-  #claim(key: string, r: ToolRegistration, inputDigest: string, principalId: string): ToolAnswer | null {
+  #claim(key: string, r: ToolRegistration, inputDigest: string, use: Allowed): ToolAnswer | null {
     return this.#db.transaction(() => {
       const row = this.#db.get('SELECT * FROM tools_operations WHERE key = ?', [key]);
       if (row) {
@@ -159,22 +165,34 @@ export class ToolBroker {
           return { ok: true, result, receipt, replayed: true };
         }
       }
-      this.#countDispatch(r, principalId);
-      this.#db.run("INSERT INTO tools_operations (key, tool_id, input_digest, state) VALUES (?, ?, ?, 'checking') ON CONFLICT (key) DO UPDATE SET state = 'checking'", [key, r.id, inputDigest]);
+      this.#countDispatch(r, use.request.principalId);
+      this.#db.run("INSERT INTO tools_operations (key, tool_id, input_digest, state, claim, budget_key, priced) VALUES (?, ?, ?, 'checking', ?, ?, ?) ON CONFLICT (key) DO UPDATE SET state = 'checking', claim = excluded.claim, budget_key = excluded.budget_key, priced = excluded.priced", [key, r.id, inputDigest, use.request.id, use.budgetKey, r.cost.micros > 0 ? 1 : 0]);
       return null;
     });
+  }
+
+  /** The last step before the effect. A call that recovery already ended must not send anything. */
+  #dispatch(key: string, use: Allowed): void {
+    const { changes } = this.#db.run("UPDATE tools_operations SET state = 'dispatched', attempts = attempts + 1 WHERE key = ? AND claim = ? AND state IN ('checking', 'dispatched')", [key, use.request.id]);
+    if (changes !== 1) throw new AxalError('RECONCILIATION_REQUIRED', 'recovery settled this call before it was sent');
+  }
+  /** Ends the operation for the call that claimed it. False when recovery ended it first; then this call settles nothing. */
+  #finish(key: string, use: Allowed, state: 'done' | 'failed' | 'unknown'): boolean {
+    return this.#db.run("UPDATE tools_operations SET state = ? WHERE key = ? AND claim = ? AND state IN ('checking', 'dispatched')", [state, key, use.request.id]).changes === 1;
   }
 
   /** After a crash: a read that never answered may run again; an effect that may have been sent may not. */
   recover(): { released: number; unknown: number } {
     return this.#db.transaction(() => {
-      const open = this.#db.all("SELECT key, tool_id, state FROM tools_operations WHERE state IN ('checking', 'dispatched')");
+      const open = this.#db.all("SELECT key, tool_id, state, budget_key, priced FROM tools_operations WHERE state IN ('checking', 'dispatched')");
       let unknown = 0;
       for (const row of open) {
         const found = this.#o.registry.use(String(row['tool_id']));
         const safe = row['state'] === 'checking' || (found.ok && found.registration.effect === 'read');
         if (!safe) unknown += 1;
         this.#db.run('UPDATE tools_operations SET state = ? WHERE key = ?', [safe ? 'failed' : 'unknown', String(row['key'])]);
+        // Nothing was sent, or it is free: the money goes back. Otherwise the charge is unknown and stays held.
+        this.#settle(row['budget_key'] === null ? null : String(row['budget_key']), row['state'] === 'dispatched' && row['priced'] === 1 ? null : 0);
       }
       return { released: open.length - unknown, unknown };
     });
@@ -233,7 +251,7 @@ export class ToolBroker {
 
   #settle(budgetKey: string | null, billed: number | null): void { if (budgetKey !== null) this.#o.engine.budget.settle(budgetKey, billed); }
 
-  #refused(call: ToolCall, use: Extract<ReturnType<PolicyEngine['authorize']>, { allowed: true }> | null, error: unknown, startedAt: string, attempt: number, uncertain = false, billed: number | null = 0): ToolAnswer {
+  #refused(call: ToolCall, use: Allowed | null, error: unknown, startedAt: string, attempt: number, uncertain = false, billed: number | null = 0): ToolAnswer {
     const code = (error instanceof AxalError ? error.code : 'TRANSPORT_FAILED') as ToolRefusal | Denial;
     const message = error instanceof AxalError ? error.message : 'the exchange failed';
     let receipt: OperationReceipt | null = null;
@@ -242,7 +260,7 @@ export class ToolBroker {
     return { ok: false, code, message, receipt };
   }
 
-  #receipt(use: Extract<ReturnType<PolicyEngine['authorize']>, { allowed: true }> | null, call: ToolCall, r: ToolRegistration | null, o: { startedAt: string; attempt: number; status: OperationReceipt['status']; effect: OperationReceipt['effect']; outputDigest: string | null; error: OperationReceipt['error']; billed: number | null }): OperationReceipt {
+  #receipt(use: Allowed | null, call: ToolCall, r: ToolRegistration | null, o: { startedAt: string; attempt: number; status: OperationReceipt['status']; effect: OperationReceipt['effect']; outputDigest: string | null; error: OperationReceipt['error']; billed: number | null }): OperationReceipt {
     const q = call.signed.request;
     const now = nowUtc(this.#o.clock);
     const reserved = use?.request.cost?.micros ?? 0;
