@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { NamespaceBackend, approvedFixtures, fixtureIds, loadFixture, namespacesPresent, outcomeDigest, probeIsolation, runTrial, type ExecutionBackend } from '../index.ts';
 import { clock, processBackend } from './support.ts';
@@ -28,10 +29,22 @@ test('each fixture fails before and passes after, under equal conditions', { con
   }));
 });
 
-test('the namespace backend holds against every probe, and the plain one does not', async (t) => {
-  assert.equal((await probeIsolation(processBackend, clock)).verified, false);
+const mounts = (): string => (existsSync('/proc/self/mounts') ? readFileSync('/proc/self/mounts', 'utf8') : '');
+
+test('probing a backend without isolation changes nothing on the host', async () => {
+  const before = mounts();
+  const probe = await probeIsolation(processBackend, clock);
+  assert.equal(probe.verified, false);
+  assert.equal(mounts(), before);
+  // Root could mount for real, so the probe must record that check as broken without trying it.
+  if (process.getuid?.() === 0) assert.equal(probe.checks.find((c) => c.name === 'the guest cannot mount')?.held, false);
+});
+
+test('the namespace backend holds against every probe', async (t) => {
   if (!isolated) { t.diagnostic('namespaces are unavailable here; the probe did not run'); return; }
   const probe = await probeIsolation(new NamespaceBackend({ clock }), clock);
   assert.deepEqual(probe.checks.filter((c) => !c.held), []);
   assert.equal(probe.verified, true);
+  // Reported by session 04: root in the namespace left the old chroot this way. The probe has to keep trying it.
+  for (const name of ['the guest is not root', 'the guest holds no capability', 'the guest cannot mount', 'the guest cannot enter a new namespace', 'leaving the root through nested chroots fails', 'kernel settings are read-only']) assert.ok(probe.checks.some((c) => c.name === name), name);
 });

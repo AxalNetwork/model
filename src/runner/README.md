@@ -38,8 +38,13 @@ const receipt = signBody(manifest, signer); // then log.append(receipt)
 | Fixtures in this repository | Exact digest in `fixtures/repairs/approved.json`, changed only by a reviewed PR |
 | Anything else, including every generated patch | An isolated backend, a probe under 15 minutes old that saw every escape fail, and a yes from Session 04's `SandboxAuthorizer` |
 
-`NamespaceBackend` uses Linux namespaces. It shares the host kernel, so it is weaker than a virtual
-machine. Session 04's sandbox (#16) can replace it by implementing `ExecutionBackend`.
+`NamespaceBackend` uses Linux namespaces. The old root is unmounted, and the command runs as uid 10001
+without capabilities and cannot make a namespace. It has no system call filter and no memory limit, and it
+shares the host kernel. Prefer Session 04's sandbox (#16) for generated patches once it supports Python and
+TypeScript, by putting it behind `ExecutionBackend`.
+
+Up to `98cb942` this backend ran the command as root of its namespace behind `chroot`, and code could leave
+it. Results that relied on its isolation before the fix are not isolated results.
 
 ## Receipts
 
