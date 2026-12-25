@@ -40,4 +40,11 @@ test('I3c a use nobody recognises withdraws everything, in the deletion list too
   const b = { sourceKey: keyOf(1), uses: ['rag'] as never, reason: 'x', actor: 'y', at: AS_OF, seq: 1, prev: 'genesis' }, l = [{ ...b, digest: digestOf(b) }] as LedgerEntry[];
   assert.equal(isRevoked(l, { sourceKey: keyOf(1), use: 'storage' }), true);
   assert.deepEqual(deletionManifest(l)[0]!.targets, deletionManifest(revoke(1))[0]!.targets);
+  assert.deepEqual(deletionManifest(l)[0]!.uses, deletionManifest(revoke(1))[0]!.uses);
+});
+test('a ledger that gets shorter during the run is refused', async () => {
+  const decisions = [...allowRag(1), ...allowRag(2)];
+  const { manifest } = runIntake(tabsOf([['A-1', 1], ['A-2', 2]], [['A-1', 1], ['A-2', 2]]), config({ observations: [seen(1), seen(2)], decisions }));
+  let calls = 0;
+  await assert.rejects(ingest({ manifest, decisions, revocations: () => (calls++ ? [] : revoke(9)), now: () => AS_OF, reader: { read: async () => good } }), /older than the manifest/);
 });
