@@ -1,6 +1,6 @@
 # Handoff for issues #3, #9, #21 and #22
 
-State on 24 December 2026. All four issues stay open. Nothing is merged, and no independent person has reviewed it.
+State on 25 December 2026. All four issues stay open. The code is not on `main`, and no independent review is recorded.
 
 | Issue | Pull request | Guide |
 |---|---|---|
@@ -9,7 +9,8 @@ State on 24 December 2026. All four issues stay open. Nothing is merged, and no 
 | [#21](https://github.com/AxalNetwork/model/issues/21) engineering memory | [50](https://github.com/AxalNetwork/model/pull/50) | [MEMORY](MEMORY.md) |
 | [#22](https://github.com/AxalNetwork/model/issues/22) bounded research | [51](https://github.com/AxalNetwork/model/pull/51) | [RESEARCH](RESEARCH.md) |
 
-Review and merge them in that order, after [42](https://github.com/AxalNetwork/model/pull/42). Each is stacked on the one before.
+41 is in the foundation branch of [42](https://github.com/AxalNetwork/model/pull/42). The other three were merged into each other after that, so one more
+pull request from `claude/loving-ride-v57ejx-retrieval` carries them into it.
 
 ## Not done, and what each needs
 
