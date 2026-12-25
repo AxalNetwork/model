@@ -15,16 +15,17 @@ export type Field =
   | { type: 'string' | 'integer' | 'number' | 'boolean'; from: string; required?: boolean; max?: number }
   | { type: 'strings'; from: string; maxItems?: number }
   /** The name or id of another resource. A resource outside the project's scope is masked. */
-  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id' }
+  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string } }
   | { type: 'list'; from: string; maxItems?: number; fields: Record<string, Field> };
 
 export type Param =
-  /** A resource of the profile. The connector turns it into `{param}` after the scope check. */
+  /** A resource of the profile, given by its name. The scope check turns it into `{param}`. Where the profile says `*`, the caller gives the `as` value itself. */
   | { type: 'resource'; kind: ResourceKind; as: 'name' | 'id'; param: string; description: string }
   | { type: 'pattern'; pattern: string; maxLength: number; param: string; description: string }
   | { type: 'enum'; values: readonly string[]; query: string; optional: true; description: string };
 
 export type Pagination =
+  /** The provider returns everything at once. */
   | { style: 'none' }
   /** `total` says how the end is known: from `result_info`, or only from a page that is not full. */
   | { style: 'page'; minPerPage: number; maxPerPage: number; defaultPerPage: number; total: 'result_info' | 'short_page' }
@@ -62,7 +63,7 @@ export type Operation = {
     fields: Record<string, Field>;
     /** Which profile resource each item is. Items outside the scope never leave the connector. */
     key?: { from: string; kind: ResourceKind; by: 'name' | 'id' };
-    /** A value that must equal the account of the target. Anything else voids the whole answer. */
+    /** Path from an item to its account, which must be the account of the target. Anything else voids the whole answer. */
     account?: string;
   };
   notes?: string;
@@ -154,8 +155,9 @@ export type Item = Record<string, JsonValue>;
 export type OperationData = {
   trust: 'untrusted'; operation: string; target: string; environment: Environment;
   items: Item[];
+  /** A listing of named resources comes in one answer without a cursor, so page counts reveal nothing about others. */
   page: { nextCursor: string | null; complete: boolean };
-  /** `listed`: only the resources named in the profile. `account`: everything of this kind in the account. */
+  /** `listed`: only the resources named in the profile. `account`: everything that the operation covers. */
   coverage: 'listed' | 'account';
   flags: string[]; observedAt: string;
 };

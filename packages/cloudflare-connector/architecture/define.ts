@@ -85,7 +85,7 @@ export function inputSchemaOf(op: Operation, targets?: readonly string[]): Recor
   for (const [name, p] of Object.entries(op.input)) {
     properties[name] = p.type === 'enum' ? { type: 'string', enum: [...p.values], description: p.description }
       : p.type === 'pattern' ? { type: 'string', pattern: p.pattern, maxLength: p.maxLength, description: p.description }
-        : { type: 'string', minLength: 1, maxLength: 253, description: p.description };
+        : { type: 'string', minLength: 1, maxLength: 512, description: p.description };
   }
   const required = Object.entries(properties).filter(([name]) => op.input[name]?.type !== 'enum').map(([name]) => name);
   if (op.pagination.style !== 'none') {
@@ -115,10 +115,16 @@ export const outputSchemaOf = (op: Operation): Record<string, unknown> => closed
   coverage: { enum: ['listed', 'account'] }, flags: { type: 'array', maxItems: 20, items: { type: 'string', maxLength: 60 } }, observedAt: { type: 'string', maxLength: 30 },
 });
 
-const compiled = new WeakMap<Operation, { input: ReturnType<typeof compileSchema>; output: ReturnType<typeof compileSchema> }>();
+/** Whether a value matches a schema. `compileSchema` returns the list of problems, which is never false. */
+export function matcher(schema: object): (value: unknown) => boolean {
+  const problems = compileSchema(schema);
+  return (value) => problems(value).length === 0;
+}
+
+const compiled = new WeakMap<Operation, { input: (value: unknown) => boolean; output: (value: unknown) => boolean }>();
 /** Compiling takes milliseconds, so each operation is compiled once. */
 export function validatorsOf(op: Operation) {
   let known = compiled.get(op);
-  if (!known) { known = { input: compileSchema(inputSchemaOf(op)), output: compileSchema(outputSchemaOf(op)) }; compiled.set(op, known); }
+  if (!known) { known = { input: matcher(inputSchemaOf(op)), output: matcher(outputSchemaOf(op)) }; compiled.set(op, known); }
   return known;
 }

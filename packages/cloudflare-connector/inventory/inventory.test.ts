@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { json, type Account, type Fault } from '../testing/mock-cloudflare.ts';
+import { ConnectorWorld, entriesOf, targetOf } from '../testing/world.ts';
+import { RESOURCE_KINDS, type ResourceKind } from '../index.ts';
+import { readInventory, reconcile, type Inventory } from './inventory.ts';
+
+const whole = (w: ConnectorWorld, s: Parameters<ConnectorWorld['connect']>[0] = {}) => w.connect({ targets: (a) => [targetOf(a, 'main', 'alpha-read', '*')], ...s }).connector;
+/** What the fixtures contain, taken from the fixtures and not through the connector. */
+const oracle = (a: Account, names: readonly string[]): string[] => RESOURCE_KINDS.flatMap((k: ResourceKind) => entriesOf(a, k, names).map((e) => `main/${k}/${e.name}`)).sort();
+const resources = (i: Inventory): string[] => i.nodes.filter((n) => n.kind !== 'account' && n.kind !== 'dns_record').map((n) => n.id).sort();
+
+test('an inventory has every resource of the account once, and its size does not depend on the page size', async () => {
+  const w = new ConnectorWorld({ extra: 12 });
+  const all = w.alpha.workers.map((x) => String(x['id']));
+  const full = await readInventory(whole(w));
+  assert.deepEqual(resources(full), oracle(w.alpha, all));
+  assert.deepEqual([full.gaps, full.conflicts, full.complete], [[], [], true]);
+  for (const pageSize of [1, 7, 1000]) assert.equal((await readInventory(whole(w), { pageSize })).contentDigest, full.contentDigest, String(pageSize));
+  assert.ok(full.sources.every((s) => s.receipts.length > 0));
+  const edge = (from: string, type: string, to: string | null) => assert.ok(full.edges.some((e) => e.from === from && e.type === type && e.to === to), `${from} ${type} ${to}`);
+  for (const [kind, name] of [['d1', 'api'], ['kv', 'api'], ['r2', 'api'], ['queue', 'api'], ['vectorize', 'api'], ['workflow', 'api'], ['durable_object', 'api_Room']]) edge('main/worker/api', 'binds', `main/${kind}/${name}`);
+  edge('main/zone/shared.example', 'routes_to', 'main/worker/api'); edge('main/zone/alpha.example', 'serves', 'main/worker/api'); edge('main/queue/api', 'consumed_by', 'main/worker/api'); edge('main/queue/api', 'dead_letters_to', 'main/queue/only-alpha');
+  edge('main/durable_object/api_Room', 'implemented_by', 'main/worker/api'); edge('main/container/api', 'implemented_by', 'main/durable_object/api_Room');
+});
+
+test('100 generated scopes over two accounts recover every authorized resource once and nothing else', async () => {
+  let checked = 0;
+  for (let i = 0; i < 100; i += 1) {
+    const w = new ConnectorWorld({ extra: i % 4 });
+    const beta = i % 2 === 1;
+    const account = beta ? w.beta : w.alpha;
+    const all = account.workers.map((x) => String(x['id']));
+    // Every combination of names comes up: the bits of the case number pick them.
+    const names = all.filter((_, n) => ((i >> 1) + 1) >> (n % 5) & 1);
+    const { connector } = w.connect({ project: beta ? 'project-b' : 'project-a', targets: () => [targetOf(account, 'main', beta ? 'beta-read' : 'alpha-read', names)] });
+    const inventory = await readInventory(connector, { pageSize: 1 + (i % 9) });
+    assert.deepEqual(resources(inventory), oracle(account, names), `case ${i}`);
+    const text = JSON.stringify(inventory);
+    for (const other of all.filter((n) => !names.includes(n) && n.length > 3)) assert.ok(!text.includes(other), `case ${i} names ${other}`);
+    assert.ok(!text.includes((beta ? w.alpha : w.beta).id) && !text.includes(account.id));
+    assert.deepEqual(w.mock.writes, []);
+    checked += resources(inventory).length;
+  }
+  assert.ok(checked > 1000);
+});
+
+test('what cannot be read is a gap, and not an empty list', async () => {
+  const w = new ConnectorWorld();
+  const connector = whole(w, { operations: ['workers.list', 'd1.list', 'kv.list', 'workers.settings.get'] });
+  w.mock.fault = ((r) => ('path' in r && r.path.endsWith('/d1/database') ? json({ success: false, errors: [{ code: 1 }] }, 500) : undefined)) as Fault;
+  const i = await readInventory(connector);
+  assert.equal(i.complete, false);
+  assert.ok(i.gaps.some((g) => g.operation === 'd1.list' && g.code === 'PROVIDER_UNAVAILABLE'));
+  assert.ok(i.gaps.some((g) => g.operation === 'queues.list' && g.code === 'NOT_DISCOVERED'));
+  assert.deepEqual(i.conflicts, [], 'a binding to an unread kind is no conflict');
+  const r = reconcile([{ target: 'main', kind: 'worker', name: 'api' }, { target: 'main', kind: 'worker', name: 'gone' }, { target: 'main', kind: 'd1', name: 'api' }], i);
+  assert.deepEqual(r, { present: ['main/worker/api'], missing: ['main/worker/gone'], unavailable: ['main/d1/api'], unexpected: ['main/worker/only-alpha', 'main/worker/web'] });
+});
+
+test('a missing resource, a broken reference and a duplicate are conflicts', async () => {
+  const w = new ConnectorWorld();
+  const { connector } = w.connect({ targets: (a) => { const t = targetOf(a, 'main', 'alpha-read', ['api', 'web']); (t.resources.r2 as object[]).push({ name: 'deleted', id: 'deleted' }); return [t]; } });
+  const drop = w.alpha.vectorize.findIndex((v) => v['name'] === 'web');
+  w.alpha.vectorize.splice(drop, 1);
+  w.alpha.workers.push(structuredClone(w.alpha.workers[0]!));
+  const i = await readInventory(connector);
+  assert.deepEqual(i.conflicts.map((c) => [c.code, c.node]), [['DUPLICATE', 'main/worker/api'], ['MISSING_FROM_PROVIDER', 'main/r2/deleted'], ['MISSING_FROM_PROVIDER', 'main/vectorize/web'], ['DANGLING_REFERENCE', 'main/worker/web']].sort((a, b) => (`${a[1]} ${a[0]}` < `${b[1]} ${b[0]}` ? -1 : 1)));
+});
+
+test('an inventory stops when its authority ends', async () => {
+  const w = new ConnectorWorld();
+  const { connector, grant } = w.connect();
+  let n = 0;
+  w.mock.fault = () => { n += 1; if (n === 3) w.security.revoke({ type: 'grant', id: grant.id }); return undefined; };
+  const i = await readInventory(connector);
+  assert.equal(w.mock.sent.length, 3);
+  assert.ok(!i.complete && i.gaps.some((g) => g.code === 'AUTHORITY_ENDED'));
+});
