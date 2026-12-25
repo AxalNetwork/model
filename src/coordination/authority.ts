@@ -46,20 +46,25 @@ export class AuthorityLedger implements ApprovalView {
     this.#check(decision, subject, action);
     this.#db.run('INSERT INTO coordination_approvals VALUES (?, ?, ?, NULL) ON CONFLICT (digest) DO NOTHING', [decision.digest, JSON.stringify(decision), String(decision.expiresAt)]);
   }
+  /** Also holds for an approval that is not listed yet: messages can arrive in any order. */
   revoke(approvalDigest: string): void {
-    this.#db.run('UPDATE coordination_approvals SET revoked_at = ? WHERE digest = ? AND revoked_at IS NULL', [nowUtc(this.#clock), approvalDigest]);
+    const now = nowUtc(this.#clock);
+    this.#db.run("INSERT INTO coordination_approvals VALUES (?, '', ?, ?) ON CONFLICT (digest) DO UPDATE SET revoked_at = excluded.revoked_at WHERE revoked_at IS NULL", [approvalDigest, now, now]);
   }
   isCurrent(approvalDigest: string): boolean {
     const row = this.#db.get('SELECT * FROM coordination_approvals WHERE digest = ?', [approvalDigest]);
     return row !== undefined && row['revoked_at'] === null && nowUtc(this.#clock) < String(row['expires_at']) && this.#authentic(row['decision']);
   }
 
-  /** A decision must be newer than the last stop. An earlier approval cannot restart remote work. */
+  /** A decision must be newer than the last stop and than the active one. An earlier approval brings nothing back. */
   enable(config: RemoteConfig, decision: Decision): void {
     assertMessage('RemoteConfig', config, this.#project);
     this.#check(decision, config, 'coordination.enable');
-    const stopped = this.#db.get('SELECT stopped_at FROM coordination_switch')?.['stopped_at'];
+    const row = this.#db.get('SELECT stopped_at, decision FROM coordination_switch');
+    const stopped = row?.['stopped_at'];
     if (typeof stopped === 'string' && decision.createdAt <= stopped) throw new AxalError('REAUTHORIZATION_REQUIRED', 'the decision is older than the last stop');
+    const active = typeof row?.['decision'] === 'string' ? JSON.parse(row['decision']) as Decision : null;
+    if (active && (decision.createdAt < active.createdAt || (decision.createdAt === active.createdAt && decision.subject.digest !== active.subject.digest))) throw new AxalError('REAUTHORIZATION_REQUIRED', 'the decision is not newer than the active one');
     this.#set({ config, decision }, 'ENABLED', typeof stopped === 'string' ? stopped : null);
   }
   /** Anyone may stop. Stopping needs no approval and works twice. */

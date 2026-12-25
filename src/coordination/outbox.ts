@@ -48,14 +48,16 @@ export class Outbox {
   }
   lastRevision(taskId: string): number { return Number(this.#db.get('SELECT max(revision) AS n FROM coordination_outbox WHERE task_id = ?', [taskId])?.['n'] ?? 0); }
 
-  /** Sends due messages in order. Reads the kill switch before every message. */
+  /** Sends due messages in order. Reads the kill switch and the message itself again before each one. */
   async dispatch(queue: QueuePort): Promise<DispatchResult> {
     let sent = 0;
     const held = new Set(this.#db.all("SELECT DISTINCT task_id FROM coordination_outbox WHERE state = 'blocked'").map((r) => String(r['task_id'])));
-    for (const row of this.#db.all("SELECT * FROM coordination_outbox WHERE state = 'pending' ORDER BY seq")) {
+    for (const { seq } of this.#db.all("SELECT seq FROM coordination_outbox WHERE state = 'pending' ORDER BY seq") as { seq: number }[]) {
       const config = this.#o.remote();
       if (!config?.services.includes('queue')) return { sent, stopped: 'REMOTE_DISABLED' };
       if (sent >= config.maxMessagesPerRun) break;
+      const row = this.#db.get("SELECT * FROM coordination_outbox WHERE seq = ? AND state = 'pending'", [seq]);
+      if (!row) continue; // withdrawn or sent while an earlier message was on its way
       const task = String(row['task_id']);
       if (held.has(task)) continue;
       if (Number(row['next_ms']) > this.#o.clock.nowMs()) { held.add(task); continue; }
@@ -68,7 +70,8 @@ export class Outbox {
           [attempts, this.#o.clock.nowMs() + delay, 'UNAVAILABLE', attempts >= (this.#o.maxAttempts ?? 10) ? 'blocked' : 'pending', String(row['id']), 'pending']);
         return { sent, stopped: 'UNAVAILABLE' };
       }
-      this.#mark(row, 'sent', null);
+      // It left, even if it was withdrawn on its way. The reason stays, so `resend` leaves it alone.
+      this.#db.run("UPDATE coordination_outbox SET last_code = CASE state WHEN 'withdrawn' THEN last_code END, state = 'sent' WHERE id = ? AND state IN ('pending', 'withdrawn')", [String(row['id'])]);
       sent += 1;
     }
     return { sent, stopped: this.#o.remote() ? null : 'REMOTE_DISABLED' };
@@ -76,7 +79,7 @@ export class Outbox {
 
   /** Marks accepted messages for sending again, because the receiver never applied them. */
   resend(taskId: string, afterRevision: number): number {
-    return this.#db.run("UPDATE coordination_outbox SET state = 'pending', attempts = 0, next_ms = 0 WHERE task_id = ? AND revision > ? AND state = 'sent'", [taskId, afterRevision]).changes;
+    return this.#db.run("UPDATE coordination_outbox SET state = 'pending', attempts = 0, next_ms = 0 WHERE task_id = ? AND revision > ? AND state = 'sent' AND last_code IS NULL", [taskId, afterRevision]).changes;
   }
   /** Rollback, or giving up on blocked messages. Local work is untouched, and the rows stay as a record. */
   withdraw(reasonCode: string, taskId?: string): number {
@@ -106,5 +109,5 @@ export class Outbox {
     try { return this.#o.approvals.isCurrent(envelope.approvalDigest) === true ? null : 'STALE_AUTHORITY'; } catch { return 'AUTHORITY_UNAVAILABLE'; }
   }
   #read(row: Row): Envelope { return assertMessage('CoordinationEnvelope', JSON.parse(String(row['body'])), this.#o.project); }
-  #mark(row: Row, state: OutboxEvent['state'], code: string | null): void { this.#db.run('UPDATE coordination_outbox SET state = ?, last_code = ? WHERE id = ? AND state = ?', [state, code, String(row['id']), 'pending']); }
+  #mark(row: Row, state: OutboxEvent['state'], code: string): void { this.#db.run('UPDATE coordination_outbox SET state = ?, last_code = ? WHERE id = ? AND state = ?', [state, code, String(row['id']), 'pending']); }
 }

@@ -507,3 +507,50 @@ test('every service in the decision table has one verdict, evidence and an owner
     for (const cell of [reason, evidence, owner]) assert.ok(cell, service);
   }
 });
+
+test('a withdrawal during a dispatch stops the rest, and a message already on its way is recorded as sent', async () => {
+  const w = world();
+  for (let r = 1; r <= 3; r += 1) w.outbox.enqueue(w.envelope(r));
+  const send = w.queue.send.bind(w.queue);
+  w.queue.send = async (id, body) => { w.outbox.withdraw('ROLLBACK'); await send(id, body); };
+  assert.deepEqual(await w.outbox.dispatch(w.queue), { sent: 1, stopped: null });
+  assert.equal(w.queue.messages.length, 1);
+  assert.deepEqual(w.outbox.events().map((e) => [e.state, e.lastCode]), [['sent', 'ROLLBACK'], ['withdrawn', 'ROLLBACK'], ['withdrawn', 'ROLLBACK']]);
+  assert.equal(w.outbox.resend(task(), 0), 0, 'a resend does not undo the withdrawal');
+});
+
+test('a withdrawal stays when the message on its way fails', async () => {
+  const w = world({ maxAttempts: 1 });
+  w.outbox.enqueue(w.envelope(1));
+  w.queue.send = async () => { w.outbox.withdraw('ROLLBACK'); throw new Error('synthetic'); };
+  assert.deepEqual(await w.outbox.dispatch(w.queue), { sent: 0, stopped: 'UNAVAILABLE' });
+  assert.deepEqual(w.outbox.events().map((e) => [e.state, e.lastCode]), [['withdrawn', 'ROLLBACK']]);
+});
+
+test('a revocation that arrives before its approval still counts', () => {
+  const w = world();
+  const subject = { id: `art_${'b'.repeat(32)}`, digest: digestOf('another plan'), project: PROJECT };
+  const late = w.decide(subject, 'plan.run');
+  w.authority.revoke(late.digest);
+  assert.equal(w.authority.isCurrent(late.digest), false);
+  w.authority.recordApproval(late, subject, 'plan.run');
+  assert.equal(w.authority.isCurrent(late.digest), false);
+  assert.equal(w.authority.isCurrent(w.approval.digest), true);
+});
+
+test('an older decision cannot bring back an earlier config', () => {
+  const w = world({ enable: false });
+  const { schemaVersion: _v, kind: _k, digest: _d, ...body } = w.config;
+  const strict = c.sealMessage('RemoteConfig', { ...body, maxMessagesPerRun: 1 });
+  const first = w.decide(w.config, 'coordination.enable');
+  const sameMoment = w.decide(strict, 'coordination.enable');
+  w.authority.enable(w.config, first);
+  assert.throws(() => w.authority.enable(strict, sameMoment), rejects('REAUTHORIZATION_REQUIRED'), 'nobody can say which came first');
+  w.clock.advance(1);
+  w.authority.enable(strict, w.decide(strict, 'coordination.enable'));
+  assert.throws(() => w.authority.enable(w.config, first), rejects('REAUTHORIZATION_REQUIRED'));
+  assert.equal(w.authority.remote()?.maxMessagesPerRun, 1);
+  w.clock.advance(1);
+  w.enable();
+  assert.equal(w.authority.remote()?.maxMessagesPerRun, 50, 'a newer decision may');
+});
