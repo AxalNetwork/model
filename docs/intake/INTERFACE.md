@@ -2,7 +2,7 @@
 
 ## Shared contracts (issue #2)
 
-Built on `#shared` at commit `14281c2` of [PR 42](https://github.com/AxalNetwork/model/pull/42): canonical
+Built on `#shared` at commit `5c114e7` of [PR 42](https://github.com/AxalNetwork/model/pull/42): canonical
 digests, `AxalError`, record validation and the test records. Refusals from this module carry the code
 `INTAKE_REFUSED`.
 
@@ -22,12 +22,35 @@ it against what the reviewer approved.
 Retrieval uses the published `GraphQueries` interface, read only and at one commit. A graph for another
 commit is refused. Text comes from the Git object store, because graph nodes carry positions and no text.
 
+Memory uses the same graph. `symbolDigests` turns its positions into digests, so a lesson notices changed code.
+Both were run once against the real StudioOS graph: 300 of 300 sampled symbols gave a digest.
+
 ## Evaluation cases (issue #5)
 
 Retrieval needs frozen cases with a question, the expected source spans, whether abstention is the right
 answer, and a declared split. Sealed cases should reach the scorer only, never the index or the memory.
 
-## Identity (issue #4)
+Memory refuses every lesson until the scorer supplies a holdout file made with `holdoutFile`. Each case should
+list its fix commit and issue as keys, and its text. The file holds hashes only.
 
-Admission and rights both depend on two people being different. These modules compare principal strings.
-They need an authenticated principal to replace that.
+## Identity and authority (issue #4)
+
+Memory takes a `Trust` with `isAuthentic(record)`. For a decision, all three of these must hold:
+
+- `usableDecision(id)` succeeds and returns the same digest
+- `mayDecide(actor, action)` is true for the action used
+- nothing has withdrawn it
+
+Two things are missing in the policy engine before this can work:
+
+| Missing | Effect |
+|---|---|
+| A rule for `memory.admit`, `memory.resolve`, `memory.activate`, `research.read` and the six `rights.*` actions | `mayDecide` answers no for everyone |
+| A signature for `Review` records | A review cannot be proven genuine, so no lesson can be admitted |
+
+Until then these modules fail closed or compare names as text.
+
+## Budget (issue #12)
+
+`Meter` holds one research run within its slices. The task ledger should reserve `plan.total` before the run and
+settle `spent` afterwards. `unresolved` counts charges that never came back, and they are already included in full.
