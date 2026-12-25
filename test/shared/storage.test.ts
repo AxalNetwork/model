@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { ManualClock, openDatabase, RecordStore } from '#shared';
+import { canonicalize, deriveId, ManualClock, openDatabase, RecordStore } from '#shared';
 import { PROJECT, sourceRef, task, TASK_ID, T0 } from '#test-support/records';
 
 const clock = new ManualClock(T0);
@@ -90,4 +90,17 @@ test('a file that is not a database is refused, and foreign key damage is found'
   const db = openDatabase(join(dir, 'fk.sqlite'), { clock });
   assert.equal(db.integrityProblems().length, 1);
   db.close();
+});
+
+test('a valid record stored in the row of another one reads as corrupt', () => {
+  const db = memory();
+  const store = new RecordStore(db, PROJECT);
+  const other = sourceRef({ id: deriveId('src', 'other') });
+  store.put(sourceRef());
+  store.put(other);
+  db.run('DROP TRIGGER records_no_update');
+  db.run('UPDATE records SET body = ? WHERE id = ?', [canonicalize(other), sourceRef().id]);
+  assert.throws(() => store.get('SourceRef', sourceRef().id), { code: 'STORAGE_CORRUPT' });
+  assert.throws(() => store.listByTask('SourceRef', TASK_ID), { code: 'STORAGE_CORRUPT' });
+  assert.deepEqual(store.get('SourceRef', other.id), other);
 });
