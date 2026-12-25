@@ -8,7 +8,7 @@ export const FIX = 'a'.repeat(40), OTHER = 'b'.repeat(40), REPO = 'AxalNetwork/S
 export const NOW = '2026-12-24T15:00:00.000Z', LATER = '2027-03-01T00:00:00.000Z';
 export const SEALED = 'The nightly export drops its final row whenever the page size divides the total evenly.';
 export const guard = () => new HoldoutGuard(holdoutFile([{ id: 'case-1', keys: ['c'.repeat(40)], texts: [SEALED] }], 'synthetic-salt'));
-export const trust = (over: Partial<Trust> = {}): Trust => ({ project: PROJECT, policyVersion: POLICY, isAuthentic: () => true, ...over });
+export const trust = (over: Partial<Trust> = {}): Trust => ({ project: PROJECT, policyVersion: POLICY, isAuthentic: () => true, mayUse: () => true, ...over });
 export const throwsCode = (code: string) => (e: unknown) => (e as { code?: string }).code === code;
 
 export type Spec = Partial<LessonDraft> & { tag?: string; verdict?: Review['verdict']; run?: 'succeeded' | 'failed'; key?: string; writer?: string };

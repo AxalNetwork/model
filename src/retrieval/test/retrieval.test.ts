@@ -19,14 +19,14 @@ import { build, cases, corpus, decide, PURPOSE, reader, rights, toSource, withdr
 const cited = (a: Answer) => a.claims.flatMap((c) => c.citations.map((x) => x.sourceId));
 const Q = 'How many times does the relay queue retry a failed delivery?';
 
-// The one known failure is pinned so that a change in either direction is noticed: n42 asks about a medium encoder
-// and is given facts about the small and large ones.
+// The one known failure is pinned so that a change in either direction is noticed. a15 is refused although the answer
+// is there: in a collection this small, one word that no document uses ("fire") weighs too much.
 test('the frozen synthetic set gives its recorded results, and qualifies nothing', async () => {
   const r = await evaluate(cases, build().options);
   assert.deepEqual([r.recallAt5.passed, r.recallAt5.of], [30, 30]);
-  assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [30, 30]);
-  assert.deepEqual([r.correctAbstentions.passed, r.correctAbstentions.of], [14, 15]);
-  assert.deepEqual(r.failures.map((f) => f.id), ['n42']);
+  assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [29, 30]);
+  assert.deepEqual([r.correctAbstentions.passed, r.correctAbstentions.of], [15, 15]);
+  assert.deepEqual(r.failures.map((f) => f.id), ['a15']);
   assert.equal(r.unauthorizedRetrievals, 0);
   assert.equal(r.qualified, false);
   assert.ok(r.blockers.includes('corpus_is_synthetic') && r.blockers.includes('no_independent_reviewer'));

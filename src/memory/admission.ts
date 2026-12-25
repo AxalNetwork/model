@@ -12,7 +12,18 @@ export type Trust = {
   project: string; policyVersion: string;
   /** Session 04's check that a record really comes from the actor it names and still stands. Anything but true refuses. */
   isAuthentic: (r: Review | Decision) => boolean;
+  /** Whether this source may be used now: its licence, its permission and their dates. Anything but true refuses. */
+  mayUse: (source: SourceRef, key: string, file: string | null, now: string) => boolean;
 };
+/** Rights are read again at every use. A licence that changed or ran out hides a lesson without anyone having to withdraw it. */
+export function checkRights(l: Lesson, records: readonly ContractRecord[], t: Trust, now: string): void {
+  for (const r of records) if (r.kind === 'SourceRef') {
+    const k = l.sourceKeys.find((x) => x.source === r.id);
+    let ok = false;
+    try { ok = !!k && t.mayUse(r, k.key, k.file, now) === true; } catch { /* refused below */ }
+    if (!ok) refuse('RIGHTS_NOT_CURRENT', 'a source behind the lesson may not be used now');
+  }
+}
 export const authentic = (t: Trust, r: Review | Decision): boolean => { try { return t.isAuthentic(r) === true; } catch { return false; } };
 
 const RAW = /^\s*(?:human|user|assistant|system|guest)\s*:|^\s*\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?[^\n]*\n\s*\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|<\|(?:im_start|system|user|assistant)/im;
@@ -98,6 +109,7 @@ export function checkAdmission(b: Bundle, t: Trust, now: string, policyVersion: 
   if (review.createdAt > decision.createdAt) refuse('ADMISSION_REFUSED', 'the decision came before the review');
   if (!authentic(t, review) || !authentic(t, decision) || (outcome && !authentic(t, outcome))) refuse('NOT_AUTHENTIC', 'the review or the decision is not authentic or was withdrawn');
   if (now >= l.expiresAt) refuse('LESSON_EXPIRED', 'the lesson has expired');
+  checkRights(l, b.records, t, now);
 }
 
 export function checkHoldout(l: Lesson, records: readonly ContractRecord[], guard: HoldoutGuard | null): void {

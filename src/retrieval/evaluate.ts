@@ -1,11 +1,19 @@
 import { digestOf } from '../intake/index.ts';
 import { ask, type Answer, type AskOptions } from './ask.ts';
 import { RetrievalError } from './error.ts';
-import type { Filter } from './store.ts';
+import { find } from './find.ts';
+import type { Filter, Hit } from './store.ts';
 import { tokens } from './text.ts';
 
-/** `expect` lists acceptable source ids. An empty list means the only right response is to abstain. */
-export type Case = { id: string; question: string; expect: string[]; contains?: string; reason?: string };
+/** Lines of one file that answer on their own. */
+export type Place = { path: string; start: number; end: number };
+/** One thing the answer needs. Any of its passages will do, if what is quoted holds one of the `contains` texts. */
+export type Need = { contains: string[]; passages: Place[] };
+/**
+ * `expect` lists acceptable source ids. An empty list means the only right response is to abstain.
+ * With `groups`, being in the right file is not enough: a passage or quote must be at a listed place and hold the fact.
+ */
+export type Case = { id: string; question: string; expect: string[]; contains?: string; reason?: string; kind?: string; groups?: Need[] };
 export type CaseSet = { name: string; corpus: 'synthetic' | 'real'; author: string; independentReviewer: string | null; cases: Case[] };
 export type Ratio = { passed: number; of: number; rate: number | null; lower95: number | null };
 
@@ -22,48 +30,67 @@ export const MIN_ANSWERABLE = 100, MIN_UNANSWERABLE = 20;
 /** Refusals that say something was broken, not that the system knew it could not answer. */
 const FAULTS = new Set(['revocation_state_unavailable', 'evidence_withdrawn']);
 
-export async function evaluate(set: CaseSet, o: AskOptions) {
+type Spot = { sourceId: string; locator: Hit['locator'] };
+const plain = (t: string) => t.toLowerCase().split(/\s+/).join(' ');
+const inFile = (n: Need, at: Spot) => n.passages.some((p) => p.path === at.sourceId);
+const holds = (n: Need, at: Spot, text: string) => {
+  const l = at.locator;
+  return n.passages.some((p) => p.path === at.sourceId && (l.kind !== 'lines' || (l.start <= p.end && l.end >= p.start))) && (!n.contains.length || n.contains.some((x) => plain(text).includes(plain(x))));
+};
+/** What a case needs, in one form. A set that names files only is satisfied by any passage of such a file that holds the text. */
+export const needsOf = (c: Case): Need[] => c.groups ?? (c.expect.length ? [{ contains: c.contains ? [c.contains] : [], passages: c.expect.map((path) => ({ path, start: 1, end: Number.MAX_SAFE_INTEGER })) }] : []);
+
+export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number = () => 0) {
   const keys = set.cases.map((c) => tokens(c.question).join(' '));
   if (new Set(keys).size !== keys.length || new Set(set.cases.map((c) => c.id)).size !== keys.length) throw new RetrievalError('the case set repeats a question or an id');
-  const failures: { id: string; got: string }[] = [];
-  let recall = 0, answerable = 0, answeredRight = 0, supported = 0, claims = 0, abstained = 0, unanswerable = 0, unauthorized = 0, mrr = 0;
+  const failures: { id: string; got: string }[] = [], times: number[] = [], kinds = new Map<string, { right: number; of: number }>();
+  let files = 0, passages = 0, answerable = 0, answeredRight = 0, supported = 0, claims = 0, abstained = 0, unanswerable = 0, unauthorized = 0, mrr = 0, led = 0, refused = 0;
   const f = (): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
   for (const c of set.cases) {
+    const start = clock();
     const a: Answer = await ask(c.question, { ...o, useCache: false });
+    times.push(clock() - start);
+    const needs = needsOf(c), good = (cl: Answer['claims'][number], n: Need) => cl.citations.some((x) => holds(n, x, cl.text));
     for (const cl of a.claims) {
       claims++;
-      // Supported here means the quote is real and the case's expected source is what was cited.
-      if (cl.support.verdict === 'supported' && cl.citations.every((x) => c.expect.includes(x.sourceId))) supported++;
+      // Supported here means the quote is real and stands at a place that the case says answers it.
+      if (cl.support.verdict === 'supported' && needs.some((n) => good(cl, n))) supported++;
       for (const x of cl.citations) if (!o.store.recheck(x.chunkId, f())) unauthorized++;
     }
-    if (!c.expect.length) {
+    const kind = kinds.get(c.kind ?? 'all') ?? { right: 0, of: 0 };
+    kinds.set(c.kind ?? 'all', kind); kind.of++;
+    if (!needs.length) {
       unanswerable++;
-      if (a.status === 'abstained' && (c.reason ? c.reason === a.reason : !FAULTS.has(a.reason!))) abstained++; else failures.push({ id: c.id, got: a.status === 'answered' ? 'answered_instead_of_abstaining' : `abstained_${a.reason}` });
+      if (a.status === 'abstained' && (c.reason ? c.reason === a.reason : !FAULTS.has(a.reason!))) { abstained++; kind.right++; } else failures.push({ id: c.id, got: a.status === 'answered' ? 'answered_instead_of_abstaining' : `abstained_${a.reason}` });
       continue;
     }
     answerable++;
-    const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([c.question]))[0]! } : undefined;
-    const rank = o.store.search(c.question, f(), 5, vector).hits.findIndex((h) => c.expect.includes(h.sourceId));
-    if (rank >= 0) { recall++; mrr += 1 / (rank + 1); }
-    // The first quote must come from an expected source, and so must the words that answer the question.
-    const from = (cl: Answer['claims'][number]) => cl.citations.some((x) => c.expect.includes(x.sourceId));
-    const right = a.status === 'answered' && from(a.claims[0]!) && a.claims.some((cl) => from(cl) && (!c.contains || cl.text.toLowerCase().includes(c.contains.toLowerCase())));
-    if (right) answeredRight++; else failures.push({ id: c.id, got: a.status === 'abstained' ? `abstained_${a.reason}` : 'answered_from_the_wrong_place' });
+    const top = (await find(c.question, f(), o)).candidates.slice(0, 5).map((x) => x.hit), rank = top.findIndex((h) => inFile(needs[0]!, h));
+    const seen = needs.every((n) => top.some((h) => holds(n, h, h.text)));
+    if (needs.every((n) => top.some((h) => inFile(n, h)))) files++;
+    if (seen) passages++;
+    if (rank >= 0) mrr += 1 / (rank + 1);
+    if (a.status === 'abstained') { refused++; if (seen && a.leads.length) led++; }
+    if (a.status === 'answered' && needs.every((n) => a.claims.some((cl) => good(cl, n)))) { answeredRight++; kind.right++; } else failures.push({ id: c.id, got: a.status === 'abstained' ? `abstained_${a.reason}` : 'answered_from_the_wrong_place' });
   }
-  const recallAt5 = ratio(recall, answerable), citationSupport = ratio(supported, claims), correctAnswers = ratio(answeredRight, answerable), correctAbstentions = ratio(abstained, unanswerable);
+  times.sort((a, b) => a - b);
+  const at = (p: number) => Math.round(times[Math.min(times.length - 1, Math.floor(times.length * p))] ?? 0);
+  const recallAt5 = ratio(files, answerable), passageRecallAt5 = ratio(passages, answerable), citationSupport = ratio(supported, claims), correctAnswers = ratio(answeredRight, answerable), correctAbstentions = ratio(abstained, unanswerable);
   const meets = (r: Ratio) => r.rate !== null && r.rate >= THRESHOLD;
   const blockers = [
     ...(set.corpus === 'real' ? [] : ['corpus_is_synthetic']), ...(set.independentReviewer && set.independentReviewer !== set.author ? [] : ['no_independent_reviewer']),
-    ...(meets(recallAt5) ? [] : ['recall_below_threshold']), ...(meets(citationSupport) ? [] : ['citation_support_below_threshold']), ...(unauthorized ? ['unauthorized_retrieval'] : []),
+    ...(meets(recallAt5) ? [] : ['recall_below_threshold']), ...(meets(passageRecallAt5) ? [] : ['passage_recall_below_threshold']), ...(meets(citationSupport) ? [] : ['citation_support_below_threshold']), ...(unauthorized ? ['unauthorized_retrieval'] : []),
     // Without these, a system that refuses nearly everything would look perfect on the few answers it gives.
     ...(meets(correctAnswers) ? [] : ['answers_below_threshold']), ...(meets(correctAbstentions) ? [] : ['abstentions_below_threshold']),
     ...(answerable >= MIN_ANSWERABLE && unanswerable >= MIN_UNANSWERABLE ? [] : ['too_few_cases']),
   ];
   return {
     set: set.name, corpus: set.corpus, caseDigest: digestOf(set.cases), cases: set.cases.length,
-    recallAt5, meanReciprocalRank: answerable ? Math.round((mrr / answerable) * 1e4) / 1e4 : null,
-    citationSupport, correctAnswers, correctAbstentions,
-    unauthorizedRetrievals: unauthorized, thresholdsMet: meets(recallAt5) && meets(citationSupport) && !unauthorized,
+    /** The right file among the first five passages, and the right passage itself. */
+    recallAt5, passageRecallAt5, meanReciprocalRank: answerable ? Math.round((mrr / answerable) * 1e4) / 1e4 : null,
+    citationSupport, correctAnswers, correctAbstentions, /** Refusals of an answerable question whose leads still show the place. */ refusalsWithTheRightLead: ratio(led, refused),
+    byKind: Object.fromEntries([...kinds].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, ratio(v.right, v.of)])),
+    latencyMs: { p50: at(0.5), p95: at(0.95) }, unauthorizedRetrievals: unauthorized, thresholdsMet: meets(recallAt5) && meets(citationSupport) && !unauthorized,
     qualified: blockers.length === 0, blockers, failures,
   };
 }

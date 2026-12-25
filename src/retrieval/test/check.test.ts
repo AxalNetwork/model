@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ask, checkAnswer, type Claim } from '../index.ts';
+import { build, corpus, rights, toSource, withdraw, PURPOSE, decide } from './corpus.ts';
+
+const Q = 'How many times does the relay queue retry a failed delivery?';
+/** A true answer that `ask` gave, as a model could hand it in. */
+async function answered(q = Q) { const b = build(), a = await ask(q, b.options); assert.equal(a.status, 'answered'); return { b, claims: a.claims.map(({ text, citations }): Claim => ({ text, citations })) }; }
+
+test('a true answer with a true citation is verified', async () => {
+  const { b, claims } = await answered();
+  const r = await checkAnswer(Q, claims, b.options);
+  assert.equal(r.status, 'verified');
+  assert.equal(r.kept.length, claims.length);
+});
+
+test('a real quotation about something else is refused, however exact it is', async () => {
+  const { b, claims } = await answered('What is SESSION_TTL_MINUTES?');
+  const r = await checkAnswer(Q, claims, b.options);
+  assert.equal(r.status, 'refused');
+  assert.match(r.reason!, /^(?:quote_is_about_something_else|quote_does_not_name_the_subject)$/);
+  assert.deepEqual(r.kept, []);
+  assert.ok(r.leads.length, 'a refusal still says where to look');
+});
+
+test('forged citations are refused one by one', async () => {
+  const forge: [string, (c: Claim) => Claim, RegExp][] = [
+    ['a chunk that does not exist', (c) => ({ ...c, citations: [{ ...c.citations[0]!, chunkId: 'chk_none' }] }), /citation_not_available/],
+    ['words that the source does not hold', (c) => ({ text: `${c.text} Twice.`, citations: [{ ...c.citations[0]!, quote: `${c.citations[0]!.quote} Twice.` }] }), /quote_not_in_source/],
+    ['another digest', (c) => ({ ...c, citations: [{ ...c.citations[0]!, chunkDigest: `sha256:${'0'.repeat(64)}` }] }), /citation_changed/],
+    ['another file under a real chunk', (c) => ({ ...c, citations: [{ ...c.citations[0]!, sourceId: 'r-flag' }] }), /citation_changed/],
+    ['no citation at all', (c) => ({ ...c, citations: [] }), /no_citation/],
+    ['another number', (c) => ({ ...c, text: c.text.replace(/\d+|one|two|three|four|five|six|seven/i, '99') }), /number_not_in_quote|quote_does_not_cover_claim/],
+  ];
+  for (const [name, f, why] of forge) {
+    const { b, claims } = await answered(), r = await checkAnswer(Q, [f(claims[0]!)], b.options);
+    assert.equal(r.status, 'refused', name); assert.match(r.reason!, why, name);
+  }
+});
+
+test('one bad claim is dropped and named, and the good one stays', async () => {
+  const { b, claims } = await answered();
+  const r = await checkAnswer(Q, [...claims, { text: 'The queue also sends a letter.', citations: claims[0]!.citations }], b.options);
+  assert.equal(r.status, 'partial');
+  assert.equal(r.kept.length, claims.length);
+  assert.equal(r.dropped.length, 1);
+});
+
+test('a withdrawn source and a newer revision are told apart', async () => {
+  const one = await answered(), source = one.claims[0]!.citations[0]!, doc = corpus.documents.find((d) => d.id === source.sourceId)!;
+  one.b.state.ledger = withdraw([], rights(doc));
+  const gone = await checkAnswer(Q, one.claims, one.b.options);
+  assert.deepEqual([gone.status, gone.reason], ['refused', 'citation_not_available']);
+  assert.ok(!JSON.stringify(gone.leads).includes(source.sourceId), 'a lead does not reveal a withdrawn source');
+
+  const two = await answered();
+  assert.equal(doc.lane, 'research');
+  two.b.store.putDecisions(decide(rights(doc), 'r2'));
+  two.b.store.putSource(toSource({ ...doc, revision: 'r2', text: `${doc.text}\n\nReviewed again.` }), { purpose: PURPOSE, now: '2026-01-15T00:00:00Z', ledger: [] });
+  const old = await checkAnswer(Q, two.claims, two.b.options);
+  assert.deepEqual([old.status, old.reason], ['refused', 'citation_is_stale']);
+});
+
+test('two documents that disagree cause a refusal that shows both', async () => {
+  const q = 'What is the reader budget limit per task?', b = build(), a = await ask(q, b.options);
+  assert.equal(a.reason, 'conflicting_evidence');
+  const side = a.conflicts[0]!.a;
+  const r = await checkAnswer(q, [{ text: side.quote, citations: [side] }], b.options);
+  assert.deepEqual([r.status, r.reason], ['refused', 'conflicting_evidence']);
+  assert.ok(r.conflicts.length > 0);
+});
+
+test('a document cannot answer what is running now', async () => {
+  const { b, claims } = await answered();
+  const r = await checkAnswer('Is the relay queue running right now?', claims, b.options);
+  assert.equal(r.reason, 'needs_live_observation');
+});
+
+test('without a current ledger nothing is said', async () => {
+  const { b, claims } = await answered();
+  const r = await checkAnswer(Q, claims, { ...b.options, ledger: () => { throw new Error('offline'); } });
+  assert.deepEqual([r.status, r.reason, r.leads], ['refused', 'revocation_state_unavailable', []]);
+});
+
+test('rights that end while a reranker runs still count', async () => {
+  const { b, claims } = await answered(), doc = corpus.documents.find((d) => d.id === claims[0]!.citations[0]!.sourceId)!;
+  const reranker = { local: true as const, model: 'slow', score: async (_q: string, texts: string[]) => { b.state.ledger = withdraw([], rights(doc)); return texts.map(() => 0); } };
+  const r = await checkAnswer(Q, claims, { ...b.options, reranker });
+  assert.deepEqual([r.status, r.reason], ['refused', 'evidence_withdrawn']);
+});

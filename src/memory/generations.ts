@@ -2,7 +2,7 @@ import { AxalError, assertRecord, canonicalize, decisionRefusal, deriveId, diges
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LedgerEntry } from '../intake/index.ts';
-import { ACTIVATE, authentic, checkAdmission, checkEvidence, isWithdrawn, type Bundle, type Trust } from './admission.ts';
+import { ACTIVATE, authentic, checkAdmission, checkEvidence, checkRights, isWithdrawn, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import { disagree } from './experience.ts';
 import { assertLedger, markOf, readLedger, selectLessons, type Found, type Mark, type Query } from './lookup.ts';
@@ -122,6 +122,8 @@ export class GenerationStore {
       if (b.lesson.sourceKeys.some((k) => !m.sources.includes(k.key))) refuse('GENERATION_SOURCE_NOT_ALLOWED', 'a lesson rests on a source missing from the manifest');
       if (o.withdrawn === 'hide') continue;
       checkAdmission(b, t, m.createdAt, b.decision.policyVersion);
+      // Admission is judged as of the day it was made. Rights are judged today.
+      checkRights(b.lesson, b.records, t, now);
       if (isWithdrawn(b.lesson, b.records, ledger)) refuse('SOURCE_WITHDRAWN', 'the generation contains a source withdrawn since it was made');
     }
     if (bundles.some((a, i) => bundles.slice(i + 1).some((b) => disagree(a.lesson, b.lesson)))) refuse('GENERATION_INVALID', 'the generation holds lessons that contradict each other');
