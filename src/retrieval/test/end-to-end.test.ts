@@ -27,7 +27,7 @@ test('register to manifest to chunks to a cited answer, and back to a refusal af
   assert.equal((await ask('How often does the relay queue retry a failed delivery overnight?', o)).reason, 'weak_evidence');
   ledger = appendRevocation(ledger, { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: AS_OF });
   assert.equal((await ask('How often does the relay queue retry a failed delivery?', o)).status, 'abstained');
-  assert.equal(store.purge(ledger).remaining, 0);
+  assert.equal(store.purge(ledger, AS_OF).remaining, 0);
 });
 
 test('question words carry no weight', () => {

@@ -5,9 +5,9 @@ import { isRevoked, type LedgerEntry } from '../intake/index.ts';
 import { EvidenceStore } from '../retrieval/index.ts';
 import type { Trust } from './admission.ts';
 import { refuse } from './error.ts';
-import { ExperienceStore } from './experience.ts';
+import { ExperienceStore, remember, scrub } from './experience.ts';
 import { holdoutFile, type HoldoutFile, type HoldoutGuard, type SealedCase } from './holdout.ts';
-import { assertLedger, markOf, readLedger, type Mark } from './lookup.ts';
+import { markOf, readLedger, type Mark } from './lookup.ts';
 
 export type StoreName = 'research' | 'commit_graph' | 'task_cache' | 'experience' | 'evaluation';
 export type Role = 'reader' | 'curator' | 'reviewer' | 'operator' | 'scorer';
@@ -21,7 +21,7 @@ const DAY = 86_400_000;
 export const STORES: Record<StoreName, { access: Record<Role, Access>; retentionMs: number | null; retention: string; revocation: string }> = {
   research: { access: { reader: 'read', curator: 'read', reviewer: 'read', operator: 'write', scorer: null }, retentionMs: null, retention: 'While its rights last.', revocation: 'Blocked at read. The purge removes text, index, vectors and answers.' },
   commit_graph: { access: { reader: 'read', curator: 'read', reviewer: 'read', operator: 'write', scorer: null }, retentionMs: null, retention: 'While its commit is pinned.', revocation: 'As for research, by repository key.' },
-  task_cache: { access: { reader: 'write', curator: null, reviewer: null, operator: 'write', scorer: null }, retentionMs: DAY, retention: 'At most one day.', revocation: 'Blocked at read by source key, then deleted.' },
+  task_cache: { access: { reader: 'write', curator: null, reviewer: null, operator: 'write', scorer: null }, retentionMs: DAY, retention: 'At most one day.', revocation: 'Blocked at read by source or bytes, then deleted.' },
   experience: { access: { reader: 'read', curator: 'write', reviewer: 'write', operator: 'write', scorer: null }, retentionMs: 180 * DAY, retention: 'Lessons out of service go after 180 days.', revocation: 'Blocked at read. The purge leaves a tombstone without text.' },
   evaluation: { access: { reader: null, curator: null, reviewer: null, operator: null, scorer: 'write' }, retentionMs: null, retention: 'Until the set is retired.', revocation: 'The scorer retires the case.' },
 };
@@ -52,17 +52,17 @@ export class Memory {
   evaluation() { return new SealedStore(this.#db('evaluation', 'write')); }
   close() { for (const s of this.#open.splice(0)) s.close(); }
 
-  /** Removes withdrawn material from every store this role can write. One failure does not hide the others. */
+  /** Removes withdrawn material, and what is past its rights or its lifetime, from every store this role can write. One failure does not hide the others. */
   purge(read: () => LedgerEntry[]): { complete: boolean; stores: Record<string, { ok: boolean; removed: number; remaining: number; code?: string }>; ledger: Mark } {
-    const ledger = readLedger(read), stores: Record<string, { ok: boolean; removed: number; remaining: number; code?: string }> = {};
-    const run = (name: StoreName, f: () => { removed: number; remaining: number }) => {
-      try { const r = f(); stores[name] = { ok: r.remaining === 0, ...r }; } catch (e) { stores[name] = { ok: false, removed: 0, remaining: -1, code: e instanceof AxalError ? e.code : 'STORAGE_FAILED' }; }
+    const ledger = readLedger(read), stores: Record<string, { ok: boolean; removed: number; remaining: number; code?: string }> = {}, now = nowUtc(this.#o.clock);
+    const run = (name: StoreName, f: () => { removed: number; remaining: number; cleared?: boolean }) => {
+      try { const { cleared = true, ...r } = f(); stores[name] = { ok: r.remaining === 0 && cleared, ...r, ...(cleared ? {} : { code: 'TEXT_STILL_IN_LOG' }) }; } catch (e) { stores[name] = { ok: false, removed: 0, remaining: -1, code: e instanceof AxalError ? e.code : 'STORAGE_FAILED' }; }
     };
-    run('research', () => { const r = this.research('write').purge(ledger); return { removed: r.chunks, remaining: r.remaining }; });
-    run('commit_graph', () => { const r = this.commitGraph('write').purge(ledger); return { removed: r.chunks, remaining: r.remaining }; });
+    run('research', () => { const r = this.research('write').purge(ledger, now); return { removed: r.chunks, remaining: r.remaining }; });
+    run('commit_graph', () => { const r = this.commitGraph('write').purge(ledger, now); return { removed: r.chunks, remaining: r.remaining }; });
     let forgotten: string[] = [];
-    run('experience', () => { const e = this.experience(), r = e.purge(ledger); forgotten = e.tombstones().map((t) => t.id); return { removed: r.lessons.length, remaining: r.remaining }; });
-    run('task_cache', () => TaskCache.purge(this.#db('task_cache', 'write'), ledger, forgotten));
+    run('experience', () => { const e = this.experience(), r = e.purge(ledger, toUtc(this.#o.clock.nowMs() - STORES.experience.retentionMs!)); forgotten = e.tombstones().map((t) => t.id); return { removed: r.lessons.length, remaining: r.remaining, cleared: r.cleared }; });
+    run('task_cache', () => TaskCache.purge(this.#db('task_cache', 'write'), ledger, forgotten, now));
     return { complete: Object.values(stores).every((s) => s.ok), stores, ledger: markOf(ledger) };
   }
 }
@@ -73,7 +73,15 @@ const CACHE: readonly Migration[] = [{
   CREATE TABLE marks (name TEXT PRIMARY KEY, seq INTEGER NOT NULL, digest TEXT NOT NULL) STRICT;`,
 }];
 /** What a cached value came from. Without it, a withdrawal could not find the copy. */
-export type CacheOrigin = { sources: string[]; lessons: string[] };
+export type CacheOrigin = {
+  /** With the digest of the whole file, as `toRecords` returns it. A bare key counts as unknown bytes, so any withdrawal that names bytes hides the value. */
+  sources: (string | { key: string; file: string | null })[];
+  lessons: string[];
+};
+const gone = (s: CacheOrigin['sources'][number], ledger: LedgerEntry[]): boolean => {
+  const { key: sourceKey, file } = typeof s === 'string' ? { key: s, file: null } : s;
+  return file ? isRevoked(ledger, { sourceKey, contentDigest: file, use: 'retrieval' }) : ledger.some((r) => isRevoked([r], { sourceKey, use: 'retrieval', ...(r.contentDigest ? { contentDigest: r.contentDigest } : {}) }));
+};
 
 /** Working notes of one task. They expire, no other task sees them, and nothing here can become a lesson. */
 export class TaskCache {
@@ -87,31 +95,27 @@ export class TaskCache {
   /** `standing` says whether a lesson is still served. A value built on one that is not counts as absent. */
   get(key: string, read: () => LedgerEntry[], standing: (lesson: string) => boolean): { value: unknown; trust: 'unreviewed' } | null {
     const ledger = readLedger(read);
-    assertLedger(ledger, seenBy(this.#db));
+    this.#db.transaction(() => remember(this.#db, ledger));
     const r = this.#db.get('SELECT * FROM cache WHERE task=? AND key=?', [this.#task, key]);
     if (!r || this.#clock.nowMs() >= parseUtc(String(r['expires_at']))) return null;
-    const sources = JSON.parse(String(r['sources'])) as string[], lessons = JSON.parse(String(r['lessons'])) as string[];
+    const sources = JSON.parse(String(r['sources'])) as CacheOrigin['sources'], lessons = JSON.parse(String(r['lessons'])) as string[];
     if (digestOf({ body: String(r['body']), origin: { sources, lessons } }) !== r['digest']) return null;
-    if (sources.some((sourceKey) => isRevoked(ledger, { sourceKey, use: 'retrieval' })) || !lessons.every(standing)) return null;
+    if (sources.some((s) => gone(s, ledger)) || !lessons.every(standing)) return null;
     return { value: JSON.parse(String(r['body'])), trust: 'unreviewed' };
   }
   sweep(): number { return this.#db.run('DELETE FROM cache WHERE expires_at <= ?', [nowUtc(this.#clock)]).changes; }
-  static purge(db: Database, ledger: LedgerEntry[], lessons: readonly string[]): { removed: number; remaining: number } {
+  static purge(db: Database, ledger: LedgerEntry[], lessons: readonly string[], now: string): { removed: number; remaining: number; cleared: boolean } {
     db.migrate('memory_cache', CACHE);
-    assertLedger(ledger, seenBy(db));
-    const hit = () => db.all('SELECT task, key, sources, lessons FROM cache').filter((r) => (JSON.parse(String(r['sources'])) as string[]).some((sourceKey) => isRevoked(ledger, { sourceKey, use: 'retrieval' })) || (JSON.parse(String(r['lessons'])) as string[]).some((l) => lessons.includes(l)));
+    const hit = () => db.all('SELECT task, key, sources, lessons, expires_at FROM cache').filter((r) => String(r['expires_at']) <= now || (JSON.parse(String(r['sources'])) as CacheOrigin['sources']).some((s) => gone(s, ledger)) || (JSON.parse(String(r['lessons'])) as string[]).some((l) => lessons.includes(l)));
     const removed = db.transaction(() => {
+      remember(db, ledger);
       const rows = hit();
       for (const r of rows) db.run('DELETE FROM cache WHERE task=? AND key=?', [r['task']!, r['key']!]);
-      const m = markOf(ledger);
-      db.run("INSERT INTO marks VALUES ('ledger',?,?) ON CONFLICT(name) DO UPDATE SET seq=excluded.seq, digest=excluded.digest", [m.seq, m.digest]);
       return rows.length;
     });
-    db.run('VACUUM'); db.all('PRAGMA wal_checkpoint(TRUNCATE)');
-    return { removed, remaining: hit().length };
+    return { removed, remaining: hit().length, cleared: scrub(db) };
   }
 }
-const seenBy = (db: Database): Mark => { const r = db.get("SELECT seq, digest FROM marks WHERE name='ledger'"); return r ? { seq: Number(r['seq']), digest: String(r['digest']) } : { seq: 0, digest: 'genesis' }; };
 
 const SEALED: readonly Migration[] = [{ id: 1, name: 'sealed cases', sql: 'CREATE TABLE sealed (id TEXT PRIMARY KEY, body TEXT NOT NULL) STRICT;' }];
 /** Sealed evaluation cases. Only the scorer opens it. The one thing that leaves is a file of hashes. */

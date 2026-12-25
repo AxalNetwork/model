@@ -71,14 +71,15 @@ test('scope, purpose, lane, commit and expiry each block on their own', async ()
 test('a withdrawal blocks reads before any reindexing, clears the cache and leaves nothing in the file', async () => {
   const path = join(mkdtempSync(join(tmpdir(), 'retrieval-test-')), 'e.db');
   const b = build(path);
-  await b.store.embedAll(new TrigramEmbedder());
+  await b.store.embedAll(new TrigramEmbedder(), b.held);
   assert.equal((await ask(Q, b.options)).status, 'answered');
   assert.ok(readFileSync(path).includes('parking the message'));
   b.state.ledger = withdraw(b.state.ledger, 'src_r-queue');
   assert.equal((await ask(Q, b.options)).status, 'abstained', 'the cached answer must not be served');
-  const r = b.store.purge(b.state.ledger);
+  const r = b.store.purge(b.state.ledger, corpus.now);
   assert.equal(r.remaining, 0);
-  assert.ok(r.sources === 2 && r.chunks >= 2 && r.vectors >= 2 && r.cachedAnswers === 1, JSON.stringify(r));
+  // Two withdrawn documents, and one whose rights have ended.
+  assert.ok(r.sources === 3 && r.chunks >= 2 && r.vectors >= 2 && r.cachedAnswers === 1, JSON.stringify(r));
   b.store.close();
   const bytes = readFileSync(path);
   for (const s of ['parking the message', 'retri fail', 'quasar']) assert.ok(!bytes.includes(s), `${s} is still in the file`);
@@ -170,19 +171,19 @@ test('a citation must match on source, revision, digest, quote and line', async 
 
 test('embeddings: authorized rows only, one model at a time, and local only', async () => {
   const b = build(), e = new TrigramEmbedder();
-  await b.store.embedAll(e);
+  await b.store.embedAll(e, b.held);
   const f = { reader, now: corpus.now, ledger: b.state.ledger, commit: corpus.commit };
   const [query] = await e.embed(['restricted compensation band quasar zephyr finance reconciliation']);
   const seen = b.store.search('zzqx', f, 100, { model: e.model, query: query! }).hits.map((h) => h.sourceId);
   assert.ok(seen.length > 10 && !seen.some((s) => ['r-secret', 'r-expired', 'r-revoked', 'r-other'].includes(s)));
   assert.equal(b.store.search('zzqx', f, 9, { model: 'another', query: query! }).hits.length, 0);
-  await assert.rejects(b.store.embedAll({ ...e, model: 'm', dims: 512, local: false as true, embed: e.embed }), /local/);
+  await assert.rejects(b.store.embedAll({ ...e, model: 'm', dims: 512, local: false as true, embed: e.embed }, b.held), /local/);
 });
 
 test('a passage withdrawn while the embedder runs does not return as a vector', async () => {
   const b = build(':memory:', corpus.documents.filter((d) => d.id === 'r-queue')), e = new TrigramEmbedder();
-  await b.store.embedAll({ local: true, model: 'slow', dims: 512, embed: async (t) => { b.state.ledger = withdraw([], 'src_r-queue'); b.store.purge(b.state.ledger); return e.embed(t); } });
-  assert.equal(b.store.purge(b.state.ledger).remaining, 0);
+  await b.store.embedAll({ local: true, model: 'slow', dims: 512, embed: async (t) => { b.state.ledger = withdraw([], 'src_r-queue'); b.store.purge(b.state.ledger, corpus.now); return e.embed(t); } }, b.held);
+  assert.equal(b.store.purge(b.state.ledger, corpus.now).remaining, 0);
 });
 
 test('the store refuses an unapproved source, and a new research revision replaces the old one', () => {

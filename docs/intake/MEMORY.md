@@ -41,7 +41,7 @@ dependencies and newer decisions. Each lesson comes with its author, reviewer, a
 
 `buildGeneration` makes one reviewed set. `GenerationStore.activate` checks the manifest, payload, approval,
 allowed sources, activation time and withdrawals before it moves the active pointer. A failed or partial
-transfer, or a set that contradicts itself, leaves the old set active. A damaged active set falls back to the previous one if that is still safe,
+transfer, or a set that contradicts itself, leaves the old set active. A damaged active set falls back to the previous one if that is still safe and was not rolled back,
 and otherwise nothing is served.
 
 `purge` deletes every held generation that contains a withdrawn source. If that was the active one and no
@@ -59,13 +59,16 @@ safe one is left, lookups stop until a new generation is approved.
 
 ## Known limits
 
-- The sealed-case check finds shared names and eight equal words in a row. It misses a paraphrase.
+- The sealed-case check finds shared names and eight equal words in a row. It misses a paraphrase
+  and a shortened commit.
 - Sealed cases should list their fix commit and issue as keys, not the base commit, which many lessons share.
 - A holdout file lets its holder test guesses, so treat it as private.
 - Order-giving text and raw logs are found by pattern. A reviewer still has to read the lesson.
 - Conflicts depend on topic names. `stage` also returns lessons on the same symbols for the reviewer to compare.
 - A lesson about an architecture decision, incident or security finding may name no symbol. Then only a changed
   dependency, a changed decision or its expiry can hide it.
+- A purge says `TEXT_STILL_IN_LOG` while another program is reading the store. Run it again once that has ended.
+- A cached note without the digest of its file is hidden by any withdrawal that names bytes.
 - Backups made before a purge still hold the text. Reads from them are refused, but the files need deleting.
 
 Lessons never train a model. Nothing in this module writes weights or exports training data.

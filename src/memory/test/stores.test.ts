@@ -71,13 +71,15 @@ test('the task cache expires, keeps tasks apart and drops what was withdrawn', (
     a.put('notes', { n: 1 }, { sources: [KEY], lessons: ['art_x'] }, 3_600_000);
     assert.deepEqual(a.get('notes', () => [], yes), { value: { n: 1 }, trust: 'unreviewed' });
     assert.equal(b.get('notes', () => [], yes), null);
-    assert.equal(a.get('notes', () => withdraw(), yes), null);
+    a.put('free', 1, { sources: ['src_other'], lessons: [] }, 3_600_000);
     assert.equal(a.get('notes', () => [], () => false), null);
+    assert.equal(a.get('notes', () => withdraw(), yes), null);
+    assert.notEqual(a.get('free', () => withdraw(), yes), null);
     assert.throws(() => a.get('notes', () => { throw new Error('offline'); }, yes), throwsCode('REVOCATIONS_UNAVAILABLE'));
     assert.throws(() => a.put('long', 1, { sources: [], lessons: [] }, 86_400_001), throwsCode('CACHE_LIFETIME'));
     w.clock.advance(3_600_000);
-    assert.equal(a.get('notes', () => [], yes), null);
-    assert.equal(a.sweep(), 1);
+    assert.equal(a.get('free', () => withdraw(), yes), null);
+    assert.equal(a.sweep(), 2);
   } finally { w.end(); }
 });
 
