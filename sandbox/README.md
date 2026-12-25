@@ -63,8 +63,9 @@ with the failed check as the reason. `AXAL_REQUIRE_SANDBOX=1` turns a skip into 
   that edits a test can make it pass. The receipt proves what ran, not that it was a good test. The
   reviewer must look at changed tests.
 - `verifyIsolation` tries known ways out. Passing it is evidence, not proof of the absence of others.
-- Measured with Node.js 22.24.0 and 24.24.0 on Linux x86-64 with control groups version 1 only. Version 2 and arm64 are written but have
-  never run. The checks must pass on such a machine before anything runs there.
+- Measured with Node.js 22.24.0 and 24.24.0 on Linux x86-64: control groups version 1 in a container, and
+  version 2 on GitHub's `ubuntu-24.04` runner. arm64 is written but has never run. The checks must pass on
+  such a machine before anything runs there.
 - Ubuntu 24.04 restricts user namespaces that ordinary users create (AppArmor). The launcher therefore creates
   them while it is still root and then gives root up, so that setting can stay on. Started without root on such
   a system, the checks fail and execution stays off.
