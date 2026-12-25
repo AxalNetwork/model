@@ -47,20 +47,27 @@ test('the namespace backend holds against every probe', { skip: noNamespaces }, 
   assert.deepEqual(probe.checks.filter((c) => !c.held), []);
   assert.equal(probe.verified, true);
   // Reported by session 04: root in the namespace left the old chroot this way. The probe has to keep trying it.
-  for (const name of ['the guest is not root', 'the guest holds no capability', 'the guest cannot mount', 'the guest cannot enter a new namespace', 'leaving the root through nested chroots fails', 'kernel settings are read-only', 'the keyring of the host session is out of reach']) assert.ok(probe.checks.some((c) => c.name === name), name);
+  for (const name of ['the guest is not root', 'the guest holds no capability', 'the guest cannot mount', 'the guest cannot enter a new namespace', 'leaving the root through nested chroots fails', 'kernel settings are read-only', 'the guest cannot use kernel keys']) assert.ok(probe.checks.some((c) => c.name === name), name);
 });
 
-test('the guest cannot read a key of the session that started the runner', { skip: noNamespaces }, () => {
-  // Perl opens a new session with a synthetic key, then becomes the runner.
+test('the guest cannot reach a key of the session or of the user that started the runner', { skip: noNamespaces }, () => {
+  // Perl opens a new session with a synthetic key, then becomes the runner. The guest is told the number of the user
+  // keyring, which it might also guess. Linking that keyring would make its keys readable.
   const [search, add] = process.arch === 'arm64' ? [219, 217] : [250, 248];
-  const guest = `import ctypes\nl = ctypes.CDLL(None)\nprint('found', l.syscall(${search}, 10, -3, b'user', b'axal-synthetic', 0))`;
+  // Error 1 is the refusal of the filter. A key that is merely missing gives another number.
+  const guest = `import ctypes, sys
+l = ctypes.CDLL(None, use_errno=True)
+def call(*a):
+    r = l.syscall(*a)
+    return r if r >= 0 else 'error %d' % ctypes.get_errno()
+print(call(${search}, 10, -3, b'user', b'axal-synthetic', 0), call(${search}, 8, int(sys.argv[1]), -3), call(${add}, b'user', b'x', b'y', 1, -3), call(${add + 1}, b'user', b'axal-synthetic', None, 0), sep=', ')`;
   const script = `
     import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
     const { NamespaceBackend } = await import(${JSON.stringify(new URL('../index.ts', import.meta.url).href)});
     const d = mkdtempSync(join(tmpdir(), 'axal-key-')); mkdirSync(join(d, 't')); mkdirSync(join(d, 'o')); writeFileSync(join(d, 't', 'x.py'), ${JSON.stringify(guest)});
-    const r = await new NamespaceBackend({ clock: { nowMs: () => Date.now() } }).run(join(d, 't'), join(d, 'o'), { argv: ['python3', 'x.py'], cwd: '', env: {}, timeoutMs: 10000, maxOutputBytes: 9999 });
+    const r = await new NamespaceBackend({ clock: { nowMs: () => Date.now() } }).run(join(d, 't'), join(d, 'o'), { argv: ['python3', 'x.py', process.env.AXAL_USER_RING], cwd: '', env: {}, timeoutMs: 10000, maxOutputBytes: 9999 });
     rmSync(d, { recursive: true, force: true }); console.log(r.status, r.exitCode, r.tail.trim());`;
-  const perl = `syscall(${search}, 1, 0) >= 0 or exit 90; my ($t, $n, $v) = ("user", "axal-synthetic", "synthetic"); syscall(${add}, $t, $n, $v, 9, -3) >= 0 or exit 91; exec { $ARGV[0] } @ARGV;`;
+  const perl = `syscall(${search}, 1, 0) >= 0 or exit 90; my ($t, $n, $v) = ("user", "axal-synthetic", "synthetic"); syscall(${add}, $t, $n, $v, 9, -3) >= 0 or exit 91; my $ring = syscall(${search}, 0, -4, 1); $ring > 0 or exit 92; $ENV{AXAL_USER_RING} = $ring; exec { $ARGV[0] } @ARGV;`;
   const r = spawnSync('/usr/bin/perl', ['-e', perl, process.execPath, '--no-warnings', '--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000, cwd: fileURLToPath(new URL('../../..', import.meta.url)) });
-  assert.deepEqual([r.status, r.stdout.trim()], [0, 'exited 0 found -1'], r.stderr);
+  assert.deepEqual([r.status, r.stdout.trim()], [0, 'exited 0 error 1, error 1, error 1, error 1'], r.stderr);
 });

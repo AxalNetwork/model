@@ -39,9 +39,9 @@ const receipt = signBody(manifest, signer); // then log.append(receipt)
 | Anything else, including every generated patch | An isolated backend, a probe under 15 minutes old that saw every escape fail, and a yes from Session 04's `SandboxAuthorizer` |
 
 `NamespaceBackend` uses Linux namespaces. The old root is unmounted, and the command runs as uid 10001
-without capabilities and cannot make a namespace. It starts with an empty session keyring, because namespaces
-do not cover the one of the host session; that step needs Perl. It has no system call filter and no memory limit, and it
-shares the host kernel. Prefer Session 04's sandbox (#16) for generated patches once it supports Python and
+without capabilities and cannot make a namespace. Kernel keys are closed to it by an empty
+session keyring and a small system call filter, because namespaces do not cover them; that step needs Perl. No other
+call is filtered, there is no memory limit, and it shares the host kernel. Prefer Session 04's sandbox (#16) for generated patches once it supports Python and
 TypeScript, by putting it behind `ExecutionBackend`.
 
 Up to `98cb942` this backend ran the command as root of its namespace behind `chroot`, and code could leave
