@@ -4,7 +4,7 @@ import { signatureIssue, type KeyResolver, type Signed } from '../runner/index.t
 import { independenceOf, type PrincipalLookup } from './identity.ts';
 import type { Bindings, ReviewRecord } from './review.ts';
 
-export type Invalidation = 'REVIEW_TAMPERED' | 'REVIEW_FORGED' | 'REVIEW_UNTRUSTED' | 'REVIEW_REVOKED' | 'REVIEW_NOT_YET_VALID' | 'REVIEW_EXPIRED' | 'PATCH_CHANGED' | 'BASE_CHANGED' | 'TOOLCHAIN_CHANGED' | 'POLICY_CHANGED' | 'AUTHORIZATION_CHANGED' | 'HIDDEN_TESTS_CHANGED' | 'REVIEWER_INVALID';
+export type Invalidation = 'REVIEW_TAMPERED' | 'REVIEW_FORGED' | 'REVIEW_UNTRUSTED' | 'REVIEW_REVOKED' | 'REVIEW_NOT_YET_VALID' | 'REVIEW_EXPIRED' | 'PATCH_CHANGED' | 'CASE_CHANGED' | 'BASE_CHANGED' | 'TOOLCHAIN_CHANGED' | 'POLICY_CHANGED' | 'AUTHORIZATION_CHANGED' | 'HIDDEN_TESTS_CHANGED' | 'REVIEWER_INVALID';
 export interface Situation { bindings: Bindings; now: string; keys: KeyResolver; directory: PrincipalLookup; isRevoked(review: Sha256Digest): boolean; /** Which principal a key belongs to. */ keyOwner(keyId: string): string | null }
 
 /** Null when the review still covers exactly this situation. */
@@ -21,6 +21,7 @@ export function invalidation(review: Signed<ReviewRecord>, s: Situation): Invali
   if (s.now >= r.expiresAt) return 'REVIEW_EXPIRED';
   const [then, now] = [r.bindings, s.bindings];
   if (then.change !== now.change) return 'PATCH_CHANGED';
+  if (then.case !== now.case) return 'CASE_CHANGED';
   if (then.base !== now.base) return 'BASE_CHANGED';
   if (then.conditions === null || then.conditions !== now.conditions) return 'TOOLCHAIN_CHANGED';
   if (then.policyVersion !== now.policyVersion) return 'POLICY_CHANGED';

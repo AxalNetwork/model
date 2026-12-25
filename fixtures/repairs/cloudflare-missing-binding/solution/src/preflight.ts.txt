@@ -1,0 +1,20 @@
+export interface Binding { binding: string; id: string }
+export interface Section { d1_databases?: Binding[]; kv_namespaces?: Binding[] }
+export interface Config extends Section { env?: Record<string, Section> }
+
+const bindings = (s: Section): Binding[] => [...(s.d1_databases ?? []), ...(s.kv_namespaces ?? [])];
+
+/** Problems that would only show after a deployment. `needed` holds the names that the code reads from `env`. */
+export function preflight(config: Config, needed: readonly string[]): string[] {
+  const top = new Set(bindings(config).map((b) => b.id));
+  // A named environment inherits no binding, so each one is checked on its own.
+  const sections: [string, Section][] = [['top level', config], ...Object.entries(config.env ?? {})];
+  return sections.flatMap(([where, section]) => {
+    const own = bindings(section);
+    const have = new Set(own.map((b) => b.binding));
+    return [
+      ...needed.filter((name) => !have.has(name)).map((name) => `${where}: ${name} is missing`),
+      ...(section === config ? [] : own.filter((b) => top.has(b.id)).map((b) => `${where}: ${b.binding} is shared with the top level`)),
+    ];
+  });
+}

@@ -39,7 +39,8 @@ const receipt = signBody(manifest, signer); // then log.append(receipt)
 | Anything else, including every generated patch | An isolated backend, a probe under 15 minutes old that saw every escape fail, and a yes from Session 04's `SandboxAuthorizer` |
 
 `NamespaceBackend` uses Linux namespaces. The old root is unmounted, and the command runs as uid 10001
-without capabilities and cannot make a namespace. It has no system call filter and no memory limit, and it
+without capabilities and cannot make a namespace. It starts with an empty session keyring, because namespaces
+do not cover the one of the host session; that step needs Perl. It has no system call filter and no memory limit, and it
 shares the host kernel. Prefer Session 04's sandbox (#16) for generated patches once it supports Python and
 TypeScript, by putting it behind `ExecutionBackend`.
 
@@ -57,6 +58,15 @@ elsewhere, because a log cannot show that its own last lines were removed.
 
 `usage` is sampled from `/proc` every 20 ms and is `null` where that is impossible. Use it for comparison,
 not as an exact measurement.
+
+## Files from the guest
+
+The runner reads a report only if it is a regular file with one name and a limited size. It never follows a
+link or waits for a pipe. One row that the reporter could not have written voids the whole report. A suite
+that was skipped, left as todo or broke counts like a test, because it reports none of its own tests.
+
+`parseProductCounts` reads the count line of the product with and without suite counts. `countIssues` gives
+`SUITES_NOT_COUNTED` for a line without them.
 
 ## Limits
 
