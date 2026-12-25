@@ -97,7 +97,5 @@ The function returns counts. An independent person decides whether they support 
   attempt. A separate count needs a change to the contract of #5.
 - Cases are treated as independent. Related cases make the intervals too narrow.
 - The check of tail failures is limited to safety, critical cases and gates. Read `failuresByReason` too.
-- [integration-check.ts.txt](integration-check.ts.txt) ran against Session 05's unmerged code at
-  `9b25bd0`. It becomes a normal test after both are merged.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md).

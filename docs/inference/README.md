@@ -64,9 +64,9 @@ gateway's reservation. The gateway asks the engine again before it reserves and 
 a revoked grant stops a call that is waiting. A prompt may not be more sensitive than the data class of
 the request.
 
-These adapters also ran against the unmerged code of #4 and #9.
-[integration-check.ts.txt](integration-check.ts.txt) has the test and the commits. Make it a normal test
-once those branches are in `main`.
+`src/inference/test/policy.test.ts` runs this with the real policy engine. The retrieval adapters passed with
+the code of #9, which is not on the same branch yet. [integration-check.ts.txt](integration-check.ts.txt)
+has that test and the commit. Make it a normal test when `src/retrieval/` arrives.
 
 ## Cost of a call that was stopped
 
