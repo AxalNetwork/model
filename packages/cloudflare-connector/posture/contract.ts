@@ -30,7 +30,7 @@ export type TokenInfo = {
   policies: { effect: 'allow' | 'deny'; resources: Record<string, unknown>; permission_groups: { name: string }[] }[];
   condition: { request_ip?: { in?: string[]; not_in?: string[] } } | null;
 };
-/** Counts by action. No address, path or user agent is collected. */
+/** Counts by action. No address, path or user agent is collected. `count` is Cloudflare's estimate and is already scaled by the sample interval. */
 export type EventCount = { action: string; source: string; count: number; sampleInterval: number };
 
 export type Capture = {

@@ -25,8 +25,11 @@ test('a section that cannot be read makes its controls unknown and the report no
   for (const name of ['dns', 'settings', 'rulesets', 'access', 'apiShield', 'workers', 'tokens', 'events'] as const) {
     const r = run((c) => { c[name] = { state: 'unknown', reason: 'permission_denied' }; });
     assert.equal(r.clean, false, name); assert.deepEqual(violated(r), [], name);
-    for (const c of CONTROLS.filter((x) => x.needs.includes(name))) assert.equal(state(r, c.id), 'unknown', c.id);
+    for (const c of CONTROLS.filter((x) => x.needs.includes(name))) if (!(name === 'apiShield' && c.id === 'api.schema_not_enforced')) assert.equal(state(r, c.id), 'unknown', c.id);
   }
+  // A visible rule that blocks violations is enough, whatever the unread section says.
+  const both = run((c) => { c.apiShield = { state: 'unknown', reason: 'not_on_plan' }; c.rulesets.value[2].rules.splice(1, 1); });
+  assert.equal(state(both, 'api.schema_not_enforced'), 'unknown');
 });
 
 test('an incomplete section can show a problem but never prove an absence', () => {

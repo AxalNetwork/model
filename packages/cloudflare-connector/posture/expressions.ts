@@ -5,6 +5,9 @@ export type Reach = 'all' | 'none' | 'some' | 'undecided';
 export type ZoneFacts = { zone: string; plan: string | null };
 const PLANS: Record<string, string> = { ENT: 'enterprise', BIZ: 'business', PRO: 'pro', FREE: 'free' };
 
+/** Conditions that hold for every request: each path starts with a slash and each request has a host. */
+const ALWAYS = [/^starts_with\((?:http\.request\.uri(?:\.path)?|raw\.http\.request\.uri(?:\.path)?), "\/?"\)$/, /^http\.request\.uri(?:\.path)? (?:contains|matches|wildcard) "(?:\/|\/?\*|\^?\/?\.\*\$?)"$/, /^http\.(?:host|request\.uri\.path|request\.method) (?:ne|!=) ""$/, /^len\(http\.request\.uri\.path\) (?:gt|>) 0$/, /^ip\.src in \{0\.0\.0\.0\/0 ::\/0\}$/];
+
 /** Splits on a word such as `and`, outside quotes, brackets and sets. */
 function split(text: string, words: readonly string[]): string[] {
   const parts: string[] = [];
@@ -42,8 +45,10 @@ export function reach(expression: string, facts: ZoneFacts): Reach {
   if (negated) { const r = reach(negated, facts); return r === 'all' ? 'none' : r === 'none' ? 'all' : r; }
   if (text === 'true') return 'all';
   if (text === 'false') return 'none';
+  if (ALWAYS.some((p) => p.test(text))) return 'all';
   const [, field, operator, rest = ''] = /^cf\.zone\.(name|plan)\s+(eq|==|ne|!=|in)\s+(.+)$/s.exec(text) ?? [];
   if (!field) return 'some';
+  if (rest.trimStart().startsWith('$')) return 'undecided'; // a list that is not part of the capture
   const values = [...rest.matchAll(/"([^"]*)"/g)].map(([, v = '']) => (field === 'plan' ? PLANS[v] ?? v : v.toLowerCase()));
   const own = field === 'plan' ? facts.plan : facts.zone.toLowerCase();
   if (own === null) return 'undecided';
@@ -56,10 +61,12 @@ export function active(rulesets: readonly Ruleset[], phase: string, facts: ZoneF
 }
 /** Whether a rule tests a flag, for a host, without negating the flag. A rule that names no host covers all of them. */
 export function testsFlag(expression: string, flag: string, host: string): boolean {
-  const alternatives = split(unwrap(expression), ['or', '||']);
-  if (alternatives.length > 1) return alternatives.some((a) => testsFlag(a, flag, host));
-  const terms = split(unwrap(expression), ['and', '&&']).map(unwrap);
-  if (!terms.some((t) => t === flag || t === `${flag} eq true` || t === `${flag} == true`)) return false;
+  const text = unwrap(expression);
+  const either = split(text, ['or', '||']);
+  if (either.length > 1) return either.some((e) => testsFlag(e, flag, host));
+  const terms = split(text, ['and', '&&']).map(unwrap);
+  const isFlag = (t: string): boolean => t === flag || t === `${flag} eq true` || t === `${flag} == true` || (split(t, ['or', '||']).length > 1 && testsFlag(t, flag, host));
+  if (!terms.some(isFlag)) return false;
   return terms.every((t) => {
     const [, operator, rest = ''] = /^(?:lower\()?http\.host\)?\s+(eq|==|in)\s+(.+)$/s.exec(t) ?? [];
     return operator === undefined ? !/^http\.host\b/.test(t) : [...rest.matchAll(/"([^"]*)"/g)].some(([, v]) => v?.toLowerCase() === host);

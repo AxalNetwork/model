@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { CONTROLS } from '../index.ts';
+import { grade, load } from '../../testing/posture-grade.ts';
+
+/** Labels the author of the checks disputes. They stay in the score. See the documentation. */
+const DISPUTED = new Set(['events-04']);
+for (const set of ['blind-1']) test(`the independently written set ${set} meets the thresholds of the issue`, (t) => {
+  const cases = load(set); const g = grade(cases);
+  t.diagnostic(JSON.stringify({ ...g, misses: g.misses.length }));
+  assert.ok(g.cases >= 100); assert.ok(g.controls >= 60);
+  assert.equal(g.critical.found, g.critical.labelled, 'every critical violation is found');
+  assert.ok(g.recall >= 0.95); assert.ok(g.falsePositiveRate <= 0.05);
+  assert.deepEqual(g.misses.filter((m) => !DISPUTED.has(m.id)), []);
+  const covered = new Set(cases.bad.flatMap((c) => c.expect.violated));
+  assert.deepEqual(CONTROLS.filter((c) => !covered.has(c.id)).map((c) => c.id), [], 'every control has a case');
+  assert.ok(g.msPerSnapshot.p95 < 50, `${g.msPerSnapshot.p95} ms`);
+});

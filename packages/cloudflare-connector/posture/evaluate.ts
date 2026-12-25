@@ -1,5 +1,5 @@
 import { AxalError, deriveId, digestOf, parseUtc } from '#shared';
-import { CHECKS, type Hit } from './checks.ts';
+import { CHECKS, SELF_GATED, type Hit } from './checks.ts';
 import { controlOf, CONTROLS } from './controls.ts';
 import type { Baseline, Capture, Confidence, SectionName, Severity } from './contract.ts';
 
@@ -45,7 +45,7 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
       undecided = approved.some(([name]) => { const s = capture[name]; return s.state !== 'read' || !s.complete; }) ? 'SECTION_UNREAD' : undefined;
     } else {
       // The plan only matters for some expressions, so the check itself says when it is missing.
-      const unread = control.needs.find((n) => n !== 'plan' && capture[n].state === 'unknown');
+      const unread = SELF_GATED.has(control.id) ? undefined : control.needs.find((n) => n !== 'plan' && capture[n].state === 'unknown');
       const check = CHECKS[control.id];
       if (!check) throw new TypeError(`no check for ${control.id}`);
       if (unread) return { ...base, state: 'unknown', reason: `${unread}: ${(capture[unread] as { reason: string }).reason}` };

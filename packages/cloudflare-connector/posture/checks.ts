@@ -1,3 +1,4 @@
+import { SocketAddress } from 'node:net';
 import { deriveId, parseUtc, scanText } from '#shared';
 import { active, testsFlag, type Reach, type ZoneFacts } from './expressions.ts';
 import type { AccessApp, AccessPolicy, Baseline, Capture, Confidence, DnsRecord, Rule, Section, SectionName, Selector, TokenInfo, WorkerBinding } from './contract.ts';
@@ -21,13 +22,18 @@ const DAY = 86_400_000;
 // --- DNS ---
 const addresses = (c: Capture): DnsRecord[] => (read(c.dns)?.records ?? []).filter((r) => ADDRESS.has(r.type));
 const knownHost = (b: Baseline, name: string): Baseline['hosts'][string] | undefined => Object.entries(b.hosts).find(([h]) => host(h) === host(name))?.[1];
+/** One spelling for each address: `2001:0db8::0010` and `2001:db8::10` are the same. */
+const origin = (r: DnsRecord): string => { if (r.type !== 'AAAA') return host(r.content); try { return new SocketAddress({ address: r.content, family: 'ipv6' }).address; } catch { return r.content.toLowerCase(); } };
 const dnsHit = (b: Baseline, r: DnsRecord, field: string, saw: string): Hit => { const alias = knownHost(b, r.name)?.alias; return { key: alias ?? host(r.name), resource: alias ?? deriveId('host', host(r.name)), section: 'dns', field, saw }; };
 
 const dns: Record<string, Check> = {
   'dns.origin_exposed': (c, b) => seen(c.dns, addresses(c).filter((r) => !r.proxied && knownHost(b, r.name)?.expose === 'proxied').map((r) => dnsHit(b, r, `${r.type}.proxied`, 'false'))),
   'dns.origin_leaked': (c, b) => {
-    const hidden = new Set(addresses(c).filter((r) => r.proxied && r.type !== 'CNAME').map((r) => r.content.toLowerCase()));
-    return seen(c.dns, addresses(c).filter((r) => !r.proxied && r.type !== 'CNAME' && hidden.has(r.content.toLowerCase())).map((r) => dnsHit(b, r, `${r.type}.content`, 'same address as a proxied record')));
+    // An alias of a name in this zone shows the answer for that name, which can itself be proxied.
+    const own = new Set(addresses(c).map((r) => host(r.name)));
+    const origins = addresses(c).filter((r) => r.type !== 'CNAME' || !own.has(host(r.content)));
+    const hidden = new Set(origins.filter((r) => r.proxied).map(origin));
+    return seen(c.dns, origins.filter((r) => !r.proxied && hidden.has(origin(r))).map((r) => dnsHit(b, r, `${r.type}.content`, 'same origin as a proxied record')));
   },
   'dns.unlisted_host': (c, b) => seen(c.dns, addresses(c).filter((r) => !knownHost(b, r.name)).map((r) => dnsHit(b, r, 'name', 'not in the baseline'))),
   'dns.proxy_disabled_for_account': (c) => (read(c.dns)?.enforceDnsOnly ? { hits: [zoneHit('dns', 'enforce_dns_only', 'true')] } : none),
@@ -81,8 +87,12 @@ const waf: Record<string, Check> = {
   },
   'api.schema_not_enforced': (c, b) => {
     const api = read(c.apiShield);
-    if (!api?.schemas.some((s) => s.validation_enabled) || api.defaultAction === 'block') return api && !api.schemas.some((s) => s.validation_enabled) ? seen(c.apiShield, []) : none;
-    return absent(c.rulesets, b.api.hosts.filter((h) => !custom(c, 'cf.schema_validation.uploaded.violated', host(h))).map((h) => hostHit(b, h, 'rulesets', 'schema rule', 'nothing blocks a violation')));
+    if (api?.defaultAction === 'block') return none;
+    if (api && c.apiShield.state === 'read' && c.apiShield.complete && !api.schemas.some((x) => x.validation_enabled)) return none; // then the schema itself is missing
+    const open_ = b.api.hosts.filter((h) => !custom(c, 'cf.schema_validation.uploaded.violated', host(h)));
+    if (open_.length === 0) return none;
+    if (!api || !api.schemas.some((x) => x.validation_enabled)) return { hits: [], undecided: 'API_SHIELD_UNREAD' };
+    return absent(c.rulesets, open_.map((h) => hostHit(b, h, 'rulesets', 'schema rule', 'nothing blocks a violation')));
   },
   'api.unknown_endpoints_allowed': (c, b) => absent(c.rulesets, b.api.hosts.filter((h) => !custom(c, 'cf.api_gateway.fallthrough_detected', host(h))).map((h) => hostHit(b, h, 'rulesets', 'fallthrough rule', 'nothing blocks an unknown endpoint'))),
 };
@@ -98,7 +108,8 @@ function appsOf(c: Capture, name: string): { app: AccessApp; path: string }[] {
 }
 const isPublic = (b: Baseline, name: string, path: string): boolean => b.access.publicPaths.map(splitDomain).some((p) => p.name === host(name) && (p.path === '' || path === p.path || path.startsWith(`${p.path}/`)));
 const everybody = (s: Selector): boolean => 'everyone' in s || /^(?:otp|one[-_ ]?time[-_ ]?pin)$/i.test(String(s['auth_method']?.['auth_method'] ?? s['login_method']?.['id'] ?? ''));
-const open = (p: AccessPolicy): boolean => p.require.every((s) => 'everyone' in s);
+/** A one-time PIN only proves that somebody has some mailbox, so requiring it keeps nobody out. */
+const open = (p: AccessPolicy): boolean => p.require.every(everybody);
 const hours = (text: string): number | null => { const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(text); return !m || text === '' ? null : Number(m[1] ?? 0) + Number(m[2] ?? 0) / 60 + Number(m[3] ?? 0) / 3_600; };
 /** Checks every application of the protected hosts, except on paths that are public on purpose. */
 function policyCheck(c: Capture, b: Baseline, field: string, bad: (app: AccessApp) => string | null): Outcome {
@@ -165,7 +176,7 @@ const EVERYTHING = new Set(['com.cloudflare.api.account.*', 'com.cloudflare.api.
 const writes = (name: string): boolean => /\b(?:write|edit|admin|revoke|purge|run)\b/i.test(name);
 const tokenCheck = (field: string, bad: (t: TokenInfo, b: Baseline, now: number) => string | null): Check => (c, b) => seen(c.tokens, live(c).flatMap((t) => { const saw = bad(t, b, parseUtc(c.readAt)); return saw === null ? [] : [{ key: t.id, resource: deriveId('token', t.id), section: 'tokens' as const, field, saw }]; }));
 const tokens: Record<string, Check> = {
-  'token.too_broad': tokenCheck('policies', (t) => (grants(t).some((p) => Object.keys(p.resources).some((r) => EVERYTHING.has(r)) && p.permission_groups.some((g) => writes(g.name))) ? 'write permission over everything' : null)),
+  'token.too_broad': tokenCheck('policies', (t) => (grants(t).some((p) => [...Object.keys(p.resources), ...Object.values(p.resources).flatMap((v) => (v !== null && typeof v === 'object' ? Object.keys(v) : []))].some((r) => EVERYTHING.has(r)) && p.permission_groups.some((g) => writes(g.name))) ? 'write permission over everything' : null)),
   'token.can_make_tokens': tokenCheck('policies', (t) => (grants(t).some((p) => p.permission_groups.some((g) => /\bAPI Tokens\b/i.test(g.name) && writes(g.name))) ? 'token write permission' : null)),
   'token.lives_too_long': tokenCheck('expires_on', (t, b) => (t.expires_on === null ? 'never' : parseUtc(t.expires_on) - parseUtc(t.issued_on) > b.tokens.maxDays * DAY ? `more than ${b.tokens.maxDays} days` : null)),
   'token.unused': tokenCheck('last_used_on', (t, b, now) => (now - parseUtc(t.last_used_on ?? t.issued_on) > b.tokens.unusedDays * DAY ? `more than ${b.tokens.unusedDays} days ago` : null)),
@@ -179,4 +190,6 @@ const events: Record<string, Check> = {
     return seen(c.events, total > b.events.maxLoggedOnly ? [{ ...zoneHit('events', 'action = log', `${total} events`), confidence: rows.some((e) => e.sampleInterval > 1) ? 'likely' : 'certain' }] : []);
   },
 };
+/** Controls that can be answered although a section they name is unread. They say themselves when they cannot. */
+export const SELF_GATED = new Set(['api.schema_not_enforced']);
 export const CHECKS: Record<string, Check> = { ...dns, ...tls, ...waf, ...access, ...workers, ...tokens, ...events };
