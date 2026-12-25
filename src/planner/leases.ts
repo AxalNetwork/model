@@ -19,7 +19,7 @@ export class Leases {
       const now = this.#clock.nowMs();
       const row = this.#db.get('SELECT holder, fence, expires_ms FROM planner_leases WHERE resource = ?', [resource]);
       if (row && row['holder'] !== null && Number(row['expires_ms']) > now) throw new AxalError('LEASE_HELD', `${resource} is leased`, { retryable: true });
-      const fence = Number(row?.['fence'] ?? 0) + 1;
+      const fence = Math.max(Number(row?.['fence'] ?? 0), this.#floor()) + 1;
       this.#db.run('INSERT INTO planner_leases VALUES (?, ?, ?, ?) ON CONFLICT (resource) DO UPDATE SET holder = excluded.holder, fence = excluded.fence, expires_ms = excluded.expires_ms', [resource, holder, fence, now + ttlMs]);
       return { resource, holder, fence, expiresAt: toUtc(now + ttlMs) };
     });
@@ -56,6 +56,18 @@ export class Leases {
   revoke(resource: string): void {
     this.#db.run('UPDATE planner_leases SET holder = NULL, fence = fence + 1, expires_ms = 0 WHERE resource = ?', [resource]);
   }
+
+  /**
+   * After a restore, the counters are older than fences that were already handed out. Time only moves
+   * forward, so a floor taken from it is above all of them, for resources the copy never saw as well.
+   */
+  raiseFloor(): number {
+    const highest = Number(this.#db.get('SELECT max(fence) AS n FROM planner_leases')?.['n'] ?? 0);
+    const floor = Math.max(this.#floor() + 1, highest, this.#clock.nowMs() * 1000);
+    this.#db.run('INSERT OR REPLACE INTO planner_fence_floor VALUES (1, ?)', [floor]);
+    return floor;
+  }
+  #floor(): number { return Number(this.#db.get('SELECT floor FROM planner_fence_floor')?.['floor'] ?? 0); }
 
   isExpired(resource: string): boolean {
     const row = this.#db.get('SELECT holder, expires_ms FROM planner_leases WHERE resource = ?', [resource]);

@@ -30,6 +30,8 @@ npm run check
 | `npm run fixtures` | Rebuilds the contract fixtures in memory and compares them with the committed ones |
 | `npm run typecheck` | Strict TypeScript, no output |
 | `npm test` | All tests, with network access blocked |
+| `npm run ops` | Operator commands: status, halt, backup, restore, revoke. See [docs/operations](docs/operations/README.md) |
+| `npm run drills` | Rehearses recovery on synthetic data |
 | `npm run generate` | Rewrites the generated types and fixtures after a schema change |
 
 There is no build step. Node runs the TypeScript files directly.
@@ -44,6 +46,7 @@ There is no build step. Node runs the TypeScript files directly.
 | `python/` | The optional inference worker |
 | `docs/decisions/` | Architecture decisions |
 | `docs/contracts/` | How to use the contracts |
+| `docs/operations/`, `drills/` | Runbook and recovery drills |
 
 [AGENTS.md](AGENTS.md) lists who owns each path. [CONTRIBUTING.md](CONTRIBUTING.md) says how to
 propose a change. Read [SECURITY.md](SECURITY.md) before you add any data.

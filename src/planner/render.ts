@@ -1,11 +1,16 @@
+import type { Claim } from '#shared';
 import type { Plan } from './plan.ts';
 
 const line = (s: string): string => s.replace(/\s+/g, ' ').replaceAll('|', '\\|');
 const list = (items: readonly string[], none: string): string => (items.length ? items.map((i) => `- ${line(i)}`).join('\n') : none);
 
-/** The plan as Markdown for the person who approves it. The digest is what they approve. */
-export function renderPlan(plan: Plan): string {
+/**
+ * The plan as Markdown for the person who approves it. The digest is what they approve. The plan only
+ * links to its claims, so pass the claims to show why one is uncertain.
+ */
+export function renderPlan(plan: Plan, claims: readonly Claim[] = []): string {
   const { currency } = plan.budget;
+  const why = (link: { id: string; digest: string }): string => { const c = claims.find((x) => x.id === link.id && x.digest === link.digest); return c ? c.uncertainty ?? 'reported by a source, not checked' : 'read the claim'; };
   const key = new Map(plan.steps.map((s) => [s.task.id, s.key]));
   return `# Plan for ${plan.rootTaskId}
 
@@ -29,7 +34,7 @@ ${list(plan.exclusions, 'Nothing was excluded.')}
 
 ## Uncertain claims
 
-${list(plan.uncertainClaims.map((c) => `${c.claim.id} (${c.state}): ${c.uncertainty}`), 'None recorded.')}
+${list(plan.claims.filter((c) => c.uncertain).map((c) => `${c.claim.id} (${c.state}): ${why(c.claim)}`), 'None recorded.')}
 
 ## Sources
 

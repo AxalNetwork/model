@@ -42,5 +42,7 @@ jobs:
           sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/test/fixtures.test.ts"
       - name: Test again without a network interface
         run: sudo unshare --net -- sudo -u "$USER" env "PATH=$PATH" AXAL_REQUIRE_PYTHON=1 npm test
+      - name: Rehearse recovery
+        run: npm run drills -- --operator ci
       - name: The working tree is unchanged
         run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }
