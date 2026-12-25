@@ -6,7 +6,7 @@ import { HOUR, SOURCE_SHA, TASK_ID } from '../../../security/testing.ts';
 import { withDigest } from '../../../security/index.ts';
 import * as handoff from './index.ts';
 import { assertAdmissible, HandoffDesk, packetIdOf, renderBody, requiredChecks, stageReport, type HandoffBundle, type HandoffPacket, type ProductState } from './index.ts';
-import { APP, CONFIG, HandoffWorld, ISSUE, MockDrafts, PATCH } from './testing.ts';
+import { APP, CONFIG, HandoffWorld, ISSUE, MockDrafts, PATCH, patchOf, subjectOf } from './testing.ts';
 
 const codeOf = (a: { ok: boolean; code?: string }): string => (a.ok ? 'OK' : a.code ?? '');
 const OTHER_SHA = 'b'.repeat(40);
@@ -152,8 +152,8 @@ test('receipts must be signed by a runner, passed, recent and about this change'
     ['RECEIPT_NOT_PASSED', (w, e) => { e.receipts[0] = w.receipt('test', { status: 'failed', exitCode: 1, error: { code: 'COMMAND_FAILED', message: 'x', retryable: false } }); }],
     ['RECEIPT_NOT_PASSED', (w, e) => { e.receipts[0] = w.receipt('test', { status: 'skipped', exitCode: null, outputDigest: null, evidenceState: 'unavailable', error: { code: 'SKIPPED', message: 'x', retryable: false } }); }],
     ['RECEIPT_NOT_PASSED', (w, e) => { e.receipts[0] = w.receipt('test', { exitCode: null }); }],
-    ['RECEIPT_OTHER_CHANGE', (w, e) => { e.receipts[0] = w.receipt('test', {}, { patchDigest: digestOf('another patch') }); }],
-    ['RECEIPT_OTHER_CHANGE', (_, e) => { e.receipts[0]!.subject = { patchDigest: PATCH.digest, claimed: true }; }],
+    ['RECEIPT_OTHER_CHANGE', (w, e) => { e.receipts[0] = w.receipt('test', {}, subjectOf('test', digestOf('another patch'))); }],
+    ['RECEIPT_OTHER_CHANGE', (_, e) => { e.receipts[0]!.subject = { ...subjectOf('test'), claimed: true }; }],
     ['RECEIPT_OTHER_CHANGE', (w, e) => { e.receipts[0] = w.receipt('test', { taskId: 'task_00000000000000ff' }); }],
     ['RECEIPT_FORGED', (w, e) => { e.receipts[0]!.attestation = w.world.sign('agent:writer-1', 'receipt', e.receipts[0]!.record.digest); }],
     ['RECEIPT_FORGED', (w, e) => { e.receipts[0]!.attestation = w.world.sign('tool:test-runner', 'review', e.receipts[0]!.record.digest); }],
@@ -208,20 +208,22 @@ test('a default branch with the name of our branch is never a target', async () 
 });
 
 test('a packet cannot name a protected branch, a closed path or a secret', async () => {
-  const file = (path: string, before: string | null = null) => ({ patch: { ...PATCH, files: [{ path, before, after: digestOf('x') }] } });
+  const file = (path: string, before: string | null = null) => ({ patch: patchOf([{ path, before, after: digestOf('x') }]) });
   const token = `ghp_${'a'.repeat(36)}`;
   const cases: [string, Partial<ReturnType<HandoffWorld['draft']>>][] = [
     ...['main', 'gh-readonly-queue/main/pr-1', 'repair/main-1', 'agent/other/4242-x', `agent/axal-model/${ISSUE}`, `agent/axal-model/1-x`, `agent/axal-model/${ISSUE}-../main`, `agent/axal-model/${ISSUE}-A b`].map((branch): [string, object] => ['BRANCH_NOT_ALLOWED', { branch }]),
     ...['.github/workflows/ci.yml', '.git/config', 'AGENTS.md', 'frontend/CLAUDE.md', 'CHANGELOG.md', '.github/CODEOWNERS', '../outside', '/etc/passwd', 'src/'].map((path): [string, object] => ['PATH_NOT_ALLOWED', file(path)]),
     ['PATH_NOT_ALLOWED', file('cloudflare-worker/sql/migrations/202612010000_1_x.sql', digestOf('applied'))],
     ['PACKET_UNSAFE', { summary: `The key is ${token} here.` }], ['PACKET_INVALID', { title: 'two\nlines' }], ['PACKET_INVALID', { rollback: '' }], ['PACKET_INVALID', { patch: { ...PATCH, files: [] } }],
-    ['PACKET_EXPIRED', { ttlMs: 25 * HOUR }], ['PACKET_INVALID', { patch: { ...PATCH, files: [{ path: 'a.ts', before: digestOf(1), after: digestOf(1) }] } }], ['MAIN_MOVED', { base: { branch: 'release', sha: SOURCE_SHA } }],
+    ['PACKET_EXPIRED', { ttlMs: 25 * HOUR }], ['PACKET_INVALID', { patch: patchOf([{ path: 'a.ts', before: digestOf(1), after: digestOf(1) }]) }], ['MAIN_MOVED', { base: { branch: 'release', sha: SOURCE_SHA } }],
   ];
   for (const [code, over] of cases) {
     const w = new HandoffWorld();
     assert.equal(codeOf(await w.prepare(w.draft(over))), code, JSON.stringify(over).slice(0, 120));
   }
-  assert.equal(codeOf(await new HandoffWorld().prepare(new HandoffWorld().draft(file('cloudflare-worker/sql/migrations/202612240000_4242_x.sql')))), 'OK');
+  const w = new HandoffWorld();
+  const added = file('cloudflare-worker/sql/migrations/202612240000_4242_x.sql');
+  assert.equal(codeOf(await w.prepare(w.draft(added), w.evidence(added.patch))), 'OK');
 });
 
 test('an edited, malformed or expired packet is refused at publication', async () => {
@@ -356,4 +358,41 @@ test('there is no way to merge, queue, push to main, deploy or dispatch', () => 
     assert.doesNotMatch(readFileSync(new URL(file, folder), 'utf8'), /\bfetch\(|node:(?:https?|net|tls|child_process|dgram)|api\.github\.com|\bgh api\b/, file);
   }
   assert.equal(TASK_ID, w.draft().taskId);
+});
+
+test('the files a person sees are the files that were tested', async () => {
+  const w = new HandoffWorld();
+  const harmless = patchOf([{ path: 'README.txt', before: digestOf('a'), after: digestOf('b') }]);
+  const workflow = patchOf([{ path: '.github/workflows/deploy.yml', before: null, after: digestOf('x') }]);
+  assert.equal(codeOf(await w.prepare(w.draft({ patch: { ...harmless, digest: workflow.digest } }), w.evidence(workflow))), 'PACKET_CHANGED');
+  const [file] = PATCH.files;
+  assert.ok(file);
+  for (const change of [{ after: digestOf('other') }, { executable: true }, { before: null }]) assert.equal(codeOf(await w.prepare(w.draft({ patch: { ...PATCH, files: [{ ...file, ...change }] } }))), 'PACKET_CHANGED');
+  assert.equal(codeOf(await w.prepare(w.draft({ patch: { ...PATCH, baseTreeDigest: digestOf('other') } }))), 'PACKET_CHANGED');
+});
+
+test('what a receipt proves comes from the signed run, not from its sender', async () => {
+  const attempt = async (make: (w: HandoffWorld) => HandoffBundle['receipts'], patch = PATCH): Promise<string> => { const w = new HandoffWorld(); const receipts = make(w); return codeOf(await w.prepare(w.draft({ patch }), { receipts, review: w.review(receipts[0]!.record, {}, undefined, patch.digest) })); };
+  const labelled = (r: HandoffBundle['receipts'][number]): HandoffBundle['receipts'][number] => ({ ...r, type: 'security', name: 'secret scan' }) as never;
+  const mixed = { ...subjectOf('security'), files: ['test/security.test.mjs', 'test/example.test.mjs'] };
+  assert.equal(await attempt((w) => { const r = w.receipt('test'); return [r, labelled(r)]; }), 'RECEIPT_MISSING', 'one run twice');
+  assert.equal(await attempt((w) => [w.receipt('test'), labelled(w.receipt('test', { id: 'rcp_0000000000000002' }))]), 'RECEIPT_MISSING', 'a test run with another label');
+  assert.equal(await attempt((w) => { const r = w.receipt('security'); return [w.receipt('test'), r, r]; }), 'RECEIPT_MISSING', 'a receipt listed twice');
+  assert.equal(await attempt((w) => [w.receipt('test'), w.receipt('security', {}, mixed)]), 'RECEIPT_MISSING', 'security tests mixed with others');
+  assert.equal(await attempt((w) => [w.receipt('test', {}, { ...subjectOf('test'), commandId: 'node.check' }), w.receipt('security')]), 'RECEIPT_MISSING', 'a syntax check is no test');
+  const edited = patchOf([{ path: 'test/security.test.mjs', before: digestOf('a'), after: digestOf('b') }]);
+  assert.equal(await attempt((w) => w.evidence(edited).receipts, edited), 'RECEIPT_MISSING', 'the change edits the security test itself');
+});
+
+test('neither the title nor the text can close an issue or mention a person', async () => {
+  const w = new HandoffWorld();
+  const text = 'Closes #1, thanks @octocat. It fixes GH-7, resolves owner/name#8 and closes [x](https://github.com/a/b/issues/3)';
+  const bundle = await w.prepared(w.draft({ title: `Keep <T> here. ${text}`, summary: text }));
+  assert.equal(codeOf(await w.publish(bundle, w.approve(bundle.packet))), 'OK');
+  const [draft] = w.drafts.created;
+  assert.ok(draft);
+  assert.ok(draft.title.includes('<T>'));
+  for (const shown of [draft.title, draft.body]) {
+    assert.doesNotMatch(shown.replace(`Closes #${ISSUE}`, ''), /#\d|GH-\d|@[a-z]|(?:close|fixe|resolve)s (?:#|\[|GH-|owner)/i);
+  }
 });

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { digestOf, sha256, validateRecord } from '#shared';
 import { HOUR, SOURCE_SHA, World } from '../../security/testing.ts';
+import { ControlGroups } from './control-groups.ts';
 import { cleanOutput, commandLine, DependencyCache, isWorkspacePath, limitsOf, snapshotOf, type Snapshot } from './index.ts';
 import { FILES, FIXED, SandboxWorld, snapshot, temporaryRoot } from './testing.ts';
 
@@ -219,4 +220,15 @@ test('another principal sees no difference between a missing and a foreign works
   const [foreign, missing] = [await w.write(id, 'src/add.mjs', FIXED, BUG, 'agent:writer-2'), await w.write('ws_missing', 'src/add.mjs', FIXED, BUG, 'agent:writer-2')];
   assert.ok(!foreign.ok && !missing.ok);
   assert.deepEqual([foreign.code, foreign.message], [missing.code, missing.message]);
+});
+
+test('control groups version 2 get every limit, and a memory kill spares the launcher that reports it', () => {
+  const mount = temporaryRoot(); // plain files stand in for the kernel's, so this shows what is asked for, not that it is enforced
+  writeFileSync(join(mount, 'cgroup.controllers'), 'cpu memory pids');
+  const groups = ControlGroups.open('axal-test', mount);
+  assert.equal(groups?.version, 2);
+  const [path = ''] = groups?.create('user-1', limitsOf({ memoryBytes: 128 << 20, processes: 64, cpuPercent: 100 })) ?? [];
+  const value = (name: string): string => readFileSync(join(path, name), 'utf8');
+  assert.deepEqual([value('memory.max'), value('pids.max'), value('cpu.max')], [String(128 << 20), '64', '100000 100000']);
+  assert.ok(!existsSync(join(path, 'memory.oom.group')));
 });

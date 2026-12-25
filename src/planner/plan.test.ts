@@ -49,7 +49,7 @@ test('an accepted plan has sources, tests, cost, rollback and a distinct reviewe
   assert.ok(plan.sources.length && plan.rollback && plan.totals.maxCostMicros <= plan.budget.maxCostMicros);
   const [, writer, , reviewer] = plan.steps;
   assert.notEqual(writer?.assignee, reviewer?.assignee);
-  assert.equal(plan.uncertainClaims.length, 1);
+  assert.equal(plan.claims.filter((c) => c.uncertain).length, 1);
   assert.equal(planDigest(plan), plan.digest);
   assert.match(renderPlan(plan), new RegExp(plan.digest));
 });

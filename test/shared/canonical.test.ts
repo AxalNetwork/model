@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canonicalize, deriveId, digestOf, isUtc, ManualClock, nowUtc, sha256 } from '#shared';
+import { canonicalize, deriveId, digestOf, isUtc, ManualClock, nowUtc, sha256, validateRecord } from '#shared';
 
 test('canonical JSON matches the RFC 8785 rules', () => {
   assert.equal(canonicalize({ b: 1, a: [true, null, 'é\n'], '\u20ac': 1, '\r': 2 }), '{"\\r":2,"a":[true,null,"é\\n"],"b":1,"€":1}');
@@ -29,4 +29,14 @@ test('time is UTC, real and injected', () => {
   clock.advance(1500);
   assert.equal(nowUtc(clock), '2026-12-24T00:00:01.500Z');
   assert.throws(() => clock.advance(-1));
+});
+
+test('nesting far beyond any record is refused before it can exhaust the stack', () => {
+  const nested = (depth: number): unknown => { let x: unknown = 1; for (let i = 0; i < depth; i += 1) x = [x]; return x; };
+  assert.equal(canonicalize(nested(100)).length, 201);
+  for (const depth of [101, 5000, 100_000]) {
+    assert.throws(() => canonicalize(nested(depth)), { code: 'NOT_CANONICAL' });
+    const result = validateRecord({ kind: 'Claim', x: nested(depth) }, { project: 'studioos-engineering' });
+    assert.equal(!result.ok && result.issues[0]?.code, 'NOT_CANONICAL');
+  }
 });
