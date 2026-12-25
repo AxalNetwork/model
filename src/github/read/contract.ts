@@ -79,7 +79,10 @@ export interface ChangedFilesRecord extends Attribution {
 export interface RequiredRulesRecord extends Attribution {
   type: 'required-rules';
   branch: string;
-  requiredChecks: { context: string; appId: number | null }[];
+  /** `contextDigest` is present only when redaction changed the name. Two contexts are the same only if both parts are. */
+  requiredChecks: { context: string; contextDigest?: Digest; appId: number | null }[];
+  /** Rule types that ask for a result this reader does not evaluate, such as `workflows`. */
+  unevaluated?: string[];
   requiresPullRequest: boolean;
   requiredApprovals: number;
   requiresMergeQueue: boolean;
@@ -90,6 +93,8 @@ export interface CheckRecord extends Attribution {
   type: 'check';
   checkId: number;
   name: string;
+  /** Digest of the original name, present only when redaction changed it. */
+  nameDigest?: Digest;
   appId: number | null;
   headSha: CommitSha;
   status: RunStatus;
@@ -168,7 +173,7 @@ export interface Coverage {
 }
 export type GapCode =
   | 'access-lost' | 'not-found' | 'rate-limited' | 'server-error' | 'transport-error'
-  | 'malformed' | 'partial-page' | 'page-limit' | 'head-moved' | 'cursor-lost' | 'attribution-mismatch';
+  | 'malformed' | 'partial-page' | 'page-limit' | 'head-moved' | 'cursor-lost' | 'attribution-mismatch' | 'unsupported-rule';
 
 export type RequiredCheckState =
   | 'satisfied' // succeeded on exactly this commit

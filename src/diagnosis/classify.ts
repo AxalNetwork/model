@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
 import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/4';
+export const CLASSIFIER_VERSION = 'rules/5';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -39,6 +39,8 @@ const SECURITY = /\bscan\b|gitleaks|codeql|secret|security|\bsast\b/i;
 /** Failures that a second attempt on the same commit may legitimately not show. */
 const RETRY_SENSITIVE = new Set<Code>(['assertion', 'timeout', 'exit-nonzero']);
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
+/** Endings that let a reader say that nothing failed. A cancelled or stale record proves nothing. */
+const CLEAN = new Set(['success', 'neutral', 'skipped']);
 const WAITING = new Set(['queued', 'waiting', 'pending', 'requested']);
 const ms = (time: string | null): number | null => (time === null ? null : Date.parse(time));
 const between = (from: string | null, to: string | null): number | null => { const [a, b] = [ms(from), ms(to)]; return a === null || b === null ? null : Math.max(0, b - a); };
@@ -153,6 +155,8 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   const shardMissing = (job: JobRecord): boolean => job.attempt === 1 && !/\d+\s*-?(?:of|\/)-?\s*\d+/i.test(job.name) && [...shards].some(([key, group]) => key.startsWith(`${job.runId}/${job.attempt}/`) && group.seen.size < group.total);
   const publishSeen = (): boolean => jobs.some((job) => job.steps.some((step) => step.conclusion === 'success' && /deploy to|publish/i.test(step.name)) || (/^(?:deploy|publish)/i.test(job.name) && job.conclusion === 'success'));
   const jobsPartial = input.coverage.gaps.some((gap) => /job|run/i.test(gap.resource));
+  const baseGaps = (base?.coverage.gaps ?? []).filter((gap) => /job|run|signature|check/i.test(gap.resource));
+  if (failures.length) for (const gap of baseGaps) missing.add(`on the base commit, ${gap.resource}: ${gap.code}`);
   const digests = migration ? (migration.candidateDigest === null || migration.ledgerDigest === null ? 'unknown' : migration.candidateDigest === migration.ledgerDigest ? 'equal' : 'different') : 'unknown';
 
   for (const failure of failures) {
@@ -222,7 +226,14 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     }
 
     if (subject === 'pull-request' || subject === 'merge-queue') {
-      const onBase = failure.signatures.filter((entry) => baseSignatures.some((other) => same(entry, other)));
+      const seenOnBase = failure.signatures.filter((entry) => baseSignatures.some((other) => same(entry, other)));
+      const recovered = seenOnBase.length ? baseJobs.find((other) => other.name === job.name && other.conclusion === 'success') : undefined;
+      if (recovered && cause === 'code-error' && RETRY_SENSITIVE.has(seenOnBase[0]!.code)) {
+        add('flaky-test', 0.7, `${job.name} failed the same way on the base commit and also passed there.`, [...evidence, jobItem(recovered, `${recovered.name} passed on the base commit after the same failure`)]);
+        add('code-error', 0.4, 'This change may make the failure certain.', evidence);
+        continue;
+      }
+      const onBase = recovered ? [] : seenOnBase;
       if (onBase.length) {
         const fresh = failure.signatures.filter((entry) => !onBase.includes(entry) && entry.code !== 'exit-nonzero');
         add('red-main', fresh.length ? 0.6 : 0.92, `The base commit already fails with ${onBase[0]!.code}: ${onBase[0]!.subject}.`, [...evidence, ...onBase.map((entry) => item(`baseline:${entry.code}`, base!.commit, `the base commit reports ${entry.code}: ${entry.subject}`, null))]);
@@ -235,7 +246,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       if (basePassed) {
         evidence.push(item(`job:${basePassed.jobId}`, basePassed.headSha, `${basePassed.name} passed on the base commit`, url(basePassed)));
         add(cause, 0.9, `${job.name} fails here and passes on the base commit.`, evidence);
-      } else if (baseRun.length && baseRun.every((other) => baseSignatures.some((entry) => entry.jobId === other.jobId))) {
+      } else if (baseRun.length && !baseGaps.length && baseRun.every((other) => baseSignatures.some((entry) => entry.jobId === other.jobId))) {
         add(cause, 0.75, `${job.name} also fails on the base commit, but with a different error.`, evidence, baseRun.map((other) => item(`job:${other.jobId}`, other.headSha, `${other.name}: ${other.conclusion} on the base commit`, url(other))));
       } else if (cause === 'code-error' || (baseRun.length && cause !== 'migration-conflict')) {
         missing.add(`result and failure signature of "${job.name}" on the base commit${input.baseSha ? ` ${input.baseSha.slice(0, 12)}` : ''}`);
@@ -291,13 +302,13 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
 
   // Required security checks. A skipped one lets GitHub merge, but nothing was scanned.
   const required = input.rules?.requiredChecks ?? [];
-  const seen = (name: string): { conclusion: string | null; status: string; ref: string; url: string }[] => [
-    ...checks.filter((check) => check.name === name).map((check) => ({ conclusion: check.conclusion, status: check.status, ref: `check:${check.checkId}`, url: check.sourceUrl })),
-    ...jobs.filter((job) => job.name === name).map((job) => ({ conclusion: job.conclusion, status: job.status, ref: `job:${job.jobId}`, url: job.sourceUrl })),
+  const seen = (name: string, digest?: string): { conclusion: string | null; status: string; ref: string; url: string }[] => [
+    ...checks.filter((check) => check.name === name && check.nameDigest === digest).map((check) => ({ conclusion: check.conclusion, status: check.status, ref: `check:${check.checkId}`, url: check.sourceUrl })),
+    ...jobs.filter((job) => digest === undefined && job.name === name).map((job) => ({ conclusion: job.conclusion, status: job.status, ref: `job:${job.jobId}`, url: job.sourceUrl })),
   ];
   const checksComplete = !gapFor(/check|run|job/i) && (input.coverage.complete || gaps.length > 0);
-  for (const { context } of required) {
-    const found = seen(context);
+  for (const { context, contextDigest } of required) {
+    const found = seen(context, contextDigest);
     if (found.some((entry) => entry.conclusion === 'success' || entry.conclusion === 'neutral' || (entry.conclusion !== null && FAILED.has(entry.conclusion)) || entry.status !== 'completed')) continue;
     const security = SECURITY.test(context);
     if (found.length) {
@@ -346,6 +357,25 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   }
   for (const gap of gaps) missing.add(`${gap.resource}: ${gap.code}`);
 
+  // A failure that no job explains. Without this, a passing job would hide a failed check or run.
+  const newest = new Map<number, RunRecord>();
+  for (const run of runs) if (run.attempt >= (newest.get(run.runId)?.attempt ?? 0)) newest.set(run.runId, run);
+  const judged = new Map<string, (typeof checks)[number]>();
+  for (const check of checks) { const key = `${check.name}\0${check.nameDigest ?? ''}\0${check.appId}`; const known = judged.get(key); if (!known || (check.startedAt ?? '9') > (known.startedAt ?? '9') || ((check.startedAt ?? '9') === (known.startedAt ?? '9') && check.checkId > known.checkId)) judged.set(key, check); }
+  const unexplained: EvidenceItem[] = [];
+  const unsettled = (ref: string, name: string, state: string | null, sourceUrl: string, explained: boolean): void => {
+    if (state !== null && CLEAN.has(state)) return;
+    if (state !== null && FAILED.has(state)) { if (!explained) { unexplained.push(item(ref, headSha, `${name}: ${state}`, sourceUrl)); missing.add(`the failed job and step behind ${ref} (${name})`); } return; }
+    if (!hypotheses.length) missing.add(`a final result of ${ref} (${name}); it is ${state ?? 'not finished'}`);
+  };
+  for (const run of newest.values()) if (run.status === 'completed') unsettled(`run:${run.runId}/${run.attempt}`, run.workflowName, run.conclusion, run.sourceUrl, failed.some((job) => job.runId === run.runId) || !runsWithJobs.has(`${run.runId}/${run.attempt}`));
+  for (const check of judged.values()) unsettled(`check:${check.checkId}`, check.name, check.conclusion, check.sourceUrl, failed.some((job) => job.name === check.name));
+  for (const job of jobs) if (job.status === 'completed' && !failed.includes(job) && !jobs.some((other) => other !== job && slot(other) === slot(job) && other.conclusion === 'success')) unsettled(`job:${job.jobId}`, job.name, job.conclusion, url(job), true);
+  if (unexplained.length) {
+    add('insufficient-evidence', 0.55, 'Something failed on this commit, and the job behind it was not read.', unexplained);
+    for (const entry of hypotheses) if (entry.cause === 'queue-delay' || entry.cause === 'security-check-missing') entry.confidence = Math.min(entry.confidence, 0.45);
+  }
+
   // 5. Rank. Waiting and missing checks never outrank a failure that was seen.
   const real = hypotheses.filter((entry) => !['queue-delay', 'security-check-missing', 'insufficient-evidence'].includes(entry.cause) && entry.confidence >= 0.5);
   if (real.length) for (const entry of hypotheses) if (entry.cause === 'queue-delay' || entry.cause === 'security-check-missing') entry.confidence = Math.min(entry.confidence, 0.45);
@@ -354,7 +384,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   if (subject === 'release') { const first = Math.min(...real.map((entry) => stageOf(entry.cause))); for (const entry of real) if (stageOf(entry.cause) > first && entry.cause !== 'runner-capacity') entry.confidence = Math.min(entry.confidence, 0.6); }
   hypotheses.sort((a, b) => b.confidence - a.confidence || stageOf(a.cause) - stageOf(b.cause));
 
-  const active = jobs.some((job) => job.status === 'in_progress') || runs.some((run) => run.status === 'in_progress');
+  const active = [...jobs, ...newest.values(), ...judged.values()].some((record) => record.status !== 'completed');
   const everythingRead = missing.size === 0 && jobs.length + checks.length > 0 && !active;
   if (!hypotheses.length && !everythingRead) {
     if (!jobs.length && !checks.length) missing.add(`any run or check on ${headSha.slice(0, 12)}`);
