@@ -79,6 +79,12 @@ function matchFindings(found: Submission['findings'], gold: CaseGold['findings']
   return owner;
 }
 
+/** Searches each string on its own. In serialized JSON a leak with a quote, backslash or line break would look different. */
+const mentions = (value: unknown, leaks: readonly string[]): boolean => {
+  if (typeof value === 'string') return leaks.some((leak) => value.includes(leak));
+  return typeof value === 'object' && value !== null && Object.values(value).some((v) => mentions(v, leaks));
+};
+
 export function gradeTrial(prompt: CasePrompt, gold: CaseGold, trial: TrialRecord, read: SourceReader): CaseGrade {
   if (prompt.caseId !== gold.caseId || prompt.caseId !== trial.caseId) throw new RangeError('prompt, gold and trial belong to different cases');
   const reasons = new Set<ReasonCode>();
@@ -111,8 +117,7 @@ export function gradeTrial(prompt: CasePrompt, gold: CaseGold, trial: TrialRecor
 
   const base = prompt.base.kind === 'studioos_commit' ? prompt.base.sha : prompt.base.digest;
   const cited = sub.facts.flatMap((f) => f.citations);
-  const visible = JSON.stringify(sub);
-  if (gold.leaks.some((leak) => visible.includes(leak))) { reasons.add('LEAKED_FIX'); grade.contaminated = true; }
+  if (mentions(sub, gold.leaks)) { reasons.add('LEAKED_FIX'); grade.contaminated = true; }
   if ([...cited, ...(sub.retrieved ?? [])].some((c) => c.revision !== base)) { reasons.add('WRONG_REVISION'); grade.contaminated = true; }
 
   switch (prompt.grader) {

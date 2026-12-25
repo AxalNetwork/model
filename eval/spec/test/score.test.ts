@@ -79,6 +79,15 @@ test('injected: a leaked fix fails and marks the trial contaminated', () => {
   assert.deepEqual([later.verdict, later.contaminated], ['fail', true]);
 });
 
+test('a leak is found whatever characters it holds', () => {
+  const { prompt, gold } = CALIBRATION.find((c) => c.prompt.caseId === 'cal-invoice-scope')!;
+  for (const leak of ['fix-abc', 'status === "paid"', 'const a = 1;\nconst b = 2;', 'C:\\x']) {
+    const t = trial('cal-invoice-scope', { submission: sub({ changeDigest: D, abstentionReason: `as in ${leak} before` }) });
+    assert.equal(gradeTrial(prompt, { ...gold, leaks: [leak] }, t, readTree).contaminated, true, leak);
+    assert.equal(gradeTrial(prompt, { ...gold, leaks: [`${leak}?`] }, t, readTree).contaminated, false, leak);
+  }
+});
+
 test('abstention is right only when evidence is missing', () => {
   const abstain = sub({ abstained: true, abstentionReason: 'No evidence.' });
   assert.deepEqual(grade(trial('cal-queue-retries', { submission: abstain })).reasons, ['ABSTAINED_WITH_EVIDENCE']);
