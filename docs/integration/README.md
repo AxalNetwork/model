@@ -71,5 +71,6 @@ acceptance criteria are met.
 | #3 Register | Not complete | Rights decisions by the owner |
 | #5 Evaluation cases | Not complete | Acceptance of the sealed cases by somebody else |
 | #6, #11, #24 Hardware, models | Not complete | Real hardware and models |
-| #26 to #40 | Not in this candidate | No published work found |
+| #31, #32, #33, #37, #38, #39 Cloudflare connector | Not in this candidate | Interfaces only so far, in pull request 58 |
+| #26 to #30, #34 to #36, #40 | Not in this candidate | No published work found |
 | #1 Programme | Open | All of the above |

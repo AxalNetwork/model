@@ -139,12 +139,6 @@ export class PolicyEngine {
     });
   }
 
-  /** What an allowed request was for. Its id is also the key of the money held for it. Null when it was never allowed. */
-  allowedRequest(requestId: string): AuthorizationRequest | null {
-    const row = this.#db.get('SELECT body FROM security_requests WHERE id = ? AND allowed = 1', [requestId]);
-    return row ? JSON.parse(String(row['body'])) as AuthorizationRequest : null;
-  }
-
   /** Stores a grant after checking its signed approval. Admission is not permission: every use checks it all again. */
   admitGrant(bundle: GrantBundle): Admission {
     return this.#admit('grant', () => {
@@ -222,6 +216,12 @@ export class PolicyEngine {
 
   /** Whether exactly this decision was admitted with a good signature and still holds. The same id with other content does not count. */
   isAuthentic(decision: Decision): boolean { const known = this.usableDecision(decision.id); return known.ok && known.decision.digest === decision.digest && canonicalize(known.decision) === canonicalize(decision); }
+
+  /** What an allowed request was for. Its id is also the key of the money held for it. Null when it was never allowed. */
+  allowedRequest(requestId: string): AuthorizationRequest | null {
+    const row = this.#db.get('SELECT body FROM security_requests WHERE id = ? AND allowed = 1', [requestId]);
+    return row ? JSON.parse(String(row['body'])) as AuthorizationRequest : null;
+  }
 
   /** The `Authority` that the planner (#14) takes. A decision that nobody signed never starts work. */
   plannerAuthority(): { mayDecide(actorId: string, action: string): boolean; isAuthentic(decision: Decision): boolean } {
