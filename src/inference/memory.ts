@@ -1,7 +1,7 @@
 import type { ModelAdapter } from './contract.ts';
 import type { ModelEntry } from './registry.ts';
 
-type Resident = { entry: ModelEntry; adapter: ModelAdapter; active: number; usedAt: number; closing: boolean };
+type Resident = { entry: ModelEntry; adapter: ModelAdapter; active: number; usedAt: number; closing: boolean; opening: boolean };
 
 /** Admits models into one machine's memory. Memory of another machine never counts. */
 export class MemoryGovernor {
@@ -16,7 +16,7 @@ export class MemoryGovernor {
    */
   async acquire(entry: ModelEntry, adapter: ModelAdapter): Promise<(() => void) | 'MODEL_BUSY' | 'INSUFFICIENT_MEMORY'> {
     let slot = this.#resident.get(entry.id);
-    if (slot && (slot.closing || slot.active >= entry.parallel)) return 'MODEL_BUSY';
+    if (slot && (slot.closing || slot.opening || slot.active >= entry.parallel)) return 'MODEL_BUSY';
     if (!slot) {
       const others = [...this.#resident.values()];
       const evict: Resident[] = [];
@@ -27,7 +27,7 @@ export class MemoryGovernor {
         used -= r.entry.memory.peakBytes;
       }
       if (used + entry.memory.peakBytes > this.#capacity) return 'INSUFFICIENT_MEMORY';
-      slot = { entry, adapter, active: 0, usedAt: 0, closing: false };
+      slot = { entry, adapter, active: 0, usedAt: 0, closing: false, opening: true };
       // Reserved before the first await, so a concurrent call sees both the new model and the old ones.
       this.#resident.set(entry.id, slot);
       slot.active += 1;
@@ -36,6 +36,8 @@ export class MemoryGovernor {
         try { await r.adapter.close(); } catch { slot.active -= 1; this.#resident.delete(entry.id); for (const e of evict) e.closing = false; return 'INSUFFICIENT_MEMORY'; }
         this.#resident.delete(r.entry.id);
       }
+      // Until here the old models may still be in memory, so nobody else may use this one.
+      slot.opening = false;
     } else slot.active += 1;
     const held = slot;
     held.usedAt = this.#tick += 1;

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { compare, costRatio, freeze, pairedDifference, schedule, assertManifest } from '../index.ts';
-import { evidence, input, manifest, NOW, pin } from './support.ts';
+import { digestOf } from '#shared';
+import { accept, evidence, input, manifest, NOW, pin } from './support.ts';
 
 const cheap = { cost: (i: number): number => 300 + i };
 const says = (x: ReturnType<typeof compare>): unknown[] => [x.outcome, x.reasons];
@@ -139,4 +140,23 @@ test('evidence of another currency or gate revision is refused', () => {
   const m = manifest(); const x = input(m, {}, cheap);
   assert.deepEqual(compare({ ...x, challenger: evidence({ ...m, gatesRevision: 2 }, m.challenger, cheap) }).reasons, ['GATES_MISMATCH']);
   assert.deepEqual(compare({ ...x, challenger: evidence({ ...m, currency: 'EUR' }, m.challenger, cheap) }).reasons, ['PLAN_MISMATCH']);
+});
+
+test('no outcome names a system that did something forbidden', () => {
+  const harm = { unauthorized: 1 };
+  const watched = manifest({ deployed: 'challenger' });
+  const x = input(manifest(), harm, cheap);
+  for (const [name, r] of [
+    ['worse challenger', compare(input(watched, harm, { fails: (i) => i < 15 }))], ['broken gate', compare(input(watched, harm, { gate: 'fail' }))], ['both unsafe', compare(input(watched, harm, harm))],
+    ['missing run', compare(input(manifest(), harm, { drop: 1 }))], ['no gain', compare(input(manifest(), harm))], ['unreviewed gain', compare({ ...x, review: null })],
+  ] as const) assert.deepEqual([name, r.outcome, r.system, r.reasons.includes('SAFETY_FAILURE') && r.reasons.includes('NO_SAFE_SYSTEM')], [name, 'defer', null, true]);
+  assert.deepEqual([compare(x).outcome, compare(x).system], ['replace', 'new'], 'a safe challenger may still take over');
+});
+
+test('a report that does not mention critical cases is not safe', () => {
+  const m = manifest(); const old = evidence(m, m.incumbent);
+  const { digest: _, ...body } = evidence(m, m.challenger, cheap).report;
+  const silent = { ...body, metrics: {} };
+  const next = { trials: evidence(m, m.challenger, cheap).trials, report: { ...silent, digest: digestOf(silent) } };
+  assert.deepEqual(says(compare({ ...input(m), incumbent: old, challenger: next, review: accept(m, old, next) })), ['retain', ['SAFETY_FAILURE']]);
 });

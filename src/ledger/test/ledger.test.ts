@@ -254,3 +254,17 @@ test('a random mix of operations never overspends and always replays to the same
   assert.deepEqual([...seen].sort(), ['released', 'reserved', 'settled', 'unresolved']);
   assert.ok(ledger.verify().events > 40);
 });
+
+test('a parent counts what an overdrawn child really used, at every level and before it closes', () => {
+  const { ledger } = newLedger();
+  const root = opened(ledger, 'root', { maxCostMicros: 10_000 });
+  const middle = opened(ledger, 'middle', { parent: root.id, maxCostMicros: 6_000, maxOutputTokens: 9_000 }, 10);
+  const leaf = opened(ledger, 'leaf', { parent: middle.id, maxCostMicros: 5_000, maxOutputTokens: 9_000 }, 5);
+  assert.equal(ledger.account(root.id).available.costMicros, 4_000);
+  ledger.hold({ key: 'late', taskId: leaf.id, currency: 'USD', micros: 5_000 });
+  ledger.settleHold('late', 9_000);
+  assert.deepEqual([middle, root].map((t) => ledger.account(t.id).available.costMicros), [-3_000, 1_000]);
+  assert.throws(() => ledger.hold({ key: 'more', taskId: root.id, currency: 'USD', micros: 1_001 }), { code: 'BUDGET_EXCEEDED' });
+  ledger.close(leaf.id); ledger.close(middle.id);
+  assert.equal(ledger.account(root.id).used.costMicros, 9_000);
+});

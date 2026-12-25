@@ -132,3 +132,15 @@ test('a permission for another task is refused, and its hold is given back', () 
   assert.deepEqual([got.allowed, got.reason, got.holdKey, checked], [false, 'REQUEST_MISMATCH', 'req_other', 1]);
   assert.equal(a.authorize({ ...use, taskId: 'task_other' }, s.sign()).allowed, true);
 });
+
+test('permission for local inference never reaches a hosted model', async () => {
+  const hosted = entry('cloud', { locality: 'hosted', runtime: { name: 'hosted', version: 'mock' } });
+  const engine = new Engine();
+  let asked = 0;
+  const g = gateway({ models: [{ entry: hosted }], authorizer: policyAuthorizer({ engine, rightsValid: () => true }), options: { hosted: { approve: () => { asked += 1; return true; } } } });
+  engine.port = budgetPort(g.ledger);
+  const authorization = { proof: 'signed', request: { taskId: g.task.id, capability: 'inference.local', resource: { type: 'model', id: 'cloud', dataClass: 'public_source' }, cost: 100_000 } };
+  const r = await g.gw.run(g.request({ sensitivity: 'public', allowHosted: true, authorization }));
+  assert.deepEqual(r.route!.considered[0]!.refusals, ['HOSTED_DISABLED']);
+  assert.deepEqual([asked, g.model('cloud').calls, g.ledger.account(g.task.id).reserved.costMicros], [0, 0, 0]);
+});
