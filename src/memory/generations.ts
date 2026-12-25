@@ -60,8 +60,9 @@ export class GenerationStore {
     this.#verify(g, ledger);
     this.#approve(g.manifest, decision);
     this.#write(`${id}.json`, canonicalize({ ...g, decision }));
+    // What was just left is not a fallback: only a person's new decision may bring it back.
     // The sequence stays, so the one just left cannot be activated again by accident.
-    this.#switch({ active: id, previous: p.active === id ? p.previous : p.active, sequence: p.sequence, ledger: markOf(ledger) });
+    this.#switch({ active: id, previous: p.active === id ? p.previous : null, sequence: p.sequence, ledger: markOf(ledger) });
   }
 
   /**

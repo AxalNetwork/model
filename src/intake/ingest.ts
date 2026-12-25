@@ -4,7 +4,7 @@ import { contentDigest, parseContent, type ContentReader } from './content.ts';
 import { DriveAccessError } from './drive.ts';
 import { verifyManifest, type Manifest, type ManifestEntry } from './manifest.ts';
 import type { LedgerEntry } from './revocations.ts';
-import { verifyLedger } from './revocations.ts';
+import { ledgerHead, verifyLedger } from './revocations.ts';
 import { evaluateRights } from './rights.ts';
 import type { RightsDecision } from './types.ts';
 
@@ -13,17 +13,21 @@ export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' 
 
 /**
  * Rights are evaluated again here, at the time of use, before a byte is requested. The grants stored in the
- * manifest are a record of the past and are not trusted for this. Rights are checked once more after the read.
+ * manifest are a record of the past and are not trusted for this. Rights are checked once more after the read,
+ * and for everything together at the end.
  */
 export async function ingest(input: {
   manifest: Manifest; decisions: RightsDecision[]; revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string;
 }): Promise<{ sources: IngestedSource[]; outcomes: IngestOutcome[] }> {
   verifyManifest(input.manifest);
   const sources: IngestedSource[] = [], outcomes: IngestOutcome[] = [];
+  let known = input.manifest.revocationHead;
   const mayIndex = (e: ManifestEntry, digest: string | null) => {
     const ledger = input.revocations();
     verifyLedger(ledger);
-    if (ledger.length < input.manifest.revocationHead.seq) throw new IntakeError('revocation ledger is older than the manifest');
+    // Length alone would let a ledger with another history pass. During the run it may only grow.
+    if (ledger.length < known.seq || (known.seq > 0 && ledger[known.seq - 1]!.digest !== known.digest)) throw new IntakeError('revocation ledger is older than the manifest or belongs to another history');
+    known = ledgerHead(ledger);
     return evaluateRights(input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use: 'indexing', purpose: input.manifest.purpose, now: input.now() });
   };
   for (const entry of input.manifest.entries) {
@@ -48,5 +52,11 @@ export async function ingest(input: {
       end('quarantined', e instanceof DriveAccessError ? `access_${e.status}` : e instanceof IntakeError ? e.message : 'unreadable');
     }
   }
-  return { sources, outcomes };
+  // Reading takes time, so a source read early is checked again before anything is handed on.
+  const kept = sources.filter((s) => {
+    const v = mayIndex(s.entry, s.contentDigest);
+    if (!v.allowed) Object.assign(outcomes.find((o) => o.sourceKey === s.entry.sourceKey)!, { status: 'refused', reason: `rights_${v.reason}` });
+    return v.allowed;
+  });
+  return { sources: kept, outcomes };
 }

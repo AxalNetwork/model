@@ -45,6 +45,6 @@ test('the ledger detects a dropped, edited or reordered entry', () => {
   for (const bad of [l.slice(1), [l[1]!, l[0]!], [{ ...l[0]!, uses: ['training'] as Use[] }, l[1]!]]) assert.throws(() => verifyLedger(bad));
   assert.throws(() => revoke([], []));
   const [first, second] = deletionManifest(l);
-  assert.deepEqual(first!.targets, ['answer_cache', 'reader_snapshot']);
+  assert.deepEqual(first!.targets, ['answer_cache', 'memory_evidence', 'reader_snapshot']);
   assert.ok(second!.targets.includes('private_original') && second!.targets.includes('embedding'));
 });

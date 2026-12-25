@@ -31,5 +31,5 @@ export function build(path = ':memory:', docs = corpus.documents) {
   for (const d of docs) store.putSource(toSource(d), { purpose: purpose(d), now: '2026-01-15T00:00:00Z', ledger: [] });
   const state = { ledger: docs.filter((d) => d.rights === 'revoked').reduce((l, d) => withdraw(l, rights(d)), [] as LedgerEntry[]), now: corpus.now };
   const options: AskOptions = { store, reader, commit: corpus.commit, now: () => state.now, ledger: () => state.ledger };
-  return { store, state, options };
+  return { store, state, options, held: () => ({ ledger: state.ledger, now: state.now }) };
 }

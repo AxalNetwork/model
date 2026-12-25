@@ -4,6 +4,8 @@ import { refuse } from './error.ts';
 const RUN = 8;
 const words = (t: string): string[] => t.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
 const runs = (t: string): string[] => { const w = words(t); return w.slice(0, Math.max(0, w.length - RUN + 1)).map((_, i) => w.slice(i, i + RUN).join(' ')); };
+/** What could be a name in a text: a commit, a record, a digest, an issue such as #12. A bare number is not one. */
+const names = (t: string): string[] => { const s = t.normalize('NFKC').toLowerCase(); return [...new Set([...(s.match(/[^\s"'`,;()<>[\]{}]+/gu) ?? []).map((w) => w.replace(/[.:!?]+$/u, '')), ...(s.match(/[\p{L}\p{N}_]+/gu) ?? []), ...(s.match(/#\p{N}+/gu) ?? [])])].filter((w) => w && !/^\p{N}+$/u.test(w)); };
 const mark = (salt: string, kind: 'key' | 'run', v: string) => sha256(JSON.stringify([salt, kind, v]));
 
 export type SealedCase = { id: string; /** Issue, commit, record or file digests that identify the case. */ keys: string[]; texts: string[] };
@@ -21,8 +23,8 @@ export function holdoutFile(cases: readonly SealedCase[], salt: string): Holdout
 }
 
 /**
- * Answers one question: does this text or reference come from the sealed set? It finds a shared name or eight
- * words in a row. It does not find a paraphrase, so the reviewer still has to look for one.
+ * Answers one question: does this text or reference come from the sealed set? It finds a shared name,
+ * also inside a sentence, or eight words in a row. It does not find a paraphrase or a shortened commit, so the reviewer still has to look for one.
  */
 export class HoldoutGuard {
   readonly digest: string;
@@ -34,6 +36,6 @@ export class HoldoutGuard {
     this.#f = f; this.digest = digest; this.#keys = new Set(f.keys); this.#runs = new Set(f.runs);
   }
   overlaps(texts: readonly string[], keys: readonly string[]): boolean {
-    return keys.some((k) => this.#keys.has(mark(this.#f.salt, 'key', k.toLowerCase()))) || texts.some((t) => runs(t).some((r) => this.#runs.has(mark(this.#f.salt, 'run', r))));
+    return [...keys, ...texts.flatMap(names)].some((k) => this.#keys.has(mark(this.#f.salt, 'key', k.toLowerCase()))) || texts.some((t) => runs(t).some((r) => this.#runs.has(mark(this.#f.salt, 'run', r))));
   }
 }

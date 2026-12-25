@@ -10,7 +10,7 @@ import { assertLedger, markOf, overlaps, selectLessons, staleReason, type CodeSt
 export type LessonState = 'staged' | 'verified' | 'declined' | 'stale' | 'conflicting' | 'superseded' | 'withdrawn';
 export type Tombstone = { id: string; digest: string; code: string; at: string };
 export type Staged = { id: string; state: LessonState; /** Current lessons on the same symbols, for the reviewer to compare. */ related: string[] };
-export type ForgetReceipt = { lessons: string[]; records: number; remaining: number; ledger: Mark };
+export type ForgetReceipt = { lessons: string[]; records: number; remaining: number; ledger: Mark; /** False while another connection keeps removed text in the log. Run it again later. */ cleared: boolean };
 
 const MIGRATIONS: readonly Migration[] = [{
   id: 1, name: 'verified experience',
@@ -33,7 +33,7 @@ export class ExperienceStore {
   constructor(db: Database, options: ExperienceOptions) { this.#db = db; this.#o = options; if (!options.readOnly) db.migrate('memory_experience', MIGRATIONS); }
 
   stage(value: Lesson, records: readonly ContractRecord[], ledger: LedgerEntry[]): Staged {
-    assertLedger(ledger, this.seen());
+    this.#see(ledger);
     const l = checkEvidence(value, records, this.#o.trust.project);
     if (isWithdrawn(l, records, ledger)) refuse('SOURCE_WITHDRAWN', 'a source behind the lesson was withdrawn');
     checkHoldout(l, records, this.#o.guard);
@@ -56,7 +56,7 @@ export class ExperienceStore {
    * is not overruled: both stop being served until `resolve`.
    */
   admit(id: string, review: Review, decision: Decision, ledger: LedgerEntry[]): { state: LessonState; conflicts: string[]; superseded: string[] } {
-    assertLedger(ledger, this.seen());
+    this.#see(ledger);
     return this.#db.transaction(() => {
       const { lesson: l, records } = this.#one(id, ['staged']), b: Bundle = { lesson: l, records, review, decision };
       checkEvidence(l, records, this.#o.trust.project);
@@ -72,7 +72,6 @@ export class ExperienceStore {
       const state: LessonState = conflicts.length ? 'conflicting' : 'verified';
       this.#set(id, state, conflicts.length ? 'CONFLICT' : 'ADMITTED', decision.actor.id);
       for (const c of conflicts) this.#set(c, 'conflicting', 'CONFLICT', decision.actor.id);
-      this.#see(ledger);
       return { state, conflicts, superseded: old };
     });
   }
@@ -142,27 +141,25 @@ export class ExperienceStore {
 
   /**
    * Removes every lesson that rests on a withdrawn source, whatever its state. Reads were blocked before this
-   * ran. The tombstone keeps an id, a digest, a code and a time, and none of the text.
+   * ran. With `idleSince`, lessons out of service for that long go too. The tombstone keeps an id, a digest, a code and a time, and none of the text.
    */
-  purge(ledger: LedgerEntry[]): ForgetReceipt {
-    assertLedger(ledger, this.seen());
+  purge(ledger: LedgerEntry[], idleSince?: string): ForgetReceipt {
     const receipt = this.#db.transaction(() => {
+      this.#see(ledger);
       const hit = () => this.#load(null).filter((b) => isWithdrawn(b.lesson, b.records, ledger));
       const out = this.#forget(hit().map((b) => b.lesson.id), 'SOURCE_WITHDRAWN', 'system:memory');
-      this.#see(ledger);
+      if (idleSince) { const old = this.#forget(this.#idle(idleSince), 'RETENTION', 'system:memory'); out.lessons.push(...old.lessons); out.records += old.records; }
       return { ...out, remaining: hit().length, ledger: markOf(ledger) };
     });
-    this.#vacuum();
-    return receipt;
+    return { ...receipt, cleared: scrub(this.#db) };
   }
   /** Removes named lessons, or those that left service or never entered it before `cutoff`. */
   forget(what: { ids: string[] } | { idleSince: string }, by: string): Omit<ForgetReceipt, 'remaining' | 'ledger'> {
     const out = this.#db.transaction(() => {
-      const ids = 'ids' in what ? what.ids : this.#db.all("SELECT id FROM lessons WHERE state NOT IN ('verified','conflicting') AND since < ? ORDER BY id", [what.idleSince]).map((r) => String(r['id']));
+      const ids = 'ids' in what ? what.ids : this.#idle(what.idleSince);
       return this.#forget(ids, 'ids' in what ? 'FORGOTTEN' : 'RETENTION', by);
     });
-    this.#vacuum();
-    return out;
+    return { ...out, cleared: scrub(this.#db) };
   }
 
   state(id: string): LessonState | 'forgotten' | null {
@@ -172,7 +169,7 @@ export class ExperienceStore {
   tombstones(): Tombstone[] { return this.#db.all('SELECT id, digest, code, at FROM tombstones ORDER BY id') as unknown as Tombstone[]; }
   history(id: string): { state: string; code: string; by: string; at: string }[] { return this.#db.all('SELECT state, code, by, at FROM lesson_events WHERE lesson=? ORDER BY seq', [id]) as never; }
   /** The newest withdrawal this store has seen. */
-  seen(): Mark { const r = this.#db.get("SELECT seq, digest FROM marks WHERE name='ledger'"); return r ? { seq: Number(r['seq']), digest: String(r['digest']) } : { seq: 0, digest: 'genesis' }; }
+  seen(): Mark { return seenBy(this.#db); }
 
   /** Finds an edited log, a state that the log does not explain, and damaged storage. */
   problems(): string[] {
@@ -197,12 +194,17 @@ export class ExperienceStore {
     if (!authentic(this.#o.trust, d)) refuse('NOT_AUTHENTIC', 'the decision is not authentic or was withdrawn');
     return d;
   }
-  #see(ledger: LedgerEntry[]) { const m = markOf(ledger); this.#db.run("INSERT INTO marks VALUES ('ledger',?,?) ON CONFLICT(name) DO UPDATE SET seq=excluded.seq, digest=excluded.digest", [m.seq, m.digest]); }
+  #see(ledger: LedgerEntry[]) { this.#db.transaction(() => remember(this.#db, ledger)); }
   #set(id: string, state: LessonState, code: string, by: string) { this.#db.run('UPDATE lessons SET state=?, since=? WHERE id=?', [state, this.#now(), id]); this.#log(id, state, code, by); }
   #log(lesson: string, state: string, code: string, by: string) {
     const prev = this.#db.get('SELECT seq, digest FROM lesson_events ORDER BY seq DESC LIMIT 1');
     const body = { seq: Number(prev?.['seq'] ?? 0) + 1, lesson, state, code, by, at: this.#now(), previous: String(prev?.['digest'] ?? GENESIS) };
     this.#db.run('INSERT INTO lesson_events VALUES (?,?,?,?,?,?,?,?)', [body.seq, lesson, state, code, by, body.at, body.previous, digestOf(body)]);
+  }
+  /** A lesson past its date left service, even if nothing has noticed yet. Its idle time begins now. */
+  #idle(cutoff: string): string[] {
+    for (const b of this.#load(['verified', 'conflicting'])) if (this.#expired(b)) this.#set(b.lesson.id, 'stale', 'EXPIRED', 'system:memory');
+    return this.#db.all("SELECT id FROM lessons WHERE state NOT IN ('verified','conflicting') AND since < ? ORDER BY id", [cutoff]).map((r) => String(r['id']));
   }
   #forget(ids: string[], code: string, by: string) {
     let records = 0;
@@ -218,8 +220,6 @@ export class ExperienceStore {
     }
     return { lessons: gone, records };
   }
-  /** Removed text must leave the write-ahead log and the free pages too. */
-  #vacuum() { this.#db.run('VACUUM'); this.#db.all('PRAGMA wal_checkpoint(TRUNCATE)'); }
   #one(id: string, states: LessonState[]) {
     const r = this.#db.get('SELECT state FROM lessons WHERE id=?', [id]);
     if (!r) refuse('LESSON_MISSING', 'no such lesson');
@@ -237,6 +237,16 @@ export class ExperienceStore {
     } catch (cause) { throw new AxalError('MEMORY_TAMPERED', 'a stored lesson cannot be read', { cause }); }
   }
 }
+
+export const seenBy = (db: Database): Mark => { const r = db.get("SELECT seq, digest FROM marks WHERE name='ledger'"); return r ? { seq: Number(r['seq']), digest: String(r['digest']) } : { seq: 0, digest: 'genesis' }; };
+/** Checks the ledger and keeps its position, so that an older one is refused from now on. It never moves back. */
+export function remember(db: Database, ledger: LedgerEntry[]): void {
+  const seen = seenBy(db), m = markOf(ledger);
+  assertLedger(ledger, seen);
+  if (m.seq > seen.seq) db.run("INSERT INTO marks VALUES ('ledger',?,?) ON CONFLICT(name) DO UPDATE SET seq=excluded.seq, digest=excluded.digest", [m.seq, m.digest]);
+}
+/** Removed text must leave the free pages and the write-ahead log too. Another open reader can prevent the second. */
+export function scrub(db: Database): boolean { db.run('VACUUM'); return Number(db.all('PRAGMA wal_checkpoint(TRUNCATE)')[0]?.['busy'] ?? 1) === 0; }
 
 /** One topic, overlapping files, and answers that cannot both be followed. */
 export function disagree(a: Lesson, b: Lesson): boolean {

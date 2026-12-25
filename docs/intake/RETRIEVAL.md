@@ -25,7 +25,8 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 5. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
-`purge` then removes the text, index entries, vectors and cached answers, and reports what is left.
+`purge` then removes the text, index entries, vectors and cached answers, and reports what is left. It also
+removes text whose rights have ended, so renewed rights need the source to be indexed again.
 
 ## Run it
 

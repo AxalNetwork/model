@@ -77,6 +77,19 @@ export class EvidenceStore {
     if (ledger.length < seq || (seq > 0 && ledger[seq - 1]!.digest !== this.#meta('ledger_digest'))) throw new RetrievalError('revocation ledger is older than this index or belongs to another history');
   }
 
+  /** Remembers the newest ledger, so that an older one is refused from now on. It never moves back. */
+  #see(ledger: LedgerEntry[]): void {
+    this.assertCurrent(ledger);
+    if (ledger.length > Number(this.#meta('ledger_seq') ?? 0)) { this.#set('ledger_seq', String(ledger.length)); this.#set('ledger_digest', ledgerHead(ledger).digest); }
+  }
+  /** Whether the text may still be kept here, for any purpose it was reviewed for. */
+  #mayHold(s: { rights_key: string; revision: string; digest: string }, ledger: LedgerEntry[], now: string, memo: Map<string, boolean>): boolean {
+    if (isRevoked(ledger, { sourceKey: s.rights_key, contentDigest: s.digest, use: 'indexing' })) return false;
+    const k = `${s.rights_key}|${s.revision}`;
+    if (!memo.has(k)) { const ds = this.#decisions(s.rights_key); memo.set(k, [...new Set(ds.map((d) => d.purpose))].some((purpose) => evaluateRights(ds, ledger, { sourceKey: s.rights_key, revision: s.revision, use: 'indexing', purpose, now }).allowed)); }
+    return memo.get(k)!;
+  }
+
   putDecisions(decisions: RightsDecision[]): void {
     this.#tx(() => {
       // A decision never changes. Otherwise an approval under an old id could replace a denial.
@@ -91,8 +104,9 @@ export class EvidenceStore {
   putSource(s: SourceInput, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void { this.putSources([s], ctx); }
   /** All or nothing. */
   putSources(list: Iterable<SourceInput>, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
-    this.assertCurrent(ctx.ledger);
-    this.#tx(() => { for (const s of list) this.#put(s, ctx); this.#bump(); });
+    // On its own, so that a refused source does not undo it.
+    this.#tx(() => this.#see(ctx.ledger));
+    this.#tx(() => { this.assertCurrent(ctx.ledger); for (const s of list) this.#put(s, ctx); this.#bump(); });
   }
   #put(s: SourceInput, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
     utcMs(s.observedAt);
@@ -116,16 +130,23 @@ export class EvidenceStore {
     this.#db.prepare('DELETE FROM source WHERE id=?').run(source);
   }
 
-  async embedAll(e: Embedder): Promise<number> {
+  /** `read` is asked before every batch, so withdrawn or expired text never reaches the model. */
+  async embedAll(e: Embedder, read: () => { ledger: LedgerEntry[]; now: string }): Promise<number> {
     if (e.local !== true) throw new RetrievalError('only a local embedder may read the index');
-    const rows = this.#db.prepare('SELECT id, text FROM chunk c WHERE NOT EXISTS (SELECT 1 FROM vector v WHERE v.chunk=c.id AND v.model=?) ORDER BY id').all(e.model);
+    const rows = this.#db.prepare('SELECT c.id, c.text, s.rights_key, s.revision, s.digest FROM chunk c JOIN source s ON s.id=c.source WHERE NOT EXISTS (SELECT 1 FROM vector v WHERE v.chunk=c.id AND v.model=?) ORDER BY c.id').all(e.model);
+    let done = 0;
     for (let i = 0; i < rows.length; i += 64) {
-      const batch = rows.slice(i, i + 64), vs = await e.embed(batch.map((r) => r.text as string));
+      const { ledger, now } = read(), memo = new Map<string, boolean>();
+      this.assertCurrent(ledger);
+      const batch = rows.slice(i, i + 64).filter((r) => this.#mayHold(r as never, ledger, now, memo));
+      if (!batch.length) continue;
+      const vs = await e.embed(batch.map((r) => r.text as string));
       if (vs.length !== batch.length || vs.some((v) => v.length !== e.dims)) throw new RetrievalError('embedder returned the wrong shape');
       // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector.
       this.#tx(() => batch.forEach((r, k) => { const v = unit(vs[k]!); this.#db.prepare('INSERT INTO vector SELECT id, ?, ? FROM chunk WHERE id=? AND text=?').run(e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength), r.id as number, r.text as string); }));
+      done += batch.length;
     }
-    return rows.length;
+    return done;
   }
 
   /** One source, one reader, this moment. `skip` means the question is not about this source at all. */
@@ -209,29 +230,31 @@ export class EvidenceStore {
   }
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
   cached(key: string): unknown { const r = this.#db.prepare('SELECT json FROM answer WHERE key=?').get(key); return r ? JSON.parse(r.json as string) : undefined; }
-  cache(key: string, value: unknown, rightsKeys: string[]): void {
+  /** `generation` is the one the answer was made from. If a purge or a change came in between, nothing is kept. */
+  cache(key: string, value: unknown, rightsKeys: string[], generation: number): void {
     if (this.#readOnly) return;
-    this.#tx(() => { this.#db.prepare('INSERT OR REPLACE INTO answer VALUES(?,?)').run(key, canonicalJson(value)); for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k); });
+    this.#tx(() => { if (this.generation !== generation) return; this.#db.prepare('INSERT OR REPLACE INTO answer VALUES(?,?)').run(key, canonicalJson(value)); for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k); });
   }
 
   /**
-   * Physically removes everything the ledger withdraws. Reads are already blocked by the ledger itself, so this
+   * Physically removes everything the ledger withdraws, and everything whose rights have ended at `now`. Reads are already blocked by the ledger itself, so this
    * may run later. The receipt counts what is left, and anything above zero is a failure.
    */
-  purge(ledger: LedgerEntry[]): PurgeReceipt {
-    this.assertCurrent(ledger);
+  purge(ledger: LedgerEntry[], now: string): PurgeReceipt {
+    utcMs(now);
     const receipt = this.#tx(() => {
+      this.#see(ledger);
+      const memo = new Map<string, boolean>();
       const count = (sql: string, ...a: (string | number)[]) => this.#db.prepare(sql).get(...a)!.n as number;
-      const gone = (blocks: 'indexing' | 'retrieval') => this.#db.prepare('SELECT id, rights_key, digest FROM source').all().filter((s) => isRevoked(ledger, { sourceKey: s.rights_key as string, contentDigest: s.digest as string, use: blocks }));
+      const gone = () => this.#db.prepare('SELECT id, rights_key, revision, digest FROM source').all().filter((s) => !this.#mayHold(s as never, ledger, now, memo));
       const r: PurgeReceipt = { seq: ledger.length, head: ledgerHead(ledger).digest, sources: 0, chunks: 0, vectors: 0, cachedAnswers: 0, remaining: 0 };
       r.cachedAnswers = Number(this.#db.prepare('DELETE FROM answer').run().changes);
-      for (const s of gone('indexing')) {
+      for (const s of gone()) {
         const id = s.id as number;
         r.sources++; r.chunks += count('SELECT count(*) n FROM chunk WHERE source=?', id); r.vectors += count('SELECT count(*) n FROM vector WHERE chunk IN (SELECT id FROM chunk WHERE source=?)', id);
         this.#drop(id);
       }
-      r.remaining = gone('indexing').length + count('SELECT count(*) n FROM lex WHERE rowid NOT IN (SELECT id FROM chunk)') + count('SELECT count(*) n FROM vector WHERE chunk NOT IN (SELECT id FROM chunk)');
-      this.#set('ledger_seq', String(ledger.length)); this.#set('ledger_digest', ledgerHead(ledger).digest);
+      r.remaining = gone().length + count('SELECT count(*) n FROM lex WHERE rowid NOT IN (SELECT id FROM chunk)') + count('SELECT count(*) n FROM vector WHERE chunk NOT IN (SELECT id FROM chunk)');
       this.#bump();
       return r;
     });
