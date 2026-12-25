@@ -40,8 +40,28 @@ node eval/spec/verify-pack.ts development.pack.json qualification.pack.json --st
 
 This runs where the packs are kept and prints codes and counts only. It checks the commitments, quotas,
 split overlap and gold spans, that each case can be passed by its own gold, and that an empty answer passes
-nothing. The public manifests go to `manifests/`. **They are not published yet: the packs are still being
-written.** Until both exist, no development or qualification score can be reported.
+nothing. The public manifests are
+[`manifests/development.json`](manifests/development.json) and
+[`manifests/qualification.json`](manifests/qualification.json).
+
+## How the packs were made
+
+| Kind of case | Source | Evidence kept in the pack or its records |
+| --- | --- | --- |
+| Questions about the code | Written against the pinned tree | Gold spans. Graders without the answers derived each value from the cited lines |
+| Coding, tests and security review | Merged StudioOS fixes | A replay: the hidden test failed on the base and passed on the fix |
+| CI and release causes | Synthetic incidents modelled on the workflows, and merged workflow fixes | Development incidents were blind-graded. Fixes have a replay |
+
+Fixes in the development pack were merged before 20 November 2026, those in the qualification pack on or after it.
+
+**The packs are sealed, not accepted.** Each manifest lists what is `outstanding`. Above all, one account
+drafted, graded and sealed them. No system has been scored on them.
+
+Blind grading has a limit: a grader who sees only the cited lines cannot notice that a line is missing.
+Two graders once agreed on the same wrong path for that reason. A grader with the tree at hand found it.
+
+A second session read each of the 96 coding and test tasks against its hidden test: 80 were fair as written.
+The wording of 15 and the hidden files of one were corrected. The corrections were not reviewed again.
 
 ## Grading
 
