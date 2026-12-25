@@ -1,0 +1,11 @@
+# Cloudflare connector
+
+Specialist reads, checks and plans for Cloudflare. Nothing here is connected: every result so far comes from a mock.
+
+| Folder | Issue | What it does |
+| --- | --- | --- |
+| `observations/` | #36 | Reads metrics, builds, deployments and cost through fixed templates. [Documentation](docs/observations.md) |
+| `testing/` | | A synthetic Cloudflare for tests. Do not import it from other code. |
+
+Session 04 owns the transport, the credentials and the tool registry (#32, #33). This package only declares what it
+needs from them, in [`observations/port.ts`](observations/port.ts).
