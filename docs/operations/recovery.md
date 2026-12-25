@@ -1,0 +1,111 @@
+# Recovery
+
+Halt first (`npm run ops -- halt --reason "..."`), then choose. Each section has a drill in
+[`drills/manifest.json`](../../drills/manifest.json).
+
+## What can be rebuilt
+
+| Data | If it is lost |
+| --- | --- |
+| `state.sqlite`: plans, decisions, receipts, reviews, model pins | Only a backup brings it back |
+| Source mirror, code graph, research index | Rebuild from the source. Never back these up |
+| Model files | Download again, and compare the digest |
+| Remote approvals and the remote switch | Start empty after a restore. Approve again |
+| Evidence and cost records kept in another file | Not in this snapshot. #12 and #15 own those files |
+
+## Back up
+
+```bash
+npm run ops -- backup --id 2026-12-24
+```
+
+This is safe while the system runs. The folder appears only when it is complete. **Write the printed
+`digest` into the approval, outside the backup.** The approver compares it later.
+
+## Restore
+
+You need the snapshot, its approved digest and the current revocation list from the rights owner.
+
+1. Halt, and stop every process that uses the state.
+2. Move `state.sqlite`, `state.sqlite-wal` and `state.sqlite-shm` to a private folder. Keep them. The
+   restore refuses with `TARGET_EXISTS` while one of them is there, because SQLite would replay the old log.
+3. Run:
+
+```bash
+npm run ops -- restore --id 2026-12-24 --approved sha256:... --revocations revocations.json
+```
+
+The result:
+
+- is halted, under a new halt that no earlier decision can lift;
+- holds no usable lease. New lease numbers are higher than any ever given out, provided the clock of this
+  machine is right. Check the clock first;
+- has no revoked record and no claim that rests on one;
+- has forgotten everything after the snapshot, **including decisions that were revoked since**. That is
+  why nothing resumes without a new decision.
+
+If it is interrupted, no `state.sqlite` appears. Run it again.
+
+The list has this form. An empty `revoked` is allowed, a missing file is not:
+
+```json
+{ "project": "studioos-engineering", "asOf": "2026-12-24T12:00:00.000Z", "revoked": ["src_0123456789abcdef"] }
+```
+
+## Damaged state
+
+1. `npm run ops -- status` shows `state` as failed.
+2. Move the damaged files to a private folder. They may still hold evidence, so do not delete them.
+3. [Restore](#restore) the newest snapshot that verifies.
+4. List what is missing: anything between the snapshot and the damage. Recorded costs from that time are
+   unknown, not zero.
+
+## No backup
+
+Everything in the state is lost. Run `init` to start empty, then rebuild mirrors and indexes. Work that was
+running must be treated as unknown. The programme owner accepts the loss in writing.
+
+## Revoke
+
+A source:
+
+```bash
+npm run ops -- revoke --revocations revocations.json
+```
+
+This deletes the source and every claim that rests on it, cancels open plans that cite them, and removes the
+text from the database files. Then rebuild every index, make a new backup, and delete the backups that
+`retire` lists. A plan that cites
+one of them, running or finished, loses its free text and keeps its states, events and approved digest. The
+records of tasks and reviews stay for audit. If one quotes the source, revoke that record too.
+
+A decision or a tool: the authority (#4) stops recognising it, and the next start or write is refused.
+Nothing needs a restart.
+
+## Rebuild an index
+
+An index is derived, so never repair one. Delete it and build it again from permitted sources at one exact
+commit. Two builds from the same input have the same digest. The code graph uses `src/mirror/` and
+`src/graph/` (#7, #8), and research uses `src/retrieval/` (#9).
+
+## Model rollback
+
+`ModelPins.rollback(reason)` goes back to the last model that is still approved and unchanged, and withdraws
+every newer one. When none is left it throws `NO_ROLLBACK_TARGET` and withdraws the rejected model too. Then the
+system has no model, which is safe: planning, code search and recovery do not need one. A withdrawn model
+needs a decision made after the withdrawal. Never point it at files that nobody approved.
+
+## Costs after a crash
+
+Attempts without a final receipt count their whole budget. Compare them with the ledger (#12). A charge
+that nobody can determine stays unknown and needs a person. It is never set to zero.
+
+## Changed evidence
+
+A receipt whose bytes changed is quarantined at the next read and stays unreadable. Keep it, find out who
+could write there, and store the original again under a new record.
+
+## Notifications are down
+
+Nothing local waits for them. Reports stay in the outbox and are sent later, in order, unless they expire.
+While they are down nobody is told about problems, so look at `status`.

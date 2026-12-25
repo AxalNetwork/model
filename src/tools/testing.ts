@@ -8,7 +8,7 @@ export const SPONSOR = 'human:approver-1';
 /** Looks like a secret on purpose, so a test can prove that it never comes back out. */
 export const CREDENTIAL = 'synthetic-credential-that-must-not-leak';
 
-export type Behaviour = (request: { method: string; id: string; name: string | null; args: Record<string, unknown> }, exchange: Exchange) => Promise<Partial<ExchangeResponse>> | Partial<ExchangeResponse> | null;
+export type Behaviour = (request: { method: string; id: string; name: string | null; args: Record<string, unknown> }, exchange: Exchange) => Promise<Partial<ExchangeResponse> | null> | Partial<ExchangeResponse> | null;
 export const bytes = async function* (...chunks: (string | Uint8Array)[]): AsyncIterable<Uint8Array> { for (const c of chunks) yield typeof c === 'string' ? Buffer.from(c) : c; };
 export const json = (value: unknown): Partial<ExchangeResponse> => ({ body: bytes(JSON.stringify(value)) });
 
