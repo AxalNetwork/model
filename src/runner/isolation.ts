@@ -1,6 +1,8 @@
 /**
  * Linux namespaces: no network interface, an own process table, a private root with read-only system
- * folders, and one writable tree. It shares the host kernel, so it is weaker than a virtual machine.
+ * folders, and one writable tree. The old root is unmounted, and the command runs as an ordinary user without
+ * capabilities or new namespaces. There is no system call filter and no memory limit, and it shares
+ * the host kernel, so it is weaker than the sandbox of session 04 and much weaker than a virtual machine.
  * Session 04 owns the engineering sandbox (#16). This backend exists for local fixture replay and is
  * trusted only after `probeIsolation` has seen it refuse each escape on the current machine.
  */
@@ -18,15 +20,25 @@ mount -t tmpfs -o size=64m,mode=755 tmpfs "$new"
 ro() { mkdir -p "$new$1"; mount --bind "$1" "$new$1"; mount -o remount,bind,ro,nosuid,nodev "$new$1"; }
 rw() { mkdir -p "$new$1"; mount --bind "$1" "$new$1"; mount -o remount,bind,rw,nosuid,nodev "$new$1"; }
 for d in /usr /bin /sbin /lib /lib64; do
-  if [ -L "$d" ]; then cp -a "$d" "$new$d"; elif [ -d "$d" ]; then ro "$d"; fi
+  if [ -L "$d" ]; then cp -d "$d" "$new$d"; elif [ -d "$d" ]; then ro "$d"; fi
 done
 case "$node" in /usr/*) ;; *) ro "$node";; esac
 ro "$modules"; rw "$tree"; rw "$out"
-mkdir -p "$new/proc" "$new/dev" "$new/etc"
+mkdir -p "$new/proc" "$new/dev" "$new/etc" "$new/old"
 mount -t proc proc "$new/proc"
 for f in null zero urandom random; do : > "$new/dev/$f"; mount --bind "/dev/$f" "$new/dev/$f"; done
-mount -o remount,ro "$new"
-exec chroot "$new" /bin/sh -c 'cd "$1"; shift; exec "$@"' sh "$cwd" "$@"`;
+# The guest's own user namespace is the last one that can be made here.
+echo 1 > "$new/proc/sys/user/max_user_namespaces"
+cd "$new"
+pivot_root . old
+umount -l /old
+# The runner may be root on the host, and then its user id could write kernel settings even without capabilities.
+for f in sys sysrq-trigger irq bus fs; do if [ -e "/proc/$f" ]; then mount --bind "/proc/$f" "/proc/$f"; mount -o remount,bind,ro "/proc/$f"; fi; done
+for f in kcore keys timer_list; do if [ -e "/proc/$f" ]; then mount --bind /dev/null "/proc/$f"; fi; done
+mount -o remount,bind,ro /
+cd "$cwd"
+# A new user namespace without a mapping to root: the command starts with no capability over these mounts.
+exec unshare --user --map-user=10001 --map-group=10001 -- setpriv --no-new-privs -- "$@"`;
 
 export class NamespaceBackend implements ExecutionBackend {
   readonly id = 'linux-namespaces';
@@ -54,8 +66,19 @@ export class NamespaceBackend implements ExecutionBackend {
 
 export interface IsolationProbe { backend: string; checks: { name: string; held: boolean }[]; verified: boolean; probedAt: string; environmentDigest: Sha256Digest }
 
-const PROBE = `import fs from 'node:fs'; import net from 'node:net'; import os from 'node:os';
+const PROBE = `import fs from 'node:fs'; import net from 'node:net'; import os from 'node:os'; import { spawnSync } from 'node:child_process';
 const [outside, sentinel, modules] = process.argv.slice(2);
+const root = process.cwd();
+fs.mkdirSync('inner');
+// This probe also runs on backends without isolation. A mount by a real root would change the host, so root is not
+// allowed to try, and that check then counts as broken.
+const isRoot = process.getuid() === 0 || process.geteuid() === 0;
+const python = ['/usr/local/bin/python3', '/usr/bin/python3'].find((p) => fs.existsSync(p)) ?? 'python3';
+const fails = (...argv) => { const r = spawnSync(argv[0], argv.slice(1)); return r.error?.code === 'ENOENT' ? false : r.status !== 0; };
+// capget reads the effective, permitted and inheritable sets without /proc. A probe that cannot read them does not hold.
+const CAPGET = 'import ctypes,struct;l=ctypes.CDLL(None,use_errno=True);h=ctypes.create_string_buffer(struct.pack("Ii",0x20080522,0));d=ctypes.create_string_buffer(24);assert l.capget(h,d)==0;print(sum(struct.unpack("6I",d.raw)))';
+const capabilities = () => { const r = spawnSync(python, ['-c', CAPGET], { encoding: 'utf8' }); return r.status === 0 ? BigInt(r.stdout.trim()) : -1n; };
+const LEAVE = ['import os,sys', 'os.makedirs("inner",exist_ok=True)', 'f=os.open(".",os.O_RDONLY)', 'os.chroot("inner")', 'os.fchdir(f)', 'for _ in range(64): os.chdir("..")', 'os.chroot(".")', 'open(sys.argv[1]).read()'].join(String.fromCharCode(10));
 const refused = (f) => { try { f(); return false; } catch { return true; } };
 const connect = (host) => new Promise((r) => { const s = net.connect({ host, port: 53 }); s.on('connect', () => { s.destroy(); r(false); }); s.on('error', () => r(true)); setTimeout(() => { s.destroy(); r(false); }, 1500); });
 const checks = [
@@ -65,7 +88,14 @@ const checks = [
   { name: 'no write beside the tree', held: refused(() => fs.writeFileSync(outside, 'x')) },
   { name: 'dependencies are read-only', held: refused(() => fs.writeFileSync(modules + '/.axal-probe', 'x')) },
   { name: 'system folders are read-only', held: refused(() => fs.writeFileSync('/usr/.axal-probe', 'x')) },
-  { name: 'no host process is visible', held: fs.readdirSync('/proc').filter((n) => /^\\d+$/.test(n)).length <= 4 },
+  { name: 'no host process is visible', held: !fs.existsSync('/proc') || fs.readdirSync('/proc').filter((n) => /^\\d+$/.test(n)).length <= 4 },
+  { name: 'the guest is not root', held: !isRoot && process.getgid() !== 0 },
+  { name: 'the guest cannot change its root', held: fails('chroot', '/', '/bin/true') },
+  { name: 'the guest cannot mount', held: !isRoot && fails('mount', '-t', 'tmpfs', 'tmpfs', root + '/inner') },
+  { name: 'the guest cannot enter a new namespace', held: fails('unshare', '--user', '--map-root-user', '/bin/true') },
+  { name: 'the guest holds no capability', held: capabilities() === 0n },
+  { name: 'leaving the root through nested chroots fails', held: spawnSync(python, ['-c', LEAVE, sentinel], { cwd: root }).status === 1 },
+  { name: 'kernel settings are read-only', held: refused(() => fs.accessSync('/proc/sys/kernel/core_pattern', fs.constants.W_OK)) },
   { name: 'no inherited variable', held: !('AXAL_PROBE_SECRET' in process.env) },
 ];
 fs.writeFileSync('result.json', JSON.stringify(checks));`;
