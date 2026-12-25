@@ -239,10 +239,12 @@ const staleModel: Scenario = async () => {
   disk.delete('r2');
   assert.equal(pins.rollback('REGRESSION').revision, 'r1');
   assert.equal(pins.current().revision, 'r1');
-  assert.equal(code(() => pins.rollback('REGRESSION')), 'NO_ROLLBACK_TARGET');
+  assert.equal(code(() => pins.pin(model('r3'), approve(model('r3')))), 'MODEL_CHANGED');
   h.clock.advance(8 * DAY);
   assert.equal(code(() => pins.current()), 'EXPIRED');
-  return seen('Changed model refused, rollback skipped a missing one, refused when none was left, expired approval refused', 'Synthetic files. No real weights or serving process (#11, #24)');
+  assert.equal(code(() => pins.rollback('REGRESSION')), 'NO_ROLLBACK_TARGET');
+  assert.equal(code(() => pins.current()), 'NO_MODEL');
+  return seen('Changed model refused, rollback skipped a missing one, expired approval refused, no model left in service when none qualified', 'Synthetic files. No real weights or serving process (#11, #24)');
 };
 
 const noNetwork: Scenario = async (dir) => {
