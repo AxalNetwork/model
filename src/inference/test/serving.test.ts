@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { AxalError } from '#shared';
 import { loadProfiles } from '../../planner/index.ts';
 import { ModelRegistry, SPECIALTIES, SPECIALTY_RULES, SyntheticModel, type GatewayRequest, type GatewayResult, type Specialty } from '../index.ts';
-import { entry, gateway, qualification } from './support.ts';
+import { card, entry, gateway, qualification } from './support.ts';
 
 const code = (r: GatewayResult): string => (r.status === 'completed' ? 'completed' : r.code);
 const refusals = (r: GatewayResult, id = 'small'): string[] => r.route?.considered.find((c) => c.modelId === id)?.refusals ?? [];
@@ -73,12 +73,24 @@ test('a runtime that keeps failing is left alone, and gets one more try after a 
   const next = async () => { const r = await g.gw.run(g.request()); return [code(r), ...refusals(r)]; };
   assert.deepEqual([await next(), await next()], [['ADAPTER_UNAVAILABLE'], ['ADAPTER_UNAVAILABLE']]);
   const calls = g.model('small').calls;
-  assert.deepEqual(await next(), ['NO_ELIGIBLE_MODEL', 'MODEL_UNHEALTHY']);
+  assert.deepEqual(await next(), ['MODEL_UNHEALTHY']);
   assert.equal(g.model('small').calls, calls);
   now += 10_000;
-  assert.deepEqual([await next(), await next()], [['ADAPTER_UNAVAILABLE'], ['NO_ELIGIBLE_MODEL', 'MODEL_UNHEALTHY']]);
+  assert.deepEqual([await next(), await next()], [['ADAPTER_UNAVAILABLE'], ['MODEL_UNHEALTHY']]);
   now += 10_000; broken = false;
   assert.deepEqual([await next(), (await g.gw.health())[0]], [['completed'], { modelId: 'small', healthy: true, failuresInARow: 0, lastCode: null }]);
+});
+
+test('an unhealthy model is never replaced silently, neither by another local model nor by a hosted one', async () => {
+  const hosted = entry('hosted', { locality: 'hosted', runtime: { name: 'hosted', version: 'mock' }, rateCard: { id: 'costly', version: 1 } });
+  const g = gateway({ models: [{ entry: small, reply: () => ({ fail: 'ADAPTER_UNAVAILABLE' }) }, { entry: entry('zeta') }, { entry: hosted }], options: { health: { failures: 1 }, hosted: { approve: () => true } } });
+  g.ledger.addRateCard(card('costly', 1000));
+  const ask = (over = {}) => g.gw.run(g.request({ allowHosted: true, sensitivity: 'public', ...over }));
+  await ask();
+  const r = await ask();
+  assert.deepEqual([r.status, code(r), g.model('zeta').calls, g.model('hosted').calls], ['refused', 'MODEL_UNHEALTHY', 0, 0]);
+  const chosen = await ask({ exclude: ['small'] });
+  assert.equal(chosen.status === 'completed' && chosen.modelId, 'zeta');
 });
 
 test('a wrong answer or a cancelled call does not make a runtime unhealthy', async () => {
@@ -98,7 +110,7 @@ test('a probe finds a dead runtime without a call, and does not excuse one that 
   const model = new SyntheticModel(small, () => (generates ? 'ok' : { fail: 'ADAPTER_PROTOCOL' }), { ping: async () => { if (!up) throw new AxalError('ADAPTER_UNAVAILABLE', 'down'); } });
   const g = gateway({ models: [{ entry: small, adapter: model }], options: { health: { failures: 1, pauseMs: 1e9 } } });
   assert.deepEqual(await g.gw.health(), [{ modelId: 'small', healthy: false, failuresInARow: 1, lastCode: 'ADAPTER_UNAVAILABLE' }]);
-  assert.deepEqual([code(await g.gw.run(g.request())), model.calls], ['NO_ELIGIBLE_MODEL', 0]);
+  assert.deepEqual([code(await g.gw.run(g.request())), model.calls], ['MODEL_UNHEALTHY', 0]);
   up = true;
   assert.equal((await g.gw.health())[0]!.healthy, true);
   generates = false;

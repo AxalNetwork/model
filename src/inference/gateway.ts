@@ -163,7 +163,6 @@ export class InferenceGateway {
     const decision = route({ capability: r.capability, needsImages: images.length > 0, taskClass: r.taskClass, ...(r.specialty ? { specialty: r.specialty } : {}), sensitivity: r.sensitivity, inputTokens: Math.ceil(largest / 3), inputTokensMax, maxOutputTokens, minAcceptedPpm: r.minAcceptedPpm, exclude: r.exclude ?? [], ...(access.models ? { models: access.models } : {}) }, this.#o.registry, {
       policyVersion: this.#o.policyVersion, now: nowUtc(this.#o.clock), hardwareProfile: this.#o.hardwareProfile, capacityBytes: this.#o.capacityBytes,
       hasAdapter: (id) => this.#o.adapters.has(id),
-      healthy: (id) => this.#health.healthy(id),
       rightsValid: (e) => this.#rightsValid(e),
       price: (e, i, o) => this.#o.ledger.quote(e.rateCard, ceilingOf(e, i, o, r.wallMs)),
       hostedAllowed: r.allowHosted === true && access.localOnly !== true && this.#o.hosted !== undefined,
@@ -171,6 +170,8 @@ export class InferenceGateway {
     state.route = decision;
     if (decision.modelId === null) return stop('refused', 'NO_ELIGIBLE_MODEL', decision.reason);
     const { entry, digest: modelDigest } = this.#o.registry.get(decision.modelId)!;
+    // Reported, not routed around. Another model, above all a hosted one, answers only when the caller excludes this one.
+    if (!this.#health.healthy(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'the runtime of the chosen model keeps failing', true);
     const adapter = this.#o.adapters.get(entry.id)!;
     const inputDigest = digestOf({ messages, images: images.map((i) => i.digest), other: input.kind === 'chat' ? { output: canonicalize(input.output), maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed } : canonicalize(input) });
     if (entry.locality === 'hosted' && this.#o.hosted!.approve({ taskId: r.taskId, payloadDigest: inputDigest, modelId: entry.id, maxMicros: decision.expectedMicros! }) !== true) return stop('refused', 'HOSTED_DISABLED', 'this exact payload is not approved for a hosted model');

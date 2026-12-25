@@ -36,6 +36,8 @@ Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, bec
 After three failures of a runtime in a row the gateway leaves it alone for a minute, then allows one more
 try. Wrong answers and cancelled calls do not count. `gateway.health()` asks each local runtime whether it
 answers; that loads no model and costs nothing. A runtime that answers but fails to generate stays paused.
+A request for a paused model is refused with `MODEL_UNHEALTHY`. No other model takes over unless the caller
+excludes the paused one.
 
 Before it generates, the gateway also asks the runtime what the loaded model can do. A denied capability stops
 the call. One that the runtime does not mention is unknown and does not.
