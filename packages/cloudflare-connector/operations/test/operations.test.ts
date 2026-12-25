@@ -108,6 +108,16 @@ test('when the session ends in the middle, nothing more is sent, not even the wa
   assert.deepEqual([r.state, r.reason], ['needs_person', 'SCOPE_REVOKED']); await s.eng.run(s.p.id); assert.equal(s.platform.calls, calls);
 });
 
+test('permission that ends while the state is read stops the request', async () => {
+  for (const [reason, end] of [['SCOPE_REVOKED', (l: Lab) => { l.scope.live = false; }], ['STOPPED', (l: Lab) => l.engine('other').stop('x')]] as const) {
+    const s = await ready(); s.platform.beforeRead.set(s.platform.reads + 2, () => end(s));
+    assert.deepEqual([(await s.eng.run(s.p.id)).reason, s.platform.calls], [reason, 0]);
+  }
+  const back = await ready(); back.platform.unhealthy.add(buildArtifact('next').digest); // the way back: reads 7 to 9 follow the failed check
+  back.platform.beforeRead.set(back.platform.reads + 8, () => { back.scope.live = false; });
+  assert.deepEqual([(await back.eng.run(back.p.id)).reason, back.platform.calls], ['SCOPE_REVOKED', 2]);
+});
+
 test('a stop voids every earlier approval, and only a person can lift it', async () => {
   const s = await ready(); s.clock.advance(1_000); s.eng.stop('incident');
   assert.deepEqual([(await s.eng.run(s.p.id)).state, s.platform.calls], ['refused', 0]);

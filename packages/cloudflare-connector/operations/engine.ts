@@ -165,6 +165,9 @@ export class OperationEngine {
     if (now === null) return direction === 'do' ? { done: false, code: 'STATE_UNREADABLE' } : { done: false, code: '', end: this.#finish(plan, 'needs_person', 'STATE_UNREADABLE') };
     // Someone else changed the target. Undoing now could destroy their work.
     if (now !== expected) return { done: false, code: '', end: this.#finish(plan, 'needs_person', 'CONCURRENT_CHANGE') };
+    // Reading takes time, so permission is asked once more. Nothing may come between this and the request.
+    const gate = direction === 'do' ? this.#gate(plan, this.#load(plan.id).decision) : this.#inScope() ? null : 'SCOPE_REVOKED';
+    if (gate) return direction === 'do' ? { done: false, code: gate } : { done: false, code: '', end: this.#finish(plan, 'needs_person', gate) };
     const step = this.#stepOf(plan, seq, direction);
     db.transaction(() => {
       this.#renew(plan, fence);
