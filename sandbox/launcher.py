@@ -179,14 +179,61 @@ def guest_init(spec, arch, pivot, capset, calls, report):
             os._exit(0)
 
 
-def supervise(spec, arch, pivot, capset, calls):
-    """Runs as the unprivileged host user, outside the guest."""
+def write_maps(process, uid, gid):
+    """The namespace gets exactly one user and one group. Host root is never among them."""
+    write_file(f"/proc/{process}/setgroups", "deny")
+    write_file(f"/proc/{process}/uid_map", f"{GUEST_ID} {uid} 1")
+    write_file(f"/proc/{process}/gid_map", f"{GUEST_ID} {gid} 1")
+
+
+def enter_namespaces(host_id):
+    """
+    Ends as the unprivileged host user, inside new namespaces.
+
+    Started by root, it creates them before it gives root up. Ubuntu restricts namespaces that
+    ordinary users create, and this way that setting can stay on. A child that stays outside
+    writes the maps, because only a process of the outer namespace may name another user.
+    """
     flags = CLONE_NEWUSER | CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWIPC | CLONE_NEWUTS | CLONE_NEWCGROUP
-    uid, gid = os.getuid(), os.getgid()
-    check(libc.unshare(flags), "NAMESPACES_UNAVAILABLE")
-    write_file("/proc/self/setgroups", "deny")
-    write_file("/proc/self/uid_map", f"{GUEST_ID} {uid} 1")
-    write_file("/proc/self/gid_map", f"{GUEST_ID} {gid} 1")
+    if os.getuid() != 0:
+        uid, gid = os.getuid(), os.getgid()
+        check(libc.unshare(flags), "NAMESPACES_UNAVAILABLE")
+        write_maps("self", uid, gid)
+        return
+    if not isinstance(host_id, int) or host_id < 100000:
+        raise Refused("HOST_ID_INVALID")
+    os.setgroups([])
+    target = os.getpid()
+    reader, writer = os.pipe2(os.O_CLOEXEC)
+    helper = os.fork()
+    if helper == 0:
+        try:
+            os.close(writer)
+            os.close(3)
+            if os.read(reader, 1) == b"1":  # nothing arrives when the parent failed or died
+                write_maps(target, host_id, host_id)
+                os._exit(0)
+        finally:
+            os._exit(1)
+    os.close(reader)
+    created = libc.unshare(flags)
+    problem = ctypes.get_errno()
+    if created == 0:
+        os.write(writer, b"1")
+    os.close(writer)
+    _, status = os.waitpid(helper, 0)
+    if created != 0:
+        raise Refused(f"NAMESPACES_UNAVAILABLE:{errno.errorcode.get(problem, 'UNKNOWN')}")
+    if status != 0:
+        raise Refused("MAPS_REFUSED")
+    os.setresgid(GUEST_ID, GUEST_ID, GUEST_ID)
+    os.setresuid(GUEST_ID, GUEST_ID, GUEST_ID)
+    # Changing the user clears this.
+    check(libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0), "PARENT_LINK_FAILED")
+
+
+def supervise(spec, arch, pivot, capset, calls):
+    """Runs as the unprivileged host user, outside the guest's own process namespace."""
     reader, writer = os.pipe2(os.O_CLOEXEC)
     init = os.fork()
     if init == 0:
@@ -234,18 +281,9 @@ def main():
     os.umask(0o077)
     for path in spec["controlGroups"]:
         write_file(f"{path}/cgroup.procs", str(os.getpid()))
-    if os.getuid() == 0:
-        host_id = spec["hostId"]
-        if not isinstance(host_id, int) or host_id < 100000:
-            raise Refused("HOST_ID_INVALID")
-        os.setgroups([])
-        os.setresgid(host_id, host_id, host_id)
-        os.setresuid(host_id, host_id, host_id)
-        # Changing the user clears both of these.
-        check(libc.prctl(PR_SET_DUMPABLE, 1, 0, 0, 0), "DUMPABLE_FAILED")
-        check(libc.prctl(PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0), "PARENT_LINK_FAILED")
-    if os.getuid() == 0 or os.geteuid() == 0:
-        raise Refused("STILL_ROOT")
+    enter_namespaces(spec["hostId"])
+    if os.getresuid() != (GUEST_ID,) * 3 or os.getresgid() != (GUEST_ID,) * 3 or os.getgroups():
+        raise Refused("WRONG_USER")
     return supervise(spec, arch, pivot, capset, calls)
 
 
@@ -255,5 +293,5 @@ if __name__ == "__main__":
     except Refused as refusal:
         result = {"started": False, "exitCode": None, "signal": None, "timedOut": False, "problem": str(refusal)}
     except (OSError, ValueError, KeyError, TypeError) as problem:
-        result = {"started": False, "exitCode": None, "signal": None, "timedOut": False, "problem": f"LAUNCH_FAILED:{type(problem).__name__}"}
+        result = {"started": False, "exitCode": None, "signal": None, "timedOut": False, "problem": f"LAUNCH_FAILED:{type(problem).__name__}:{errno.errorcode.get(getattr(problem, 'errno', None), 'UNKNOWN')}"}
     os.write(3, json.dumps(result).encode())

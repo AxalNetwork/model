@@ -40,6 +40,8 @@ Each verdict is in the audit log. A call that names a valid task also gets an `O
 - **An answer starts nothing.** It has no field that the broker reads as a request.
 - **Effects are never retried.** After an unclear one, a person approves `happened` or
   `did_not_happen`, and only the second lets the intent run again.
+- **After a crash, call `recover()` once before new calls.** It returns the money of calls that were never
+  sent and keeps the rest held as unknown. A call that recovery ended can no longer send or settle anything.
 
 ## Limits
 
@@ -48,3 +50,4 @@ Each verdict is in the audit log. A call that names a valid task also gets an `O
 - The check for instruction-like text finds common wording only. The real control is that the output has no authority.
 - A server can change a tool between the listing and the call. The output schema still applies, and an effect is limited to what the token allows.
 - Stored answers stay in the local database until it is deleted. There is no retention job yet.
+- A crash between the reservation and the claim leaves money held that `recover()` cannot see. Nothing is overspent, but the ledger needs a person to release it.
