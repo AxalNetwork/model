@@ -1,0 +1,448 @@
+{
+ "seed": "axal-inventory-1",
+ "repository": "AxalNetwork/StudioOS",
+ "commit": "cac104bc9730cf2c80942a48e9d924b1fb06a669",
+ "note": "First n paths of each stratum in order of sha256(seed:path). Files over 200 lines contribute one 130-line window whose start is also hashed. Chosen before the indexer existed.",
+ "items": [
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/consultations.ts",
+   "blob": "57393059bb7c969871fd007ad2503feb5c3e474d",
+   "startLine": 101,
+   "endLine": 230,
+   "fileLines": 267
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/admin_incorporations.ts",
+   "blob": "091845c5a02bda4a76b83a51dc1df99ca616cdc9",
+   "startLine": 1,
+   "endLine": 57,
+   "fileLines": 57
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/notifications.ts",
+   "blob": "b8167b2ddedd59dd53162154119b4adad28caf80",
+   "startLine": 42,
+   "endLine": 171,
+   "fileLines": 530
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/votes.ts",
+   "blob": "411049ad7e4af7291fedac20e859a89f93558382",
+   "startLine": 56,
+   "endLine": 185,
+   "fileLines": 335
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/values.ts",
+   "blob": "24fc708dc9874759efb33748ddc89a4ae58a640d",
+   "startLine": 92,
+   "endLine": 221,
+   "fileLines": 326
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/deck_derive.ts",
+   "blob": "7f5782437afc8a05f1c6825a7eb1f0b1a1c120c4",
+   "startLine": 63,
+   "endLine": 192,
+   "fileLines": 308
+  },
+  {
+   "stratum": "worker-route",
+   "path": "cloudflare-worker/src/routes/admin_program_proposals.ts",
+   "blob": "8459fddc6ec2a78cff47125f6b01ecdaa64c3a44",
+   "startLine": 1,
+   "endLine": 119,
+   "fileLines": 119
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/vectorize.ts",
+   "blob": "d7458a4c4871888f7f854be77689fd41a53c1a77",
+   "startLine": 364,
+   "endLine": 493,
+   "fileLines": 741
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/eventSyndication/copyAssist.ts",
+   "blob": "a11e3392276aaaa69b96e6a228e94b48ba18b6dc",
+   "startLine": 1,
+   "endLine": 133,
+   "fileLines": 133
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/studyRefs/validate.ts",
+   "blob": "dacd58bae99d44b84b813999a614803c08c9d765",
+   "startLine": 1,
+   "endLine": 155,
+   "fileLines": 155
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/archetypeScoring.ts",
+   "blob": "629232e753ecfefed73e23eb3f5a549975d5ead3",
+   "startLine": 97,
+   "endLine": 226,
+   "fileLines": 851
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/agents/agentCandidateStaging.ts",
+   "blob": "6574f777c9d2aa76bbdca0947cbec7af8ce7cd8c",
+   "startLine": 144,
+   "endLine": 273,
+   "fileLines": 325
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/lovable/signups.ts",
+   "blob": "c78d0eac2bb6ea5ab3cb34f5f3d8d25fbb474e21",
+   "startLine": 1,
+   "endLine": 144,
+   "fileLines": 144
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/dealRoomAudit.ts",
+   "blob": "3cb63437295c79eb8841c3405ceb4b67004c8ff8",
+   "startLine": 1,
+   "endLine": 31,
+   "fileLines": 31
+  },
+  {
+   "stratum": "worker-service",
+   "path": "cloudflare-worker/src/services/stripeCutover.ts",
+   "blob": "27229eb16c8eeb85d657f19f789866abe4cc628f",
+   "startLine": 49,
+   "endLine": 178,
+   "fileLines": 260
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/learning/VideoAnalyticsSheet.jsx",
+   "blob": "6936e451706f93ba1a02f72bd5bf45a84ef03042",
+   "startLine": 1,
+   "endLine": 82,
+   "fileLines": 82
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/admin/grants/ProgramGrantsHistory.jsx",
+   "blob": "5abb4d83fac7a127b3546cc1866d797fc4b59127",
+   "startLine": 1,
+   "endLine": 137,
+   "fileLines": 137
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/work/TaskDraft.jsx",
+   "blob": "7a813cf7a216c6138840180d64b8eb8ae64972ef",
+   "startLine": 1,
+   "endLine": 24,
+   "fileLines": 24
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/work/WorkPage.jsx",
+   "blob": "4ddc32d60a013f8844604a76b83951022560a29e",
+   "startLine": 96,
+   "endLine": 225,
+   "fileLines": 487
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/ColleagueSeatsPanel.jsx",
+   "blob": "372afcb1a1a505f50454be45357cf1a593f4a779",
+   "startLine": 26,
+   "endLine": 155,
+   "fileLines": 250
+  },
+  {
+   "stratum": "spa-jsx",
+   "path": "frontend/src/pages/NetworkContacts.jsx",
+   "blob": "3f27489d7f4d93aef2d0415433ff5f3f9019ca93",
+   "startLine": 1,
+   "endLine": 131,
+   "fileLines": 131
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/portfolioProRata.js",
+   "blob": "54021e5081592abf159595de3c0928ab9fb98ef7",
+   "startLine": 1,
+   "endLine": 11,
+   "fileLines": 11
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/fundAdmin.js",
+   "blob": "eb1cc573e3c70b7236ef16514bac374f856fff84",
+   "startLine": 1,
+   "endLine": 81,
+   "fileLines": 81
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/dealViews.js",
+   "blob": "3dd75f5bae0fad970d14e6ba4cf5430f9e462214",
+   "startLine": 1,
+   "endLine": 28,
+   "fileLines": 28
+  },
+  {
+   "stratum": "spa-api",
+   "path": "frontend/src/lib/api/adminPrograms.js",
+   "blob": "888749abf3d1b3e06e638241b17c06a263d051ee",
+   "startLine": 1,
+   "endLine": 23,
+   "fileLines": 23
+  },
+  {
+   "stratum": "spa-js",
+   "path": "frontend/src/pages/account/connectorPilotReturn.js",
+   "blob": "e4304579ae8eb4eab106a24c19f0709638f47f58",
+   "startLine": 1,
+   "endLine": 10,
+   "fileLines": 10
+  },
+  {
+   "stratum": "spa-js",
+   "path": "frontend/src/pages/admin/promos/promoWizard.js",
+   "blob": "38bbfd1e3cd03340becbecb8b398d7e3485b0497",
+   "startLine": 107,
+   "endLine": 236,
+   "fileLines": 237
+  },
+  {
+   "stratum": "spa-js",
+   "path": "frontend/src/components/useEscapeClose.js",
+   "blob": "979b3c7eeec40f7645c3f7ec75297c7d53f8b2de",
+   "startLine": 1,
+   "endLine": 51,
+   "fileLines": 51
+  },
+  {
+   "stratum": "spa-js",
+   "path": "frontend/src/pages/account/builder/apiUsageModel.js",
+   "blob": "5814be77339c7b47da6fb6216732e257a06bfeb6",
+   "startLine": 288,
+   "endLine": 417,
+   "fileLines": 456
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/ci/coverage-matrix.mjs",
+   "blob": "e30b865f01cc8ce43748ee182cb1b9060ac5d925",
+   "startLine": 21,
+   "endLine": 150,
+   "fileLines": 479
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/landing-bot/model/providers.mjs",
+   "blob": "9bafb57e0824e3d4b8ffa0fdbdd3a0806e5e8ca8",
+   "startLine": 1,
+   "endLine": 176,
+   "fileLines": 176
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/remote-latency.mjs",
+   "blob": "79da6d35feb02a8d60a3fe48fe3ef2ce61a2556e",
+   "startLine": 1,
+   "endLine": 62,
+   "fileLines": 62
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/workspace-validation.mjs",
+   "blob": "5d6e06de273cb40af22c93812cad72ef343e5888",
+   "startLine": 1,
+   "endLine": 73,
+   "fileLines": 73
+  },
+  {
+   "stratum": "script",
+   "path": "scripts/lib/selectTests.mjs",
+   "blob": "55205e37bb21d48fd61271414db9aebb2317d219",
+   "startLine": 1,
+   "endLine": 193,
+   "fileLines": 193
+  },
+  {
+   "stratum": "python",
+   "path": "backend/seed.py",
+   "blob": "28560b1613e20d49f87a575eaaedf4b5afe8fdf8",
+   "startLine": 1,
+   "endLine": 94,
+   "fileLines": 94
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/services/invoice_pdf.py",
+   "blob": "e0bf08fa555d009f937f3ea69a559cdffc62643c",
+   "startLine": 1,
+   "endLine": 136,
+   "fileLines": 136
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/api/routes/liquidity.py",
+   "blob": "f5d5d50ac047bff28f50068851a126616568a5fd",
+   "startLine": 1,
+   "endLine": 63,
+   "fileLines": 63
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/api/routes/admin.py",
+   "blob": "aa0ec6999645e8a9214090ab664c2ea0c388470c",
+   "startLine": 13,
+   "endLine": 142,
+   "fileLines": 791
+  },
+  {
+   "stratum": "python",
+   "path": "backend/app/api/routes/dev_stubs.py",
+   "blob": "16268d552b2809e1ed98ca2e2f469a6fb349bb84",
+   "startLine": 1,
+   "endLine": 127,
+   "fileLines": 127
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/202611071012_learning_course_metadata.sql",
+   "blob": "7f1d39ebac81d5e05ba7630f41be86daefca349e",
+   "startLine": 1,
+   "endLine": 29,
+   "fileLines": 29
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/008_due_diligence.sql",
+   "blob": "cf56a5adf44d862ca3107ff8222e86c5fe0c25da",
+   "startLine": 1,
+   "endLine": 153,
+   "fileLines": 153
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/077_network_profile_company.sql",
+   "blob": "769407bea295ea8a61d2f83671ec7140ae2e4790",
+   "startLine": 1,
+   "endLine": 6,
+   "fileLines": 6
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/202612182126_9857_stripe_subscription_ends.sql",
+   "blob": "2cfad469e4aceb9a8d6dbe998f43cb0b75f59f61",
+   "startLine": 1,
+   "endLine": 13,
+   "fileLines": 13
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/199_super_admin.sql",
+   "blob": "84d0615a488a74b4dd0373dd3b50cbc66f2c1904",
+   "startLine": 1,
+   "endLine": 79,
+   "fileLines": 79
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/068_news_articles.sql",
+   "blob": "8d12537c9527ce18123795341b489619fe7cc936",
+   "startLine": 1,
+   "endLine": 91,
+   "fileLines": 91
+  },
+  {
+   "stratum": "sql",
+   "path": "cloudflare-worker/sql/migrations/518_fill_provenance_rail_proposal.sql",
+   "blob": "02e2cde26232771d1ac22923275507503565d353",
+   "startLine": 1,
+   "endLine": 27,
+   "fileLines": 27
+  },
+  {
+   "stratum": "test",
+   "path": "frontend/test/article_queue_client_d1291.test.mjs",
+   "blob": "9de94bc16dc80f00723240ec848649cc934c3df4",
+   "startLine": 1,
+   "endLine": 42,
+   "fileLines": 42
+  },
+  {
+   "stratum": "test",
+   "path": "cloudflare-worker/test/skill_eligibility_8768.test.ts",
+   "blob": "261650959552449fc8d4109a66b388eadc480448",
+   "startLine": 160,
+   "endLine": 289,
+   "fileLines": 290
+  },
+  {
+   "stratum": "test",
+   "path": "cloudflare-worker/test/founder_leftovers_company_scope.test.ts",
+   "blob": "ec2380031db0873ec4cc06adc9b572baab1ee617",
+   "startLine": 124,
+   "endLine": 253,
+   "fileLines": 296
+  },
+  {
+   "stratum": "test",
+   "path": "cloudflare-worker/test/pipeline_company_scope.test.ts",
+   "blob": "5a71eedbb34b4e11db89ac20204aa8542432483a",
+   "startLine": 1,
+   "endLine": 159,
+   "fileLines": 159
+  },
+  {
+   "stratum": "test",
+   "path": "frontend/test/pricing_hero_founder_prices.test.mjs",
+   "blob": "71d26cce7f4f929144b969838089547c6f5fd7af",
+   "startLine": 1,
+   "endLine": 64,
+   "fileLines": 64
+  },
+  {
+   "stratum": "decision",
+   "path": "documentation/architecture/decisions/D5602.md",
+   "blob": "ea7ce5b5eb998249e85dd341e8bdeec681369618",
+   "startLine": 1,
+   "endLine": 49,
+   "fileLines": 49
+  },
+  {
+   "stratum": "decision",
+   "path": "documentation/architecture/decisions/D9043.md",
+   "blob": "5849fb2c8f65217133579a530d200f1292a4dab1",
+   "startLine": 1,
+   "endLine": 30,
+   "fileLines": 30
+  },
+  {
+   "stratum": "decision",
+   "path": "documentation/architecture/decisions/D6479.md",
+   "blob": "246ec2ecc8bdd6c8b5b97feb8303483084afc4d9",
+   "startLine": 1,
+   "endLine": 55,
+   "fileLines": 55
+  },
+  {
+   "stratum": "decision",
+   "path": "documentation/architecture/decisions/D6073.md",
+   "blob": "96a7b2822893829b0b46d91b288791d47750416e",
+   "startLine": 1,
+   "endLine": 45,
+   "fileLines": 45
+  }
+ ]
+}
