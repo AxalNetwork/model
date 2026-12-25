@@ -51,7 +51,7 @@ sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 npm test
 ```
 
 The isolation tests need Linux, `python3` and permission to create control groups, which usually means
-root. The launcher gives root up before it reads anything from the job. Elsewhere these tests are skipped
+root. The launcher gives root up before it mounts, opens or runs anything of the job. Elsewhere these tests are skipped
 with the failed check as the reason. `AXAL_REQUIRE_SANDBOX=1` turns a skip into a failure.
 
 ## Limitations
@@ -65,8 +65,9 @@ with the failed check as the reason. `AXAL_REQUIRE_SANDBOX=1` turns a skip into 
 - `verifyIsolation` tries known ways out. Passing it is evidence, not proof of the absence of others.
 - Measured with Node.js 22.24.0 and 24.24.0 on Linux x86-64 with control groups version 1 only. Version 2 and arm64 are written but have
   never run. The checks must pass on such a machine before anything runs there.
-- Ubuntu 24.04 restricts user namespaces for ordinary users (AppArmor). The checks may fail there until an
-  operator allows this launcher. It has not been tried, so CI on that system proves nothing about isolation yet.
+- Ubuntu 24.04 restricts user namespaces that ordinary users create (AppArmor). The launcher therefore creates
+  them while it is still root and then gives root up, so that setting can stay on. Started without root on such
+  a system, the checks fail and execution stays off.
 - macOS and Windows are not supported. Execution stays off.
 - Timing and shared CPU caches can leak information between jobs that run at the same time.
 - Only plain Node.js commands exist. The StudioOS suites that need workerd, a browser or a network do not
