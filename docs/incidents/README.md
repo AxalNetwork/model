@@ -1,7 +1,7 @@
 # Incidents and offline notifications (#29)
 
-`src/incidents/` joins sanitized observations about one release into an incident with a timeline, and rehearses the
-notifications for it. It has no network and no model. The only notification sink is in memory, and no option names a
+`src/incidents/` joins sanitized observations about one release, or about one resource such as a queue or a database, into an incident
+with a timeline, and rehearses the notifications for it. It has no network and no model. The only notification sink is in memory, and no option names a
 channel, an address or a credential.
 
 ```ts
@@ -31,6 +31,20 @@ connector of #36. `OBSERVATION_JSON_SCHEMA` is the same contract as JSON Schema.
 
 `fromJob`, `fromRun`, `fromCheck`, `fromHostVersion` and `fromMigration` make observations from the records of #10 and
 #20. The caller says which stage and host a job belongs to. What cannot be placed is returned as a gap.
+
+## Resource observations
+
+[`resource.ts`](../../src/incidents/resource.ts) is a second contract, `axal.resource-observation/1`, for what has no release: a queue, a database, a cost.
+The release contract is unchanged, and a test pins its digest. Use `observeResource` or `RESOURCE_OBSERVATION_JSON_SCHEMA`.
+
+- **No release is made up.** `release` is `null` unless a verified record names it, with its repository, commit and evidence digest.
+- **Unknown is never well.** `normal` needs a complete value within its limit. A partial read has a `lowerBound`, not a value. An unknown status names its gap.
+- **`shared`** means that a whole account or zone was measured, so the result is not proven to be this resource's.
+- **One engine takes both kinds.** `engine.releases()` and `engine.resources()` give them apart. A release incident and a resource incident are never merged.
+- **One outbox and one timeline.** An incident, a notification and an outbox now have version 2, with the kind of the incident. `IncidentTimeline` is the port for steps
+  such as a check or a person's decision, and `renderTimeline(incident, steps)` shows both in order.
+
+`fixtures/incidents/resource-scenarios.json` holds the scenarios.
 
 ## How the state is decided
 

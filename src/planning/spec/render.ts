@@ -21,7 +21,7 @@ export function renderBody(spec: Specification, related: readonly RelatedItem[])
     `Out of scope:\n${list(spec.exclusions, 'Nothing was excluded by the request.')}`,
     '### Files owned', list(write.map((entry) => `${code(entry.path)} (${entry.role === 'create' ? 'new' : 'change'})`), 'Not known yet.'),
     '### Decision and migration numbers', list([...(spec.documentation.some((item) => item.path.includes('D<n>')) ? ['Decision: the number of this issue'] : []), ...(spec.migration.path ? [`Migration: ${code(spec.migration.path.split('/').at(-1)!)}`] : [])]),
-    '### Dependencies', list([...spec.dependencies.map((item) => `#${item.issue} (${item.state})`), ...near.map((item) => `#${item.number}: ${item.relation}`)]),
+    '### Dependencies', list([...spec.dependencies.map((item) => `#${item.issue} (${item.state}${item.via === null ? '' : `, through #${item.via}`})`), ...near.map((item) => `#${item.number}: ${item.relation}`)]),
     '### Done when', list(spec.acceptance.map((item) => item.text)),
     '### Risk', `${spec.risk.level[0]!.toUpperCase()}${spec.risk.level.slice(1)}.\n${list(spec.risk.reasons, 'No risk was found by rule.')}`,
     '### Undo', list(spec.reversal),

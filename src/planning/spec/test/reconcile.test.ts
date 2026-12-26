@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { openWorkOn, reconcileBacklog, type BacklogSnapshot, type FindingCode, type Reconciliation } from '../index.ts';
-import { AS_OF, backlogOf, type IssueSeed, type PullSeed } from '../replay.ts';
+import { openWorkOn, plan, reconcileBacklog, type BacklogSnapshot, type FindingCode, type Reconciliation } from '../index.ts';
+import { AS_OF, backlogOf, inputOf, openWorld, readCase, readTree, type IssueSeed, type PullSeed } from '../replay.ts';
 
 const facts = { wasDeleted: (path: string) => path.startsWith('gone/') };
 const run = (issues: IssueSeed[], pulls: PullSeed[] = [], more: Partial<BacklogSnapshot> = {}): Reconciliation => reconcileBacklog(backlogOf({ issues, pulls, claims: [] }, more), { asOf: AS_OF, facts });
@@ -79,4 +79,16 @@ test('two thousand records are read quickly', (t) => {
   const took = performance.now() - start;
   t.diagnostic(`${took.toFixed(0)} ms, ${result.pairs.compared} pairs, ${result.findings.length} findings`);
   assert.ok(took < 5_000);
+});
+
+test('a plan follows its dependencies, and says what the workflow map could not show', async () => {
+  const world = await openWorld(readTree(), { guards: () => ({ established: true, guards: [], gaps: ['the workflow uses rows of a venture, and no check of membership or ownership was found'] }) });
+  try {
+    const item = readCase('feature');
+    const request = { ...item.request, body: `${item.request.body}\n\n\`GET /api/deals/:id\` must show it too.\n\nDepends on #900.` };
+    const result = plan(inputOf(world, { ...item, request, issues: [...item.issues, { number: 900, title: 'First thing', facts: { dependsOn: [901] } }, { number: 901, title: 'Never done', state: 'closed', reason: 'not_planned' }] }));
+    assert.deepEqual(result.specification.dependencies.filter((entry) => entry.issue >= 900), [{ issue: 900, state: 'open', via: null }, { issue: 901, state: 'declined', via: 900 }]);
+    assert.ok(result.specification.unknowns.includes('#901 was closed without being done, and #900 waits for it.'));
+    assert.ok(result.specification.unknowns.some((text) => /no check of membership or ownership/.test(text)));
+  } finally { world.close(); }
 });

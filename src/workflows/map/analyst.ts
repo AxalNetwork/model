@@ -12,7 +12,7 @@
 import { AxalError, canonicalize, compileSchema, digestOf, scanValue } from '#shared';
 import type { SourceRef } from '../../mirror/index.ts';
 import type { AuthorityBasis, Guard, WorkflowTrace } from './contract.ts';
-import { assertTrace, contractCases } from './verify.ts';
+import { assertTrace, contractCases, routeGuards } from './verify.ts';
 
 export const ANALYST_PROFILE = 'venture-workflow-analyst' as const;
 export const ANALYSIS_TASK_SCHEMA = 'axal.workflow-analysis-task/1' as const;
@@ -107,6 +107,16 @@ export function analysisGaps(trace: WorkflowTrace, overlap: Overlap): AnalysisGa
   if (overlap === null) add('overlap-not-checked', 'open issues and pull requests on these files were not read');
   for (const item of overlap ?? []) add('overlap', `${item.kind} #${item.number} holds ${item.path}`);
   return out;
+}
+
+/** The guards of traced routes for the planner, with what an analyst would say is not shown about who may act. */
+export function routeAccess(traces: readonly WorkflowTrace[]): (method: string, path: string) => ReturnType<ReturnType<typeof routeGuards>> & { gaps: string[] } {
+  const guards = routeGuards(traces);
+  return (method, path) => ({
+    ...guards(method, path),
+    gaps: traces.filter((trace) => trace.entry.method === method.toUpperCase() && [trace.entry.path, trace.route.path].includes(path)).slice(0, 1).flatMap((trace) => analysisGaps(trace, []))
+      .filter((gap) => ['actor-not-shown', 'permission-not-shown', 'project-scope-not-shown', 'sponsor-scope-not-shown', 'replay-not-shown'].includes(gap.code)).map((gap) => gap.detail),
+  });
 }
 
 const STEP_FOR: Record<GapCode, AnalysisStep['action']> = {
