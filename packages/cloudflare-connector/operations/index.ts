@@ -5,5 +5,7 @@ export { KIND_RULES } from './rules.ts';
 export { assertPlan, makePlan, type PlanRequest } from './plan.ts';
 export { preview, type Preview } from './preview.ts';
 export { assertProfile, releaseBlockers, wranglerConflicts, type Candidate, type CheckRun, type ReleaseProfile, type WranglerFacts } from './release.ts';
+export { admissionBlockers, ROLLBACK_ACTION, rollbackSubject, type AdmissionContext, type EnvironmentRead, type ReleaseEvidence, type RollbackTarget, type RulesetSnapshot } from './admission.ts';
+export { postureCheck, verifyRemediation, type AfterCheck, type Verification } from './verify.ts';
 export { OperationEngine, type EngineOptions, type OperationResult, type OperationState } from './engine.ts';
 export { receiptOf } from './receipt.ts';

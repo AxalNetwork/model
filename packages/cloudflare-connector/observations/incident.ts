@@ -14,7 +14,7 @@ export type OperationalReading = {
 type Gap = 'access-lost' | 'rate-limited' | 'transport-error' | 'malformed' | 'partial-read' | 'outside-retention' | 'not-collected' | 'sampled-out' | 'result-unusable';
 const GAPS: Record<UnknownReason, Gap> = {
   no_rows: 'not-collected', gaps: 'partial-read', unsettled: 'partial-read', not_eligible: 'not-collected', out_of_retention: 'outside-retention', rate_limited: 'rate-limited', budget_exhausted: 'rate-limited', permission_denied: 'access-lost',
-  truncated: 'partial-read', malformed: 'malformed', foreign_rows: 'malformed', transport_failed: 'transport-error', cost_not_available: 'not-collected', not_applicable: 'not-collected',
+  truncated: 'partial-read', malformed: 'malformed', inconsistent: 'result-unusable', foreign_rows: 'malformed', transport_failed: 'transport-error', cost_not_available: 'not-collected', not_applicable: 'not-collected',
 };
 /** Which release the reading is about. `servedSha` is the commit that had all traffic, or null when that is not known. */
 export type ReleaseFacts = { repository: string; service: string; host: string; releaseSha: string; servedSha: string | null };
@@ -34,6 +34,7 @@ export function toReading(o: Observation, facts: ReleaseFacts, threshold: number
   else if (!requests || requests.metric !== 'requests' || requests.window.from !== o.window.from || requests.window.to !== o.window.to || requests.resource.alias !== o.resource.alias || Object.keys(requests.labels).length > 0) gap = 'result-unusable';
   else if (requests.value.state === 'unknown') gap = GAPS[requests.value.reason];
   else if (requests.value.value === 0) gap = 'not-collected';
+  else if (o.value.value > requests.value.value) gap = 'result-unusable'; // the two counters contradict each other
   else { value = o.value.value / requests.value.value; samples = Math.max(1, Math.round(requests.value.value / (requests.sampling.state === 'sampled' ? requests.sampling.interval : 1))); }
   if (value !== null && facts.servedSha === null) { value = null; gap = 'result-unusable'; }
   const seconds = Math.max(1, Math.round((Date.parse(o.window.to) - Date.parse(o.window.from)) / 1_000));

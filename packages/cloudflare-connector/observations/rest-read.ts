@@ -12,7 +12,7 @@ const SHA = /^[0-9a-f]{40}$/;
 const OUTCOMES = ['success', 'failure', 'canceled', 'other'] as const;
 export type BuildRun = { commitSha: string | null; outcome: (typeof OUTCOMES)[number]; finishedAt: string; durationMs: number | null };
 /** One product on one day. It belongs to the account, or to a zone when Cloudflare says so. Never to a Worker. */
-export type Charge = { day: string; service: string; costMicros: number; currency: string; zone: string | null; quantity: number; unit: string };
+export type Charge = { day: string; service: string; costMicros: number; currency: string; zone: string | null; /** It belongs to a zone that this session may not see. */ outside: boolean; quantity: number; unit: string };
 export type Bill = { state: 'read'; charges: readonly Charge[]; complete: boolean } | { state: 'unknown'; reason: UnknownReason };
 
 /** Reads that use plain API paths. Each path is built here from granted identifiers. */
@@ -195,5 +195,5 @@ function chargeOf(raw: Json, account: Grant, at: ReadContext): Charge | 'foreign
   const { ServiceName: service, BillingCurrency: currency, ConsumedUnit: unit, ZoneId: zone } = raw;
   if (start === null || cost === null || quantity === null || typeof service !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9 ()&/+.,_-]{0,79}$/.test(service) || typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
   const known = typeof zone === 'string' && zone !== '' ? at.scope.find('zone', account.alias, zone) : null;
-  return { day: toUtc(start).slice(0, 10), service, costMicros: Math.round(cost * 1_000_000), currency, zone: known?.alias ?? null, quantity, unit: typeof unit === 'string' && /^[A-Za-z0-9 /()-]{1,40}$/.test(unit) ? unit : 'unknown' };
+  return { day: toUtc(start).slice(0, 10), service, costMicros: Math.round(cost * 1_000_000), currency, zone: known?.alias ?? null, outside: known === null && zone !== undefined && zone !== null && zone !== '', quantity, unit: typeof unit === 'string' && /^[A-Za-z0-9 /()-]{1,40}$/.test(unit) ? unit : 'unknown' };
 }

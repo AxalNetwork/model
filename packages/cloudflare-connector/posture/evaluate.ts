@@ -8,14 +8,17 @@ export type Finding = {
   id: string; control: string; severity: Severity; confidence: Confidence; resource: string;
   statement: string;
   /** Where it was seen: a section, a field and a closed description. Never a raw value, expression or identity. */
-  evidence: { section: SectionName; field: string; saw: string };
+  evidence: { section: SectionName; field: string; saw: string; /** Digest of the whole section that was read, so that two reports can be compared. */ digest: string };
   remediation: string; validation: string;
 };
 export type ControlResult = { control: string; severity: Severity; state: 'passed' | 'violated' | 'excepted' | 'unknown'; reason: string | null };
+/** How much of one area was answered. A control that the owner does not ask for is no answer. */
+export type AreaCoverage = { area: string; asked: number; answered: number; notAsked: number; unread: string[] };
 export type PostureReport = {
   schemaVersion: typeof POSTURE_SCHEMA; readAt: string; baseline: string; captureDigest: string;
   results: ControlResult[]; findings: Finding[]; exceptions: { control: string; resource: string; approvedBy: string; expiresAt: string }[];
   counts: Record<ControlResult['state'], number>;
+  coverage: AreaCoverage[];
   /** True only when every control was answered and none is violated. */
   clean: boolean;
 };
@@ -36,6 +39,8 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
   const now = parseUtc(capture.readAt);
   const usable = baseline.exceptions.filter((e) => /^human:/.test(e.approvedBy) && parseUtc(e.expiresAt) > now);
   const findings: Finding[] = []; const exceptions: PostureReport['exceptions'] = [];
+  const digests = new Map<SectionName, string>();
+  const evidenceDigest = (name: SectionName): string => { const known = digests.get(name); if (known) return known; const s = capture[name]; const made = s.state === 'read' ? sectionDigest(name, s.value) : digestOf([name, s.reason]); digests.set(name, made); return made; };
   const results = CONTROLS.map((control): ControlResult => {
     const base = { control: control.id, severity: control.severity };
     if (WANTED[control.id]?.(baseline) === false) return { ...base, state: 'passed', reason: 'NOT_WANTED' };
@@ -59,7 +64,7 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
     });
     for (const hit of open) findings.push({
       id: deriveId('pos', control.id, hit.resource, hit.field), control: control.id, severity: control.severity, confidence: hit.confidence ?? 'certain', resource: hit.resource, statement: control.says,
-      evidence: { section: hit.section, field: hit.field, saw: hit.saw }, remediation: controlOf(control.id).remediation, validation: control.validation,
+      evidence: { section: hit.section, field: hit.field, saw: hit.saw, digest: evidenceDigest(hit.section) }, remediation: controlOf(control.id).remediation, validation: control.validation,
     });
     if (open.length > 0) return { ...base, state: 'violated', reason: null };
     if (undecided !== undefined) return { ...base, state: 'unknown', reason: undecided };
@@ -69,5 +74,9 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
   findings.sort((a, b) => rank[a.severity] - rank[b.severity] || (a.id < b.id ? -1 : 1));
   const counts = { passed: 0, violated: 0, excepted: 0, unknown: 0 };
   for (const r of results) counts[r.state] += 1;
-  return { schemaVersion: POSTURE_SCHEMA, readAt: capture.readAt, baseline: baseline.version, captureDigest: digestOf(capture), results, findings, exceptions, counts, clean: counts.violated === 0 && counts.unknown === 0 };
+  const coverage = [...new Set(CONTROLS.map((c) => c.id.split('.')[0] ?? ''))].map((area): AreaCoverage => {
+    const own = results.filter((r) => r.control.startsWith(`${area}.`)); const asked = own.filter((r) => r.reason !== 'NOT_WANTED'); const open = asked.filter((r) => r.state === 'unknown');
+    return { area, asked: asked.length, answered: asked.length - open.length, notAsked: own.length - asked.length, unread: open.map((r) => `${r.control}: ${r.reason ?? ''}`) };
+  });
+  return { schemaVersion: POSTURE_SCHEMA, readAt: capture.readAt, baseline: baseline.version, captureDigest: digestOf(capture), results, findings, exceptions, counts, coverage, clean: counts.violated === 0 && counts.unknown === 0 };
 }
