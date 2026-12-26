@@ -1,10 +1,10 @@
 import { AxalError, deriveId, nowUtc, parseUtc, type Clock, type Database, type Decision, type Migration } from '#shared';
 import { refusalOf, type Rules } from '../../../src/coordination/index.ts';
 import type { EvidenceItem } from '../../../src/diagnosis/index.ts';
-import { validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
+import { isStale, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
 import { preview, type MockExecutor, type OperationEngine, type Plan } from '../operations/index.ts';
-import type { Incident } from './classify.ts';
-import type { Verdict } from './detect.ts';
+import { alarmKey, type Incident } from './classify.ts';
+import { resourceKey, type Verdict } from './detect.ts';
 import { ACTIONS, propose, type Proposal } from './propose.ts';
 import type { IncidentTimeline, TimelineEntry } from './timeline.ts';
 
@@ -48,14 +48,18 @@ export class Supervisor {
       if (open) {
         const episode = String(open['episode']);
         // Once people look at a proposal, the evidence under it stays as they saw it.
-        if (open['state'] === 'open') db.run('UPDATE cf_episodes SET incident = ? WHERE episode = ?', [JSON.stringify(incident), episode]);
+        const seen = JSON.parse(String(open['incident'])) as Incident; const alarms = new Map(seen.alarms.map((a) => [alarmKey(a), a]));
+        // A new alarm joins the ones that have to be normal before the incident can close.
+        for (const a of incident.alarms) { const old = alarms.get(alarmKey(a)); if (!old || old.until < a.until) alarms.set(alarmKey(a), a); }
+        const merged = [...alarms.values()].sort((a, b) => (alarmKey(a) < alarmKey(b) ? -1 : 1));
+        db.run('UPDATE cf_episodes SET incident = ? WHERE episode = ?', [JSON.stringify({ ...(open['state'] === 'open' ? incident : seen), alarms: merged }), episode]);
         db.run('UPDATE cf_episodes SET repeats = repeats + 1 WHERE episode = ?', [episode]);
-        this.#note(episode, 'repeated', `${incident.class} of ${incident.resource} is seen again`, incident.supporting);
+        this.#note(episode, 'repeated', incident.class, incident.supporting);
         return this.get(episode);
       }
       const episode = deriveId('art', 'cloudflare-episode', incident.id, nowUtc(clock));
       db.run("INSERT INTO cf_episodes VALUES (?, ?, 'open', ?, NULL, NULL, NULL, NULL, NULL, 0, ?)", [episode, incident.id, JSON.stringify(incident), nowUtc(clock)]);
-      this.#note(episode, 'detected', `${incident.class} of ${incident.resource} (${incident.environment}), ${incident.basis}`, incident.supporting);
+      this.#note(episode, 'detected', `${incident.class}:${incident.basis}`, incident.supporting);
       return this.get(episode);
     }));
     this.flush();
@@ -72,8 +76,8 @@ export class Supervisor {
     if (exact) { const look = await preview(exact, this.#o.port); if (look.verdict === 'blocked') return this.#move(episode, 'blocked', `PREVIEW:${look.blockers[0] ?? 'UNKNOWN'}`, 'blocked'); }
     this.#o.db.transaction(() => {
       this.#o.db.run('UPDATE cf_episodes SET proposal = ?, plan = ? WHERE episode = ?', [JSON.stringify(proposal), exact ? JSON.stringify(exact) : null, episode]);
-      if (diagnosis) this.#note(episode, 'diagnosed', `release diagnosis: ${diagnosis.verdict}, ${diagnosis.hypotheses[0]?.cause ?? 'no cause'}`, []);
-      this.#set(episode, 'proposed', null, 'proposed', `${proposal.action}: ${proposal.summary}`);
+      if (diagnosis) this.#note(episode, 'diagnosed', diagnosis.verdict, []);
+      this.#set(episode, 'proposed', null, 'proposed', proposal.action);
     });
     this.flush();
     return this.get(episode);
@@ -84,15 +88,17 @@ export class Supervisor {
     const now = this.#at(episode, 'proposed');
     const subject = now.plan ?? null;
     if (!subject || !now.proposal) throw new AxalError('NOTHING_TO_APPROVE', 'this proposal changes nothing');
+    // A "no" is always welcome. A "yes" during a stop would only wait for the moment somebody lifts it.
+    if (decision.outcome !== 'denied' && this.#stopped(subject.project)) throw new AxalError('STOPPED', 'everything is stopped, so nothing can be approved');
     if (this.#late(now)) return this.#move(episode, 'expired', 'PROPOSAL_EXPIRED', 'expired');
     if (decision.outcome === 'denied') {
       if (decision.actor.type !== 'human' || decision.subject.digest !== subject.digest || this.#o.rules.deciders.isAuthentic(decision) !== true) throw new AxalError('NOT_AUTHENTIC', 'the answer does not belong to this plan');
-      return this.#move(episode, 'rejected', 'REJECTED', 'rejected');
+      return this.#move(episode, 'rejected', 'REJECTED', 'rejected', 'REJECTED', decision.digest);
     }
     const refusal = refusalOf(this.#o.rules, decision, subject, subject.approval.action) ?? (decision.actor.type === 'human' ? null : 'HUMAN_REQUIRED');
     if (refusal) throw new AxalError(refusal, 'the decision does not cover this plan');
     this.#o.db.run('UPDATE cf_episodes SET decision = ? WHERE episode = ?', [JSON.stringify(decision), episode]);
-    return this.#move(episode, 'approved', null, 'approved', `approved by ${decision.actor.id}`);
+    return this.#move(episode, 'approved', null, 'approved', subject.change.kind, decision.digest);
   }
 
   /** Runs the approved plan in the mock. After a crash, calling it again continues the same operation. */
@@ -102,17 +108,18 @@ export class Supervisor {
     const plan = now.plan as Plan; const decision = JSON.parse(String(this.#row(episode)['decision'])) as Decision;
     if (now.state === 'approved') {
       if (this.#late(now)) return this.#move(episode, 'expired', 'PROPOSAL_EXPIRED', 'expired');
+      if (this.#stopped(plan.project)) return this.#move(episode, 'blocked', 'STOPPED', 'blocked');
       if (this.#changesToday() >= this.#o.maxChangesPerDay) return this.#move(episode, 'blocked', 'DAILY_LIMIT', 'blocked');
       try { this.#o.engine.submit(plan, decision); } catch (error) { return this.#move(episode, 'blocked', codeOf(error), 'blocked'); }
       this.#o.db.run('UPDATE cf_episodes SET executed_at = ? WHERE episode = ?', [nowUtc(this.#o.clock), episode]);
-      this.#move(episode, 'executing', null, 'executed', `${plan.change.kind} started`);
+      this.#move(episode, 'executing', null, 'executed', `${plan.change.kind}:started`);
     }
     const result = await this.#o.engine.run(plan.id);
     if (result.state === 'running' || result.state === 'unknown') return this.get(episode);
     if (result.state !== 'succeeded') return this.#move(episode, 'blocked', result.reason ?? result.state, result.state === 'recovered' ? 'recovered' : 'blocked');
     // The clock for new evidence starts when the change is complete, not when it began.
     this.#o.db.run('UPDATE cf_episodes SET executed_at = ? WHERE episode = ?', [nowUtc(this.#o.clock), episode]);
-    return this.#move(episode, 'verifying', null, 'executed', `${plan.change.kind} is complete`);
+    return this.#move(episode, 'verifying', null, 'executed', `${plan.change.kind}:complete`);
   }
 
   /**
@@ -122,14 +129,20 @@ export class Supervisor {
   verify(episode: string, verdicts: readonly Verdict[], releases: Readonly<Record<string, ReleaseHistory>> = {}): Episode {
     const now = this.get(episode);
     if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
-    const rules = new Set(now.incident.supporting.map((e) => ruleKey(e)));
-    const since = now.executedAt ?? now.incident.lastWindow;
-    const mine = verdicts.filter((v) => v.resource === now.incident.resource && v.evidence[0] && rules.has(ruleKeyOf(v)) && v.window.from >= since);
-    if (mine.length === 0 || mine.some((v) => v.state === 'unknown')) return now;
-    if (mine.some((v) => v.state === 'anomaly')) return now.state === 'verifying' ? this.#move(episode, 'blocked', 'NOT_REPAIRED', 'blocked') : now;
-    const history = releases[now.incident.resource];
+    // Each alarm needs its own answer. One signal that is normal again says nothing about the others.
+    const answers = now.incident.alarms.map((a) => {
+      const since = now.executedAt !== null && now.executedAt > a.until ? now.executedAt : a.until;
+      const later = verdicts.filter((v) => alarmKey(v) === alarmKey(a) && v.window.from >= since).sort((x, y) => (x.window.to < y.window.to ? 1 : -1));
+      const newest = later.filter((v) => v.window.to === later[0]?.window.to);
+      const usable = newest.length > 0 && newest.every((v) => v.evidence.length > 0 && !v.evidence.some((o) => isStale(o, this.#o.clock)));
+      return { verdicts: newest, state: !usable ? 'unknown' as const : newest.some((v) => v.state === 'anomaly') ? 'anomaly' as const : newest.every((v) => v.state === 'normal') ? 'normal' as const : 'unknown' as const };
+    });
+    if (answers.some((a) => a.state === 'anomaly')) return now.state === 'verifying' ? this.#move(episode, 'blocked', 'NOT_REPAIRED', 'blocked') : now;
+    if (answers.length === 0 || answers.some((a) => a.state === 'unknown')) return now;
+    const mine = answers.flatMap((a) => a.verdicts); const key = resourceKey(now.incident);
+    const history = Object.hasOwn(releases, key) ? releases[key] : undefined;
     if (now.state === 'verifying' && !(history && mine.every((v) => validatesCurrent(v.window, history)))) return now;
-    return this.#move(episode, 'closed', null, 'closed', 'the signal is normal in a later window');
+    return this.#move(episode, 'closed', null, 'closed', 'EVERY_SIGNAL_NORMAL');
   }
 
   /** Stops every change at once. It needs no approval and works twice. Watching goes on. */
@@ -155,28 +168,28 @@ export class Supervisor {
 
   #row(episode: string): Record<string, unknown> { const r = this.#o.db.get('SELECT * FROM cf_episodes WHERE episode = ?', [episode]); if (!r) throw new AxalError('NOT_FOUND', 'there is no such incident'); return r; }
   #at(episode: string, state: IncidentState): Episode { const now = this.get(episode); if (now.state !== state) throw new AxalError('STATE_CONFLICT', `the incident is ${now.state}, not ${state}`); return now; }
+  /** The stop is stored, so a new process sees it. If it cannot be read, everything counts as stopped. */
+  #stopped(project: string): boolean { try { return this.#o.engine.stopped(project) !== null; } catch { return true; } }
   #late(e: Episode): boolean { return e.proposal !== null && this.#o.clock.nowMs() >= parseUtc(e.proposal.expiresAt); }
   #changesToday(): number { return Number(this.#o.db.get('SELECT count(*) AS n FROM cf_episodes WHERE executed_at > ?', [new Date(this.#o.clock.nowMs() - 86_400_000).toISOString()])?.['n']); }
-  #move(episode: string, to: IncidentState, reason: string | null, type: TimelineEntry['type'], statement?: string): Episode {
-    this.#o.db.transaction(() => this.#set(episode, to, reason, type, statement ?? reason ?? to));
+  #move(episode: string, to: IncidentState, reason: string | null, type: TimelineEntry['type'], code?: string, decision: string | null = null): Episode {
+    this.#o.db.transaction(() => this.#set(episode, to, reason, type, code ?? reason ?? to, decision));
     this.flush();
     return this.get(episode);
   }
-  #set(episode: string, to: IncidentState, reason: string | null, type: TimelineEntry['type'], statement: string): void {
+  #set(episode: string, to: IncidentState, reason: string | null, type: TimelineEntry['type'], code: string, decision: string | null = null): void {
     const from = this.#row(episode)['state'] as IncidentState;
     if (!NEXT[from].includes(to)) throw new AxalError('STATE_CONFLICT', `an incident cannot go from ${from} to ${to}`);
     this.#o.db.run('UPDATE cf_episodes SET state = ?, reason = ? WHERE episode = ?', [to, reason, episode]);
-    this.#note(episode, type, statement, []);
+    this.#note(episode, type, code, [], decision);
   }
-  #note(episode: string, type: TimelineEntry['type'], statement: string, evidence: EvidenceItem[]): void {
+  #note(episode: string, type: TimelineEntry['type'], words: string, evidence: EvidenceItem[], decision: string | null = null): void {
+    const { account, resource, environment } = this.get(episode).incident; const code = words.toUpperCase().replace(/[^A-Z0-9:]+/g, '_');
     const seq = Number(this.#o.db.get('SELECT count(*) AS n FROM cf_timeline')?.['n']) + 1;
     const id = deriveId('art', 'cloudflare-timeline', episode, seq);
-    this.#o.db.run('INSERT INTO cf_timeline VALUES (?, ?, ?, 0)', [id, seq, JSON.stringify({ id, incident: episode, at: nowUtc(this.#o.clock), type, statement, evidence } satisfies TimelineEntry)]);
+    this.#o.db.run('INSERT INTO cf_timeline VALUES (?, ?, ?, 0)', [id, seq, JSON.stringify({ id, incident: episode, subject: { kind: 'resource', account, resource, environment }, at: nowUtc(this.#o.clock), type, code, decision, evidence } satisfies TimelineEntry)]);
   }
 }
 export const isLive = (state: IncidentState): boolean => LIVE.includes(state);
-/** `signal metric labels of resource`, the part of an evidence statement that names what was measured. */
-const ruleKey = (e: EvidenceItem): string => e.statement.split(' (')[0] ?? '';
-const ruleKeyOf = (v: Verdict): string => { const o = v.evidence[0]; return o ? `${o.signal} ${o.metric}${Object.entries(o.labels).map(([k, x]) => ` ${k}=${x}`).join('')} of ${o.resource.alias}` : ''; };
 const codeOf = (error: unknown): string => (error instanceof AxalError ? error.code : 'UNKNOWN');
 export const mayRunAlone = (action: keyof typeof ACTIONS): false => { void ACTIONS[action]; return AUTONOMOUS_EXECUTION; };

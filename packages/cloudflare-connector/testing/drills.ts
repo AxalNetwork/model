@@ -31,7 +31,7 @@ export function desk(l: Lab = lab()) {
   const later = (errors: number, hours = 2) => {
     const now = l.clock.nowMs(); const to = Math.floor(now / HOUR) * HOUR; const from = to - HOUR; const at = (o: Parameters<typeof point>[0]) => point({ ...o, hoursAgo: 1 }, to);
     const observations = [at({ signal: 'worker.invocations', metric: 'requests', resource: 'site-dev', value: 5_000 }), at({ signal: 'worker.invocations', metric: 'errors', resource: 'site-dev', value: errors, unit: 'errors' })];
-    const releases: Record<string, ReleaseHistory> = { 'site-dev': { state: 'read', complete: true, deployments: [{ at: toUtc(from - hours * 60_000), versions: [{ ref: 'ver_a', percentage: 100 }] }, { at: toUtc(from - 9 * HOUR), versions: [{ ref: 'ver_b', percentage: 100 }] }] } };
+    const releases: Record<string, ReleaseHistory> = { 'dev-account/site-dev': { state: 'read', complete: true, deployments: [{ at: toUtc(from - hours * 60_000), versions: [{ ref: 'ver_a', percentage: 100 }] }, { at: toUtc(from - 9 * HOUR), versions: [{ ref: 'ver_b', percentage: 100 }] }] } };
     return { verdicts: look({ observations, releases }, to).verdicts, releases };
   };
   const l0 = (change: Change, environment: Target['environment'] = 'development'): Promise<Plan> => l.plan(change, { ...TARGET, environment });
