@@ -1,8 +1,8 @@
 # MCP server and local models
 
 **Status:** proposed. Issue #37. Tested offline with this server's own tests, the official TypeScript SDK
-1.32.3 and the connection check of Claude Code 2.1.358. Codex 0.180.0 reads the example configuration, but has
-not been connected. No model has chosen tools in a measured test.
+1.32.3, the connection check of Claude Code 2.1.358, and Codex 0.180.0, which connected and listed all 39
+tools. In neither Claude Code nor Codex has a model called a tool. No model has chosen tools in a measured test.
 
 The server speaks MCP over stdio, in version `2026-07-28` and in the older `2025-11-25` and `2025-06-18`.
 It offers one tool for each operation the caller has now, and `cloudflare_targets` for the names to use.
@@ -20,6 +20,7 @@ claude mcp add cloudflare -- node packages/cloudflare-connector/mcp/demo.ts --pr
 ```
 
 **Codex:** copy [codex.config.toml](../examples/codex.config.toml) into `.codex/config.toml`.
+In your user configuration, add `cwd` with the absolute path of the repository: Codex starts the server elsewhere.
 
 **Local MLX agents:** [stdio_client.py](../examples/stdio_client.py) needs only Python. Give `run_turns` a
 function that calls your model: it gets the messages and the tool definitions for the chat template, and

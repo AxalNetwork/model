@@ -106,7 +106,6 @@ function createEngine(options: ConnectorOptions): Connector {
         if (wait > retry.maxWaitMs) throw error;
         const never = new AbortController().signal;
         try { await retry.sleep(wait, signal ?? never); } catch { return refuse('CANCELLED'); }
-        if (signal?.aborted) return refuse('CANCELLED');
       }
     }
   }

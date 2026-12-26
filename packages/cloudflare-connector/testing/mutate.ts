@@ -2,7 +2,8 @@
  * Breaks one guard at a time in a temporary copy and expects a test to fail. A mutant that survives is
  * a guard that nothing tests.
  *
- *   node packages/cloudflare-connector/testing/mutate.ts
+ *   node packages/cloudflare-connector/testing/mutate.ts                 all of them
+ *   node packages/cloudflare-connector/testing/mutate.ts '<what>' ...    only these
  */
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -76,7 +77,6 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['the jurisdictions of a credential are ignored', C, "if (params['jurisdiction'] !== undefined && claims.jurisdictions", "if (false && claims.jurisdictions"],
   ['a refusal is tried again', C, '!REPEATABLE.has(error.code) || ', ''],
   ['a long pause is waited out', C, 'if (wait > retry.maxWaitMs) throw error;', ''],
-  ['a cancelled call is tried again', C, "if (signal?.aborted) return refuse('CANCELLED');\n      }", '}'],
   ['the rate is not reserved', C, "const wait = rate.reserve(keys);\n      if (wait > 0) refuse('RATE_LIMITED', wait);", ''],
   ['a budget is not asked', C, "reservation = options.budget.reserve(r.use) ?? refuse('BUDGET_EXHAUSTED');", "reservation = options.budget.reserve(r.use);"],
   ['a budget is not settled', C, 'options.budget?.settle(reservation, used);', ''],
@@ -113,7 +113,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a changed secret is used', V, ' || this.#fingerprint(secret) !== entry.lease?.fingerprint', ''],
   ['another process may use an old revision', V, "if (this.#state.revision(m.credentialRef) > m.revision) return 'superseded';", ''],
   ['a slow vault beats a revocation', V, "this.#entries.get(credentialRef) !== entry || this.#stateOf(entry) !== 'active' || ", ''],
-  ['two processes count apart', T, "this.#db.exec('BEGIN IMMEDIATE');", "this.#db.exec('BEGIN DEFERRED');"],
+  ['two processes count apart', T, "this.#db.exec('BEGIN IMMEDIATE');\n    try { const value = work(); this.#db.exec('COMMIT'); return value; } catch (error) { this.#db.exec('ROLLBACK'); throw error; }", 'return work();'],
   ['a refused request counts', T, "if (wait === 0) for (const { key } of keys) this.#db", 'for (const { key } of keys) this.#db'],
   ['a short pause ends a long one', T, 'until = max(until, excluded.until)', 'until = excluded.until'],
   ['the vault takes any name', X, "if (!/^[a-z][a-z0-9-]{1,63}$/.test(secretRef)) return failed();", ''],
@@ -144,7 +144,9 @@ const copy = (name: string): string => {
 };
 try {
   if (!(await run(copy('original')))) throw new Error('the tests fail without any mutation');
-  const queue = MUTANTS.map((m, i) => ({ m, i }));
+  const only = process.argv.slice(2);
+  const queue = MUTANTS.map((m, i) => ({ m, i })).filter(({ m }) => !only.length || only.includes(m[0]));
+  const total = queue.length;
   const survived: string[] = [];
   await Promise.all(Array.from({ length: Math.max(1, availableParallelism() - 1) }, async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
@@ -158,7 +160,7 @@ try {
       rmSync(dir, { recursive: true, force: true });
     }
   }));
-  console.log(`${MUTANTS.length - survived.length} of ${MUTANTS.length} mutants were caught`);
+  console.log(`${total - survived.length} of ${total} mutants were caught`);
   for (const what of survived) console.log(`survived: ${what}`);
   process.exitCode = survived.length ? 1 : 0;
 } finally { rmSync(work, { recursive: true, force: true }); }

@@ -71,7 +71,8 @@ before anybody grants one of them.
 What a read may touch is what profile, grant and credential all allow.
 
 - **Vault:** the secret stays in the vault and is read for each request. `commandVault` reads the macOS
-  Keychain or the Linux Secret Service. It has run only against a stand-in for those tools.
+  Keychain (pass `HOME`) or the Linux Secret Service (pass `DBUS_SESSION_BUS_ADDRESS`). It has run only against
+  a stand-in for those tools.
 - **Rotate:** store the new token under a new name and install a manifest with a higher revision. The old token
   serves until the new one is verified. Then an older manifest is refused.
 - **Revoke:** `revoke` stops every process that shares the state file, before its next request. An answer that

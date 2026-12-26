@@ -85,6 +85,7 @@ test('the HTTP transport sends one plain request to the API origin and stops at 
   assert.deepEqual([calls[1]?.url, calls[1]?.init.method, calls[1]?.init.body], ['https://api.cloudflare.com/client/v4/graphql', 'POST', '{"query":"query { x }","variables":{"a":"b"}}']);
   for (const path of ['//evil.example/x', '/../x', '/a/%2e%2e/b', '/a/./b', 'https://evil.example', '/a?b=c', '/a#b', '/a\\b', '', '/a//b']) await assert.rejects(get(path), { code: 'PATH_INVALID' }, path);
   await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null }, { ...how, credential: 'a\r\nx: y' }), { code: 'CREDENTIAL_INVALID' });
+  for (const jurisdiction of ['mars', '', 'eu\r\nx: y']) await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null, headers: { 'cf-r2-jurisdiction': jurisdiction } }, how), { code: 'HEADER_INVALID' });
   assert.equal(calls.length, 2);
   let pulled = 0;
   answer = () => new Response(new ReadableStream({ pull(c) { pulled += 1; if (pulled > 50) c.close(); else c.enqueue(new Uint8Array(60)); } }));

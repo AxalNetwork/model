@@ -19,9 +19,12 @@ const LINUX: CommandVaultOptions = { command: ['/usr/bin/secret-tool', 'lookup',
  * Reads a secret from the vault of the operating system: Keychain on macOS, the Secret Service on Linux.
  * It never writes one. The owner stores the secret with the system's own tool. NOT QUALIFIED: it has
  * only been run against a stand-in for that tool.
+ *
+ * The tools get only the variables in `env`. The Keychain tool needs `HOME`, and the Secret Service tool
+ * `DBUS_SESSION_BUS_ADDRESS`. The host passes them, because this package reads no environment itself.
  */
-export function commandVault(options: CommandVaultOptions | 'macos' | 'linux'): SecretStore {
-  const { command: [file, ...args], after = [], env = {}, timeoutMs = 10_000 } = options === 'macos' ? MACOS : options === 'linux' ? LINUX : options;
+export function commandVault(options: CommandVaultOptions | 'macos' | 'linux', own: Pick<CommandVaultOptions, 'env'> = {}): SecretStore {
+  const { command: [file, ...args], after = [], env = {}, timeoutMs = 10_000 } = { ...(options === 'macos' ? MACOS : options === 'linux' ? LINUX : options), ...own };
   return {
     read: (secretRef, signal) => new Promise((resolve, reject) => {
       // The message of the tool is dropped, because it can repeat what it was given.

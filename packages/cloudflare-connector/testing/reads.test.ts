@@ -81,6 +81,10 @@ test('a jurisdiction that the profile does not name is refused before the transp
   const w = new ConnectorWorld();
   const { connector } = w.connect({ targets: (a) => [inPlaces(a, ['default', 'eu'], '*')] });
   for (const jurisdiction of ['us', 'fedramp', 'fedramp-high']) assert.equal(code(await connector.invoke('r2.list', { target: 'main', jurisdiction })), 'NOT_AVAILABLE');
+  // Also when an operation names no resource, so that nothing else would stop it.
+  const { key: _, ...result } = op('r2.list').result;
+  const bare = w.connect({ registry: createRegistry([{ ...op('r2.list'), result }]), targets: (a) => [inPlaces(a, ['default', 'eu'], '*')] }).connector;
+  assert.equal(code(await bare.invoke('r2.list', { target: 'main', jurisdiction: 'us' })), 'NOT_AVAILABLE');
   for (const jurisdiction of ['EU', 'mars', '', 1, ['eu'], 'eu\r\nx: y']) assert.equal(code(await connector.invoke('r2.list', { target: 'main', jurisdiction })), 'INPUT_INVALID');
   assert.equal(w.mock.sent.length, 0);
 });

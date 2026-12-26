@@ -66,16 +66,16 @@ test('a manifest is refused when it is unsigned, changed, too broad, outside its
 
 test('a verification must name the token, say active and lie in its time; permissions never come from it', async () => {
   const id = id32('token', '1');
-  const cases: [Record<string, unknown> | string, boolean][] = [
+  const cases: [Record<string, unknown>, boolean][] = [
     [{ id, status: 'active' }, true], [{ id, status: 'active', expires_on: '2030-01-01T00:00:00Z', not_before: '2020-01-01T00:00:00Z' }, true],
     [{ id: id32('token', '9'), status: 'active' }, false], [{ id, status: 'disabled' }, false], [{ id, status: 'expired' }, false], [{ status: 'active' }, false], [{ id }, false],
     [{ id, status: 'active', expires_on: '2020-01-01T00:00:00Z' }, false], [{ id, status: 'active', not_before: '2030-01-01T00:00:00Z' }, false], [{ id, status: 'active', expires_on: 'never' }, false],
   ];
   for (const [answer, ok] of cases) {
     const s = setup();
-    s.w.mock.tokens.set(SECRET, answer as Record<string, unknown>);
+    s.w.mock.tokens.set(SECRET, answer);
     const done = s.host.install(signedManifest(s.w, REF));
-    await (ok ? done : assert.rejects(done, (e: { code?: string; message: string }) => /^CREDENTIAL_/.test(String(e.code)) && !e.message.includes(SECRET), JSON.stringify(answer)));
+    await (ok ? done : assert.rejects(done, (e: { code?: string; message: string }) => e.code === (answer['expires_on'] === 'never' ? 'CREDENTIAL_UNAVAILABLE' : 'CREDENTIAL_REFUSED') && !e.message.includes(SECRET), JSON.stringify(answer)));
     assert.equal(s.host.describe(REF) !== null, ok);
   }
   // Groups in an answer change nothing: what the token may do is what the owner signed.
@@ -115,6 +115,8 @@ test('a lease ends, is renewed once for many calls, and holds through a fault bu
   s.w.clock.advance(8 * MIN);
   assert.equal(await list(c), 'OK');
   s.w.clock.advance(8 * MIN);
+  assert.deepEqual([s.host.status()[0]?.state, s.host.describe(REF)], ['expired', null]);
+  await assert.rejects(s.host.withCredential(REF, async () => assert.fail('an expired lease lends nothing')), { code: 'CREDENTIAL_UNAVAILABLE' });
   assert.equal(await list(c), 'CREDENTIAL_UNAVAILABLE', 'the lease has ended');
   s.w.mock.fault = null;
   assert.equal(await list(c), 'OK');
@@ -227,6 +229,16 @@ test('a slow vault cannot send after a revocation, and a hanging verification en
   assert.equal(await list(connector), 'TIMEOUT');
 });
 
+test('a revocation by another process counts while the vault is still reading', async () => {
+  const s = setup();
+  const state = new MemoryCredentialState();
+  let slow = false;
+  const host = s.make({ state, store: { read: async () => { if (slow) { await new Promise((r) => setTimeout(r, 5)); state.revoke(id32('token', '1')); } return SECRET; } } });
+  await host.install(signedManifest(s.w, REF));
+  slow = true;
+  await assert.rejects(host.withCredential(REF, async () => assert.fail('the token was lent')), { code: 'CREDENTIAL_UNAVAILABLE' });
+});
+
 test('both rate states count in the same way: window, several keys at once, and blocks', () => {
   for (const kind of ['memory', 'shared'] as const) {
     const clock = new ManualClock('2026-12-26T00:00:00.000Z');
@@ -257,12 +269,16 @@ test('eight processes share one limit, one revocation and one revision', async (
     const script = join(dir, 'worker.mjs');
     writeFileSync(script, `import { SharedState } from ${JSON.stringify(new URL('./rate.ts', import.meta.url).href)};
       const s = new SharedState(${JSON.stringify(path)}, { nowMs: () => Date.now() });
-      let taken = 0; for (let i = 0; i < 40; i += 1) if (s.reserve([{ key: 'group', max: 100 }, { key: 'operation', max: 1000 }]) === 0) taken += 1;
+      // All start at one moment, and race for three places under each of 100 keys.
+      process.stdout.write('ready\\n'); await new Promise((r) => process.stdin.once('data', r)); process.stdin.pause();
+      let taken = 0; for (let i = 0; i < 100; i += 1) if (s.reserve([{ key: 'group' + i, max: 3 }, { key: 'operation', max: 1000 }]) === 0) taken += 1;
       if (process.argv[2] === '0') s.revoke('token');
       console.log(JSON.stringify([taken, s.advance('ref', 4), s.revision('ref')]));`);
-    const run = (i: number) => new Promise<[number, boolean, number]>((resolve, reject) => { const p = spawn(process.execPath, ['--no-warnings', script, String(i)], { stdio: ['ignore', 'pipe', 'inherit'] }); let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', (c) => (c === 0 ? resolve(JSON.parse(out)) : reject(new Error(`exit ${c}`)))); });
-    const results = await Promise.all(Array.from({ length: 8 }, (_, i) => run(i)));
-    assert.equal(results.reduce((n, [taken]) => n + taken, 0), 100, '320 attempts, and exactly the limit got through');
+    let ready = 0;
+    const children = Array.from({ length: 8 }, (_, i) => spawn(process.execPath, ['--no-warnings', script, String(i)], { stdio: ['pipe', 'pipe', 'inherit'] }));
+    const run = (p: (typeof children)[number]) => new Promise<[number, boolean, number]>((resolve, reject) => { let out = ''; p.stdout.on('data', (d) => { out += d; if (String(d).startsWith('ready') && (ready += 1) === children.length) for (const c of children) c.stdin.end('go'); }); p.on('close', (c) => (c === 0 ? resolve(JSON.parse(out.replace('ready\n', ''))) : reject(new Error(`exit ${c}`)))); });
+    const results = await Promise.all(children.map(run));
+    assert.equal(results.reduce((n, [taken]) => n + taken, 0), 300, '800 attempts, and exactly the limit got through');
     assert.ok(results.every(([, older, revision]) => !older && revision === 5));
     assert.equal(state.isRevoked('token'), true);
     state.close();
@@ -280,6 +296,10 @@ test('two hosts with one state: a revocation or rotation in one counts in the ot
   assert.equal(await list(w.connect(b)), 'CREDENTIAL_UNAVAILABLE');
   assert.equal(await list(w.connect(a)), 'OK');
   await b.install(signedManifest(w.w, REF, { revision: 2 }));
+  // A third one that never saw revision 1 does not even verify it.
+  const before = w.verifications();
+  await assert.rejects(w.make({ state, rate: state }).install(signedManifest(w.w, REF)), { code: 'MANIFEST_INVALID' });
+  assert.equal(w.verifications(), before);
   a.revoke(REF);
   assert.equal(await list(w.connect(b)), 'CREDENTIAL_UNAVAILABLE');
 });
@@ -309,6 +329,8 @@ test('the vault reads through a fixed command without a shell, and an error does
     assert.equal(await vault.read('alpha-token-1', signal), 'synthetic-secret-from-the-vault');
     const seen = JSON.parse(readFileSync(log, 'utf8')) as { args: string[]; env: string[] };
     assert.deepEqual(seen.args, ['lookup', 'alpha-token-1', '-w']);
+    await commandVault({ command: [process.execPath, tool, 'lookup'] }, { env: { DBUS_SESSION_BUS_ADDRESS: 'synthetic' } }).read('alpha-token-1', signal);
+    assert.ok((JSON.parse(readFileSync(log, 'utf8')) as typeof seen).env.includes('DBUS_SESSION_BUS_ADDRESS'));
     assert.ok(!seen.env.some((k) => /HOME|PATH|TOKEN|PROXY/i.test(k)), String(seen.env));
     for (const ref of ['missing', 'odd', 'empty', 'slow', '; rm -rf /', '-w', '$(id)', '../x', '']) await assert.rejects(vault.read(ref, signal), (e: { code?: string; stack?: string }) => e.code === 'CREDENTIAL_UNAVAILABLE' && !/synthetic-secret/.test(String(e.stack)), ref);
     await assert.rejects(vault.read('alpha-token-1', AbortSignal.abort()), { code: 'CREDENTIAL_UNAVAILABLE' });

@@ -16,7 +16,7 @@ export type Host = Omit<EnginePortOptions, 'project' | 'clock'> & {
   /** One signed manifest for each credential that the profile names. */
   manifests: readonly unknown[];
   owners: ReadonlyMap<string, KeyObject>;
-  /** For example `commandVault('macos')`. */
+  /** For example `commandVault('macos', { env: { HOME } })`. */
   store: SecretStore;
   evidence?: PermissionEvidencePort;
   /** A file outside the repository that all processes of this host share. */
