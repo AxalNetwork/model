@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { Workbench, type Tree } from '../../../graph/test/helpers.ts';
-import { traceWorkflow, type WorkflowTrace } from '../index.ts';
+import { analyseWorkflow, traceWorkflow, type WorkflowTrace } from '../index.ts';
+import { gradeAccess } from '../score.ts';
 import { blobsOf, conventions, readTree, STUDIO } from './helpers.ts';
 
 const bench = new Workbench();
@@ -67,4 +68,12 @@ test('a role read through a helper is a role only when the helper gives one', as
   assert.deepEqual(kinds(await trace('admin'), 'admin_only'), ['role']);
   assert.deepEqual(kinds(await trace('some'), 'admin_some'), ['role']);
   assert.deepEqual(kinds(await trace('admin', 'String(u.role)', 'String(u.nickname)', `${W}/util/gates.ts`), 'admin_only'), []);
+});
+test('an analysis is graded by the guards it claims, and a check stated too firmly is counted apart', async () => {
+  const shown = await trace('admin');
+  const labels = [{ question: 'session', state: 'checked' }, { question: 'role', state: 'partial' }, { question: 'project', state: 'not_checked' }] as const;
+  const whole = gradeAccess(shown, analyseWorkflow(shown, { overlap: null }), [...labels]);
+  assert.deepEqual([whole.score.found, whole.score.extras, whole.overclaimed], [2, ['role checked'], ['role']]);
+  const silent = gradeAccess(shown, { claims: [] }, [...labels]);
+  assert.deepEqual([silent.score.found, silent.score.missed, silent.overclaimed], [1, ['session checked', 'role partial'], []]);
 });

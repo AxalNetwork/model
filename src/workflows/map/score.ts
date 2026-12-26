@@ -9,9 +9,12 @@ import { parseArgs } from 'node:util';
 import { systemClock } from '#shared';
 import { Graph } from '../../graph/index.ts';
 import { ReadOnlyGit } from '../../mirror/index.ts';
-import type { WorkflowTrace } from './contract.ts';
+import { analyseWorkflow, type WorkflowAnalysis } from './analyst.ts';
+import type { Guard, WorkflowTrace } from './contract.ts';
 import { traceWorkflow } from './trace.ts';
 
+export const QUESTIONS = ['session', 'role', 'person', 'project', 'sponsor'] as const;
+export type Question = typeof QUESTIONS[number];
 export interface Golden {
   commit: string; window: string[]; route: string;
   frontend: { file: string; line: number; function: string }[];
@@ -21,12 +24,32 @@ export interface Golden {
   /** Only in the later label sets. */
   earlyReturns?: { file: string; line: number }[];
   notifications?: { file: string; line: number }[];
+  /** What the whole request must pass, one answer for each question an analyst is asked. */
+  access?: { question: Question; state: 'checked' | 'partial' | 'not_checked' }[];
 }
 export interface Score { labels: number; found: number; missed: string[]; extras: string[] }
 const set = (want: string[], have: string[]): Score => {
   const [a, b] = [new Set(want), new Set(have)];
   return { labels: a.size, found: [...a].filter((key) => b.has(key)).length, missed: [...a].filter((key) => !b.has(key)), extras: [...b].filter((key) => !a.has(key)) };
 };
+
+/**
+ * What an analysis says about access, from the guards it claims. `not_checked` means only that no check is shown.
+ * `checked` needs one guard that every request meets, before the first write.
+ */
+export function accessStates(trace: WorkflowTrace, analysis: Pick<WorkflowAnalysis, 'claims'>): Record<Question, 'checked' | 'partial' | 'not_checked'> {
+  const claimed = new Set(analysis.claims.filter((claim) => claim.kind === 'guard').map((claim) => claim.subject));
+  const skipped = new Set(trace.exits.flatMap((exit) => exit.skips));
+  const guards = trace.guards.filter((guard) => claimed.has(guard.id) && guard.reaches !== 'assumed');
+  const state = (list: Guard[]) => (list.some((guard) => guard.reaches === 'answered' && !guard.conditional && !skipped.has(guard.id) && guard.beforeFirstWrite !== false) ? 'checked' : list.length ? 'partial' : 'not_checked');
+  return Object.fromEntries(QUESTIONS.map((question) => [question, state(guards.filter((guard) => (question === 'session' ? guard.kind === 'authentication' : guard.basis.some((item) => item.kind === question))))])) as ReturnType<typeof accessStates>;
+}
+/** Grades an analysis that `admitAnalysis` has let through. `overclaimed` is the dangerous kind of error: a check stated more firmly than the labels state it. */
+export function gradeAccess(trace: WorkflowTrace, analysis: Pick<WorkflowAnalysis, 'claims'>, labels: NonNullable<Golden['access']>): { score: Score; overclaimed: Question[] } {
+  const states = accessStates(trace, analysis);
+  const rank = { not_checked: 0, partial: 1, checked: 2 };
+  return { score: set(labels.map((item) => `${item.question} ${item.state}`), labels.map((item) => `${item.question} ${states[item.question]}`)), overclaimed: labels.filter((item) => rank[states[item.question]] > rank[item.state]).map((item) => item.question) };
+}
 
 export function scoreTrace(trace: WorkflowTrace, golden: Golden): Record<string, Score> {
   // A window is a file, or one function of a file.
@@ -46,6 +69,7 @@ export function scoreTrace(trace: WorkflowTrace, golden: Golden): Record<string,
     frontend: set(golden.frontend.map((item) => `${item.file}:${item.line}`), trace.frontend.filter((item) => item.distance <= 1).map((item) => `${item.ref.path}:${item.ref.startLine}`)),
     ...(golden.earlyReturns ? { earlyReturns: set(golden.earlyReturns.map((item) => `${item.file}:${item.line}`), trace.exits.filter((item) => item.phase === 'handler' && inside(item.ref.path, item.in)).map((item) => `${item.ref.path}:${item.ref.startLine}`)) } : {}),
     ...(golden.notifications ? { notifications: set(golden.notifications.map((item) => `${item.file}:${item.line}`), trace.effects.filter((item) => item.kind === 'notification' && inside(item.ref.path, item.in)).map((item) => `${item.ref.path}:${item.ref.startLine}`)) } : {}),
+    ...(golden.access ? { access: gradeAccess(trace, analyseWorkflow(trace, { overlap: null }), golden.access).score } : {}),
     replay: set([golden.idempotency.status === 'proven' ? `${golden.idempotency.table} ${(golden.idempotency.columns ?? []).join(',')}` : 'none'], trace.idempotency.status === 'proven' ? trace.idempotency.keys.map((key) => `${key.table} ${key.columns.join(',')}`) : ['none']),
   };
 }

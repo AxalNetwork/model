@@ -1,0 +1,304 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+  "cloudflare-worker/src/routes/_founder_validate_helpers.ts",
+  "cloudflare-worker/src/services/meetingBots.ts",
+  "cloudflare-worker/src/services/interviewSessions.ts",
+  "cloudflare-worker/src/services/validateEngine.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "PATCH /api/founder/validate/sessions/:id/consent",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/interviewSessions.js",
+   "line": 67,
+   "function": "setConsent"
+  },
+  {
+   "file": "frontend/src/lib/activeRecording.js",
+   "line": 605,
+   "function": "discard"
+  },
+  {
+   "file": "frontend/src/pages/founder/InterviewSessionPage.jsx",
+   "line": 481,
+   "function": "consent"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 112,
+   "status": 404,
+   "code": null,
+   "condition": "the session's interview does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 115,
+   "status": 404,
+   "code": null,
+   "condition": "the interview's project does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 118,
+   "status": 404,
+   "code": null,
+   "condition": "caller is not an admin and does not own the interview's venture (canWrite)",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 127,
+   "status": 404,
+   "code": null,
+   "condition": "no session with this id",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1003,
+   "status": 400,
+   "code": "no_audio_on_this_channel",
+   "condition": "session channel is not an audio channel",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1005,
+   "status": 409,
+   "code": "consent_locked",
+   "condition": "session status does not allow a consent change",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1008,
+   "status": 400,
+   "code": "invalid_consent",
+   "condition": "status is not given, declined or not_recorded",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1009,
+   "status": 409,
+   "code": "consent_locked",
+   "condition": "meeting bot is recording and status is not declined",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1012,
+   "status": 400,
+   "code": "consent_method_required",
+   "condition": "consent given without a listed method",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1021,
+   "status": 409,
+   "code": "consent_locked",
+   "condition": "after recording, the change is not one of the allowed moves",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1029,
+   "status": 503,
+   "code": null,
+   "condition": "consent declined, but stopping the meeting bot failed",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/meetingBots.ts",
+   "line": 234,
+   "status": 503,
+   "code": "bot_stop_pending",
+   "condition": "the running meeting bot did not confirm the stop",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1024,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 269,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 391,
+   "op": "insert",
+   "table": "activity_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 399,
+   "op": "update",
+   "table": "interview_findings"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 404,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 412,
+   "op": "delete",
+   "table": "validate_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 416,
+   "op": "update",
+   "table": "validate_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 421,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 427,
+   "op": "delete",
+   "table": "interview_transcript_segments"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 431,
+   "op": "delete",
+   "table": "interview_chunk_transcripts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateEngine.ts",
+   "line": 435,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 439,
+   "op": "delete",
+   "table": "interview_session_chunks"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 441,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 445,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "No unique key or request id. After recording, a repeat of the same value is refused by the state rule at cloudflare-worker/src/routes/founder_validate_sessions.ts:1020; before recording it simply updates again."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate_sessions.ts:108",
+    "cloudflare-worker/src/routes/founder_validate_sessions.ts:126",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate_sessions.ts:118",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:93",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:34"
+   ],
+   "why": "canWrite passes an admin, otherwise ownsVenture reads the founder licence (or active Lab membership) together with ownership."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "created_by_user_id of the session is not compared here (other session routes do compare it); any writer of the venture may change consent."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate_sessions.ts:118",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:94",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:35",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:43"
+   ],
+   "why": "The interview's project founder_id must equal the caller's founder_id; an admin passes by role instead."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "founder_validate_sessions.ts:107 (400 'Invalid interview id') is not labelled: interview_sessions.interview_id is a NOT NULL foreign key, so it cannot be reached here.",
+  "founder_validate_sessions.ts:1029 and meetingBots.ts:234 overlap: 234 is thrown, and 1029 answers with it through botFailure (lines 263-265). 1029 also answers any other failure with 503 'bot_unavailable'. By then the consent change at 1024 is stored.",
+  "deleteSessionAudio (under withdrawDigest at line 1034) calls stopSessionBot again; there the throw at meetingBots.ts:234 is not caught by the route and becomes a server error.",
+  "When a paused session loses consent, transition 'stop' also calls markInterviewHeld (services/sessionSetup.ts), setInterviewStage (services/validateWriters.ts) and closeAttachedRefs (services/channels/meetings.ts), which write discovery_interviews and interview_channel_refs outside the window.",
+  "Outside the window, deleteSessionAudio erases R2 objects and records them in record_suppression_ledger, and the meeting-bot Durable Object writes its own rows.",
+  "Only the UPDATE at 1024 runs on every accepted request; the withdrawDigest and deleteSessionAudio writes need status declined after recording.",
+  "access.project is 'checked' with an admin override by role; 'partial' is arguable. The refusal for a stranger is 404, not 403."
+ ]
+}

@@ -1,0 +1,188 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/deals.ts",
+  "cloudflare-worker/src/services/dealRoomAudit.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/deals/:id/dealroom/join",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 1541,
+   "function": "dealroomJoin"
+  },
+  {
+   "file": "frontend/src/components/deals/DealRoomJoin.jsx",
+   "line": 94,
+   "function": "act"
+  },
+  {
+   "file": "frontend/src/components/deals/DealRoomsPanel.jsx",
+   "line": 330,
+   "function": "run"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 45,
+   "status": 404,
+   "code": null,
+   "condition": "the deal is hidden by its preparation state (router middleware)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2118,
+   "status": 403,
+   "code": "investor_only",
+   "condition": "caller has no investor licence and is not an admin, partner or advisor",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2121,
+   "status": 400,
+   "code": "bad_id",
+   "condition": "deal id is not a number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2127,
+   "status": 404,
+   "code": "deal_not_found",
+   "condition": "no live deal with this id, or its project is deleted",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2135,
+   "status": 409,
+   "code": "room_requested_for_other_firm",
+   "condition": "caller already requested this room under another firm",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2153,
+   "status": 402,
+   "code": null,
+   "condition": "caller's dealroom quota is used up",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2162,
+   "status": 402,
+   "code": null,
+   "condition": "quota was used up between the count and the insert",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2158,
+   "op": "insert",
+   "table": "investor_dealroom_members"
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealRoomAudit.ts",
+   "line": 25,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "proven",
+  "table": "investor_dealroom_members",
+  "columns": [
+   "investor_user_id",
+   "deal_id"
+  ],
+  "evidence": "cloudflare-worker/sql/migrations/027_investor_paywall.sql:64"
+ },
+ "earlyReturns": [
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2137,
+   "condition": "caller already requested this room (same firm, or no firm to compare)",
+   "status": 200
+  }
+ ],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/deals.ts:2114",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/deals.ts:2117",
+    "cloudflare-worker/src/routes/deals.ts:2057",
+    "cloudflare-worker/src/routes/deals.ts:2058",
+    "cloudflare-worker/src/routes/deals.ts:2059"
+   ],
+   "why": "The caller must hold the investor licence or be an admin, partner or advisor."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "The row is written for the caller's own user id, but no existing right of the caller to this deal (such as an invitation) is required. The lookup at 2141 only detects a repeat."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No link between the caller and the deal's venture is compared; lines 2124-2126 only test that the deal is live and its project not deleted."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "deals.ts:2153 and 2162 answer through quotaRefusal (2147-2152), whose body holds error 'quota_exceeded' and code 'quota_dealrooms_exhausted'. No code string is on the return lines, so code is null. The quota depends on the caller's plan; it is treated as a limit, not as an authority check.",
+  "deals.ts:2135 is reached from 2142 before the write, and from 2166 after an insert that failed on the unique key. It compares the company of the caller's own row with the active firm; labelled as state, so authority is empty. 'person' is arguable.",
+  "deals.ts:2137 is reached the same two ways.",
+  "The middleware at deals.ts:42-47 runs before requireAuth, so a hidden deal answers 404 to an unsigned caller too.",
+  "middleware/requireInvestorTier.ts exempts this path from the Professional-plan gate on /api/deals only for ids matching [1-9][0-9]*. An id such as '01' or 'abc' meets that gate first (401/402). Outside the window.",
+  "ensureInvestorPaywallSchema is schema only. deals.ts:2168 rethrows an unexpected storage error and is not labelled.",
+  "dealRoomAudit.ts:25 is best effort; a failure there does not fail the request."
+ ]
+}
