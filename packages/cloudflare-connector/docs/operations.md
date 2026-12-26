@@ -6,7 +6,7 @@ Interface version 2.0.0, 41 operations for clients and 15 for trusted host code.
 
 **Checked:** path, parameters, permission groups and answer types agree with [Cloudflare's OpenAPI document](https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json), version 4.0.0, SHA-256 `d19ec3eff668fee73a1168042426d10bb878131d977c14200f3b51ea51b4cdf0`. Exceptions are marked.
 
-**Not checked:** no operation has been run against a real account. The [qualification checklist](qualification.md) shows what is open for each one.
+**Not checked:** no operation has been run against a real account. The [qualification checklist](checklist.md) shows what is open for each one.
 
 | Operation | MCP tool | Reads | Risk | Approval |
 | --- | --- | --- | --- | --- |
