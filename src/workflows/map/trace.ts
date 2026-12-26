@@ -8,7 +8,7 @@
 import { AxalError, digestOf } from '#shared';
 import type { EdgeKind, GraphEdge, GraphQueries, RouteView, SymbolNode } from '../../graph/index.ts';
 import type { SourceRef } from '../../mirror/index.ts';
-import { WORKFLOW_SCHEMA, type AuthorityBasis, type Effect, type Guard, type GuardKind, type Idempotency, type Transition, type Unknown, type WorkflowEdge, type WorkflowTrace } from './contract.ts';
+import { WORKFLOW_SCHEMA, type Access, type AuthorityBasis, type Effect, type Exit, type Guard, type GuardKind, type Idempotency, type Transition, type Unknown, type WorkflowEdge, type WorkflowTrace } from './contract.ts';
 import { SourceFile, type CallFact, type FunctionFacts, type Place, type RefusalFact } from './source.ts';
 
 /** Reads blobs by id at the graph's commit. `ReadOnlyGit` fits. */
@@ -217,6 +217,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   const bodies = new Map<string, Loaded>();
   const guards: Guard[] = [];
   const effects: (Effect & { order: number[] })[] = [];
+  const exits: (Exit & { order: number[] })[] = [];
   const guardOrder = new Map<string, number[]>();
   const guardPath = new Map<string, string[]>();
   /** Every followed call between two functions, so that a function called twice counts from its first call. */
@@ -282,6 +283,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     if (!facts) continue;
     const orderOf = (at: Place): number[] => [...visit.order, at.startByte];
 
+    const guardsAt = new Set<string>();
     for (const refusal of facts.refusals) {
       const written = refusal.status !== null ? [{ status: refusal.status, code: refusal.code, ref: place(body.node, refusal.place), in: visit.id }] : (await chosen(body, refusal, 2)).map((item) => ({ ...item, ref: place(body.node, refusal.place) }));
       if (refusal.condition === null && visit.depth > 0) {
@@ -291,6 +293,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const resolved = (keys: string[]): string[] => [...new Set(keys.map((key) => body.calls.get(key)).filter((edge) => edge?.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => edge!.to!))];
       const direct = resolved(refusal.decidedBy);
       const deciders = direct.length ? direct : resolved(refusal.inputs);
+      if (written.length && refusal.returnedAt !== null) guardsAt.add(`${visit.id}@${refusal.returnedAt}`);
       for (const item of written) {
         const kind = kindOf(item.status);
         // Authentication asks who it is, not what they may do. When the condition itself tests an authority, only calls written in it add to that.
@@ -315,6 +318,12 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
           beforeFirstWrite: null, conditional: visit.conditional, ref: item.ref, chain: visit.chain,
         });
       }
+    }
+
+    // Only a handler and a middleware answer the request themselves. An early return of a helper is part of what its guard rests on.
+    if (visit.depth === 0) for (const exit of facts.exits) {
+      if (!exit.mixed && guardsAt.has(`${visit.id}@${exit.at}`)) continue;
+      exits.push({ id: `exit:${visit.id}@${exit.place.startByte}`, in: visit.id, phase: visit.order[0]! < 0 ? 'middleware' : 'handler', condition: exit.condition, status: exit.status, passes: exit.passes, skips: [], beforeFirstWrite: null, ref: place(body.node, exit.place), order: orderOf(exit.place) });
     }
 
     for (const at of facts.computed) missing('an answer whose status is computed', place(body.node, at));
@@ -383,6 +392,14 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   guards.sort((a, b) => (before(guardOrder.get(a.id)!, guardOrder.get(b.id)!) ? -1 : 1));
   effects.sort((a, b) => (before(a.order, b.order) ? -1 : 1));
 
+  const strong = guards.filter((guard) => ['authentication', 'authorization', 'plan'].includes(guard.kind));
+  for (const exit of exits) {
+    // A middleware that leaves early passes over its own later guards only. A handler passes over all that would come after.
+    exit.skips = strong.filter((guard) => guard.reaches !== 'assumed' && (exit.phase === 'handler' ? guardOrder.get(guard.id)![0]! >= 0 : guardPath.get(guard.id)![0] === exit.in) && before(exit.order, guardOrder.get(guard.id)!)).map((guard) => guard.id);
+    exit.beforeFirstWrite = first ? before(exit.order, first.order) : null;
+  }
+  exits.sort((a, b) => (before(a.order, b.order) ? -1 : 1));
+
   for (const guard of guards) link('guards', guard.in, view.route.id, guard.ref, `${guard.status}${guard.code ? ` ${guard.code}` : ''}`);
   for (const [id, visit] of done) if (visit.via && id !== visit.via && visit.chain.length) link('calls', visit.via, id, visit.chain.at(-1)!);
   const verbs = { read: 'reads', write: 'writes', notification: 'notifies', binding: 'uses', external: 'sends' } as const;
@@ -421,11 +438,42 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     entry: { method: entry.method.toUpperCase(), path: entry.path },
     route: { id: view.route.id, path: view.path, status: view.route.status, ref: view.route.ref },
     frontend, middleware: view.middleware.map(({ target, pattern, text, applies, ref }) => ({ target, pattern, text, applies, ref })),
-    guards, effects: effects.map(({ order: _, ...effect }) => effect), transitions: transitions(effects), idempotency,
+    guards, exits: exits.map(({ order: _, ...exit }) => exit), access: accessOf(guards, exits, [...unknown.keys()]), effects: effects.map(({ order: _, ...effect }) => effect), transitions: transitions(effects), idempotency,
     edges, tests, unknowns: [...unknown.values()].sort((a, b) => (a.what < b.what ? -1 : 1)), completeness: unknown.size ? 'partial' : 'complete', inputs,
   };
   return { ...trace, digest: digestOf(trace) };
 }
+
+/** Unknowns that can hide a guard or its absence. */
+const HIDES = /^(?:middleware |a handler |a function |functions beyond|calls |a call whose|the URL also)/;
+function accessOf(guards: Guard[], exits: Exit[], unknowns: string[]): Access {
+  const missed = new Set(exits.flatMap((exit) => exit.skips));
+  const state = (list: Guard[]): Access['authentication'] => {
+    if (list.some((guard) => firm(guard) && !missed.has(guard.id))) return 'shown';
+    return list.length ? 'partial' : 'not-shown';
+  };
+  const reached = guards.filter((guard) => guard.reaches !== 'assumed');
+  const asks = reached.filter((guard) => guard.kind === 'authentication');
+  const allows = reached.filter((guard) => guard.kind === 'authorization' || guard.kind === 'plan');
+  // A 404 for a missing row and a 403 without a comparison are refusals, and no proof of who may pass.
+  const based = allows.filter((guard) => guard.basis.some((item) => item.kind !== 'feature-flag'));
+  const count = (n: number, one: string): string[] => (n ? [`${n} ${one}`] : []);
+  return {
+    authentication: state(asks), authorization: based.length ? state(based) : allows.length ? 'partial' : 'not-shown',
+    basis: [...new Set(based.filter((guard) => firm(guard) && !missed.has(guard.id)).flatMap((guard) => guard.basis.map((item) => item.kind)))].sort(),
+    limits: [
+      ...count(allows.length - based.length, 'authorization refusal(s) show nothing that they compare'),
+      ...count([...asks, ...allows].filter((guard) => guard.conditional).length, 'access guard(s) run in some branches only'),
+      ...count([...asks, ...allows].filter((guard) => guard.reaches === 'caught').length, 'access guard(s) can be swallowed by a catch'),
+      ...count(guards.filter((guard) => guard.reaches === 'assumed' && ['authentication', 'authorization', 'plan'].includes(guard.kind)).length, 'access refusal(s) in helpers whose use was not followed'),
+      ...count(based.filter((guard) => guard.beforeFirstWrite === false).length, 'authorization guard(s) come after the first write'),
+      ...count(exits.filter((exit) => exit.skips.length).length, 'early answer(s) come before an access guard'),
+      ...unknowns.filter((what) => HIDES.test(what)).sort(),
+    ],
+  };
+}
+/** Every request that comes this far meets the refusal, and the caller gets it. */
+const firm = (guard: Guard): boolean => guard.reaches === 'answered' && !guard.conditional;
 
 /** Authority facts written in the refusing condition itself. */
 function conditionBasis(node: SymbolNode, facts: FunctionFacts, refusal: RefusalFact): Guard['basis'] {

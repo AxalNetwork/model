@@ -31,9 +31,12 @@ export interface RefusalFact {
   /** The text of a plain `throw new Error('…')`, or `#NAME` for a constant. An error handler gives it a status. */
   message: string | null;
   thrown: boolean;
+  /** Start of the `return` that gives it, or null when it is thrown. */
+  returnedAt: number | null;
   place: Place;
 }
 export interface CallFact { key: CallKey; text: string; conditional: boolean; /** Inside a `try` whose `catch` answers or swallows. */ caught: boolean; /** Nobody waits for the result, so a rejected promise refuses nothing. */ floating: boolean; /** The caller returns this result, or a value read from it. */ returned: boolean; place: Place }
+export interface ExitFact { condition: string; /** 200 to 399 when the source shows it. */ status: number | null; /** It hands the request on, as `return next()` does. */ passes: boolean; /** The refusal at the same place, which another function may write. */ at: number; /** Only one of several answers. */ mixed: boolean; place: Place }
 export interface SqlFactOf extends SqlClause { place: Place }
 export interface FunctionFacts {
   place: Place;
@@ -60,6 +63,8 @@ export interface FunctionFacts {
   gates: CallKey[];
   /** Calls through a value whose function is not known. */
   dynamic: number;
+  /** Returns inside a test that write no refusal themselves, so what comes after them does not run. */
+  exits: ExitFact[];
 }
 
 const SHORT = 200;
@@ -116,7 +121,7 @@ export class SourceFile {
   facts(startByte: number, endByte: number): FunctionFacts | null {
     const roots = this.find(startByte, endByte);
     if (!roots.length) return null;
-    const out: FunctionFacts = { place: this.place(roots[0]!), text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], dynamic: 0 };
+    const out: FunctionFacts = { place: this.place(roots[0]!), text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], dynamic: 0, exits: [] };
     for (const root of roots) this.read(root, out);
     return out;
   }
@@ -285,7 +290,7 @@ export class SourceFile {
       for (const value of outcomes(expression)) {
         const written = refusalIn(value);
         const test = leading(value);
-        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, place: this.place(value) };
+        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
         if (written) {
           // `code: why` after `why === 'x'` is the code x. Any other name stays unknown.
           const name = written.code === null ? variable(value) : null;
@@ -303,11 +308,24 @@ export class SourceFile {
       }
     };
 
+    /** The return leaves this function, not a callback in it. */
+    const mine = (node: ts.Node): boolean => { let current = node.parent; while (current && !ts.isFunctionLike(current)) current = current.parent; return current === functionOf(root); };
     const visit = (node: ts.Node): void => {
       if (separate(node)) return;
       if (ts.isIterationStatement(node, false) || (isFunction(node) && node !== root && ts.isCallExpression(node.parent) && node.parent.arguments.includes(node as ts.Expression))) out.loops.push(this.place(node));
       if (ts.isReturnStatement(node)) { const test = leading(node)?.keys; for (const from of [test, node.expression ? callsIn(node.expression) : undefined]) if (from) out.gates.push(...from.keys); }
-      if (ts.isReturnStatement(node) && node.expression) refuse(node.expression, false);
+      if (ts.isReturnStatement(node)) {
+        const written = out.refusals.length;
+        if (node.expression) refuse(node.expression, false);
+        const test = leading(node);
+        const ends = node.expression ? outcomes(node.expression).length : 1;
+        if (test && mine(node) && out.refusals.slice(written).filter((item) => item.status !== null).length < ends) {
+          const call = node.expression ? strip(node.expression) : null;
+          const name = call && ts.isCallExpression(call) ? (ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : call.expression.getText(source)) : null;
+          const status = call && ts.isCallExpression(call) && name && /^(?:json|text|body|html|redirect)$/.test(name) ? call.arguments.slice(1).map(numeric).find((found) => found !== null) ?? (call.arguments.length > 1 ? null : name === 'redirect' ? 302 : 200) : null;
+          out.exits.push({ condition: test.text, status, passes: name === 'next', at: this.place(node).startByte, mixed: ends > 1, place: this.place(node) });
+        }
+      }
       else if (ts.isThrowStatement(node)) refuse(node.expression, true);
       else if (node === root && ts.isArrowFunction(node) && !ts.isBlock(node.body)) { refuse(node.body, false); out.gates.push(...callsIn(node.body).keys); }
       else if (node === root && ts.isVariableDeclaration(node) && node.initializer) { const fn = strip(node.initializer); if (ts.isArrowFunction(fn) && !ts.isBlock(fn.body)) { refuse(fn.body, false); out.gates.push(...callsIn(fn.body).keys); } }

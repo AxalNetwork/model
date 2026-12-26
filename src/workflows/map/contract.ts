@@ -8,7 +8,7 @@
  */
 import type { CommitSha, Digest, PathStatus, SourceRef } from '../../mirror/index.ts';
 
-export const WORKFLOW_SCHEMA = 'axal.workflow-trace/1' as const;
+export const WORKFLOW_SCHEMA = 'axal.workflow-trace/2' as const;
 
 export type GuardKind = 'authentication' | 'authorization' | 'plan' | 'validation' | 'state' | 'rate' | 'availability';
 /** What an authorization guard reads. Each one is proven by its own source reference. */
@@ -38,6 +38,37 @@ export interface Guard {
   ref: SourceRef;
   /** Calls from the handler to this function. Empty for the handler itself. */
   chain: SourceRef[];
+}
+
+/** A place where a handler or a middleware answers, or passes the request on, before its end and without refusing. */
+export interface Exit {
+  id: string;
+  in: string;
+  phase: 'middleware' | 'handler';
+  condition: string;
+  /** 200 to 399 when the source shows it. */
+  status: number | null;
+  /** The request goes on to the next step, as with `return next()`. */
+  passes: boolean;
+  /** Sign-in, authorization and plan guards that a request leaving here does not reach, as guard ids. */
+  skips: string[];
+  /** Null when there is no write. */
+  beforeFirstWrite: boolean | null;
+  ref: SourceRef;
+}
+
+/**
+ * How much of the access decision the source shows. `shown`: a refusal that every request meets, waited for and not
+ * swallowed. `partial`: only refusals that some requests can miss, or whose reason was not found. `not-shown`: none was
+ * found, which does not mean that the route is open.
+ */
+export interface Access {
+  authentication: 'shown' | 'partial' | 'not-shown';
+  authorization: 'shown' | 'partial' | 'not-shown';
+  /** What the shown authorization guards compare. */
+  basis: AuthorityBasis[];
+  /** Why the answer may be incomplete. A reader must settle each of them. */
+  limits: string[];
 }
 
 export interface Effect {
@@ -97,6 +128,8 @@ export interface WorkflowTrace {
   frontend: { symbol: string; distance: number; ref: SourceRef }[];
   middleware: { target: string | null; pattern: string | null; text: string; applies: 'always' | 'maybe'; ref: SourceRef }[];
   guards: Guard[];
+  exits: Exit[];
+  access: Access;
   effects: Effect[];
   transitions: Transition[];
   idempotency: Idempotency;
@@ -112,7 +145,7 @@ export interface WorkflowTrace {
 }
 
 export interface StaleInput { kind: WorkflowTrace['inputs'][number]['kind'] | 'commit'; id: string; change: 'changed' | 'removed' | 'added' }
-export interface TraceDiff { from: Digest; to: Digest; equal: boolean; guards: Change[]; effects: Change[]; middleware: Change[]; frontend: Change[]; tests: Change[]; /** A guard that went away or lost its place before the first write. */ weakened: string[]; /** Guards that are still there, while something that decides them changed. A person must read these: the tool cannot tell stricter from looser. */ review: string[] }
+export interface TraceDiff { from: Digest; to: Digest; equal: boolean; guards: Change[]; effects: Change[]; middleware: Change[]; frontend: Change[]; tests: Change[]; exits: Change[]; /** A guard that went away or lost its place before the first write. */ weakened: string[]; /** Guards that are still there, while something that decides them changed. A person must read these: the tool cannot tell stricter from looser. */ review: string[] }
 export interface Change { change: 'added' | 'removed' | 'changed'; what: string }
 
 export type Actor = 'anonymous' | 'signed-in' | 'wrong-role' | 'other-project' | 'other-person' | 'no-sponsor' | 'support-session' | 'permitted';
