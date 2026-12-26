@@ -31,6 +31,8 @@ export interface RefusalFact {
   /** The text of a plain `throw new Error('…')`, or `#NAME` for a constant. An error handler gives it a status. */
   message: string | null;
   thrown: boolean;
+  /** Values of this function that the condition reads, where they were made. */
+  reads: Place[];
   /** The class of a thrown error, or `Response` for a thrown answer. */
   made: string | null;
   /** As for a call. */
@@ -212,8 +214,11 @@ export class SourceFile {
       if (ts.isIdentifier(name)) { const known = origins.get(name.text) ?? { keys: new Set(), inputs: new Set() }; merge(known, keys); origins.set(name.text, known); return; }
       for (const element of name.elements) if (ts.isBindingElement(element)) bind(element.name, keys);
     };
+    /** Where the names of this function got their values. */
+    const values = new Map<string, ts.Expression[]>();
     const collect = (node: ts.Node): void => {
       if (separate(node)) return;
+      if (ts.isVariableDeclaration(node) && node.initializer && ts.isIdentifier(node.name)) values.set(node.name.text, [...(values.get(node.name.text) ?? []), node.initializer]);
       if (ts.isVariableDeclaration(node) && node.initializer) bind(node.name, callsIn(node.initializer));
       else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) bind(node.left, callsIn(node.right));
       ts.forEachChild(node, collect);
@@ -236,8 +241,10 @@ export class SourceFile {
     const given = new Set(own.size > 2 || (own.size === 2 && outer === root) ? ('parameters' in outer ? (outer as ts.FunctionLikeDeclaration).parameters : []).flatMap((item) => (ts.isIdentifier(item.name) ? [item.name.text] : [])) : []);
 
     /** The nearest tests that lead to `node`, innermost last. */
-    const leading = (node: ts.Node): { text: string; full: string; keys: Origin; direct: Set<CallKey> } | null => {
+    const leading = (node: ts.Node): { text: string; full: string; names: string[]; keys: Origin; direct: Set<CallKey> } | null => {
       const parts: string[] = [];
+      const names: string[] = [];
+      const named = (inner: ts.Node): void => { if (ts.isIdentifier(inner) && !(ts.isPropertyAccessExpression(inner.parent) && inner.parent.name === inner)) names.push(inner.text); ts.forEachChild(inner, named); };
       const direct = new Set<CallKey>();
       const written = (inner: ts.Node): void => { if (ts.isCallExpression(inner)) { direct.add(this.key(inner)); return; } ts.forEachChild(inner, written); };
       const keys: Origin = { keys: new Set(), inputs: new Set() };
@@ -245,7 +252,7 @@ export class SourceFile {
       while (current !== root && current.parent) {
         const parent: ts.Node = current.parent;
         if (isFunction(parent) && !own.has(parent)) break;
-        const add = (test: ts.Expression, negated: boolean): void => { parts.unshift(negated ? `not (${test.getText(source)})` : test.getText(source)); merge(keys, callsIn(test)); written(test); };
+        const add = (test: ts.Expression, negated: boolean): void => { parts.unshift(negated ? `not (${test.getText(source)})` : test.getText(source)); merge(keys, callsIn(test)); written(test); named(test); };
         if (ts.isIfStatement(parent) && current !== parent.expression) add(parent.expression, current === parent.elseStatement);
         else if (ts.isConditionalExpression(parent) && current !== parent.condition) add(parent.condition, current === parent.whenFalse);
         else if (ts.isBinaryExpression(parent) && current === parent.right && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind)) add(parent.left, parent.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken);
@@ -253,7 +260,7 @@ export class SourceFile {
         else if (ts.isCaseClause(parent) && current !== parent.expression) add(parent.expression, false);
         current = parent;
       }
-      return parts.length ? { text: squeeze(parts.join(' && ')), full: parts.join(' && '), keys, direct } : null;
+      return parts.length ? { text: squeeze(parts.join(' && ')), full: parts.join(' && '), names, keys, direct } : null;
     };
     const wrapped = (node: ts.Node): { conditional: boolean; caught: boolean; catchers: CallKey[]; returned: boolean; floating: boolean } => {
       const catchers: CallKey[] = [];
@@ -328,7 +335,7 @@ export class SourceFile {
       for (const value of outcomes(expression)) {
         const written = refusalIn(value);
         const test = leading(value);
-        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, catchers }) => ({ caught, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
+        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, catchers }) => ({ caught, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
         if (written) {
           // `code: why` after `why === 'x'` is the code x. Any other name stays unknown.
           const name = written.code === null ? variable(value) : null;

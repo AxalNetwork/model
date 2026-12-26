@@ -235,7 +235,8 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     if (body) read.set(id, body);
     if (!body?.facts) return [];
     // A function that only finds out who is asking does not decide what they may do.
-    if (body.facts.refusals.some((item) => item.status === 401) && !body.facts.refusals.some((item) => item.status === 403 || item.status === 404)) return [];
+    // One that throws its own 401 or 403 has decided already, and is a guard of its own.
+    if (body.facts.refusals.some((item) => item.thrown && (item.status === 401 || item.status === 403)) || (body.facts.refusals.some((item) => item.status === 401) && !body.facts.refusals.some((item) => item.status === 403 || item.status === 404))) return [];
     return [...factsBasis(body.node, body.facts, depth === 2), ...(await Promise.all([...new Set(body.facts.gates)].flatMap((key) => body.targets.get(key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => basisOf(edge.to!, depth - 1, visited)))).flat()];
   };
   const factsBasis = (node: SymbolNode, facts: FunctionFacts, near: boolean): Guard['basis'] => {
@@ -278,7 +279,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   /** `write(save)` and `safe(async (c) => …)`: the wrapper runs what the route gave it, at the place where it calls it. */
   const handOver = async (visit: Visit, body: Loaded, call: CallFact): Promise<void> => {
     const catchers = call.catchers.map((key) => body.calls.get(key)).map((edge) => (edge?.resolution === 'resolved' ? edge.to : null));
-    const next = (id: string): Visit => ({ id, depth: 0, order: [...visit.order, call.place.startByte], chain: [...visit.chain, place(body.node, call.place)], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), catchers: [...catchers.filter((by) => by !== null), ...visit.catchers], lost: visit.lost, path: [...visit.path, visit.id], used: call.returned ? null : 'assumed', via: visit.id, decides: null });
+    const next = (id: string): Visit => ({ id, depth: 0, order: [...visit.order, call.place.endByte], chain: [...visit.chain, place(body.node, call.place)], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), catchers: [...catchers.filter((by) => by !== null), ...visit.catchers], lost: visit.lost, path: [...visit.path, visit.id], used: call.returned ? null : 'assumed', via: visit.id, decides: null });
     const waiting = visits.findIndex((item) => item.id === view.route.id && item.path.length === 0);
     const route = await loader.load(view.route.id);
     if (!route || waiting < 0) return;
@@ -317,7 +318,8 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     if (body.gap) missing(body.gap, body.node.ref);
     const facts = body.facts;
     if (!facts) continue;
-    const orderOf = (at: Place): number[] => [...visit.order, at.startByte];
+    // By its end: the arguments of a call run before the call does.
+    const orderOf = (at: Place): number[] => [...visit.order, at.endByte];
 
     const guardsAt = new Set<string>();
     for (const refusal of facts.refusals) {
@@ -329,11 +331,14 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const resolved = (keys: string[]): string[] => [...new Set(keys.flatMap((key) => body.targets.get(key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => edge.to!))];
       const direct = resolved(refusal.decidedBy);
       const deciders = direct.length ? direct : resolved(refusal.inputs);
+      if (refusal.thrown && !written.length && (visit.used === null || visit.used === 'answered')) missing('a thrown error whose status is not known', place(body.node, refusal.place));
       if (written.length && refusal.returnedAt !== null) guardsAt.add(`${visit.id}@${refusal.returnedAt}`);
       for (const item of written) {
         const kind = kindOf(item.status);
         // Authentication asks who it is, not what they may do. When the condition itself tests an authority, only calls written in it add to that.
-        const stated = kind === 'authorization' || kind === 'plan' ? conditionBasis(body.node, facts, refusal) : [];
+        // A row that this function read itself, tied to the person who asks, is what a refusal for its absence rests on.
+        const rows = refusal.reads.flatMap((at) => facts.sql.filter((sql) => sql.op === 'select' && sql.place.startByte >= at.startByte && sql.place.endByte <= at.endByte));
+        const stated = kind === 'authorization' || kind === 'plan' ? [...conditionBasis(body.node, facts, refusal), ...factsBasis(body.node, { ...facts, roles: [], marks: [], sql: rows }, true)] : [];
         const asked = stated.length ? resolved(refusal.direct) : deciders;
         const strong = kind === 'authentication' || kind === 'authorization' || kind === 'plan';
         const visited = new Set<string>();
@@ -388,7 +393,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       for (const edge of several) {
       if (edge.resolution === 'unresolved') { missing('a call whose target is not known', edge.ref); continue; }
       if (edge.resolution === 'external' || !edge.to?.includes('#')) continue;
-      sites.push({ from: visit.id, to: edge.to, at: call.place.startByte });
+      sites.push({ from: visit.id, to: edge.to, at: call.place.endByte });
       if (done.has(edge.to)) continue;
       if (visit.depth + 1 > maxDepth) { missing(`calls more than ${maxDepth} steps from the handler were not followed`, edge.ref); continue; }
       const target = call.floating || visit.lost ? await loader.load(edge.to) : null;
@@ -547,7 +552,7 @@ function unique(basis: Guard['basis']): Guard['basis'] {
 function nextVisit(visit: Visit, call: CallFact, edge: GraphEdge, decides: boolean, ref: SourceRef, async: boolean, catchers: (string | null)[]): Visit {
   // A result that is returned, or that a refusing condition reads, reaches the caller. Any other use is not followed.
   const used = decides || call.returned ? (visit.used === null ? 'answered' : visit.used) : 'assumed';
-  return { id: edge.to!, depth: visit.depth + 1, order: [...visit.order, call.place.startByte], chain: [...visit.chain, ref], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), catchers: [...catchers.filter((id) => id !== null), ...visit.catchers],
+  return { id: edge.to!, depth: visit.depth + 1, order: [...visit.order, call.place.endByte], chain: [...visit.chain, ref], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), catchers: [...catchers.filter((id) => id !== null), ...visit.catchers],
     // Only an async function rejects. A plain one throws at once, waited for or not.
     lost: visit.lost || (call.floating && async), path: [...visit.path, visit.id], used, via: visit.id, decides: null };
 }

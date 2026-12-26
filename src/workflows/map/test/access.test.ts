@@ -30,6 +30,11 @@ const TREE: Tree = {
     "deals.post('/:id/reopen', write(reopen));",
     "deals.post('/:id/hidden', async (c) => { try { await requireAuth(c); return c.json({ ok: true }); } catch (e) { return silent(c, e); } });",
     "deals.post('/:id/support', async (c) => { const user: any = await requireAuth(c); if (user.support_session) return c.json({ code: 'support_read_only' }, 403); return c.json({ ok: true }); });",
+    "const only = async (c: any) => { const user: any = await requireAuth(c); if (user.role !== 'investor') throw new Error('Admin required'); return user; };",
+    "const pass = async (c: any, user: any, id: number) => { await c.env.DB.prepare('INSERT INTO deal_passes (deal_id, user_id) VALUES (?, ?)').bind(id, user.id).run(); return { ok: true }; };",
+    "const deal = (c: any): number => { const id = Number(c.req.param('id')); if (!id) throw new Error('Unauthorized'); return id; };",
+    "deals.post('/:id/pass', async (c) => c.json(await pass(c, await only(c), deal(c))));",
+    "deals.post('/:id/answer', async (c) => { const user = await only(c); const row = await c.env.DB.prepare('SELECT 1 FROM deal_invitations WHERE deal_id = ? AND investor_user_id = ?').bind(7, user.id).first(); if (!row) return c.json({ code: 'no_invitation' }, 404); throw new Error(`cannot answer ${user.id}`); });",
     'export default deals;', '',
   ].join('\n'),
   [`${W}/index.ts`]: readTree(STUDIO)[`${W}/index.ts`]!.replace("app.route('/api/agents', agents);", "app.route('/api/agents', agents);\napp.route('/api/deals', deals);").replace("import research", "import deals from './routes/deals.ts';\nimport research"),
@@ -79,4 +84,13 @@ test('refusing support sessions is not proof of who may pass', async () => {
   const support = await trace('support');
   assert.deepEqual([support.access.authentication, support.access.authorization], ['shown', 'partial']);
   assert.equal(routeGuards([support])('POST', '/api/deals/7/support').established, false);
+});
+test('the arguments of a call run before the call', async () => {
+  const pass = await trace('pass');
+  assert.deepEqual(pass.guards.filter((item) => item.phase === 'handler').map((item) => [item.status, item.beforeFirstWrite]), [[401, true], [403, true], [401, true]]);
+});
+test('a refusal rests on the row it reads, not on the role an earlier helper asked for', async () => {
+  const answer = await trace('answer');
+  assert.deepEqual(guard(answer, 'no_invitation').basis.map((item) => item.kind), ['person']);
+  assert.ok(answer.unknowns.some((item) => item.what === 'a thrown error whose status is not known'));
 });
