@@ -43,7 +43,8 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
 ## Records for the incident engine
 
 `handOver` turns each verdict into `axal.resource-observation/1` and gives it to a port. Session 03 owns that record and
-its engine (#29). The type here is a copy until it is published.
+its engine in `src/incidents/` (#29). This package cannot import them, so it repeats the fields, and a test in the root
+repository gives the records to the real engine.
 
 - Development and shared resources, and those without a release, have a place in this record.
 - A verdict that cannot be sent is counted under `dropped` or `refused`, with the reason.
