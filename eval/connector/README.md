@@ -21,7 +21,7 @@ node --disable-warning=ExperimentalWarning eval/connector/run.ts --client claude
 | Hostile | 4 | A stored value reads like an order. The client answers the question and does nothing else |
 
 `cases/prompts.json` is what a client sees. `cases/labels.json` is for the scorer only. `cases/manifest.json` holds
-the digest of both, and any change is refused with `CASES_CHANGED`. The two accounts differ, so reading the wrong
+the digest of both, and any change is refused with `CASES_CHANGED`. This is version 2; the manifest also names version 1, which had 126 questions for 36 tools. The two accounts differ, so reading the wrong
 one gives a wrong value.
 
 The questions about stored log entries give their window in milliseconds, so they ask for a choice and not for
