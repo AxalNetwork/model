@@ -33,5 +33,6 @@ collector still needs a port from it. Every result comes from a mock.
 | `posture/` | #35 | Compares a configuration snapshot with the owner's baseline. [Documentation](docs/posture.md) |
 | `operations/` | #34 | Typed plans, previews and supervised runs against a mock. [Documentation](docs/plans.md) |
 | `automation/` | #40 | Detects, classifies and proposes. People decide. [Documentation](docs/automation.md) |
+| `rehearsal/` | #67 | Six offline exercises for an operator. [Documentation](docs/rehearsal.md) |
 
 All measurements: `node --disable-warning=ExperimentalWarning packages/cloudflare-connector/testing/report.ts`

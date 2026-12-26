@@ -61,8 +61,7 @@ export class Escalation {
       if (!opened) { this.#add(made, e, 'OPENED', 0, 'open'); continue; }
       if (e.state === 'blocked') this.#add(made, e, 'BLOCKED', 1, e.reason ?? '');
       const answer = db.get('SELECT at FROM cf_answers WHERE incident = ?', [e.episode]); const quietUntil = answer ? parseUtc(String(answer['at'])) + policy.quietMs : null;
-      if (quietUntil !== null && now < quietUntil) continue;
-      // After a quiet time the ladder starts again from there.
+      // Nothing is due during the quiet time. After it the ladder starts again from there.
       const since = quietUntil ?? parseUtc(String(opened['at'])); const round = answer ? String(answer['at']) : 'first';
       policy.levels.forEach((l, level) => { if ((level > 0 || quietUntil !== null) && now - since >= l.afterMs) this.#add(made, e, 'ESCALATED', level, round); });
     }

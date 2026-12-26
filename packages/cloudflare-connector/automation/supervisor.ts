@@ -108,7 +108,6 @@ export class Supervisor {
     const plan = now.plan as Plan; const decision = JSON.parse(String(this.#row(episode)['decision'])) as Decision;
     if (now.state === 'approved') {
       if (this.#late(now)) return this.#move(episode, 'expired', 'PROPOSAL_EXPIRED', 'expired');
-      if (this.#stopped(plan.project)) return this.#move(episode, 'blocked', 'STOPPED', 'blocked');
       if (this.#changesToday() >= this.#o.maxChangesPerDay) return this.#move(episode, 'blocked', 'DAILY_LIMIT', 'blocked');
       try { this.#o.engine.submit(plan, decision); } catch (error) { return this.#move(episode, 'blocked', codeOf(error), 'blocked'); }
       this.#o.db.run('UPDATE cf_episodes SET executed_at = ? WHERE episode = ?', [nowUtc(this.#o.clock), episode]);

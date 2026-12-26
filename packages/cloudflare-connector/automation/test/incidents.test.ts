@@ -32,6 +32,8 @@ test('two accounts with the same alias never share a number, a baseline or an in
 test('production and development with the same alias are two incidents', () => {
   const { incidents } = look({ observations: [...errors(200), ...dead(9, { environment: 'production' })] });
   assert.deepEqual(incidents.map((i) => i.environment).sort(), ['development', 'production']);
+  const both = look({ observations: [...errors(1), ...errors(200, { environment: 'production' })] }).verdicts.filter((v) => v.rule === 'worker.error_share');
+  assert.deepEqual(both.map((v) => [v.environment, v.state]), [['development', 'normal'], ['production', 'anomaly']]);
 });
 test('a window that ended long ago is unknown, however recently it was read', () => {
   const v = (hoursAgo: number, n: number) => only(detect(errors(n, { hoursAgo }), new ManualClock(NOW)), 'worker.error_share');
@@ -49,6 +51,11 @@ test('an incident with two alarms closes only when both are normal again', () =>
   assert.equal(state([...good, ...queue.map((v) => ({ ...v, account: 'other' }))]), 'open', 'the queue of another account');
   assert.equal(state([...good, ...queue.map((v) => ({ ...v, evidence: [] }))]), 'open', 'no evidence'); assert.equal(state([...good, ...at(0, (o, t) => dead(0, o, t))]), 'open', 'the window of the alarm itself');
   assert.equal(state([...good, ...queue]), 'closed');
+});
+test('an alarm that is seen again moves the moment after which it has to be normal', () => {
+  const d = desk(); const s = d.open(); const [i] = look({ observations: errors(200) }).incidents as [Incident]; const [e] = s.take([i]) as [Episode]; d.clock.advance(3 * HOUR);
+  const [alarm] = i.alarms; s.take([{ ...i, alarms: [{ ...alarm!, until: toUtc(NOW + 3 * HOUR) }] }]); assert.equal(s.verify(e.episode, at(3, (o, t) => errors(1, o, t))).state, 'open');
+  d.clock.advance(HOUR); assert.equal(s.verify(e.episode, at(4, (o, t) => errors(1, o, t))).state, 'closed');
 });
 test('an alarm that joins later has to be normal too, and evidence that went stale closes nothing', () => {
   const d = desk(); const s = d.open(); const [one] = look({ observations: errors(200) }).incidents as [Incident]; const [two] = look({ observations: [...errors(200), ...dead(30)] }).incidents as [Incident]; assert.equal(one.id, two.id);
