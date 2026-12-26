@@ -2,7 +2,7 @@
 
 **Status:** proposed. Issue #39.
 
-[operations.md](operations.md) and [qualification.md](qualification.md) are generated from the registries. A
+[operations.md](operations.md) and [checklist.md](checklist.md) are generated from the registries. A
 test fails when one is out of date.
 
 ```bash
