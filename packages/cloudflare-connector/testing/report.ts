@@ -6,7 +6,7 @@
 import { attribute, type AttributionRule, type Bill } from '../observations/index.ts';
 import { runDrills, withinTarget } from './drills.ts';
 import { interruptions, tenExercises } from './exercises.ts';
-import { grade, load } from './posture-grade.ts';
+import { baseOf, grade, load } from './posture-grade.ts';
 import { evaluateReads } from './read-evaluation.ts';
 import { detection } from './scenarios.ts';
 
@@ -27,7 +27,7 @@ export function costAttribution(): { bills: number; balanced: number; movedWitho
 
 export async function report(): Promise<Record<string, unknown>> {
   const reads = await evaluateReads(); const drills = await runDrills();
-  const posture = Object.fromEntries(['blind-1', 'blind-2'].map((set) => { const { misses, ...g } = grade(load(set)); return [set, { ...g, misses: misses.length }]; }));
+  const posture = Object.fromEntries(['blind-1', 'blind-2', 'blind-3'].map((set) => { const { misses, ...g } = grade(load(set), baseOf(set)); return [set, { ...g, misses: misses.length }]; }));
   return { evidence: 'mock-only', reads, posture, exercises: await tenExercises(), interruptions: await interruptions(), detection: detection(), drills: { runs: drills.length, withinTarget: withinTarget(drills), slowestMs: Math.max(...drills.map((d) => d.recoveryMs)) }, costAttribution: costAttribution(), notMeasured: ['real accounts', 'production', 'independent labels', 'real cost', 'shadow decisions by people'] };
 }
 if (import.meta.main) console.log(JSON.stringify(await report(), null, 1));
