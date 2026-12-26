@@ -1,0 +1,12 @@
+export type Kind = 'string' | 'number' | 'boolean';
+export interface Tool { name: string; input: { properties: Record<string, Kind>; required: string[] }; run(args: Record<string, unknown>): unknown }
+export interface Call { id: number; method: string; params: { name: string; arguments?: Record<string, unknown> } }
+export type Reply = { id: number; result: unknown } | { id: number; error: { code: number; message: string } };
+
+/** Answers one `tools/call` request. */
+export function handle(tools: readonly Tool[], call: Call): Reply {
+  if (call.method !== 'tools/call') return { id: call.id, error: { code: -32601, message: 'unknown method' } };
+  const tool = tools.find((t) => t.name === call.params.name);
+  if (!tool) return { id: call.id, error: { code: -32602, message: 'unknown tool' } };
+  return { id: call.id, result: tool.run(call.params.arguments ?? {}) };
+}

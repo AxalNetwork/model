@@ -101,7 +101,7 @@ test('the log finds edits, removals, forged signatures and missing tails', (t) =
 test('the product count line is read strictly', () => {
   const line = '{"a.test.mjs":{"tests":3,"failed":0,"skipped":1,"todo":0},"b.test.mjs":{"tests":0,"failed":0,"skipped":0,"todo":0}}';
   const counts = parseProductCounts(line)!;
-  assert.deepEqual(countIssues(counts, ['a.test.mjs', 'b.test.mjs', 'c.test.mjs']).map((i) => [i.path, i.code]), [['a.test.mjs', 'TEST_SKIPPED'], ['b.test.mjs', 'NO_TESTS'], ['c.test.mjs', 'NO_TESTS']]);
+  assert.deepEqual(countIssues(counts, ['a.test.mjs', 'b.test.mjs', 'c.test.mjs']).map((i) => [i.path, i.code]), [['a.test.mjs', 'TEST_SKIPPED'], ['a.test.mjs', 'SUITES_NOT_COUNTED'], ['b.test.mjs', 'NO_TESTS'], ['b.test.mjs', 'SUITES_NOT_COUNTED'], ['c.test.mjs', 'NO_TESTS']]);
   for (const bad of ['no', '[]', '{"a":{"tests":-1,"failed":0,"skipped":0,"todo":0}}', '{"a":{"tests":1}}']) assert.equal(parseProductCounts(bad), null);
 });
 

@@ -1,0 +1,28 @@
+{
+  "id": "mcp-unchecked-arguments",
+  "title": "An MCP tool receives arguments that its schema forbids",
+  "domain": "mcp_tools",
+  "modeledOn": "cloudflare-worker/src/integrations/mcpArgs.ts",
+  "task": "A client can call an MCP tool with missing, extra or wrongly typed arguments, and the handler runs. Refuse such a call with JSON-RPC error -32602 before the handler runs.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/arguments.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a wrong argument is refused before the handler runs"
+  ],
+  "mustPassAfter": [
+    "a wrong argument is refused before the handler runs",
+    "an optional argument may be absent"
+  ],
+  "writePaths": [
+    "src/server.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}
