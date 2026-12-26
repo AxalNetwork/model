@@ -11,7 +11,8 @@ import { codes, fast, run, solved, tenant } from './support.ts';
 import { diffTrees, overlay, treeOf } from '../index.ts';
 
 const folder = (t: { after(f: () => void): void }): string => { const d = mkdtempSync(join(tmpdir(), 'axal-guest-')); t.after(() => { rmSync(d, { recursive: true, force: true }); }); return d; };
-const reportOf = (rows: unknown[]): string => JSON.stringify({ format: 'axal.tests/1', rows });
+const n = { tests: 1, passed: 1, suites: 0 };
+const reportOf = (rows: unknown[], files: unknown[] = [{ file: 'a.test.ts', ...n }], summary: unknown = n): string => JSON.stringify({ format: 'axal.tests/2', rows, files, summary });
 const row = { file: 'a.test.ts', name: ['works'], suite: false, outcome: 'passed', kind: null };
 
 test('a report that is a link, a pipe, a folder or a device is not read, and nothing waits for it', (t) => {
@@ -58,8 +59,8 @@ test('a suite that was skipped, left as todo or broke makes the evidence incompl
 test('a suite that failed is a failed row, and one that only repeats its test is not', (t) => {
   const d = folder(t); const path = join(d, 'report.json');
   const step = { status: 'exited', exitCode: 0 } as StepResult;
-  writeFileSync(path, reportOf([row, { ...row, name: ['s'], suite: true, outcome: 'failed', kind: 'error' }]));
-  assert.deepEqual(codes({ issues: completenessIssues(step, readReport(path, d), []) }), ['REPORT_EXIT_MISMATCH']);
+  writeFileSync(path, reportOf([row, { ...row, name: ['s'], suite: true, outcome: 'failed', kind: 'error' }], [{ file: 'a.test.ts', ...n, suites: 1 }]));
+  assert.deepEqual(codes({ issues: completenessIssues(step, readReport(path, d), [], ['a.test.ts']) }), ['REPORT_EXIT_MISMATCH']);
   writeFileSync(path, reportOf([{ ...row, outcome: 'failed', kind: 'assertion' }, { ...row, name: ['s'], suite: true, outcome: 'failed', kind: 'child' }]));
   assert.equal(readReport(path, d)!.rows.length, 1);
 });
