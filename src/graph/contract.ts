@@ -14,6 +14,8 @@ export type SymbolKind =
   | 'function' | 'class' | 'method' | 'property' | 'interface' | 'type' | 'enum'
   | 'variable' | 'namespace' | 'table' | 'column' | 'index' | 'trigger' | 'view'
   | 'route' | 'binding' | 'workflow' | 'migration' | 'decision' | 'test' | 'tool' | 'job'
+  | 'page' // a path of the browser app
+  | 'middleware' // an inline function given to `use`, named by its file and pattern
   | 'router'; // a router created inside a function, which has no name outside it
 
 export interface SymbolNode {
@@ -35,9 +37,9 @@ export type EdgeKind =
   | 'references' // symbol -> symbol, use other than a call
   | 'extends' // class/interface -> class/interface
   | 'mounts' // Hono app/router -> router at a path
-  | 'handles' // route -> handler symbol
+  | 'handles' // route -> handler symbol, or page -> component it renders
   | 'requests' // frontend symbol -> route
-  | 'binds' // Worker configuration -> binding, or binding -> implementing class
+  | 'binds' // Worker configuration -> binding, binding -> implementing class, or queue producer -> its consumer
   | 'uses-binding' // symbol -> binding
   | 'creates' | 'alters' | 'drops' // migration -> table, index, view or trigger
   | 'reads' | 'writes' // symbol -> table, from SQL text in code
@@ -46,7 +48,12 @@ export type EdgeKind =
   | 'decides' // decision -> path it names
   | 'cites' // file -> decision
   | 'supersedes' // decision -> decision it replaces, amends or reverses, in whole or in part
-  | 'runs'; // CI job -> script path
+  | 'runs' // CI job -> script path, or a workflow or action of this repository
+  | 'needs' // CI job -> job that must finish first, or workflow -> workflow it runs after
+  | 'deploys' // CI job or npm script -> Worker configuration it publishes. Dry runs are left out
+  | 'foreign-key' // table -> table, as one DDL statement declares it
+  | 'unique' // table -> itself, the columns one row may hold once
+  | 'requires'; // tool -> `scope:<name>`, `plan:<name>`, `access:<level>` or `grant:<what>` it declares. Page -> `ui-role:<name>` or `ui-check:<function>`, which only decide what the browser shows
 
 export interface GraphEdge {
   kind: EdgeKind;
@@ -101,6 +108,25 @@ export interface ApplicableTest {
   ref: SourceRef;
 }
 
+/** One middleware that runs before a route's own handlers, in order. */
+export interface MiddlewareUse {
+  /** The full path pattern, or null when it is only known at run time. */
+  pattern: string | null;
+  /** The call as written, shortened: `requireTier('studio')`. */
+  text: string;
+  /** The function, or null when it could not be resolved. */
+  target: string | null;
+  /** `always` covers every path of the route; `maybe` covers some values of a parameter, or has an unknown pattern. */
+  applies: 'always' | 'maybe';
+  ref: SourceRef;
+}
+export interface EndpointView { app: string; method: string; path: string; route: string; seq: number }
+export interface RouteView { route: SymbolNode; path: string; mounts: GraphEdge[]; middleware: MiddlewareUse[]; handlers: GraphEdge[]; callers: GraphEdge[] }
+export interface ToolView { tool: SymbolNode; registeredBy: GraphEdge[]; requires: GraphEdge[]; calls: GraphEdge[] }
+
+/** `requires` is what the browser checks before it shows the page. It protects nothing: the server's own checks decide. */
+export interface PageView { page: SymbolNode; path: string; renders: GraphEdge[]; requires: GraphEdge[] }
+
 export interface SymbolQuery { name: string; path?: string; kind?: SymbolKind; includeNonProduction?: boolean; limit?: number }
 
 export interface GraphQueries {
@@ -111,10 +137,24 @@ export interface GraphQueries {
   callers(symbolId: string, limit?: number): QueryResult<GraphEdge>;
   impactedFiles(paths: string[], maxDistance?: number): QueryResult<ImpactedFile>;
   applicableTests(paths: string[], maxDistance?: number): QueryResult<ApplicableTest>;
+  /** Paths of every test file. */
+  testFiles(): QueryResult<string>;
   /** Decisions that name the path, and decisions the path cites. */
   decisions(path: string): QueryResult<GraphEdge>;
   /** The migrations that create, alter or drop a table, oldest first, then the code that reads or writes it. */
   tableHistory(table: string): QueryResult<GraphEdge>;
   /** Routes a method and path could reach, with the frontend callers of each. */
-  route(method: string, path: string): QueryResult<{ route: SymbolNode; mounts: GraphEdge[]; handlers: GraphEdge[]; callers: GraphEdge[] }>;
+  route(method: string, path: string): QueryResult<RouteView>;
+  /** Everything one symbol does, in source order. */
+  outgoing(symbolId: string, kinds?: EdgeKind[], limit?: number): QueryResult<GraphEdge>;
+  /** Endpoints of non-test apps whose path starts with `prefix`, in registration order. */
+  endpoints(prefix?: string, limit?: number): QueryResult<EndpointView>;
+  /** Foreign keys from and to a table and its unique keys, one edge per declaration in the DDL. */
+  tableKeys(table: string): QueryResult<GraphEdge>;
+  /** Agent and MCP tools by name, with what each one declares it requires. All of them without a name. */
+  tools(name?: string): QueryResult<ToolView>;
+  /** Pages of the browser app, by path pattern. All of them without a path. */
+  pages(path?: string): QueryResult<PageView>;
+  /** CI jobs and scripts that publish a Worker, by the path of its configuration. */
+  deployments(config?: string): QueryResult<GraphEdge>;
 }

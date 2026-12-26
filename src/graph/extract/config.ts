@@ -30,7 +30,7 @@ function emit(facts: FileFacts, tables: Table[]): void {
       if (main) facts.worker = { name: table.values.get('name')?.value ?? '', main: main.value, span: main.span };
       continue;
     }
-    const add = (name: string, kind: string, span: Span, extra: { className?: string; script?: string } = {}): void => {
+    const add = (name: string, kind: string, span: Span, extra: { className?: string; script?: string; queue?: string; deadLetter?: string } = {}): void => {
       const symbol = symbols.add({ name, q: `${scope ? `env.${scope}.` : ''}${name}`, kind: kind === 'workflow' ? 'workflow' : 'binding', exported: true, span });
       facts.bindings.push({ name, kind, env: scope, span, symbol, ...extra });
     };
@@ -40,7 +40,9 @@ function emit(facts: FileFacts, tables: Table[]): void {
     if (!spec || !named || !named.value) continue;
     const className = table.values.get('class_name')?.value;
     const script = table.values.get('script_name')?.value;
-    add(named.value, spec.kind, table.span, { ...(className ? { className } : {}), ...(script ? { script } : {}) });
+    const queue = spec.kind === 'queue' ? table.values.get('queue')?.value : undefined;
+    const deadLetter = spec.kind === 'queue-consumer' ? table.values.get('dead_letter_queue')?.value : undefined;
+    add(named.value, spec.kind, table.span, { ...(className ? { className } : {}), ...(script ? { script } : {}), ...(queue ? { queue } : {}), ...(deadLetter ? { deadLetter } : {}) });
   }
   facts.symbols = symbols.list;
 }
@@ -134,6 +136,20 @@ export function extractTsconfig(text: string): FileFacts {
   return facts;
 }
 
+/** `wrangler deploy` in a command, however wrangler is started. `config` is null when none is named. */
+export function deployments(command: string): { config: string | null; dry: boolean; env: string | null; cwd: string }[] {
+  let cwd = '.';
+  return command.replace(/\\\n/g, ' ').split(/\n|;|&&|\|\|/).flatMap((line) => {
+    const moved = /^\s*cd\s+([\w./-]+)\s*$/.exec(line);
+    if (moved) cwd = moved[1]!;
+    const found = /(?:^|[\s/'"(])wrangler(?:@[\w.-]+|\.js)?["']?\s+(?:versions\s+)?deploy(?=\s|$|["')])(.*)$/.exec(line);
+    // `echo "wrangler deploy failed"` runs nothing.
+    if (!found || /^\s*(?:#|(?:echo|printf)\b)/.test(line.replace(/^\s*(?:if|then|else)\s+/, ''))) return [];
+    const option = (names: string): string | null => { const value = new RegExp(`\\s(?:${names})(?:=|\\s+)("[^"]*"|'[^']*'|[^\\s|]+)`).exec(found[1]!); return value ? value[1]!.replace(/^["']|["')]+$/g, '') : null; };
+    return [{ config: option('--config|-c'), dry: /\s--dry-run\b/.test(found[1]!), env: option('--env|-e'), cwd }];
+  });
+}
+
 /** Jobs of a workflow and the commands their steps run. */
 export function extractWorkflow(text: string): FileFacts {
   const facts = emptyFacts();
@@ -144,6 +160,23 @@ export function extractWorkflow(text: string): FileFacts {
   lines.reduce((at, line) => { offsets.push(at); return at + line.length + 1; }, 0);
   const indent = (line: string): number => line.length - line.trimStart().length;
   const blank = (line: string): boolean => /^\s*(?:#|$)/.test(line);
+  const workflow = { name: '', after: [] as { name: string; span: Span }[], uses: [] as { by: number; path: string; span: Span }[] };
+  facts.workflow = workflow;
+  const plain = (value: string): string => value.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2');
+  const spanOf = (i: number, j = i): Span => positions.span(offsets[i]!, offsets[j]! + lines[j]!.length);
+  for (let i = 0; i < lines.length && !/^jobs:/.test(lines[i]!); i += 1) {
+    const title = /^name:\s*(.+)$/.exec(lines[i]!);
+    if (title) workflow.name = plain(title[1]!);
+    if (!/^\s+workflow_run:\s*$/.test(lines[i]!)) continue;
+    const depth = indent(lines[i]!);
+    for (let j = i + 1; j < lines.length && (blank(lines[j]!) || indent(lines[j]!) > depth); j += 1) {
+      const list = /^\s*workflows:\s*(.*)$/.exec(lines[j]!);
+      if (!list) continue;
+      const value = plain(list[1]!);
+      if (value) workflow.after.push(...value.replace(/^\[|\]$/g, '').split(',').map((name) => ({ name: plain(name), span: spanOf(j) })).filter(({ name }) => name));
+      else for (let k = j + 1; k < lines.length && (blank(lines[k]!) || /^\s*-\s/.test(lines[k]!)); k += 1) { const item = /^\s*-\s+(.+)$/.exec(lines[k]!); if (item) workflow.after.push({ name: plain(item[1]!), span: spanOf(k) }); }
+    }
+  }
   const jobsAt = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
   if (jobsAt < 0) return facts;
   let level = -1;
@@ -161,6 +194,20 @@ export function extractWorkflow(text: string): FileFacts {
       let title = name;
       for (let j = i + 1; j <= end; j += 1) { const found = /^\s*name:\s*(.+?)\s*$/.exec(lines[j]!); if (found && indent(lines[j]!) === indent(lines[i + 1]!) ) { title = found[1]!.replace(/^(["'])(.*)\1$/, '$2').replace(/\s+#.*$/, ''); break; } }
       const by = symbols.add({ name: title, q: `job:${name}`, kind: 'job', exported: true, span: positions.span(offsets[i]!, offsets[end]! + lines[end]!.length) });
+      for (let j = i + 1; j <= end; j += 1) {
+        const found = indent(lines[j]!) === indent(lines[i + 1]!) ? /^\s*needs:\s*(.*)$/.exec(lines[j]!) : null;
+        if (!found) continue;
+        let last = j;
+        let value = found[1]!.replace(/\s+#.*$/, '');
+        if (value.trim() === '') for (let k = j + 1; k <= end && (blank(lines[k]!) || /^\s*-\s/.test(lines[k]!)); k += 1) { value += ` ${lines[k]!.replace(/#.*$/, '').replace(/^\s*-/, '')}`; last = k; }
+        else if (value.includes('[')) for (let k = j; !value.includes(']') && k < end; k += 1) { value += ` ${lines[k + 1]!}`; last = k + 1; }
+        const jobs = [...value.matchAll(/[\w-]+/g)].map((match) => match[0]);
+        if (jobs.length) facts.needs.push({ by, jobs, span: positions.span(offsets[j]!, offsets[last]! + lines[last]!.length) });
+      }
+      for (let j = i + 1; j <= end; j += 1) {
+        const used = /^\s*(?:-\s+)?uses:\s*["']?\.\/([^"'\s#]+)/.exec(lines[j]!);
+        if (used) workflow.uses.push({ by, path: used[1]!.replace(/\/$/, ''), span: spanOf(j) });
+      }
       let cwd = '';
       for (let j = i + 1; j <= end; j += 1) {
         const text = lines[j]!;

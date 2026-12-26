@@ -2,6 +2,8 @@
 export default async function* report(source) {
   const rows = [];
   const names = new Map();
+  // One entry for each test file that ran to its end. A file that left early has none.
+  const files = [];
   let summary = null;
   for await (const { type, data } of source) {
     if (type === 'test:start') {
@@ -17,7 +19,10 @@ export default async function* report(source) {
         outcome: data.skip !== undefined && data.skip !== false ? 'skipped' : data.todo !== undefined && data.todo !== false ? 'todo' : type === 'test:pass' ? 'passed' : 'failed',
         kind: type === 'test:pass' ? null : cause?.code === 'ERR_ASSERTION' ? 'assertion' : error?.failureType === 'testTimeoutFailure' ? 'timeout' : error?.failureType === 'subtestsFailed' ? 'child' : 'error',
       });
-    } else if (type === 'test:summary' && data.file === undefined) summary = data.counts;
+    } else if (type === 'test:summary') {
+      const { tests, passed, suites } = data.counts;
+      if (data.file === undefined) summary = { tests, passed, suites }; else files.push({ file: data.file, tests, passed, suites });
+    }
   }
-  yield JSON.stringify({ format: 'axal.tests/1', rows, summary });
+  yield JSON.stringify({ format: 'axal.tests/2', rows, files, summary });
 }

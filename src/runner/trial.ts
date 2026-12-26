@@ -1,11 +1,12 @@
 /** Reproduce, change, replay, compare. The same commands run on both sides in fresh folders. */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AxalError, canonicalize, deriveId, digestOf, nowUtc, sha256, type Clock, type Issue, type Sha256Digest } from '#shared';
 import { admit, executionSubject, type Admission, type AdmissionPolicy } from './admission.ts';
-import { dependencyIssues, migrationIssues, secretIssues, weakenedTests, type MigrationPlan } from './checks.ts';
+import { dependencyIssues, harnessIssues, migrationIssues, secretIssues, weakenedTests, type MigrationPlan } from './checks.ts';
 import { MODULES, type Command, type Environment, type ExecutionBackend, type StepResult } from './exec.ts';
+import { removeGuestFolder } from './guest-files.ts';
 import { NODE_REPORTER, PYTHON_REPORTER, completenessIssues, readReport, testCommand, type AssertionRow, type TestPlan } from './reports.ts';
 import { applyChange, changeDigest, overlay, scopeIssues, treeDigest, writeTree, type ChangeSet, type Tree } from './tree.ts';
 
@@ -68,15 +69,15 @@ const MAX_MANIFEST_BYTES = 256 * 1024;
 const MAX_LISTED = 500;
 const read = (url: string): string => readFileSync(new URL(url, import.meta.url), 'utf8');
 /** Identifies the harness itself. A replay with another harness is not the same measurement. */
-export const RUNNER_DIGEST: Sha256Digest = digestOf(['./trial.ts', './exec.ts', './reports.ts', './checks.ts', './tree.ts'].map((f) => sha256(read(f))).concat([sha256(NODE_REPORTER), sha256(PYTHON_REPORTER)]));
+export const RUNNER_DIGEST: Sha256Digest = digestOf(['./trial.ts', './exec.ts', './reports.ts', './checks.ts', './tree.ts', './isolation.ts', './guest-files.ts'].map((f) => sha256(read(f))).concat([sha256(NODE_REPORTER), sha256(PYTHON_REPORTER)]));
 const lockDigest = (): Sha256Digest | null => { const p = join(MODULES, '..', 'package-lock.json'); return existsSync(p) ? sha256(readFileSync(p)) : null; };
 const issue = (code: string, message: string, path = ''): Issue => ({ code, message, path });
 
 interface Ran { record: StepRecord; rows: AssertionRow[] }
 
-export interface TrialOptions { backend: ExecutionBackend; policy: AdmissionPolicy; clock: Clock; signal?: AbortSignal }
+export interface TrialOptions { backend: ExecutionBackend; policy: AdmissionPolicy; clock: Clock; signal?: AbortSignal; /** Sees every step with the names of its tests, which the manifest leaves out. */ onStep?: (record: StepRecord, rows: readonly AssertionRow[]) => void }
 
-export async function runTrial(c: TrialCase, change: ChangeSet, { backend, policy, clock, signal }: TrialOptions): Promise<TrialManifest> {
+export async function runTrial(c: TrialCase, change: ChangeSet, { backend, policy, clock, signal, onStep }: TrialOptions): Promise<TrialManifest> {
   const startedAt = nowUtc(clock);
   const environment = backend.environment();
   const digests: TrialManifest['digests'] = { base: treeDigest(c.base), oracle: treeDigest(c.oracle), change: changeDigest(change), after: null };
@@ -107,7 +108,7 @@ export async function runTrial(c: TrialCase, change: ChangeSet, { backend, polic
     throw e;
   }
   digests.after = treeDigest(after);
-  changeIssues = [...weakenedTests(c.base, change), ...dependencyIssues(c.base, after, change), ...secretIssues(change), ...(c.migration ? migrationIssues(after, change, c.migration) : [])];
+  changeIssues = [...weakenedTests(c.base, change), ...harnessIssues(c.base, change), ...dependencyIssues(c.base, after, change), ...secretIssues(change), ...(c.migration ? migrationIssues(after, change, c.migration) : [])];
 
   admission = await admit({ subject: executionSubject(c.base, c.oracle, change), caseId: c.id }, backend, policy, clock);
   if (!admission.admitted) return finish('refused', [issue(admission.code, 'this code may not run here')]);
@@ -115,16 +116,19 @@ export async function runTrial(c: TrialCase, change: ChangeSet, { backend, polic
   const runStep = async (phase: Phase, name: string, kind: StepRecord['kind'], tree: Tree, what: TestPlan | Command): Promise<Ran> => {
     const dir = mkdtempSync(join(tmpdir(), 'axal-trial-'));
     const [root, out] = [join(dir, 'tree'), join(dir, 'out')];
+    const file = join(out, 'report.json');
     try {
       mkdirSync(root); mkdirSync(out);
       writeTree(root, tree);
       const isTests = 'runner' in what;
-      if (isTests) { writeFileSync(join(out, 'reporter.mjs'), NODE_REPORTER); writeFileSync(join(out, 'reporter.py'), PYTHON_REPORTER); }
+      if (isTests) { writeFileSync(join(out, 'reporter.mjs'), NODE_REPORTER); writeFileSync(join(out, 'reporter.py'), PYTHON_REPORTER); writeFileSync(file, '', { flag: 'wx' }); }
+      const made = isTests ? lstatSync(file, { bigint: true }).ino : null;
       const command = isTests ? testCommand(what, out) : what;
       const { tail: _tail, ...result } = await backend.run(root, out, command, signal);
-      const report = isTests ? readReport(join(out, 'report.json'), root) : null;
+      // The reporter writes into the file that was there. A guest that puts another one in its place changes its identity.
+      const report = isTests && lstatSync(file, { bigint: true, throwIfNoEntry: false })?.ino === made ? readReport(file, root) : null;
       const expected = kind === 'oracle' ? [...new Set([...c.mustFailBefore, ...c.mustPassAfter])] : [];
-      const issues = isTests ? completenessIssues({ ...result, tail: '' }, report, expected)
+      const issues = isTests ? completenessIssues({ ...result, tail: '' }, report, expected, what.files)
         : result.status === 'exited' ? [] : [issue(result.status === 'tool_missing' ? 'TOOL_MISSING' : 'STEP_NOT_FINISHED', `the step ended as ${result.status}`)];
       const rows = report?.rows ?? [];
       const n = (o: string): number => rows.filter((r) => r.outcome === o).length;
@@ -136,8 +140,9 @@ export async function runTrial(c: TrialCase, change: ChangeSet, { backend, polic
         issues: issues.slice(0, 100),
       };
       steps.push(record);
+      onStep?.(record, rows);
       return { record, rows };
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally { removeGuestFolder(dir); }
   };
   const runPhase = async (phase: Phase, tree: Tree): Promise<{ oracle: Ran; neighbors: Ran | null; checks: Ran[]; conditions: Sha256Digest }> => {
     const first = steps.length;

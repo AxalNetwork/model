@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { judge } from '../src/count.ts';
+
+test('a skipped test and an empty file are problems', () => {
+  assert.deepEqual(judge('a', [{ file: 'a', name: 'x', kind: 'test', ok: true, skip: true }]).problems, ['a skipped 1']);
+  assert.deepEqual(judge('a', [{ file: 'b', name: 'x', kind: 'test', ok: true }]).problems, ['a ran no test']);
+});

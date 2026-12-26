@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/6';
+export const EXTRACTOR_VERSION = 'extract/9';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -56,6 +56,8 @@ export interface FactUse {
   span: Span;
   /** The receiver's class is known only from `new C()` or a type annotation. Kept only if `C` declares the member. */
   via?: 'type';
+  /** The receiver is a parameter, and this is what its default value says. */
+  byDefault?: true;
 }
 
 /** A router variable. `key` is the qualified name of its symbol. */
@@ -63,8 +65,10 @@ export interface FactRouter { key: string; framework: 'hono' | 'fastapi'; prefix
 /** How code refers to a router. */
 export type RouterRef = { key: string } | { param: number; index: number } | { target: FactTarget; called?: true };
 
-export interface FactRoute { router: RouterRef; method: string; path: string | null; symbol: number; handlers: FactTarget[]; span: Span }
-export interface FactMount { parent: RouterRef | null; path: string | null; child: RouterRef; span: Span; before?: FactTarget[]; middleware?: true }
+export interface FactRoute { router: RouterRef; method: string; path: string | null; symbol: number; handlers: FactTarget[]; span: Span; over?: FactOver; at?: number }
+/** A path that a loop over a constant of another file completes, one value in each turn. */
+export interface FactOver { list: FactTarget; prefix: string; suffix: string }
+export interface FactMount { parent: RouterRef | null; path: string | null; child: RouterRef; span: Span; before?: FactTarget[]; middleware?: true; text?: string; over?: FactOver; /** Where it takes effect, when a helper registers it on a router made there. */ at?: number }
 
 /** A call that hands a URL-like string to `callee` (or to the platform's `fetch`). `\u0001` marks an interpolation. */
 export interface FactUrlCall { callee: FactTarget | 'fetch'; url: string; method: string | null; by: number; span: Span; rest?: FactArgument[] }
@@ -75,8 +79,12 @@ export type WrapperMethod = string | null | { options: number } | { param: numbe
 /** A function that forwards its parameter into a request, e.g. `request(path) => fetch('/api' + path)`. */
 export interface FactWrapper { symbol: number; via: FactTarget | 'fetch'; prefix: string; param: number; method: WrapperMethod; rest?: FactArgument[] }
 
-export interface FactSql { op: 'reads' | 'writes' | 'creates' | 'alters' | 'drops'; object: 'table' | 'index' | 'trigger' | 'view'; name: string | null; by: number; span: Span; note?: string }
-export interface FactBinding { name: string; kind: string; env: string; className?: string; script?: string; span: Span; symbol: number }
+export interface FactSql { op: 'reads' | 'writes' | 'creates' | 'alters' | 'drops'; object: 'table' | 'index' | 'trigger' | 'view'; name: string | null; by: number; span: Span; note?: string; keys?: FactKey[] }
+/** A foreign or unique key of one table, as declared. */
+export interface FactKey { kind: 'foreign-key' | 'unique'; columns: string[]; target?: string; targetColumns?: string[]; detail?: string; span: Span }
+export interface FactBinding { name: string; kind: string; env: string; className?: string; script?: string; queue?: string; deadLetter?: string; span: Span; symbol: number }
+/** A `<Route path>` of the browser app: what it renders, and the checks and roles written around that. */
+export interface FactPage { symbol: number; components: { target: FactTarget; label: string; span: Span }[]; requires: string[] }
 
 export interface FileFacts {
   symbols: FactSymbol[];
@@ -92,8 +100,17 @@ export interface FileFacts {
   /** `env.NAME` reads. */
   env: { name: string; by: number; span: Span }[];
   /** Tools declared in this file: symbol index and the constant that lists them. */
-  tools: { symbol: number; container: number }[];
+  tools: { symbol: number; container: number; requires?: string[] }[];
+  /** Constant lists of texts, or the keys of a constant object, which another file may loop over to mount middleware or routes. */
+  lists: { symbol: number; values: string[] }[];
+  /** Names of a constant object, dotted for a group, whose value is a function or object that is known elsewhere. */
+  tables: { symbol: number; entries: [string, FactTarget][] }[];
+  /** CI jobs that wait for others: symbol index and the job keys. */
+  needs: { by: number; jobs: string[]; span: Span }[];
   bindings: FactBinding[];
+  pages: FactPage[];
+  /** GitHub workflow: its name, the workflows it runs after, and the local workflows and actions that its jobs use. */
+  workflow?: { name: string; after: { name: string; span: Span }[]; uses: { by: number; path: string; span: Span }[] };
   /** Wrangler: Worker name and entry module. */
   worker?: { name: string; main: string; span: Span };
   /** Exported values made by calling something: symbol index and the callee. A router built by a factory is one. */
@@ -114,7 +131,7 @@ export interface FileFacts {
 
 export const emptyFacts = (): FileFacts => ({
   symbols: [], imports: [], exports: [], uses: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [],
-  tools: [], bindings: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+  tools: [], lists: [], tables: [], needs: [], bindings: [], pages: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
 });
 
 /** Converts UTF-16 offsets to lines and UTF-8 bytes. */

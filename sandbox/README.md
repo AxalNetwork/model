@@ -59,10 +59,11 @@ with the failed check as the reason. `AXAL_REQUIRE_SANDBOX=1` turns a skip into 
 - **The guest shares the host's kernel.** A kernel flaw could let hostile code out. This boundary fits
   code that our own models wrote and a person will review. It is not approved for hostile workloads, and
   no other secrets should live on the host.
-- **A test result is only as honest as the tests.** Code under test controls its own exit code. A test, or
-  the code it imports, that calls `process.exit(0)` early gets a passing receipt without testing anything. A
-  patch that edits a test can also make it pass. The receipt proves what ran, not that it was a good test. The
-  reviewer must look at changed tests.
+- **A test result is only as honest as the tests.** Code under test controls its own exit code, so a run should name the
+  tests that it expects. It then fails with `TESTS_NOT_PROVEN` unless each of them reported one pass and its file ran to
+  the end. A run without `expected` can still succeed after `process.exit(0)`, and the handoff refuses it. A patch that
+  edits a test can also make it pass, and hostile code can change what a test in the same process sees. The reviewer
+  must look at changed tests.
 - `verifyIsolation` tries known ways out. Passing it is evidence, not proof of the absence of others.
 - Measured with Node.js 22.24.0 and 24.24.0 on Linux x86-64: control groups version 1 in a container, and
   version 2 on GitHub's `ubuntu-24.04` runner. arm64 is written but has never run. The checks must pass on

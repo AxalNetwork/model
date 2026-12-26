@@ -40,12 +40,15 @@ Change only the paths you own. Ask the owner, on their issue, for anything else.
 
 | Session | Issues | Paths |
 | --- | --- | --- |
-| S01 | #2, #4, #13, #14, #15, #16, #19, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `src/operations/`, `drills/`, `docs/integration/`, `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/` |
+| S01 | #2, #4, #13, #14, #15, #16, #19, #25, contracts of #68 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `contracts/`, `fixtures/contracts/`, `src/shared/`, `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/`, `src/planner/`, `profiles/`, `src/coordination/`, `src/operations/`, `drills/` except `drills/autonomy/`, `packages/engineering-contracts/`, `docs/decisions/`, `docs/contracts/`, `docs/cloudflare/`, `docs/operations/`, `docs/integration/` |
 | S02 | #3, #9, #21, #22 | `docs/intake/`, `fixtures/intake/`, `src/intake/`, `src/retrieval/`, `src/memory/`, `src/research/` |
-| S03 | #7, #8, #10, #20 | `src/mirror/`, `src/graph/`, `src/github/read/`, `src/diagnosis/` |
-| S04 | #31, #32, #33, #37, #38, #39 | `packages/cloudflare-connector/`. New capabilities in `security/` are agreed with S01 |
-| S05 | #5, #17, #18, #23 | `eval/spec/`, `src/runner/`, `fixtures/repairs/`, `src/review/`, `eval/regression/` |
-| S06 | #6, #11, #12, #24 | `bench/hardware/`, `bench/models/`, `src/inference/`, `adapters/local/`, `src/ledger/`, `bench/qualification/` |
+| S03 | #7, #8, #10, #20, #27, #28, #29 | `src/mirror/`, `src/graph/`, `src/github/read/`, `src/diagnosis/`, `src/workflows/`, `src/planning/`, `src/incidents/` |
+| S04 | #31, #32, #33, #37, #38, #39, #68 | `packages/cloudflare-connector/` except the folders of S05 |
+| S05 | #34, #35, #36, #40 | In `packages/cloudflare-connector/`: `inventory/`, `observations/`, `posture/`, `operations/`, `automation/`, their documents, and their own files in `testing/` |
+| S06 | #5, #6, #11, #12, #17, #18, #23, #24, #30 | `eval/`, `src/runner/`, `fixtures/repairs/`, `src/review/`, `src/inference/`, `src/ledger/`, `bench/`, `adapters/local/`, `src/autonomy/`, `drills/autonomy/` |
+
+This table changed on 25 and 26 December 2026. S01 took over the policy engine, tools, sandbox and handoff from S04.
+S06 took over evaluation, runner and review from S05. Issue #26 joins the parts of several sessions, so no session owns it alone.
 
 You may add `docs/<your module>/` and `fixtures/<your module>/`. If you need a new dependency, a root
 script or a contract change, comment on #2 with the reason. Editing `package.json` or the lockfile in

@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { digestOf, type Task } from '#shared';
 import { actor } from '#test-support/records';
 import type { BudgetLedger } from '../index.ts';
-import { newLedger, opened, requestOf } from './support.ts';
+import { approve, newLedger, opened, requestOf, taskOf } from './support.ts';
 
 const WORKER = fileURLToPath(new URL('./worker.ts', import.meta.url));
 
@@ -44,6 +44,18 @@ test('six processes race for one balance and only the affordable reservations wi
   assert.equal(results.filter((r) => r === 'ok').length, 5);
   assert.equal(results.filter((r) => r === 'BUDGET_EXCEEDED').length, 19);
   assert.equal(ledger.account(task.id).available.costMicros, 0);
+  ledger.verify();
+});
+
+test('a parent and its children race in separate processes and the family never exceeds the parent', async (t) => {
+  const { path, ledger, task } = shared(t);
+  for (const name of ['child-a', 'child-b']) { const child = taskOf(name, { parent: task.id, maxCostMicros: 2220, maxOutputTokens: 4000, maxInputTokens: 10_000, maxWallMs: 100_000 }); ledger.open({ task: child, decision: approve(child), maxCalls: 8 }); }
+  const [a1, a2, b1, b2, p1, p2] = await race(path, ['child-a', 'child-a', 'child-b', 'child-b', 'parent-1', 'parent-2'].map((n) => ['race', n] as const));
+  const won = (...results: (string[] | undefined)[]): number => results.flat().filter((r) => r === 'ok').length;
+  // Both processes of one child use the same keys, so an attempt that both ask for runs once.
+  assert.deepEqual([won(a1, a2), won(b1, b2), won(p1, p2)], [2, 2, 1]);
+  assert.equal(ledger.account(task.id).available.costMicros, 0);
+  assert.equal(ledger.attempts(ledger.family([task.id]).taskIds).filter((r) => r.state === 'reserved').reduce((n, r) => n + r.reservedMicros, 0), 5 * 1110);
   ledger.verify();
 });
 

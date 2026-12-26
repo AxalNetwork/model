@@ -2,8 +2,8 @@
 import { AxalError, openDatabase, type Clock, type Database } from '#shared';
 import type { SourceRef } from '../mirror/index.ts';
 import { SOURCE_REF_SCHEMA } from '../mirror/index.ts';
-import { matchPath } from './compose.ts';
-import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type GraphEdge, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolQuery } from './contract.ts';
+import { matchPath, type Applied } from './compose.ts';
+import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type EndpointView, type GraphEdge, type MiddlewareUse, type PageView, type RouteView, type ToolView, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolQuery } from './contract.ts';
 import { EDGE_KINDS, EDGE_SELECT, edgeRow, type EdgeRow } from './store.ts';
 
 const k = (...kinds: EdgeKind[]): string => kinds.map((kind) => EDGE_KINDS.indexOf(kind)).join(',');
@@ -17,6 +17,7 @@ export class Graph implements GraphQueries {
     this.db = openDatabase(path, { clock, readOnly: true });
     this.header = Object.fromEntries(this.db.all('SELECT key, value FROM info').map((row) => [row['key'], row['value']])) as unknown as GraphInfo;
     if (this.header.schemaVersion !== GRAPH_SCHEMA) { this.db.close(); throw new AxalError('GRAPH_SCHEMA_UNSUPPORTED', String(this.header.schemaVersion)); }
+    if (!this.db.all('PRAGMA table_info(endpoints)').some((column) => column['name'] === 'middleware')) { this.db.close(); throw new AxalError('GRAPH_SCHEMA_UNSUPPORTED', `${this.header.indexerVersion} stored no middleware; build the graph again`); }
   }
   close(): void { this.db.close(); }
   info(): GraphInfo { return { ...this.header }; }
@@ -50,12 +51,20 @@ export class Graph implements GraphQueries {
     const truncated = results.length > limit;
     return { schemaVersion: GRAPH_SCHEMA, repository: this.header.repository, commit: this.header.commit, outcome: outcome ?? (results.length ? 'found' : 'not-found'), results: truncated ? results.slice(0, limit) : results, gaps, truncated };
   }
+  /** The graph never changes, so an answer about its gaps is kept. */
+  private readonly known = new Map<string, Gap[]>();
   /** Unresolved edges outside tests whose text could be the thing that was asked for. */
   private gaps(kinds: string, label: string | null, tests = false): Gap[] {
+    const key = JSON.stringify([kinds, label, tests]);
+    const kept = this.known.get(key);
+    if (kept) return [...kept];
     const where = `e.resolution = 2 AND e.kind IN (${kinds})${label === null ? '' : " AND (l.text = ?1 OR l.text LIKE '%.' || ?1)"} ${tests ? '' : "AND e.path NOT IN (SELECT path FROM files WHERE role = 'test')"}`;
     const params = label === null ? [] : [label];
-    return this.db.all(`SELECT r.text AS reason, count(*) AS n FROM edges e JOIN names l ON l.id = e.label JOIN names r ON r.id = e.reason WHERE ${where} GROUP BY r.text ORDER BY n DESC, r.text`, params)
+    const found = this.db.all(`SELECT r.text AS reason, count(*) AS n FROM edges e JOIN names l ON l.id = e.label JOIN names r ON r.id = e.reason WHERE ${where} GROUP BY r.text ORDER BY n DESC, r.text`, params)
       .map((row) => ({ reason: row['reason'] as string, count: Number(row['n']), examples: this.edges(`${where} AND r.text = ?${params.length + 1}`, [...params, row['reason'] as string], 2).slice(0, 3).map((edge) => edge.ref) }));
+    if (this.known.size >= 2000) this.known.clear();
+    this.known.set(key, found);
+    return [...found];
   }
   private excluded(): Gap[] {
     const row = this.db.get("SELECT count(*) AS n FROM files WHERE exclusion IS NOT NULL AND status IN ('production', 'staged', 'unknown') AND language IN ('typescript', 'tsx', 'javascript', 'jsx', 'python', 'sql')")!;
@@ -89,12 +98,12 @@ export class Graph implements GraphQueries {
     const name = symbolId.slice(symbolId.indexOf('#') + 1).split('.').at(-1)!.replace(/~\d+$/, '');
     return this.result(id === null ? [] : this.edges(`e.dst = ? AND e.kind IN (${kinds})`, [id], limit), limit, this.gaps(kinds, name));
   }
-  references(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'runs', 'cites', 'mounts'), limit); }
+  references(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'runs', 'deploys', 'cites', 'mounts'), limit); }
   callers(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'handles'), limit); }
 
   /** Files that depend on `id`, one step away. Prose and decisions cite code without depending on it. */
   private dependants(id: number): { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }[] {
-    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'registers');
+    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'deploys', 'registers');
     const seen = new Map<number, { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }>();
     const take = (rows: Record<string, unknown>[]): void => {
       for (const row of rows) { const path = Number(row['path']); if (path !== id && !seen.has(path)) seen.set(path, { path, kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: row['at'] as string }); }
@@ -157,6 +166,10 @@ export class Graph implements GraphQueries {
     return this.result([...out.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1)), 5000, [...cut, ...this.reachGaps(paths)]);
   }
 
+  testFiles(): QueryResult<string> {
+    return this.result(this.db.all("SELECT n.text AS path FROM files f JOIN names n ON n.id = f.path WHERE f.role = 'test' ORDER BY n.text").map((row) => row['path'] as string), 100_000, []);
+  }
+
   decisions(path: string): QueryResult<GraphEdge> {
     const id = this.knownFile(path);
     const edges = [...this.edges(`e.dpath = ? AND e.kind = ${k('decides')}`, [id]), ...this.edges(`e.path = ? AND e.kind = ${k('cites')}`, [id])];
@@ -174,19 +187,82 @@ export class Graph implements GraphQueries {
     return this.result([...schema, ...this.edges(`e.dst = ? AND e.kind IN (${k('reads', 'writes')})`, [id], 2 * DEFAULT_LIMIT)], 2 * DEFAULT_LIMIT, gaps);
   }
 
-  route(method: string, path: string): QueryResult<{ route: SymbolNode; mounts: GraphEdge[]; handlers: GraphEdge[]; callers: GraphEdge[] }> {
+  private middleware(text: string): MiddlewareUse[] {
+    return (JSON.parse(text) as Applied[]).map(([at, pattern, target, written, always]) => {
+      const cut = at.lastIndexOf(':');
+      const line = Number(at.slice(cut + 1));
+      return { pattern, text: written, target, applies: always ? 'always' : 'maybe', ref: this.ref(at.slice(0, cut), [line, line, 0, 0]) };
+    });
+  }
+
+  outgoing(symbolId: string, kinds: EdgeKind[] = EDGE_KINDS, limit = 2 * DEFAULT_LIMIT): QueryResult<GraphEdge> {
+    const id = this.id(symbolId);
+    const edges = id === null ? [] : this.edges(`e.src = ? AND e.kind IN (${k(...kinds)})`, [id], limit);
+    const lost = edges.filter((edge) => edge.resolution === 'unresolved');
+    return this.result(edges, limit, lost.length ? [{ reason: 'edges of this symbol whose target is unknown', count: lost.length, examples: lost.slice(0, 3).map((edge) => edge.ref) }] : []);
+  }
+
+  endpoints(prefix = '/', limit = 1000): QueryResult<EndpointView> {
+    const rows = this.db.all(`SELECT a.text AS app, e.method, e.path, r.text AS route, e.seq FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN nodes n ON n.id = e.route JOIN files f ON f.path = n.path
+      WHERE f.role != 'test' AND NOT EXISTS (SELECT 1 FROM nodes an JOIN files af ON af.path = an.path WHERE an.id = e.app AND af.role = 'test') AND substr(e.path, 1, length(?1)) = ?1 ORDER BY a.text, e.seq LIMIT ?2`, [prefix, limit + 1]);
+    return this.result(rows.map((row) => ({ app: row['app'] as string, method: row['method'] as string, path: row['path'] as string, route: row['route'] as string, seq: Number(row['seq']) })), limit, this.gaps(k('mounts'), null));
+  }
+
+  tableKeys(table: string): QueryResult<GraphEdge> {
+    const id = this.id(`table:${table.toLowerCase()}`);
+    if (id === null) return this.result<GraphEdge>([], DEFAULT_LIMIT, []);
+    const edges = this.edges(`(e.src = ?1 OR e.dst = ?1) AND e.kind IN (${k('foreign-key', 'unique')}) AND e.path NOT IN (SELECT path FROM files WHERE role = 'test')`, [id], 2 * DEFAULT_LIMIT);
+    // Every declaration is listed. A later rebuild can drop one, and only running the migrations would show the final state.
+    const rebuilt = this.edges(`e.dst = ? AND e.kind = ${k('drops')}`, [id]);
+    return this.result(edges, 2 * DEFAULT_LIMIT, rebuilt.length ? [{ reason: 'the table is dropped or rebuilt, so an earlier key may no longer hold', count: rebuilt.length, examples: rebuilt.slice(0, 3).map((edge) => edge.ref) }] : []);
+  }
+
+  tools(name?: string): QueryResult<ToolView> {
+    const rows = this.db.all(`SELECT n.id, p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path
+      WHERE n.kind = 'tool' AND f.role != 'test' AND (?1 IS NULL OR n.name = ?1) ORDER BY p.text, n.b1`, [name ?? null]);
+    const results = rows.map((row) => {
+      const id = Number(row['id']);
+      return { tool: this.node(row), registeredBy: this.edges(`e.dst = ? AND e.kind = ${k('registers')}`, [id]), requires: this.edges(`e.src = ? AND e.kind = ${k('requires')}`, [id]), calls: this.edges(`e.src = ? AND e.kind = ${k('calls')}`, [id]) };
+    });
+    const silent = results.filter((entry) => entry.requires.length === 0);
+    return this.result(results, DEFAULT_LIMIT, silent.length ? [{ reason: 'tools whose declaration states no scope or access level; the check, if any, is elsewhere', count: silent.length, examples: silent.slice(0, 3).map((entry) => entry.tool.ref) }] : [], name !== undefined && results.length > 1 ? 'ambiguous' : undefined);
+  }
+
+  pages(path?: string): QueryResult<PageView> {
+    const rows = this.db.all(`SELECT n.id, p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path
+      WHERE n.kind = 'page' AND f.role != 'test' ORDER BY p.text, n.b1`);
+    const partly = (row: Record<string, unknown>): boolean => /^(?:\*\/|\?)/.test(row['name'] as string);
+    const named = path === undefined ? rows : rows.filter((row) => row['name'] !== '*' && !partly(row) && matchPath(row['name'] as string, path.replace(/[?#].*$/, '')) === 2);
+    // The catch-all answers only when no page has the path.
+    const found = named.length ? named : rows.filter((row) => row['name'] === '*');
+    const results = found.map((row) => { const page = this.node(row); const id = Number(row['id']); return { page, path: page.name, renders: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), requires: this.edges(`e.src = ? AND e.kind = ${k('requires')}`, [id]) }; });
+    const partial = rows.filter(partly);
+    return this.result(results, DEFAULT_LIMIT, partial.length ? [{ reason: 'pages whose full path depends on where their router is mounted', count: partial.length, examples: partial.slice(0, 3).map((row) => this.node(row).ref) }] : []);
+  }
+  deployments(config?: string): QueryResult<GraphEdge> {
+    const edges = this.edges(`e.kind = ${k('deploys')}`, []);
+    const lost = edges.filter((edge) => edge.to === null);
+    return this.result(config === undefined ? edges : edges.filter((edge) => edge.to === config), DEFAULT_LIMIT, config !== undefined && lost.length ? [{ reason: 'deployments whose configuration is computed or absent', count: lost.length, examples: lost.slice(0, 3).map((edge) => edge.ref) }] : []);
+  }
+
+  route(method: string, path: string): QueryResult<RouteView> {
     const wanted = method.toUpperCase();
-    const rows = this.db.all('SELECT a.text AS app, e.method, e.path, e.route, e.mounts, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
+    const rows = this.db.all('SELECT a.text AS app, EXISTS (SELECT 1 FROM nodes an JOIN files af ON af.path = an.path WHERE an.id = e.app AND af.role = \'test\') AS testing, e.method, e.path, e.route, e.mounts, e.middleware, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
+    // A test may mount a production router in an app of its own. That app is an answer only when no other has the route.
+    const ships = rows.filter((row) => !row['testing']);
     const others = [...new Set(rows.filter((row) => matchPath(row['path'] as string, path) === 2).map((row) => row['method'] as string))].sort();
-    const hits = rows.filter((row) => (row['method'] === wanted || row['method'] === 'ALL') && (row['path'] === path || matchPath(row['path'] as string, path) === 2));
+    const matching = (list: typeof rows): typeof rows => list.filter((row) => (row['method'] === wanted || row['method'] === 'ALL') && (row['path'] === path || matchPath(row['path'] as string, path) === 2));
+    const hits = [matching(ships), matching(rows)].find((list) => list.length) ?? [];
     const results = hits.slice(0, 21).map((row) => {
       const id = Number(row['route']);
       const node = this.db.get('SELECT p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path WHERE n.id = ?', [id])!;
       const mounts = (JSON.parse(row['mounts'] as string) as string[]).flatMap((at) => { const cut = at.lastIndexOf(':'); return this.edges(`p.text = ? AND e.l1 = ? AND e.kind = ${k('mounts')}`, [at.slice(0, cut), Number(at.slice(cut + 1))], 1).slice(0, 1); });
-      return { route: this.node(node), mounts, handlers: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), callers: this.edges(`e.dst = ? AND e.kind = ${k('requests')}`, [id]) };
+      return { route: this.node(node), path: row['path'] as string, mounts, middleware: this.middleware(row['middleware'] as string), handlers: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), callers: this.edges(`e.dst = ? AND e.kind = ${k('requests')}`, [id]) };
     });
     const gaps = this.gaps(k('mounts'), null);
     const long = results.filter((entry) => entry.handlers.length > DEFAULT_LIMIT || entry.callers.length > DEFAULT_LIMIT);
+    const unsure = results.flatMap((entry) => entry.middleware.filter((use) => use.applies === 'maybe'));
+    if (unsure.length) gaps.unshift({ reason: 'middleware that may or may not cover this path', count: unsure.length, examples: unsure.slice(0, 3).map((use) => use.ref) });
     if (long.length) gaps.unshift({ reason: `more than ${DEFAULT_LIMIT} callers or handlers; the rest is not listed (use callers or references)`, count: long.length, examples: [] });
     if (!hits.length && others.length) gaps.unshift({ reason: `the path answers ${others.join(', ')} only`, count: others.length, examples: [] });
     return this.result(results, 20, gaps);

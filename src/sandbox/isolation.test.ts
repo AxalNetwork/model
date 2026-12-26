@@ -42,6 +42,43 @@ test('a baseline fails, the repair passes, and the evidence ties both to their t
   assert.deepEqual(jobs(w), []);
 });
 
+test('an exit code is no evidence: each expected test must report a pass, once, from a file that ended', { skip }, async () => {
+  const w = await SandboxWorld.isolated();
+  const TEST = 'test/add.test.mjs', expected = [{ file: TEST, name: 'adds' }];
+  const good = FILES[TEST] ?? '';
+  const spoof = `{"format":"axal.sandbox-tests/1","rows":[{"file":"/work/${TEST}","name":["adds"],"suite":false,"outcome":"passed"}],"ended":["/work/${TEST}"],"runs":1}`;
+  /** Runs the test file against the broken or the repaired source and says how it ended. */
+  const attempt = async (test: string, source = FIXED, want = expected) => {
+    const id = await w.opened({}, snapshot({ ...FILES, 'src/add.mjs': source, [TEST]: test }));
+    const answer = await w.run(id, { files: [TEST], expected: want });
+    await w.executor.destroy(id);
+    return { code: codeOf(answer), exit: answer.run?.exitCode, status: answer.signed?.receipt.status, tests: answer.run?.output.tests };
+  };
+  const fine = await attempt(good);
+  assert.deepEqual([fine.code, fine.tests?.observed.map((o) => o.outcome)], ['OK', ['passed']]);
+
+  // Every one of these ends with exit code 0.
+  const hidden: [string, string, string?][] = [
+    ['the code under test ends the process', good, `${FIXED}process.exit(0);\n`],
+    ['the test ends the process', good.replace('assert.equal(', '(process.exit(0), assert.equal)(')],
+    ['the file has no test', 'export {};\n'],
+    ['the test is skipped', good.replace("test('adds'", "test.skip('adds'")],
+    ['the test is left as todo', good.replace("test('adds'", "test.todo('adds'")],
+    ['the test has another name', good.replace("'adds'", "'adds numbers'")],
+    ['the suite around it is skipped', `import { describe, it } from 'node:test'; describe.skip('s', () => { it('adds', () => {}); });`],
+    ['two tests have the name', `${good}test('adds', () => {});\n`],
+    ['a forged report of a file that exits early', `import fs from 'node:fs'; fs.writeSync(2, ${JSON.stringify(`${spoof}\n`)}); process.exit(0);`],
+  ];
+  for (const [why, test, source] of hidden) {
+    const got = await attempt(test, source);
+    assert.deepEqual([got.code, got.exit, got.status], ['TESTS_NOT_PROVEN', 0, 'failed'], why);
+  }
+  assert.equal((await attempt(good, BUG)).code, 'COMMAND_FAILED');
+  assert.equal((await attempt(good, FIXED, [{ file: 'src/add.mjs', name: 'adds' }])).code, 'ARGUMENTS_INVALID');
+  assert.equal((await attempt(good, FIXED, [])).code, 'ARGUMENTS_INVALID');
+  assert.equal((await attempt(good, FIXED, [{ file: TEST, name: TEST }])).code, 'TESTS_NOT_PROVEN', 'a file is not a test');
+});
+
 test('twenty repeated jobs leave no workspace and no process', { skip }, async () => {
   const w = await SandboxWorld.isolated();
   const users = new Set<number>();

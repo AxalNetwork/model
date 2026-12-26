@@ -1,0 +1,10 @@
+/** Detection, classification, proposals and supervised handling of incidents (#40). Other modules import from here only. */
+export * from './timeline.ts';
+export { detect, resourceKey, RULES, type DetectionRule, type ResourceId, type Verdict } from './detect.ts';
+export { alarmKey, classify, INCIDENT_CLASSES, type Alarm, type Incident, type IncidentClass, type Topology } from './classify.ts';
+export { ACTIONS, propose, toTask, type ActionId, type Proposal, type ProposalContext } from './propose.ts';
+export { AUTONOMOUS_EXECUTION, isLive, mayRunAlone, Supervisor, type Episode, type IncidentState, type SupervisorOptions } from './supervisor.ts';
+export { GATES, gateReport, ShadowLedger, type DrillResult, type GateInput, type ShadowStats } from './shadow.ts';
+export { handOver, RESOURCE_SIGNALS, toResourceObservation, type Handover, type ReleaseContext, type ReleaseLink, type ResourceGap, type ResourceObservation, type ResourceObservationPort, type ResourceSignal } from './resource-observation.ts';
+export { ESCALATION, Escalation, type Audience, type EscalationPolicy, type Notice, type NoticeSink, type Receipt } from './escalate.ts';
+export { simulateLocal, type Simulation, type Workspace } from './simulate.ts';

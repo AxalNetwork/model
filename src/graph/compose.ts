@@ -5,10 +5,12 @@
  * build from per-file facts, so it needs no invalidation rule of its own.
  */
 import { posix } from 'node:path';
-import type { FactArgument, FactTarget, RouterRef, Span, WrapperMethod } from './facts.ts';
+import type { FactArgument, FactMount, FactTarget, RouterRef, Span, WrapperMethod } from './facts.ts';
 import type { Answer, Edge, Head, World } from './link.ts';
 
-export interface Endpoint { app: string; method: string; path: string; route: string; seq: number; mounts: string[] }
+export interface Endpoint { app: string; method: string; path: string; route: string; seq: number; mounts: string[]; middleware: Applied[] }
+/** `path:line` of the `use`, its full pattern, the function, the call as written, and whether it surely covers the route. */
+export type Applied = [at: string, pattern: string | null, target: string | null, text: string, always: 0 | 1]
 export interface Located extends Edge { path: string }
 export interface Composed { edges: Located[]; endpoints: Endpoint[]; tables: string[] }
 
@@ -41,8 +43,18 @@ export function matchPath(pattern: string, request: string): 0 | 1 | 2 {
   return have.length === want.length ? sure : 0;
 }
 
+/** The middleware whose pattern covers a route's path. A parameter of the route can take any value, so it may only `maybe` match. */
+function covering(active: Applied[], path: string): Applied[] {
+  const shape = path.split('/').map((segment) => (/^:/.test(segment) || segment === '*' ? HOLE : segment)).join('/');
+  return active.flatMap(([at, pattern, target, text]): Applied[] => {
+    if (pattern === null) return [[at, pattern, target, text, 0]];
+    const level = matchPath(pattern, shape);
+    return level ? [[at, pattern, target, text, level === 2 ? 1 : 0]] : [];
+  });
+}
+
 interface Node { id: string; path: string; prefix: string }
-interface Entry { seq: number; kind: 'route' | 'mount'; path: string | null; method?: string; route?: string; child?: string; edge: string }
+interface Entry { seq: number; kind: 'route' | 'mount' | 'middleware'; target?: string | null; text?: string; path: string | null; method?: string; route?: string; child?: string; edge: string }
 
 export function compose(world: World, heads: Map<string, Head>): Composed {
   const edges: Located[] = [];
@@ -76,6 +88,20 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     return answer[0] === 'U' ? answer : answer[0] === 'P' ? `Uhandler comes from ${target}` : 'Utarget is not a router';
   };
 
+  const lists = new Map<string, string[]>();
+  for (const [path, head] of heads) for (const list of head.lists) lists.set(id(path, head, list.symbol), list.values);
+  /** The patterns of one `use`; null for one that is only known at run time. */
+  const patterns = (path: string, head: Head, mount: FactMount): (string | null)[] => {
+    if (mount.path !== null || !mount.over) return [mount.path];
+    const { list, prefix, suffix } = mount.over;
+    const values = lists.get(world.target(path, head, list).slice(1));
+    return values ? values.map((value) => `${prefix}${value}${suffix}`) : [null];
+  };
+  const routePaths = (path: string, head: Head, route: Head['routes'][number]): (string | null)[] => {
+    if (route.path !== null || !route.over) return [route.path];
+    const { list, prefix, suffix } = route.over;
+    return lists.get(world.target(path, head, list).slice(1))?.map((value) => `${prefix}${value}${suffix}`) ?? [null];
+  };
   const entries = new Map<string, Entry[]>();
   const mounted = new Set<string>();
   const add = (router: string, entry: Entry): void => { const list = entries.get(router); if (list) list.push(entry); else entries.set(router, [entry]); };
@@ -90,18 +116,24 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     for (const route of head.routes) {
       const from = id(path, head, route.symbol);
       const owner = routerOf(path, head, route.router);
-      if (owner[0] === 'S') add(owner.slice(1), { seq: route.span[2], kind: 'route', method: route.method, path: route.path, route: from, edge: from });
+      if (owner[0] === 'S') for (const each of routePaths(path, head, route)) add(owner.slice(1), { seq: route.at ?? route.span[2], kind: 'route', method: route.method, path: each, route: from, edge: from });
       handled(path, head, from, route.handlers, route.span);
     }
     for (const mount of head.mounts) {
       if (mount.parent === null) continue;
       const parent = routerOf(path, head, mount.parent);
       const from = parent[0] === 'S' ? parent.slice(1) : path;
-      if (mount.middleware) { handled(path, head, from, mount.before ?? [], mount.span); continue; }
+      if (mount.middleware) {
+        handled(path, head, from, mount.before ?? [], mount.span);
+        if (parent[0] !== 'S') continue;
+        const targets = (mount.before ?? []).map((target) => world.target(path, head, target)).map((answer) => (answer[0] === 'U' ? null : answer[0] === 'P' ? `pkg:${answer.slice(1)}` : answer.slice(1)));
+        for (const pattern of patterns(path, head, mount)) for (const target of targets.length ? targets : [null]) add(from, { seq: mount.at ?? mount.span[2], kind: 'middleware', path: pattern, target, text: mount.text ?? '', edge: `${path}:${mount.span[0]}` });
+        continue;
+      }
       const child = routerOf(path, head, mount.child);
       push(path, 'mounts', from, child, mount.path ?? '?', mount.span);
       if (parent[0] === 'S' && child[0] === 'S') {
-        add(from, { seq: mount.span[2], kind: 'mount', path: mount.path, child: child.slice(1), edge: `${path}:${mount.span[0]}` });
+        add(from, { seq: mount.at ?? mount.span[2], kind: 'mount', path: mount.path, child: child.slice(1), edge: `${path}:${mount.span[0]}` });
         mounted.add(child.slice(1));
       }
     }
@@ -134,12 +166,15 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
   for (const app of [...routers.keys()].sort()) {
     if (mounted.has(app)) continue;
     let seq = 0;
+    /** Middleware registered so far. Hono runs it for every later route of the app that its pattern covers. */
+    const active: Applied[] = [];
     const walk = (router: string, prefix: string, chain: string[], seen: string[]): void => {
       if (seen.includes(router)) return;
       const base = joinPath(prefix, routers.get(router)!.prefix);
       for (const entry of (entries.get(router) ?? []).slice().sort((a, b) => a.seq - b.seq || (a.edge < b.edge ? -1 : 1))) {
+        if (entry.kind === 'middleware') { active.push([entry.edge, entry.path === null ? null : joinPath(base, entry.path), entry.target ?? null, entry.text ?? '', 0]); continue; }
         if (entry.path === null) { const list = computed.get(app); if (list) list.push(base); else computed.set(app, [base]); continue; }
-        if (entry.kind === 'route') endpoints.push({ app, method: entry.method!, path: joinPath(base, entry.path), route: entry.route!, seq: (seq += 1), mounts: chain });
+        if (entry.kind === 'route') endpoints.push({ app, method: entry.method!, path: joinPath(base, entry.path), route: entry.route!, seq: (seq += 1), mounts: chain, middleware: covering(active, joinPath(base, entry.path)) });
         else walk(entry.child!, joinPath(base, entry.path), [...chain, entry.edge], [...seen, router]);
       }
     };
@@ -204,6 +239,24 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     push(path, fact.op, from, known ? `S${fact.object}:${fact.name!.toLowerCase()}` : fact.name === null ? 'Uthe name is computed' : 'Uno DDL at this commit creates it', fact.name ?? '?', fact.span, fact.note ?? null);
   }
 
+  // --- Keys --------------------------------------------------------------
+
+  for (const [path, head] of heads) {
+    // SQLite changes a table by building `x_new` and renaming it, so a key belongs to the name the table ends with.
+    const renamed = new Map(head.sql.flatMap((fact): [string, string][] => (fact.op === 'alters' && fact.name && fact.note?.startsWith('rename to ') ? [[fact.name.toLowerCase(), fact.note.slice(10).toLowerCase()]] : [])));
+    for (const fact of head.sql) for (const key of fact.keys ?? []) {
+      const written = fact.object === 'table' ? fact.name : fact.note?.startsWith('on ') ? fact.note.slice(3) : null;
+      if (!written) continue;
+      const settled = (name: string): string => renamed.get(name.toLowerCase()) ?? name.toLowerCase();
+      const from = `table:${settled(written)}`;
+      const reason = renamed.has(written.toLowerCase()) ? `declared on ${written}, which the same file renames` : null;
+      const left = `(${key.columns.join(', ')})`;
+      if (key.kind === 'unique') { push(path, 'unique', from, `S${from}`, `${left}${key.detail ? ` ${key.detail}` : ''}`, key.span, reason); continue; }
+      const target = settled(key.target!);
+      push(path, 'foreign-key', from, tables.has(target) ? `Stable:${target}` : 'Uno DDL at this commit creates it', `${left} -> ${target}(${(key.targetColumns ?? []).join(', ')})${key.detail ? ` ${key.detail}` : ''}`, key.span, reason);
+    }
+  }
+
   // --- Bindings ----------------------------------------------------------
 
   const workers: { root: string; config: string; name: string; main: string | null }[] = [];
@@ -219,6 +272,25 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
       if (!binding.className) continue;
       push(path, 'binds', from, binding.script && binding.script !== head.worker.name ? 'Uclass lives in another Worker script' : main ? world.ask(`X\0${main}\0${binding.className}`).replace(/^[CV]/, 'S') : 'Uentry module is not at this commit', binding.className, binding.span, 'implementing class');
     }
+  }
+  // Messages: the binding that sends to a queue, then each consumer of that queue in any Worker of this repository.
+  const consumers = new Map<string, { path: string; env: string; id: string }[]>();
+  for (const [path, head] of heads) if (head.worker) for (const binding of head.bindings) if (binding.kind === 'queue-consumer') consumers.set(binding.name, [...(consumers.get(binding.name) ?? []), { path, env: binding.env, id: `${path}#${head.symbols[binding.symbol]!.q}` }]);
+  for (const [path, head] of heads) if (head.worker) for (const binding of head.bindings) {
+    const queue = binding.queue ?? binding.deadLetter;
+    if (!queue) continue;
+    const from = `${path}#${head.symbols[binding.symbol]!.q}`;
+    // Within one configuration an environment talks to itself.
+    const targets = (consumers.get(queue) ?? []).filter((target) => target.path !== path || target.env === binding.env);
+    for (const target of targets) push(path, 'binds', from, `S${target.id}`, queue, binding.span, binding.queue ? 'consumer of the queue' : 'consumer of the dead letter queue');
+    if (!targets.length) push(path, 'binds', from, 'Uno Worker configuration at this commit consumes this queue', queue, binding.span);
+  }
+  // `workflow_run` names a workflow by its title.
+  const titles = new Map<string, string[]>();
+  for (const [path, head] of heads) if (head.workflow?.name && path.startsWith('.github/workflows/')) titles.set(head.workflow.name, [...(titles.get(head.workflow.name) ?? []), path]);
+  for (const [path, head] of heads) for (const { name, span } of head.workflow?.after ?? []) {
+    const targets = titles.get(name) ?? [];
+    push(path, 'needs', path, targets.length === 1 ? `F${targets[0]!}` : `U${targets.length ? `${targets.length} workflows have` : 'no workflow has'} this name`, name, span, 'workflow_run');
   }
   workers.sort((a, b) => b.root.length - a.root.length || a.config.length - b.config.length || (a.config < b.config ? -1 : 1));
   for (const [path, head] of heads) {
@@ -273,5 +345,11 @@ export function match(routes: RouteIndex, method: string | null, url: string, co
   if (possible.size === 1) return [`S${[...possible][0]!}`, 'the only route an interpolated segment could name'];
   if (possible.size) return [`Uan interpolated segment could name ${possible.size} routes`, null];
   if (computed.some((base) => plain.startsWith(base === '/' ? '/' : `${base}/`))) return ['Uno known route matches, and one under the same prefix has a computed path', null];
+  if (plain !== url) {
+    // The computed end was no query string, so it may add segments: `/answers${id ? `/${id}` : ''}`.
+    const below = new Set(routes.candidates(plain).filter((endpoint) => endpoint.path.startsWith(`${plain}/`) && (method === null || endpoint.method === method)).map((endpoint) => endpoint.route));
+    if (below.size === 1) return [`S${[...below][0]!}`, 'the only route that the computed end of the URL could name'];
+    return [`Uthe end of the URL is computed${below.size ? ` and could name ${below.size} routes` : ''}`, null];
+  }
   return [elsewhere ? 'Uthe path exists but not for this method' : 'Uno route at this commit matches', null];
 }

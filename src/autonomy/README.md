@@ -3,13 +3,15 @@
 Lets a registered agent do one reversible local job after a person approved that exact job (#30).
 Import from `src/autonomy/index.ts`.
 
-**It is off, and cannot be switched on today.** The policy in force has no `autonomy.activate` or
-`autonomy.run` decision, no class has real evidence, and no recovery target has been agreed.
+**It is off, and cannot be switched on today.** `security/autonomy.v1.json` says `execution: false`, and version 1
+of that policy accepts nothing else. So every activation and run ends with `AUTONOMY_DISABLED`. Besides that, no
+class has real evidence and no recovery target has been agreed.
 
 ## What a class may do
 
 `index.rebuild` and `report.refresh`, each inside one local folder. There is no other effect to ask for, so
-deployments, merges, credentials, billing, customer writes and migrations cannot be registered.
+deployments, merges, credentials, billing, customer writes and migrations cannot be registered. The policy also
+limits the folders to those below `indexes/` and `reports/`.
 
 ## From off to on
 
@@ -19,12 +21,26 @@ deployments, merges, credentials, billing, customer writes and migrations cannot
 | Predict | `shadow(operation)` | The work runs and is checked, but nothing is written |
 | Grade | `grade(grade, signature)` | A reviewer from outside the agent's team states what they would have done |
 | Rehearse | `recordDrill(drill, signature)` | A signed rollback within the recovery target |
-| Activate | `activate(activation, decision)` | 50 different agreed cases, 20 rollbacks, and a person's signed decision on exactly this evidence. At most 7 days |
-| Approve | `enqueue(operation, decision)` | A person's signed decision on this exact operation. It works once |
+| Activate | `activate(activation, approval)` | 50 different agreed cases, 20 rollbacks, and a person's signed decision on exactly this evidence. At most 7 days |
+| Approve | `enqueue(operation, approval)` | A person's signed decision on this exact operation. It works once, for at most 24 hours |
 | Do | `execute(run)` | All of the above, checked again |
 
 `readiness` only reports. No test, issue or merge activates a class. Working without a decision for each
 operation is not implemented.
+
+## What a person signs
+
+`binding(record, terms)` gives the text for both decisions: action, folder, environment, digest of the record, agent,
+task, commit, both policy versions, number of uses and time. The decision names `autonomySubject(binding)`.
+`autonomyProblems` of the policy engine compares it with what is about to happen: at the start, every 250 ms while a
+run is active, before the switch and before the result counts. Withdrawing the decision, its signer, the agent, the
+task or the project therefore ends the work at the next question.
+
+## Rehearsal
+
+`rehearsal: true` leaves out one condition, the switch. All others hold. Tests and drills need it, because otherwise
+nothing after the switch could be tested. It works only with `environment: 'synthetic'`, and an engine without it
+runs nothing that a rehearsal activated. No code outside tests and drills sets it.
 
 ## How one operation runs
 

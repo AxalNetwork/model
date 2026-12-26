@@ -33,6 +33,7 @@ npm run check
 | `npm run ops` | Operator commands: status, halt, backup, restore, revoke. See [docs/operations](docs/operations/README.md) |
 | `npm run drills` | Rehearses recovery on synthetic data |
 | `npm run generate` | Rewrites the generated types and fixtures after a schema change |
+| `npm run pack` | Compiles and packs the workspace packages into a folder. It publishes nothing |
 
 There is no build step. Node runs the TypeScript files directly.
 
@@ -46,6 +47,8 @@ There is no build step. Node runs the TypeScript files directly.
 | `python/` | The optional inference worker |
 | `docs/decisions/` | Architecture decisions |
 | `docs/contracts/` | How to use the contracts |
+| `packages/engineering-contracts/` | The part of `#shared` that another repository can install |
+| `packages/cloudflare-connector/` | A read-only Cloudflare connector, with mock changes and mock automation |
 | `docs/operations/`, `drills/` | Runbook and recovery drills |
 | `docs/integration/` | How the modules connect, what blocks them, and what each issue still needs |
 

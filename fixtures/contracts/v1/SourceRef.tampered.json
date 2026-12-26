@@ -3,7 +3,7 @@
   "project": "studioos-engineering",
   "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
   "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
-  "policyVersion": "policy-2026.12.0",
+  "policyVersion": "policy-2026.12.2",
   "createdAt": "2026-12-24T12:00:00.000Z",
   "actor": {
     "type": "agent",
@@ -24,5 +24,5 @@
   "sensitivity": "public",
   "observedAt": "2026-12-24T12:00:00.000Z",
   "evidenceState": "observed",
-  "digest": "sha256:8aa668035335490ef9d99507f6808e89ffa7c91cb38c4772cbb93e3f85322ad4"
+  "digest": "sha256:81bde9c993613bd72ea46720b3caae72661b64f3ee5876668ce2be5ead19b7a3"
 }

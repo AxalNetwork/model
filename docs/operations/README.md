@@ -4,7 +4,7 @@ For a second operator who starts from nothing. Everything here is local. None of
 or rolls back StudioOS, and a passed drill says nothing about StudioOS production. For that, use the
 runbooks in the StudioOS repository.
 
-**What exists today:** contracts, the planner, offline coordination and the commands below. No model
+**What exists today:** the modules on [the integration page](../integration/README.md), used as libraries, and the commands below. No model
 is served, no private research is loaded, and no remote service is on.
 
 | Need | Go to |
@@ -23,6 +23,7 @@ npm run ops -- halt --reason "What you saw"
 It ends every lease at once and makes every earlier approval insufficient. Anyone may run it, and running
 it twice is harmless. It works without a network. It cannot stop a process that ignores its lease: end
 that process, or the sandbox around it, yourself. Then run `npm run ops -- status`.
+This stops the planner only. [Stop everything](recovery.md#stop-everything-that-can-act) that asks the policy engine as well.
 
 Only a person with the `planner.resume` permission can lift a halt. No command does this yet, because
 the command line cannot prove who is typing (#4).
@@ -95,6 +96,9 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 | `REVOCATIONS_REQUIRED`, `REVOCATIONS_STALE` | Get the current list from the rights owner |
 | `REVOCATION_INCOMPLETE` | Stop other processes and repeat the command |
 | `TARGET_EXISTS` | Move the existing state away. Nothing is overwritten |
+| `POLICY_CHANGED`, `POLICY_MISMATCH` | Made under another policy version. [Issue it again](recovery.md#a-new-policy-version) |
+| `REPLAY_UNKNOWN`, `REPLAY_REFUSED` | Run the replay again. If it repeats, read the reasons in the message |
+| `AUTONOMY_DISABLED`, `NOT_ACTIVATED` | Expected. Autonomy is off |
 | `MODEL_CHANGED`, `MODEL_MISSING`, `EXPIRED` | See [model rollback](recovery.md#model-rollback) |
 | A step is `unknown` | Look at its worktree, then make a `step.reconcile` decision. Never just retry |
 

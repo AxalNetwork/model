@@ -99,6 +99,27 @@ test('Ollama: a model that runs in the cloud is refused, before and during a cal
   await assert.rejects(adapter({ '/api/chat': lines({ message: { content: 'a' } }) }).chat!(request(), signal), { code: 'ADAPTER_PROTOCOL' });
 });
 
+test('streaming hands over each visible piece, and never the hidden reasoning', async () => {
+  const pieces: string[] = [];
+  const body = sse({ choices: [{ delta: { reasoning_content: 'hidden' } }] }, { choices: [{ delta: { content: 'a' } }] }, { choices: [{ delta: { content: 'b' }, finish_reason: 'stop' }] });
+  await new LlamaCppAdapter({ ...fake({ '/v1/chat/completions': { chunks: [body] } }), weightFiles: [], mode: 'chat' }).chat!(request(), signal, (p) => pieces.push(p));
+  const lines = [{ message: { thinking: 'hidden', content: '' } }, { message: { content: 'c' } }, { message: { content: '' }, done: true, done_reason: 'stop' }].map((x) => `${JSON.stringify(x)}\n`);
+  await new OllamaAdapter({ ...fake({ '/api/chat': { chunks: lines } }), model: 'm', contextTokens: 8, mode: 'chat' }).chat!(request(), signal, (p) => pieces.push(p));
+  assert.deepEqual(pieces, ['a', 'b', 'c']);
+});
+
+test('capabilities and readiness come from the server, and an older server leaves them unknown', async () => {
+  const llama = (replies: Record<string, Reply>) => new LlamaCppAdapter({ ...fake(replies), weightFiles: [], mode: 'chat' });
+  assert.deepEqual([await llama({ '/props': { body: { modalities: { vision: false } } } }).discover(signal), await llama({ '/props': { body: {} } }).discover(signal)], [{ image_input: false }, {}]);
+  await llama({ '/health': { body: { status: 'ok' } } }).ping(signal);
+  await assert.rejects(llama({ '/health': { status: 503, body: { error: { message: 'Loading model' } } } }).ping(signal), { code: 'ADAPTER_UNAVAILABLE' });
+  const ollama = (show: object) => new OllamaAdapter({ ...fake({ '/api/show': { body: show }, '/api/version': { body: { version: '1' } } }), model: 'm', contextTokens: 8, mode: 'chat' });
+  assert.deepEqual(await ollama({ capabilities: ['completion', 'vision'] }).discover(signal), { generate: true, tool_proposal: true, reason: false, image_input: true, embed: false, rerank: false });
+  assert.deepEqual(await ollama({}).discover(signal), {});
+  await assert.rejects(ollama({ remote_host: 'https://example.com', capabilities: [] }).discover(signal), { code: 'NETWORK_DISABLED' });
+  await ollama({}).ping(signal);
+});
+
 test('a real socket: answers, cancellation, redirects and size', async (t) => {
   // In a child process, because this process cannot open sockets.
   const dir = directory(t, {});

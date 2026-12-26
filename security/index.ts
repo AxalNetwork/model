@@ -5,3 +5,4 @@ export * from './principals.ts';
 export * from './audit.ts';
 export * from './engine.ts';
 export { bodyDigest, withDigest } from './schemas.ts';
+export * from './autonomy.ts';

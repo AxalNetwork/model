@@ -5,7 +5,7 @@ import type { FactSymbol, Span } from './facts.ts';
 import type { Composed, Endpoint } from './compose.ts';
 import type { Edge } from './link.ts';
 
-export const EDGE_KINDS: EdgeKind[] = ['imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'creates', 'alters', 'drops', 'reads', 'writes', 'registers', 'tests', 'decides', 'cites', 'supersedes', 'runs'];
+export const EDGE_KINDS: EdgeKind[] = ['imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'creates', 'alters', 'drops', 'reads', 'writes', 'registers', 'tests', 'decides', 'cites', 'supersedes', 'runs', 'needs', 'foreign-key', 'unique', 'requires', 'deploys'];
 const RESOLUTION = ['resolved', 'external', 'unresolved'] as const;
 
 /** `names` interns ids and texts; every integer reference in the other tables points into it. */
@@ -15,7 +15,7 @@ CREATE TABLE names (id INTEGER PRIMARY KEY, text TEXT NOT NULL UNIQUE) STRICT;
 CREATE TABLE files (path INTEGER PRIMARY KEY, blob TEXT NOT NULL, status TEXT NOT NULL, role TEXT NOT NULL, language TEXT, exclusion TEXT, digest TEXT NOT NULL, dynamic_calls INTEGER NOT NULL, problems TEXT NOT NULL) STRICT;
 CREATE TABLE nodes (id INTEGER PRIMARY KEY, path INTEGER NOT NULL, name TEXT NOT NULL, q TEXT NOT NULL, kind TEXT NOT NULL, exported INTEGER NOT NULL, l1 INTEGER NOT NULL, l2 INTEGER NOT NULL, b1 INTEGER NOT NULL, b2 INTEGER NOT NULL) STRICT;
 CREATE TABLE edges (path INTEGER NOT NULL, whole INTEGER NOT NULL, kind INTEGER NOT NULL, src INTEGER NOT NULL, dst INTEGER, dpath INTEGER, label INTEGER NOT NULL, resolution INTEGER NOT NULL, reason INTEGER, l1 INTEGER NOT NULL, l2 INTEGER NOT NULL, b1 INTEGER NOT NULL, b2 INTEGER NOT NULL) STRICT;
-CREATE TABLE endpoints (app INTEGER NOT NULL, seq INTEGER NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, route INTEGER NOT NULL, mounts TEXT NOT NULL, PRIMARY KEY (app, seq)) STRICT, WITHOUT ROWID;`;
+CREATE TABLE endpoints (app INTEGER NOT NULL, seq INTEGER NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, route INTEGER NOT NULL, mounts TEXT NOT NULL, middleware TEXT NOT NULL, PRIMARY KEY (app, seq)) STRICT, WITHOUT ROWID;`;
 const INDEXES = `
 CREATE INDEX IF NOT EXISTS nodes_name ON nodes (name); CREATE INDEX IF NOT EXISTS nodes_path ON nodes (path);
 CREATE INDEX IF NOT EXISTS edges_path ON edges (path, whole); CREATE INDEX IF NOT EXISTS edges_src ON edges (src, kind);
@@ -24,7 +24,7 @@ CREATE INDEX IF NOT EXISTS endpoints_route ON endpoints (route);`;
 
 /** The file that owns an id, or null for packages, tables and directories. */
 export const ownerPath = (id: string): string | null => {
-  if (/^(?:pkg|table|index|trigger|view):/.test(id) || id.endsWith('/')) return null;
+  if (/^(?:pkg|table|index|trigger|view|scope|plan|access|grant|ui-role|ui-check):/.test(id) || id.endsWith('/')) return null;
   const at = id.indexOf('#');
   return at < 0 ? id : id.slice(0, at);
 };
@@ -99,9 +99,9 @@ export class GraphWriter {
     this.db.run('DELETE FROM edges WHERE whole = 1');
     this.db.run('DELETE FROM endpoints');
     for (const { path, ...edge } of composed.edges) this.edge(path, 1, edge);
-    const rows = composed.endpoints.map((entry: Endpoint) => [this.id(entry.app), entry.seq, entry.method, entry.path, this.id(entry.route), JSON.stringify(entry.mounts)]);
+    const rows = composed.endpoints.map((entry: Endpoint) => [this.id(entry.app), entry.seq, entry.method, entry.path, this.id(entry.route), JSON.stringify(entry.mounts), JSON.stringify(entry.middleware)]);
     this.flush();
-    for (let i = 0; i < rows.length; i += 5000) this.insert('endpoints', 6, rows.slice(i, i + 5000));
+    for (let i = 0; i < rows.length; i += 5000) this.insert('endpoints', 7, rows.slice(i, i + 5000));
   }
   /** Writes the header, builds the indexes, and leaves a single file with no journal. */
   finish(info: GraphInfo): void {

@@ -15,6 +15,7 @@ import { BudgetLedger, energyRate, hardwareRate, type RateCard } from '../../src
 import { loadTiers, modelBytesAllowed, peakBytes, type Tiers } from '../hardware/plan.ts';
 import { hostSampler } from '../hardware/sampler.ts';
 import { systemExec, systemRead } from '../hardware/inventory.ts';
+import { scorecard } from '../qualification/index.ts';
 import { openBenchBudget, PLAN_ALL } from './budget.ts';
 import { blockers, bytesOf, digestOfArtifact, entryFor, loadCatalogue, modelOf, runtimeOf, type Catalogue } from './catalogue.ts';
 import { assess, runBenchmark, type BenchOptions, type Subject } from './harness.ts';
@@ -120,7 +121,8 @@ async function main(args: readonly string[]): Promise<void> {
     const isRetrieval = (s: Subject): boolean => s.entry.capabilities.includes('embed') || s.entry.capabilities.includes('rerank');
     const retrieval = options.subjects.some(isRetrieval) ? await runRetrieval({ ...options, loaded: options.subjects, seed: options.plan.seed, subjects: options.subjects.filter(isRetrieval) }, signal.signal) : null;
     const report = await runBenchmark({ ...options, loaded: options.subjects, subjects: options.subjects.filter((s) => !isRetrieval(s)) }, signal.signal);
-    console.log(JSON.stringify({ report, retrieval, assessment: report.summary.map((s) => ({ modelId: s.modelId, contextTokens: s.contextTokens, parallel: s.parallel, build: s.build, reasons: assess(report, s) })) }, null, 2));
+    console.log(JSON.stringify({ report, retrieval, assessment: report.summary.map((s) => ({ modelId: s.modelId, contextTokens: s.contextTokens, parallel: s.parallel, build: s.build, reasons: assess(report, s) })),
+      scorecards: report.summary.map((s) => scorecard({ modelId: s.modelId, load: s, bench: report, evaluation: null, economics: null })) }, null, 2));
   } finally { for (const s of options.subjects) await s.adapter.close().catch(() => undefined); }
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

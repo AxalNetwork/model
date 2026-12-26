@@ -1,0 +1,204 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/partner_delivery.ts",
+  "cloudflare-worker/src/services/deliveryHistory.ts",
+  "cloudflare-worker/src/routes/_partner_workspace_helpers.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "PATCH /api/partner/delivery/deliverables/:id",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 4808,
+   "function": "updatePartnerDeliverable"
+  },
+  {
+   "file": "frontend/src/pages/partner/delivery/DeliverablesZone.jsx",
+   "line": 620,
+   "function": "PartnerDeliverablesZone"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_partner_workspace_helpers.ts",
+   "line": 95,
+   "status": 403,
+   "code": null,
+   "condition": "caller neither partner nor admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 120,
+   "status": 400,
+   "code": "bad_expected_revision",
+   "condition": "expected_revision is not a revision",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 202,
+   "status": 404,
+   "code": null,
+   "condition": "deliverable missing or another firm owns it",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 1527,
+   "status": 400,
+   "code": null,
+   "condition": "title would be empty",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 1528,
+   "status": 409,
+   "code": null,
+   "condition": "sent deliverable changed without a reason",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 1529,
+   "status": 409,
+   "code": null,
+   "condition": "revision is stale or the row changed meanwhile",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 35,
+   "status": 400,
+   "code": null,
+   "condition": "sent date is not a string",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 39,
+   "status": 400,
+   "code": null,
+   "condition": "sent date has the wrong shape",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 42,
+   "status": 400,
+   "code": null,
+   "condition": "sent date is not a real day",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 43,
+   "status": 400,
+   "code": null,
+   "condition": "sent date has an invalid time",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 53,
+   "status": 400,
+   "code": null,
+   "condition": "link is not a string",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 56,
+   "status": 400,
+   "code": null,
+   "condition": "link too long",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 58,
+   "status": 400,
+   "code": null,
+   "condition": "link does not parse",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 59,
+   "status": 400,
+   "code": null,
+   "condition": "link is not plain http(s)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/deliveryHistory.ts",
+   "line": 67,
+   "status": 400,
+   "code": "bad_input",
+   "condition": "title, version or reason is not text",
+   "authority": [],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 1497,
+   "op": "update",
+   "table": "engagement_deliverables"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_delivery.ts",
+   "line": 1517,
+   "op": "insert",
+   "table": "engagement_deliverable_corrections"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "requirePartnerProfile (routes/_t13t14t15_helpers.ts 228 and 235) can also refuse: 403 Forbidden, or 400 when no firm is attached. It is outside the window.",
+  "Wire codes set in helpers: bad_link (53 to 59), bad_date (35 to 43), deliverable_sent (1528), delivery_changed (1529).",
+  "Line 1529 covers two paths: a stated revision that is stale is refused before any write; a lost race is refused after the UPDATE changed no row. Marked false.",
+  "expected_revision is a compare-and-set, not a replay key.",
+  "The activity_logs insert is in services/actorLog.ts, outside the window.",
+  "Line 120 is where the throw starts; the 400 is on line 123.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}
