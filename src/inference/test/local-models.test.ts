@@ -6,12 +6,13 @@ import { entry, gateway } from './support.ts';
 
 const E = entry('embedder', { capabilities: ['embed'], embeddingDimensions: 8, maxOutputTokens: 0, contextTokens: 100_000 });
 const K = entry('reranker', { capabilities: ['rerank'], maxOutputTokens: 0, contextTokens: 100_000 });
-const approve = (id: string, digest: Sha256Digest, use: 'embed' | 'rerank'): ApprovedModel => ({ id, digest, use, sensitivity: 'internal' });
+const END = '2027-06-01T00:00:00.000Z';
+const approve = (id: string, digest: Sha256Digest, use: 'embed' | 'rerank'): ApprovedModel => ({ id, digest, use, sensitivity: 'internal', expiresAt: END });
 const both = [approve('embedder', digestOf(E), 'embed'), approve('reranker', digestOf(K), 'rerank')];
 function setup(over: Partial<LocalModelOptions> = {}) {
   const g = gateway({ models: [{ entry: E, qualify: { taskClass: 'embedding' } }, { entry: K, qualify: { taskClass: 'reranking' } }, { entry: entry('chat') }], options: { capacityBytes: 100 } });
   const context = () => { const { capability: _c, taskClass: _t, sensitivity: _s, input: _i, ...rest } = g.request(); return rest; };
-  return { ...g, models: new LocalModels({ gateway: g.gw, registry: g.registry, approved: both, context, ...over }), context };
+  return { ...g, models: new LocalModels({ gateway: g.gw, registry: g.registry, approved: both, context, clock: g.clock, ...over }), context };
 }
 const ref = (e: typeof E): string => `${e.id}@${digestOf(e)}`;
 
@@ -47,7 +48,7 @@ test('a list with a wrong entry is refused as a whole', () => {
     ['a hosted model', { approved: [approve('far', digestOf(hosted), 'embed')] }], ['a capability it lacks', { approved: [approve('embedder', digestOf(E), 'rerank')] }],
     ['a use that is not one of the two', { approved: [approve('chat', s.registry.get('chat')!.digest, 'generate' as 'embed')] }], ['a model twice', { approved: [both[0]!, both[0]!] }],
     ['an empty batch', { maxBatch: 0 }], ['a byte and a half', { maxBatchBytes: 1.5 }],
-  ] as [string, Partial<LocalModelOptions>][]) assert.throws(() => new LocalModels({ gateway: s.gw, registry: s.registry, approved: both, context: s.context, ...over }), { code: 'MODEL_LIST_INVALID' }, name);
+  ] as [string, Partial<LocalModelOptions>][]) assert.throws(() => new LocalModels({ gateway: s.gw, registry: s.registry, approved: both, context: s.context, clock: s.clock, ...over }), { code: 'MODEL_LIST_INVALID' }, name);
 });
 
 test('a withdrawn model stops at once, also for somebody who already holds it', async () => {
@@ -60,6 +61,24 @@ test('a withdrawn model stops at once, also for somebody who already holds it', 
   s.models.withdraw(ref(K));
   await assert.rejects(k.score('a', ['a']), { code: 'MODEL_WITHDRAWN' });
   assert.deepEqual([s.model('embedder').calls, s.model('reranker').calls], [0, 1]);
+});
+
+test('an approval ends by itself, also for a call that is already running', async () => {
+  const s = setup(); const embedder = s.models.embedder(ref(E)), reranker = s.models.reranker(ref(K));
+  const left = Date.parse(END) - s.clock.nowMs();
+  // The last moment of the approval passes while the model works.
+  const slow = (end: number) => { const run = s.gw.run.bind(s.gw); s.gw.run = (async (...a: Parameters<typeof run>) => { const r = await run(...a); s.clock.advance(end); s.gw.run = run; return r; }) as typeof s.gw.run; };
+  slow(left);
+  await assert.rejects(async () => embedder.embed(['a']), { code: 'MODEL_APPROVAL_EXPIRED' });
+  const calls = s.ledger.attempts([s.task.id]).length;
+  await assert.rejects(async () => embedder.embed(['a']), { code: 'MODEL_APPROVAL_EXPIRED' });
+  await assert.rejects(async () => reranker.score('q', ['a']), { code: 'MODEL_APPROVAL_EXPIRED' });
+  assert.throws(() => s.models.embedder(ref(E)), { code: 'MODEL_APPROVAL_EXPIRED' });
+  assert.deepEqual([s.ledger.attempts([s.task.id]).length, s.models.list()], [calls, []], 'no further call ran');
+  const t = setup(); const other = t.models.reranker(ref(K)); const run = t.gw.run.bind(t.gw);
+  t.gw.run = (async (...a: Parameters<typeof run>) => { const r = await run(...a); t.clock.advance(left); return r; }) as typeof t.gw.run;
+  await assert.rejects(async () => other.score('q', ['a']), { code: 'MODEL_APPROVAL_EXPIRED' });
+  for (const expiresAt of [undefined, null, '', 'never', '2027-06-01']) assert.throws(() => setup({ approved: [{ ...both[0]!, expiresAt: expiresAt as string }] }), { code: 'MODEL_LIST_INVALID' }, String(expiresAt));
 });
 
 test('changing the list or the handed-out object later changes nothing', () => {

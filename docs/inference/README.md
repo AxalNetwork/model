@@ -70,12 +70,13 @@ vectors of two models cannot be compared. The caller gets every model that faile
 A host builds one `LocalModels` with the models it approves. Retrieval then names one as `id@sha256:...`:
 
 ```ts
-const models = new LocalModels({ gateway, registry, approved: [{ id, digest, use: 'embed', sensitivity: 'internal' }], context });
+const models = new LocalModels({ gateway, registry, approved: [{ id, digest, use: 'embed', sensitivity: 'internal', expiresAt }], context, clock });
 const embedder = models.embedder('bge-m3-q8@sha256:...');   // fits the Embedder of src/retrieval
 ```
 
 A path, a package, an address or a name without a digest is refused with `MODEL_REF_INVALID`. **Nothing is imported,
 so a caller cannot bring code.** `models.withdraw(ref)` also stops an embedder that was handed out before.
+So does the end of the approval, which every entry needs. An answer that arrives after it is not handed out.
 Long lists are embedded in several calls. A ranking that is too long is refused, because its parts would not be
 comparable.
 
