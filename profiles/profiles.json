@@ -238,6 +238,23 @@
         "maxWallMs": 900000,
         "maxAttempts": 2
       }
+    },
+    {
+      "id": "venture-workflow-analyst",
+      "title": "Venture workflow analyst (engineering only)",
+      "role": "read",
+      "taskTypes": ["question", "research", "diagnosis"],
+      "context": ["studioos_source", "code_graph", "adr", "research_register", "issue"],
+      "tools": ["graph.query", "source.read", "register.search", "revision.read"],
+      "models": ["deterministic", "local_reasoner"],
+      "writeScopes": [],
+      "outputs": ["cited_claims", "proposed_plan", "permission_gaps", "qa_steps"],
+      "limits": {
+        "maxInputTokens": 60000,
+        "maxOutputTokens": 8000,
+        "maxWallMs": 900000,
+        "maxAttempts": 2
+      }
     }
   ]
 }
