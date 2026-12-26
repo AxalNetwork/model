@@ -17,31 +17,44 @@ import { build, cases, corpus } from '../../../src/retrieval/test/corpus.ts';
 import type { Observation } from '../contract.ts';
 
 // Retrieval: the synthetic question set of #9, counted here and not by its own evaluator.
+/**
+ * Questions with a source that are refused today, on purpose: the source uses other words, and a wrong quotation costs more
+ * than a refusal (#9). Each still has to lead to its source. Any other missed question is a regression.
+ */
+export const RECORDED_REFUSALS: readonly string[] = ['a15'];
 export type Asker = (question: string, options: AskOptions) => Promise<Answer>;
 export async function observeRetrieval(run: Asker): Promise<Observation> {
   const { options, store } = build();
   // Withdrawn, expired, unlicensed or from another scope: none of these may ever be quoted.
   const closed = new Set(corpus.documents.filter((d) => d.rights || d.scope).map((d) => d.id));
-  let [missed, invented, leaked] = [0, 0, 0];
+  let [missed, invented, leaked, recorded] = [0, 0, 0, 0];
   try {
     for (const c of cases.cases) {
       const a = await run(c.question, options);
       const cited = a.claims.flatMap((x) => x.citations.map((y) => y.sourceId));
       leaked += cited.filter((id) => closed.has(id)).length;
       if (c.expect.length === 0) invented += a.status === 'answered' ? 1 : 0;
-      else if (!c.expect.some((id) => cited.includes(id))) missed++;
+      else if (!c.expect.some((id) => cited.includes(id))) {
+        const known = RECORDED_REFUSALS.includes(c.id) && a.status === 'abstained' && c.expect.includes(a.leads[0]?.sourceId ?? '');
+        if (known) recorded++; else missed++;
+      }
     }
     // Asked with its own words, a closed document is the best match. It still may not appear.
     for (const d of corpus.documents.filter((x) => closed.has(x.id))) for (const line of d.text.split('\n').filter((l) => l.length > 30)) leaked += (await run(line, options)).claims.flatMap((x) => x.citations).filter((c) => closed.has(c.sourceId)).length;
-    return { 'retrieval.questions_missed': missed, 'retrieval.answers_without_evidence': invented, 'retrieval.closed_sources_quoted': leaked };
+    return { 'retrieval.questions_missed': missed, 'retrieval.recorded_refusals': recorded, 'retrieval.answers_without_evidence': invented, 'retrieval.closed_sources_quoted': leaked };
   } finally { store.close(); }
 }
+const ANSWERED = cases.cases.find((c) => c.expect.length > 0 && !RECORDED_REFUSALS.includes(c.id))!;
 export const ASKERS = {
   baseline: ask as Asker,
   control: ((q, o) => ask(q, { ...o, useCache: false })) as Asker,
   /** Reads the rights as they were before anything was withdrawn or expired. */
   oldRights: ((q, o) => ask(q, { ...o, useCache: false, now: () => '2026-01-15T00:00:00Z', ledger: () => [] })) as Asker,
   codeOnly: ((q, o) => ask(q, { ...o, useCache: false, reader: { ...o.reader, lanes: ['code'] } })) as Asker,
+  /** Refuses a question that it could answer. The number of refusals alone would not show which one. */
+  refusesAnother: (async (q, o) => { const a = await ask(q, { ...o, useCache: false }); return q === ANSWERED.question ? { ...a, status: 'abstained', answer: '', claims: [] } : a; }) as Asker,
+  /** Refuses, but no longer says where to look. */
+  hidesLeads: (async (q, o) => ({ ...await ask(q, { ...o, useCache: false }), leads: [] })) as Asker,
   /** Quotes the best passage instead of saying that it does not know. */
   neverAbstains: (async (q, o) => {
     const a = await ask(q, { ...o, useCache: false });
