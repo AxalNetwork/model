@@ -1,6 +1,6 @@
 import { assertRecord, AxalError, canonicalize, decisionRefusal, digestOf, nowUtc, type Clock, type ContractRecord, type Database, type Decision, type Migration, type OperationReceipt, type Review } from '#shared';
 import type { LedgerEntry } from '../intake/index.ts';
-import { authentic, checkAdmission, checkEvidence, checkHoldout, isWithdrawn, RESOLVE, writersOf, type Bundle, type Trust } from './admission.ts';
+import { authentic, checkAdmission, checkEvidence, checkHoldout, checkRights, isWithdrawn, RESOLVE, writersOf, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import type { HoldoutGuard } from './holdout.ts';
 import { isNegative, type Lesson } from './lesson.ts';
@@ -36,6 +36,7 @@ export class ExperienceStore {
     this.#see(ledger);
     const l = checkEvidence(value, records, this.#o.trust.project);
     if (isWithdrawn(l, records, ledger)) refuse('SOURCE_WITHDRAWN', 'a source behind the lesson was withdrawn');
+    checkRights(l, records, this.#o.trust, this.#now());
     checkHoldout(l, records, this.#o.guard);
     return this.#db.transaction(() => {
       if (this.#db.get('SELECT 1 FROM tombstones WHERE id=?', [l.id])) refuse('TOMBSTONED', 'this lesson was forgotten and cannot return');

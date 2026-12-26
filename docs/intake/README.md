@@ -27,6 +27,11 @@ synthetic register, config and expected summary to copy the shape from. Run `npm
 `counts.resourceIds`, `counts.evidenceIds`, `counts.exactIds` and `counts.candidateIds` are the four
 numbers to compare with an earlier inspection.
 
+## Bring the index up to date
+
+`sync-cli.ts` does everything in one run: it reconciles the register, checks rights, applies withdrawals, and reads only what is new
+or changed. See the [runbook](RUNBOOK.md).
+
 ## What decides the outcome
 
 1. **Join.** Rows join only when the Entry ID is identical, character for character. IDs that share a
