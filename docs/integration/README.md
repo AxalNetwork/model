@@ -8,7 +8,7 @@ Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact c
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026 at 13:08 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
+Compared by Git ancestry on 26 December 2026 at 13:18 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -30,11 +30,11 @@ Compared by Git ancestry on 26 December 2026 at 13:08 UTC. Later commits of thes
 | 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
 | 77 Local model list and fallback | `3ec6d5970c` | 76 | itself |
 | 78 Memory guard from the frozen pack | `448e0f14bc` | 76, 55 | itself |
-| 80 Approved files, signed memory, specialists | `781187e874` | 55 | itself |
-| 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
+| 80 Approved files, signed memory, specialists | `2e1cb6a95c` | 55 | itself |
+| 81 Tool and target choice of clients, with its follow-up for 39 tools | `b8632c2cbe`, `7a2ce9cbec` | 77, 58 | itself |
 | 82 Index refresh, workflow access, resource incidents | `084a673c81` | 69 | itself |
 | 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
-| 84 Evidence for each specialty | `2115c87485` | 70 | itself |
+| 84 Evidence for each specialty | `c780f21604` | 70 | itself |
 | 85 Holdout answers beside the sealed pack | `97ddc01fe8` | this branch | itself |
 
 Every change arrived by
@@ -86,7 +86,6 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | One question counts as an accepted refusal | Retrieval refuses `a15` for weak evidence. Session 02 keeps that, and Session 06 names this one question in `RECORDED_REFUSALS`. In return, answers without evidence may be 0, not 1. **A reviewer has to accept this trade** | Sessions 02 and 06 (#9, #23) |
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
 | Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
-| Two red tests | The frozen questions of 81 do not cover three new telemetry tools of the connector | Session 06 (#64) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
 ## Issues
