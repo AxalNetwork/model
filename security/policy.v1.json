@@ -1,5 +1,5 @@
 {
-  "version": "policy-2026.12.1",
+  "version": "policy-2026.12.2",
   "limits": {"maxGrantMs": 604800000, "maxApprovalMs": 86400000, "maxRequestAgeMs": 60000, "maxClockSkewMs": 5000},
   "planes": [
     {"id": "venture_agents", "title": "StudioOS customer-facing venture agents", "owner": "StudioOS product", "inside": false},
@@ -25,6 +25,7 @@
     {"id": "tool.reference.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["public_source"], "budget": true, "fence": false, "approval": "none"},
     {"id": "tool.advisory.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["public_source"], "budget": true, "fence": false, "approval": "none"},
     {"id": "cloudflare.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["internal_engineering"], "budget": false, "fence": false, "approval": "none"},
+    {"id": "cloudflare.posture.read", "plane": "repository_intelligence", "effect": "read", "principals": ["tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["tool"], "dataClasses": ["internal_engineering"], "budget": false, "fence": false, "approval": "none"},
     {"id": "cloudflare.schema.read", "plane": "repository_intelligence", "effect": "read", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["artifact"], "dataClasses": ["internal_engineering"], "budget": false, "fence": false, "approval": "exact"},
     {"id": "tool.test.request", "plane": "sandboxed_execution", "effect": "write", "principals": ["agent", "tool"], "roles": ["write", "test"], "resources": ["tool"], "dataClasses": ["task_state"], "budget": true, "fence": true, "approval": "none"},
     {"id": "inference.local", "plane": "model_execution", "effect": "compute", "principals": ["agent", "tool"], "roles": ["coordinate", "read", "write", "test", "review"], "resources": ["model"], "dataClasses": ["public_source", "internal_engineering", "ci_evidence", "research_restricted", "task_state"], "budget": true, "fence": false, "approval": "none"},

@@ -65,7 +65,7 @@ test('profiles are checked, and two projects cannot claim one resource', () => {
 
 test('a cursor key needs 32 bytes, and another key does not open a cursor', () => {
   assert.throws(() => new CursorBox(new Uint8Array(31)), { code: 'CURSOR_KEY_INVALID' });
-  const state = { page: 2, provider: null, expiresAt: 10 };
+  const state = { page: 2, provider: null, seen: 5, last: null, expiresAt: 10 };
   const [a, b] = [new CursorBox(new Uint8Array(32)), new CursorBox(new Uint8Array(32).fill(1))];
   const sealed = a.seal(state, { x: 1 });
   assert.deepEqual([a.open(sealed, { x: 1 }, 9), a.open(sealed, { x: 1 }, 10), a.open(sealed, { x: 2 }, 9), b.open(sealed, { x: 1 }, 9)], [state, null, null, null]);
@@ -85,6 +85,7 @@ test('the HTTP transport sends one plain request to the API origin and stops at 
   assert.deepEqual([calls[1]?.url, calls[1]?.init.method, calls[1]?.init.body], ['https://api.cloudflare.com/client/v4/graphql', 'POST', '{"query":"query { x }","variables":{"a":"b"}}']);
   for (const path of ['//evil.example/x', '/../x', '/a/%2e%2e/b', '/a/./b', 'https://evil.example', '/a?b=c', '/a#b', '/a\\b', '', '/a//b']) await assert.rejects(get(path), { code: 'PATH_INVALID' }, path);
   await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null }, { ...how, credential: 'a\r\nx: y' }), { code: 'CREDENTIAL_INVALID' });
+  for (const jurisdiction of ['mars', '', 'eu\r\nx: y']) await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null, headers: { 'cf-r2-jurisdiction': jurisdiction } }, how), { code: 'HEADER_INVALID' });
   assert.equal(calls.length, 2);
   let pulled = 0;
   answer = () => new Response(new ReadableStream({ pull(c) { pulled += 1; if (pulled > 50) c.close(); else c.enqueue(new Uint8Array(60)); } }));
@@ -95,7 +96,7 @@ test('the HTTP transport sends one plain request to the API origin and stops at 
 const recorded = JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract;
 
 test('the registry agrees with the recorded OpenAPI contract', () => {
-  const kind: Record<Field['type'], string[]> = { string: ['string'], ref: ['string'], boolean: ['boolean'], integer: ['integer', 'number'], number: ['number', 'integer'], strings: ['array'], list: ['array'] };
+  const kind: Record<Field['type'], string[]> = { string: ['string'], ref: ['string'], boolean: ['boolean'], integer: ['integer', 'number'], number: ['number', 'integer'], strings: ['array'], list: ['array'], param: ['string'], json: ['array', 'object', 'string', 'boolean', 'number', 'integer', 'null'] };
   // These answers are typed only as objects in the document. Their fields rest on the product documentation.
   const untyped = new Set(['d1.tables.list', 'd1.columns.list', 'd1.indexes.list', 'workers_ai.models.list']);
   for (const o of coreOperations) {

@@ -4,215 +4,215 @@
   "fixtures": {
     "Task.valid": {
       "expect": "OK",
-      "digest": "sha256:0d6a2118f225302f02d8f40769e8028b270e516781c08984dfb5a1b1f62286de"
+      "digest": "sha256:f736d27b6e562d12555d26884e04615ce20b3268bfe1e5cbf6142ba195ffe619"
     },
     "Task.missing-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:d8cfe43f75452891dc40b86ee3f552173b89ee721c2aa2d916d08ce9a5641c7c"
+      "digest": "sha256:921d6ed0a77360c12dc5c260b176f5e7d1644c3bd3078970113fecc3d7c8c6d9"
     },
     "Task.unexpected-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:fbd30891a43c3659bccbae2ec384f005e2e2828fd1ac8a2a2c405c4c1305ebb1"
+      "digest": "sha256:77af86faf2e331f71402a62fcba4f0900d80ffef4079bd5b680c276215304e1f"
     },
     "Task.wrong-project": {
       "expect": "PROJECT_MISMATCH",
-      "digest": "sha256:648cb746fd19aa8ce25e4233faef023368bb951543f693e6191bcc91a7ae108e"
+      "digest": "sha256:89b84ea073ab32125611605baa2705d2bc28300a05cbdc03c324cd0e37b173d7"
     },
     "Task.tampered": {
       "expect": "DIGEST_MISMATCH",
-      "digest": "sha256:ef0646472dcc731ae1189d472e2ddf474a0f56520431f34e1ab9a23988dec5b5"
+      "digest": "sha256:256d7717b5307ba0f29c1612fd4f20391cb909266c4199f4ac72b304fc5f1f2e"
     },
     "Task.future-version": {
       "expect": "UNSUPPORTED_SCHEMA_VERSION",
-      "digest": "sha256:55092db123b0249e837bdea458fb763f0a37df275ed6d31cde67508a9e308267"
+      "digest": "sha256:dcfd5e2f9bc18474d0f30c3cd246e7696ec9cfe6bf6596f008b82ee0a23f4dca"
     },
     "Task.escaping-path": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:04469fe688d98725f26ee4b70c0b5ee8a4a90fab526a5d536159dab5cb3a55c8"
+      "digest": "sha256:9e8ca683012878ea71bdb4f472412fb3c976a401d83e73fb85b4e8ba57fe6c91"
     },
     "Task.question-with-writes": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:dc580bde78c7d17fa90205deb72f268e0f823988efeb181b6a862dd997ca9d4b"
+      "digest": "sha256:6124ad8c8e0f77ec2ee424c5014d26b7c56cd186f46459630be843305b2a8568"
     },
     "SourceRef.valid": {
       "expect": "OK",
-      "digest": "sha256:c4bf3a509763761750360dfb2fe5e47247c17e5cdbc200e1ee58a23637838dab"
+      "digest": "sha256:6d29540cd27488262f386271e465aee0b6ae55792ebdc1591475a5a581ba8184"
     },
     "SourceRef.missing-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:85837bbf7dae51f20edd9f278acd038fdee89c340abe35b7edfa7edbe51d5b35"
+      "digest": "sha256:e31588b6f4b87832deda8c6abfaf225c061b93e80315eb09cb6a8aeec95712bd"
     },
     "SourceRef.unexpected-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:855fe3f16eb12b8007bba34aa588d40ecb0c8518544d6397f27b16f9185dd312"
+      "digest": "sha256:6df01c6ffab42b58728ead163c8b583062e223cf3b120228e8ca0dc9af9ef8f3"
     },
     "SourceRef.wrong-project": {
       "expect": "PROJECT_MISMATCH",
-      "digest": "sha256:0c0e8a60378444f6b22d4fa7a1c943ced903d2a0adfc9ed37ca4c00f92fb7b4d"
+      "digest": "sha256:5c9cb74b4af86dd46075396b2b1d03eb200b498845a49ed489254de094a1ecf6"
     },
     "SourceRef.tampered": {
       "expect": "DIGEST_MISMATCH",
-      "digest": "sha256:6f77c3e1fbd3d42433a668b97f63103cdf58119471ddc76591a8fcc73aafab35"
+      "digest": "sha256:f67362ba2f33e11a0f50f0e43bc50cf61d4dea232130be104e35016bee120d45"
     },
     "SourceRef.future-version": {
       "expect": "UNSUPPORTED_SCHEMA_VERSION",
-      "digest": "sha256:9996ddae6349b528f151973a3c8d07ef08bbe9055d5bd0bb2d4992ea6f4d52c5"
+      "digest": "sha256:47c3e71d2ff4289f1a87acfe09ac9bbdd6e58abd501e6346803112b612e2daab"
     },
     "SourceRef.observed-without-digest": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:49ff247d391ccb1fe5a1691fd95a78f1486096bfa874906214784c747dfdb965"
+      "digest": "sha256:0e1d8652052c72ff9b3fd2fdd4b6114263c85698c14c0ee0d81e5dfddc102176"
     },
     "SourceRef.revoked-but-observed": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:88fdd264d02535af541039be06a152e7893f3c557e1a80bf60193af8e5b8aa21"
+      "digest": "sha256:c500595947c23326dbdd46927deee6ebd597a86888b474fb87e4e9dc3d14c01f"
     },
     "Claim.valid": {
       "expect": "OK",
-      "digest": "sha256:4f29b45b9c19600ac66086751a4a2f6036314623b2a8e7482f5ab5f1eac28e25"
+      "digest": "sha256:ab6e6389d7b43fcc2493abb9dedaae9939f01afed845014cbb0d02459e1f7ca3"
     },
     "Claim.missing-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:0208d74458524bcd373d5b7771880d248be1a0e86a73bae65e1911fae9067b34"
+      "digest": "sha256:512f47f3cfd865f052bd6f74cb42263aba0cbcda8e2d680b0b31ba68969f22f4"
     },
     "Claim.unexpected-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:4a55d2f7e4689fe90330affa7bebb830cce50ab9e92a2b46f2eff434086f8a42"
+      "digest": "sha256:52d62a0bb7674adab5f2b45fa4b44bafdaf06044aa01ebbb51aa14f917f426c7"
     },
     "Claim.wrong-project": {
       "expect": "PROJECT_MISMATCH",
-      "digest": "sha256:0a7fb9c6b8a0dc2ae49607dc7623b81ea379c4ee6a15969c801a9613434637b9"
+      "digest": "sha256:4cd78f47882ba3b2551f349d54e1f45509270073c084eee397d7168c0d896484"
     },
     "Claim.tampered": {
       "expect": "DIGEST_MISMATCH",
-      "digest": "sha256:e7dd9b594983733285edbd9da636399ac2c0e9f3d861958620539e6201660e8f"
+      "digest": "sha256:3f1ba8aab30dd0074ed79a52d760b54ca5b249dc0b6e53564a55cf7a68dfd00a"
     },
     "Claim.future-version": {
       "expect": "UNSUPPORTED_SCHEMA_VERSION",
-      "digest": "sha256:6eccbd30cce728d68effbe3890739115b02acffe9fcc74b205ad3b2b94cba83e"
+      "digest": "sha256:8ceb1bacb7c9ed15981b75bba5b4d779f56014c4ce1ebf6e9e3c9df7832dbb2c"
     },
     "Claim.verified-without-source": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:ddaf3e519ce2e209a0cd8acc17cea390b359d27e95081d662f8b71e276f2e43b"
+      "digest": "sha256:a3cc28515336316ec5e12f8431ba311b7334d507292e24cbea891b7189237cc3"
     },
     "Claim.tool-output-as-verified": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:61601a49a9b3be285032fcfe072a64c6e8f6b7c1c407e9ec8b0d129e937c53f7"
+      "digest": "sha256:a1ad9253908cddfeaf1b893d20a50c2a47e038c051d95b16a6f8d7749a593a6e"
     },
     "Decision.valid": {
       "expect": "OK",
-      "digest": "sha256:042fa0729ab4b18a8182604982c5f95bc3d9485f784dc7477ace5f6e79c22d00"
+      "digest": "sha256:469533cafc64cc09682de777fd1f28dc1e62d42f6d66fad2f5aed7e76efd5427"
     },
     "Decision.missing-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:0cde5176c06579090de2110cf408caf35d72a2e1c41d3f50665da92d08ada59c"
+      "digest": "sha256:ac1276e296b2affa24f11150f1bfd08e4e63130dc085533be53cccc72fa7b4fc"
     },
     "Decision.unexpected-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:376b7ce89a569ef2ad59fd1a75b2fd45f227c2ad7c36a580221728abd6beb67b"
+      "digest": "sha256:3d715a619e6760cb6916d816aee102db88881a3206339b0d18e047e4eee7879a"
     },
     "Decision.wrong-project": {
       "expect": "PROJECT_MISMATCH",
-      "digest": "sha256:73b590d9fc9aa5251e9c32020712249942bbbaf6d6c582c939949dc75b0347df"
+      "digest": "sha256:85b2443667a53ca9b558d5e1e4b2ec2d02dbdcf8ab9541d28496e14f067e6d8e"
     },
     "Decision.tampered": {
       "expect": "DIGEST_MISMATCH",
-      "digest": "sha256:960e476478a4debb8a8b15031c107432813bf2e43efba26a665fc458d59e4104"
+      "digest": "sha256:86efdb6fb4c31c9cd8d502c4f379480429420cb880f2f44fe8834956a77df85c"
     },
     "Decision.future-version": {
       "expect": "UNSUPPORTED_SCHEMA_VERSION",
-      "digest": "sha256:6ee953d501bca0e9d5a93df4375aa9508bef7393d8894724854bba97630afafb"
+      "digest": "sha256:68f1c5642990fb89191ebaebc51393f1e15ac0fcc3121f392e36c838dbb45410"
     },
     "Decision.tool-approves": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:9e0e81fdb3413c6e7801cc96ee326d261f9a7eef52f373c750f12d92dded5034"
+      "digest": "sha256:f0e7e4e1b2bb3f22f89e95a323e439c4480e73d3f298c7653ea8cdd12a036c3c"
     },
     "Decision.approval-without-expiry": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:31dfc358fa6b3b0d4f49b8d5fe51802ff19fcf02e14b2abc68e5e1241eb5b5c9"
+      "digest": "sha256:269402b8cc0b4ec88ee8d5a2e529c72a6218df4ba0d8ce654e38c57226d6d4d3"
     },
     "OperationReceipt.valid": {
       "expect": "OK",
-      "digest": "sha256:195757d25325726f58ef7d0d77e0fb0a32ce811b304cf81e9d5d7cfc978f5b7c"
+      "digest": "sha256:9245b3c13504e12a05d806be9e321cc1eaaf9c61e2cd25fbd3f92e6ad76973be"
     },
     "OperationReceipt.missing-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:bdee1805bbfd96844fb00bc50e8d449f8fc117f6ed6c9fe022c65fa401400e6f"
+      "digest": "sha256:b383317b3f86800a3cafd65ea39567186c8ebd2add16ac48d4db1da1b60f17b8"
     },
     "OperationReceipt.unexpected-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:a490425532791238da04f0a33d817aebaf5c722f94a8770adc62d72e2896a082"
+      "digest": "sha256:bf60eaf2c07a8337d1eda9c829e80d9e35a1582c3f6c437cfe1856791c8040ce"
     },
     "OperationReceipt.wrong-project": {
       "expect": "PROJECT_MISMATCH",
-      "digest": "sha256:4a16c532cb9db3a387cd2f2c62f8e698d5ee65a4c641012a0ec0f2ae12116387"
+      "digest": "sha256:41eaf0507d126ccb2093df9edccbe09f1d87e3670d2db7ddfc1b2086d602911a"
     },
     "OperationReceipt.tampered": {
       "expect": "DIGEST_MISMATCH",
-      "digest": "sha256:079af3daeaf57f8b18cde0f854558c92b0a2239811f40627f74202fe667c3a40"
+      "digest": "sha256:1881c6758f79af0834e6857712369b130c51146dee3b4484cd39fe41bc590d20"
     },
     "OperationReceipt.future-version": {
       "expect": "UNSUPPORTED_SCHEMA_VERSION",
-      "digest": "sha256:f3b0db651e87552065dea214973dad1c041a285b6863be8645ac9faafff8dae9"
+      "digest": "sha256:cbaf47ce26019b14175899ba409cc9210b30c51d89612e8232e6ce9c6a4b26c6"
     },
     "OperationReceipt.success-without-output": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:c77fa20c65e2c81194af3e92eadf4a9ef26a56d6362df439d58377dcc06618d2"
+      "digest": "sha256:e11c7aa0243078f3690bc9d3d5960ae8cf7f74f6d6507d40650ef40aad09ebcf"
     },
     "OperationReceipt.skipped-as-observed": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:0a5727c9d4dc86180c0d241301d442a06e42f48e2662ca6a815713ade3e3fd22"
+      "digest": "sha256:b8edb1dbd699b4f01a104ed743d8f6c0ef44097cb01da02e033831fb45274acf"
     },
     "Review.valid": {
       "expect": "OK",
-      "digest": "sha256:eee232fa7cb1292a3fb4c00cc1ca645c48835da43908f8de60e55d55fab3a457"
+      "digest": "sha256:2474502ce5892dbbcbad7d374b6fa255ebf32254aeef54157b9d568b3845e2bf"
     },
     "Review.missing-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:325aa6861a4d2854cc3ef6e147cdccd2485752b9245dd23d68ff96aaa6c90c77"
+      "digest": "sha256:7b2f1ec7d4d4e01fc422839b67d4403c6fe7269c3f9bd8574566763116018cc7"
     },
     "Review.unexpected-field": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:92a5dc8e6550573f37c62c6475b8e746376c2ada8584b16d4d9a404fa4370ada"
+      "digest": "sha256:57b58b130a625ecd7bc134e43a8781bb3796f6f384f7001727d31dc88b5cdb9a"
     },
     "Review.wrong-project": {
       "expect": "PROJECT_MISMATCH",
-      "digest": "sha256:15aa8c1d461bf16c788f9f5f8e3e3a1b21cc8d38c217577b54aca17b7c88143b"
+      "digest": "sha256:30014b25d0547b96c2f804606c8a54020e465f531fe24f2ebb20bad41d87abd6"
     },
     "Review.tampered": {
       "expect": "DIGEST_MISMATCH",
-      "digest": "sha256:d0e97dce01fc62412207c4979a077e53f06e3479b1c9ecccf9d0f57978a7f080"
+      "digest": "sha256:03a5129085e5ffe15156a1802461855017a96d7032461b8cfea542fb24b5c011"
     },
     "Review.future-version": {
       "expect": "UNSUPPORTED_SCHEMA_VERSION",
-      "digest": "sha256:9215254ce327c9649e4ead46a2996fe354e40b136cd5f446061c5dd6f4b9f1c4"
+      "digest": "sha256:a5095d4d5791d7387098185310dc786bd5f0ac0835498f379034d12e9464e25d"
     },
     "Review.accepted-with-skipped-check": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:25948a02a22dbf057ff6bc07c2de55e825ca4834ea17c2c9ef00389627d942ed"
+      "digest": "sha256:74ffb2d3e242d6a58c9fe38c6573bc964255393d12da9ac6301e36a78aa05d54"
     },
     "Review.accepted-without-checks": {
       "expect": "SCHEMA_INVALID",
-      "digest": "sha256:fa9d1768aedd56912e6458313b731d7ace1aa016a285ba82a6eaff86ca78ae1b"
+      "digest": "sha256:f9b7b199c7319dce610cef431762140b5712bf4c248c6103560e48d95b8f09a0"
     },
     "Task.contains-credential": {
       "expect": "SECRET_DETECTED",
-      "digest": "sha256:05fc733be2f217fb16e8ba38b836f339156f1c74a6ec4c855eedeb30599c90e2"
+      "digest": "sha256:41482afb20d96f2416b41ab1da4d156fa904317bad88df44cd46207f31a865a5"
     },
     "Task.impossible-date": {
       "expect": "SEMANTIC_INVALID",
-      "digest": "sha256:8519cbcdc6941ec4c8f12deefe80c0ec643f2301f6a357834262ab622c984d9e"
+      "digest": "sha256:0411439f6f9a0b137185f58c98ab0dd45753e30b90a731f2874858e69898f9e6"
     },
     "Decision.self-approval": {
       "expect": "SEMANTIC_INVALID",
-      "digest": "sha256:d7cf01645b1dbd7c945472246437db653ef7339d8443cffcb4e89688834a34ae"
+      "digest": "sha256:7e4a94b1dbe54380310bf5642da1c788e709b8436fbd66b690a5c6936f36dace"
     },
     "Review.self-review": {
       "expect": "SEMANTIC_INVALID",
-      "digest": "sha256:b9030f06658049d7945299b5a2e057baf27b2479e038fab1a9dc0d8daa135f14"
+      "digest": "sha256:c736e2bbdb488e58fb295085d6d325e6d3a22a2d2d2b630d1d7fc3493d2a3a56"
     },
     "OperationReceipt.unsettled-as-zero": {
       "expect": "SEMANTIC_INVALID",
-      "digest": "sha256:043804d6d7b33735f8fcce1602cf18efe8e4fd98bd2444d320e8f661a4eb5365"
+      "digest": "sha256:671fac83ee8fb9db197a44376d65e7e0c503e6e3cce5ba64935c6dd3eff9051c"
     }
   }
 }

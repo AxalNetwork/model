@@ -1,4 +1,4 @@
-import { AxalError, parseUtc, type Clock } from '#shared';
+import { AxalError, parseUtc, type Clock } from '../contracts.ts';
 import type { BudgetKind, QueryBudget } from './budget.ts';
 import type { ReadPort, WireRequest } from './port.ts';
 import type { TimeWindow, UnknownReason } from './observation.ts';

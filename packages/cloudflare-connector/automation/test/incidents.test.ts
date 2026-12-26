@@ -76,7 +76,9 @@ test('development, shared and unknown readings are handed over, and every one th
   assert.equal(new Set(RULES.map((r) => toResourceObservation({ ...only(look({ observations: errors(200) }).verdicts, 'worker.error_share'), rule: r.id }, 'p', { releases: {}, commits: {} })?.signal)).size, RESOURCE_SIGNALS.length, 'every rule has its signal');
   const verdicts = SCENARIOS.flatMap((s) => look(s).verdicts); const accept = { admit: () => {} }; const context = { releases: {}, commits: {} };
   const all = handOver(verdicts, 'p', context, accept); assert.equal(all.sent.length, verdicts.length); assert.deepEqual([all.dropped, all.refused], [{}, {}]); assert.deepEqual(scanValue(all.sent), []);
+  assert.ok(all.sent.some((o) => o.samples === null) && all.sent.every((o) => o.samples !== 0), 'an unknown number of rows is not zero rows');
   for (const o of all.sent) {
+    assert.equal(o.source, o.signal === 'billed-cost-usd-micros' ? 'cloudflare-billing' : 'cloudflare-metric');
     assert.equal(o.release, null); if (o.status === 'unknown') { assert.equal(o.value, null); assert.notEqual(o.gap, null); } if (o.status === 'normal') { assert.equal(o.completeness, 'complete'); assert.notEqual(o.value, null); }
     if (o.status === 'anomaly') assert.ok(o.threshold !== null && (o.value ?? o.lowerBound ?? -1) >= o.threshold, `${o.signal} ${o.value} ${o.threshold}`);
     if (o.status === 'normal' && o.threshold !== null) assert.ok((o.value ?? 0) < o.threshold, `${o.signal} ${o.value} ${o.threshold}`);
@@ -84,6 +86,10 @@ test('development, shared and unknown readings are handed over, and every one th
   const shared = toResourceObservation(only(look({ observations: errors(200, { environment: 'shared' }) }).verdicts, 'worker.error_share'), 'p', context); assert.equal(shared?.environment, 'shared');
   const [v] = verdicts as [Verdict]; const lost = handOver([v, { ...v, rule: 'own.rule' }, { ...v, evidence: [] }], 'p', context, { admit: (o: ResourceObservation) => { throw Object.assign(new Error(o.signal), {}); } });
   assert.deepEqual([lost.sent.length, lost.dropped, lost.refused], [0, { 'no-signal': 1, 'no-evidence': 1 }, { UNKNOWN: 1 }]);
+});
+test('a sampled count tells its stored rows, and a count too small for one row does not say zero', () => {
+  const rows = (n: number, interval: number | null) => { const observations = errors(n).map((o) => (interval === null ? o : { ...o, sampling: { state: 'sampled' as const, interval } })); return toResourceObservation(only(look({ observations }).verdicts, 'worker.error_share'), 'p', { releases: {}, commits: {} })?.samples; };
+  assert.deepEqual([rows(200, 10), rows(3, 10), rows(0, 10), rows(200, null)], [20, null, null, null]);
 });
 test('entries for the timeline hold codes, a resource and no release', async () => {
   const d = desk(); const { e } = await approved(d); const entries = d.timeline.read(e.episode); assert.ok(entries.length > 2);

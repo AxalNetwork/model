@@ -3,7 +3,7 @@ import { deriveId, digestOf, linkTo, seal, type Actor, type Claim, type Decision
 
 export const PROJECT = 'studioos-engineering';
 export const SOURCE_SHA = '3623f3b15ad60125d276023c5792a72af5f82527';
-export const POLICY = 'policy-2026.12.1';
+export const POLICY = 'policy-2026.12.2';
 export const T0 = '2026-12-24T12:00:00.000Z';
 export const T1 = '2026-12-24T13:00:00.000Z';
 export const T2 = '2026-12-31T12:00:00.000Z';

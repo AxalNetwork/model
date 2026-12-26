@@ -1,8 +1,9 @@
-import { scanValue } from '#shared';
-import { textFlags } from '../../../src/tools/index.ts';
+import { scanValue } from '../contracts.ts';
 import { MAX_LIST, MAX_TEXT } from '../architecture/define.ts';
 import type { ErrorCode, Field, Item, JsonValue, Operation, Target } from '../architecture/types.ts';
-import { inScope, OUTSIDE } from './profile.ts';
+import { inScope, OUTSIDE, type Resolved } from './profile.ts';
+
+const MAX_JSON = 64 * 1024;
 
 /** Ends a call with a code from the public list. It carries no provider text. */
 export class Refusal extends Error {
@@ -36,7 +37,7 @@ const UNSEEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u202
 /** Cloudflare's own token formats, which the shared rules do not know. */
 const CREDENTIAL = /\bcf(?:k|ut|at|ast)_[A-Za-z0-9]{40}/;
 
-type Context = { target: Target; flags: Set<string> };
+type Context = { target: Target; params: Resolved['params']; flags: Set<string> };
 
 function clean(value: string, max: number, c: Context): string {
   const visible = value.replace(UNSEEN, '\ufffd');
@@ -50,16 +51,25 @@ function clean(value: string, max: number, c: Context): string {
 function read(f: Field, item: unknown, c: Context): JsonValue {
   if (f.type === 'ref' && f.when && at(item, f.when.from) !== f.when.equals) return null;
   const v = at(item, f.from);
+  if (f.type === 'param') {
+    const asked = String(c.params[f.param]);
+    return v === undefined || v === null || v === asked ? asked : refuse('RESPONSE_SCOPE');
+  }
   if (v === undefined || v === null) return 'required' in f && f.required ? refuse('RESPONSE_DRIFT') : null;
   switch (f.type) {
     case 'string': return typeof v === 'string' ? clean(v, f.max ?? MAX_TEXT, c) : refuse('RESPONSE_DRIFT');
     case 'boolean': return typeof v === 'boolean' ? v : refuse('RESPONSE_DRIFT');
     case 'number': return typeof v === 'number' ? v : refuse('RESPONSE_DRIFT');
+    case 'json': {
+      const text = JSON.stringify(v);
+      return text.length <= (f.maxBytes ?? MAX_JSON) ? JSON.parse(text) as JsonValue : refuse('RESPONSE_TOO_LARGE');
+    }
     case 'integer': return Number.isSafeInteger(v) ? (v as number) : refuse('RESPONSE_DRIFT');
     case 'ref': {
       if (typeof v !== 'string') return refuse('RESPONSE_DRIFT');
       if (v === '') return null;
-      if (inScope(c.target, f.kind, f.by, v)) return clean(v, MAX_TEXT, c);
+      const place = f.jurisdictionFrom === undefined ? undefined : at(item, f.jurisdictionFrom) ?? 'default';
+      if (inScope(c.target, f.kind, f.by, v, typeof place === 'string' ? place : undefined)) return clean(v, MAX_TEXT, c);
       c.flags.add('OUTSIDE_REFERENCE');
       return OUTSIDE;
     }
@@ -78,11 +88,11 @@ const project = (fields: Record<string, Field>, item: unknown, c: Context): Item
  * The items of an answer that this target may see, with the named fields only. An item of another
  * account voids the answer, because then the provider did not answer the question that was asked.
  */
-export function itemsOf(op: Operation, answer: Record<string, unknown>, target: Target, wanted: string | null): { items: Item[]; seen: number; withheld: number; flags: Set<string> } {
+export function itemsOf(op: Operation, answer: Record<string, unknown>, { target, params }: Pick<Resolved, 'target' | 'params'>, wanted: string | null): { items: Item[]; seen: number; withheld: number; flags: Set<string> } {
   const found = at(answer, op.result.at);
   const raw = op.result.shape === 'one' ? [found] : found;
   if (!Array.isArray(raw)) return refuse('RESPONSE_DRIFT');
-  const c: Context = { target, flags: new Set() };
+  const c: Context = { target, params, flags: new Set() };
   const items: Item[] = [];
   let withheld = 0;
   for (const item of raw) {
@@ -93,16 +103,20 @@ export function itemsOf(op: Operation, answer: Record<string, unknown>, target: 
       const key = at(item, from);
       if (typeof key !== 'string') return refuse('RESPONSE_DRIFT');
       if (wanted !== null && key !== wanted) return refuse('RESPONSE_SCOPE');
-      if (!inScope(target, kind, by, key)) { if (op.result.shape === 'one') return refuse('RESPONSE_SCOPE'); withheld += 1; continue; }
+      if (!inScope(target, kind, by, key, params['jurisdiction'] === undefined ? undefined : String(params['jurisdiction']))) { if (op.result.shape === 'one') return refuse('RESPONSE_SCOPE'); withheld += 1; continue; }
     }
     items.push(project(op.result.fields, item, c));
   }
   return { items, seen: raw.length, withheld, flags: c.flags };
 }
 
-/** Refuses a credential in the data, and flags text that reads like an order. The flags are hints, not a filter. */
-export function checkContent(items: Item[], flags: Set<string>): string[] {
-  if (scanValue(items).some((i) => i.code === 'SECRET_DETECTED') || CREDENTIAL.test(JSON.stringify(items))) return refuse('RESPONSE_UNSAFE');
-  for (const flag of textFlags(items)) flags.add(flag);
+/**
+ * Refuses a credential in the data, and flags text that reads like an order. The flags are hints, not a
+ * filter. Host-only records may hold a credential, since finding one there is what a check is for.
+ */
+export function checkContent(items: Item[], flags: Set<string>, warn: (value: unknown) => string[], host = false): string[] {
+  if (scanValue(items).some((i) => i.code === 'SECRET_DETECTED') || CREDENTIAL.test(JSON.stringify(items))) { if (!host) return refuse('RESPONSE_UNSAFE'); flags.add('CREDENTIAL_IN_DATA'); }
+  // A code of the host's own, so it is held to a form that cannot carry text.
+  for (const flag of warn(items)) if (/^[A-Z][A-Z_]{0,39}$/.test(flag)) flags.add(flag);
   return [...flags].sort();
 }

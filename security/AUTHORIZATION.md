@@ -114,6 +114,7 @@ changes and its version does not.
 | --- | --- |
 | `policy-2026.12.0` | First version |
 | `policy-2026.12.1` | Adds the reads `cloudflare.read` and `cloudflare.schema.read` with its exact approval (#33), and forbids every capability that begins with `autonomy.` |
+| `policy-2026.12.2` | Adds the read `cloudflare.posture.read`, for tools of the host only (#33) |
 
 ## Work without a person
 

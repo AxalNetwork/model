@@ -1,6 +1,6 @@
 # Inventory
 
-**Status:** proposed, mock-only. Issues #33 and #66.
+**Status:** proposed. Issues #33 and #66.
 
 `readInventory` reads everything a project may see and joins it to a graph. It uses the connector like any
 other client and so has no extra access.
@@ -16,52 +16,29 @@ const { missing, unavailable, unexpected } = reconcile([{ target: 'main', kind: 
 | Part | Meaning |
 | --- | --- |
 | `nodes` | account, zones, Workers, databases, buckets and so on, each with its source and last change |
-| `edges` | bindings, routes, custom domains, consumers and which Worker implements what. See the states below |
+| `edges` | bindings, routes, custom domains, consumers and which Worker implements what. `state` is `resolved`, `outside` (of another project) or `configured`: the settings name it, but it is not proven. `to` is then empty or the only candidate |
 | `sources` | every read, with time, digest and audit receipts |
 | `gaps` | what could not be read, and why |
+| `coverageGaps` | what was never asked: R2 jurisdictions outside the profile, and bindings of products without an operation |
 | `conflicts` | a resource of the profile that Cloudflare does not list, a broken reference, or a duplicate |
 | `staleSources` | the reads that are older than you allow. Read again before you decide on them |
 | `contentDigest` | equal for two reads of the same state, whatever the page size |
 
-## R2 jurisdictions
-
-A bucket name can exist once in each jurisdiction, so the node is `<target>/r2/<jurisdiction>/<bucket>`. The owner of an
-account says which jurisdictions may be read:
-
-```ts
-await readInventory(connector, { r2Jurisdictions: { main: ['default', 'eu'] } });
-```
-
-| Jurisdiction | Result |
-| --- | --- |
-| Allowed and read | nodes |
-| Not allowed | gap `NOT_AUTHORIZED`. Nothing is sent |
-| Allowed, but the connector cannot ask for it | gap `NOT_DISCOVERED` |
-| Refused, rate limited or broken off | gap with the error. A part of a list is not used |
-| The answer holds buckets of another jurisdiction | gap `RESPONSE_DRIFT` |
-
-An inventory with R2 is therefore `complete` only when all five were read. A named bucket is
-`MISSING_FROM_PROVIDER` only then as well. The connector's `r2.list` has no `jurisdiction` input yet, so today
-only `default` can be read. The tests use a stand-in for that input.
-
-## State of an edge
-
-| State | Meaning |
-| --- | --- |
-| `resolved` | the other end was read |
-| `outside` | it belongs to another project, so `to` is null |
-| `configured` | the settings name it and nobody has seen it. `to` is null, or the only candidate |
-
-Hyperdrive, Pipelines, Secrets Store and other kinds without a node give a `configured` edge with the type, and the
-gap `UNSUPPORTED_BINDING`. A binding type that is new to this package is treated in the same way.
-
 ## Limits
 
+- **A `configured` edge is no proof** that the resource exists. Read the list first.
+- **A bucket binding without a jurisdiction** is `resolved` only after every jurisdiction was read and one bucket
+  has the name. Before that it is `configured`.
+- **A page that comes twice** ends the read with the gap `RESPONSE_MALFORMED`.
 - **It is no snapshot.** Cloudflare offers none over several products. A change during the read can show up
   as a conflict. Read again before you act on one.
 - **A gap is not an empty list.** `reconcile` reports such resources as `unavailable` and never as `missing`.
-- The connector does not return the jurisdiction of a bucket binding yet. A binding whose name fits several buckets
-  stays `configured`, with no guess.
+- **`complete` means that every allowed read was finished.** Look at `coverageGaps` too before you say that
+  something does not exist. A jurisdiction outside the profile is not probed, so nothing is known about it.
+- **R2 is read once for each allowed jurisdiction.** A bucket outside `default` has the id
+  `<target>/r2/<jurisdiction>:<name>`.
+- Hyperdrive, Pipelines and Secrets Store have no operation. Their bindings give a coverage gap with name and
+  type, and no edge.
 - Large accounts take many requests: about two for each Worker and zone, and one for each queue.
 
 ## Recovery

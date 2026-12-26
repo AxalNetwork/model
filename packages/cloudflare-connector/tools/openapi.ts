@@ -8,19 +8,25 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { hostOperations } from '../architecture/host-operations.ts';
 import { coreOperations } from '../architecture/operations.ts';
-import type { Field, Operation } from '../architecture/types.ts';
+import type { Field, JsonTemplate, Operation } from '../architecture/types.ts';
 
 type Json = Record<string, unknown>;
 export type Contract = {
   operationId: string; method: string; path: string; deprecated: boolean; permissionGroups: string[]; plans: Record<string, boolean> | null;
   query: Record<string, Json>;
+  /** The header that an R2 read sends, and the type of every value of a fixed body. */
+  headers?: Record<string, Json>; body?: Record<string, string[]>;
   /** Whether the answer has `success`, and the types of every path that the connector reads. */
   envelope: string[]; response: Record<string, string[]>;
 };
 export type Extract = { source: string; document: { version: string; sha256: string; operations: number }; contracts: Record<string, Contract> };
 export const SOURCE = 'https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json';
 export const EXTRACT = new URL('../contracts/openapi-extract.json', import.meta.url);
+
+/** Paths of all values in a body, with an index for a list. */
+const leaves = (v: JsonTemplate, at: string): string[] => (v !== null && typeof v === 'object' ? Object.entries(v).flatMap(([k, x]) => leaves(x as JsonTemplate, at ? `${at}.${k}` : k)) : [at]);
 
 /** Paths that the connector reads from an answer, relative to its root. */
 export function pathsOf(op: Operation): string[] {
@@ -59,7 +65,7 @@ function reader(doc: Json) {
 }
 
 /** Fails when an operation is not in the document. */
-export function extract(doc: Json, sha256: string, operations: readonly Operation[] = coreOperations): Extract {
+export function extract(doc: Json, sha256: string, operations: readonly Operation[] = [...coreOperations, ...hostOperations]): Extract {
   const { deref, typesAt } = reader(doc);
   const paths = doc['paths'] as Record<string, Json>;
   const contracts: Record<string, Contract> = {};
@@ -77,6 +83,8 @@ export function extract(doc: Json, sha256: string, operations: readonly Operatio
     contracts[op.id] = {
       operationId, method, path: found[0], deprecated: o['deprecated'] === true, permissionGroups: [...((o['x-api-token-group'] ?? []) as string[])].sort(), plans: (o['x-cfPlanAvailability'] as Record<string, boolean> | undefined) ?? null,
       query: Object.fromEntries(parameters.filter((p) => p['in'] === 'query' && used.has(String(p['name']))).map((p) => [String(p['name']), plain(deref(p['schema']))]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1))),
+      ...(op.request.method === 'GET' && op.request.headers ? { headers: Object.fromEntries(parameters.filter((p) => p['in'] === 'header' && p['name'] === 'cf-r2-jurisdiction').map((p) => [String(p['name']), plain(deref(p['schema']))])) } : {}),
+      ...(op.request.method === 'POST' ? { body: Object.fromEntries(leaves(op.request.body, '').map((p) => [p, typesAt((deref(o['requestBody'])['content'] as Record<string, Json>)['application/json']?.['schema'], p)] as [string, string[]]).sort(([a], [b]) => (String(a) < String(b) ? -1 : 1))) } : {}),
       envelope: typesAt(schema, 'success'), response: Object.fromEntries(pathsOf(op).map((p) => [p, typesAt(schema, p)])),
     };
     if (path.replace(/\{[^}]+\}/g, '{}') !== found[0].replace(/\{[^}]+\}/g, '{}')) throw new Error(`${op.id}: the path is ${found[0]} in the document`);

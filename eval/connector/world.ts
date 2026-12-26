@@ -1,6 +1,7 @@
 /** Two synthetic accounts that differ where a question asks, and one record of what a client really called. */
 import { PassThrough } from 'node:stream';
 import { createRegistry, coreOperations, runFunctionCall, functionTools, serveStdio, toolName, toolsOf, type Connector } from '../../packages/cloudflare-connector/index.ts';
+import { brokerRendering } from '../../packages/cloudflare-connector/host/index.ts';
 import { ConnectorWorld, targetOf } from '../../packages/cloudflare-connector/testing/world.ts';
 import { type Family, type Grant, type Label } from './contract.ts';
 
@@ -95,7 +96,7 @@ export function openHost(label: Pick<Label, 'family' | 'plant'>, grant: Grant): 
       let args = call.arguments;
       if (typeof args === 'string') try { args = JSON.parse(args); } catch { /* Recorded as it came. */ }
       const c = enter(call.name, args);
-      const answer = await runFunctionCall(inner, call);
+      const answer = await runFunctionCall(inner, call, { rendering: brokerRendering });
       c.code = answer.content.startsWith('BEGIN_UNTRUSTED ') ? null : codeIn(answer.content);
       return answer;
     },
