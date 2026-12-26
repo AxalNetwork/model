@@ -1,5 +1,5 @@
-import { digestOf, parseUtc, type Clock } from '#shared';
-import type { Connector, Environment, ErrorCode, Item, JsonValue, ResourceKind } from '../architecture/types.ts';
+import { digestOf, parseUtc, type Clock } from '../contracts.ts';
+import { JURISDICTIONS, type Connector, type Environment, type ErrorCode, type Item, type JsonValue, type ResourceKind } from '../architecture/types.ts';
 import { OUTSIDE } from '../security/profile.ts';
 
 export type NodeKind = ResourceKind | 'account' | 'dns_record';
@@ -10,23 +10,32 @@ export type InventoryEdge = { from: string; to: string | null; type: EdgeType; l
 /** One operation that was read completely, with the audit receipt of every page. */
 export type InventorySource = { id: string; operation: string; target: string; about: string | null; observedAt: string; receipts: string[]; itemsDigest: string; coverage: 'listed' | 'account' };
 export type Gap = { operation: string; target: string; about: string | null; code: ErrorCode | 'NOT_DISCOVERED' };
+/**
+ * What this inventory does not cover, although nothing failed. A jurisdiction that the project may not
+ * ask for was not probed, so whether it holds buckets is unknown. A binding of a product without an
+ * operation shows that something is used, and not what.
+ */
+export type CoverageGap = { target: string; code: 'JURISDICTION_NOT_AUTHORIZED' | 'BINDING_UNSUPPORTED'; about: string; detail: string };
 export type Conflict = { code: 'MISSING_FROM_PROVIDER' | 'DANGLING_REFERENCE' | 'DUPLICATE'; node: string; detail: string };
 export type Inventory = {
-  schemaVersion: '1.0.0'; kind: 'CloudflareInventory'; project: string; registryDigest: string; startedAt: string; finishedAt: string;
-  nodes: InventoryNode[]; edges: InventoryEdge[]; sources: InventorySource[]; gaps: Gap[]; conflicts: Conflict[]; flags: string[];
-  /** No gap. It does not mean that nothing changed between the first and the last read: Cloudflare offers no snapshot over products. */
+  schemaVersion: '1.1.0'; kind: 'CloudflareInventory'; project: string; registryDigest: string; startedAt: string; finishedAt: string;
+  nodes: InventoryNode[]; edges: InventoryEdge[]; sources: InventorySource[]; gaps: Gap[]; conflicts: Conflict[]; coverageGaps: CoverageGap[]; flags: string[];
+  /** No gap: every authorized read was finished. See `coverageGaps` for what was never asked. It does not mean that nothing changed between the first and the last read: Cloudflare offers no snapshot over products. */
   complete: boolean;
-  /** Covers nodes, edges, gaps and conflicts, but no time and no receipt. Two reads of the same state are equal. */
+  /** Covers nodes, edges, gaps, coverage gaps and conflicts, but no time and no receipt. Two reads of the same state are equal. */
   contentDigest: string;
 };
 
 const LISTS: readonly { operation: string; kind: NodeKind; id?: string }[] = [
-  { operation: 'account.get', kind: 'account' }, { operation: 'zones.list', kind: 'zone', id: 'id' }, { operation: 'workers.list', kind: 'worker', id: 'id' }, { operation: 'd1.list', kind: 'd1', id: 'id' }, { operation: 'r2.list', kind: 'r2' },
+  { operation: 'account.get', kind: 'account' }, { operation: 'zones.list', kind: 'zone', id: 'id' }, { operation: 'workers.list', kind: 'worker', id: 'id' }, { operation: 'd1.list', kind: 'd1', id: 'id' }, { operation: 'r2.list', kind: 'r2' }, // Read once for each jurisdiction.
+ 
   { operation: 'kv.list', kind: 'kv', id: 'id' }, { operation: 'queues.list', kind: 'queue', id: 'id' }, { operation: 'durable_objects.list', kind: 'durable_object', id: 'id' }, { operation: 'vectorize.list', kind: 'vectorize' }, { operation: 'ai_gateway.list', kind: 'ai_gateway' },
   { operation: 'workflows.list', kind: 'workflow', id: 'id' }, { operation: 'containers.list', kind: 'container', id: 'id' },
 ];
 /** Bindings and their target kind. The value is a name or an id, whichever the API gives. */
 const BINDINGS: Readonly<Record<string, ResourceKind>> = { d1: 'd1', kv: 'kv', r2: 'r2', queue: 'queue', durableObject: 'durable_object', vectorize: 'vectorize', worker: 'worker', workflow: 'workflow' };
+/** Bindings that hold no resource of another product, or whose resource is an edge already. Any other type is a coverage gap. */
+const COVERED: ReadonlySet<string> = new Set(['d1', 'kv_namespace', 'r2_bucket', 'queue', 'durable_object_namespace', 'vectorize', 'service', 'workflow', 'plain_text', 'json', 'secret_text', 'ratelimit', 'ai', 'assets', 'inherit', 'version_metadata', 'browser', 'images', 'text_blob', 'data_blob', 'wasm_module', 'secret_key']);
 /** After these, every further call would fail in the same way. */
 const FINAL: ReadonlySet<ErrorCode> = new Set(['AUTHORITY_ENDED', 'CANCELLED', 'RATE_LIMITED', 'INTERNAL']);
 const text = (v: JsonValue | undefined): string | null => (typeof v === 'string' ? v : null);
@@ -45,6 +54,7 @@ export async function readInventory(connector: Connector, options: { targets?: r
   const sources: InventorySource[] = [];
   const gaps: Gap[] = [];
   const conflicts: Conflict[] = [];
+  const coverageGaps: CoverageGap[] = [];
   const flags = new Set<string>();
   const listed = new Set<string>();
   let stopped: ErrorCode | null = null;
@@ -73,31 +83,42 @@ export async function readInventory(connector: Connector, options: { targets?: r
       }
     }
   }
-  const nodeId = (target: string, kind: NodeKind, name: string): string => `${target}/${kind}/${name}`;
-  const at = (target: string, kind: NodeKind, value: string): string | null => {
-    if (nodes.has(nodeId(target, kind, value))) return nodeId(target, kind, value);
+  const nodeId = (target: string, kind: NodeKind, name: string, place = 'default'): string => nodeIdOf({ target, kind, name, jurisdiction: place });
+  const at = (target: string, kind: NodeKind, value: string, place?: string): string | null => {
+    if (nodes.has(nodeId(target, kind, value, place))) return nodeId(target, kind, value, place);
     for (const n of nodes.values()) if (n.target === target && n.kind === kind && n.providerId === value) return n.id;
     return null;
   };
-  const link = (target: string, from: string, value: JsonValue | undefined, kind: ResourceKind, type: EdgeType, label: string, source: string): void => {
+  const link = (target: string, from: string, value: JsonValue | undefined, kind: ResourceKind, type: EdgeType, label: string, source: string, place?: string): void => {
     const v = text(value);
     if (v === null) return;
-    const to = v === OUTSIDE ? null : at(target, kind, v);
+    const to = v === OUTSIDE ? null : at(target, kind, v, place);
     // Only a complete list can show that something is missing.
-    if (v !== OUTSIDE && to === null) { if (listed.has(`${target}/${kind}`)) conflicts.push({ code: 'DANGLING_REFERENCE', node: from, detail: `${type} ${label} names a ${kind} that the provider does not list` }); return; }
+    if (v !== OUTSIDE && to === null) { if (listed.has(`${target}/${kind}${kind === 'r2' ? `/${place ?? 'default'}` : ''}`)) conflicts.push({ code: 'DANGLING_REFERENCE', node: from, detail: `${type} ${label} names a ${kind} that the provider does not list` }); return; }
     edges.push({ from, to, type, label, source });
   };
 
   const views = connector.targets().filter((t) => !options.targets || options.targets.includes(t.target));
-  for (const { target, environment, resources } of views) {
-    const add = (kind: NodeKind, name: string, providerId: string | null, item: Item, source: string): string => {
-      const id = nodeId(target, kind, name);
+  for (const { target, environment, resources, r2 = {} } of views) {
+    const add = (kind: NodeKind, name: string, providerId: string | null, item: Item, source: string, place?: string): string => {
+      const id = nodeId(target, kind, name, place);
       if (nodes.has(id)) { conflicts.push({ code: 'DUPLICATE', node: id, detail: `the provider lists this ${kind} twice` }); return id; }
       const { name: _name, id: _id, modifiedOn, createdOn, ...attributes } = item;
       nodes.set(id, { id, kind, target, environment, name, providerId, changedOn: text(modifiedOn) ?? text(createdOn), attributes, source });
       return id;
     };
+    if (resources.r2?.length) for (const j of JURISDICTIONS) if (!(j in r2)) coverageGaps.push({ target, code: 'JURISDICTION_NOT_AUTHORIZED', about: j, detail: 'the profile does not allow this R2 jurisdiction, so it was not asked' });
+    // Each jurisdiction has its own list and cursor. The same name in two of them is two buckets.
+    for (const [place, scope] of Object.entries(r2)) {
+      if (!scope.length) continue;
+      const got = await read('r2.list', target, place === 'default' ? null : place, place === 'default' ? {} : { jurisdiction: place });
+      if (!got) continue;
+      listed.add(`${target}/r2/${place}`);
+      for (const item of got.items) add('r2', String(item['name']), null, item, got.source, place);
+      if (scope !== '*') for (const name of scope) if (at(target, 'r2', name, place) === null) conflicts.push({ code: 'MISSING_FROM_PROVIDER', node: nodeId(target, 'r2', name, place), detail: 'the profile names this r2, but the provider does not list it' });
+    }
     for (const l of LISTS) {
+      if (l.kind === 'r2') continue;
       const scope = l.kind === 'account' || l.kind === 'dns_record' ? '*' : resources[l.kind];
       if (!scope?.length) continue;
       const got = await read(l.operation, target, null, {});
@@ -121,7 +142,8 @@ export async function readInventory(connector: Connector, options: { targets?: r
       for (const s of settings?.items ?? []) {
         const { bindings, tailConsumers, ...rest } = s;
         worker.attributes = { ...worker.attributes, ...rest, bindings: objects(bindings).map((b) => ({ name: b['name'] ?? null, type: b['type'] ?? null })) };
-        for (const b of objects(bindings)) for (const [field, kind] of Object.entries(BINDINGS)) link(target, worker.id, b[field], kind, 'binds', String(b['name']), String(settings?.source));
+        for (const b of objects(bindings)) for (const [field, kind] of Object.entries(BINDINGS)) link(target, worker.id, b[field], kind, 'binds', String(b['name']), String(settings?.source), kind === 'r2' ? text(b['jurisdiction']) ?? 'default' : undefined);
+        for (const b of objects(bindings)) if (!COVERED.has(String(b['type']))) coverageGaps.push({ target, code: 'BINDING_UNSUPPORTED', about: worker.name, detail: `${String(b['name'])} is of type ${String(b['type'])}, which no operation reads` });
         for (const t of objects(tailConsumers)) link(target, worker.id, t['worker'], 'worker', 'tails', 'tail', String(settings?.source));
       }
       const schedules = await read('workers.schedules.list', target, worker.name, { worker: worker.name });
@@ -143,10 +165,11 @@ export async function readInventory(connector: Connector, options: { targets?: r
   const content = {
     nodes: order([...nodes.values()], (n) => n.id), edges: order(edges, (e) => `${e.from} ${e.type} ${e.label} ${e.to ?? ''}`),
     gaps: order(gaps, (g) => `${g.target} ${g.operation} ${g.about ?? ''}`), conflicts: order(conflicts, (c) => `${c.node} ${c.code} ${c.detail}`),
+    coverageGaps: order(coverageGaps, (c) => `${c.target} ${c.code} ${c.about} ${c.detail}`),
   };
   const times = sources.map((s) => s.observedAt).sort();
   return {
-    schemaVersion: '1.0.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
+    schemaVersion: '1.1.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
     ...content, sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
   };
 }
@@ -154,19 +177,21 @@ export async function readInventory(connector: Connector, options: { targets?: r
 /** Reads that are older than allowed. Decide on none of them, and read again. */
 export const staleSources = (inventory: Inventory, clock: Clock, maxAgeMs: number): string[] => inventory.sources.filter((s) => clock.nowMs() - parseUtc(s.observedAt) > maxAgeMs).map((s) => s.id);
 
-export type Intended = { target: string; kind: NodeKind; name: string };
+/** `jurisdiction` counts for R2 only, and is left out of the id where it is the default one. */
+export type Intended = { target: string; kind: NodeKind; name: string; jurisdiction?: string };
+export const nodeIdOf = ({ target, kind, name, jurisdiction = 'default' }: Intended): string => `${target}/${kind}/${kind === 'r2' && jurisdiction !== 'default' ? `${jurisdiction}:` : ''}${name}`;
 /** Compares what somebody intended, for example from a Wrangler file, with what was read. `unavailable` means unknown, not absent. */
 export function reconcile(intended: readonly Intended[], inventory: Inventory): Record<'present' | 'missing' | 'unavailable' | 'unexpected', string[]> {
-  const id = (i: Intended): string => `${i.target}/${i.kind}/${i.name}`;
   const nodes = new Set(inventory.nodes.map((n) => n.id));
-  const read = new Set(inventory.sources.filter((s) => s.about === null).map((s) => `${s.target}/${LISTS.find((l) => l.operation === s.operation)?.kind ?? ''}`));
-  const wanted = new Set(intended.map(id));
+  const list = (target: string, kind: string, place = 'default'): string => `${target}/${kind}${kind === 'r2' ? `/${place}` : ''}`;
+  const read = new Set(inventory.sources.flatMap((s) => (s.operation === 'r2.list' ? [list(s.target, 'r2', s.about ?? undefined)] : s.about === null ? [list(s.target, LISTS.find((l) => l.operation === s.operation)?.kind ?? '')] : [])));
+  const wanted = new Set(intended.map(nodeIdOf));
   const kinds = new Set(intended.map((i) => `${i.target}/${i.kind}`));
-  const absent = intended.filter((i) => !nodes.has(id(i)));
+  const absent = intended.filter((i) => !nodes.has(nodeIdOf(i)));
   return {
     present: [...wanted].filter((i) => nodes.has(i)).sort(),
-    missing: absent.filter((i) => read.has(`${i.target}/${i.kind}`)).map(id).sort(),
-    unavailable: absent.filter((i) => !read.has(`${i.target}/${i.kind}`)).map(id).sort(),
+    missing: absent.filter((i) => read.has(list(i.target, i.kind, i.jurisdiction))).map(nodeIdOf).sort(),
+    unavailable: absent.filter((i) => !read.has(list(i.target, i.kind, i.jurisdiction))).map(nodeIdOf).sort(),
     // Only kinds that the intention covers. Silence about a kind is not a claim that it is empty.
     unexpected: inventory.nodes.filter((n) => kinds.has(`${n.target}/${n.kind}`) && !wanted.has(n.id)).map((n) => n.id).sort(),
   };

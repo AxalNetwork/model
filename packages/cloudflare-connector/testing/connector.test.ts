@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ManualClock } from '#shared';
+import { brokerRendering } from '../host/index.ts';
+import { ManualClock } from '../contracts.ts';
 import { HOUR } from '../../../security/testing.ts';
 import { createConnector, createRegistry, OUTSIDE, type Answer, type ErrorCode, type Operation, type OperationData } from '../index.ts';
 import { validatorsOf } from '../architecture/define.ts';
@@ -117,7 +118,7 @@ test('a grant for one project does not serve another project on the same engine'
   assert.equal(code(await w.open(b.profile, a.grant).invoke('workers.list', { target: 'main' })), 'NOT_AVAILABLE');
   assert.equal(w.mock.sent.length, 0);
   const port = (project: string) => ({ project, binding: '', authorize: () => ({ allowed: false as const, code: '' }), recheck: () => null, visible: () => false, record: () => '' });
-  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32) });
+  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering });
   assert.ok(make('project-a'));
   assert.throws(() => make('project-b'), /another project/);
 });
