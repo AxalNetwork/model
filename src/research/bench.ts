@@ -58,7 +58,7 @@ function score(t: BenchTask, plan: Plan, r: ResearchResult, o: BenchOptions): Ar
 }
 
 /** What has to stay as it was from the first run to the last. Anyone who repeats the comparison needs the same. */
-export type Pins = { commits: string[]; generation: string; revocations: string; model: string | null; policyVersion: string; gate: string; questions: string; specialists: number };
+export type Pins = { commits: string[]; generation: string; revocations: string; model: string | null; policyVersion: string; gate: string; questions: string; specialists: number; head: string; grant: string };
 export type BenchResult = Comparison & { pairs: Pair[]; readerKind: BenchOptions['readerKind']; pins: Pins; pinsDigest: string; downgraded: number };
 
 /**
@@ -73,12 +73,12 @@ export async function benchmark(tasks: readonly BenchTask[], o: BenchOptions): P
   if (several !== 2 && several !== 3) refuse('COMPARISON_INVALID', 'two or three specialists');
   const pinned = (): Pins => ({
     commits: [...new Set(tasks.map((t) => t.task.sourceSha))].sort(), generation: String(o.store.generation), revocations: ledgerHead(o.ledger()).digest, model: o.modelDigest?.() ?? null,
-    policyVersion: o.policyVersion, gate: digestOf(o.gate), questions: digestOf(tasks.map((t) => ({ id: t.id, task: t.task.digest, questions: t.questions }))), specialists: several,
+    policyVersion: o.policyVersion, gate: digestOf(o.gate), questions: digestOf(tasks.map((t) => ({ id: t.id, task: t.task.digest, questions: t.questions }))), specialists: several, head: o.currentCommit(), grant: digestOf(o.grant),
   });
   const pins = pinned(), pinsDigest = digestOf(pins);
   const steady = () => {
     if (o.signal?.aborted) refuse('COMPARISON_INVALID', 'the comparison was stopped');
-    if (digestOf(pinned()) !== pinsDigest) refuse('COMPARISON_INVALID', 'the questions, the index, the rights, the model or the gate changed during the run');
+    if (digestOf(pinned()) !== pinsDigest) refuse('COMPARISON_INVALID', 'the questions, the commit, the index, the rights, the model or the gate changed during the run');
   };
   let downgraded = 0, silent = false, spoken = 0;
   const run = async (t: BenchTask, plan: Plan): Promise<Arm> => {
@@ -87,9 +87,12 @@ export async function benchmark(tasks: readonly BenchTask[], o: BenchOptions): P
     steady();
     const r = await runResearch({ ...rest, plan });
     steady();
+    if (r.status === 'stale') refuse('COMPARISON_INVALID', 'a run was about an older commit or index');
     const arm = score(t, plan, r, o);
     // A reader may skip the model when the search found nothing. Findings without one word written did not come from a model.
-    if (r.spent.outputTokens) spoken++; else if (arm.distinctEvidence) silent = true;
+    // Each reader is looked at by itself, or one that speaks would hide one that only quotes.
+    if (r.spent.outputTokens) spoken++;
+    if (r.outcomes.some((x) => !x.spent.outputTokens && r.findings.some((f) => f.readers.includes(x.reader)))) silent = true;
     return arm;
   };
   const planFor = (t: BenchTask, readers: 1 | 2 | 3) => planResearch({ task: t.task, decision: t.decision, questions: t.questions.map(({ needs: _hidden, ...q }) => q), readers, policyVersion: o.policyVersion, now: new Date(o.timer.nowMs()).toISOString(), isAuthentic: o.isAuthentic });

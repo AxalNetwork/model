@@ -5,7 +5,7 @@ State on 26 December 2026. All four issues stay open. The code is not on `main`,
 | Pull request | Holds |
 |---|---|
 | [55](https://github.com/AxalNetwork/model/pull/55) | Intake, retrieval, memory and research, on the foundation of [42](https://github.com/AxalNetwork/model/pull/42) |
-| The one from `claude/loving-ride-v57ejx-knowledge`, on top of 55 | Two-step import, private storage, pinned adapters, new certainty, `signedMemory`, `holdoutPort`, specialists |
+| [80](https://github.com/AxalNetwork/model/pull/80), on top of 55 | Two-step import, private storage, pinned adapters, new certainty, `signedMemory`, `holdoutPort`, specialists |
 
 What is proven and what is not, criterion by criterion: [ACCEPTANCE](ACCEPTANCE.md).
 
@@ -18,7 +18,7 @@ Guides: [README](README.md) for the register, [RETRIEVAL](RETRIEVAL.md), [MEMORY
 |---|---|---|
 | [#3](https://github.com/AxalNetwork/model/issues/3) register | Reconciliation, rights, withdrawals and a resumable import that opens approved files only. The counts reported in the issue are reproduced on invented rows | This code has not read the real register. The 100 pairs need a reviewer. Rights decisions for each document |
 | [#9](https://github.com/AxalNetwork/model/issues/9) retrieval | Structure-aware search, comparison command, answer checking, interface for a local writer | 84% recall and 65% citation support, not 98%. No model compared. No Drive document indexed |
-| [#21](https://github.com/AxalNetwork/model/issues/21) memory | `signedMemory` with real signatures, current rights and a signed answer from the sealed set | No real lesson. Session 01 has to use `signedMemory` or `signedTrust`, Session 06 has to run `holdoutPort`, and a reviewer has to sign |
+| [#21](https://github.com/AxalNetwork/model/issues/21) memory | `signedMemory` with real signatures, current rights and a signed answer from the sealed set | No real lesson. An independent person has to accept the sealed pack before a guard exists, and a reviewer has to sign |
 | [#22](https://github.com/AxalNetwork/model/issues/22) research | Benchmark for one reader against two or three, run on real questions without a model | A run with an approved local model and real review times |
 
 ## How far to trust this
@@ -28,7 +28,15 @@ documented limit. On the newer branch a separate agent of the same session repro
 documented limits: long code lines and invented adverbs. A second agent then found nine faults in those fixes, which are
 fixed as well. The last fixes have only been checked with that agent's
 reproductions and on the development questions. All sessions ran under one account, so none of this is
-independent review. What was added on 26 December has not been reviewed by anyone else.
+independent review.
+
+On 26 December another agent of the same session looked at that day's additions and reproduced 12 more defects. Among them:
+a withdrawal during writing could still show the old quotes, one export file could stand for two sources, and a claim could
+change "14 days" into "14 hours". All 12 are fixed, each with a test. Nobody outside this session has looked at the fixes.
+
+Known limits: who admits a lesson is compared with its writers by account only, while the reviewer has to be under other
+control. A right that ends by date during a benchmark is not noticed as a change. The note about a missing file means that the
+reader of the answer cannot see such a file, so it can be wrong if the file is in another scope.
 
 ## Next steps
 

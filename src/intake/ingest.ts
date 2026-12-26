@@ -20,7 +20,7 @@ class Barred extends Error {}
  * and for everything together at the end.
  */
 export async function ingest(input: {
-  manifest: Manifest; decisions: RightsDecision[]; revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string;
+  manifest: Manifest; decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string;
   /** Reads these sources only. */ only?: ReadonlySet<string>;
 }): Promise<{ sources: IngestedSource[]; outcomes: IngestOutcome[] }> {
   verifyManifest(input.manifest);
@@ -32,7 +32,7 @@ export async function ingest(input: {
     // Length alone would let a ledger with another history pass. During the run it may only grow.
     if (ledger.length < known.seq || (known.seq > 0 && ledger[known.seq - 1]!.digest !== known.digest)) throw new IntakeError('revocation ledger is older than the manifest or belongs to another history');
     known = ledgerHead(ledger);
-    const ask = (use: 'indexing' | 'retrieval') => evaluateRights(input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use, purpose: input.manifest.purpose, now: input.now() });
+    const ask = (use: 'indexing' | 'retrieval') => evaluateRights(typeof input.decisions === 'function' ? input.decisions() : input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use, purpose: input.manifest.purpose, now: input.now() });
     // Text that nobody may retrieve is not worth reading either.
     const v = ask('indexing');
     return v.allowed ? ask('retrieval') : v;

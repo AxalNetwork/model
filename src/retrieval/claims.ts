@@ -1,5 +1,5 @@
 import type { Locator } from '../intake/index.ts';
-import { identifiers, looksLikeInstruction, negated, numbers, terms } from './text.ts';
+import { amounts, identifiers, looksLikeInstruction, negated, numbers, terms } from './text.ts';
 import type { Hit } from './store.ts';
 
 export type Citation = { chunkId: string; sourceId: string; lane: Hit['lane']; revision: string; locator: Locator; quote: string; chunkDigest: string; rightsKey: string; fileDigest: string };
@@ -20,6 +20,9 @@ const ENVS: [string, RegExp][] = [['production', /\bprod(?:uction)?\b/i], ['stag
 /** Environments a sentence names. Facts about different ones do not conflict. */
 export const environments = (t: string): string[] => ENVS.filter(([, re]) => re.test(t)).map(([n]) => n);
 
+/** Units that a text names anywhere, also inside a name such as `RETENTION_DAYS`. */
+const unitWords = (t: string) => new Set(amounts(t.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^A-Za-z%]+/).map((w) => `1 ${w} ,`).join(' ')).map((x) => x.unit));
+
 /**
  * Deterministic and strict: it accepts a claim only when one quoted passage holds its words, numbers, names and
  * polarity. A true paraphrase can be rejected. A real quotation about something else cannot pass.
@@ -38,6 +41,9 @@ export function judge(claim: string, quote: string): Support {
   if ((claim.match(/(?<![\p{L}\p{N}_])\p{Lu}[\p{L}\p{N}_]*/gu) ?? []).some((n) => !whole.has(n.toLowerCase()) && terms(n).some((t) => !have.has(t)))) return { verdict: 'unsupported', reason: 'name_not_in_quote' };
   const qn = numbers(quote);
   if (numbers(claim).some((n) => !qn.includes(n))) return { verdict: qn.length ? 'contradicted' : 'unsupported', reason: 'number_not_in_quote' };
+  // "14 hours" is not "14 days". A unit may only be missing beside the number if the quote names it elsewhere, as in `TTL_HOURS = 14`.
+  const qa = amounts(quote);
+  if (amounts(claim).some((x) => { const same = qa.filter((y) => y.number === x.number); return same.length ? !same.some((y) => y.unit === x.unit) : !unitWords(quote).has(x.unit); })) return { verdict: 'contradicted', reason: 'unit_not_in_quote' };
   if (opposed(claim, quote)) return { verdict: 'contradicted', reason: 'opposite_polarity' };
   // Same words in another order can swap who does what, so names must keep their order.
   const order = (t: string) => { const seen = terms(t).filter((w) => words.includes(w)); return [...new Set(seen)]; };

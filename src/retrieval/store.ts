@@ -153,6 +153,8 @@ export class EvidenceStore {
     if (a && (utcMs(m.asOf) < utcMs(a.asOf) || (m.asOf === a.asOf && m.digest !== a.digest && m.seq <= a.seq))) throw new RetrievalError('a newer manifest was already applied');
     if (this.halted && utcMs(m.asOf) < utcMs(this.halted)) throw new RetrievalError('this manifest is older than the one that was refused as incomplete; check the register again');
   }
+  /** Refuses a manifest that is older than one already seen here. */
+  assertNewest(m: Applied): void { this.#newest(m); }
   /** `confirmed` are the sources that this manifest approves. They are served again, and the halt ends. */
   setApplied(m: Applied, confirmed: readonly string[] = []): void { this.#tx(() => { this.#newest(m); for (const id of confirmed) this.#db.prepare('DELETE FROM suspended WHERE source_id=?').run(id); this.#db.exec("DELETE FROM meta WHERE key='halted'"); this.#bump(); this.#set('manifest', JSON.stringify({ asOf: m.asOf, digest: m.digest, seq: m.seq })); }); }
   /** Makes the approvals for these sources exactly the given ones. A denial that was ever recorded stays: to undo one, build a new index. */

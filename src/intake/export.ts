@@ -1,5 +1,5 @@
 import { constants, closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { isAbsolute, join, normalize, relative, sep } from 'node:path';
 import { IntakeError, byText, sha256, utcMs } from './canonical.ts';
 import type { Content, ContentReader } from './content.ts';
 import { canonicalLocator } from './locator.ts';
@@ -19,7 +19,7 @@ const MAX = 128 << 20, PIECE = 1 << 20;
 export type FileReader = (dir: string, name: string, still?: () => void) => Uint8Array;
 
 /**
- * Reads one regular file inside the folder. A link that leads elsewhere, a second name for a file, a device or a huge
+ * Reads one regular file inside the folder. A link, a second name for a file, a device or a huge
  * file is refused. `still` is asked before every megabyte, so a withdrawal stops the reading half way.
  */
 export const readInside: FileReader = (dir, name, still) => {
@@ -28,6 +28,8 @@ export const readInside: FileReader = (dir, name, still) => {
   try { full = realpathSync(join(dir, name)); } catch { throw new IntakeError('export: a listed file is missing'); }
   const rel = relative(dir, full);
   if (!rel || rel.startsWith(`..${sep}`) || rel === '..' || isAbsolute(rel)) throw new IntakeError('export: a file name leaves the folder');
+  // Even a link inside the folder is refused: the rights were checked for one name, and the bytes would come from another.
+  if (full !== join(dir, normalize(name))) throw new IntakeError('export: a file name leads through a link');
   const fd = openSync(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const s = fstatSync(fd);
@@ -69,11 +71,14 @@ export function openExport(path: string, read: FileReader = readInside): OpenedE
   const dir = realpathSync(outsideGit(path)), index = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readInside(dir, 'export.json'))) as ExportIndex;
   if (index.schemaVersion !== 'intake-export/1' || !Array.isArray(index.files)) throw new IntakeError('export: unknown index version');
   utcMs(index.capturedAt);
-  const files = new Map<string, { file: string; seen: Observation }>();
+  const files = new Map<string, { file: string; seen: Observation }>(), taken = new Set<string>();
   for (const f of index.files) {
     const key = canonicalLocator(f.locator ?? '');
     if (!key || !f.file || typeof f.file !== 'string' || !f.revision || !f.mimeType || !Array.isArray(f.parents) || typeof f.trashed !== 'boolean' || typeof f.isShortcut !== 'boolean') throw new IntakeError('export: an entry is incomplete');
     if (files.has(key)) throw new IntakeError('export: one source is listed twice');
+    // Two sources behind one file would let the approval of one open the other. This looks at the folder, not into the file.
+    const at = lstatSync(join(dir, f.file), { throwIfNoEntry: false });
+    for (const id of [`name ${normalize(f.file)}`, ...(at ? [`file ${at.dev} ${at.ino}`] : [])]) { if (taken.has(id)) throw new IntakeError('export: one file is listed for two sources'); taken.add(id); }
     // Only known fields are taken over. A digest that the index claims is not one that was measured.
     files.set(key, { file: f.file, seen: { locator: key, revision: f.revision, ...(f.modifiedTime ? { modifiedTime: f.modifiedTime } : {}), mimeType: f.mimeType, parents: [...f.parents], isShortcut: f.isShortcut, trashed: f.trashed, capturedAt: index.capturedAt } });
   }

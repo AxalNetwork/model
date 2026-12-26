@@ -130,6 +130,8 @@ measured**: no weights are approved, and the download host is blocked in this en
 | The source is withdrawn, hidden or invented | `citation_not_available`, `evidence_withdrawn` |
 | The quotation, its digest or its line numbers were changed | `quote_not_in_source`, `citation_changed`, `locator_wrong` |
 | The claim names someone the quotation does not | `name_not_in_quote` |
+| The number is right and its unit is not | `unit_not_in_quote` |
+| The quotation speaks of an environment that was not asked for and the claim leaves out | `quote_is_about_another_environment` |
 | Sources disagree, or the code or an observation says otherwise | `sources_disagree`, `the_code_says_otherwise`, `an_observation_says_otherwise` |
 | It is about now, and no fresh observation says so | `needs_live_observation` |
 

@@ -125,3 +125,20 @@ test('a comparison that was stopped, or whose index, rights or model changed on 
   const a = await setup().go(), b = await setup().go(); assert.equal(a.pinsDigest, b.pinsDigest); assert.deepEqual(a.pairs, b.pairs);
   assert.notEqual((await setup().go(tasks(3))).pinsDigest, a.pinsDigest);
 });
+
+test('a commit, a right or a reader that changes during the comparison ends it', async () => {
+  let head = corpus.commit, n = 0;
+  await assert.rejects(setup({ currentCommit: () => head, reader: async (x) => { if (++n === 4) head = 'b'.repeat(40); return quotingReader(x); } }).go(), /changed/);
+  let blink = false; n = 0;
+  await assert.rejects(setup({ currentCommit: () => { const was = blink; blink = false; return was ? 'b'.repeat(40) : corpus.commit; }, reader: async (x) => { blink = ++n === 4; return quotingReader(x); } }).go(), /older commit/, 'also if it is back at once');
+  head = corpus.commit; n = 0;
+  await assert.rejects(setup({ currentCommit: () => head, reset: () => { if (++n === 4) head = 'b'.repeat(40); } }).go(), /changed/);
+  const scopes = ['engineering']; n = 0;
+  await assert.rejects(setup({ grant: { principal: 'reader-1', purpose: PURPOSE, scopes }, reader: async (x) => { if (++n === 4) scopes.push('founders'); return quotingReader(x); } }).go(), /changed/);
+});
+
+test('one reader that reports tokens does not hide another that only quotes', async () => {
+  const use = { inputTokens: 0, outputTokens: 20, costMicros: 0 }, speaks = (all: boolean): ReaderFn => async (x) => { const r = await quotingReader(x); if (all || x.assignment.questions.length > 1 || x.assignment.questions[0]!.facet === 'evidence') x.meter.hold(use)(use); return r; };
+  const measured = async (all: boolean) => !(await setup({ reader: speaks(all), readerKind: 'model', modelDigest: () => `sha256:${'a'.repeat(64)}`, reset: () => {} }).go(tasks(32))).blockers.includes('simulated_not_measured');
+  assert.deepEqual([await measured(true), await measured(false)], [true, false]);
+});

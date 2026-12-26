@@ -30,7 +30,7 @@ npm run check
 |---|---|---|
 | Contradiction, irrelevant citation, injection, empty rights, concurrent revocation, offline restart, two sources | Met on synthetic data | `src/retrieval/test/end-to-end.test.ts`, `guards.test.ts`, `check.test.ts`, `withdrawal.test.ts` |
 | Index only in a private folder; rights checked before the index is made | Met on synthetic data | `src/retrieval/test/cli.test.ts` |
-| Models only from a list pinned by the host | Met on synthetic data | `cli.test.ts` |
+| Models only from a list pinned by the host, and only while their approval lasts | Met on synthetic data | `cli.test.ts`. With the real `LocalModels` in [PR 87](https://github.com/AxalNetwork/model/pull/87) |
 | Coverage over all questions beside support over given citations | Met | `citationCoverage` in `src/retrieval/evaluate.ts` |
 | 98% recall in 5 | **Not met**: 108/128 (84%) | Frozen set of 25 December, now spent |
 | 98% supported citations | **Not met**: 42/65 (65%) | The same set |
@@ -46,8 +46,8 @@ npm run check
 | Forged or missing signature, same controller, withdrawn key, review or decision, missing rights, stale symbol | Met on synthetic data, with the real policy engine | `signed.test.ts` |
 | Holdout guard missing, silent, unsigned, stale, or about another set, policy or candidate | Met on synthetic data | `holdout-port.test.ts` |
 | All of it wired together | Met on synthetic data | `signedMemory`, in `holdout-port.test.ts` |
-| The integration test of [PR 70](https://github.com/AxalNetwork/model/pull/70) uses the new `Trust` | **Open** | Session 01 owns that file |
-| The keeper of the sealed set runs `holdoutPort` | **Open** | Session 06 |
+| The integration test uses the new `Trust` | Done by Session 01 in [PR 79](https://github.com/AxalNetwork/model/pull/79) | `test/integration/knowledge.test.ts` there |
+| The keeper of the sealed set runs `holdoutPort` | Built by Session 06 as `holdoutService` in [PR 85](https://github.com/AxalNetwork/model/pull/85). **No real guard yet** | Nobody independent has accepted the pack |
 | A real lesson | **None admitted** | Needs an independent reviewer, a guard and current rights |
 
 ## [#22](https://github.com/AxalNetwork/model/issues/22): parallel research

@@ -55,7 +55,7 @@ node src/research/test/simulate.ts
 `benchmark` runs the same comparison on tasks you supply, one reader against two or three specialists: equal questions, evidence,
 model and total budget, the order changing with every task, one uncounted run first, and answers that no reader sees.
 
-- **Pins.** Commits, index, withdrawals, model, policy, gate and questions are recorded and read again before and after every run. If one
+- **Pins.** Commits, the current commit, index, withdrawals, the reader's rights, model, policy, gate and questions are recorded and read again before and after every run. If one
   changes, there is no result. `pinsDigest` lets somebody else repeat the run.
 - **Lost readers.** Failed, timed-out, over-budget and cancelled readers are counted, with their cost. Their questions count as not answered.
 - **Question by question.** `questions` says how many both sides got right, only one reader, only the specialists, or neither, with an

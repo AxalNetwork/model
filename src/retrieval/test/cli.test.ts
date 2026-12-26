@@ -57,7 +57,7 @@ test('a path, an address or a changed list never loads a model', () => {
   const w = setup(), ran = join(w.dir, 'ran'), evil = join(w.dir, 'evil.ts');
   writeFileSync(evil, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(ran)}, 'x'); export const embedder = {};`);
   for (const models of [evil, `file://${evil}`, './evil.ts', 'data:text/javascript,0', 'node:fs']) assert.match(w.run('compare', { models }).stderr, /approved no adapters/, models);
-  const list = join(w.dir, 'adapters.json'), bytes = JSON.stringify({ schemaVersion: 'retrieval-adapters/1', adapters: [ENTRY] }); writeFileSync(list, bytes);
+  const list = join(w.dir, 'adapters.json'), bytes = JSON.stringify({ schemaVersion: 'retrieval-adapters/1', adapters: [{ ...ENTRY, expiresAt: '2099-12-31T00:00:00Z' }] }); writeFileSync(list, bytes);
   const env = { AXAL_ADAPTERS: list, AXAL_ADAPTERS_SHA256: sha256(bytes) };
   assert.match(w.run('compare', { models: evil }, env).stderr, /no approved adapter has this name/);
   assert.match(w.run('compare', { models: 'local-embed' }, env).stderr, /no such driver/, 'the plain command has no gateway of its own');
@@ -108,4 +108,10 @@ test('models of the shelf open by name and digest, and stop when the approval en
   for (const f of both) { now = LAST; during = () => { now = END; }; await assert.rejects(f(), /not in force/, 'it ended during the call'); }
   let ran = false; during = () => { ran = true; };
   for (const f of both) await assert.rejects(f(), /not in force/); assert.ok(!ran, 'an ended approval sends nothing to the model');
+});
+
+test('`--now` does not bring back a model whose approval has ended', () => {
+  const w = setup(), list = join(w.dir, 'adapters.json'), bytes = JSON.stringify({ schemaVersion: 'retrieval-adapters/1', adapters: [{ ...ENTRY, approvedAt: '2020-01-01T00:00:00Z', expiresAt: '2020-06-01T00:00:00Z' }] }); writeFileSync(list, bytes);
+  const r = w.run('compare', { models: 'local-embed', now: '2020-02-01T00:00:00Z' }, { AXAL_ADAPTERS: list, AXAL_ADAPTERS_SHA256: sha256(bytes) });
+  assert.equal(r.status, 1); assert.match(r.stderr, /expired|approval/);
 });

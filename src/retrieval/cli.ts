@@ -49,7 +49,7 @@ export async function main(argv: string[], drivers: Readonly<Record<string, Driv
     const right = evaluateRights(a.decisions, a.revocations, { sourceKey: a.repositoryKey, revision: commit, use: 'indexing', purpose: a.reader.purpose, now: now() });
     if (!right.allowed) throw new RetrievalError(`this commit may not be indexed: ${right.reason}`);
   }
-  const models = command === 'compare' && typeof v.models === 'string' ? chosen(v.models, drivers, now) : {};
+  const models = command === 'compare' && typeof v.models === 'string' ? chosen(v.models, drivers) : {};
   const store = new EvidenceStore(privateFile(db, { create: command === 'index-code' }));
   let graph: Graph | null = null;
   try {
@@ -88,11 +88,12 @@ export async function main(argv: string[], drivers: Readonly<Record<string, Driv
   } finally { graph?.close(); store.close(); }
 }
 
-function chosen(names: string, drivers: Readonly<Record<string, Driver>>, now: () => string): Adapters {
+function chosen(names: string, drivers: Readonly<Record<string, Driver>>): Adapters {
   if (names === 'synthetic') return { embedder: new TrigramEmbedder(), reranker: new OverlapReranker() };
   const path = process.env['AXAL_ADAPTERS'], pin = process.env['AXAL_ADAPTERS_SHA256'];
   if (!path || !pin) throw new RetrievalError('the host has approved no adapters');
-  return openAdapters(readRegistry(readPrivate(path), pin), names.split(','), drivers, now);
+  // The approval of a model runs by the real clock. `--now` only sets the day for which rights and sources are looked at.
+  return openAdapters(readRegistry(readPrivate(path), pin), names.split(','), drivers, () => new Date().toISOString());
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

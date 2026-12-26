@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, linkSync, mkdirSync, mkdtempSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, renameSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -108,4 +108,21 @@ test('links are found in text, in a Google document and in a Word file, each in 
   assert.deepEqual(linksOf(c({ body: [{ textRun: { textStyle: { link: { url: url(4) } } } }, { richLink: { richLinkProperties: { uri: url(4) } } }] }, GDOC), block('no link here')), ['drive:SYNTHETIC-file-4']);
   const rels = `<Relationships><Relationship Id="a" Target="${url(5)}?a=1&amp;b=2" TargetMode="External"/><Relationship Id="b" Target="https://internal.example/styles.xml"/></Relationships>`;
   assert.deepEqual(linksOf(c(new Uint8Array(writeZip({ 'word/_rels/document.xml.rels': rels })), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'), block('none')), ['drive:SYNTHETIC-file-5']);
+});
+
+test('one file cannot stand for two sources, by its name, a second spelling or a link', () => {
+  const two = (file: string) => folder([entry(), entry({ locator: url(2), file })]);
+  for (const f of ['a.md', './a.md']) assert.throws(() => openExport(two(f)), /listed for two sources/);
+  assert.throws(() => openExport(folder([entry({ file: 'gone.md' }), entry({ locator: url(2), file: './gone.md' })])), /listed for two sources/, 'also before the file is there');
+  const hard = two('b.md'); linkSync(join(hard, 'a.md'), join(hard, 'b.md')); assert.throws(() => openExport(hard), /listed for two sources/);
+  const dir = folder([entry({ file: 'link.md' })]); writeFileSync(join(dir, 'denied.md'), PRIVATE); symlinkSync(join(dir, 'denied.md'), join(dir, 'link.md'));
+  mkdirSync(join(dir, 'real')); writeFileSync(join(dir, 'real', 'x.md'), PRIVATE); symlinkSync(join(dir, 'real'), join(dir, 'way'));
+  for (const f of ['link.md', 'way/x.md']) assert.throws(() => readInside(dir, f), /through a link/);
+  assert.equal(new TextDecoder().decode(readInside(dir, './real/x.md')), PRIVATE);
+});
+
+test('a folder that others can write to is refused, and one they can only read is locked', () => {
+  const at = (mode: number) => { const d = mkdtempSync(join(tmpdir(), 'mode-')); chmodSync(d, mode); return d; };
+  for (const m of [0o777, 0o770, 0o702]) { const d = at(m); assert.throws(() => privateDir(d), /others can write/); assert.equal(statSync(d).mode & 0o777, m); }
+  const d = at(0o755); privateDir(d); assert.equal(statSync(d).mode & 0o777, 0o700);
 });
