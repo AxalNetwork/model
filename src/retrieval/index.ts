@@ -1,4 +1,5 @@
 /** Everything other modules may use from retrieval. */
+export { gatewayDriver, localModelsDriver, openAdapters, readRegistry, type AdapterEntry, type AdapterRegistry, type Adapters, type Driver, type ModelShelf } from './adapters.ts';
 export { ask, needsLive, untrustedBlock, type AbstainReason, type Answer, type AskOptions, type Lead } from './ask.ts';
 export { about, checkAnswer, type Checked, type CheckOptions } from './check.ts';
 export { arms, compareSearch, table, type Gauge, type SearchArm, type SearchComparison } from './compare.ts';
@@ -12,4 +13,5 @@ export { toRecords, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';
 export { EvidenceStore, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
 export { syncResearch, type SyncReceipt } from './sync.ts';
+export { RULES, write, type Draft, type Evidence, type WriteOptions, type WriteRequest, type Writer, type Written } from './write.ts';
 export { looksLikeInstruction, terms } from './text.ts';

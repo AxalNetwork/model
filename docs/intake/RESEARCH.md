@@ -1,15 +1,16 @@
-# Bounded research with one or two readers
+# Bounded research with one or several readers
 
 Splits the questions of one read-only task between readers, holds them to one budget, and merges only what
 they can prove. This implements [issue #22](https://github.com/AxalNetwork/model/issues/22).
 
-**Keep one reader.** No real comparison has been run, so nothing shows that a second one helps.
+**Keep one reader.** No real comparison has been run, so nothing shows that more of them help.
 
 ## How a run works
 
 1. `planResearch` needs a research task that writes nothing and a decision granting `research.read`. Questions
    are grouped by facet: architecture, evidence or tests. If two groups overlap, one reader gets them all.
-2. Both arms have the same total budget. A tenth is kept for merging and the rest is divided evenly.
+2. One, two or three readers have the same total budget. A tenth is kept for merging and the rest is divided evenly. Three readers need
+   questions on all three facets.
 3. `runResearch` freezes the commit, the index generation and the withdrawals. A change to any of the first two
    discards the result. Each reader gets its own grant,
    slice, scratch space and stop signal. It can search and report. It cannot start another reader.
@@ -25,7 +26,7 @@ a source against its own finding, and when a high-risk question gets a true quot
 
 ## Comparison
 
-`compare` enables a second reader only if at least 30 tasks were measured, quality is not worse by more than
+`compare` enables more readers only if at least 30 tasks were measured, quality is not worse by more than
 the declared margin, the declared target is met, and nothing was stale, unauthorized, over budget or unpaid. It
 works out overruns from the figures and refuses missing or impossible ones.
 
@@ -51,21 +52,31 @@ Tasks reuse 41 questions, so they are not independent.
 node src/research/test/simulate.ts
 ```
 
-`benchmark` runs the same comparison on tasks you supply: equal questions and total budget, the order changing with every
-task, one uncounted run first, and answers that no reader sees. On 25 December 2026 it ran 51 tasks with 204 development
-questions about StudioOS, with a reader that only repeats what the search quotes:
+`benchmark` runs the same comparison on tasks you supply, one reader against two or three specialists: equal questions, evidence,
+model and total budget, the order changing with every task, one uncounted run first, and answers that no reader sees.
 
-| Real search, no model | One reader | Two readers |
-|---|---|---|
-| Right answers | 95/204 | 95/204 |
-| Distinct evidence | 113 | 113 |
-| Median time for a task | 1.8 s | 1.8 s |
-| Slowest 5% of tasks, from | 3.2 s | 3.3 s |
+- **Pins.** Commits, the current commit, index, withdrawals, the reader's rights, model, policy, gate and questions are recorded and read again before and after every run. If one
+  changes, there is no result. `pinsDigest` lets somebody else repeat the run.
+- **Lost readers.** Failed, timed-out, over-budget and cancelled readers are counted, with their cost. Their questions count as not answered.
+- **Question by question.** `questions` says how many both sides got right, only one reader, only the specialists, or neither, with an
+  exact sign test. Questions of one task are related, so the decision rests on the 95% interval over tasks.
+- **No help from the first side.** Search answers are not cached. A model must be emptied through `reset`, or the result stays simulated.
 
-Splitting the questions changes nothing by itself: the search runs in one process, so two readers take turns. Whatever a
-second reader is worth would have to come from the model. The gate returned `keep_one`. It always does for a reader without
-a model. A result counts as measured only with the digest of the weights and if no findings came without output tokens. Tasks that could not be split
-between two readers are left out and counted in `downgraded`.
+On 26 December 2026 it ran on 208 development questions about StudioOS, with a reader that only repeats what the search quotes:
+
+| Real search, no model | One reader | Two readers | One reader | Three readers |
+|---|---|---|---|---|
+| Tasks | 51 | 51 | 52 | 52 |
+| Right answers | 89/204 | 89/204 | 92/208 | 92/208 |
+| Questions that only this side got right | 0 | 0 | 0 | 0 |
+| Distinct evidence | 93 | 93 | 95 | 95 |
+| Median time for a task | 3.0 s | 3.0 s | 2.7 s | 2.8 s |
+| Slowest 5% of tasks, from | 5.6 s | 5.2 s | 5.7 s | 5.1 s |
+
+Four runs shared one machine, so the times are only good for comparing the two sides of a pair. Splitting the questions changes no
+answer by itself. Whatever more readers are worth would have to come from the model. The gate returned `keep_one` both times. It always
+does for a reader without a model. A result counts as measured only with the digest of the weights, with `reset`, and if no findings came
+without output tokens. Tasks that could not be split are left out before either side runs and counted in `downgraded`.
 
 | Real evaluation | State |
 |---|---|

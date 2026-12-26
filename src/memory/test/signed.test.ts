@@ -5,7 +5,7 @@ import { parseDirectory } from '../../../security/index.ts';
 import { directoryDocument, HOUR, signerOf, World } from '../../../security/testing.ts';
 import { attest } from '../../../security/index.ts';
 import { appendRevocation, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
-import { ACTIVATE, ADMIT, buildGeneration, ExperienceStore, GenerationStore, ReviewProofs, signedTrust } from '../index.ts';
+import { ACTIVATE, ADMIT, buildGeneration, ExperienceStore, GenerationStore, ReviewProofs, signedTrust, withdrawalOf } from '../index.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -96,6 +96,22 @@ test('revoking a key, a person or the decision hides the lesson at the next read
   assert.deepEqual(find(x.s), []);
 });
 
+test('a reviewer can take a review back, for good, and nobody else can', () => {
+  for (const which of ['review', 'own'] as const) {
+    const x = signed(), m = x.admitted(), r = m[which], sign = (by: string, purpose: 'revocation' | 'review' = 'revocation', digest: string = withdrawalOf(r)) => attest(signerOf(by), { purpose, project: x.world.engine.project, digest }, x.clock);
+    for (const bad of [sign(WRITER), sign(REVIEWER, 'review'), sign(REVIEWER, 'revocation', r.digest)]) assert.throws(() => x.proofs.withdraw(r, bad), throwsCode('NOT_AUTHENTIC'));
+    assert.deepEqual(find(x.s), [m.l.id]);
+    x.proofs.withdraw(r, sign(REVIEWER)); assert.deepEqual(find(x.s), [], which);
+    assert.throws(() => x.proofs.put(r, x.sign(r)), throwsCode('NOT_AUTHENTIC'), 'signing again does not bring it back');
+  }
+});
+
+test('a decision under an older policy admits nothing', () => {
+  const x = signed(), m = x.make(), old = decisionOn(m.l, ADMIT, { createdAt: NOW, policyVersion: 'policy-2025.1.0' });
+  x.proofs.put(m.own, x.sign(m.own)); x.proofs.put(m.review, x.sign(m.review)); x.decide(old); x.s.stage(m.l, m.records, []);
+  assert.throws(() => x.s.admit(m.l.id, m.review, old, []), throwsCode('ADMISSION_REFUSED'));
+});
+
 test('a source, licence, permission, dependency or code change each hides the lesson', () => {
   const cases: [string, (x: ReturnType<typeof signed>) => string[]][] = [
     ['source withdrawn', (x) => find(x.s, {}, appendRevocation([], { sourceKey: KEY, uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }))],
@@ -157,4 +173,11 @@ test('a file whose bytes were never noted is hidden as soon as any bytes are wit
   assert.deepEqual([may(x.file()), may(null)], [true, true]);
   x.rights.ledger = appendRevocation([], { sourceKey: 'src_other', contentDigest: `sha256:${'9'.repeat(64)}`, uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW });
   assert.deepEqual([may(x.file()), may(null)], [true, false]);
+});
+
+test('nobody can withdraw or replace the review of somebody else by putting their own name beside its digest', () => {
+  const x = signed(), m = x.admitted(), mine = { ...m.review, actor: { ...m.review.actor, id: WRITER } } as Review;
+  assert.throws(() => x.proofs.withdraw(mine, attest(signerOf(WRITER), { purpose: 'revocation', project: x.world.engine.project, digest: withdrawalOf(m.review) }, x.clock)), throwsCode('NOT_AUTHENTIC'));
+  assert.throws(() => x.proofs.put(mine, x.sign(m.review, WRITER)), throwsCode('NOT_AUTHENTIC'));
+  assert.deepEqual(find(x.s), [m.l.id]);
 });

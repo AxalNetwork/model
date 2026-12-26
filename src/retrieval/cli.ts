@@ -1,15 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError, systemClock } from '#shared';
 import { Graph } from '../graph/index.ts';
-import { describeLocator, type LedgerEntry, type RightsDecision } from '../intake/index.ts';
+import { describeLocator, evaluateRights, privateFile, readPrivate, verifyLedger, type LedgerEntry, type RightsDecision } from '../intake/index.ts';
+import { openAdapters, readRegistry, type Adapters, type Driver } from './adapters.ts';
 import { ask, type AskOptions } from './ask.ts';
 import { sourcesFromGit } from './code-source.ts';
 import { arms, compareSearch, table } from './compare.ts';
-import { OverlapReranker, TrigramEmbedder, type Embedder, type Reranker } from './embed.ts';
+import { OverlapReranker, TrigramEmbedder } from './embed.ts';
 import { RetrievalError } from './error.ts';
 import { evaluate, type CaseSet } from './evaluate.ts';
 import { ROLES, type Role } from './rank.ts';
@@ -19,21 +19,38 @@ import { EvidenceStore, type Reader } from './store.ts';
  * node src/retrieval/cli.ts index-code --db <file> --access access.json --repo <clone> --commit <sha> --match <regex>
  * node src/retrieval/cli.ts ask        --db <file> --access access.json --commit <sha> "question"
  * node src/retrieval/cli.ts eval       --db <file> --access access.json --commit <sha> --cases cases.json
- * node src/retrieval/cli.ts compare    --db <file> --access access.json --commit <sha> --cases cases.json [--graph graph.db] [--models models.ts]
+ * node src/retrieval/cli.ts compare    --db <file> --access access.json --commit <sha> --cases cases.json [--graph graph.db] [--models name,name]
  *
- * `ask` also takes `--in <path,path/>`, `--role code|guide|decision|schema|config` and `--type ts,sql`. `--models` names a
- * local file that exports `embedder`, `reranker` or both. The word `synthetic` uses the two built-in stand-ins.
- * `access.json` holds { reader, decisions, revocations, repositoryKey }. Without it nothing can be read.
+ * `ask` also takes `--in <path,path/>`, `--role code|guide|decision|schema|config` and `--type ts,sql`. `--models` chooses
+ * adapters by name from the list the host approved: AXAL_ADAPTERS is its file, AXAL_ADAPTERS_SHA256 its digest. The word
+ * `synthetic` uses the two built-in stand-ins. `access.json` holds { reader, decisions, revocations, repositoryKey }.
+ * It and the index stay outside every Git checkout. Without valid rights no index is even created.
  */
 type Access = { reader: Reader; decisions: RightsDecision[]; revocations: LedgerEntry[]; repositoryKey: string };
 
-async function main(argv: string[]): Promise<number> {
+function readAccess(path: string): Access {
+  const a = JSON.parse(readPrivate(path).toString('utf8')) as Access, words = (x: unknown) => Array.isArray(x) && x.length > 0 && x.every((s) => typeof s === 'string' && s);
+  if (!a?.reader || typeof a.reader.principal !== 'string' || !a.reader.principal || typeof a.reader.purpose !== 'string' || !a.reader.purpose || !words(a.reader.scopes) || !words(a.reader.lanes) || (a.reader.paths !== undefined && !words(a.reader.paths))) throw new RetrievalError('the access file names no reader with a purpose, scopes and lanes');
+  if (!Array.isArray(a.decisions) || !Array.isArray(a.revocations) || typeof a.repositoryKey !== 'string' || !a.repositoryKey) throw new RetrievalError('the access file lacks decisions, revocations or the repository key');
+  verifyLedger(a.revocations);
+  return a;
+}
+
+/** `drivers` come from the program that starts this one, such as the host that owns the inference gateway. */
+export async function main(argv: string[], drivers: Readonly<Record<string, Driver>> = {}): Promise<number> {
   const { positionals: [command, ...rest], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['db', 'access', 'repo', 'commit', 'match', 'cases', 'now', 'graph', 'models', 'in', 'role', 'type'].map((k) => [k, { type: 'string' as const }])) });
   const need = (k: string): string => { const x = v[k]; if (typeof x !== 'string') throw new RetrievalError(`--${k} is required`); return x; };
   if (!['index-code', 'ask', 'eval', 'compare'].includes(command ?? '')) throw new RetrievalError('usage: cli.ts index-code|ask|eval|compare');
-  const access = (): Access => JSON.parse(readFileSync(need('access'), 'utf8'));
+  const accessPath = need('access'), access = (): Access => readAccess(accessPath);
   const now = () => (typeof v.now === 'string' ? v.now : new Date().toISOString());
-  const store = new EvidenceStore(need('db')), commit = need('commit'), a = access();
+  const commit = need('commit'), a = access(), db = need('db');
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new RetrievalError('--commit takes a full commit id');
+  if (command === 'index-code') {
+    const right = evaluateRights(a.decisions, a.revocations, { sourceKey: a.repositoryKey, revision: commit, use: 'indexing', purpose: a.reader.purpose, now: now() });
+    if (!right.allowed) throw new RetrievalError(`this commit may not be indexed: ${right.reason}`);
+  }
+  const models = command === 'compare' && typeof v.models === 'string' ? chosen(v.models, drivers) : {};
+  const store = new EvidenceStore(privateFile(db, { create: command === 'index-code' }));
   let graph: Graph | null = null;
   try {
     if (command === 'index-code') {
@@ -52,13 +69,12 @@ async function main(argv: string[]): Promise<number> {
     const list = (k: string) => (typeof v[k] === 'string' ? (v[k] as string).split(',').filter(Boolean) : undefined);
     const paths = list('in'), roles = list('role') as Role[] | undefined, types = list('type'), where = paths || roles || types ? { ...(paths ? { paths } : {}), ...(roles ? { roles } : {}), ...(types ? { types } : {}) } : null;
     if (roles?.some((r) => !ROLES.includes(r))) throw new RetrievalError(`--role is one of ${ROLES.join(', ')}`);
-    if (typeof v.graph === 'string') graph = new Graph(v.graph, systemClock);
+    if (typeof v.graph === 'string') graph = new Graph(privateFile(v.graph), systemClock);
     // The file is read again for every check, so a withdrawal written to it takes effect at once.
     const o: AskOptions = { store, reader: a.reader, commit, now, ledger: () => access().revocations, ...(where ? { where } : {}), ...(graph ? { graph } : {}) };
     if (command === 'eval') { console.log(JSON.stringify(await evaluate(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o), null, 2)); return 0; }
     if (command === 'compare') {
-      const m = v.models === 'synthetic' ? { embedder: new TrigramEmbedder(), reranker: new OverlapReranker() } : typeof v.models === 'string' ? ((await import(pathToFileURL(resolve(v.models)).href)) as { embedder?: Embedder; reranker?: Reranker }) : {};
-      const r = await compareSearch(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, arms(m), { clock: () => performance.now(), memory: () => process.memoryUsage().rss });
+      const r = await compareSearch(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, arms(models), { clock: () => performance.now(), memory: () => process.memoryUsage().rss });
       console.log(table(r));
       // Ids only: the questions and answers of an evaluation set stay in its own file.
       console.log(JSON.stringify({ ...r, rows: r.rows.map(({ failures, ...x }) => ({ ...x, failed: failures.map((f) => f.id) })) }));
@@ -70,6 +86,14 @@ async function main(argv: string[]): Promise<number> {
     for (const c of r.conflicts) console.log(`Disagrees (${c.resolution}): ${c.a.sourceId} and ${c.b.sourceId}`);
     return 0;
   } finally { graph?.close(); store.close(); }
+}
+
+function chosen(names: string, drivers: Readonly<Record<string, Driver>>): Adapters {
+  if (names === 'synthetic') return { embedder: new TrigramEmbedder(), reranker: new OverlapReranker() };
+  const path = process.env['AXAL_ADAPTERS'], pin = process.env['AXAL_ADAPTERS_SHA256'];
+  if (!path || !pin) throw new RetrievalError('the host has approved no adapters');
+  // The approval of a model runs by the real clock. `--now` only sets the day for which rights and sources are looked at.
+  return openAdapters(readRegistry(readPrivate(path), pin), names.split(','), drivers, () => new Date().toISOString());
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

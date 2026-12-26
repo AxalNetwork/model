@@ -16,13 +16,20 @@ const STOPS = /^access_(?:401|429|5\d\d)$/;
 /** No answer at all. One file can be too large or moved, so only several in a row mean that the line is down. */
 const SILENT = /^access_(?:0|408)$/, IN_A_ROW = 5;
 
+type Rights = { decisions: RightsDecision[]; revocations: LedgerEntry[]; purpose: string; now: string };
+const verdictOn = (h: { rightsKey: string; revision: string; digest?: string }, r: Rights) => (['storage', 'indexing', 'retrieval'] as const).map((use) => evaluateRights(r.decisions, r.revocations, { sourceKey: h.rightsKey, revision: h.revision, ...(h.digest ? { contentDigest: h.digest } : {}), use, purpose: r.purpose, now: r.now })).find((v) => !v.allowed)?.reason ?? null;
+/** A denial is somebody's decision. It is obeyed at once, whatever else is wrong, and is no sign of a broken register. */
+export function removeDenied(store: EvidenceStore, r: Rights): number {
+  return store.remove('research', store.holding('research').filter((h) => /(?:^|_)(?:denied|revoked)$/.test(verdictOn(h, r) ?? '')).map((h) => h.sourceId));
+}
+
 /**
  * Brings the research index in line with one manifest. Withdrawals go first, then whatever is no longer approved or has
  * changed, and only then is anything read. Each source is stored in one step, so a run that breaks off leaves whole
  * sources behind, and the next run reads only what is missing.
  */
 export async function syncResearch(o: {
-  store: EvidenceStore; manifest: Manifest; decisions: RightsDecision[]; revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string; scope: string;
+  store: EvidenceStore; manifest: Manifest; /** A function is asked again for every file, so a denial made during the run counts. */ decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string; scope: string;
   /** Largest part of the index that one run may remove because the manifest no longer lists it. An empty or half-read register looks just like that. */
   maxRemovedShare?: number;
 }): Promise<SyncReceipt> {
@@ -30,22 +37,31 @@ export async function syncResearch(o: {
   // Withdrawals need nothing else to be in order, so they are carried out before anything can fail.
   let done = store.purge(o.revocations(), o.now());
   const purge = () => { const p = store.purge(o.revocations(), o.now()); done = { ...p, sources: done.sources + p.sources, chunks: done.chunks + p.chunks, vectors: done.vectors + p.vectors, cachedAnswers: done.cachedAnswers + p.cachedAnswers }; };
+  const rights = (): Rights => ({ decisions: typeof o.decisions === 'function' ? o.decisions() : o.decisions, revocations: o.revocations(), purpose: m.purpose, now: o.now() });
   verifyManifest(m);
   if (utcMs(m.asOf) > utcMs(o.now())) throw new RetrievalError('the manifest is from the future');
   const mark = { asOf: m.asOf, digest: m.digest, seq: m.revocationHead.seq };
   const all = store.holding('research'), entries = new Map(m.entries.map((e) => [e.sourceKey, e]));
-  const verdict = (h: { rightsKey: string; revision: string; digest?: string }) => (['storage', 'indexing', 'retrieval'] as const).map((use) => evaluateRights(o.decisions, o.revocations(), { sourceKey: h.rightsKey, revision: h.revision, ...(h.digest ? { contentDigest: h.digest } : {}), use, purpose: m.purpose, now: o.now() })).find((v) => !v.allowed)?.reason ?? null;
-  // A denial is somebody's decision. It is obeyed at once and is no sign of a broken register.
-  store.putDecisions(o.decisions.filter((d) => d.verdict !== 'allow'));
-  const denied = all.filter((h) => /(?:^|_)(?:denied|revoked)$/.test(verdict(h) ?? ''));
-  store.remove('research', denied.map((h) => h.sourceId));
+  const verdict = (h: { rightsKey: string; revision: string; digest?: string }) => verdictOn(h, rights());
+  // The text goes before anything about the decisions themselves can fail.
+  const { decisions } = rights();
+  removeDenied(store, rights());
+  store.putDecisions(decisions.filter((d) => d.verdict !== 'allow'));
+  // An older manifest says nothing about what is missing now.
+  store.assertNewest(mark);
   // An entry or approval that is merely missing may as well come from an empty or half-read file, so many of them stop the run.
-  const held = all.filter((h) => !denied.includes(h)), gone = held.filter((h) => { const e = entries.get(h.sourceId); return !e || verdict({ rightsKey: h.rightsKey, revision: e.revision }) !== null; });
-  if ((o.maxRemovedShare !== undefined || gone.length > 1) && gone.length > held.length * (o.maxRemovedShare ?? 0.2)) throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; check the register and the approvals, or allow it explicitly`);
-  store.setDecisions(o.decisions, all.map((h) => h.rightsKey), mark);
+  const here = new Set(store.holding('research').map((h) => h.sourceId)), held = all.filter((h) => here.has(h.sourceId)), gone = held.filter((h) => { const e = entries.get(h.sourceId); return !e || verdict({ rightsKey: h.rightsKey, revision: e.revision }) !== null; });
+  // What an earlier run shut away is not dropped bit by bit either. Its removal has to be allowed in so many words.
+  const shut = new Set(store.suspended), still = o.maxRemovedShare === undefined && gone.some((h) => shut.has(h.sourceId));
+  if (still || ((o.maxRemovedShare !== undefined || gone.length > 1 || !m.entries.length) && gone.length > held.length * (o.maxRemovedShare ?? 0.2))) {
+    // Nothing is deleted and no old approval is trusted: what is missing is kept shut until a complete register confirms it.
+    store.suspend(gone.map((h) => h.sourceId), m.asOf);
+    throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; they are kept but not served until a complete register confirms them; check the register and the approvals, or allow the removal explicitly`);
+  }
+  store.setDecisions(decisions, all.map((h) => h.rightsKey), mark);
   const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && !gone.includes(h) && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
   const changed = new Set(held.filter((h) => !gone.includes(h) && !keep.has(h.sourceId)).map((h) => h.sourceId));
-  store.setApplied(mark);
+  store.setApplied(mark, held.filter((h) => !gone.includes(h)).map((h) => h.sourceId));
   // An old revision goes before the new one is read. If the read fails, there is a gap, which is better than an outdated answer.
   store.remove('research', [...gone.map((h) => h.sourceId), ...changed]);
 
@@ -65,6 +81,8 @@ export async function syncResearch(o: {
       continue;
     }
     silent = 0;
+    const late = verdict({ rightsKey: e.sourceKey, revision: e.revision, digest: s.contentDigest });
+    if (late) { count(out.failed, `rights_${late}`); continue; }
     try { store.putSource(sourceFromIngest(s, o.scope, o.now()), { purpose: m.purpose, now: o.now(), ledger: o.revocations(), manifest: m.digest }); } catch (x) {
       // The store asks for rights itself. If they ended in the last moment, this source is refused and the run goes on.
       if (!(x instanceof RetrievalError) || !x.message.startsWith('indexing refused')) throw x;
@@ -79,6 +97,7 @@ export async function syncResearch(o: {
   if (quiet && out.status === 'complete') Object.assign(out, { status: 'interrupted', stoppedBy: quiet });
   // Reading takes time. Whatever was withdrawn meanwhile goes before the run is called done.
   purge();
+  removeDenied(store, rights());
   out.withdrawn = done;
   // Counted at the end, so it means: was here before, and is not here now.
   const left = new Set(store.holding('research').map((h) => h.sourceId));

@@ -44,10 +44,39 @@ dependencies and newer decisions. Each lesson comes with its author, reviewer, a
 - **Is it genuine?** A decision must be signed, still stand, and come from someone who may take each of its actions. A review
   must be signed by an active principal with the review role. That principal must answer to another controller than the author,
   so two sessions of one account are never independent. The same holds for the author of the change that the lesson is about. `ReviewProofs` keeps the reviewers' signatures.
+  A reviewer takes a review back with `withdraw`, signed as `revocation` over `withdrawalOf(review)`. That is final.
 - **May the source be used now?** The rights gate is asked for each source. A lapsed permission, a denial, another purpose, a
   new revision or a withdrawal by bytes hides the lesson. If the rights cannot be read, nothing is served.
 
 `src/memory/test/signed.test.ts` runs this against the real policy engine with real signatures and invented people.
+
+## Start here: `signedMemory`
+
+`signedMemory` in `src/memory/signed-memory.ts` puts everything together, with no field for a caller to fill in by hand:
+
+```ts
+const { memory, proofs } = signedMemory({
+  root, role: 'curator', project, policyVersion, clock, authority: engine, directory, proofs: database,
+  rights: { decisions, ledger, purpose }, holdout: { port, scope, reviewer, cases, maxKeysOnly, record },
+});
+```
+
+`authority` is the policy engine and `directory` its list of people. Without `holdout`, the memory serves lessons and refuses to stage one.
+
+## The sealed set, asked over a border
+
+The scorer does not have to hand over the holdout file. `holdoutPort` runs beside the sealed set. It gets the text of a lesson
+and answers `clear` or `overlap`, signed. `boundGuard` runs beside memory and counts anything else as no guard:
+
+- no answer, an unsigned or changed one, or a signature by anyone but the named keeper of the set;
+- an answer about another text, pack, split, version, evaluation policy or candidate;
+- an answer more than five minutes old;
+- a set that is smaller than the published one, or more cases guarded by name alone than allowed.
+
+The receipt holds digests, counts and that one word. It names no case and gives no measure of closeness. `record` keeps it
+beside the admission. A keeper should still limit how often one writer may ask, because many answers together tell something.
+
+When a new set is sealed, call `recheckHoldout`. It asks again about every lesson in service and retires those that overlap.
 
 ## Copies on other machines
 
@@ -62,8 +91,8 @@ safe one is left, lookups stop until a new generation is approved.
 ## What it needs from others
 
 - **Identity (#4).** `signedTrust` connects the policy engine. See below.
-- **Sealed cases (#5).** The scorer makes a file of hashes with `SealedStore.holdout`. Without that file no lesson
-  can be staged.
+- **Sealed cases (#5, #24).** The keeper of the sealed set runs `holdoutPort`, or makes a file of hashes with `SealedStore.holdout`.
+  Without one of them no lesson can be staged.
 - **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file.
 - **Code state (#8).** `symbolDigests` makes symbol digests from the code graph and the files of one commit. The
   caller supplies the current versions of dependencies and digests of decisions.

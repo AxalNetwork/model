@@ -12,7 +12,8 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
    fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
-3. Code is cut along its structure: a route, function, table or job with its comment is one passage and carries its name.
+3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
+   Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
 
 ## Path of a question
@@ -23,10 +24,14 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 3. A second ranking weighs how much of the question a passage covers, how close together, in which kind of file, and
    whether it has the form the question asks for, such as a duration. With a code graph, named routes, tables and symbols
    lead to where they are declared, and the functions that a good passage calls are looked at too.
-4. `ask` quotes the best passage and writes no text of its own. Below a certainty of 0.3 it refuses and lists places to look.
+4. `ask` quotes the best passage and writes no text of its own. Below a certainty of 0.45 it refuses and lists places to look. Certainty
+   looks at how much of the question is covered, whether the name of the passage fits, how far it stands out from its rivals, and
+   words of the question that no source uses. A question for an amount is not answered by a passage without one.
 5. Conflicting documents cause a refusal that shows both. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
-6. Just before release, every quoted passage is read again under the rights of that moment.
+6. An answer carries a note if a cited document was last checked more than 180 days ago, or names a code file that is not in the
+   pinned commit.
+7. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
 `purge` then removes the text, index entries, vectors and cached answers, and reports what is left. It also
@@ -74,6 +79,24 @@ What this says:
 - The figures of 24 December (89.5% recall, 69.6% support) came from another set, a smaller corpus and a looser rule that
   asked for the right file only. They cannot be compared with these.
 
+### Since then, on development questions
+
+The work after that measurement was tuned and tested on 210 development questions, 166 of them with an answer. **These figures do not
+qualify anything**, and they cannot be compared with the table above. A fresh set by other people is needed for that.
+
+| On development questions | Right file in 5 | Right passage in 5 | Citation at the right passage | Right answers | Refused when it should | Refused although it had an answer |
+|---|---|---|---|---|---|---|
+| Search of the table above, floor 0.3 | 146/166 | 131/166 | 67/118 (57%) | 62/166 | 36/44 | 68/166 |
+| New certainty, floor 0.3 | 146/166 | 131/166 | not split out | 68/166 | 35/44 | not split out |
+| **New certainty, floor 0.45 (default)** | **146/166** | **131/166** | **61/97 (63%)** | **54/166** | **38/44** | **89/166** |
+| Old certainty, floor 0.45 | 146/166 | 131/166 | not split out | 40/166 | 38/44 | not split out |
+
+- The new certainty tells good quotations from bad ones better: at the same floor and the same refusals it gives 14 more right answers.
+- The default floor went up because a wrong quotation costs more than a refusal with places to look. It gives fewer answers than before.
+- Cutting React and workflow files by structure changed little: the first passage was right in 86 cases instead of 85.
+- Six more ranking signals brought nothing in cross-validation and were left out.
+- `citationCoverage` counts supported citations over all questions that have an answer, so a refusal cannot raise it. It must reach 98% too.
+
 On the synthetic set every search reaches 30/30 recall, 29/30 right answers and 15/15 refusals. That shows only that the
 parts work together. No Drive document has been indexed.
 
@@ -86,9 +109,12 @@ node src/retrieval/cli.ts compare --db ~/axal-private/evidence.db --access ~/axa
 It runs every search over the same questions, one after another, and prints counts, latency, memory and index size. The
 last line lists the ids of failed cases and no question text. Keep real questions and answers out of Git.
 
-`--models` adds searches with a local embedder, a reranker, or both. It names a TypeScript file that exports `embedder`
-and `reranker`. `gatewayEmbedder` and `gatewayReranker` in `src/inference` return objects of that form. `synthetic` uses two
-stand-ins that know no meaning. A model that is not local is refused before it sees a passage. **No real model was
+`--models` adds searches with a local embedder, a reranker, or both, by the names in a list that the host approved. The list is a
+JSON file, `retrieval-adapters/1`, with the driver, model, digest, approver and expiry of each. `AXAL_ADAPTERS` holds its path and
+`AXAL_ADAPTERS_SHA256` its digest. An edited list is refused, and nothing on the command line can load code. The approval is checked at
+every call, so a model stops when it ends. `gatewayDriver` runs an entry through the gateway of `src/inference`, and `localModelsDriver`
+through its `LocalModels`. The command itself has no real driver yet, because no model is approved. `synthetic`
+uses two stand-ins that know no meaning. A model that is not local is refused before it sees a passage. **No real model was
 measured**: no weights are approved, and the download host is blocked in this environment.
 
 ## Check an answer that a model wrote
@@ -104,6 +130,8 @@ measured**: no weights are approved, and the download host is blocked in this en
 | The source is withdrawn, hidden or invented | `citation_not_available`, `evidence_withdrawn` |
 | The quotation, its digest or its line numbers were changed | `quote_not_in_source`, `citation_changed`, `locator_wrong` |
 | The claim names someone the quotation does not | `name_not_in_quote` |
+| The number is right and its unit is not | `unit_not_in_quote` |
+| The quotation speaks of an environment that was not asked for and the claim leaves out | `quote_is_about_another_environment` |
 | Sources disagree, or the code or an observation says otherwise | `sources_disagree`, `the_code_says_otherwise`, `an_observation_says_otherwise` |
 | It is about now, and no fresh observation says so | `needs_live_observation` |
 
@@ -111,12 +139,19 @@ On development questions it accepted 90 of 106 true citations and 6 of 526 quota
 cannot tell a near miss: 94 of 106 quotations from the right area that miss the fact were accepted. Up to one word in five of a
 claim may be missing from its quotation, unless it is a name, a number or an environment. So an invented adverb, or a name in small letters, can pass.
 
+## Let a local model word the answer
+
+`write(question, { ...options, writer })` gives a local model up to five numbered passages, marked as data, and asks for claims with an
+exact quotation each. Every claim then passes `checkAnswer`. What does not hold is dropped and counted by reason. If the model fails or
+nothing holds, the plain quotation stands. The model cannot overrule a refusal because sources disagree, and if a source is withdrawn
+while it writes, nothing is released. No real model has been run with it.
+
 ## Known faults
 
 - A code line of more than 2,400 characters is kept in pieces. Each piece cites the whole line.
 - It often finds the right file and quotes the wrong part of it. Longer questions in everyday words are worst.
-- A question about something close to what the sources describe can be answered with the neighbour. Synthetic
-  case `n42` asks about a medium encoder and is told about the small and large ones.
+- A question about something close to what the sources describe can be answered with the neighbour.
+- Synthetic case `a15` asks when an alarm fires. The source says so in other words, and the search refuses.
 - In an index of only a few passages, one word that none of them uses can outweigh the rest and cause a refusal.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around

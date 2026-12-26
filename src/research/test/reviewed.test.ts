@@ -86,10 +86,10 @@ test('a true quotation about something else is dropped and named, also for an or
 });
 
 test('the comparison trusts figures, not flags', () => {
-  const arm = (over: Partial<Arm> = {}): Arm => ({ asked: 4, supported: 3, distinctEvidence: 3, duplicates: 0, reported: 3, reviewMs: 1, wallMs: 1000, costMicros: 100, cancelledCostMicros: 0, tokens: 100, staleClaims: 0, unauthorizedReads: 0, overrun: false, unresolvedCharges: 0, ...over });
+  const arm = (over: Partial<Arm> = {}): Arm => ({ asked: 4, supported: 3, right: ['a', 'b', 'c', 'd'].slice(0, over.supported ?? 3), readers: 1, attempts: 1, failed: 0, timedOut: 0, exhausted: 0, cancelled: 0, distinctEvidence: 3, duplicates: 0, reported: 3, reviewMs: 1, wallMs: 1000, costMicros: 100, cancelledCostMicros: 0, tokens: 100, staleClaims: 0, unauthorizedReads: 0, overrun: false, unresolvedCharges: 0, ...over });
   const gate = { minTasks: 30, qualityMargin: 0.05, target: { metric: 'latency' as const, improvement: 0.2 } };
-  const go = (two: Partial<Arm>, one: Partial<Arm> = {}, g = gate, basis = 'measured') => compare(Array.from({ length: 30 }, (_, i) => ({ task: `t${i}`, budget: { one: BUDGET, two: BUDGET }, one: arm(one), two: arm({ wallMs: 500, ...two }) })), g, basis as 'measured');
-  assert.equal(go({}).decision, 'enable_two');
+  const go = (two: Partial<Arm>, one: Partial<Arm> = {}, g = gate, basis = 'measured') => compare(Array.from({ length: 30 }, (_, i) => ({ task: `t${i}`, budget: { one: BUDGET, several: BUDGET }, one: arm(one), several: arm({ wallMs: 500, ...two }) })), g, basis as 'measured');
+  assert.equal(go({}).decision, 'enable_several');
   assert.deepEqual(go({ costMicros: BUDGET.maxCostMicros + 1 }).blockers, ['budget_overrun']);
   assert.deepEqual(go({ tokens: BUDGET.maxInputTokens + BUDGET.maxOutputTokens + 1 }).blockers, ['budget_overrun']);
   assert.deepEqual(go({ wallMs: BUDGET.maxWallMs + 1 }, { wallMs: BUDGET.maxWallMs * 2 }).blockers, ['budget_overrun']);

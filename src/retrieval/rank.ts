@@ -25,6 +25,12 @@ export const FORMS: Record<Exclude<Wants, null>, RegExp> = {
   place: /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|const|def|interface|type)\b|^\s*(?:\/\*\*|\/\/|#|""")/m,
 };
 
+/** False only when the question asks how many or how long and the text holds no amount at all. */
+export function givesAmount(question: string, text: string): boolean {
+  const w = wants(question);
+  return (w !== 'amount' && w !== 'duration') || FORMS.amount.test(text) || /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|once|twice|half|hourly|daily|weekly|monthly|never|no|unlimited)\b/i.test(text);
+}
+
 /** Words that name a part of the repository or a language, and the files they mean. */
 const PLACES: [RegExp, RegExp][] = [
   [/\b(?:python|fastapi|pydantic)\b/i, /\.py$/], [/\b(?:worker|worker's|endpoint|api|route|durable object|cron|queue)\b/i, /worker\/src\//], [/\bmigrations?\b|\bschema\b|\bdatabase\b.{0,30}\b(?:stop|enforce|prevent|allow)\b/i, /\.sql$/],
@@ -71,11 +77,16 @@ export const WEIGHTS: Signals = { passage: 5.8, file: 3.7, covered: 2.9, near: 3
 export const weigh = (s: Signals): number => (Object.keys(WEIGHTS) as (keyof Signals)[]).reduce((n, k) => n + WEIGHTS[k] * s[k], 0);
 
 /**
- * How likely the leading passage is to answer, set on development questions. `lead` is its distance to the next one.
- * Words alone separate right from wrong only roughly: see the curve in docs/intake/RETRIEVAL.md before trusting it.
+ * How likely the leading passage is to answer, set on development questions. `spread` is how far it stands above the
+ * tenth one: a passage that answers sticks out of the crowd, and its distance to the second says much less, because the
+ * second is often the next part of the same file. See the measurements in docs/intake/RETRIEVAL.md before trusting it.
  */
-export function certainty(s: Signals, lead: number, unseen: number): number {
-  return 1 / (1 + Math.exp(-(-3.5 + 2.7 * s.covered + 1.4 * Math.log1p(Math.min(3, Math.max(0, lead))) + 0.75 * s.head - 4.1 * unseen)));
+export function certainty(s: Pick<Signals, 'covered' | 'head'>, spread: number, unseen: number): number {
+  return 1 / (1 + Math.exp(-(-3.5 + 2.3 * s.covered + 1.5 * s.head + 1.9 * Math.min(2, Math.max(0, spread) / 5) - 4.7 * unseen)));
 }
 /** Below this an answer is refused, and the best places to look are given instead. */
-export const MIN_CERTAINTY = 0.3;
+export const MIN_CERTAINTY = 0.45;
+/** Which passage the leader is compared with. */
+export const CROWD = 9;
+/** The distance that is assumed when there are fewer passages than that. It is three quarters of the most that counts. */
+export const NO_CROWD = 7.5;

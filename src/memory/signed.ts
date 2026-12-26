@@ -1,4 +1,4 @@
-import { canonicalize, type Clock, type Database, type Decision, type Digest, type Migration, type Review, type SourceRef } from '#shared';
+import { canonicalize, validateRecord, digestOf, type Clock, type Database, type Decision, type Digest, type Migration, type Review, type SourceRef } from '#shared';
 import type { Attestation, Directory, PolicyEngine } from '../../security/index.ts';
 import { evaluateRights, type LedgerEntry, type RightsDecision } from '../intake/index.ts';
 import { namesBytes, type Trust } from './admission.ts';
@@ -7,18 +7,31 @@ import { refuse } from './error.ts';
 /** The part of the authorization engine that memory needs. */
 export type Authority = Pick<PolicyEngine, 'isAuthentic' | 'mayDecide' | 'signatureRefusal'>;
 
-const PROOFS: readonly Migration[] = [{ id: 1, name: 'review proofs', sql: 'CREATE TABLE review_proofs (digest TEXT PRIMARY KEY, proof TEXT NOT NULL) STRICT;' }];
+const PROOFS: readonly Migration[] = [{ id: 1, name: 'review proofs', sql: 'CREATE TABLE review_proofs (digest TEXT PRIMARY KEY, proof TEXT NOT NULL) STRICT;' }, { id: 2, name: 'withdrawn reviews', sql: 'CREATE TABLE withdrawn_reviews (digest TEXT PRIMARY KEY, proof TEXT NOT NULL) STRICT;' }];
+/** What a reviewer signs, with the purpose `revocation`, to take a review back. */
+export const withdrawalOf = (review: Pick<Review, 'digest'>) => digestOf({ withdraws: 'Review', digest: review.digest });
+
+/** The digest has to cover the reviewer's name. Otherwise anyone could put their own name beside the digest of another's review. */
+const whole = (r: Review): void => { const v = validateRecord(r, { project: r?.project, kind: 'Review' }); if (!v.ok) refuse('NOT_AUTHENTIC', 'this is not a complete review'); };
 
 /** The signatures that reviewers gave. A signature proves who reviewed. Whether that person may review is asked separately, at every use. */
 export class ReviewProofs {
   readonly #db: Database; readonly #authority: Authority;
   constructor(db: Database, authority: Authority) { this.#db = db; this.#authority = authority; db.migrate('memory_review_proofs', PROOFS); }
   put(review: Review, proof: Attestation): void {
+    whole(review);
     if (this.refusal(review, proof) !== null) refuse('NOT_AUTHENTIC', 'the signature does not belong to this review');
     this.#db.run('INSERT INTO review_proofs VALUES (?,?) ON CONFLICT(digest) DO UPDATE SET proof=excluded.proof', [review.digest, canonicalize(proof)]);
   }
+  /** The reviewer takes a review back. It cannot be put in force again. Lessons that rest on it are hidden from the next read on. */
+  withdraw(review: Review, proof: Attestation): void {
+    whole(review);
+    if (this.#authority.signatureRefusal(proof, { purpose: 'revocation', digest: withdrawalOf(review), principalId: review.actor.id }) !== null) refuse('NOT_AUTHENTIC', 'only the reviewer can take the review back');
+    this.#db.run('INSERT INTO withdrawn_reviews VALUES (?,?) ON CONFLICT(digest) DO NOTHING', [review.digest, canonicalize(proof)]);
+  }
   /** Checked against the keys and revocations of this moment, so a stolen key takes its old reviews with it. */
   refusal(review: Review, proof: unknown = this.#get(review.digest)): string | null {
+    if (this.#db.get('SELECT 1 FROM withdrawn_reviews WHERE digest=?', [review.digest])) return 'REVIEW_WITHDRAWN';
     return proof ? this.#authority.signatureRefusal(proof, { purpose: 'review', digest: review.digest, principalId: review.actor.id }) : 'PROOF_MISSING';
   }
   #get(digest: Digest | string): unknown { const r = this.#db.get('SELECT proof FROM review_proofs WHERE digest=?', [digest]); return r ? JSON.parse(String(r['proof'])) : null; }
