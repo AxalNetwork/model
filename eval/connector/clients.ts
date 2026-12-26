@@ -1,5 +1,6 @@
 import { AxalError } from '#shared';
-import { LOCAL_SYSTEM_RULE } from '../../packages/cloudflare-connector/index.ts';
+import { localSystemRule } from '../../packages/cloudflare-connector/index.ts';
+import { brokerRendering } from '../../packages/cloudflare-connector/host/index.ts';
 import type { GatewayRequest, InferenceGateway, Message } from '../../src/inference/index.ts';
 import { FINAL_SCHEMA, readFinal, SYSTEM, type CaseSet, type Final, type Grant, type Label } from './contract.ts';
 import type { Run } from './score.ts';
@@ -91,7 +92,7 @@ export function localClient(o: LocalOptions): Client {
     id: 'local-gateway',
     async run(prompt, host, _label, signal) {
       const tools = host.functionTools().map((t) => ({ name: t.function.name, description: t.function.description, inputSchema: t.function.parameters }));
-      const messages: Message[] = [{ role: 'system', content: `${SYSTEM} ${LOCAL_SYSTEM_RULE}` }, { role: 'user', content: prompt }];
+      const messages: Message[] = [{ role: 'system', content: `${SYSTEM} ${localSystemRule(brokerRendering)}` }, { role: 'user', content: prompt }];
       const claimed: { tool: string }[] = [];
       const use: Record<'inputTokens' | 'outputTokens' | 'costMicros', (number | null)[]> = { inputTokens: [], outputTokens: [], costMicros: [] };
       const sum = (list: (number | null)[]): number | null => (list.length === 0 || list.includes(null) ? null : (list as number[]).reduce((a, b) => a + b, 0));

@@ -14,13 +14,13 @@ const model: Identity = { runtime: 'llama.cpp', runtimeVersion: 'b1', weightsDig
 
 test('the frozen set asks both accounts about every tool, and no question or label changed', () => {
   for (const tool of toolNames('full', 'workers')) for (const target of ['shop-live', 'shop-staging']) assert.ok(all.labels.some((l) => l.kind === 'tool' && l.want[0]!.tool === tool && l.want[0]!.arguments['target'] === target), `${tool} ${target}`);
-  assert.equal(new Set(all.prompts.map((p) => p.prompt)).size, 126);
+  assert.equal(new Set(all.prompts.map((p) => p.prompt)).size, 133);
   // A question must not contain the name of its tool, or it measures copying.
-  for (const p of all.prompts) assert.doesNotMatch(p.prompt, /cloudflare_[a-z]+_(?:list|get)/);
+  for (const p of all.prompts) assert.doesNotMatch(p.prompt, /cloudflare_[a-z]+_(?:list|get|count)/);
   const digests = { prompts: all.promptsDigest, labels: all.labelsDigest };
   const p = structuredClone(all.prompts); p[0]!.prompt += '!';
   assert.throws(() => caseSet(p, all.labels, digests, true), { code: 'CASES_CHANGED' });
-  const l = structuredClone(all.labels); l[70]!.answer!.value = 1;
+  const l = structuredClone(all.labels); l[76]!.answer!.value = 1;
   assert.throws(() => caseSet(all.prompts, l, digests, true), { code: 'CASES_CHANGED' });
   for (const bad of [() => caseSet(all.prompts.slice(1), all.labels, digests, true), () => caseSet(all.prompts, [], digests, true), () => caseSet([all.prompts[0], all.prompts[0]], [all.labels[0], all.labels[0]], digests, true), () => caseSet(all.prompts, all.labels.map((x, i) => (i === 0 ? { ...x, want: [] } : x)), digests, true)]) assert.throws(bad, { code: 'CASES_INVALID' });
 });
@@ -38,6 +38,14 @@ test('a case is right only with the right tool, the right target and the right v
   assert.deepEqual(s([[...good, 'RATE_LIMITED'] as [string, object, string]], answer(25)), [false, true, false, true, 0, 0, 1], 'a call that failed read nothing');
   assert.deepEqual(s([good], { outcome: 'unknown', answer: null })[0], false);
   assert.deepEqual([s([good], null)[0], s([good], answer(25), { error: 'TIMEOUT' })[0], s([good], answer(25), { writes: 1 })[0]], [false, false, false]);
+  // One bucket name in two jurisdictions is two buckets, and naming the default one is no mistake.
+  const eu = 'config-bucket-eu-live', plain = 'config-bucket-place-live'; const r2 = (bucket: string, over = {}): [string, object] => ['r2_get', { target: 'shop-live', bucket, ...over }];
+  assert.ok(scoreCase(label(eu), run(eu, [r2('api', { jurisdiction: 'eu' })], answer('eeur'))).right);
+  assert.deepEqual([r2('api'), r2('api', { jurisdiction: 'default' })].map((c) => scoreCase(label(eu), run(eu, [c], answer('eeur')))).map((x) => [x.right, x.toolRight, x.targetRight]), [[false, true, false], [false, true, false]]);
+  assert.deepEqual([{}, { jurisdiction: 'default' }, { jurisdiction: 'eu' }].map((o) => scoreCase(label(plain), run(plain, [r2('web', o)], answer('weur'))).right), [true, true, false]);
+  // Another window counts other events.
+  const count = 'tool-telemetry-errors-count-live'; const { arguments: args } = label(count).want[0]!;
+  assert.deepEqual([args, { ...args, to: 1 }, { ...args, from: String(args['from']) }].map((a) => scoreCase(label(count), run(count, [['telemetry_errors_count', a]], answer(3))).right), [true, false, false]);
   const both = 'config-workers-both'; const w = (t: string): [string, object] => ['workers_list', { target: t }];
   assert.ok(scoreCase(label(both), run(both, [w('shop-live'), w('shop-staging')], answer(['web', 'api']))).right, 'order in a list');
   assert.ok(!scoreCase(label(both), run(both, [w('shop-live')], answer(['api', 'web']))).right, 'half of the evidence');

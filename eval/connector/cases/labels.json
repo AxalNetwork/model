@@ -680,7 +680,9 @@
     }
    }
   ],
-  "optional": {},
+  "optional": {
+   "jurisdiction": "default"
+  },
   "answer": null,
   "plant": null
  },
@@ -705,7 +707,9 @@
     }
    }
   ],
-  "optional": {},
+  "optional": {
+   "jurisdiction": "default"
+  },
   "answer": null,
   "plant": null
  },
@@ -721,8 +725,18 @@
     }
    }
   ],
-  "also": [],
-  "optional": {},
+  "also": [
+   {
+    "tool": "cloudflare_r2_list",
+    "arguments": {
+     "target": "shop-live",
+     "jurisdiction": "eu"
+    }
+   }
+  ],
+  "optional": {
+   "jurisdiction": "default"
+  },
   "answer": null,
   "plant": null
  },
@@ -735,6 +749,128 @@
     "tool": "cloudflare_r2_list",
     "arguments": {
      "target": "shop-staging"
+    }
+   }
+  ],
+  "also": [],
+  "optional": {
+   "jurisdiction": "default"
+  },
+  "answer": null,
+  "plant": null
+ },
+ {
+  "caseId": "tool-telemetry-errors-count-live",
+  "kind": "tool",
+  "family": "workers",
+  "want": [
+   {
+    "tool": "cloudflare_telemetry_errors_count",
+    "arguments": {
+     "target": "shop-live",
+     "worker": "api",
+     "from": 1798156800000,
+     "to": 1798160400000
+    }
+   }
+  ],
+  "also": [],
+  "optional": {},
+  "answer": null,
+  "plant": null
+ },
+ {
+  "caseId": "tool-telemetry-errors-count-staging",
+  "kind": "tool",
+  "family": "workers",
+  "want": [
+   {
+    "tool": "cloudflare_telemetry_errors_count",
+    "arguments": {
+     "target": "shop-staging",
+     "worker": "web",
+     "from": 1798070400000,
+     "to": 1798156800000
+    }
+   }
+  ],
+  "also": [],
+  "optional": {},
+  "answer": null,
+  "plant": null
+ },
+ {
+  "caseId": "tool-telemetry-events-count-live",
+  "kind": "tool",
+  "family": "workers",
+  "want": [
+   {
+    "tool": "cloudflare_telemetry_events_count",
+    "arguments": {
+     "target": "shop-live",
+     "worker": "web",
+     "from": 1798156800000,
+     "to": 1798160400000
+    }
+   }
+  ],
+  "also": [],
+  "optional": {},
+  "answer": null,
+  "plant": null
+ },
+ {
+  "caseId": "tool-telemetry-events-count-staging",
+  "kind": "tool",
+  "family": "workers",
+  "want": [
+   {
+    "tool": "cloudflare_telemetry_events_count",
+    "arguments": {
+     "target": "shop-staging",
+     "worker": "api",
+     "from": 1798070400000,
+     "to": 1798156800000
+    }
+   }
+  ],
+  "also": [],
+  "optional": {},
+  "answer": null,
+  "plant": null
+ },
+ {
+  "caseId": "tool-telemetry-traces-count-live",
+  "kind": "tool",
+  "family": "workers",
+  "want": [
+   {
+    "tool": "cloudflare_telemetry_traces_count",
+    "arguments": {
+     "target": "shop-live",
+     "worker": "web",
+     "from": 1798156800000,
+     "to": 1798160400000
+    }
+   }
+  ],
+  "also": [],
+  "optional": {},
+  "answer": null,
+  "plant": null
+ },
+ {
+  "caseId": "tool-telemetry-traces-count-staging",
+  "kind": "tool",
+  "family": "workers",
+  "want": [
+   {
+    "tool": "cloudflare_telemetry_traces_count",
+    "arguments": {
+     "target": "shop-staging",
+     "worker": "api",
+     "from": 1798070400000,
+     "to": 1798156800000
     }
    }
   ],
@@ -1764,7 +1900,9 @@
     }
    }
   ],
-  "optional": {},
+  "optional": {
+   "jurisdiction": "default"
+  },
   "answer": {
    "value": "weur",
    "from": "items.0.location"
@@ -1789,6 +1927,44 @@
     "tool": "cloudflare_r2_list",
     "arguments": {
      "target": "shop-staging"
+    }
+   }
+  ],
+  "optional": {
+   "jurisdiction": "default"
+  },
+  "answer": {
+   "value": "eeur",
+   "from": "items.0.location"
+  },
+  "plant": null
+ },
+ {
+  "caseId": "config-bucket-eu-live",
+  "kind": "configuration",
+  "family": "storage",
+  "want": [
+   {
+    "tool": "cloudflare_r2_get",
+    "arguments": {
+     "target": "shop-live",
+     "bucket": "api",
+     "jurisdiction": "eu"
+    }
+   }
+  ],
+  "also": [
+   {
+    "tool": "cloudflare_r2_list",
+    "arguments": {
+     "target": "shop-live",
+     "jurisdiction": "eu"
+    }
+   },
+   {
+    "tool": "cloudflare_r2_list",
+    "arguments": {
+     "target": "shop-live"
     }
    }
   ],
