@@ -139,6 +139,14 @@ export class PolicyEngine {
     });
   }
 
+  /**
+   * Whether this use would be allowed now, as far as current state says. It records nothing, uses nothing
+   * up and checks no signature of the request, so it is an aid for showing what is available, never a permission.
+   */
+  preview(request: AuthorizationRequest): Denial | null {
+    try { this.#evaluate(this.#parse(request)); return null; } catch (error) { return codeOf(error); }
+  }
+
   /** Stores a grant after checking its signed approval. Admission is not permission: every use checks it all again. */
   admitGrant(bundle: GrantBundle): Admission {
     return this.#admit('grant', () => {
