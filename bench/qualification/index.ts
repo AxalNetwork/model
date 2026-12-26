@@ -5,3 +5,5 @@ export * from './stats.ts';
 export * from './compare.ts';
 export * from './cohort.ts';
 export * from './gaps.ts';
+export * from './scorecard.ts';
+export * from './levels.ts';

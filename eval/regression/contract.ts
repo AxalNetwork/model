@@ -1,7 +1,7 @@
 /** Controlled comparison of a baseline and a candidate (#23). Import from `eval/regression/index.ts`. */
 import type { Sha256Digest } from '#shared';
 
-export type Area = 'bundle' | 'typescript_build' | 'api_fanout' | 'd1' | 'queue' | 'agent' | 'authorization' | 'dependencies' | 'prompt' | 'financial';
+export type Area = 'bundle' | 'typescript_build' | 'api_fanout' | 'd1' | 'queue' | 'agent' | 'authorization' | 'dependencies' | 'prompt' | 'financial' | 'retrieval' | 'diagnosis' | 'gateway' | 'policy' | 'cost' | 'engine';
 export type RegressionSeverity = 'low' | 'medium' | 'high' | 'critical';
 
 /** Metric name to value. Counts and bytes repeat exactly; times do not and use `TimedCell`. */

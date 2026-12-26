@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { preflight } from '../src/preflight.ts';
+
+const db = (id: string) => ({ d1_databases: [{ binding: 'DB', id }] });
+
+test('a named environment needs its own bindings', () => {
+  assert.deepEqual(preflight({ ...db('main'), env: { preview: {} } }, ['DB']), ['preview: DB is missing']);
+});
+
+test('an environment that shares a resource with the top level is reported', () => {
+  assert.deepEqual(preflight({ ...db('main'), env: { preview: db('main') } }, ['DB']), ['preview: DB is shared with the top level']);
+});
+
+test('a complete configuration has no problem', () => {
+  assert.deepEqual(preflight({ ...db('main'), env: { preview: db('other'), staging: db('third') } }, ['DB']), []);
+});

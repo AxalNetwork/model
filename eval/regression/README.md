@@ -20,7 +20,18 @@ node eval/regression/measure.ts --out receipt.json       # adds 20 timed samples
 | Authorization | Wrong allows and refusals over every combination | Expired grant, other project, over-refusal |
 | Dependencies | Drift, integrity, advisories | Vulnerable version, replaced content, no integrity |
 | Prompt | Escaped instructions, length, lost question | No escaping, no bound |
+| Retrieval | Missed questions, answers without evidence, quotes of closed sources | Outdated rights, code only, never says "I do not know" |
+| Diagnosis | Wrong causes, guesses without evidence | Ignoring the base, ignoring failed reads |
+| Gateway | Unqualified answers, invalid answers, repeated runs | Any specialty, no schema, a new key on repeat |
+| Policy | Wrong allows and refusals, before and after a withdrawal | Remembering a permission, refusing folders |
+| Cost | Repeated runs, unknown charges booked as free, overspend | Three workers that report wrongly |
+| Engine | SQL statements and prompt bytes of one request, and their growth over 40 requests | Rereading history, sending every document |
 | Financial | Wrong amounts, repeated or lost payments, unheld unknowns, old readers that break | 14 mutants in `financial/mutants.ts` |
+
+The rows from Retrieval to Engine run the real modules of this repository. There the seeded defect is a caller or a
+part around the module, so these rows notice when a module or its use changes. The retrieval and diagnosis cases are
+public and were used for development. They show regressions and say nothing about quality on unseen cases. One
+question of the retrieval set is answered although it should not be; that known fault is the ceiling of 1.
 
 `node:sqlite` stands in for D1 and all other services are in-process. Local time is not production latency.
 
@@ -53,6 +64,8 @@ If any part of this oracle is removed, a mutant survives, and a test proves that
 no check reaches and is part of every receipt. A mutation score is about these seeded defects only.
 
 ## Recorded run
+
+This run is older than the rows from Retrieval to Engine.
 
 `receipts/2026-12-24.json` holds all samples of one run by the author, on an otherwise idle container.
 The control stayed inside the band and the type explosion was over budget, cold and warm.

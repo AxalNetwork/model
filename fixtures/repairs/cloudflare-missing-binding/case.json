@@ -1,0 +1,30 @@
+{
+  "id": "cloudflare-missing-binding",
+  "title": "A named environment deploys without its bindings",
+  "domain": "cloudflare_config",
+  "modeledOn": "workspace-engine/wrangler.toml",
+  "task": "Bindings are not inherited by a named environment. The preflight compares only the top level, so an environment without its database passes. Report each binding that the code needs and an environment lacks, and each one that points at the resource of the top level.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/environments.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a named environment needs its own bindings",
+    "an environment that shares a resource with the top level is reported"
+  ],
+  "mustPassAfter": [
+    "a named environment needs its own bindings",
+    "an environment that shares a resource with the top level is reported",
+    "a complete configuration has no problem"
+  ],
+  "writePaths": [
+    "src/preflight.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}
