@@ -33,11 +33,12 @@ Compared by Git ancestry on 26 December 2026 at 12:45 UTC. Later commits of thes
 | 80 Approved files, signed memory, specialists | `781187e874` | 55 | itself |
 | 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
 | 82 Index refresh, workflow access, resource incidents | `6be47bce8c` | 69 | itself |
+| 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
 
 Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
 
-**Left out, 58 after `3f9c3b3fe2`:** the commits up to `bf626e45fa` bring ports, a clean-consumer test, a credential host and
+**Left out, 58 after `3f9c3b3fe2`:** the commits up to `04a2746064` bring ports, a clean-consumer test, a credential host and
 shared rate state (#65, #66, #68), and `policy-2026.12.2`. They conflict with pull request 71, which is stacked on 58: both keep
 R2 jurisdictions apart in different forms. Sessions 01 and 04 agree on one form, and Session 05 joins them on its branch.
 
@@ -87,7 +88,7 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | One red test | A question is now refused for weak evidence where one was answered. The regression suite allows no missed question, so its control `retrieval/control` raises an alarm. The ceiling was not raised | Sessions 02 and 06 (#9, #23) |
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
 | Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
-| The autonomy register does not ask the new contract | `autonomyProblems` exists in `security/`. The register still uses only the main policy, which denies it | Session 06 (#30) |
+| Resource observations do not fit | Both sides say `axal.resource-observation/1`. The incident engine refuses 7 of the 10 signals that the Cloudflare side sends, and the gap `stale` | Sessions 03 and 05 (#29, #36) |
 | The connector in this branch cannot be packed | It imports `#shared`, `src/tools` and `security`. The newest commits of 58 solve that, and conflict with 71 | Sessions 04 and 05 (#66, #68) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
@@ -129,8 +130,8 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 | #26 Skipped suites | StudioOS pull request 11072, with the case of a suite that throws on Node 22 |
 | #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
-| #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). Session 05's reader has to produce it (#36) |
-| #30 Autonomy | The new contract in the register, 50 graded cases for each class, a recovery target |
+| #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). Sessions 03 and 05 have to use the same signal names (#36) |
+| #30 Autonomy | 50 graded cases for each class, a recovery target |
 | #31, #37, #68 Connector use elsewhere | The newest commits of 58, then a second repository and four real clients |
 | #32, #65 Credentials | The newest commits of 58, then a real vault and a real verification |
 | #33, #66 Inventory | One form for jurisdictions, agreed by Sessions 04 and 05, then live confirmation |
@@ -151,6 +152,6 @@ A reviewer needs another controller than the author. Review from the bottom up, 
 2. **53**, **54**, **57**, **55**. They touch separate folders, so any order works.
 3. **60** (on 53), **62** (on 54), **69** (on 57), **61**.
 4. **58** (connector), then **71**, **72**, **73**, **74** in this order.
-5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, then the pull request of this branch. Here only the seams above are new.
+5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, **83**, then the pull request of this branch. Here only the seams above are new.
 
 If the reviewer prefers one step, this branch contains all of them. The smaller pull requests stay open until then.
