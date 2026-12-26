@@ -33,19 +33,22 @@ export class RestReader {
       if (!answer.ok) { failure = answer.reason; break; }
       const list = asList(answer.body['result']);
       if (!list) { failure = 'malformed'; break; }
+      let fresh = 0;
       for (const raw of list.map(asRecord)) {
         const created = asTime(raw['created_on']);
         if (created === null) { failure = 'malformed'; continue; }
         if (created < from) more = false;
-        if (created < from || created >= to || seen.has(raw['build_uuid'])) continue;
-        seen.add(raw['build_uuid']);
+        if (seen.has(raw['build_uuid'])) continue;
+        seen.add(raw['build_uuid']); fresh += 1;
+        if (created < from || created >= to) continue;
         const stopped = asTime(raw['stopped_on']); const started = asTime(raw['running_on']);
         if (stopped === null) { running += 1; continue; }
         const said = raw['build_outcome'] === 'cancelled' ? 'canceled' : raw['build_outcome'];
         const sha = asRecord(raw['build_trigger_metadata'])['commit_hash'];
         runs.push({ commitSha: typeof sha === 'string' && SHA.test(sha) ? sha : null, outcome: OUTCOMES.find((o) => o === said) ?? 'other', finishedAt: toUtc(stopped), durationMs: started === null || stopped < started ? null : stopped - started });
       }
-      if (list.length < 50) more = false;
+      // The service may give smaller pages than were asked for, so a short page is not the end.
+      if (fresh === 0) more = false;
     }
     const of = (label: string): Measured => { const n = runs.filter((r) => r.outcome === label).length; return failure ? unknown(failure, runs.length ? n : null) : observed(n); };
     const observations = OUTCOMES.map((label) => this.#one('cf.worker.builds', grant, window, call, { metric: 'builds', unit: 'builds', value: of(label), labels: { outcome: label }, caveats: running > 0 ? ['BUILDS_STILL_RUNNING'] : [] }));
@@ -57,7 +60,7 @@ export class RestReader {
     const path = `/accounts/${account.tag}/workers/scripts/${grant.tag}/deployments`;
     const list: Deployment[] = [];
     let failure: UnknownReason | null = null;
-    let complete = false;
+    let complete = false; let ended = false; const known = new Set<string>();
     const page = async (n: number): Promise<Deployment[] | null> => {
       const answer = await call.send('rest', get('cf.worker.deployments', path, { page: String(n), per_page: '100' }));
       if (!answer.ok) { failure = answer.reason; return null; }
@@ -65,13 +68,15 @@ export class RestReader {
       if (!items || items.includes(null)) { failure = 'malformed'; return null; }
       return items as Deployment[];
     };
-    for (let n = 1; n <= 20 && !complete && failure === null; n += 1) {
+    for (let n = 1; n <= 20 && !complete && !ended && failure === null; n += 1) {
       const items = await page(n);
       if (!items) break;
-      list.push(...items);
+      const fresh = items.filter((d) => !known.has(JSON.stringify(d))); for (const d of fresh) known.add(JSON.stringify(d));
+      list.push(...fresh);
       if (items.some((d) => parseUtc(d.at) <= from)) complete = true;
-      else if (items.length < 100) break; // the Worker is younger than the window
+      else if (fresh.length === 0) ended = true; // the Worker is younger than the window
     }
+    if (failure === null && !complete && !ended) failure = 'gaps';
     // A deployment during the read would leave a stale "current" version. So the newest one is read again.
     if (failure === null && list.length > 0) {
       const again = await page(1);

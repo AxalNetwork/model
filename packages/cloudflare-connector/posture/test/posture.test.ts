@@ -110,6 +110,16 @@ test('the collector pages through long lists, and says when it could not finish'
   assert.equal(partial.dns.state === 'read' && partial.dns.complete, false); assert.equal(state(checkPosture(partial, base.baseline), 'dns.unlisted_host'), 'unknown');
 });
 
+test('smaller pages than asked for, without a total, hide nothing', async () => {
+  const { capture } = fresh(); if (capture.dns.state !== 'read') return;
+  for (let i = 0; i < 70; i += 1) capture.dns.value.records.push({ id: `x${i}`, type: 'TXT', name: `t${i}.example.test`, content: '-', proxied: false });
+  capture.dns.value.records.push({ id: 'last', type: 'A', name: 'late.example.test', content: '203.0.113.1', proxied: true }); const rows = capture.dns.value.records;
+  for (const cap of [20, 50, 1_000]) {
+    const o = open(capture); const events = o.port.fault; o.port.fault = (r) => { if (!r.path.endsWith('/dns_records')) return events(r); assert.ok(Number(r.query['per_page']) <= 50); const n = cap === 1_000 ? 0 : Number(r.query['page']) - 1; return ok({ success: true, errors: [], result: rows.slice(n * cap, (n + 1) * cap) }); };
+    const got = await collect(o.at, o.target); assert.equal(got.dns.state === 'read' && got.dns.value.records.length, rows.length, `pages of ${cap}`); assert.equal(state(checkPosture(got, base.baseline), 'dns.unlisted_host'), 'violated', `pages of ${cap}`);
+  }
+});
+
 test('each refused endpoint becomes an unknown section, and a rate limit stops the rest', async () => {
   for (const [part, section, reason] of [['/dns_records', 'dns', 'permission_denied'], ['/access/apps', 'access', 'permission_denied'], ['/tokens', 'tokens', 'permission_denied']] as const) {
     const o = open(base.capture); const events = o.port.fault; o.port.fault = (r) => (r.path.endsWith(part) ? { status: 403, retryAfterMs: null, body: { success: false, errors: [{ code: 10000 }] } } : events(r));
