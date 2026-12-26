@@ -8,7 +8,7 @@ Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact c
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026 at 13:18 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
+Compared by Git ancestry on 26 December 2026 at 13:27 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -28,14 +28,15 @@ Compared by Git ancestry on 26 December 2026 at 13:18 UTC. Later commits of thes
 | 71, 72, 73 Cloudflare observations, posture, changes | `351d5c0536`, `c33b4ed3c2`, `934c499c78` | 58 and each other | the joined stack |
 | 74 Cloudflare automation | `be3790cec3` | 73 | the joined stack `fa0e155e8f` |
 | 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
-| 77 Local model list and fallback | `3ec6d5970c` | 76 | itself |
+| 77 Local model list and fallback | `dfd5ae9656` | 76 | itself |
 | 78 Memory guard from the frozen pack | `448e0f14bc` | 76, 55 | itself |
 | 80 Approved files, signed memory, specialists | `2e1cb6a95c` | 55 | itself |
-| 81 Tool and target choice of clients, with its follow-up for 39 tools | `b8632c2cbe`, `7a2ce9cbec` | 77, 58 | itself |
+| 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
 | 82 Index refresh, workflow access, resource incidents | `084a673c81` | 69 | itself |
 | 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
 | 84 Evidence for each specialty | `c780f21604` | 70 | itself |
 | 85 Holdout answers beside the sealed pack | `97ddc01fe8` | this branch | itself |
+| 86 The same questions, version 2, for 39 tools | `a6af46df13` | this branch | itself |
 
 Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
@@ -148,6 +149,6 @@ A reviewer needs another controller than the author. Review from the bottom up, 
 2. **53**, **54**, **57**, **55**. They touch separate folders, so any order works.
 3. **60** (on 53), **62** (on 54), **69** (on 57), **61**.
 4. **58** (connector), then **71**, **72**, **73**, **74** in this order.
-5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, **83**, **84**, **85**, then the pull request of this branch. Here only the seams above are new.
+5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, **83**, **84**, **85**, **86**, then the pull request of this branch. Here only the seams above are new.
 
 If the reviewer prefers one step, this branch contains all of them. The smaller pull requests stay open until then.
