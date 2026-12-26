@@ -1,6 +1,6 @@
 /** Builds the graph of one manifest. The result depends on the manifest and the code versions only, never on what was cached. */
 import { copyFileSync } from 'node:fs';
-import { AxalError, digestOf, type Clock } from '#shared';
+import { AxalError, digestOf, openDatabase, type Clock } from '#shared';
 import { ReadOnlyGit, type Manifest, type ManifestEntry } from '../mirror/index.ts';
 import { BuildCache, extractAll, factsKey, type Input, type LinkEntry, type Row3 } from './cache.ts';
 import { compose } from './compose.ts';
@@ -28,6 +28,11 @@ export interface BuildOptions {
   batch?: number;
 }
 export interface BuildStats { files: number; parsed: number; linked: number; rewritten: number; removed: number; edges: number; ms: { extract: number; link: number; compose: number; write: number } }
+
+function indexerOf(path: string, clock: Clock): string | null {
+  const db = openDatabase(path, { clock, readOnly: true });
+  try { return (db.get("SELECT value FROM info WHERE key = 'indexerVersion'")?.['value'] as string | undefined) ?? null; } finally { db.close(); }
+}
 
 export async function buildGraph(options: BuildOptions): Promise<{ info: GraphInfo; stats: BuildStats }> {
   const { manifest, clock } = options;
@@ -86,8 +91,10 @@ export async function buildGraph(options: BuildOptions): Promise<{ info: GraphIn
     const composed = compose(world, heads);
     const composedAt = timer();
 
-    if (options.previousPath) copyFileSync(options.previousPath, options.outPath);
-    writer = new GraphWriter(options.outPath, clock, { copied: Boolean(options.previousPath), ...(options.batch === undefined ? {} : { batch: options.batch }) });
+    // A graph another indexer wrote may have other tables, so it is never brought forward.
+    const previous = options.previousPath && indexerOf(options.previousPath, clock) === `${INDEXER_VERSION}+${conventionsDigest}` ? options.previousPath : null;
+    if (previous) copyFileSync(previous, options.outPath);
+    writer = new GraphWriter(options.outPath, clock, { copied: previous !== null, ...(options.batch === undefined ? {} : { batch: options.batch }) });
     writer.begin();
     const before = writer.digests();
     let rewritten = 0;

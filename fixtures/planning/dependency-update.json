@@ -1,0 +1,10 @@
+{
+  "about": "A package update with its lockfile.",
+  "request": {
+    "title": "Update typescript from 5.9.2 to 6.0.3",
+    "body": "The type check must pass with no new exception.\n"
+  },
+  "issues": [],
+  "pulls": [],
+  "claims": []
+}
