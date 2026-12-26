@@ -1,0 +1,22 @@
+{
+  "repository": "AxalNetwork/StudioOS",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "workflow": ".github/workflows/cloudflare-worker-deploy.yml",
+  "environment": "production",
+  "branch": "main",
+  "requiredChecks": [
+    { "workflow": "ci.yml", "name": "frontend (build)" },
+    { "workflow": "ci.yml", "name": "worker (typecheck)" },
+    { "workflow": "ci.yml", "name": "api ↔ worker drift" },
+    { "workflow": "ci.yml", "name": "test:drift (full suite)" },
+    { "workflow": "migration-immutability.yml", "name": "applied migrations unchanged" },
+    { "workflow": "gitleaks.yml", "name": "scan" }
+  ],
+  "maxBehindCommits": 30,
+  "maxBehindMs": 21600000,
+  "worker": { "name": "studioos", "main": "cloudflare-worker/src/index.ts", "customDomains": ["axal.vc", "app.axal.vc"], "workersDev": false, "uploadSourceMaps": false },
+  "queues": {
+    "studioos-job-queue": { "batchSize": 25, "maxRetries": 3, "deadLetterQueue": "studioos-job-queue-dlq" },
+    "studioos-agent-queue": { "batchSize": 5, "maxRetries": 3, "deadLetterQueue": "studioos-agent-queue-dlq" }
+  }
+}
