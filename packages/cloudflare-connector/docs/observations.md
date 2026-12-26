@@ -47,6 +47,7 @@ says how much.
 | Window ended less than 10 minutes ago | `unsettled` |
 | No row for a label, such as `dlq` | Zero only if other rows exist and nothing was sampled |
 | No log errors | Zero only if other events of the same Worker were stored, unsampled |
+| Two numbers contradict each other, such as more errors than requests | `inconsistent`, for both numbers |
 | AI Gateway usage at no cost | `cost_not_available`. Cached and unpriced requests look the same |
 
 Percentiles cannot be added or averaged, so a longer window reports its worst hour as `max_of_buckets`.
@@ -56,7 +57,14 @@ Percentiles cannot be added or averaged, so a longer window reports its worst ho
 the same version after it.
 
 **Cost.** A bill names a product and sometimes a zone, never a Worker. That cost stays `shared` until an owner approves
-an attribution rule.
+an attribution rule. The report lists every rule it did not use. The cost of a zone outside the session counts in the
+total as `outsideMicros`, and no rule can hand it to a resource.
+
+**What is missing.** `coverageOf` compares the numbers you rely on with those that were read. Each one is `current`,
+`stale`, `unknown` or `missing`. It compares account and alias together, because two accounts can use the same alias.
+
+**Before and after a release.** `compareRelease` uses only windows in which one version had all traffic, at least three
+on each side. It never names the deployment as the cause.
 
 ## For the incident engine (#29)
 
