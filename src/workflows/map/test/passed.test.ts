@@ -77,3 +77,16 @@ test('an analysis is graded by the guards it claims, and a check stated too firm
   const silent = gradeAccess(shown, { claims: [] }, labels);
   assert.deepEqual([silent.score.found, silent.score.missed, silent.overclaimed], [1, ['session checked', 'role partial'], []]);
 });
+test('a sign-in check that middleware makes for some requests does not hide the one that every request meets', async () => {
+  const guard = "cards.use('*', async (c, next) => { if (c.req.header('x-preview')) await requireAuth(c); await next(); });\ncards.post('/:id/admin'";
+  const both = await trace('admin', "cards.post('/:id/admin'", guard);
+  assert.equal(both.access.authentication, 'shown');
+  const handler = both.guards.find((item) => item.status === 401)!;
+  assert.deepEqual([handler.phase, handler.conditional, handler.reaches], ['handler', false, 'answered']);
+  const some = await trace('admin', "cards.post('/:id/admin', async (c) => { const user = await requireAuth(c);", `${guard}, async (c) => { const user: any = c.req.query('x') ? await requireAuth(c) : {};`);
+  assert.equal(some.access.authentication, 'partial');
+});
+test('a quota that counts what the account has used is not a right to the record', async () => {
+  const quota = await trace('own', "return c.json({ code: 'not_mine' }, 404)", "return c.json({ code: 'not_mine' }, 402)");
+  assert.deepEqual(kinds(quota, 'not_mine'), []);
+});

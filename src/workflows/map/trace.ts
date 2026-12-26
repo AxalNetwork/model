@@ -226,6 +226,8 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   const guardPath = new Map<string, string[]>();
   /** Every followed call between two functions, so that a function called twice counts from its first call. */
   const sites: { from: string; to: string; at: number; key: string }[] = [];
+  /** Later calls of a function that was already read, which every request meets. */
+  const firmer: { visit: Visit }[] = [];
   /** Refusals whose comparison can only be read once every caller is known. */
   const pending: { guard: Guard; body: Loaded; refusal: RefusalFact; rows: FunctionFacts['sql'] }[] = [];
   /** What a decision read, beyond the functions of the walk. */
@@ -318,7 +320,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     // Breadth first, so that a limit cuts the far end and never the handler.
     visits.sort((a, b) => a.depth - b.depth || (before(a.order, b.order) ? -1 : before(b.order, a.order) ? 1 : 0));
     const visit = visits.shift()!;
-    if (done.has(visit.id)) continue;
+    if (done.has(visit.id)) { if (visit.order[0]! >= 0 && !visit.conditional) firmer.push({ visit }); continue; }
     if (done.size >= limit) { missing(`functions beyond the limit of ${limit} were not read`, null, visits.length + 1); break; }
     done.set(visit.id, visit);
     const body = await loader.load(visit.id);
@@ -362,12 +364,13 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
         guardPath.set(id, [...visit.path, visit.id]);
         const top = visit.used === null;
         guards.push({
-          id, kind, status: item.status, code: item.code, condition: refusal.condition, basis: unique(basis), decidedBy: deciders, restsOn, in: visit.id, phase: visit.order[0]! < 0 ? 'middleware' : 'handler',
+          id, kind, status: item.status, code: item.code, condition: refusal.condition, // A plan counts what an account has used. That those rows are its own gives nobody a right to the record.
+          basis: unique(kind === 'plan' ? basis.filter((one) => one.kind !== 'person' && one.kind !== 'project') : basis), decidedBy: deciders, restsOn, in: visit.id, phase: visit.order[0]! < 0 ? 'middleware' : 'handler',
           // A returned refusal passes through a `try`. Only a thrown one meets its `catch`.
           reaches: visit.lost ? 'assumed' : refusal.thrown && !(await arrives(visit, body, refusal)) ? 'caught' : top || refusal.thrown || visit.used === 'answered' ? 'answered' : 'assumed',
           beforeFirstWrite: null, conditional: visit.conditional, ref: item.ref, chain: visit.chain,
         });
-        if (kind === 'authorization' || kind === 'plan') pending.push({ guard: guards.at(-1)!, body, refusal, rows });
+        if (strong) pending.push({ guard: guards.at(-1)!, body, refusal, rows });
       }
     }
 
@@ -404,7 +407,11 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       if (edge.resolution === 'unresolved') { missing('a call whose target is not known', edge.ref); continue; }
       if (edge.resolution === 'external' || !edge.to?.includes('#')) continue;
       sites.push({ from: visit.id, to: edge.to, at: call.place.endByte, key: call.key });
-      if (done.has(edge.to)) continue;
+      if (done.has(edge.to)) {
+        // Middleware may call the sign-in check in some cases only. A later call that every request meets is the one that holds.
+        if (visit.order[0]! >= 0 && !visit.conditional && !call.conditional && several.length === 1) firmer.push({ visit: nextVisit(visit, call, edge, deciding.has(call.key), place(body.node, call.place), (await loader.load(edge.to))?.facts?.async ?? false, call.catchers.map((key) => body.calls.get(key)).map((by) => (by?.resolution === 'resolved' ? by.to : null))) });
+        continue;
+      }
       if (visit.depth + 1 > maxDepth) { missing(`calls more than ${maxDepth} steps from the handler were not followed`, edge.ref); continue; }
       const target = call.floating || visit.lost ? await loader.load(edge.to) : null;
       visits.push(nextVisit(visit, several.length > 1 ? { ...call, conditional: true } : call, edge, deciding.has(call.key), place(body.node, call.place), target?.facts?.async ?? false, call.catchers.map((key) => body.calls.get(key)).map((by) => (by?.resolution === 'resolved' ? by.to : null))));
@@ -425,9 +432,29 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       if (before(order, to.order)) { firstRun.set(site.to, { order, path: [...from.path, site.from] }); changed = true; }
     }
   }
+  // What such a call always runs is met by every request too, as `requireRole` runs `requireAuth`.
+  for (const { visit } of firmer) {
+    const body = bodies.get(visit.id);
+    if (body?.facts && visit.depth < maxDepth) for (const call of body.facts.calls) {
+      const edge = body.calls.get(call.key);
+      if (call.conditional || edge?.resolution !== 'resolved' || !edge.to || !bodies.has(edge.to) || (body.targets.get(call.key)?.length ?? 0) !== 1 || visit.path.includes(edge.to) || firmer.length > 500) continue;
+      firmer.push({ visit: nextVisit(visit, call, edge, false, place(body.node, call.place), bodies.get(edge.to)?.facts?.async ?? false, call.catchers.map((key) => body.calls.get(key)).map((by) => (by?.resolution === 'resolved' ? by.to : null))) });
+    }
+  }
+  for (const { guard, body, refusal } of pending) {
+    if (guard.phase === 'handler' && firm(guard)) continue;
+    for (const { visit } of firmer) {
+      if (visit.id !== guard.in || visit.path.includes(visit.id) || visit.lost || !refusal.thrown || !(await arrives(visit, body, refusal))) continue;
+      Object.assign(guard, { reaches: 'answered', conditional: false, phase: 'handler', chain: visit.chain });
+      guardOrder.set(guard.id, [...visit.order, refusal.place.endByte]);
+      guardPath.set(guard.id, [...visit.path, visit.id]);
+      break;
+    }
+  }
   // Every caller is known now, so a parameter can be followed to what each of them passes.
   for (const item of pending) {
     const { guard, body, refusal, rows } = item;
+    if (guard.kind === 'authentication') continue;
     const visited = new Set<string>();
     const facts = body.facts!;
     const passed = <T>(id: string, param: string, depth: number, ask: (from: Loaded, value: ValueFact, depth: number) => Promise<T | null>): Promise<T[] | null> => {
@@ -479,7 +506,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const param = facts.calls.find((call) => call.key === key)?.param;
       if (param) found.push(...(common(await passed(body.node.id, param, 3, checks)) ?? []));
     }
-    if (!found.length) continue;
+    if (guard.kind === 'plan' || !found.length) continue;
     guard.basis = unique([...guard.basis, ...found]);
     guard.restsOn = [...new Set([...guard.restsOn, ...[...visited].filter((one) => !handlerIds.has(one)).flatMap((one) => [one, ...loader.constantsOf(read.get(one)!)])])].sort();
   }
