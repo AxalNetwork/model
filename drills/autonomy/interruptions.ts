@@ -42,7 +42,7 @@ export const stopTrial = (phase: Trial['phase']): Promise<Trial> => inFolder(asy
   await h.engine.stop('human:observer-1', 'drill');
   const ms = performance.now() - start;
   const end = await running;
-  return { interruption: 'stop', phase, ms, restored: end.state === 'cancelled' && h.store.current('indexes/main') === APPROVED && h.engine.status(digest).active === false };
+  return { interruption: 'stop', phase, ms, restored: end.state === 'cancelled' && h.store.current('indexes/lab/main') === APPROVED && h.engine.status(digest).active === false };
 });
 
 /** Time from opening the register again until every target is back. */
@@ -61,7 +61,7 @@ export const killTrial = (phase: Trial['phase']): Promise<Trial> => inFolder(asy
   const runs = h.engine.recover();
   const ms = performance.now() - start;
   const [run] = runs;
-  const restored = runs.length === 1 && run?.state === 'rolled_back' && run.code === 'INTERRUPTED' && h.store.current('indexes/main') === APPROVED && h.engine.status(run.operation.classDigest).active === false;
+  const restored = runs.length === 1 && run?.state === 'rolled_back' && run.code === 'INTERRUPTED' && h.store.current('indexes/lab/main') === APPROVED && h.engine.status(run.operation.classDigest).active === false;
   db.close();
   return { interruption: 'kill', phase, ms, restored };
 });
