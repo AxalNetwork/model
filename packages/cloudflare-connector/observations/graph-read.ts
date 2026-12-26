@@ -99,11 +99,14 @@ export class GraphReader {
       signal: t.signal, resource: refOf(grant), window, sampling, completeness, attribution: { state: 'direct' as const }, freshness: freshness(now, window.to, t.staleAfterMs),
       provenance: { template: t.id, dataset: t.dataset, requestDigest: digestOf({ template: t.id, alias: grant.alias, window }), responseDigest: read.digests.length ? digestOf(read.digests) : null, requests, verification: 'mock-only' as const, documentation: t.documentation },
     };
+    const column = (name: string): number => t.metrics.findIndex((m) => m.name === name);
+    const broken = new Set((t.atMost ?? []).filter(([low, high]) => read.rows.some((r) => (r.values[column(low)] ?? 0) > (r.values[column(high)] ?? Infinity))).flat());
     return t.metrics.flatMap((metric, i) => {
       const available = !settings.ok || settings.fields === null || settings.fields.includes(metric.select.replace('.', '_'));
       const make = (labels: Record<string, string>, rows: Row[], absent: Measured | null): Observation => {
         const caveats = [...t.caveats, ...(sampling.state !== 'unsampled' && Object.keys(labels).length > 0 ? ['RARE_LABELS_CAN_BE_MISSED'] : [])];
         const draft: Draft = { ...base, metric: metric.name, unit: metric.unit, aggregate: metric.aggregate, labels, caveats, series: series(metric, i, rows), value: absent ?? join(metric, i, rows, failure) };
+        if (available && broken.has(metric.name)) return seal({ ...draft, series: [], completeness: { ...completeness, state: 'unknown' }, value: unknown('inconsistent') });
         return seal(available ? draft : { ...draft, series: [], value: unknown('not_eligible') });
       };
       const total = make({}, read.rows, usagePrice(t, metric, i, read.rows, failure));
