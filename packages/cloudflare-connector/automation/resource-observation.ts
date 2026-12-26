@@ -3,29 +3,31 @@ import { bindVersion, type ReleaseHistory, type UnknownReason } from '../observa
 import { resourceKey, type Verdict } from './detect.ts';
 
 /**
- * One judgement about one resource, `axal.resource-observation/1`, as agreed with Session 03 (#29).
- * Session 03 owns the record. This is a copy of its fields until it is published, then import it.
+ * One judgement about one resource, `axal.resource-observation/1` (#29). Session 03 owns the record in
+ * `src/incidents/resource.ts`. This package cannot import that, so it repeats the fields that it fills in,
+ * and a test in the root repository gives them to the real validator and the real engine.
  */
 export type ResourceObservation = {
   schemaVersion: 'axal.resource-observation/1';
   project: string; account: string; resource: string; resourceKind: string; environment: Verdict['environment'];
   signal: ResourceSignal; comparison: Verdict['kind']; status: 'normal' | 'anomaly' | 'unknown';
-  value: number | null; lowerBound: number | null; threshold: number | null; samples: number;
+  value: number | null; lowerBound: number | null; threshold: number | null; /** Stored rows behind the value. Null when the source does not say. */ samples: number | null;
   windowFrom: string; windowTo: string; receivedAt: string; staleAt: string;
-  ruleDigest: string; evidenceDigest: Sha256Digest; completeness: 'complete' | 'partial'; gap: ResourceGap | null; attribution: 'direct' | 'shared'; source: 'cloudflare-metric';
+  ruleDigest: string; evidenceDigest: Sha256Digest; completeness: 'complete' | 'partial'; gap: ResourceGap | null; attribution: 'direct' | 'shared'; source: 'cloudflare-metric' | 'cloudflare-billing';
   /** A link and never part of the identity. Null unless a deployment record shows that this commit had all the traffic. */
   release: ReleaseLink | null;
 };
 export type ReleaseLink = { repository: string; releaseSha: string; evidenceDigest: string };
-export const RESOURCE_SIGNALS = ['worker-error-share', 'worker-exceeded-resources', 'worker-cpu', 'http-server-errors', 'queue-dead-letters', 'queue-backlog-age', 'database-slow', 'ai-cost', 'build-failed', 'billing-cost'] as const;
+export const RESOURCE_SIGNALS = ['worker-errors', 'worker-exceeded-resources', 'worker-cpu-us', 'http-server-errors', 'queue-dead-letters', 'queue-oldest-message-age-ms', 'database-latency-ms', 'ai-cost-usd-micros', 'build-failures', 'billed-cost-usd-micros'] as const;
 export type ResourceSignal = (typeof RESOURCE_SIGNALS)[number];
-export type ResourceGap = 'access-lost' | 'rate-limited' | 'transport-error' | 'malformed' | 'partial-read' | 'outside-retention' | 'not-collected' | 'sampled-out' | 'result-unusable' | 'stale';
+export type ResourceGap = 'access-lost' | 'rate-limited' | 'transport-error' | 'malformed' | 'partial-read' | 'outside-retention' | 'not-collected' | 'sampled-out' | 'result-unusable';
 const SIGNAL: Readonly<Record<string, ResourceSignal>> = {
-  'worker.error_share': 'worker-error-share', 'worker.exceeded_resources': 'worker-exceeded-resources', 'worker.cpu': 'worker-cpu', 'http.server_errors': 'http-server-errors', 'queue.dead_letters': 'queue-dead-letters', 'queue.backlog_age': 'queue-backlog-age', 'd1.slow': 'database-slow', 'ai.cost': 'ai-cost', 'build.failed': 'build-failed', 'billing.cost': 'billing-cost',
+  'worker.error_share': 'worker-errors', 'worker.exceeded_resources': 'worker-exceeded-resources', 'worker.cpu': 'worker-cpu-us', 'http.server_errors': 'http-server-errors', 'queue.dead_letters': 'queue-dead-letters', 'queue.backlog_age': 'queue-oldest-message-age-ms', 'd1.slow': 'database-latency-ms', 'ai.cost': 'ai-cost-usd-micros', 'build.failed': 'build-failures', 'billing.cost': 'billed-cost-usd-micros',
 };
 const GAP: Readonly<Record<Uppercase<UnknownReason> | 'STALE' | 'WINDOW_TOO_OLD' | 'SAMPLE_TOO_SMALL' | 'TOTAL_UNKNOWN' | 'TOO_LITTLE_HISTORY', ResourceGap>> = {
   NO_ROWS: 'not-collected', GAPS: 'partial-read', UNSETTLED: 'partial-read', NOT_ELIGIBLE: 'not-collected', OUT_OF_RETENTION: 'outside-retention', RATE_LIMITED: 'rate-limited', BUDGET_EXHAUSTED: 'rate-limited', PERMISSION_DENIED: 'access-lost', TRUNCATED: 'partial-read', MALFORMED: 'malformed', INCONSISTENT: 'result-unusable', FOREIGN_ROWS: 'malformed', TRANSPORT_FAILED: 'transport-error', COST_NOT_AVAILABLE: 'not-collected', NOT_APPLICABLE: 'not-collected',
-  STALE: 'stale', WINDOW_TOO_OLD: 'stale', SAMPLE_TOO_SMALL: 'sampled-out', TOTAL_UNKNOWN: 'partial-read', TOO_LITTLE_HISTORY: 'not-collected',
+  // The number exists, and it says nothing about now.
+  STALE: 'result-unusable', WINDOW_TOO_OLD: 'result-unusable', SAMPLE_TOO_SMALL: 'sampled-out', TOTAL_UNKNOWN: 'partial-read', TOO_LITTLE_HISTORY: 'not-collected',
 };
 
 /** What is known about deployments: the history of a Worker, and which commit each version was built from. */
@@ -40,10 +42,15 @@ export function toResourceObservation(v: Verdict, project: string, context: Rele
     schemaVersion: 'axal.resource-observation/1', project, account: v.account, resource: v.resource, resourceKind: v.resourceKind, environment: v.environment, signal, comparison: v.kind, status: v.state,
     // A number that decides nothing is not passed on as if it did.
     value: v.state !== 'unknown' && now.value.state === 'observed' ? now.value.value : null, lowerBound: now.value.state === 'unknown' ? now.value.lowerBound : null, threshold: v.threshold,
-    samples: now.value.state !== 'observed' ? 0 : now.sampling.state === 'sampled' ? Math.max(1, Math.round(now.value.value / now.sampling.interval)) : Math.max(1, Math.round(now.completeness.seenBuckets ?? 1)),
+    samples: storedRows(now),
     windowFrom: v.window.from, windowTo: v.window.to, receivedAt: now.freshness.readAt, staleAt: v.evidence.map((o) => o.freshness.staleAt).sort()[0] ?? now.freshness.staleAt,
-    ruleDigest: v.ruleDigest, evidenceDigest: digestOf(v.evidence), completeness: gap === null ? 'complete' : 'partial', gap, attribution: v.evidence.some((o) => o.attribution.state === 'shared') ? 'shared' : 'direct', source: 'cloudflare-metric', release: linkOf(v, context),
+    ruleDigest: v.ruleDigest, evidenceDigest: digestOf(v.evidence), completeness: gap === null ? 'complete' : 'partial', gap, attribution: v.evidence.some((o) => o.attribution.state === 'shared') ? 'shared' : 'direct', source: now.signal === 'account.billing' ? 'cloudflare-billing' : 'cloudflare-metric', release: linkOf(v, context),
   };
+}
+/** Only a count from sampled rows tells how many rows there were. A time, a cost or an exact number does not. */
+function storedRows({ value, sampling, unit }: Verdict['evidence'][number]): number | null {
+  if (value.state !== 'observed' || sampling.state !== 'sampled' || !['requests', 'errors', 'messages'].includes(unit)) return null;
+  return Math.round(value.value / sampling.interval) || null;
 }
 /** Only a Worker has versions. A queue, a database or a bill is never given a release, however close in time one was. */
 function linkOf(v: Verdict, { releases, commits }: ReleaseContext): ReleaseLink | null {
