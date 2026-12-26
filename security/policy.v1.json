@@ -45,6 +45,7 @@
     {"prefix": "production.", "reason": "Production stays outside this system."},
     {"prefix": "network.", "reason": "There is no general network capability."},
     {"prefix": "shell.", "reason": "There is no shell capability."},
+    {"prefix": "autonomy.", "reason": "Work without a person is never a capability. It has its own contract, autonomy.v1.json, which is switched off."},
     {"prefix": "inference.hosted", "reason": "Hosted models need a separate owner decision and a new policy version."}
   ],
   "decisions": [
