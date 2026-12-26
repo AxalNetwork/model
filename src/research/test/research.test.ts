@@ -38,7 +38,7 @@ test('a plan needs a standing decision, writes nothing and cannot come from a re
   bad('PLAN_INVALID', { task: researchTask({ taskType: 'change', writePaths: ['src/a.ts'] }) });
   bad('NOT_AUTHORIZED', { decision: allowRead(t, { decisionType: 'tool_grant' }) });
   bad('NOT_AUTHORIZED', { now: DEADLINE, decision: allowRead(t, { expiresAt: '2026-01-15T20:00:00.000Z' }) });
-  bad('PLAN_INVALID', { readers: 3 as never });
+  bad('PLAN_INVALID', { readers: 4 as never });
   bad('PLAN_INVALID', { questions: [] });
   bad('PLAN_INVALID', { questions: [Q[0]!, Q[0]!] });
   bad('NO_DELEGATION', { task: researchTask({ profile: 'reader-evidence' }) });

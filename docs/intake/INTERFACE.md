@@ -34,7 +34,20 @@ Memory refuses every lesson until the scorer supplies a holdout file made with `
 list its fix commit and issue as keys, and its text. The file holds hashes and
 sketches, and no text. Its format is `holdout/3`. The scorer makes it, and only the file travels: memory never sees a case.
 
+Better, the keeper of the set keeps that file too and runs `holdoutPort` (`src/memory/holdout-port.ts`). It needs:
+
+| Field | From |
+|---|---|
+| `guard` | `new HoldoutGuard(holdoutFile(cases, salt))` on the private side |
+| `scope` | `packCommitment`, `split` and `revision` of the published manifest, the digest of the evaluation policy, and the candidate's commit or model |
+| `reviewer`, `sign` | A principal with the review role, and `attest` with the purpose `review` |
+
+Memory gives `boundGuard` the same scope and the number of published cases. The transport between the two is the host's choice.
+
 ## Identity and authority (issue #4)
+
+Use `signedMemory`: it wires all of this. `Trust` has two fields that a hand-written one must now also have, `mayUse` for rights and
+`independent` for controllers. Leaving either out refuses every lesson.
 
 `signedTrust` in `src/memory/signed.ts` uses four things from `security/`: `isAuthentic`, `mayDecide`, `signatureRefusal` and the
 directory. All exist since [PR 56](https://github.com/AxalNetwork/model/pull/56), and the policy allows `memory.*`, `research.read`

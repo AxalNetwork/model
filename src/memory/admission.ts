@@ -2,7 +2,7 @@ import { AxalError, decisionRefusal, validateRecord, type ContractRecord, type D
 import { isRevoked, type LedgerEntry } from '../intake/index.ts';
 import { looksLikeInstruction } from '../retrieval/index.ts';
 import { refuse } from './error.ts';
-import type { HoldoutGuard } from './holdout.ts';
+import type { HoldoutCheck } from './holdout-port.ts';
 import { assertLesson, isNegative, type Lesson } from './lesson.ts';
 
 export const ADMIT = 'memory.admit', ACTIVATE = 'memory.activate', RESOLVE = 'memory.resolve';
@@ -121,11 +121,12 @@ export function checkAdmission(b: Bundle, t: Trust, now: string, policyVersion: 
   checkRights(l, b.records, t, now);
 }
 
-export function checkHoldout(l: Lesson, records: readonly ContractRecord[], guard: HoldoutGuard | null): void {
+export function checkHoldout(l: Lesson, records: readonly ContractRecord[], guard: HoldoutCheck | null): void {
   if (!guard) return void refuse('HOLDOUT_GUARD_UNAVAILABLE', 'the sealed evaluation set cannot be checked');
   const text = leaves([l, records]);
   // Every lesson from one base shares that commit, so it does not identify a case.
   const shared = new Set([l.base, ...records.map((r) => r.sourceSha)]);
   const keys = [...text.filter((t) => !shared.has(t)), ...records.flatMap((r) => (r.kind === 'SourceRef' ? [`${r.locator}@${r.revision}`] : []))];
-  if (guard.overlaps(text, keys)) refuse('HOLDOUT_OVERLAP', 'the lesson overlaps the sealed evaluation set');
+  // Only a plain no lets it pass.
+  if (guard.overlaps(text, keys) !== false) refuse('HOLDOUT_OVERLAP', 'the lesson overlaps the sealed evaluation set');
 }

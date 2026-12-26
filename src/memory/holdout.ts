@@ -95,6 +95,7 @@ export class HoldoutGuard {
   }
   /** Cases of which only the keys are guarded. The reviewer has to know about them. */
   get keysOnly(): number { return this.#f.keysOnly; }
+  get cases(): number { return this.#f.cases; }
   overlaps(given: readonly string[], names_: readonly string[]): boolean {
     const { salt, briefLengths } = this.#f, texts = given.map(clean), keys = names_.map(clean);
     if (texts.some((t) => briefLengths.some((n) => runs(t, n).some((r) => this.#brief.has(mark(salt, 'run', r)))))) return true;

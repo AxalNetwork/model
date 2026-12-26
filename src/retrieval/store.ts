@@ -335,6 +335,15 @@ export class EvidenceStore {
       .all(path, f.commit ?? '', endLine, startLine).flatMap((r) => this.recheck(r.id as string, f) ?? []);
   }
 
+  /** Whether this reader can see code at this commit: any, or a file whose path ends in `path`. */
+  hasCode(f: Filter, path?: string): boolean {
+    this.assertCurrent(f.ledger);
+    const memo = new Map<string, boolean>(), now = utcMs(f.now), held = this.#suspended();
+    const rows = path === undefined ? this.#db.prepare("SELECT * FROM source WHERE lane='code' AND revision=? LIMIT 50").all(f.commit ?? '')
+      : this.#db.prepare("SELECT * FROM source WHERE lane='code' AND revision=? AND (source_id=? OR substr(source_id, -length(?))=?)").all(f.commit ?? '', path, `/${path}`, `/${path}`);
+    return rows.some((s) => this.#gate(s, f, now, memo, held) === 'allowed');
+  }
+
   /** The revision of a source that this reader may use now, or null. It does not say why there is none. */
   usableRevision(sourceId: string, f: Filter): string | null {
     this.assertCurrent(f.ledger);

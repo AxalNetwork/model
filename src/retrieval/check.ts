@@ -2,7 +2,7 @@ import { filterOf, needsLive, type Lead } from './ask.ts';
 import { conflictBetween, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import { related } from './expand.ts';
 import { find, type FindOptions } from './find.ts';
-import { FORMS, wants } from './rank.ts';
+import { givesAmount } from './rank.ts';
 import type { LedgerEntry } from '../intake/index.ts';
 import type { Filter, Hit, Reader } from './store.ts';
 import { identifiers, sentences, terms } from './text.ts';
@@ -25,7 +25,7 @@ export const MIN_ABOUT = 0.2;
 export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 'heading' | 'sourceId'> & { text?: string }, quote: string, weights: Map<string, number>): { ok: boolean; share: number; reason: string } {
   const q = [...new Set(terms(question))], have = new Set(terms([quote, hit.title, ...hit.heading].join(' '))), total = q.reduce((s, t) => s + (weights.get(t) ?? 0), 0) || 1;
   const share = q.reduce((s, t) => s + (weights.get(t) ?? 0) * (have.has(t) ? 1 : related(t).some((r) => have.has(r)) ? 0.5 : 0), 0) / total;
-  const names = identifiers(question), where = `${quote} ${hit.title} ${hit.heading.join(' ')} ${hit.sourceId}`.toLowerCase(), want = wants(question);
+  const names = identifiers(question), where = `${quote} ${hit.title} ${hit.heading.join(' ')} ${hit.sourceId}`.toLowerCase();
   // A path says where to look. What the question is about is the other name, if there is one.
   const inner = names.filter((n) => !/\/|\.\w{1,5}$/.test(n)), subject = inner.length ? inner : names;
   // "It retries 5 times" may lean on the sentence before it, unless the quotation names something of its own.
@@ -34,7 +34,7 @@ export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 
   const plain = (t: string) => t.replace(/[\s_-]+/g, ''), all = plain(where);
   if (subject.length && !nearby && !subject.some((n) => all.includes(plain(n).replace(/s$/, '')))) return { ok: false, share, reason: 'quote_does_not_name_the_subject' };
   if (share < MIN_ABOUT) return { ok: false, share, reason: 'quote_is_about_something_else' };
-  if (want === 'amount' || want === 'duration') if (!FORMS.amount.test(claim) && !/\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|once|twice|half|hourly|daily|weekly|monthly|never|no|unlimited)\b/i.test(claim)) return { ok: false, share, reason: 'claim_gives_no_amount' };
+  if (!givesAmount(question, claim)) return { ok: false, share, reason: 'claim_gives_no_amount' };
   return { ok: true, share, reason: 'quote_is_about_the_question' };
 }
 
