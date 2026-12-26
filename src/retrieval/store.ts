@@ -68,6 +68,7 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS vector(chunk INTEGER NOT NULL REFERENCES chunk(id) ON DELETE CASCADE, model TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(chunk, model)) STRICT;
       CREATE TABLE IF NOT EXISTS answer(key TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS answer_source(key TEXT NOT NULL REFERENCES answer(key) ON DELETE CASCADE, rights_key TEXT NOT NULL, PRIMARY KEY(key, rights_key)) STRICT;
+      CREATE TABLE IF NOT EXISTS suspended(source_id TEXT PRIMARY KEY) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(body, head, tokenize="unicode61 remove_diacritics 0");
       ${TEMP}
       INSERT INTO lex(lex, rank) VALUES('secure-delete', 1);`);
@@ -115,6 +116,22 @@ export class EvidenceStore {
   }
   #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
 
+  /**
+   * Keeps these sources and serves none of them, because nobody can tell at the moment whether they are still approved.
+   * Only `setApplied` with a manifest that is not older than this halt brings them back, and only those that it confirms.
+   */
+  suspend(sourceIds: readonly string[], asOf: string): void {
+    this.#tx(() => {
+      for (const id of sourceIds) this.#db.prepare('INSERT INTO suspended VALUES(?) ON CONFLICT DO NOTHING').run(id);
+      if (!this.halted || utcMs(asOf) > utcMs(this.halted)) this.#set('halted', asOf);
+      this.#bump();
+    });
+  }
+  /** The time of the newest manifest that was refused as incomplete, or null. */
+  get halted(): string | null { return this.#meta('halted') ?? null; }
+  #suspended(): Set<string> { return new Set(this.#db.prepare("SELECT name FROM sqlite_master WHERE name='suspended'").get() ? this.#db.prepare('SELECT source_id FROM suspended').all().map((r) => r.source_id as string) : []); }
+  get suspended(): string[] { return [...this.#suspended()].sort(); }
+
   /** What this index holds in one lane, without any text. */
   holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string; scope: string }[] {
     return this.#db.prepare('SELECT source_id, rights_key, revision, digest, title, scope FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string, scope: r.scope as string }));
@@ -134,8 +151,10 @@ export class EvidenceStore {
   #newest(m: Applied): void {
     const a = this.applied;
     if (a && (utcMs(m.asOf) < utcMs(a.asOf) || (m.asOf === a.asOf && m.digest !== a.digest && m.seq <= a.seq))) throw new RetrievalError('a newer manifest was already applied');
+    if (this.halted && utcMs(m.asOf) < utcMs(this.halted)) throw new RetrievalError('this manifest is older than the one that was refused as incomplete; check the register again');
   }
-  setApplied(m: Applied): void { this.#tx(() => { this.#newest(m); this.#set('manifest', JSON.stringify({ asOf: m.asOf, digest: m.digest, seq: m.seq })); }); }
+  /** `confirmed` are the sources that this manifest approves. They are served again, and the halt ends. */
+  setApplied(m: Applied, confirmed: readonly string[] = []): void { this.#tx(() => { this.#newest(m); for (const id of confirmed) this.#db.prepare('DELETE FROM suspended WHERE source_id=?').run(id); this.#db.exec("DELETE FROM meta WHERE key='halted'"); this.#bump(); this.#set('manifest', JSON.stringify({ asOf: m.asOf, digest: m.digest, seq: m.seq })); }); }
   /** Makes the approvals for these sources exactly the given ones. A denial that was ever recorded stays: to undo one, build a new index. */
   setDecisions(decisions: RightsDecision[], keys: Iterable<string>, m: Applied): void {
     this.#tx(() => {
@@ -182,6 +201,7 @@ export class EvidenceStore {
   }
   #drop(source: number) {
     this.#db.prepare('DELETE FROM lex WHERE rowid IN (SELECT id FROM chunk WHERE source=?)').run(source);
+    this.#db.prepare('DELETE FROM suspended WHERE source_id=(SELECT source_id FROM source WHERE id=?)').run(source);
     this.#db.prepare('DELETE FROM source WHERE id=?').run(source);
   }
 
@@ -205,11 +225,12 @@ export class EvidenceStore {
   }
 
   /** One source, one reader, this moment. `skip` means the question is not about this source at all. */
-  #gate(s: Row, f: Filter, now: number, memo: Map<string, boolean>): 'allowed' | 'withheld' | 'skip' {
+  #gate(s: Row, f: Filter, now: number, memo: Map<string, boolean>, held = this.#suspended()): 'allowed' | 'withheld' | 'skip' {
     if (s.lane === 'code' && s.revision !== f.commit) return 'skip';
     if (s.lane === 'live') { const age = now - utcMs(s.observed_at as string); if (age < 0 || age > (f.liveMaxAgeMs ?? 0)) return 'skip'; }
     if (f.where && !within(f.where, s)) return 'skip';
     if (!f.reader.lanes.includes(s.lane as Lane) || !f.reader.scopes.includes(s.scope as string)) return 'withheld';
+    if (held.has(s.source_id as string)) return 'withheld';
     if (s.lane === 'code' && f.reader.paths && !under(f.reader.paths, s.source_id as string)) return 'withheld';
     const k = `${s.rights_key}|${s.revision}`;
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
@@ -220,10 +241,10 @@ export class EvidenceStore {
   #authorize(f: Filter): { allowed: number; withheld: number } {
     this.assertCurrent(f.ledger);
     this.#db.exec('DELETE FROM allowed');
-    const now = utcMs(f.now), memo = new Map<string, boolean>(), out = { allowed: 0, withheld: 0 };
+    const now = utcMs(f.now), memo = new Map<string, boolean>(), out = { allowed: 0, withheld: 0 }, held = this.#suspended();
     const add = this.#db.prepare('INSERT INTO allowed VALUES(?)');
     for (const s of this.#db.prepare('SELECT id, source_id, rights_key, lane, scope, revision, digest, observed_at FROM source').all()) {
-      const g = this.#gate(s, f, now, memo);
+      const g = this.#gate(s, f, now, memo, held);
       if (g !== 'skip') out[g]++;
       if (g === 'allowed') add.run(s.id as number);
     }

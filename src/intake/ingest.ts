@@ -12,6 +12,8 @@ import type { RightsDecision } from './types.ts';
 export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[] };
 export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string };
 
+class Barred extends Error {}
+
 /**
  * Rights are evaluated again here, at the time of use, before a byte is requested. The grants stored in the
  * manifest are a record of the past and are not trusted for this. Rights are checked once more after the read,
@@ -30,7 +32,10 @@ export async function ingest(input: {
     // Length alone would let a ledger with another history pass. During the run it may only grow.
     if (ledger.length < known.seq || (known.seq > 0 && ledger[known.seq - 1]!.digest !== known.digest)) throw new IntakeError('revocation ledger is older than the manifest or belongs to another history');
     known = ledgerHead(ledger);
-    return evaluateRights(input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use: 'indexing', purpose: input.manifest.purpose, now: input.now() });
+    const ask = (use: 'indexing' | 'retrieval') => evaluateRights(input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use, purpose: input.manifest.purpose, now: input.now() });
+    // Text that nobody may retrieve is not worth reading either.
+    const v = ask('indexing');
+    return v.allowed ? ask('retrieval') : v;
   };
   for (const entry of input.manifest.entries) {
     if (input.only && !input.only.has(entry.sourceKey)) continue;
@@ -38,7 +43,7 @@ export async function ingest(input: {
     const before = mayIndex(entry, entry.contentDigest);
     if (!before.allowed) { end('refused', `rights_${before.reason}`); continue; }
     try {
-      const c = await input.reader.read(entry);
+      const c = await input.reader.read(entry, () => { const v = mayIndex(entry, entry.contentDigest); if (!v.allowed) throw new Barred(`rights_${v.reason}`); });
       if (c.trashed) { end('quarantined', 'source_removed'); continue; }
       if (c.revision !== entry.revision) { end('quarantined', 'revision_changed'); continue; }
       if (c.mimeType !== entry.mimeType) { end('quarantined', 'type_changed'); continue; }
@@ -51,6 +56,7 @@ export async function ingest(input: {
       sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed) });
       end('ingested', parsed.warnings.length ? 'with_warnings' : 'clean');
     } catch (e) {
+      if (e instanceof Barred) { end('refused', e.message); continue; }
       // An IntakeError carries fixed text. Anything else might quote private content, so only its kind is kept.
       end('quarantined', e instanceof DriveAccessError ? `access_${e.status}` : e instanceof IntakeError ? e.message : 'unreadable');
     }

@@ -71,12 +71,12 @@ test('the Google reader pins the revision on both sides of the read and never to
     return { ok: true, status: 200, text: async () => JSON.stringify(v), arrayBuffer: async () => new ArrayBuffer(0) };
   };
   const r = new GoogleContentReader(new GoogleReader(() => 't', f));
-  assert.deepEqual((await r.read(entry)).body, { body: { content: [] } });
+  assert.deepEqual((await r.read(entry, () => {})).body, { body: { content: [] } });
   assert.ok(urls[1]!.includes('PREVIEW_WITHOUT_SUGGESTIONS'));
   drift = true;
-  await assert.rejects(r.read(entry), /changed while/);
-  await assert.rejects(r.read({ ...entry, locator: 'https://example.com/a' }), /no reader/);
+  await assert.rejects(r.read(entry, () => {}), /changed while/);
+  await assert.rejects(r.read({ ...entry, locator: 'https://example.com/a' }, () => {}), /no reader/);
   urls.length = 0;
-  assert.equal((await r.read({ ...entry, revision: 'v1@old' })).revision.startsWith('v'), true);
+  assert.equal((await r.read({ ...entry, revision: 'v1@old' }, () => {})).revision.startsWith('v'), true);
   assert.equal(urls.length, 1, 'a source at another revision is not read');
 });

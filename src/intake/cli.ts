@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { buildManifest, sanitizedSummary } from './manifest.ts';
+import type { Authority, OpenedExport } from './export.ts';
 import { privateDir, writePrivate } from './private-output.ts';
 import type { Scope } from './provenance.ts';
 import { reconcile } from './reconcile.ts';
@@ -21,12 +22,18 @@ export type IntakeConfig = {
   observations?: Observation[]; decisions?: RightsDecision[]; adjudications?: Adjudication[]; revocations?: LedgerEntry[];
 };
 
-export function runIntake(tabs: Tab[], cfg: IntakeConfig) {
+export function runIntake(tabs: Tab[], cfg: IntakeConfig, beforeReading = false) {
   const r = readTab(tabs, cfg.resource), e = readTab(tabs, cfg.evidence);
   const reconciliation = reconcile(r.rows, e.rows, cfg.adjudications ?? [], cfg.asOf);
-  const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf });
+  const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf, beforeReading });
   const summary = { ...sanitizedSummary(reconciliation, manifest), blankRows: r.blankRows + e.blankRows, unapprovedColumnsDropped: r.unapprovedColumns + e.unapprovedColumns };
   return { reconciliation, manifest, summary };
+}
+
+/** Two passes over an export: what the index and the register say decides which files are opened, and only then are digests taken. */
+export function runExport(tabs: Tab[], cfg: Omit<IntakeConfig, 'observations'>, e: OpenedExport, a: Authority) {
+  const first = runIntake(tabs, { ...cfg, observations: e.observations }, true), { observations, notOpened } = e.pin(first.manifest, a);
+  return { ...runIntake(tabs, { ...cfg, observations }), notOpened };
 }
 
 function main(argv: string[]): number {

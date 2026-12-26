@@ -45,6 +45,7 @@ export function deletionManifest(ledger: readonly LedgerEntry[]): DeletionItem[]
 export function buildManifest(input: {
   reconciliation: Reconciliation; observations: Observation[]; scope: Scope; decisions: RightsDecision[];
   revocations: LedgerEntry[]; purpose: string; asOf: string;
+  /** For the first of two steps, which decides what may be opened: a file whose digest nobody has taken yet is no fault. */ beforeReading?: boolean;
 }): Manifest {
   const { reconciliation: rec, scope, decisions, revocations, purpose, asOf } = input;
   verifyLedger(revocations);
@@ -76,7 +77,7 @@ export function buildManifest(input: {
     const key = keyOf(resource);
     const refs = [resource.ref, ...evidence.map((e) => e.ref)];
     const checks = evidence.map((e) => verifyProvenance({ resource, evidence: e, basis: 'exact' }, observed, scope));
-    const reasons = checks.flatMap((c) => c.reasons);
+    const reasons = checks.flatMap((c) => c.reasons).filter((r) => !input.beforeReading || r !== 'content_digest_missing');
     // Two IDs claiming one file is a register conflict for a person to settle.
     if (linkedKeys.get(key)! > 1) reasons.push('locator_shared_by_ids');
     const o = checks[0]!.observation;

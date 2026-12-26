@@ -1,9 +1,9 @@
 /** Everything other modules may use from intake. */
-export { runIntake, type IntakeConfig } from './cli.ts';
+export { runExport, runIntake, type IntakeConfig } from './cli.ts';
 export { GoogleContentReader, type Content, type ContentReader } from './content.ts';
 export { DriveAccessError, GoogleReader, walkApproved, type FetchLike } from './drive.ts';
-export { openExport, type ExportIndex } from './export.ts';
-export { privateDir, writePrivate } from './private-output.ts';
+export { openExport, readInside, type Authority, type ExportIndex, type FileReader, type OpenedExport } from './export.ts';
+export { outsideGit, privateDir, privateFile, readPrivate, writePrivate } from './private-output.ts';
 export { readXlsx } from './xlsx.ts';
 export { sourceKeyOf } from './locator.ts';
 export { byText, canonicalJson, deriveId, digestOf, IntakeError, sha256, utcMs } from './canonical.ts';

@@ -1,4 +1,5 @@
 /** Everything other modules may use from retrieval. */
+export { gatewayDriver, openAdapters, readRegistry, type AdapterEntry, type AdapterRegistry, type Adapters, type Driver } from './adapters.ts';
 export { ask, needsLive, untrustedBlock, type AbstainReason, type Answer, type AskOptions, type Lead } from './ask.ts';
 export { about, checkAnswer, type Checked, type CheckOptions } from './check.ts';
 export { arms, compareSearch, table, type Gauge, type SearchArm, type SearchComparison } from './compare.ts';
