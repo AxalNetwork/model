@@ -1,14 +1,21 @@
 /**
- * Holds the observations of one repository and answers with incidents.
+ * Holds the observations of one repository and its approved resources, and answers with incidents of both kinds.
  *
  * The store is a set, so a repeated message changes nothing. Nothing leaves it
  * silently: a refused record is counted by code, and a record that does not
  * fit is handed back to the caller as `deferred`.
  */
 import { AxalError, canonicalize, digestOf, isUtc, nowUtc, type Clock } from '#shared';
-import { type Incident, type IncidentScope, type IncidentState } from './contract.ts';
+import { isReleaseIncident, type Incident, type IncidentScope, type IncidentState, type ReleaseIncident, type ResourceIncident } from './contract.ts';
 import { correlate, incidentIdOf, type Acknowledgement, type Known } from './correlate.ts';
+import { correlateResource, resourceIncidentIdOf } from './correlate-resource.ts';
 import { admitObservation, joinCopies, observationId, type ObservationCode, type OperationalObservation } from './observation.ts';
+import { admitResourceObservation, joinResourceCopies, RESOURCE_OBSERVATION_SCHEMA, resourceObservationId, type ResourceObservation } from './resource.ts';
+
+type Observation = OperationalObservation | ResourceObservation;
+const isResource = (o: Observation): o is ResourceObservation => o.schemaVersion === RESOURCE_OBSERVATION_SCHEMA;
+/** One resource, however it is granted: an alias belongs to one project and one environment. */
+const placeOf = (r: Pick<ResourceObservation, 'account' | 'resourceKind' | 'resource'>): string => JSON.stringify([r.account, r.resourceKind, r.resource]);
 
 export const CHECKPOINT_SCHEMA = 'axal.incident-checkpoint/1' as const;
 /** A source clock may run this far ahead. A later date would block or fake a recovery. */
@@ -33,14 +40,18 @@ export interface IngestReport {
   changed: string[];
 }
 export interface EngineStats { observations: number; incidents: number; duplicates: number; refused: Partial<Record<ObservationCode, number>>; maxLagMs: number }
-interface Checkpoint { schemaVersion: typeof CHECKPOINT_SCHEMA; repository: string; observations: OperationalObservation[]; acknowledgements: Acknowledgement[]; digest: string }
+interface Checkpoint { schemaVersion: typeof CHECKPOINT_SCHEMA; repository: string; observations: Observation[]; acknowledgements: Acknowledgement[]; digest: string }
+
+const subjectIdOf = (o: Observation): string => (isResource(o) ? resourceIncidentIdOf(o) : incidentIdOf(o));
 
 export class IncidentEngine {
   readonly #scope: IncidentScope;
   readonly #clock: Clock;
   readonly #maxBatch: number;
   readonly #maxObservations: number;
-  readonly #known = new Map<string, Map<string, OperationalObservation>>();
+  readonly #resources = new Map<string, { project: string; environment: string }>();
+  /** An incident id is made from its subject, so one set never mixes the two kinds. */
+  readonly #known = new Map<string, Map<string, Observation>>();
   readonly #acks = new Map<string, Acknowledgement>();
   readonly #derived = new Map<string, Incident | null>();
   /** Version checks that passed: service, environment and host, then release, then the latest start. */
@@ -55,9 +66,14 @@ export class IncidentEngine {
     this.#clock = options.clock;
     this.#maxBatch = options.maxBatch ?? 500;
     this.#maxObservations = options.maxObservations ?? 50_000;
+    for (const grant of options.scope.resources ?? []) {
+      if (this.#resources.has(placeOf(grant))) throw new AxalError('INCIDENT_SCOPE_INVALID', 'a resource is granted twice, so its incidents could be split or counted twice');
+      this.#resources.set(placeOf(grant), { project: grant.project, environment: grant.environment });
+    }
   }
 
-  #admit(value: unknown, live: boolean): { observation: OperationalObservation } | { code: ObservationCode } {
+  #admit(value: unknown, live: boolean): { observation: Observation } | { code: ObservationCode } {
+    if ((value as Partial<Observation> | null)?.schemaVersion === RESOURCE_OBSERVATION_SCHEMA) return this.#admitResource(value, live);
     const result = admitObservation(value);
     if (!result.ok) return { code: result.issues[0]!.code };
     const o = result.observation;
@@ -68,18 +84,28 @@ export class IncidentEngine {
     return { observation: o };
   }
 
-  #store(o: OperationalObservation): 'new' | 'joined' | 'same' {
-    const incident = incidentIdOf(o);
-    const set = this.#known.get(incident) ?? new Map<string, OperationalObservation>();
+  #admitResource(value: unknown, live: boolean): { observation: Observation } | { code: ObservationCode } {
+    const result = admitResourceObservation(value);
+    if (!result.ok) return { code: result.issues[0]!.code };
+    const o = result.observation;
+    const grant = this.#resources.get(placeOf(o));
+    if (grant?.project !== o.project || grant.environment !== o.environment || (o.release && o.release.repository !== this.#scope.repository)) return { code: 'OBSERVATION_OUT_OF_SCOPE' };
+    if (live && Date.parse(o.receivedAt) > this.#clock.nowMs() + MAX_SKEW_MS) return { code: 'OBSERVATION_FROM_THE_FUTURE' };
+    return { observation: o };
+  }
+
+  #store(o: Observation): 'new' | 'joined' | 'same' {
+    const incident = subjectIdOf(o);
+    const set = this.#known.get(incident) ?? new Map<string, Observation>();
     this.#known.set(incident, set);
-    const id = observationId(o);
+    const id = isResource(o) ? resourceObservationId(o) : observationId(o);
     const before = set.get(id);
-    const after = before ? joinCopies(before, o) : o;
+    const after = !before ? o : isResource(o) ? joinResourceCopies(before as ResourceObservation, o) : joinCopies(before as OperationalObservation, o);
     set.set(id, after);
     if (!before) this.#size += 1;
     const changed = !before || canonicalize(before) !== canonicalize(after);
     if (changed) this.#derived.delete(incident);
-    if (changed && o.kind === 'verification' && o.stage === 'version' && o.status === 'passed' && o.completeness === 'complete' && o.startedAt !== null) this.#verify(o, o.startedAt);
+    if (changed && !isResource(o) && o.kind === 'verification' && o.stage === 'version' && o.status === 'passed' && o.completeness === 'complete' && o.startedAt !== null) this.#verify(o, o.startedAt);
     return !before ? 'new' : changed ? 'joined' : 'same';
   }
   #verify(o: OperationalObservation, startedAt: string): void {
@@ -89,7 +115,7 @@ export class IncidentEngine {
     if (startedAt <= (releases.get(o.releaseSha) ?? '')) return;
     releases.set(o.releaseSha, startedAt);
     // An older incident on this host may now say that a later release was verified.
-    for (const [id, incident] of this.#derived) if (incident && incident.service === o.service && incident.environment === o.environment && incident.releaseSha !== o.releaseSha) this.#derived.delete(id);
+    for (const [id, incident] of this.#derived) if (incident && isReleaseIncident(incident) && incident.subject.service === o.service && incident.subject.environment === o.environment && incident.subject.releaseSha !== o.releaseSha) this.#derived.delete(id);
   }
 
   /** Reads at most `maxBatch` records. The rest is `deferred`. */
@@ -107,8 +133,8 @@ export class IncidentEngine {
       const { observation } = result;
       const stored = this.#store(observation);
       if (stored === 'new') report.accepted += 1; else { report.duplicates += 1; this.#duplicates += 1; }
-      if (stored !== 'same') changed.add(incidentIdOf(observation));
-      this.#maxLagMs = Math.max(this.#maxLagMs, Date.parse(observation.receivedAt) - Date.parse(observation.observedAt));
+      if (stored !== 'same') changed.add(subjectIdOf(observation));
+      this.#maxLagMs = Math.max(this.#maxLagMs, Date.parse(observation.receivedAt) - Date.parse(isResource(observation) ? observation.windowTo : observation.observedAt));
     }
     report.deferred = values.length - index;
     report.changed = [...changed].sort();
@@ -120,7 +146,13 @@ export class IncidentEngine {
     if (!known) return null;
     const cached = this.#derived.get(id);
     if (cached !== undefined) return cached && structuredClone(cached);
-    const set: Known[] = [...known].map(([observation, o]) => ({ id: observation, o }));
+    const readings = [...known].flatMap(([observation, o]) => (isResource(o) ? [{ id: observation, o }] : []));
+    if (readings.length) {
+      const incident = correlateResource(readings, [...this.#acks.values()]);
+      this.#derived.set(id, incident);
+      return incident && structuredClone(incident);
+    }
+    const set: Known[] = [...known].flatMap(([observation, o]) => (isResource(o) ? [] : [{ id: observation, o }]));
     const { service, environment, releaseSha } = set[0]!.o;
     const incident = correlate(set, [...this.#acks.values()], (host, after) =>
       [...(this.#verified.get(JSON.stringify([service, environment, host])) ?? [])].some(([release, at]) => release !== releaseSha && at > after));
@@ -130,6 +162,9 @@ export class IncidentEngine {
   incidents(): Incident[] {
     return [...this.#known.keys()].sort().map((id) => this.incident(id)).filter((incident): incident is Incident => incident !== null);
   }
+
+  releases(): ReleaseIncident[] { return this.incidents().filter(isReleaseIncident); }
+  resources(): ResourceIncident[] { return this.incidents().filter((incident): incident is ResourceIncident => !isReleaseIncident(incident)); }
 
   /** A person takes what is open or unknown now. It resolves nothing, and a new problem is not covered by it. */
   acknowledge(incidentId: string, actor: string): Incident {

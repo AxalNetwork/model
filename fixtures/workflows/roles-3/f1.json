@@ -1,0 +1,148 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/founder_validate.ts",
+  "cloudflare-worker/src/routes/_founder_validate_helpers.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/founder/validate/proposals/:id/discard",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 1800,
+   "function": "discardValidateProposal"
+  },
+  {
+   "file": "frontend/src/workspaces/FillProposals.jsx",
+   "line": 211,
+   "function": "decide"
+  },
+  {
+   "file": "frontend/src/pages/cycles/defs/grow.jsx",
+   "line": 58,
+   "function": "FEEDBACK_PROPOSALS.discard"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate.ts",
+   "line": 111,
+   "status": 404,
+   "code": null,
+   "condition": "the proposal's project does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate.ts",
+   "line": 112,
+   "status": 403,
+   "code": null,
+   "condition": "caller is not an admin and does not own the proposal's venture (canWrite)",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate.ts",
+   "line": 1138,
+   "status": 404,
+   "code": null,
+   "condition": "no proposal with this id",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate.ts",
+   "line": 1150,
+   "status": 409,
+   "code": null,
+   "condition": "proposal is no longer pending",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate.ts",
+   "line": 1146,
+   "op": "update",
+   "table": "validate_proposals"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "No unique key is involved. The UPDATE's status = 'pending' condition (cloudflare-worker/src/routes/founder_validate.ts:1148) makes a repeat change nothing and answer 409."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate.ts:109",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate.ts:112",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:93",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:34"
+   ],
+   "why": "canWrite passes an admin, otherwise ownsVenture reads the founder licence (or active Lab membership) together with ownership."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "created_by of the proposal is never compared with the caller; the right comes from the venture."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate.ts:112",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:94",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:35",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:43"
+   ],
+   "why": "The proposal's project founder_id must equal the caller's founder_id; an admin passes by role instead."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "The proposal is looked up (founder_validate.ts:1137) before requireAuth, so an unsigned caller gets 404 for an unknown id and 401 for a known one. No write can happen without a session.",
+  "founder_validate.ts:108 (400 'Invalid project id') is not labelled: validate_proposals.project_id is NOT NULL, so it cannot be reached here.",
+  "founder_validate.ts:1150 is marked beforeFirstWrite false because it follows the UPDATE statement, although that UPDATE changed no row.",
+  "access.project and access.role are 'checked' because every request must pass the one gate at line 112. An admin satisfies it by role with no ownership compared, so 'partial' is arguable for project.",
+  "loadProposal calls ensureProposalRunColumn (services/fills/provenance.ts), which is schema only."
+ ]
+}

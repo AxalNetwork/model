@@ -7,9 +7,9 @@
  */
 import { AxalError, digestOf } from '#shared';
 import type { JobRecord, RunRecord } from '../github/read/contract.ts';
-import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type Stage } from './contract.ts';
+import { DIAGNOSIS_SCHEMA, type Cause, type Diagnosis, type DiagnosisInput, type EvidenceItem, type FailureSignature, type Hypothesis, type RequiredState, type Stage } from './contract.ts';
 
-export const CLASSIFIER_VERSION = 'rules/9';
+export const CLASSIFIER_VERSION = 'rules/10';
 /** StudioOS `ciCapacityPolicy.ts` at cac104bc: hostedStartMs and queueMs. */
 export const LIMITS = Object.freeze({ hostedStartMs: 10 * 60_000, queueMs: 90 * 60_000 });
 
@@ -37,6 +37,8 @@ const purpose = (name: string | null): Cause | null => (name === null ? null : P
 const mixed = (name: string): boolean => new Set(PURPOSE.filter(([pattern, cause]) => ['typecheck-failure', 'dependency-failure', 'build-failure', 'code-error'].includes(cause) && pattern.test(name)).map(([, cause]) => cause)).size > 1;
 const SECURITY = /\bscan\b|gitleaks|codeql|secret|security|\bsast\b/i;
 /** Failures that a second attempt on the same commit may legitimately not show. */
+/** The app that reports the jobs of GitHub Actions as checks. */
+const ACTIONS_APP = 15_368;
 const RETRY_SENSITIVE = new Set<Code>(['assertion', 'timeout', 'exit-nonzero']);
 /** An error that says a file is absent, which can be the fault of whatever should have made it. */
 /** A job or step that puts a version into service, also as part of a longer name. */
@@ -106,9 +108,30 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     if (reason) rejected.push({ ref: ref(record), reason });
     return !reason;
   });
-  const runs = own(input.runs, (run) => `run:${run.runId}/${run.attempt}`);
-  const jobs = own(input.jobs, (job) => `job:${job.jobId}`);
-  const checks = own(input.checks, (check) => `check:${check.checkId}`);
+  /** One record that was read twice: the newer reading counts. Two of one time that disagree leave no reading. */
+  const disagreeing = new Set<string>();
+  const once = <T extends { status: string; conclusion: string | null; observedAt: string }>(records: T[], ref: (record: T) => string): T[] => {
+    const byRef = new Map<string, T[]>();
+    for (const record of records) byRef.set(ref(record), [...(byRef.get(ref(record)) ?? []), record]);
+    return [...byRef].flatMap(([name, readings]) => {
+      if (readings.length === 1) return readings;
+      const newest = readings.reduce((at, item) => (item.observedAt > at ? item.observedAt : at), '');
+      const last = readings.filter((item) => item.observedAt === newest);
+      if (last.every((item) => item.status === last[0]!.status && item.conclusion === last[0]!.conclusion)) return [last[0]!];
+      for (const _ of last) rejected.push({ ref: name, reason: 'two readings of one time disagree' });
+      disagreeing.add(name);
+      return [];
+    });
+  };
+  const runRef = (run: RunRecord): string => `run:${run.runId}/${run.attempt}`;
+  const runs = once(own(input.runs, runRef), runRef);
+  const elsewhere = new Set(input.runs.filter((run) => run.headSha !== headSha && !runs.some((other) => other.runId === run.runId)).map((run) => run.runId));
+  const jobs = once(own(input.jobs, (job) => `job:${job.jobId}`), (job) => `job:${job.jobId}`).filter((job) => {
+    if (!elsewhere.has(job.runId)) return true;
+    rejected.push({ ref: `job:${job.jobId}`, reason: 'its run is of another commit' });
+    return false;
+  });
+  const checks = once(own(input.checks, (check) => `check:${check.checkId}`), (check) => `check:${check.checkId}`);
   const assertions = own(input.assertions, (item) => `assertion:${item.assertionId}`);
   const jobIds = new Set(jobs.map((job) => job.jobId));
   const stepOf = (list: JobRecord[], entry: FailureSignature): string | null => list.find((job) => job.jobId === entry.jobId)?.steps.find((step) => step.name === entry.step)?.conclusion ?? null;
@@ -143,6 +166,8 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
 
   // 3. Hypotheses.
   const missing = new Set<string>();
+  for (const { ref, reason } of rejected) if (reason === 'its run is of another commit') missing.add(`which commit ${ref} ran on; it and its run disagree`);
+  for (const ref of disagreeing) missing.add(`one later reading of ${ref}; two readings of one time disagree`);
   const hypotheses: Omit<Hypothesis, 'rank'>[] = [];
   const add = (cause: Cause, confidence: number, text: string, supporting: EvidenceItem[], contradicting: EvidenceItem[] = []): void => {
     const known = hypotheses.find((item) => item.cause === cause);
@@ -456,15 +481,37 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
 
   // Required security checks. A skipped one lets GitHub merge, but nothing was scanned.
   const required = input.rules?.requiredChecks ?? [];
-  const seen = (name: string, digest?: string): { conclusion: string | null; status: string; ref: string; url: string }[] => [
-    ...checks.filter((check) => check.name === name && check.nameDigest === digest).map((check) => ({ conclusion: check.conclusion, status: check.status, ref: `check:${check.checkId}`, url: check.sourceUrl })),
-    ...jobs.filter((job) => digest === undefined && job.name === name).map((job) => ({ conclusion: job.conclusion, status: job.status, ref: `job:${job.jobId}`, url: job.sourceUrl })),
+  /** The required app reported it, or the rule names no app. A job is a check of GitHub Actions. */
+  const fits = (rule: { appId: number | null }, app: number | null): boolean => rule.appId === null || rule.appId === app;
+  const seen = (rule: { appId: number | null }, name: string, digest?: string): { conclusion: string | null; status: string; ref: string; url: string }[] => [
+    ...checks.filter((check) => check.name === name && check.nameDigest === digest && fits(rule, check.appId)).map((check) => ({ conclusion: check.conclusion, status: check.status, ref: `check:${check.checkId}`, url: check.sourceUrl })),
+    ...jobs.filter((job) => digest === undefined && job.name === name && fits(rule, ACTIONS_APP)).map((job) => ({ conclusion: job.conclusion, status: job.status, ref: `job:${job.jobId}`, url: job.sourceUrl })),
   ];
   const checksComplete = !gapFor(/check|run|job/i) && (input.coverage.complete || gaps.length > 0);
   // A run that was cancelled or could not start leaves out every check it holds. That says nothing about this one.
   const halted = runs.find((run) => (run.conclusion === 'startup_failure' || run.conclusion === 'cancelled') && !runs.some((other) => other.runId === run.runId && other.attempt > run.attempt));
-  for (const { context, contextDigest } of required) {
-    const found = seen(context, contextDigest);
+  /** The newest check of each app that has this name. The worst of them counts, because none replaces another. */
+  const requiredStates = required.map((rule): RequiredState => {
+    const named = checks.filter((check) => check.name === rule.context && check.nameDigest === rule.contextDigest);
+    const latest = new Map<number | null, (typeof checks)[number]>();
+    for (const check of named.filter((item) => fits(rule, item.appId))) { const known = latest.get(check.appId); if (!known || (check.startedAt ?? '9') > (known.startedAt ?? '9') || ((check.startedAt ?? '9') === (known.startedAt ?? '9') && check.checkId > known.checkId)) latest.set(check.appId, check); }
+    const judge = (status: string, conclusion: string | null): RequiredState['state'] => (status !== 'completed' ? (WAITING.has(status) ? 'queued' : 'running') : conclusion === 'success' || conclusion === 'neutral' ? 'satisfied' : conclusion === 'skipped' ? 'skipped' : conclusion === 'cancelled' || conclusion === 'stale' ? 'cancelled' : conclusion === null ? 'contradictory' : 'failed');
+    const own = jobs.filter((job) => rule.contextDigest === undefined && job.name === rule.context && fits(rule, ACTIONS_APP)).sort(byTime).at(-1);
+    const entries = [...latest.values()].map((check) => ({ ref: `check:${check.checkId}`, state: judge(check.status, check.conclusion) }));
+    if (own) entries.push({ ref: `job:${own.jobId}`, state: judge(own.status, own.conclusion) });
+    const worst = ['failed', 'contradictory', 'cancelled', 'queued', 'running', 'skipped', 'satisfied'] as const;
+    entries.sort((a, b) => worst.indexOf(a.state as never) - worst.indexOf(b.state as never));
+    const [first] = entries;
+    const base = { context: rule.context, appId: rule.appId };
+    if (!first) return { ...base, state: !checksComplete ? 'unavailable' : named.length ? 'wrong-app' : 'missing', ref: named[0] ? `check:${named[0].checkId}` : null };
+    // The check and the job of one name both ended, one well and one badly.
+    if (own && latest.size === 1 && own.status === 'completed' && first.state === 'failed' && entries.at(-1)!.state === 'satisfied') return { ...base, state: 'contradictory', ref: first.ref };
+    // A success may have been replaced by something that a cut list does not show.
+    return { ...base, state: first.state === 'satisfied' && !checksComplete ? 'unavailable' : first.state, ref: first.ref };
+  });
+  for (const rule of required) {
+    const { context, contextDigest } = rule;
+    const found = seen(rule, context, contextDigest);
     if (found.some((entry) => entry.conclusion === 'success' || entry.conclusion === 'neutral' || (entry.conclusion !== null && FAILED.has(entry.conclusion)) || entry.status !== 'completed')) continue;
     const security = SECURITY.test(context);
     if (found.length) {
@@ -472,10 +519,16 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
       if (security && !(halted && found.every((entry) => entry.conclusion === 'cancelled'))) add('security-check-missing', 0.8, `${context} is required and was ${found[0]!.conclusion} on this commit.`, evidence);
       else missing.add(`a completed "${context}" on this commit; it was ${found[0]!.conclusion}`);
     } else if (!checksComplete) missing.add(`the complete list of checks on ${headSha.slice(0, 12)}, to know whether "${context}" exists`);
+    else if (requiredStates.find((entry) => entry.context === context && entry.appId === rule.appId)!.state === 'wrong-app') {
+      const others = checks.filter((check) => check.name === context).map((check) => item(`check:${check.checkId}`, headSha, `${context} from app ${check.appId ?? 'unknown'}: ${check.conclusion ?? check.status}`, check.sourceUrl));
+      if (security) add('security-check-missing', 0.8, `${context} is required from app ${rule.appId}, and only another app reported it.`, [item('rules', null, `${context} is required from app ${rule.appId}`, input.rules!.sourceUrl)], others);
+      else missing.add(`"${context}" from app ${rule.appId}; only another app reported a check of that name`);
+    }
     else if (security && halted) missing.add(`"${context}" on this commit; run:${halted.runId}/${halted.attempt} ended as ${halted.conclusion}`);
     else if (security) add('security-check-missing', 0.8, `${context} is required and does not exist on this commit.`, [item('rules', null, `${context} is required`, input.rules!.sourceUrl)], rejected.length ? [item('rejected', null, 'results on other commits were found and do not count', null)] : []);
     else missing.add(`"${context}" on this commit; it is required and was never reported`);
   }
+  if (input.rules?.unevaluated?.length) missing.add(`whether the rules ${input.rules.unevaluated.join(', ')} are met; they were not evaluated`);
   if (!input.rules) {
     const skipped = [...checks, ...jobs].filter((entry) => entry.conclusion === 'skipped' && SECURITY.test(entry.name));
     if (skipped.length || (!failures.length && !waiting.length)) missing.add('the required checks of the branch');
@@ -542,6 +595,10 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
   hypotheses.sort((a, b) => b.confidence - a.confidence || stageOf(a.cause) - stageOf(b.cause));
 
   const active = [...jobs, ...newest.values(), ...judged.values()].some((record) => record.status !== 'completed');
+  // Something has to have run. A commit on which all was skipped was not tested.
+  const ran = [...jobs, ...checks].some((record) => record.conclusion === 'success' || record.conclusion === 'neutral');
+  if (!hypotheses.length && !missing.size && !ran && jobs.length + checks.length) missing.add(`a job or check that ran on ${headSha.slice(0, 12)}; all of them were skipped`);
+  if (!hypotheses.length && !missing.size) for (const entry of requiredStates) if (entry.state !== 'satisfied') missing.add(`a success of "${entry.context}" on this commit; it is ${entry.state}`);
   const everythingRead = missing.size === 0 && jobs.length + checks.length > 0 && !active;
   if (!hypotheses.length && !everythingRead) {
     if (!jobs.length && !checks.length) missing.add(`any run or check on ${headSha.slice(0, 12)}`);
@@ -564,6 +621,7 @@ export function diagnose(input: DiagnosisInput): Diagnosis {
     owner: !top ? 'nobody-yet' : ownerOpen ? 'unknown' : subject === 'main' && OWNER[cause] === 'change-author' ? 'main-repair' : OWNER[cause],
     nextStep: !top ? 'No further step: every record that was asked for shows success.' : cause === 'insufficient-evidence' && missing.size ? `Read ${[...missing][0]}.` : NEXT[cause],
     dedupeKey: digestOf([input.repository, cause, topSignature ?? failures.map((failure) => failure.job.name).sort()[0] ?? null]),
+    required: requiredStates,
     attempts: {
       original: failures[0] ? `run:${failures[0].job.runId}/${failures[0].job.attempt} ${failures[0].job.name}: ${failures[0].job.conclusion}` : null,
       later: failures[0] ? jobs.filter((job) => slot(job) === slot(failures[0]!.job) && job !== failures[0]!.job && byTime(failures[0]!.job, job) < 0).sort(byTime).map((job) => `run:${job.runId}/${job.attempt} ${job.name}: ${job.conclusion ?? job.status}`) : [],

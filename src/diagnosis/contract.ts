@@ -107,6 +107,17 @@ export interface Hypothesis {
   disconfirmedBy: string[];
 }
 
+/**
+ * One required check on exactly this commit. Only `satisfied` helps. `wrong-app`: a check of that name came from
+ * another app than the rule names. `unavailable`: the list of checks was not read to its end.
+ */
+export interface RequiredState {
+  context: string;
+  appId: number | null;
+  state: 'satisfied' | 'failed' | 'cancelled' | 'queued' | 'running' | 'skipped' | 'missing' | 'wrong-app' | 'contradictory' | 'unavailable';
+  ref: string | null;
+}
+
 export interface TimingSummary { jobId: number; name: string; queueMs: number | null; runMs: number | null; conclusion: Conclusion | null }
 
 export interface Diagnosis {
@@ -125,6 +136,8 @@ export interface Diagnosis {
   nextStep: string;
   /** Equal for two failures with the same cause and signature, whatever the commit. */
   dedupeKey: string;
+  /** Empty when the rules of the branch were not read, which `missingReceipts` then says. */
+  required: RequiredState[];
   attempts: { original: string | null; later: string[] };
   release: { admitted: Stage; migrated: Stage; published: Stage; versionMatches: Stage; healthy: Stage } | null;
   timing: TimingSummary[];

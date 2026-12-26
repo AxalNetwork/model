@@ -1,0 +1,166 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/advisors.ts",
+  "cloudflare-worker/src/services/advisorPractice.ts",
+  "cloudflare-worker/src/services/advisorLimits.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "PATCH /api/advisors/me/session-types/:id",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 4583,
+   "function": "updateMyAdvisorSessionType"
+  },
+  {
+   "file": "frontend/src/pages/advisor/practice/SessionTypesPanel.jsx",
+   "line": 53,
+   "function": "save"
+  },
+  {
+   "file": "frontend/src/pages/advisor/practice/SessionTypesPanel.jsx",
+   "line": 76,
+   "function": "toggle"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1425,
+   "status": 400,
+   "code": null,
+   "condition": "duration or sort order is not a whole number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1426,
+   "status": 400,
+   "code": null,
+   "condition": "duration or sort order is too large",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1577,
+   "status": 404,
+   "code": null,
+   "condition": "session type missing or another advisor owns it",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1580,
+   "status": 400,
+   "code": null,
+   "condition": "name is empty",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1586,
+   "status": 400,
+   "code": null,
+   "condition": "included type also priced or free",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1589,
+   "status": 400,
+   "code": null,
+   "condition": "active type has no price, included or free flag",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1592,
+   "status": 400,
+   "code": null,
+   "condition": "free intro carries a price",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorLimits.ts",
+   "line": 73,
+   "status": 400,
+   "code": null,
+   "condition": "price is not whole cents",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorLimits.ts",
+   "line": 75,
+   "status": 400,
+   "code": null,
+   "condition": "price is too large",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorPractice.ts",
+   "line": 205,
+   "status": 403,
+   "code": null,
+   "condition": "caller has no advisor licence and is not admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorPractice.ts",
+   "line": 208,
+   "status": 400,
+   "code": null,
+   "condition": "caller has no advisor profile",
+   "authority": [],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1595,
+   "op": "update",
+   "table": "advisor_session_types"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "Wire codes from constants: advisor_licence_required (205), advisor_profile_missing (208).",
+  "Lines 73 and 75 carry the code price_invalid on the error, but mapError answers with the sentence only, so the body has no code.",
+  "Line 208 is treated as a missing row, with no authority.",
+  "Router middleware (line 66) runs the schema self-heal, whose statements are outside the window; beforeFirstWrite ignores it.",
+  "Lines 1425 and 1426 are evaluated while binding the UPDATE, before it runs.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}

@@ -1,0 +1,183 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/investor_seats.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/investor-seats/invite",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 4161,
+   "function": "inviteInvestorSeat"
+  },
+  {
+   "file": "frontend/src/pages/ColleagueSeatsPanel.jsx",
+   "line": 96,
+   "function": "invite"
+  },
+  {
+   "file": "frontend/src/pages/investor/settings/InvestorFirmSettings.jsx",
+   "line": 23,
+   "function": "inviteSeat"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 158,
+   "status": 403,
+   "code": "forbidden",
+   "condition": "caller is a seat colleague of another account and not an admin",
+   "authority": [
+    "person",
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 164,
+   "status": 402,
+   "code": "investor_tier_required",
+   "condition": "caller has no active Institutional plan and is not an admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 173,
+   "status": 400,
+   "code": "invalid_email",
+   "condition": "email is not a valid address",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 219,
+   "status": 409,
+   "code": "already_invited",
+   "condition": "this address already holds an open invite or seat",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 225,
+   "status": 409,
+   "code": "seat_cap_exceeded",
+   "condition": "all colleague seats are used",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 193,
+   "op": "update",
+   "table": "investor_seats"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 201,
+   "op": "insert",
+   "table": "investor_seats"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 208,
+   "op": "update",
+   "table": "users"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 102,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "proven",
+  "table": "investor_seats",
+  "columns": [
+   "primary_user_id",
+   "seat_email"
+  ],
+  "evidence": "cloudflare-worker/sql/migrations/027_investor_paywall.sql:38"
+ },
+ "earlyReturns": [],
+ "notifications": [
+  {
+   "file": "cloudflare-worker/src/routes/investor_seats.ts",
+   "line": 62
+  }
+ ],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/investor_seats.ts:28",
+    "cloudflare-worker/src/routes/investor_seats.ts:152",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/investor_seats.ts:163",
+    "cloudflare-worker/src/routes/investor_seats.ts:157"
+   ],
+   "why": "Everyone but an admin needs an active Institutional investor plan. The plan columns are compared, not the investor licence itself."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/investor_seats.ts:157"
+   ],
+   "why": "The caller's own seat link must be empty (they are the account owner, not a colleague), and all rows are keyed on the caller's id. An admin passes by role."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No venture or project is involved."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "The 402 at line 164 is a plan gate with an admin exemption. It is labelled authority 'role' and access.role 'checked'; reading it as a payment rule only, with no authority, is arguable.",
+  "Line 158 compares the caller's own investor_seat_primary_user_id. 'person' is the closest listed authority; arguable.",
+  "Lines 219 and 225 follow the batch, whose seat statements then changed no row; the UPDATE of users in the same batch still ran, so beforeFirstWrite is false.",
+  "Idempotency: a repeat meets the row for the same owner and address, writes no second seat, sends no second mail and answers 409. The guards at 196 and 203 do this in the normal case; the unique key covers a race. After a revoke, the same request sends a new invite on purpose.",
+  "The mail is labelled at the send itself (line 62, in emailSeatInvite); the handler calls it at line 237. It is skipped when mail credentials are absent.",
+  "pages/investor/settings/FirmTeamSeats.jsx:81 calls the inviteSeat wrapper, so it is an indirect caller and not listed.",
+  "Line numbers for refusals are the start of the return statement; codes are on the next line."
+ ]
+}

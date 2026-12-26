@@ -93,7 +93,7 @@ export interface RepositoryFacts {
   /** Declared ranges of a package, per `package.json`. */
   packages(name: string): { path: string; range: string; ref: SourceRef }[];
   /** Guards of a route, when a workflow map (#27) is supplied. Absent means nobody looked. */
-  guards?(method: string, path: string): { established: boolean; guards: { name: string; ref: SourceRef }[] };
+  guards?(method: string, path: string): { established: boolean; guards: { name: string; ref: SourceRef }[]; /** What the map could not show about who may act, or about a repeat. */ gaps?: string[] };
 }
 
 export interface Convention<T> { value: T; ref: SourceRef }
@@ -148,7 +148,8 @@ export interface AffectedPath {
   ref: SourceRef | null;
 }
 export interface Step { id: string; title: string; paths: string[]; dependsOn: string[] }
-export interface ExternalDependency { issue: number; state: 'open' | 'closed' | 'unknown' }
+/** `declined` was closed without being done, so waiting for it never ends. `via` names the issue that waits for it. */
+export interface ExternalDependency { issue: number; state: 'open' | 'closed' | 'declined' | 'unknown'; via: number | null }
 export interface Requirement { rule: string; because: string; ref: SourceRef | null }
 export interface AcceptanceCriterion { id: string; text: string; source: 'request' | 'repository-rule' | 'derived'; checkedBy: string }
 export interface RequiredTest { kind: 'existing' | 'new' | 'suite'; name: string; reason: string; ref: SourceRef | null }
