@@ -5,11 +5,11 @@ import { ManualClock, scanValue } from '#shared';
 import { DEFAULT_LIMITS, QueryBudget, Scope } from '../../observations/index.ts';
 import { limited, ok, session } from '../../testing/cloudflare.ts';
 import { serve } from '../../testing/posture-api.ts';
-import { checkPosture, collect, CONTROLS, sectionDigest, type Baseline, type Capture, type PostureReport } from '../index.ts';
+import { checkPosture, collect, leaksOf, openHostPosture, POSTURE_CAPABILITY, remediationOf, CONTROLS, sectionDigest, type Baseline, type Capture, type PostureReport } from '../index.ts';
 import { CHECKS } from '../checks.ts';
 import { reach, testsFlag } from '../expressions.ts';
 
-const base = JSON.parse(readFileSync(new URL('../cases/base.json', import.meta.url), 'utf8')) as { capture: Capture; baseline: Baseline };
+const base = JSON.parse(readFileSync(new URL('../cases/base-3.json', import.meta.url), 'utf8')) as { capture: Capture; baseline: Baseline };
 const fresh = () => structuredClone(base);
 const run = (edit: (c: any, b: any) => void): PostureReport => { const { capture, baseline } = fresh(); edit(capture, baseline); return checkPosture(capture, baseline); };
 const state = (r: PostureReport, id: string) => r.results.find((x) => x.control === id)?.state;
@@ -136,4 +136,48 @@ test('a list that is shorter than its own total is incomplete', async () => {
   o.port.fault = (r) => (r.path.endsWith('/access/apps') ? ok({ success: true, errors: [], result: [], result_info: { total_count: 4 } }) : events(r));
   const c = await collect(o.at, o.target);
   assert.equal(c.access.state === 'read' && c.access.complete, false); assert.equal(state(checkPosture(c, base.baseline), 'access.app_missing'), 'unknown');
+});
+
+test('a binding that points elsewhere, an unknown operation and extra token rights are found, only when the owner has a list', () => {
+  const cases: [string, (c: any, b: any) => void][] = [
+    ['worker.binding_retargeted', (c) => { c.workers.value[0].bindings[0].id = '33333333-3333-4333-8333-333333333333'; }], ['worker.binding_retargeted', (c) => { c.workers.value[0].bindings[3] = { type: 'json', name: 'API_TOKEN', text: '1' }; }],
+    ['api.unlisted_operation', (c) => { c.apiShield.value.operations.push({ method: 'DELETE', host: 'API.example.test', endpoint: '/v1/items/{id}' }); }],
+    ['token.more_than_approved', (c) => { c.tokens.value[0].policies[0].permission_groups.push({ name: 'Workers Scripts Write' }); }], ['token.more_than_approved', (c) => { c.tokens.value[0].policies[0].resources = { 'com.cloudflare.api.account.9': { 'com.cloudflare.api.account.zone.0123': '*' } }; }], ['token.more_than_approved', (c) => { c.tokens.value[0].id = 't9'; }],
+  ];
+  const drop = (b: any) => { delete b.api.operations; delete b.tokens.approved; for (const w of Object.values<any>(b.workers)) delete w.targets; };
+  for (const [id, edit] of cases) {
+    const r = run(edit); assert.equal(state(r, id), 'violated', id); assert.ok(r.findings.some((f) => f.control === id && f.evidence.digest.startsWith('sha256:')));
+    const without = run((c, b) => { edit(c, b); drop(b); }); assert.deepEqual(without.results.find((x) => x.control === id), { control: id, severity: 'high', ...(id === 'api.unlisted_operation' ? { severity: 'medium' } : {}), state: 'passed', reason: 'NOT_WANTED' });
+    assert.equal(without.coverage.find((a) => id.startsWith(`${a.area}.`))?.notAsked, 1, 'it does not count as an answer');
+  }
+  assert.equal(run((c, b) => { b.api.operations = ['get API.example.test/v1/items/{id}', 'POST api.example.test/v1/items', 'PUT api.example.test/v1/items/{item}']; c.apiShield.value.operations.push({ method: 'PUT', host: 'api.example.test', endpoint: '/v1/items/{var1}' }); }).clean, true, 'spelling and names of variables do not matter');
+  assert.equal(state(run((c) => { c.tokens.value[0].status = 'disabled'; c.tokens.value[0].id = 't9'; }), 'token.more_than_approved'), 'passed');
+  assert.equal(state(run((c) => { c.tokens.value[0].policies.push({ effect: 'deny', resources: { x: '*' }, permission_groups: [{ name: 'Zone Write' }] }); }), 'token.more_than_approved'), 'passed', 'a deny rule gives nothing');
+});
+
+test('coverage says for each area what was asked, answered and not read', () => {
+  assert.ok(run(() => {}).coverage.every((a) => a.answered === a.asked && a.unread.length === 0));
+  const r = run((c, b) => { c.dns = { state: 'unknown', reason: 'permission_denied' }; b.dnssec = false; }); const dns = r.coverage.find((a) => a.area === 'dns');
+  assert.deepEqual([dns?.asked, dns?.answered, dns?.notAsked], [4, 0, 1]); assert.match(dns?.unread[0] ?? '', /^dns\.\w+: dns: permission_denied$/);
+});
+
+test('each finding gives one proposal for a person, and the same evidence gives the same proposal', () => {
+  const edit = (c: any) => { c.settings.value.ssl = 'off'; c.workers.value[0].bindings.push({ type: 'plain_text', name: 'PAYMENT_SECRET', text: 'synthetic-value-1234' }); };
+  const r = run(edit); const list = remediationOf(r); assert.equal(list.length, r.findings.length); assert.deepEqual(list, remediationOf(run(edit)));
+  assert.ok(list.every((p) => p.execution === 'disabled' && p.proposal && p.validation && p.evidenceDigest)); assert.equal(list.find((p) => p.control === 'worker.secret_in_plain_text')?.next, 'confirm'); assert.equal(list.find((p) => p.control === 'tls.origin_unencrypted')?.owner, 'edge-operator');
+  assert.notEqual(remediationOf(run((c) => { edit(c); c.settings.value.min_tls_version = '1.3'; })).find((p) => p.control === 'tls.origin_unencrypted')?.id, list.find((p) => p.control === 'tls.origin_unencrypted')?.id, 'other evidence, other proposal');
+  assert.deepEqual(remediationOf(run((c) => { c.dns = { state: 'unknown', reason: 'not_collected' }; })), []);
+});
+
+test('only the host gets a report: no model, no old evidence and no raw value passes', async () => {
+  const { capture, baseline } = fresh(); const clock = new ManualClock(capture.readAt); let reads = 0;
+  const port = (over: object = {}) => openHostPosture({ read: async () => { reads += 1; return capture; }, baseline, clock, ...over }); const capabilities = [POSTURE_CAPABILITY];
+  const code = async (p: Promise<unknown>) => p.then(() => 'ok', (e) => e.code);
+  for (const type of ['agent', 'model'] as const) assert.equal(await code(port().check({ type, capabilities })), 'HOST_ONLY');
+  assert.equal(await code(port().check({ type: 'host', capabilities: ['cloudflare.read'] })), 'CAPABILITY_MISSING'); assert.equal(reads, 0, 'a refused caller reads nothing');
+  assert.equal((await port().check({ type: 'host', capabilities })).clean, true); assert.equal(await code(port({ read: async () => { throw new Error('secret text of the service'); } }).check({ type: 'host', capabilities })), 'EVIDENCE_UNREADABLE');
+  clock.advance(3_600_001); assert.equal(await code(port().check({ type: 'host', capabilities })), 'EVIDENCE_STALE');
+  const r = checkPosture(capture, baseline); assert.equal(leaksOf(r, capture), 0); if (capture.dns.state !== 'read') return;
+  const leaky = { ...baseline, hosts: { ...baseline.hosts, 'app.example.test': { alias: 'app.example.test', expose: 'proxied' as const } } }; capture.dns.value.records[1]!.proxied = false; const now = new ManualClock(capture.readAt);
+  assert.equal(await code(openHostPosture({ read: async () => capture, baseline: leaky, clock: now }).check({ type: 'host', capabilities })), 'FINDING_NOT_SANITIZED', 'an alias that repeats the hostname');
 });

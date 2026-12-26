@@ -48,6 +48,8 @@ export type GraphTemplate = {
   settleMs: number;
   staleAfterMs: number;
   shared: boolean;
+  /** Pairs `[a, b]` where a can never be larger than b. A row that breaks this makes both numbers unusable. */
+  atMost?: readonly (readonly [string, string])[];
   caveats: readonly string[];
   documentation: string;
 };
@@ -72,7 +74,7 @@ export const GRAPH_TEMPLATES: readonly GraphTemplate[] = [
       { name: 'cpu_p99', select: 'quantiles.cpuTimeP99', unit: 'microseconds', aggregate: 'max_of_buckets' },
       { name: 'memory_p99', select: 'quantiles.memoryUsageBytesP99', unit: 'bytes', aggregate: 'max_of_buckets' },
     ],
-    caveats: ['CPU_UNIT_NOT_STATED_ON_THE_PAGE', 'INVOCATION_STATUS_IS_NOT_HTTP_STATUS'], documentation: `${DOCS}/analytics/graphql-api/tutorials/querying-workers-metrics/`,
+    atMost: [['errors', 'requests'], ['cpu_p50', 'cpu_p99']], caveats: ['CPU_UNIT_NOT_STATED_ON_THE_PAGE', 'INVOCATION_STATUS_IS_NOT_HTTP_STATUS'], documentation: `${DOCS}/analytics/graphql-api/tutorials/querying-workers-metrics/`,
   },
   {
     ...common, id: 'cf.http.status', signal: 'http.status', dataset: 'httpRequestsAdaptiveGroups', parent: 'zones', resource: 'hostname', field: 'clientRequestHTTPHost', where: { requestSource: 'eyeball' },
