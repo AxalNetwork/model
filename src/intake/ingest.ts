@@ -2,13 +2,14 @@ import { IntakeError } from './canonical.ts';
 import { chunkBlocks, type Chunk } from './chunk.ts';
 import { contentDigest, parseContent, type ContentReader } from './content.ts';
 import { DriveAccessError } from './drive.ts';
+import { linksOf } from './links.ts';
 import { verifyManifest, type Manifest, type ManifestEntry } from './manifest.ts';
 import type { LedgerEntry } from './revocations.ts';
 import { ledgerHead, verifyLedger } from './revocations.ts';
 import { evaluateRights } from './rights.ts';
 import type { RightsDecision } from './types.ts';
 
-export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[] };
+export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[] };
 export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string };
 
 /**
@@ -18,6 +19,7 @@ export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' 
  */
 export async function ingest(input: {
   manifest: Manifest; decisions: RightsDecision[]; revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string;
+  /** Reads these sources only. */ only?: ReadonlySet<string>;
 }): Promise<{ sources: IngestedSource[]; outcomes: IngestOutcome[] }> {
   verifyManifest(input.manifest);
   const sources: IngestedSource[] = [], outcomes: IngestOutcome[] = [];
@@ -31,6 +33,7 @@ export async function ingest(input: {
     return evaluateRights(input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use: 'indexing', purpose: input.manifest.purpose, now: input.now() });
   };
   for (const entry of input.manifest.entries) {
+    if (input.only && !input.only.has(entry.sourceKey)) continue;
     const end = (status: IngestOutcome['status'], reason: string) => outcomes.push({ sourceKey: entry.sourceKey, status, reason });
     const before = mayIndex(entry, entry.contentDigest);
     if (!before.allowed) { end('refused', `rights_${before.reason}`); continue; }
@@ -45,7 +48,7 @@ export async function ingest(input: {
       if (!parsed.blocks.length) { end('quarantined', 'no_text'); continue; }
       const after = mayIndex(entry, digest);
       if (!after.allowed) { end('refused', `rights_${after.reason}`); continue; }
-      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings });
+      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed) });
       end('ingested', parsed.warnings.length ? 'with_warnings' : 'clean');
     } catch (e) {
       // An IntakeError carries fixed text. Anything else might quote private content, so only its kind is kept.

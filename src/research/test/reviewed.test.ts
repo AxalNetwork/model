@@ -80,6 +80,11 @@ test('a true quotation about something else does not settle a high-risk question
   assert.deepEqual(run([hit('a', THREE)], [['q1', THREE, 'a']], [question('q1', true)]).needsHuman, []);
 });
 
+test('a true quotation about something else is dropped and named, also for an ordinary question', () => {
+  const other = 'Snapshots expire after 20 minutes.', m = run([hit('a', other)], [['q1', other, 'a']], [question('q1', false)]);
+  assert.deepEqual([m.findings.length, m.unanswered, m.rejected.map((r) => r.reason)], [0, ['q1'], ['quote_is_about_something_else']]);
+});
+
 test('the comparison trusts figures, not flags', () => {
   const arm = (over: Partial<Arm> = {}): Arm => ({ asked: 4, supported: 3, distinctEvidence: 3, duplicates: 0, reported: 3, reviewMs: 1, wallMs: 1000, costMicros: 100, cancelledCostMicros: 0, tokens: 100, staleClaims: 0, unauthorizedReads: 0, overrun: false, unresolvedCharges: 0, ...over });
   const gate = { minTasks: 30, qualityMargin: 0.05, target: { metric: 'latency' as const, improvement: 0.2 } };

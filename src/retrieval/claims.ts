@@ -33,6 +33,9 @@ export function judge(claim: string, quote: string): Support {
   if (ce.some((e) => !qe.includes(e))) return { verdict: 'unsupported', reason: 'environment_not_in_quote' };
   const low = quote.toLowerCase();
   if (identifiers(claim).some((i) => !low.includes(i))) return { verdict: 'unsupported', reason: 'name_not_in_quote' };
+  // Any capitalised word counts as a name, also the first one. A name that the quotation lacks changes whom the claim is about, however many other words agree.
+  const whole = new Set(low.match(/[\p{L}\p{N}_]+/gu));
+  if ((claim.match(/(?<![\p{L}\p{N}_])\p{Lu}[\p{L}\p{N}_]*/gu) ?? []).some((n) => !whole.has(n.toLowerCase()) && terms(n).some((t) => !have.has(t)))) return { verdict: 'unsupported', reason: 'name_not_in_quote' };
   const qn = numbers(quote);
   if (numbers(claim).some((n) => !qn.includes(n))) return { verdict: qn.length ? 'contradicted' : 'unsupported', reason: 'number_not_in_quote' };
   if (opposed(claim, quote)) return { verdict: 'contradicted', reason: 'opposite_polarity' };
@@ -69,6 +72,7 @@ export function verifyClaim(claim: Claim, resolve: (chunkId: string) => Hit | nu
 function within(c: Citation, h: Hit): boolean {
   const a = c.locator, b = h.locator;
   if (a.kind !== 'lines' || b.kind !== 'lines') return JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
+  if (!Number.isInteger(a.start) || !Number.isInteger(a.end) || Object.keys(a).length !== 3) return false;
   if (a.start < b.start || a.end > b.end || a.end < a.start) return false;
   return h.text.split('\n').slice(a.start - b.start, a.end - b.start + 1).join('\n').includes(c.quote);
 }
