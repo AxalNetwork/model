@@ -97,7 +97,7 @@ The three sets, their labels and their first outputs are frozen by digest in
 the critical ones. `blind-2`: a skip rule for "secure or insecure" connections, and a password in a connection string under
 a harmless name. `blind-3`: a second Access application for the same host, and a password inside a JSON setting.
 
-An independent grade needs new cases from other people: see [qualification.md](qualification.md).
+An independent grade needs new cases from other people: see [posture-qualification.md](posture-qualification.md).
 
 ## Not covered
 
