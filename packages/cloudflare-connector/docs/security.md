@@ -53,8 +53,8 @@ The host keeps one private profile for each project. It never goes to Git or to 
 For a D1 schema, `describeRead` gives the approver the full description and its digest. The id covers the
 account, the database and the table. Another table needs another approval.
 
-The three capabilities are in policy version `policy-2026.12.1`. That version needs an independent review
-before anybody grants one of them.
+`policy-2026.12.1` holds the first and the last. `policy-2026.12.2` adds `cloudflare.posture.read`. Both need
+an independent review before anybody grants one of them. A grant for an older version stops working.
 
 ## Credentials
 

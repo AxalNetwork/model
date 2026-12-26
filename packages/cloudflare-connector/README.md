@@ -18,7 +18,7 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 | [Architecture](docs/architecture.md) | decisions, use in code, extensions |
 | [Security](docs/security.md) | who may read what, credentials, refusals |
 | [Operations](docs/operations.md) | every operation with endpoint, permission, paging and plan |
-| [Qualification](docs/qualification.md) | what a live read must show, for each operation |
+| [Qualification](docs/checklist.md) | what a live read must show, for each operation |
 | [Package](docs/packaging.md) | use it in another repository |
 | [Inventory](docs/inventory.md) | the graph of resources, gaps and conflicts |
 | [MCP](docs/mcp.md) | set up Claude Code, Codex and local MLX agents |
