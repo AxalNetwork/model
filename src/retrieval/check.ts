@@ -1,5 +1,5 @@
 import { filterOf, needsLive, type Lead } from './ask.ts';
-import { conflictBetween, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
+import { conflictBetween, environments, judge, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import { related } from './expand.ts';
 import { find, type FindOptions } from './find.ts';
 import { givesAmount } from './rank.ts';
@@ -38,6 +38,12 @@ export function about(question: string, claim: string, hit: Pick<Hit, 'title' | 
   return { ok: true, share, reason: 'quote_is_about_the_question' };
 }
 
+/** Looks at the sentences that carry the claim. What they say about an environment has to be asked for or passed on. */
+function sameEnvironment(question: string, claim: string, quote: string): boolean {
+  const asked = environments(question), said = environments(claim), all = sentences(quote).map((s) => s.text), carry = all.filter((s) => judge(claim, s).verdict === 'supported');
+  return (carry.length ? carry : [quote]).some((s) => { const e = environments(s); return !e.length || (asked.length ? e.some((x) => asked.includes(x)) : e.some((x) => said.includes(x))); });
+}
+
 /**
  * Checks an answer that somebody else wrote, such as a model, before anyone reads it. A citation has to be real, current,
  * readable by this reader, about the question, and enough for its claim. The index is also searched for passages that
@@ -64,6 +70,8 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
     if (live && !good.some((c) => c.lane === 'live')) { drop('needs_live_observation'); continue; }
     const verdicts = good.map((c) => about(question, claim.text, read(c.chunkId)!, c.quote, weights));
     if (!verdicts.some((v) => v.ok)) { drop(verdicts[0]!.reason); continue; }
+    // A fact about one environment is not one about all of them, and not one about another.
+    if (good.every((c) => !sameEnvironment(question, claim.text, c.quote))) { drop('quote_is_about_another_environment'); continue; }
     const against = good.flatMap((c) => sentences(c.quote).flatMap((s) => rivals.flatMap((r) => conflictBetween({ ...c, quote: s.text }, r, question) ?? [])));
     const lost = against.find((x) => (x.resolution === 'live_over_config' && x.b.lane === 'live' && x.a.lane !== 'live') || (x.resolution === 'code_over_research' && x.b.lane === 'code' && x.a.lane !== 'code'));
     conflicts.push(...against);

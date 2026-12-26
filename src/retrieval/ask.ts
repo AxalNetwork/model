@@ -75,7 +75,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     const hit = o.store.cached(key) as Answer | undefined;
     // A cached answer that no longer passes is dropped, and the question is asked afresh.
     const still = hit && release(hit, o, filter);
-    if (still) return still;
+    // How old a source looks depends on the day, so that part is worked out again.
+    if (still) { try { return { ...still, notes: [...new Set([...still.notes.filter((n) => !AGE.has(n)), ...signsOfAge(still.claims, o, filter())])].sort() }; } catch { return abstain('revocation_state_unavailable'); } }
   }
 
   const { candidates, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(o.graph ? { graph: o.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
@@ -155,6 +156,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   return out;
 }
 
+const AGE = new Set(['a_cited_document_was_last_checked_long_ago', 'a_cited_document_names_a_file_that_is_not_there']);
 /** After this long without a fresh look at the source, an answer from a document says so. */
 const OLD = 180 * 86_400_000;
 /**
@@ -175,7 +177,7 @@ function signsOfAge(claims: Answer['claims'], o: AskOptions, f: Filter): string[
 const round = (x: number) => Math.round(x * 1000) / 1000;
 
 /** The last gate. Every passage, conflicts included, is read again under the rights and withdrawals of this moment. */
-function release(a: Answer, o: AskOptions, filter: () => Filter): Answer | null {
+export function release(a: Answer, o: AskOptions, filter: () => Filter): Answer | null {
   try {
     const f = filter();
     const ok = (id: string) => o.store.recheck(id, f);

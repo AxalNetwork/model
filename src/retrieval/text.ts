@@ -44,6 +44,11 @@ export function identifiers(text: string): string[] {
 export const properNames = (text: string): string[] => [...text.matchAll(/(?<=[\p{Ll}\d,;:)] )\p{Lu}[\p{L}\p{N}]*/gu)].map((m) => m[0]);
 
 /** Numbers as written, without separators or a trailing full stop. Digits inside identifiers do not count. */
+const UNITS: [string, string][] = [['ms', 'ms|msecs?|millis(?:econds?)?'], ['s', 's|secs?|seconds?'], ['min', 'mins?|minutes?'], ['h', 'h|hrs?|hours?'], ['d', 'd|days?'], ['week', 'weeks?'], ['month', 'months?'], ['year', 'years?'], ['b', 'b|bytes?'], ['kb', 'kb|kib|kilobytes?'], ['mb', 'mb|mib|megabytes?'], ['gb', 'gb|gib|gigabytes?'], ['tb', 'tb|tib|terabytes?'], ['%', '%|percent|per cent'], ['usd', 'dollars?|usd'], ['cent', 'cents?'], ['eur', 'euros?|eur']];
+const UNIT = new RegExp(`(?<![\\w.])(\\d[\\d,]*(?:\\.\\d+)?)[\\s-]*(?:${UNITS.map(([, r]) => `(${r})`).join('|')})(?![\\w%])`, 'gi');
+/** Amounts with their unit, such as `14 d`. The same number in another unit is another amount. */
+export const amounts = (text: string): { number: string; unit: string }[] => [...text.matchAll(UNIT)].map((m) => ({ number: numbers(`${m[1]!} `)[0] ?? m[1]!, unit: UNITS[m.slice(2).findIndex((x) => x !== undefined)]![0] }));
+
 export const numbers = (text: string): string[] => [...text.matchAll(/(?<![\w.])\d[\d,]*(?:\.\d+)?(?:[\u00B2\u00B3\u00B9\u00BC-\u00BE\u2070-\u2079\u2150-\u215E]+|\^\d+)?(?![\w]*[A-Za-z_])/g)].map((m) => m[0].replace(/,/g, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
 
 const NEG = /\b(?:not|never|no|none|cannot|without|neither|nor|disabled|off|forbidden|denied|refused|retired|removed)\b|n['’]t\b/gi;

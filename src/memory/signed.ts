@@ -1,4 +1,4 @@
-import { canonicalize, digestOf, type Clock, type Database, type Decision, type Digest, type Migration, type Review, type SourceRef } from '#shared';
+import { canonicalize, validateRecord, digestOf, type Clock, type Database, type Decision, type Digest, type Migration, type Review, type SourceRef } from '#shared';
 import type { Attestation, Directory, PolicyEngine } from '../../security/index.ts';
 import { evaluateRights, type LedgerEntry, type RightsDecision } from '../intake/index.ts';
 import { namesBytes, type Trust } from './admission.ts';
@@ -11,16 +11,21 @@ const PROOFS: readonly Migration[] = [{ id: 1, name: 'review proofs', sql: 'CREA
 /** What a reviewer signs, with the purpose `revocation`, to take a review back. */
 export const withdrawalOf = (review: Pick<Review, 'digest'>) => digestOf({ withdraws: 'Review', digest: review.digest });
 
+/** The digest has to cover the reviewer's name. Otherwise anyone could put their own name beside the digest of another's review. */
+const whole = (r: Review): void => { const v = validateRecord(r, { project: r?.project, kind: 'Review' }); if (!v.ok) refuse('NOT_AUTHENTIC', 'this is not a complete review'); };
+
 /** The signatures that reviewers gave. A signature proves who reviewed. Whether that person may review is asked separately, at every use. */
 export class ReviewProofs {
   readonly #db: Database; readonly #authority: Authority;
   constructor(db: Database, authority: Authority) { this.#db = db; this.#authority = authority; db.migrate('memory_review_proofs', PROOFS); }
   put(review: Review, proof: Attestation): void {
+    whole(review);
     if (this.refusal(review, proof) !== null) refuse('NOT_AUTHENTIC', 'the signature does not belong to this review');
     this.#db.run('INSERT INTO review_proofs VALUES (?,?) ON CONFLICT(digest) DO UPDATE SET proof=excluded.proof', [review.digest, canonicalize(proof)]);
   }
   /** The reviewer takes a review back. It cannot be put in force again. Lessons that rest on it are hidden from the next read on. */
   withdraw(review: Review, proof: Attestation): void {
+    whole(review);
     if (this.#authority.signatureRefusal(proof, { purpose: 'revocation', digest: withdrawalOf(review), principalId: review.actor.id }) !== null) refuse('NOT_AUTHENTIC', 'only the reviewer can take the review back');
     this.#db.run('INSERT INTO withdrawn_reviews VALUES (?,?) ON CONFLICT(digest) DO NOTHING', [review.digest, canonicalize(proof)]);
   }

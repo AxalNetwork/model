@@ -27,6 +27,8 @@ export function privateDir(path: string): string {
     const s = statSync(full);
     if (!s.isDirectory()) throw new IntakeError('the private folder is not a folder');
     if (s.mode & 0o1000 || full === dirname(full) || full === realpathSync(homedir()) || (process.getuid && s.uid !== process.getuid())) throw new IntakeError('use a folder of your own for private files, not a shared one or your home folder');
+    // Somebody else may already have put a file here. A folder that others can only read is locked below.
+    if (s.mode & 0o022) throw new IntakeError('others can write to the private folder; look at what is in it, then run chmod 700 on it');
   } else mkdirSync(full, { recursive: true, mode: 0o700 });
   // Looked at again, because a part of the path could have been replaced in the meantime.
   const real = outsideGit(realpathSync(full));

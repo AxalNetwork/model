@@ -5,7 +5,7 @@ import { AxalError } from '#shared';
 import { DriveAccessError, GoogleContentReader, GoogleReader, openExport, privateFile, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { EvidenceStore } from './store.ts';
-import { syncResearch } from './sync.ts';
+import { removeDenied, syncResearch } from './sync.ts';
 
 /**
  * node src/retrieval/sync-cli.ts --db <index> --register register.xlsx --config config.json --scope engineering --export <folder>
@@ -24,8 +24,9 @@ async function main(argv: string[]): Promise<number> {
   const read = (): IntakeConfig => { const c = JSON.parse(readPrivate(config).toString('utf8')) as IntakeConfig; verifyLedger(c.revocations ?? []); if (!Array.isArray(c.decisions ?? []) || !c.purpose || !Array.isArray(c.scope?.approvedFolders)) throw new RetrievalError('the config names no purpose, folders or list of decisions'); return c; };
   const cfg = read(), db = privateFile(v.db, { create: true }), dir = dirname(db), store = new EvidenceStore(db, { lanes: ['research'] });
   try {
-    // First of all, so that a missing file or an ended token cannot hold up a withdrawal.
+    // First of all, so that a missing file or an ended token cannot hold up a withdrawal or a denial.
     store.purge(cfg.revocations ?? [], now());
+    const denied = removeDenied(store, { decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, now: now() });
     // The config is read again for every check, so a withdrawal written to it during the run counts.
     const authority: Authority = { decisions: () => read().decisions ?? [], revocations: () => read().revocations ?? [], now };
     const bytes = readPrivate(register), tabs = bytes[0] === 0x50 ? readXlsx(bytes) : JSON.parse(bytes.toString('utf8')).tabs;
@@ -38,7 +39,8 @@ async function main(argv: string[]): Promise<number> {
       run = runIntake(tabs, { ...cfg, observations: await walkApproved(g, cfg.scope, now()) }); reader = new GoogleContentReader(g);
     }
     writePrivate(dir, 'manifest.json', run.manifest);
-    const receipt = await syncResearch({ store, manifest: run.manifest, decisions: cfg.decisions ?? [], revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
+    const receipt = await syncResearch({ store, manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
+    receipt.removed += denied;
     console.log(JSON.stringify({ register: run.summary, ...(run.notOpened ? { notOpened: run.notOpened } : {}), sync: receipt }, null, 2));
     return receipt.status === 'complete' ? 0 : 3;
   } finally { store.close(); }

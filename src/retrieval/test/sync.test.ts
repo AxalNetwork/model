@@ -197,7 +197,7 @@ test('a refused manifest changes nothing, and a changed one is not accepted', as
 test('rights that end between the last check and the write stop that source only', async () => {
   const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runExport(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ decisions }), e, authority(decisions)), store = new EvidenceStore(':memory:');
   const gone = appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'x', actor: 'owner', at: NOW }); let asked = 0, done = false;
-  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x, still) => { const c = await e.reader.read(x, still); done = true; return c; } }, revocations: () => (done && ++asked > 2 ? gone : []) });
+  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x, still) => { const c = await e.reader.read(x, still); done = true; return c; } }, revocations: () => (done && ++asked > 3 ? gone : []) });
   assert.deepEqual([r.failed, store.holding('research')], [{ rights_ended_during_the_run: 1 }, []]);
 });
 
@@ -267,4 +267,44 @@ test('one file that never answers does not hold up the others, and several in a 
   assert.deepEqual([r.status, r.stoppedBy, r.added, w.held()], ['interrupted', 'access_0', 4, keys(2, 3, 4, 5)]);
   const many = Array.from({ length: 8 }, (_, i) => md(i + 1, `# T${i}\n\nText ${i}.\n`)), v = await world().run(many, { before: () => { throw new DriveAccessError(0); } });
   assert.deepEqual([v.status, v.failed, v.notReached], ['interrupted', { access_0: 5 }, 3]);
+});
+
+const deny = (n: number, over: object = {}): RightsDecision[] => allowed(n).map((d) => ({ ...d, id: `${d.id}-no`, verdict: 'deny', ...over }) as RightsDecision);
+
+test('a denial under an id that was used before still removes the text', async () => {
+  const w = world(); await w.run(START);
+  const decisions = [...START.slice(1).flatMap((d) => allowed(d.n)), ...allowed(1).map((d) => ({ ...d, verdict: 'deny' }) as RightsDecision)];
+  await w.run(START, { asOf: '2026-01-16T00:00:00Z', decisions }).catch(() => {});
+  assert.ok(!w.held().includes(keyOf(1)));
+});
+
+test('a denial that is written during the run counts for files not yet read and for those already stored', async () => {
+  for (const n of [1, 2]) {
+    const store = new EvidenceStore(':memory:'), docs = START.slice(0, 2), e = openExport(folder(docs)), rows = docs.map((d): Row => [`A-${d.n}`, d.n]);
+    let decisions = docs.flatMap((d) => allowed(d.n)), reads = 0; const { manifest } = runExport(tabsOf(rows, rows), config({ decisions }), e, authority(decisions));
+    await syncResearch({ store, manifest, decisions: () => decisions, revocations: () => [], now: () => NOW, scope: 's', reader: { read: async (x, still) => { const c = await e.reader.read(x, still); if (++reads === 2) decisions = [...decisions, ...deny(n)]; return c; } } });
+    assert.deepEqual(store.holding('research').map((h) => h.sourceId), [keyOf(n === 1 ? 2 : 1)]);
+  }
+});
+
+test('an older manifest is refused and shuts nothing away', async () => {
+  const w = world(); await w.run(START, { asOf: '2026-01-16T00:00:00Z' });
+  await assert.rejects(w.run(START.slice(0, 1), { asOf: '2026-01-14T00:00:00Z' }), /newer manifest/);
+  assert.deepEqual([w.held().length, w.store.suspended, w.store.halted], [5, [], null]);
+});
+
+test('an empty register does not empty an index of one source', async () => {
+  const w = world(); await w.run(START.slice(0, 1));
+  await assert.rejects(w.run([], { asOf: '2026-01-16T00:00:00Z', rows: [], decisions: allowed(1) }), /would remove 1 of 1/);
+  assert.deepEqual([w.held(), w.store.suspended], [keys(1), keys(1)]);
+});
+
+test('the command removes a denied text even if the register is missing', () => {
+  const home = mkdtempSync(join(tmpdir(), 'sync-')), rows: Row[] = [['A-1', 1]], dir = folder(START.slice(0, 1)), db = join(home, 'research.db');
+  writeFileSync(join(home, 'register.xlsx'), writeXlsx(tabsOf(rows, rows)));
+  const put = (decisions: RightsDecision[]) => writeFileSync(join(home, 'config.json'), JSON.stringify(config({ decisions })));
+  const run = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../sync-cli.ts', import.meta.url)), '--db', db, '--register', join(home, 'register.xlsx'), '--config', join(home, 'config.json'), '--scope', 'engineering', '--now', NOW, '--export', dir], { encoding: 'utf8' });
+  put(allowed(1)); assert.equal(run().status, 0);
+  put([...allowed(1), ...deny(1)]); rmSync(join(home, 'register.xlsx')); assert.match(run().stderr, /missing/);
+  const s = new EvidenceStore(db, { readOnly: true }); assert.deepEqual(s.holding('research'), []); s.close();
 });

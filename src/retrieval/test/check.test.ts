@@ -118,3 +118,25 @@ test('a passage about another table is not an answer, however alike the sentence
 test('a passage always supports its own words, whatever the names in it look like', () => {
   for (const t of ['const keepRows = LIMIT_ROWS * HTTPServer.maxAge;', 'The IoT `exportRowsV2` job ends after 5 minutes.', 'Rows in dbo.AuditLog2 stay for 90 days, says ISO_8601.', 'class DOMParser extends XMLReader { MAX = 3 }', 'Über 5 Tage bleibt der Eintrag.']) assert.deepEqual([t, judge(t, t).verdict], [t, 'supported']);
 });
+
+test('the same number in another unit is another amount', () => {
+  const v = (claim: string, quote: string) => judge(claim, quote).verdict;
+  assert.notEqual(v('Evidence is retained for 14 hours', 'Evidence is retained for 14 days.'), 'supported');
+  assert.notEqual(v('The lease ends after 72 minutes', 'The lease ends after 72 hours.'), 'supported');
+  assert.notEqual(v('The timeout is 30 ms', 'The timeout is 30 s, and 40 ms for reads.'), 'supported');
+  assert.notEqual(v('Evidence is retained for 14 minutes', 'Evidence is retained: 14.'), 'supported');
+  assert.equal(judge('The harbour vault keeps the signed evidence safe for 14 minutes', 'The harbour vault keeps the signed evidence safe for 14.').reason, 'unit_not_in_quote');
+  for (const [c, q] of [['Evidence is retained for 14 days', 'Evidence is retained for 14 days.'], ['The timeout is 30 seconds', 'The timeout is 30s.'], ['Evidence retention is 14 days', 'EVIDENCE_RETENTION_DAYS = 14'], ['The timeout is 500 ms', 'timeoutMs: 500'], ['The queue retries 5 times', 'The queue retries 5 times.']] as const) assert.notEqual(judge(c, q).reason, 'unit_not_in_quote', c);
+});
+
+test('a fact about one environment is not passed off as one about another or about all', async () => {
+  const text = 'Production evidence is retained for 14 days in the harbour vault.';
+  const b = build(':memory:', [...corpus.documents, { id: 'r-vault', lane: 'research', title: 'Harbour vault', text }]);
+  const claims = (await ask('How long is production evidence retained in the harbour vault?', b.options)).claims.map(({ citations }) => citations);
+  assert.ok(claims.length);
+  const check = async (q: string, t: string) => { const r = await checkAnswer(q, [{ text: t, citations: claims[0]! }], b.options); return r.status === 'verified' ? 'verified' : r.reason; };
+  assert.equal(await check('How long is evidence retained in the harbour vault?', 'Evidence is retained for 14 days in the harbour vault'), 'quote_is_about_another_environment');
+  assert.equal(await check('How long is staging evidence retained in the harbour vault?', 'Evidence is retained for 14 days in the harbour vault'), 'quote_is_about_another_environment');
+  assert.equal(await check('How long is evidence retained in the harbour vault?', 'Production evidence is retained for 14 days in the harbour vault'), 'verified');
+  assert.equal(await check('How long is production evidence retained in the harbour vault?', 'Evidence is retained for 14 days in the harbour vault'), 'verified');
+});

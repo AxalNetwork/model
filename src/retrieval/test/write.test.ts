@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ask, write, type Draft, type WriteRequest, type Writer } from '../index.ts';
 import { identifiers } from '../text.ts';
-import { build, corpus, reader, toSource, decide, PURPOSE, withdraw } from './corpus.ts';
+import { build, corpus, reader, rights, toSource, decide, PURPOSE, withdraw } from './corpus.ts';
 
 const Q = 'How many times does the relay queue retry a failed delivery?';
 /** Stands in for a model. `say` sees exactly what a model would see. */
@@ -79,3 +79,36 @@ test('an answer from a document says when the document shows its age', async () 
 });
 
 test('a name followed by brackets is a name', () => { assert.deepEqual([identifiers('What does listen() return?'), identifiers('Who calls `drain()`?'), identifiers('It ends (or not)')], [['listen'], ['drain'], []]); });
+
+test('nothing is shown after a withdrawal at a later step, whichever way the answer ends', async () => {
+  const says: [string, (r: WriteRequest) => unknown][] = [['written', honest('The relay queue retries a failed delivery 5 times')], ['made up', honest('The relay queue retries a failed delivery 7 times')], ['empty', () => ({ claims: [] })], ['crash', () => { throw new Error('x'); }]];
+  for (const [name, say] of says) {
+    // The withdrawal arrives after any one of the times that the ledger is asked, or the ledger stops answering there.
+    let asked = 0; { const b = build(); await write(Q, { ...b.options, ledger: () => { asked++; return b.state.ledger; }, writer: writer(say) }); }
+    assert.ok(asked > 4);
+    for (const broken of [false, true]) for (let at = 1; at <= asked; at++) {
+      const b = build();
+      let n = 0; const all = [...new Set(corpus.documents.map(rights))].reduce((l, k) => withdraw(l, k), b.state.ledger);
+      const a = await write(Q, { ...b.options, useCache: false, ledger: () => { if (++n < at) return b.state.ledger; if (broken) throw new Error('down'); return all; }, writer: writer(say) });
+      assert.deepEqual([a.status, a.claims, a.leads, a.base.claims, a.base.leads, a.base.conflicts, a.base.answer], ['abstained', [], [], [], [], [], ''], `${name}, ${broken ? 'broken' : 'withdrawn'} at ${at} of ${asked}`);
+    }
+  }
+});
+
+test('an answer from the cache says how old its source is today, not on the day it was stored', async () => {
+  const b = build(':memory:', [{ id: 'forge', lane: 'research', title: 'forge', text: '# Forge\n\nThe forge timer rings after 14 minutes.\n', observedAt: '2025-07-25T00:00:00Z' }]), go = () => ask('After how many minutes does the forge timer ring?', b.options);
+  assert.deepEqual((await go()).notes, []);
+  b.state.now = '2026-02-15T12:00:00Z';
+  assert.deepEqual((await go()).notes, ['a_cited_document_was_last_checked_long_ago']);
+});
+
+test('a source that is withdrawn at any step appears nowhere, also if only the model cited it', async () => {
+  const two = { id: 'r-spare', lane: 'research' as const, title: 'Parking', text: '# Parking\n\nBefore an item is parked for the harbour team on duty, the relay will try its delivery 5 times.\n' }, docs = [...corpus.documents, two];
+  const say = (r: WriteRequest): Draft => ({ claims: [{ text: 'Before an item is parked the relay will try its delivery 5 times', ...inside(r, /Before an item is parked[^\n]*/) }] });
+  let asked = 0; { const b = build(':memory:', docs), a = await write(Q, { ...b.options, ledger: () => { asked++; return b.state.ledger; }, writer: writer(say) }); assert.deepEqual([a.status, a.claims[0]!.citations[0]!.sourceId, JSON.stringify(a.base).includes('r-spare')], ['written', 'r-spare', false]); }
+  for (let at = 1; at <= asked; at++) {
+    const b = build(':memory:', docs), gone = withdraw(b.state.ledger, rights(two)); let n = 0;
+    const a = await write(Q, { ...b.options, ledger: () => (++n < at ? b.state.ledger : gone), writer: writer(say) });
+    assert.ok(!JSON.stringify(a).includes('r-spare'), `withdrawn at ${at} of ${asked}`);
+  }
+});

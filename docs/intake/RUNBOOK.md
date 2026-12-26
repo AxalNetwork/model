@@ -1,7 +1,8 @@
 # Runbook: local engineering knowledge
 
 How to fill, update, question, check and clean the local index. Everything private stays in one folder outside Git, here
-`~/axal-private`. The commands refuse to write inside a Git checkout, through a link, or into a folder that others can open.
+`~/axal-private`. The commands refuse to write inside a Git checkout, through a link, or into a folder that others can write to.
+A folder that others can only read is locked for them.
 
 Run `npm ci` once. Node 22.24 or newer is needed.
 
@@ -43,7 +44,7 @@ change a file.
 | `the manifest would remove N of M sources` | The register or the list of approvals is probably incomplete. Those sources stay in the index and are not served until a complete run puts them back. If the removal is right, add `--max-removed-share 1` |
 | `a newer manifest was already applied` | Set `asOf` in the config to the time of this check |
 
-A denial removes the source at once. A missing entry or approval removes it too, but if many are missing, the run stops and only
+A denial removes the source at once, also when the register is missing or the denial is written during a run. A missing entry or approval removes it too, but if many are missing, the run stops and only
 suspends them, because an empty or half-read file looks the same. A recorded denial stays
 in the index: to undo one, build a new index. A file that nobody approved may stand in the folder: the run reads its
 entry in `export.json`, does not open it, and counts it in `notOpened`.

@@ -174,3 +174,10 @@ test('a file whose bytes were never noted is hidden as soon as any bytes are wit
   x.rights.ledger = appendRevocation([], { sourceKey: 'src_other', contentDigest: `sha256:${'9'.repeat(64)}`, uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW });
   assert.deepEqual([may(x.file()), may(null)], [true, false]);
 });
+
+test('nobody can withdraw or replace the review of somebody else by putting their own name beside its digest', () => {
+  const x = signed(), m = x.admitted(), mine = { ...m.review, actor: { ...m.review.actor, id: WRITER } } as Review;
+  assert.throws(() => x.proofs.withdraw(mine, attest(signerOf(WRITER), { purpose: 'revocation', project: x.world.engine.project, digest: withdrawalOf(m.review) }, x.clock)), throwsCode('NOT_AUTHENTIC'));
+  assert.throws(() => x.proofs.put(mine, x.sign(m.review, WRITER)), throwsCode('NOT_AUTHENTIC'));
+  assert.deepEqual(find(x.s), [m.l.id]);
+});

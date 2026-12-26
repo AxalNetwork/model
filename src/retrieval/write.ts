@@ -1,6 +1,6 @@
-import { ask, filterOf, untrustedBlock, type Answer, type AskOptions, type Lead } from './ask.ts';
+import { ask, filterOf, release, untrustedBlock, type Answer, type AskOptions, type Lead } from './ask.ts';
 import { checkAnswer, type Checked } from './check.ts';
-import type { Citation, Claim } from './claims.ts';
+import { verifyClaim, type Citation, type Claim } from './claims.ts';
 import { RetrievalError } from './error.ts';
 import { find } from './find.ts';
 import type { Hit } from './store.ts';
@@ -54,6 +54,24 @@ function claimsOf(draft: unknown, hits: Hit[], max: number, drop: (why: string) 
  * overrule a refusal that has another cause, such as sources that disagree.
  */
 export async function write(question: string, o: WriteOptions): Promise<Written> {
+  let w: Written;
+  try { w = await compose(question, o); } catch (e) {
+    // Without rights to go by there is no answer. Any other fault is one of the program and stays visible.
+    try { filterOf(o); } catch { return withdrawn({ dropped: {}, base: { question, certainty: null } } as Written); }
+    throw e;
+  }
+  const { base } = w;
+  if (!w.claims.length && !w.leads.length && !base.claims.length && !base.leads.length && !base.conflicts.length) return w;
+  // The one way out. Searching, writing and checking all take time, so everything that would be shown is read again here.
+  try {
+    const f = filterOf(o), ok = (id: string) => o.store.recheck(id, f);
+    if (release(base, o, () => f) && w.claims.every((c) => verifyClaim(c, ok).verdict === 'supported') && w.leads.every((l) => ok(l.chunkId))) return w;
+  } catch { /* Rights that cannot be read open nothing. */ }
+  return withdrawn(w);
+}
+const withdrawn = (w: Written): Written => ({ ...w, status: 'abstained', claims: [], model: null, reason: 'evidence_withdrawn', leads: [], base: { ...w.base, status: 'abstained', answer: '', claims: [], conflicts: [], leads: [], notes: [], reason: 'evidence_withdrawn' } });
+
+async function compose(question: string, o: WriteOptions): Promise<Written> {
   if (o.writer.local !== true) throw new RetrievalError('only a local writer may read the passages');
   const { writer, passages = 5, ...rest } = o, base = await ask(question, rest), dropped: Record<string, number> = {}, max = o.maxClaims ?? 3;
   const drop = (why: string) => { dropped[why] = (dropped[why] ?? 0) + 1; };
@@ -66,7 +84,7 @@ export async function write(question: string, o: WriteOptions): Promise<Written>
   try { draft = await writer.write({ question, rules: RULES, maxClaims: max, evidence: hits.map((h, i) => ({ number: i + 1, block: untrustedBlock({ quote: h.text }) })) }); } catch { drop('writer_failed'); }
   // Rights can end while a model runs, so what it was given has to be still open before its words count.
   const after = (() => { try { return fresh(); } catch { return null; } })();
-  if (!after || hits.some((h) => !o.store.recheck(h.chunkId, after))) return { ...without(), status: 'abstained', claims: [], reason: 'evidence_withdrawn', leads: [], base: { ...base, status: 'abstained', answer: '', claims: [], conflicts: [], leads: [], reason: 'evidence_withdrawn' } };
+  if (!after || hits.some((h) => !o.store.recheck(h.chunkId, after))) return withdrawn(without());
   const claims = draft === undefined ? [] : claimsOf(draft, hits, max, drop);
   if (!claims.length) {
     // A model that read the passages and found nothing in them is a reason for doubt, not for quoting them anyway.
