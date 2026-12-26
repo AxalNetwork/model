@@ -123,8 +123,8 @@ also wrote these cases, so an independent grader still has to confirm them. This
 
 ## Not covered
 
-- **Log and trace counts do not work through the connector yet.** Cloudflare's telemetry query needs numbers and nested
-  filters in its body, and version 1 of the connector sends text fields only. They answer `not_eligible`.
+- **Logs and traces give three counts:** all events, events with an error, and events of a trace. A count of an
+  unfinished run is unknown. Durations of traces are not read.
 - An account that returns fewer than 1,000 rows at once. The connector's document has a fixed limit.
 - Resources that a profile opens with `*`. List them by name.
 - Every product is unverified until a real account is read under its own approval.

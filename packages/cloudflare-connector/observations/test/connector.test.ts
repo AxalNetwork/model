@@ -91,8 +91,21 @@ test('refusals of the connector become unknown values, and nothing is sent', asy
   const weak = open({ groups: ['Workers Scripts Read'] }); assert.equal((total(await weak.reader.graph.read('cf.worker.invocations', `main-worker-${worker}`, weak.window(1)), 'requests').value as { reason: string }).reason, 'permission_denied'); assert.deepEqual(weak.sent, []);
   const slow = open(); slow.w.mock.fault = () => json({ errors: [] }, 429, { 'retry-after': '60' });
   assert.equal((total(await slow.reader.graph.read('cf.worker.invocations', `main-worker-${worker}`, slow.window(1)), 'requests').value as { reason: string }).reason, 'rate_limited'); assert.equal(slow.reader.budget.blocked(), true);
-  const logs = open(); for (const o of await logs.reader.rest.logErrors(`main-worker-${worker}`, logs.window(1))) assert.deepEqual(o.value, { state: 'unknown', reason: 'not_eligible', lowerBound: null });
   const small = open(); small.data.settings.set('workersInvocationsAdaptive', { maxPageSize: 100 }); assert.equal((total(await small.reader.graph.read('cf.worker.invocations', `main-worker-${worker}`, small.window(1)), 'requests').value as { reason: string }).reason, 'not_eligible');
+});
+
+test('log and trace counts come through the typed reads of the connector, and a gap in them is unknown', async () => {
+  const c = open(); const worker = names(c.target.resources.worker)[0]!; const alias = `main-worker-${worker}`; const value = async (kind: 'logErrors' | 'traces') => (await c.reader.rest[kind](alias, c.window(1))).map((o) => o.value);
+  const seen = (n: number) => ({ state: 'observed', value: n }); const lost = (reason: string) => ({ state: 'unknown', reason, lowerBound: null });
+  assert.deepEqual([await value('logErrors'), await value('traces')], [[seen(120), seen(3)], [seen(120), seen(7)]]); assert.deepEqual(c.w.mock.writes, []);
+  const w = c.window(1); const bodies = c.w.mock.sent.filter((s) => s.path?.endsWith('/telemetry/query')).map((s) => s.body as { timeframe: object; dry: boolean }); assert.ok(bodies.length === 4 && bodies.every((b) => b.dry)); assert.deepEqual(bodies[0]?.timeframe, { from: Date.parse(w.from), to: Date.parse(w.to) });
+  const change = (edit: (result: Record<string, any>) => void) => { c.w.mock.fault = (_r, _o, answer) => { const b = JSON.parse(Buffer.from(answer().body).toString()); edit(b.result); return json(b); }; };
+  change((r) => { r['run'].status = 'STARTED'; }); assert.deepEqual(await value('logErrors'), [lost('truncated'), lost('truncated')], 'an unfinished run has counted a part');
+  change((r) => { r['calculations'][0].aggregates = []; }); assert.deepEqual(await value('logErrors'), [lost('no_rows'), lost('no_rows')], 'a Worker without logs has no zero errors');
+  change((r) => { r['calculations'][0].aggregates[0].sampleInterval = 10; }); assert.deepEqual((await c.reader.rest.logErrors(alias, c.window(1)))[1]?.sampling, { state: 'sampled', interval: 10 });
+  change((r) => { r['run'].accountId = c.w.beta.id; }); assert.ok((await value('traces')).every((v) => v.state === 'unknown'), 'an answer of another account');
+  const port = connectorPort(c.connector, c.profile, 'main'); const ask = (filters: object[]) => port.exchange({ operation: 'cf.worker.log_errors', method: 'POST', path: '', query: {}, body: { timeframe: { from: 1, to: 2 }, parameters: { filters: [{ value: worker }, ...filters] } }, timeoutMs: 1, maxBytes: 1 }); const before = c.w.mock.sent.length;
+  for (const filters of [[{ key: '$metadata.message' }], [{ key: '$metadata.error' }, { key: 'x' }]]) assert.equal((await ask(filters)).status, 404); assert.equal(c.w.mock.sent.length, before, 'no other filter is sent');
 });
 
 test('the documents of the connector are the ones of the reader, with a fixed row limit', () => {

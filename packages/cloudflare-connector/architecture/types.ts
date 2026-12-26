@@ -1,11 +1,15 @@
 /**
- * The connector's public interfaces, version 1. Nothing here names a project, a product or a client.
- * A field may be added in 1.x. Removing one, or changing what one means, needs version 2.
+ * The connector's public interfaces. Nothing here names a project, a product or a client.
+ * A field may be added in 2.x. Removing one, or changing what one means, needs version 3.
+ * Every operation that was valid in version 1 is valid in version 2. Only the wiring of a host changed.
  */
-export const INTERFACE_VERSION = '1.0.0';
+export const INTERFACE_VERSION = '2.0.0';
 
 export const RESOURCE_KINDS = ['zone', 'worker', 'd1', 'r2', 'kv', 'queue', 'durable_object', 'vectorize', 'ai_gateway', 'workflow', 'container'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
+/** Where Cloudflare keeps the objects of an R2 bucket. Two buckets may have one name in different jurisdictions. */
+export const JURISDICTIONS = ['default', 'eu', 'us', 'fedramp', 'fedramp-high'] as const;
+export type Jurisdiction = (typeof JURISDICTIONS)[number];
 export type Environment = 'production' | 'staging' | 'preview' | 'development';
 
 // ── Operations: plain data, so one digest covers everything an operation can do ──
@@ -15,14 +19,26 @@ export type Field =
   | { type: 'string' | 'integer' | 'number' | 'boolean'; from: string; required?: boolean; max?: number }
   | { type: 'strings'; from: string; maxItems?: number }
   /** The name or id of another resource. A resource outside the project's scope is masked. */
-  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string } }
+  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string }; /** Only for R2: where the answer names the jurisdiction of the bucket. */ jurisdictionFrom?: string }
+  /** A value that the connector asked for. An answer that states another one under `from` is discarded. */
+  | { type: 'param'; param: 'jurisdiction'; from: string }
+  /** Any JSON up to a size. Only in host-only operations, because nothing in it is named or masked. */
+  | { type: 'json'; from: string; maxBytes?: number }
   | { type: 'list'; from: string; maxItems?: number; fields: Record<string, Field> };
 
 export type Param =
   /** A resource of the profile, given by its name. The scope check turns it into `{param}`. Where the profile says `*`, the caller gives the `as` value itself. */
   | { type: 'resource'; kind: ResourceKind; as: 'name' | 'id'; param: string; description: string }
   | { type: 'pattern'; pattern: string; maxLength: number; param: string; description: string }
-  | { type: 'enum'; values: readonly string[]; query: string; optional: true; description: string };
+  | { type: 'enum'; values: readonly string[]; query: string; optional: true; description: string }
+  /** One of a few fixed path segments. */
+  | { type: 'choice'; values: readonly string[]; param: string; description: string }
+  | { type: 'integer'; minimum: number; maximum: number; param: string; description: string }
+  /** One of the jurisdictions that the profile allows. Without it, `default`. */
+  | { type: 'jurisdiction'; param: 'jurisdiction'; optional: true; description: string };
+
+/** A fixed JSON body. A string of the form `{param}` is replaced by the checked value, with its type. */
+export type JsonTemplate = string | number | boolean | null | readonly JsonTemplate[] | { readonly [key: string]: JsonTemplate };
 
 export type Pagination =
   /** The provider returns everything at once. */
@@ -40,19 +56,25 @@ export type Permission = {
 
 export type Operation = {
   id: string; product: string; title: string; description: string;
-  /** Version 1 has reads only. A registry refuses anything else. */
+  /** `host`: the records are for trusted code only. Such an operation cannot be in a registry that clients use. */
+  exposure?: 'host';
+  /** Reads records of the whole account, so only a target that owns the account may use it. */
+  accountWide?: true;
+  /** There are reads only. A registry refuses anything else. */
   effect: 'read';
   capability: string;
   approval: 'none' | 'exact';
-  risk: 'metadata' | 'configuration' | 'schema';
+  risk: 'metadata' | 'configuration' | 'schema' | 'telemetry' | 'security';
   idempotent: true;
   scope: 'account' | 'zone';
   request:
-    | { protocol: 'rest'; method: 'GET'; path: string; query?: Record<string, string>; operationId: string }
-    /** Only for a read that the provider offers as POST. The body is fixed here; a caller fills only checked parameters. */
-    | { protocol: 'rest'; method: 'POST'; path: string; body: Record<string, string>; operationId: string; readBecause: string }
+    | { protocol: 'rest'; method: 'GET'; path: string; query?: Record<string, string>; /** R2 selects a jurisdiction by this header. No other header can be set. */ headers?: { 'cf-r2-jurisdiction': '{jurisdiction}' }; operationId: string }
+    /** Only for a read that the provider offers as POST, and only for the paths and bodies in `posts.ts`. */
+    | { protocol: 'rest'; method: 'POST'; path: string; body: { readonly [key: string]: JsonTemplate }; operationId: string; readBecause: string }
     | { protocol: 'graphql'; document: string; variables: Record<string, string> };
   input: Record<string, Param>;
+  /** Two `integer` inputs in milliseconds that span a time window. The end is after the start, and at most `maxMs` later. */
+  window?: { from: string; to: string; maxMs: number };
   permission: Permission;
   entitlement: string;
   pagination: Pagination;
@@ -72,12 +94,16 @@ export type Operation = {
 
 // ── Who is asking, and for what ──
 
-export type ScopeEntry = { name: string; id: string };
+export type ScopeEntry = { name: string; id: string; /** Only for R2. Absent is `default`. */ jurisdiction?: Jurisdiction };
 /** One account in one environment, under an alias. The alias is all that a model ever sees or sends. */
 export type Target = {
   alias: string; accountId: string; environment: Environment; credentialRef: string;
   /** `*` is every resource of that kind in the account. Use it only for an account that one project owns. No entry means no access. */
   resources: Partial<Record<ResourceKind, '*' | ScopeEntry[]>>;
+  /** The R2 jurisdictions that may be asked for. Absent is `default` only. */
+  r2Jurisdictions?: Jurisdiction[];
+  /** This project owns the whole account. Needed for host-only reads of records that name no resource, such as Access applications. */
+  accountWide?: true;
 };
 export type ProjectProfile = { schemaVersion: '1.0.0'; kind: 'CloudflareProjectProfile'; project: string; revision: number; targets: Target[] };
 
@@ -98,17 +124,53 @@ export interface AuthorizationPort {
   record(entry: Record<string, unknown>): string;
 }
 
-export type CredentialClaims = { accountId: string; permissionGroups: string[]; expiresAt: string | null; active: boolean };
+export type CredentialClaims = {
+  accountId: string; permissionGroups: string[]; expiresAt: string | null; active: boolean;
+  /** Zone ids and jurisdictions that the credential covers. Absent means that the host does not limit them. */
+  zones?: string[]; jurisdictions?: string[];
+  /** Credentials with one rate group share Cloudflare's limit, such as all tokens of one user. Absent is the reference itself. */
+  rateGroup?: string;
+};
 export interface CredentialProvider {
   /** What the host knows about a credential. It never contains the credential. */
   describe(credentialRef: string): CredentialClaims | null;
+  /** Verifies or renews the credential if that is due. Called for an allowed read, before the credential is described. */
+  prepare?(credentialRef: string, signal: AbortSignal): Promise<void>;
+  /** The provider did not accept the credential, so what the host knew about it no longer holds. */
+  rejected?(credentialRef: string): void;
   /** Gives the credential to `use` and to nothing else. */
   withCredential<T>(credentialRef: string, use: (credential: string) => Promise<T>): Promise<T>;
 }
 
+/** Takes over the audit entries. Without it they go to the authorization port. A failure to write must throw. */
+export interface AuditPort { record(entry: Record<string, unknown>): string }
+/** Limits what one task may spend. Called after authorization and before anything is sent. */
+export interface BudgetPort {
+  /** Null when the budget does not allow another read. */
+  reserve(use: Use): string | null;
+  /** Always follows a reservation, also when the read failed. */
+  settle(reservation: string, used: { requests: number }): void;
+}
+export type RateKey = { key: string; /** Requests in five minutes. */ max: number };
+/** Counts requests. All processes that use one credential must share one implementation. */
+export interface RatePort {
+  /** Takes one request from every key, or from none. Returns 0, or how many milliseconds to wait. */
+  reserve(keys: readonly RateKey[]): number;
+  waitMs(keys: readonly RateKey[]): number;
+  block(key: string, ms: number): void;
+}
+/** How a host shows untrusted data to a model. The connector never decides this itself. */
+export interface Rendering {
+  /** One sentence for the system prompt that explains the form of `render`. */
+  readonly rule: string;
+  /** Short codes for text that a reader should be warned about. */
+  flags(value: unknown): string[];
+  render(result: { toolId: string; digest: string; flags: string[]; data: Readonly<Record<string, unknown>> }, nonce?: string): string;
+}
+
 // ── Transport ──
 
-export type RestRequest = { protocol: 'rest'; method: 'GET' | 'POST'; path: string; query: Record<string, string>; body: Record<string, unknown> | null };
+export type RestRequest = { protocol: 'rest'; method: 'GET' | 'POST'; path: string; query: Record<string, string>; body: Record<string, unknown> | null; headers?: { 'cf-r2-jurisdiction': string } };
 export type GraphqlRequest = { protocol: 'graphql'; document: string; variables: Record<string, string> };
 export type TransportOptions = { credential: string; signal: AbortSignal; maxBytes: number };
 /** Header names are lower case. `body` holds at most `maxBytes`. */
@@ -130,6 +192,7 @@ export const ERRORS = {
   CREDENTIAL_SCOPE: 'The configured credential does not fit this operation.',
   CURSOR_INVALID: 'The cursor is not valid for this request.',
   PAGINATION_LIMIT: 'The listing is longer than the connector follows.',
+  BUDGET_EXHAUSTED: 'The budget of this work does not allow another read.',
   RATE_LIMITED: 'The provider asked for a pause.',
   BUSY: 'Too many requests are running.',
   TIMEOUT: 'The provider did not answer in time.',
@@ -166,7 +229,7 @@ export type Answer =
   | { ok: false; code: ErrorCode; message: string; retryable: boolean; retryAfterMs: number | null; providerCodes: number[]; receipt: string | null };
 
 export type Discovered = { operation: Operation; targets: string[]; inputSchema: Record<string, unknown>; outputSchema: Record<string, unknown> };
-export type TargetView = { target: string; environment: Environment; resources: Partial<Record<ResourceKind, '*' | string[]>> };
+export type TargetView = { target: string; environment: Environment; resources: Partial<Record<ResourceKind, '*' | string[]>>; /** Bucket names by jurisdiction. Present when R2 is available. */ r2?: Partial<Record<Jurisdiction, '*' | string[]>> };
 /** What every client uses: application code, the MCP server and local models. */
 export interface Connector {
   readonly project: string;

@@ -1,4 +1,4 @@
-import { digestOf, type Sha256Digest } from '#shared';
+import { digestOf, type Sha256Digest } from '../contracts.ts';
 import type { Observation, UnknownReason } from './observation.ts';
 
 /**

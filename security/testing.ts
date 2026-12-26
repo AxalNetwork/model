@@ -12,7 +12,7 @@ import {
 export const PROJECT = 'studioos-engineering';
 export const REPOSITORY = 'AxalNetwork/StudioOS';
 export const SOURCE_SHA = '3623f3b15ad60125d276023c5792a72af5f82527';
-export const POLICY = 'policy-2026.12.0';
+export const POLICY = 'policy-2026.12.1';
 export const START = '2026-12-24T12:00:00.000Z';
 export const TASK_ID = deriveId('task', 'fixture');
 export const HOUR = 3_600_000;

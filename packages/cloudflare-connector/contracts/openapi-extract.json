@@ -453,6 +453,9 @@
     "result.bindings.0.index_name": [
      "string"
     ],
+    "result.bindings.0.jurisdiction": [
+     "string"
+    ],
     "result.bindings.0.name": [
      "string"
     ],
@@ -744,6 +747,9 @@
      "string"
     ],
     "result.resources.bindings.0.index_name": [
+     "string"
+    ],
+    "result.resources.bindings.0.jurisdiction": [
      "string"
     ],
     "result.resources.bindings.0.name": [
@@ -1078,6 +1084,11 @@
    ],
    "plans": null,
    "query": {},
+   "body": {
+    "sql": [
+     "string"
+    ]
+   },
    "envelope": [
     "boolean"
    ],
@@ -1105,6 +1116,11 @@
    ],
    "plans": null,
    "query": {},
+   "body": {
+    "sql": [
+     "string"
+    ]
+   },
    "envelope": [
     "boolean"
    ],
@@ -1138,6 +1154,11 @@
    ],
    "plans": null,
    "query": {},
+   "body": {
+    "sql": [
+     "string"
+    ]
+   },
    "envelope": [
     "boolean"
    ],
@@ -1180,6 +1201,19 @@
      "default": 20
     }
    },
+   "headers": {
+    "cf-r2-jurisdiction": {
+     "type": "string",
+     "default": "default",
+     "enum": [
+      "default",
+      "eu",
+      "us",
+      "fedramp",
+      "fedramp-high"
+     ]
+    }
+   },
    "envelope": [
     "boolean"
    ],
@@ -1215,6 +1249,19 @@
    "permissionGroups": [],
    "plans": null,
    "query": {},
+   "headers": {
+    "cf-r2-jurisdiction": {
+     "type": "string",
+     "default": "default",
+     "enum": [
+      "default",
+      "eu",
+      "us",
+      "fedramp",
+      "fedramp-high"
+     ]
+    }
+   },
    "envelope": [
     "boolean"
    ],
@@ -2061,6 +2108,1005 @@
     "result.rate_limiting_technique": [
      "null",
      "string"
+    ]
+   }
+  },
+  "telemetry.events.count": {
+   "operationId": "telemetry.query",
+   "method": "POST",
+   "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+   "deprecated": false,
+   "permissionGroups": [
+    "Observability Read",
+    "Observability Write",
+    "Workers Metadata Read-Only",
+    "Workers Observability Read",
+    "Workers Observability Write"
+   ],
+   "plans": null,
+   "query": {},
+   "body": {
+    "dry": [
+     "boolean"
+    ],
+    "ignoreSeries": [
+     "boolean"
+    ],
+    "parameters.calculations.0.alias": [
+     "string"
+    ],
+    "parameters.calculations.0.operator": [
+     "string"
+    ],
+    "parameters.filterCombination": [
+     "string"
+    ],
+    "parameters.filters.0.key": [
+     "string"
+    ],
+    "parameters.filters.0.operation": [
+     "string"
+    ],
+    "parameters.filters.0.type": [
+     "string"
+    ],
+    "parameters.filters.0.value": [
+     "boolean",
+     "number",
+     "string"
+    ],
+    "queryId": [
+     "string"
+    ],
+    "timeframe.from": [
+     "integer"
+    ],
+    "timeframe.to": [
+     "integer"
+    ],
+    "view": [
+     "string"
+    ]
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.calculations.0.aggregates": [
+     "array"
+    ],
+    "result.calculations.0.aggregates.0.sampleInterval": [
+     "number"
+    ],
+    "result.calculations.0.aggregates.0.value": [
+     "number"
+    ],
+    "result.run.accountId": [
+     "string"
+    ],
+    "result.run.dry": [
+     "boolean"
+    ],
+    "result.run.status": [
+     "string"
+    ],
+    "result.statistics.abr_level": [
+     "number"
+    ]
+   }
+  },
+  "telemetry.errors.count": {
+   "operationId": "telemetry.query",
+   "method": "POST",
+   "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+   "deprecated": false,
+   "permissionGroups": [
+    "Observability Read",
+    "Observability Write",
+    "Workers Metadata Read-Only",
+    "Workers Observability Read",
+    "Workers Observability Write"
+   ],
+   "plans": null,
+   "query": {},
+   "body": {
+    "dry": [
+     "boolean"
+    ],
+    "ignoreSeries": [
+     "boolean"
+    ],
+    "parameters.calculations.0.alias": [
+     "string"
+    ],
+    "parameters.calculations.0.operator": [
+     "string"
+    ],
+    "parameters.filterCombination": [
+     "string"
+    ],
+    "parameters.filters.0.key": [
+     "string"
+    ],
+    "parameters.filters.0.operation": [
+     "string"
+    ],
+    "parameters.filters.0.type": [
+     "string"
+    ],
+    "parameters.filters.0.value": [
+     "boolean",
+     "number",
+     "string"
+    ],
+    "parameters.filters.1.key": [
+     "string"
+    ],
+    "parameters.filters.1.operation": [
+     "string"
+    ],
+    "parameters.filters.1.type": [
+     "string"
+    ],
+    "queryId": [
+     "string"
+    ],
+    "timeframe.from": [
+     "integer"
+    ],
+    "timeframe.to": [
+     "integer"
+    ],
+    "view": [
+     "string"
+    ]
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.calculations.0.aggregates": [
+     "array"
+    ],
+    "result.calculations.0.aggregates.0.sampleInterval": [
+     "number"
+    ],
+    "result.calculations.0.aggregates.0.value": [
+     "number"
+    ],
+    "result.run.accountId": [
+     "string"
+    ],
+    "result.run.dry": [
+     "boolean"
+    ],
+    "result.run.status": [
+     "string"
+    ],
+    "result.statistics.abr_level": [
+     "number"
+    ]
+   }
+  },
+  "telemetry.traces.count": {
+   "operationId": "telemetry.query",
+   "method": "POST",
+   "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+   "deprecated": false,
+   "permissionGroups": [
+    "Observability Read",
+    "Observability Write",
+    "Workers Metadata Read-Only",
+    "Workers Observability Read",
+    "Workers Observability Write"
+   ],
+   "plans": null,
+   "query": {},
+   "body": {
+    "dry": [
+     "boolean"
+    ],
+    "ignoreSeries": [
+     "boolean"
+    ],
+    "parameters.calculations.0.alias": [
+     "string"
+    ],
+    "parameters.calculations.0.operator": [
+     "string"
+    ],
+    "parameters.filterCombination": [
+     "string"
+    ],
+    "parameters.filters.0.key": [
+     "string"
+    ],
+    "parameters.filters.0.operation": [
+     "string"
+    ],
+    "parameters.filters.0.type": [
+     "string"
+    ],
+    "parameters.filters.0.value": [
+     "boolean",
+     "number",
+     "string"
+    ],
+    "parameters.filters.1.key": [
+     "string"
+    ],
+    "parameters.filters.1.operation": [
+     "string"
+    ],
+    "parameters.filters.1.type": [
+     "string"
+    ],
+    "queryId": [
+     "string"
+    ],
+    "timeframe.from": [
+     "integer"
+    ],
+    "timeframe.to": [
+     "integer"
+    ],
+    "view": [
+     "string"
+    ]
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.calculations.0.aggregates": [
+     "array"
+    ],
+    "result.calculations.0.aggregates.0.sampleInterval": [
+     "number"
+    ],
+    "result.calculations.0.aggregates.0.value": [
+     "number"
+    ],
+    "result.run.accountId": [
+     "string"
+    ],
+    "result.run.dry": [
+     "boolean"
+    ],
+    "result.run.status": [
+     "string"
+    ],
+    "result.statistics.abr_level": [
+     "number"
+    ]
+   }
+  },
+  "posture.zone.get": {
+   "operationId": "zones-0-get",
+   "method": "GET",
+   "path": "/zones/{zone_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Access: Apps Read",
+    "Access: Apps Revoke",
+    "Access: Apps Write",
+    "Access: Apps and Policies Read",
+    "Access: Apps and Policies Revoke",
+    "Access: Apps and Policies Write",
+    "Access: Mutual TLS Certificates Write",
+    "Access: Organizations, Identity Providers, and Groups Write",
+    "Access: Policies Read",
+    "Access: Policies Write",
+    "Account Abuse Protection PII Read",
+    "Analytics Read",
+    "Apps Write",
+    "Cache Purge",
+    "DNS Read",
+    "DNS Write",
+    "Firewall Services Read",
+    "Firewall Services Write",
+    "Hostname Bindings Read",
+    "Hostname Bindings Write",
+    "Load Balancers Read",
+    "Load Balancers Write",
+    "Logs Read",
+    "Logs Write",
+    "Observability Read",
+    "Observability Write",
+    "Page Rules Read",
+    "Page Rules Write",
+    "Precursor Read",
+    "Precursor Write",
+    "Registrar Domains Admin",
+    "Registrar Domains Read",
+    "Registrar Sandbox Domains Admin",
+    "Registrar Sandbox Domains Read",
+    "SSL and Certificates Read",
+    "SSL and Certificates Write",
+    "Stream Read",
+    "Stream Write",
+    "Trust and Safety Read",
+    "Trust and Safety Write",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Routes Read",
+    "Workers Routes Write",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Zaraz Admin",
+    "Zaraz Edit",
+    "Zaraz Read",
+    "Zero Trust: PII Read",
+    "Zone Read",
+    "Zone Security Center Insights Read",
+    "Zone Security Center Insights Write",
+    "Zone Security Insights Partner Assets Read",
+    "Zone Settings Read",
+    "Zone Settings Write",
+    "Zone Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.account.id": [
+     "string"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.plan.legacy_id": [
+     "string"
+    ],
+    "result.status": [
+     "string"
+    ]
+   }
+  },
+  "posture.dns.records.list": {
+   "operationId": "dns-records-for-a-zone-list-dns-records",
+   "method": "GET",
+   "path": "/zones/{zone_id}/dns_records",
+   "deprecated": false,
+   "permissionGroups": [
+    "DNS Read",
+    "DNS Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 5000000,
+     "default": 100
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.content": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.proxied": [
+     "boolean"
+    ],
+    "result.0.type": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "posture.dnssec.get": {
+   "operationId": "dnssec-dnssec-details",
+   "method": "GET",
+   "path": "/zones/{zone_id}/dnssec",
+   "deprecated": false,
+   "permissionGroups": [
+    "DNS Read",
+    "DNS Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.status": [
+     "string"
+    ]
+   }
+  },
+  "posture.dns.settings.get": {
+   "operationId": "dns-settings-for-an-account-list-dns-settings",
+   "method": "GET",
+   "path": "/accounts/{account_id}/dns_settings",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account DNS Settings Read",
+    "Account DNS Settings Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.enforce_dns_only": [
+     "boolean"
+    ]
+   }
+  },
+  "posture.zone.settings.get": {
+   "operationId": "zone-settings-get-single-setting",
+   "method": "GET",
+   "path": "/zones/{zone_id}/settings/{setting_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Routes Read",
+    "Workers Routes Write",
+    "Zone Settings Read",
+    "Zone Settings Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": false,
+    "pro": false
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.value": [
+     "array",
+     "boolean",
+     "integer",
+     "number",
+     "object",
+     "string"
+    ]
+   }
+  },
+  "posture.zone.rules.get": {
+   "operationId": "getZoneEntrypointRuleset",
+   "method": "GET",
+   "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account Custom Error Rules Read",
+    "Account Custom Error Rules Write",
+    "Account Custom Pages Read",
+    "Account Custom Pages Write",
+    "Account Rulesets Read",
+    "Account Rulesets Write",
+    "Account WAF Read",
+    "Account WAF Write",
+    "Bot Management Read",
+    "Bot Management Write",
+    "Cache Settings Read",
+    "Cache Settings Write",
+    "Config Settings Read",
+    "Config Settings Write",
+    "Custom Errors Read",
+    "Custom Errors Write",
+    "Custom Pages Read",
+    "Custom Pages Write",
+    "Dynamic URL Redirects Read",
+    "Dynamic URL Redirects Write",
+    "HTTP DDoS Managed Ruleset Read",
+    "HTTP DDoS Managed Ruleset Write",
+    "L4 DDoS Managed Ruleset Read",
+    "L4 DDoS Managed Ruleset Write",
+    "Logs Read",
+    "Logs Write",
+    "Magic Firewall Read",
+    "Magic Firewall Write",
+    "Managed headers Read",
+    "Managed headers Write",
+    "Mass URL Redirects Read",
+    "Mass URL Redirects Write",
+    "Origin Read",
+    "Origin Write",
+    "Response Compression Read",
+    "Response Compression Write",
+    "Sanitize Read",
+    "Sanitize Write",
+    "Select Configuration Read",
+    "Select Configuration Write",
+    "Transform Rules Read",
+    "Transform Rules Write",
+    "Zone Transform Rules Read",
+    "Zone Transform Rules Write",
+    "Zone WAF Read",
+    "Zone WAF Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array",
+     "boolean",
+     "null",
+     "number",
+     "object",
+     "string"
+    ],
+    "result.phase": [
+     "string"
+    ],
+    "result.rules": [
+     "array"
+    ],
+    "result.rules.0.action": [
+     "string"
+    ],
+    "result.rules.0.action_parameters": [
+     "object"
+    ],
+    "result.rules.0.enabled": [
+     "boolean"
+    ],
+    "result.rules.0.expression": [
+     "string"
+    ],
+    "result.rules.0.id": [
+     "string"
+    ],
+    "result.rules.0.ref": [
+     "string"
+    ]
+   }
+  },
+  "posture.account.rules.get": {
+   "operationId": "getAccountEntrypointRuleset",
+   "method": "GET",
+   "path": "/accounts/{account_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account Custom Error Rules Read",
+    "Account Custom Error Rules Write",
+    "Account Custom Pages Read",
+    "Account Custom Pages Write",
+    "Account Rulesets Read",
+    "Account Rulesets Write",
+    "Account WAF Read",
+    "Account WAF Write",
+    "L4 DDoS Managed Ruleset Read",
+    "L4 DDoS Managed Ruleset Write",
+    "Logs Read",
+    "Logs Write",
+    "Magic Firewall Read",
+    "Magic Firewall Write",
+    "Mass URL Redirects Read",
+    "Mass URL Redirects Write",
+    "Select Configuration Read",
+    "Select Configuration Write",
+    "Transform Rules Read",
+    "Transform Rules Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array",
+     "boolean",
+     "null",
+     "number",
+     "object",
+     "string"
+    ],
+    "result.phase": [
+     "string"
+    ],
+    "result.rules": [
+     "array"
+    ],
+    "result.rules.0.action": [
+     "string"
+    ],
+    "result.rules.0.action_parameters": [
+     "object"
+    ],
+    "result.rules.0.enabled": [
+     "boolean"
+    ],
+    "result.rules.0.expression": [
+     "string"
+    ],
+    "result.rules.0.id": [
+     "string"
+    ],
+    "result.rules.0.ref": [
+     "string"
+    ]
+   }
+  },
+  "posture.access.apps.list": {
+   "operationId": "access-applications-list-access-applications",
+   "method": "GET",
+   "path": "/accounts/{account_id}/access/apps",
+   "deprecated": false,
+   "permissionGroups": [
+    "Access: Apps Read",
+    "Access: Apps Revoke",
+    "Access: Apps Write",
+    "Access: Apps and Policies Read",
+    "Access: Apps and Policies Revoke",
+    "Access: Apps and Policies Write",
+    "Zero Trust Read",
+    "Zero Trust Write"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "default": 1000
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.domain": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.policies": [
+     "array"
+    ],
+    "result.0.session_duration": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "posture.api.operations.list": {
+   "operationId": "api-shield-endpoint-management-retrieve-information-about-all-operations-on-a-zone",
+   "method": "GET",
+   "path": "/zones/{zone_id}/api_gateway/operations",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account API Gateway",
+    "Account API Gateway Read",
+    "Domain API Gateway",
+    "Domain API Gateway Read"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 5,
+     "maximum": 50,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.endpoint": [
+     "string"
+    ],
+    "result.0.host": [
+     "string"
+    ],
+    "result.0.method": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "posture.api.schemas.list": {
+   "operationId": "schema-validation-list-schemas-paginated",
+   "method": "GET",
+   "path": "/zones/{zone_id}/schema_validation/schemas",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account API Gateway",
+    "Account API Gateway Read",
+    "Domain API Gateway",
+    "Domain API Gateway Read"
+   ],
+   "plans": null,
+   "query": {
+    "omit_source": {
+     "type": "boolean",
+     "default": false
+    },
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 5,
+     "maximum": 50,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.schema_id": [
+     "string"
+    ],
+    "result.0.validation_enabled": [
+     "boolean"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "posture.api.settings.get": {
+   "operationId": "schema-validation-get-settings",
+   "method": "GET",
+   "path": "/zones/{zone_id}/schema_validation/settings",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account API Gateway",
+    "Account API Gateway Read",
+    "Domain API Gateway",
+    "Domain API Gateway Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.validation_default_mitigation_action": [
+     "string"
+    ]
+   }
+  },
+  "posture.worker.settings.get": {
+   "operationId": "worker-script-get-settings",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/settings",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.bindings": [
+     "array"
+    ],
+    "result.observability": [
+     "object"
+    ]
+   }
+  },
+  "posture.worker.subdomain.get": {
+   "operationId": "worker-script-get-subdomain",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/subdomain",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.enabled": [
+     "boolean"
+    ],
+    "result.previews_enabled": [
+     "boolean"
+    ]
+   }
+  },
+  "posture.tokens.list": {
+   "operationId": "account-api-tokens-list-tokens",
+   "method": "GET",
+   "path": "/accounts/{account_id}/tokens",
+   "deprecated": false,
+   "permissionGroups": [
+    "Account API Tokens Read",
+    "Account API Tokens Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 5,
+     "maximum": 50,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.condition": [
+     "object"
+    ],
+    "result.0.expires_on": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.issued_on": [
+     "string"
+    ],
+    "result.0.last_used_on": [
+     "string"
+    ],
+    "result.0.policies": [
+     "array"
+    ],
+    "result.0.status": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
     ]
    }
   }

@@ -1,4 +1,4 @@
-import { AxalError, digestOf, toUtc } from '#shared';
+import { AxalError, digestOf, toUtc } from '../contracts.ts';
 import { GRAPH_TEMPLATES, type GraphMetric, type GraphTemplate } from './catalog.ts';
 import { asList, asNumber, asRecord, asTime, Call, checkWindow, type Json, type ReadContext } from './call.ts';
 import { GRAPHQL_PATH, queryText, settingsText } from './graphql.ts';
