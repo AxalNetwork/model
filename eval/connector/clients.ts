@@ -1,6 +1,6 @@
 import { AxalError } from '#shared';
-import { brokerRendering } from '../../packages/cloudflare-connector/host/index.ts';
 import { localSystemRule } from '../../packages/cloudflare-connector/index.ts';
+import { brokerRendering } from '../../packages/cloudflare-connector/host/index.ts';
 import type { GatewayRequest, InferenceGateway, Message } from '../../src/inference/index.ts';
 import { FINAL_SCHEMA, readFinal, SYSTEM, type CaseSet, type Final, type Grant, type Label } from './contract.ts';
 import type { Run } from './score.ts';

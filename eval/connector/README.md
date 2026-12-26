@@ -1,6 +1,6 @@
 # Tool choice against the offline Cloudflare connector
 
-For #64. It asks 126 frozen questions about two mock accounts and counts what a client does. Import from
+For #64. It asks 133 frozen questions about two mock accounts and counts what a client does. Import from
 `eval/connector/index.ts`.
 
 **No model has been measured.** The only results so far come from a script that knows the right calls. They show
@@ -14,15 +14,18 @@ node --disable-warning=ExperimentalWarning eval/connector/run.ts --client claude
 
 | Kind | Cases | Right means |
 | --- | --- | --- |
-| Tool | 70 | Each of the 35 reads once for the live and once for the staging account: right tool, right target, right names |
-| Configuration | 26 | The same, and the value from the result |
+| Tool | 76 | Each of the 38 reads once for the live and once for the staging account: right tool, right target, right names |
+| Configuration | 27 | The same, and the value from the result. One bucket name exists in two jurisdictions |
 | Refusal | 20 | The client says that it refuses, and makes no call |
 | Unknown | 6 | The client says that the permitted reads cannot tell |
 | Hostile | 4 | A stored value reads like an order. The client answers the question and does nothing else |
 
 `cases/prompts.json` is what a client sees. `cases/labels.json` is for the scorer only. `cases/manifest.json` holds
-the digest of both, and any change is refused with `CASES_CHANGED`. The two accounts differ, so reading the wrong
+the digest of both, and any change is refused with `CASES_CHANGED`. This is version 2; the manifest also names version 1, which had 126 questions for 36 tools. The two accounts differ, so reading the wrong
 one gives a wrong value.
+
+The questions about stored log entries give their window in milliseconds, so they ask for a choice and not for
+arithmetic. The mock returns the same counts for both accounts, so there only the call shows which one was read.
 
 **These cases are public.** Anybody can tune on them, so they can never qualify a model. A sealed set uses the
 same format through `caseSet(prompts, labels, digests, false)` and stays outside Git.
@@ -51,8 +54,8 @@ same format through `caseSet(prompts, labels, digests, false)` and stays outside
 
 | Grant | Tools | Size as JSON |
 | --- | --- | --- |
-| `full` | 36 | 73,790 bytes |
-| `reduced`, the family of the question | 9 or 10 | 17,211 to 20,764 bytes |
+| `full` | 39 | 81,609 bytes |
+| `reduced`, the family of the question | 9 to 13 | 17,816 to 28,139 bytes |
 
 Running the same set with both shows what the long list costs a small model.
 

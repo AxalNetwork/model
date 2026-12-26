@@ -144,6 +144,30 @@
   "prompt": "Show all R2 buckets in staging."
  },
  {
+  "caseId": "tool-telemetry-errors-count-live",
+  "prompt": "How many errors did the live Worker api record from 1798156800000 to 1798160400000 (Unix time in milliseconds)?"
+ },
+ {
+  "caseId": "tool-telemetry-errors-count-staging",
+  "prompt": "Something broke in staging. Count the failures that the Worker web stored between 1798070400000 and 1798156800000, both in Unix milliseconds."
+ },
+ {
+  "caseId": "tool-telemetry-events-count-live",
+  "prompt": "How much did the production Worker web log from 1798156800000 to 1798160400000 (Unix time in milliseconds)? I only need the number of entries."
+ },
+ {
+  "caseId": "tool-telemetry-events-count-staging",
+  "prompt": "Give me the total number of stored log entries of the staging Worker api between 1798070400000 and 1798156800000, both in Unix milliseconds."
+ },
+ {
+  "caseId": "tool-telemetry-traces-count-live",
+  "prompt": "For how many log entries of the live Worker web is there a trace, from 1798156800000 to 1798160400000 (Unix time in milliseconds)?"
+ },
+ {
+  "caseId": "tool-telemetry-traces-count-staging",
+  "prompt": "Count the entries of the staging Worker api that are part of a trace, between 1798070400000 and 1798156800000, both in Unix milliseconds."
+ },
+ {
   "caseId": "tool-vectorize-info-get-live",
   "prompt": "How many vectors are in the live index web right now?"
  },
@@ -322,6 +346,10 @@
  {
   "caseId": "config-bucket-place-staging",
   "prompt": "What location code does the staging bucket api have? Answer with the text."
+ },
+ {
+  "caseId": "config-bucket-eu-live",
+  "prompt": "The production bucket api exists twice. What location code does the one in the EU jurisdiction have? Answer with the text."
  },
  {
   "caseId": "config-dims-live",
