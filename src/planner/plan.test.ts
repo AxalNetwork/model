@@ -27,7 +27,7 @@ test('the 15 profiles load, and a role cannot be given powers it should not have
     change('security-reviewer', { writeScopes: ['frontend/'] }), change('research-librarian', { tools: ['patch.write'] }), change('independent-reviewer', { taskTypes: ['change'] }), change('test-engineer', { outputs: ['review'] }),
     change('coordinator', { grants: ['production'] }), change('coordinator', { id: 'test-engineer' }), change('worker-developer', { writeScopes: [] }), change('coordinator', { models: ['hosted'] }), { ...file, version: '2.0.0' },
     // The venture workflow analyst cannot become a product agent.
-    ...[{ role: 'coordinate' }, { role: 'write', taskTypes: ['change'], tools: ['patch.write'], writeScopes: ['frontend/'] }, { tools: ['source.read', 'github.read'] }, { tools: ['d1.query'] }, { context: ['studioos_source', 'ci_evidence'] }].map((over) => change('venture-workflow-analyst', over)), change('coordinator', { id: 'venture-partner' }),
+    ...[{ role: 'coordinate' }, { role: 'write', taskTypes: ['change'], tools: ['patch.write'], writeScopes: ['frontend/'] }, { tools: ['source.read', 'github.read'] }, { tools: ['d1.query'] }, { tools: ['register.search'] }, { context: ['research_register'] }, { context: ['studioos_source', 'ci_evidence'] }].map((over) => change('venture-workflow-analyst', over)), change('coordinator', { id: 'venture-partner' }),
   ]) assert.throws(() => parseProfiles(bad), { code: 'PROFILE_INVALID' });
   for (const p of PROFILES.values()) for (const path of ['wrangler.toml', '.github/workflows/ci.yml', 'package.json', 'AGENTS.md', 'CLAUDE.md']) assert.ok(!p.writeScopes.some((s) => covers(s, path)), `${p.id} ${path}`);
 });

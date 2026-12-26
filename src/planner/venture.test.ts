@@ -1,6 +1,7 @@
 /** The analyst on the synthetic Worker of #27. No StudioOS source, person or customer appears here. */
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { digestOf } from '#shared';
 import { PROJECT, sourceRef } from '#test-support/records';
 import { manifestOf, Workbench } from '../graph/test/helpers.ts';
 import { SPECIALTY_RULES } from '../inference/index.ts';
@@ -60,6 +61,18 @@ test('a lost or weak guard becomes a gap, never an assumption', async () => {
   assert.ok(asked.uncertain.length >= ask!.unknowns.length);
 });
 
+test('one firm refusal is not enough when the map does not show the whole decision', () => {
+  const partly = (access: Partial<NonNullable<VentureInput['trace']>['access']>) => {
+    const { digest: _, ...rest } = { ...review!, access: { ...review!.access, ...access } };
+    return ventureAnalysis(input({ trace: { ...rest, digest: digestOf(rest) } }));
+  };
+  const state = (a: VentureAnalysis, q: string) => a.permissions.find((p) => p.question === q)?.state;
+  const role = partly({ authorization: 'partial', limits: ['a helper was not followed'] });
+  assert.deepEqual([state(role, 'person'), state(role, 'session'), role.gaps.includes('person')], ['unproven', 'checked', true]);
+  assert.ok(role.uncertain.includes('access: a helper was not followed'));
+  assert.equal(state(partly({ authentication: 'partial' }), 'session'), 'unproven');
+});
+
 test('a missing path, old evidence and overlapping work defer the analysis', () => {
   const codes = (over: Partial<VentureInput>): string[] => { const a = ventureAnalysis(input(over)); assert.equal(a.status, a.blockers.length ? 'deferred' : 'proposed'); return a.blockers.map((b) => b.code); };
   const missing = ventureAnalysis(input({ trace: null }));
@@ -84,6 +97,7 @@ test('the profile reads and nothing else, and no model serves it yet', () => {
   assert.ok(codes({ taskType: 'change' }).includes('PROFILE_MISMATCH'));
   const p = PROFILES.get(VENTURE_PROFILE)!;
   assert.deepEqual([p.role, p.writeScopes, p.tools.filter((t) => /write|publish|d1|sqlite|github|run/.test(t))], ['read', [], []]);
+  assert.deepEqual([p.tools, p.context.filter((c) => /research/.test(c))], [['graph.query', 'source.read'], []], 'no research until its rights are settled');
   assert.ok(ASSIGN.reader);
   assert.equal(SPECIALTY_RULES.venture_workflow.profile, null);
 });

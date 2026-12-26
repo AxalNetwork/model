@@ -31,7 +31,7 @@ const check = compileSchema(closed({
  * venture agents, their identities, customers and data are a different system.
  */
 const ENGINEERING_ONLY: Readonly<Record<string, { tools: readonly string[]; context: readonly ContextKind[] }>> = {
-  'venture-workflow-analyst': { tools: ['graph.query', 'source.read', 'register.search', 'revision.read'], context: ['studioos_source', 'code_graph', 'adr', 'research_register', 'issue'] },
+  'venture-workflow-analyst': { tools: ['graph.query', 'source.read'], context: ['studioos_source', 'code_graph', 'adr', 'issue'] },
 };
 
 /** Validates a profile file. The rules here keep a role name from becoming a grant. */
@@ -48,7 +48,7 @@ export function parseProfiles(value: unknown): ReadonlyMap<string, Profile> {
     if (writer !== p.taskTypes.includes('change')) bad('exactly the write profiles take change tasks');
     if ((p.role === 'review') !== p.outputs.includes('review')) bad('exactly the review profiles produce a review');
     const only = Object.hasOwn(ENGINEERING_ONLY, p.id) ? ENGINEERING_ONLY[p.id] : undefined;
-    if (only && (p.role !== 'read' || p.tools.some((t) => !only.tools.includes(t)) || p.context.some((c) => !only.context.includes(c)))) bad('this profile only reads source, the graph and approved research');
+    if (only && (p.role !== 'read' || p.tools.some((t) => !only.tools.includes(t)) || p.context.some((c) => !only.context.includes(c)))) bad('this profile only reads source, the graph, decisions and issues');
     if (!only && p.id.startsWith('venture')) bad('a venture profile needs its own bounds here first');
     profiles.set(p.id, p);
   }
