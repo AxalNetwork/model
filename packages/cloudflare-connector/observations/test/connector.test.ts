@@ -5,7 +5,7 @@ import { coreOperations, createRegistry } from '../../index.ts';
 import { json } from '../../testing/mock-cloudflare.ts';
 import { ConnectorWorld, READ_GROUPS, targetOf } from '../../testing/world.ts';
 import { build, charge, invocation, MockCloudflare } from '../../testing/cloudflare.ts';
-import { connectorPort, observationOperations, openReader, queryText, sessionOf, toReading, GRAPH_TEMPLATES, type Observation } from '../index.ts';
+import { connectorPort, observationOperations, openReader, queryText, sessionOf, toReading, toReadings, GRAPH_TEMPLATES, type Observation } from '../index.ts';
 
 const HOUR = 3_600_000;
 const registry = createRegistry(coreOperations, observationOperations);
@@ -108,4 +108,6 @@ test('a reading for the incident engine keeps unknown values and mixed versions 
   for (const [gap, r] of [['partial-read', toReading(at('errors', { state: 'unknown', reason: 'gaps', lowerBound: 3 }), facts, 0.02, requests)], ['result-unusable', toReading(at('errors', seen(5)), facts, 0.02)], ['result-unusable', toReading(at('errors', seen(5)), { ...facts, servedSha: null }, 0.02, requests)], ['not-collected', toReading(at('errors', seen(0)), facts, 0.02, at('requests', seen(0)))], ['result-unusable', toReading(at('errors', seen(5)), facts, 0.02, { ...requests, window: { ...requests.window, from: '2026-12-24T09:00:00.000Z' } })]] as const) assert.deepEqual([r?.status, r?.measure.value, r?.measure.samples, r?.gap], ['unknown', null, 0, gap]);
   assert.equal(toReading(at('errors', seen(5), 'development'), facts, 0.02, requests), null); assert.equal(toReading(at('cpu_p99', seen(5)), facts, 1), null);
   assert.equal(toReading(at('backlog_messages', seen(500), 'staging', 'queue.backlog'), facts, 100)?.status, 'failed');
+  const list = [at('errors', seen(5)), at('errors', seen(5), 'development'), at('errors', seen(5), 'shared'), at('cpu_p99', seen(5))].map((observation) => ({ observation, facts, threshold: 0.02, requests }));
+  const { readings, dropped } = toReadings(list); assert.deepEqual([readings.length, dropped], [1, { environment: 2, metric: 1 }], 'nothing disappears without a count');
 });

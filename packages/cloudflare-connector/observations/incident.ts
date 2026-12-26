@@ -43,3 +43,16 @@ export function toReading(o: Observation, facts: ReleaseFacts, threshold: number
     completeness: gap === null ? 'complete' : 'partial', gap, measure: { metric, value, threshold, samples: value === null ? 0 : samples, windowSeconds: Math.min(604_800, seconds) },
   };
 }
+
+export type ReadingInput = { observation: Observation; facts: ReleaseFacts; threshold: number; requests?: Observation };
+/** Every input is either a reading or counted: `environment` is development or shared, `metric` has no place in the record. */
+export function toReadings(inputs: readonly ReadingInput[]): { readings: OperationalReading[]; dropped: { environment: number; metric: number } } {
+  const readings: OperationalReading[] = []; const dropped = { environment: 0, metric: 0 };
+  for (const { observation, facts, threshold, requests } of inputs) {
+    const reading = toReading(observation, facts, threshold, requests);
+    if (reading) readings.push(reading);
+    else if (['development', 'shared'].includes(observation.resource.environment)) dropped.environment += 1;
+    else dropped.metric += 1;
+  }
+  return { readings, dropped };
+}
