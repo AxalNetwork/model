@@ -12,3 +12,5 @@ export * from './select.ts';
 export * from './trial.ts';
 export * from './fixtures.ts';
 export * from './records.ts';
+export * from './manifest.ts';
+export * from './attest.ts';

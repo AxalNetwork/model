@@ -1,6 +1,6 @@
 /** Independent review: a fresh reader, a clean replay, hidden tests, and a verdict bound to exact inputs. */
 import { AxalError, deriveId, digestOf, nowUtc, toUtc, type Clock, type Sha256Digest } from '#shared';
-import { applyChange, changeDigest, dependencyIssues, migrationIssues, outcomeDigest, runTrial, scopeIssues, secretIssues, signBody, signatureIssue, treeDigest, weakenedTests, type AdmissionPolicy, type ChangeSet, type ExecutionBackend, type KeyResolver, type Signed, type Signer, type TestPlan, type Tree, type TrialCase, type TrialManifest } from '../runner/index.ts';
+import { applyChange, changeDigest, dependencyIssues, harnessIssues, migrationIssues, outcomeDigest, runTrial, scopeIssues, secretIssues, signBody, signatureIssue, treeDigest, weakenedTests, type AdmissionPolicy, type ChangeSet, type ExecutionBackend, type KeyResolver, type Signed, type Signer, type TestPlan, type Tree, type TrialCase, type TrialManifest } from '../runner/index.ts';
 import { independenceOf, type IdentityRefusal, type Independence, type Party, type PrincipalLookup } from './identity.ts';
 import { securityFindings, sensitiveChanges, type Finding, type SecurityPolicy } from './security.ts';
 
@@ -30,6 +30,8 @@ export const hiddenCommitment = (s: HiddenSuite): Sha256Digest => digestOf({ fil
 
 export type Verdict = 'accept' | 'reject' | 'insufficient_evidence';
 export interface ReviewCheck { name: string; status: 'passed' | 'failed' | 'unavailable'; evidence: Sha256Digest | null }
+/** Every check of a complete review, once. A review that misses one has not finished. */
+export const REVIEW_CHECKS = ['author evidence', 'current base', 'scope', 'tests, dependencies and migrations', 'security patterns', 'clean-room replay', 'hidden tests'] as const;
 export interface Bindings { /** The task, its visible tests and its limits. */ case: Sha256Digest; change: Sha256Digest; base: Sha256Digest; conditions: Sha256Digest | null; policyVersion: string; authorization: Sha256Digest; hidden: Sha256Digest }
 export interface ReviewRecord {
   schemaVersion: 'axal.review/1';
@@ -120,7 +122,7 @@ export async function reviewChange(packet: ReviewPacket, o: ReviewOptions): Prom
   try { after = applyChange(c.base, change); } catch (e) { if (!(e instanceof AxalError)) throw e; found(e.code, 'high', e.message); }
   check('scope', scope.length || !after ? 'failed' : 'passed');
   if (after) {
-    const text = [...weakenedTests(c.base, change), ...dependencyIssues(c.base, after, change), ...secretIssues(change), ...(c.migration ? migrationIssues(after, change, c.migration) : [])];
+    const text = [...weakenedTests(c.base, change), ...harnessIssues(c.base, change), ...dependencyIssues(c.base, after, change), ...secretIssues(change), ...(c.migration ? migrationIssues(after, change, c.migration) : [])];
     for (const i of text) found(i.code, i.code === 'TEST_WEAKENED' ? 'critical' : 'high', i.message, i.path);
     const security = securityFindings(c.base, change, o.security);
     findings.push(...security);
