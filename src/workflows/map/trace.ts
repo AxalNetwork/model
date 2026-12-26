@@ -9,7 +9,7 @@ import { AxalError, digestOf } from '#shared';
 import type { EdgeKind, GraphEdge, GraphQueries, RouteView, SymbolNode } from '../../graph/index.ts';
 import type { SourceRef } from '../../mirror/index.ts';
 import { WORKFLOW_SCHEMA, type Access, type AuthorityBasis, type Effect, type Exit, type Guard, type GuardKind, type Idempotency, type Transition, type Unknown, type WorkflowEdge, type WorkflowTrace } from './contract.ts';
-import { SourceFile, type CallFact, type FunctionFacts, type Place, type RefusalFact } from './source.ts';
+import { SourceFile, type CallFact, type FunctionFacts, type Place, type RefusalFact, type ValueFact } from './source.ts';
 
 /** Reads blobs by id at the graph's commit. `ReadOnlyGit` fits. */
 export interface BlobReader { readBlobs(ids: string[], onBlob: (id: string, content: Buffer) => void): Promise<void> }
@@ -23,6 +23,8 @@ const REPLAY = /(?:^|_)(?:request_id|idempotency_key|idempotency|idem_key|run_ke
 const ASKS = /\b(?:request_?id|idempotency_?key|client_?request_?id|dedupe_?key|replay_?key)\b|idempotency-key/i;
 const PERSON = /^(?:user_id|owner_id|founder_id|member_id|created_by|.*_user_id)$/;
 const PROJECT = /^(?:project_id|venture_id|company_id|org_id|team_id|room_id)$/;
+/** A column that names an advisor, partner, investor or founder record. */
+const PARTY = /(?:^|_)(advisor|partner|investor|founder)_id$/;
 const SYMBOLS: EdgeKind[] = ['calls', 'references', 'reads', 'writes', 'uses-binding'];
 
 /** The constant that gives a status to a thrown message. */
@@ -223,10 +225,17 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   const guardOrder = new Map<string, number[]>();
   const guardPath = new Map<string, string[]>();
   /** Every followed call between two functions, so that a function called twice counts from its first call. */
-  const sites: { from: string; to: string; at: number }[] = [];
+  const sites: { from: string; to: string; at: number; key: string }[] = [];
+  /** Refusals whose comparison can only be read once every caller is known. */
+  const pending: { guard: Guard; body: Loaded; refusal: RefusalFact; rows: FunctionFacts['sql'] }[] = [];
   /** What a decision read, beyond the functions of the walk. */
   const read = new Map<string, Loaded>();
 
+  const roleCalls = async (body: Loaded): Promise<Guard['basis']> => {
+    const out: Guard['basis'] = [];
+    for (const call of body.facts!.roleCalls) { const edge = body.calls.get(call.key); if (edge?.resolution === 'resolved' && edge.to?.includes('#') && (await loader.load(edge.to))?.facts?.givesRole) out.push({ kind: 'role', detail: call.literals.join(', '), ref: place(body.node, call.place) }); }
+    return out;
+  };
   /** What a deciding function reads to decide: roles, sponsors, and rows tied to a person or a project. */
   const basisOf = async (id: string, depth: number, visited: Set<string>): Promise<Guard['basis']> => {
     if (visited.has(id) || depth < 0) return [];
@@ -237,7 +246,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     // A function that only finds out who is asking does not decide what they may do.
     // One that throws its own 401 or 403 has decided already, and is a guard of its own.
     if (body.facts.refusals.some((item) => item.thrown && (item.status === 401 || item.status === 403)) || (body.facts.refusals.some((item) => item.status === 401) && !body.facts.refusals.some((item) => item.status === 403 || item.status === 404))) return [];
-    return [...factsBasis(body.node, body.facts, depth === 2), ...(await Promise.all([...new Set(body.facts.gates)].flatMap((key) => body.targets.get(key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => basisOf(edge.to!, depth - 1, visited)))).flat()];
+    return [...factsBasis(body.node, body.facts, depth === 2), ...(await roleCalls(body)), ...(await Promise.all([...new Set(body.facts.gates)].flatMap((key) => body.targets.get(key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => basisOf(edge.to!, depth - 1, visited)))).flat()];
   };
   const factsBasis = (node: SymbolNode, facts: FunctionFacts, near: boolean): Guard['basis'] => {
     const out: Guard['basis'] = [];
@@ -358,6 +367,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
           reaches: visit.lost ? 'assumed' : refusal.thrown && !(await arrives(visit, body, refusal)) ? 'caught' : top || refusal.thrown || visit.used === 'answered' ? 'answered' : 'assumed',
           beforeFirstWrite: null, conditional: visit.conditional, ref: item.ref, chain: visit.chain,
         });
+        if (kind === 'authorization' || kind === 'plan') pending.push({ guard: guards.at(-1)!, body, refusal, rows });
       }
     }
 
@@ -393,7 +403,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       for (const edge of several) {
       if (edge.resolution === 'unresolved') { missing('a call whose target is not known', edge.ref); continue; }
       if (edge.resolution === 'external' || !edge.to?.includes('#')) continue;
-      sites.push({ from: visit.id, to: edge.to, at: call.place.endByte });
+      sites.push({ from: visit.id, to: edge.to, at: call.place.endByte, key: call.key });
       if (done.has(edge.to)) continue;
       if (visit.depth + 1 > maxDepth) { missing(`calls more than ${maxDepth} steps from the handler were not followed`, edge.ref); continue; }
       const target = call.floating || visit.lost ? await loader.load(edge.to) : null;
@@ -414,6 +424,64 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const order = [...from.order, site.at];
       if (before(order, to.order)) { firstRun.set(site.to, { order, path: [...from.path, site.from] }); changed = true; }
     }
+  }
+  // Every caller is known now, so a parameter can be followed to what each of them passes.
+  for (const item of pending) {
+    const { guard, body, refusal, rows } = item;
+    const visited = new Set<string>();
+    const facts = body.facts!;
+    const passed = <T>(id: string, param: string, depth: number, ask: (from: Loaded, value: ValueFact, depth: number) => Promise<T | null>): Promise<T[] | null> => {
+      const index = bodies.get(id)?.facts?.params.indexOf(param) ?? -1;
+      const callers = sites.filter((site) => site.to === id);
+      if (index < 0 || !callers.length || depth < 0) return Promise.resolve(null);
+      return Promise.all(callers.map(async (site) => {
+        const from = bodies.get(site.from);
+        const value = from?.facts?.calls.find((call) => call.key === site.key)?.args[index];
+        return from && value ? ask(from, value, depth - 1) : null;
+      })).then((found) => (found.every((one) => one !== null) ? found as T[] : null));
+    };
+    /** The function looks its answer up in the caller's own advisor, partner, investor or founder record. */
+    const ownRecord = async (id: string, party: string, depth: number): Promise<boolean> => {
+      const other = await loader.load(id);
+      if (!other?.facts || depth < 0) return false;
+      const mine = other.facts.sql.some((sql) => sql.op === 'select' && sql.table?.toLowerCase() === `${party}s` && (sql.where.some((column) => PERSON.test(column)) || (sql.where.includes('id') && sql.binds.some((value) => value.asker))));
+      let shown = mine;
+      if (!shown) for (const key of new Set([...other.facts.gates, ...other.facts.feeds])) { const edge = other.calls.get(key); if (edge?.resolution === 'resolved' && edge.to?.includes('#') && (await ownRecord(edge.to, party, depth - 1))) { shown = true; break; } }
+      if (shown) { read.set(id, other); visited.add(id); }
+      return shown;
+    };
+    /** The value names the person who asks: their id, or the id of their own record. Null when a caller passes something else. */
+    const asks = async (from: Loaded, value: ValueFact, column: string, depth: number): Promise<true | null> => {
+      if (value.asker) return true;
+      const party = PARTY.exec(column)?.[1];
+      const edge = value.call === null ? undefined : from.calls.get(value.call);
+      if (party && edge?.resolution === 'resolved' && edge.to?.includes('#')) return (await ownRecord(edge.to, party, 3)) ? true : null;
+      return value.param !== null && (await passed(from.node.id, value.param, depth, (next, given, left) => asks(next, given, column, left))) ? true : null;
+    };
+    const found: Guard['basis'] = [];
+    const text = refusal.condition ?? '';
+    for (const tie of facts.ties) {
+      const close = tie.place.startByte <= refusal.place.startByte && tie.place.startLine >= refusal.place.startLine - 12;
+      if (close && (tie.held === null ? text.includes(tie.text) : new RegExp(`\\b${tie.held}\\b`).test(text)) && (await asks(body, tie.value, tie.field, 3))) found.push({ kind: tie.name, detail: tie.text, ref: place(body.node, tie.place) });
+    }
+    for (const row of rows) {
+      const column = row.where.find((one) => PARTY.test(one)) ?? (row.table?.toLowerCase() === 'users' && row.where.includes('id') ? 'id' : undefined);
+      if (column === undefined) continue;
+      for (const value of row.binds) if (await asks(body, value, column, 3)) { found.push({ kind: 'person', detail: `${row.table}: ${column}, the record of who asks`, ref: place(body.node, row.place) }); break; }
+    }
+    // `scope(c, id, canWrite)`: the caller chose the check that decides here.
+    const checks = async (from: Loaded, value: ValueFact, depth: number): Promise<Guard['basis'] | null> => {
+      const edge = value.name === null ? undefined : from.edges.find((one) => one.ref.startByte === value.name && one.resolution === 'resolved' && one.to?.includes('#'));
+      if (edge) { const own = new Set<string>(); const basis = await basisOf(edge.to!, 2, own); for (const one of own) visited.add(one); return basis.length ? basis : null; }
+      return value.param === null ? null : common(await passed(from.node.id, value.param, depth, checks));
+    };
+    for (const key of refusal.direct) {
+      const param = facts.calls.find((call) => call.key === key)?.param;
+      if (param) found.push(...(common(await passed(body.node.id, param, 3, checks)) ?? []));
+    }
+    if (!found.length) continue;
+    guard.basis = unique([...guard.basis, ...found]);
+    guard.restsOn = [...new Set([...guard.restsOn, ...[...visited].filter((one) => !handlerIds.has(one)).flatMap((one) => [one, ...loader.constantsOf(read.get(one)!)])])].sort();
   }
   const effectPath = new Map<Effect, string[]>();
   for (const effect of effects) {
@@ -544,6 +612,12 @@ function conditionBasis(node: SymbolNode, facts: FunctionFacts, refusal: Refusal
     ...(/\.role\b/.test(text) ? facts.roles.filter((role) => near(role.place)).slice(-1).map((role) => ({ kind: 'role' as const, detail: role.literals.join(', '), ref: ref(role.place) })) : []),
     ...facts.marks.filter((mark) => near(mark.place) && (mark.held === null ? text.includes(mark.text) : new RegExp(`\\b${mark.held}\\b`).test(text))).slice(-2).map((mark) => ({ kind: mark.name, detail: mark.text, ref: ref(mark.place) })),
   ];
+}
+/** What every caller's check compares. A kind that only some of them compare is not shown. */
+function common(lists: Guard['basis'][] | null): Guard['basis'] | null {
+  if (!lists?.length) return null;
+  const kept = lists.flat().filter((item) => lists.every((list) => list.some((other) => other.kind === item.kind)));
+  return kept.length ? kept : null;
 }
 function unique(basis: Guard['basis']): Guard['basis'] {
   const seen = new Set<string>();
