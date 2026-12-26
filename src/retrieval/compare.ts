@@ -41,7 +41,7 @@ export type SearchComparison = Awaited<ReturnType<typeof compareSearch>>;
 /** Counts first: a percentage alone hides how few questions stand behind it. */
 export function table(c: SearchComparison): string {
   const n = (r: { passed: number; of: number; rate: number | null }) => `${r.passed}/${r.of}${r.rate === null ? '' : ` (${(r.rate * 100).toFixed(1)}%)`}`;
-  const head = ['Search', 'Right file in 5', 'Right passage in 5', 'Citations support', 'Answers right', 'Refusals right', 'p50 / p95 ms', 'Memory MB', 'Index MB'];
-  const body = c.rows.map((r) => [r.arm, n(r.recallAt5), n(r.passageRecallAt5), n(r.citationSupport), n(r.correctAnswers), n(r.correctAbstentions), `${r.latencyMs.p50} / ${r.latencyMs.p95}`, String(Math.round(r.memoryBytes / 2 ** 20)), String(Math.round(r.indexBytes / 2 ** 20))]);
+  const head = ['Search', 'Right file in 5', 'Right passage in 5', 'Citations support', 'Questions covered', 'Answers right', 'Refusals right', 'p50 / p95 ms', 'Memory MB', 'Index MB'];
+  const body = c.rows.map((r) => [r.arm, n(r.recallAt5), n(r.passageRecallAt5), n(r.citationSupport), n(r.citationCoverage), n(r.correctAnswers), n(r.correctAbstentions), `${r.latencyMs.p50} / ${r.latencyMs.p95}`, String(Math.round(r.memoryBytes / 2 ** 20)), String(Math.round(r.indexBytes / 2 ** 20))]);
   return [head, head.map(() => '---'), ...body].map((x) => `| ${x.join(' | ')} |`).join('\n');
 }

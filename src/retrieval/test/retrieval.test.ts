@@ -11,6 +11,7 @@ import { judge, verifyClaim, type Citation } from '../claims.ts';
 import { TrigramEmbedder } from '../embed.ts';
 import { evaluate, ratio, type CaseSet } from '../evaluate.ts';
 import { placesFor, type CodeGraph } from '../graph.ts';
+import { givesAmount } from '../rank.ts';
 import { toRecords } from '../records.ts';
 import { EvidenceStore } from '../store.ts';
 import { looksLikeInstruction, numbers, sentences, tokens } from '../text.ts';
@@ -27,6 +28,10 @@ test('the frozen synthetic set gives its recorded results, and qualifies nothing
   assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [29, 30]);
   assert.deepEqual([r.correctAbstentions.passed, r.correctAbstentions.of], [15, 15]);
   assert.deepEqual(r.failures.map((f) => f.id), ['a15']);
+  // One answerable question in thirty was refused. It counts against coverage, while the claims made are all supported.
+  assert.deepEqual([r.citationSupport.rate, r.citationCoverage.passed, r.citationCoverage.of], [1, 29, 30]);
+  assert.equal(r.thresholdsMet, false, 'every citation holds, and one question in thirty has none');
+  assert.ok(r.blockers.includes('citation_coverage_below_threshold') && !r.blockers.includes('citation_support_below_threshold'));
   assert.equal(r.unauthorizedRetrievals, 0);
   assert.equal(r.qualified, false);
   assert.ok(r.blockers.includes('corpus_is_synthetic') && r.blockers.includes('no_independent_reviewer'));
@@ -269,4 +274,8 @@ test('a text withdrawn while the question is embedded never reaches the reranker
   assert.ok(seen && !(seen as string[]).some((t) => t.includes(src.quote)));
   const hits = build().store.search('relay queue retries', { reader: b.options.reader, now: b.state.now, ledger: [], commit: corpus.commit, where: { roles: ['code'] } }).hits;
   assert.ok(hits.every((h) => h.lane === 'code'));
+});
+
+test('a question for an amount is not answered by a passage without one', () => {
+  assert.deepEqual([givesAmount('How many threads run?', 'threads run in staging'), givesAmount('How many threads run?', 'three threads run'), givesAmount('How long is it kept?', 'kept for 5 days'), givesAmount('Where is it kept?', 'in a bucket')], [false, true, true, true]);
 });

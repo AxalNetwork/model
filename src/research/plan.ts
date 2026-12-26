@@ -36,9 +36,9 @@ export function deepFreeze<T>(v: T): T {
   return v;
 }
 
-export type PlanInput = { task: Task; decision: Decision; questions: Question[]; readers: 1 | 2; policyVersion: string; now: string; isAuthentic: (d: Decision) => boolean };
+export type PlanInput = { task: Task; decision: Decision; questions: Question[]; readers: 1 | 2 | 3; policyVersion: string; now: string; isAuthentic: (d: Decision) => boolean };
 
-/** Splits the questions of one authorized, read-only task. Two readers cost the same in total as one. */
+/** Splits the questions of one authorized, read-only task. Several readers cost the same in total as one. */
 export function planResearch(i: PlanInput): Plan {
   const task = assertRecord(i.task, { project: i.task.project, kind: 'Task' }), decision = assertRecord(i.decision, { project: task.project, kind: 'Decision' });
   if (task.taskType !== 'research' && task.taskType !== 'question') refuse('PLAN_INVALID', 'only a research task or a question can be split between readers');
@@ -49,20 +49,20 @@ export function planResearch(i: PlanInput): Plan {
   const no = decisionRefusal(decision, { subject: task, action: READ, policyVersion: i.policyVersion, now: i.now });
   if (no || !genuine || decision.decisionType !== 'task_authorization') refuse('NOT_AUTHORIZED', 'no standing decision authorizes this reading');
   if (i.now >= task.deadline) refuse('NOT_AUTHORIZED', 'the task is past its deadline');
-  if (i.readers !== 1 && i.readers !== 2) refuse('PLAN_INVALID', 'one or two readers');
+  if (![1, 2, 3].includes(i.readers)) refuse('PLAN_INVALID', 'one, two or three readers');
   const q = i.questions;
   if (!q.length || q.length > 12 || new Set(q.map((x) => x.id)).size !== q.length || q.some((x) => !x.id || !x.text.trim() || !FACETS.includes(x.facet))) refuse('PLAN_INVALID', 'give one to twelve questions with different ids');
 
   // Questions on one facet stay with one reader. The facets go to whichever reader has fewer questions.
   const groups = FACETS.map((f) => q.filter((x) => x.facet === f)).filter((g) => g.length);
   let downgraded: string | null = null, piles: Question[][] = [q.slice()];
-  if (i.readers === 2) {
+  if (i.readers > 1) {
     if (groups.length < 2) downgraded = 'one_facet';
     else {
-      const two: Question[][] = [[], []];
-      for (const g of [...groups].sort((a, b) => b.length - a.length)) two[two[0]!.length <= two[1]!.length ? 0 : 1]!.push(...g);
-      if (two[0]!.some((a) => two[1]!.some((b) => !separable(a.text, b.text)))) downgraded = 'questions_overlap';
-      else piles = two;
+      const several: Question[][] = Array.from({ length: Math.min(i.readers, groups.length) }, () => []);
+      for (const g of [...groups].sort((a, b) => b.length - a.length)) several.reduce((least, p) => (p.length < least.length ? p : least)).push(...g);
+      if (several.some((p, n) => several.slice(n + 1).some((r) => p.some((a) => r.some((b) => !separable(a.text, b.text)))))) downgraded = 'questions_overlap';
+      else { piles = several; if (piles.length < i.readers) downgraded = 'two_facets'; }
     }
   }
   const reserve = share(task.budget, 1, 10);
