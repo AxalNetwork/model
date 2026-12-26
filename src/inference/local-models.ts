@@ -1,17 +1,17 @@
-import { AxalError, type Sha256Digest } from '#shared';
+import { AxalError, isUtc, type Clock, type Sha256Digest } from '#shared';
 import type { Sensitivity } from './contract.ts';
 import type { InferenceGateway } from './gateway.ts';
 import type { ModelRegistry } from './registry.ts';
 import { gatewayEmbedder, gatewayReranker, type CallContext, type LocalEmbedder, type LocalReranker } from './retrieval.ts';
 
-/** What the host approves: one registered model by its digest, for one use, up to one sensitivity. */
-export type ApprovedModel = { id: string; digest: Sha256Digest; use: 'embed' | 'rerank'; sensitivity: Sensitivity };
+/** What the host approves: one registered model by its digest, for one use, up to one sensitivity, until a set time. */
+export type ApprovedModel = { id: string; digest: Sha256Digest; use: 'embed' | 'rerank'; sensitivity: Sensitivity; expiresAt: string };
 export type LocalModelOptions = {
-  gateway: InferenceGateway; registry: ModelRegistry; approved: readonly ApprovedModel[]; context: CallContext;
+  gateway: InferenceGateway; registry: ModelRegistry; approved: readonly ApprovedModel[]; context: CallContext; clock: Clock;
   /** The most texts and bytes in one call. More texts are embedded in several calls, each with its own reservation. */
   maxBatch?: number; maxBatchBytes?: number;
 };
-export const LOCAL_MODEL_CODES = ['MODEL_REF_INVALID', 'MODEL_NOT_APPROVED', 'MODEL_WITHDRAWN', 'MODEL_LIST_INVALID', 'INPUT_TOO_LARGE'] as const;
+export const LOCAL_MODEL_CODES = ['MODEL_REF_INVALID', 'MODEL_NOT_APPROVED', 'MODEL_WITHDRAWN', 'MODEL_APPROVAL_EXPIRED', 'MODEL_LIST_INVALID', 'INPUT_TOO_LARGE'] as const;
 type LocalModelCode = (typeof LOCAL_MODEL_CODES)[number];
 const stop = (code: LocalModelCode, message: string): never => { throw new AxalError(code, message); };
 const REF = /^([a-z0-9][a-z0-9._-]{0,119})@(sha256:[0-9a-f]{64})$/;
@@ -34,6 +34,7 @@ export class LocalModels {
       const { entry } = found!;
       if (entry.locality === 'hosted') stop('MODEL_LIST_INVALID', 'a hosted model cannot serve retrieval');
       if (m.use !== 'embed' && m.use !== 'rerank' || !entry.capabilities.includes(m.use)) stop('MODEL_LIST_INVALID', 'the model does not have that capability');
+      if (typeof m.expiresAt !== 'string' || !isUtc(m.expiresAt)) stop('MODEL_LIST_INVALID', 'an approval has no valid end');
       const key = `${m.use} ${m.id}@${m.digest}`;
       if (this.#approved.has(key)) stop('MODEL_LIST_INVALID', 'a model is listed twice');
       this.#approved.set(key, Object.freeze({ ...m }));
@@ -41,7 +42,7 @@ export class LocalModels {
   }
   /** What a caller may choose from. */
   list(): { ref: string; use: 'embed' | 'rerank'; dims: number | null; synthetic: boolean }[] {
-    return [...this.#approved].filter(([key]) => !this.#withdrawn.has(key)).map(([, m]) => {
+    return [...this.#approved].filter(([key]) => this.#ended(key) === null).map(([, m]) => {
       const { entry } = this.#o.registry.get(m.id)!;
       return { ref: `${m.id}@${m.digest}`, use: m.use, dims: m.use === 'embed' ? entry.embeddingDimensions : null, synthetic: entry.locality === 'synthetic' };
     });
@@ -58,7 +59,7 @@ export class LocalModels {
       local: true as const, model: inner.model, dims,
       embed: async (texts: string[]): Promise<Float32Array[]> => {
         const out: Float32Array[] = [];
-        for (const batch of this.#batches(texts)) { this.#check(key); out.push(...await inner.embed(batch)); }
+        for (const batch of this.#batches(texts)) { this.#check(key); out.push(...await inner.embed(batch)); this.#check(key); }
         return out;
       },
     });
@@ -72,7 +73,9 @@ export class LocalModels {
       score: async (query: string, texts: string[]): Promise<number[]> => {
         this.#check(key);
         if (texts.length && this.#batches(texts).length > 1) stop('INPUT_TOO_LARGE', 'too many or too long passages for one ranking');
-        return inner.score(query, texts);
+        const scores = await inner.score(query, texts);
+        this.#check(key);
+        return scores;
       },
     });
   }
@@ -84,7 +87,12 @@ export class LocalModels {
     this.#check(key);
     return { key, model };
   }
-  #check(key: string): void { if (this.#withdrawn.has(key)) stop('MODEL_WITHDRAWN', 'the approval of this model ended'); }
+  #ended(key: string): LocalModelCode | null {
+    if (this.#withdrawn.has(key)) return 'MODEL_WITHDRAWN';
+    return this.#o.clock.nowMs() >= Date.parse(this.#approved.get(key)!.expiresAt) ? 'MODEL_APPROVAL_EXPIRED' : null;
+  }
+  /** Asked before and after each call, so an answer that arrives after the end is not handed out either. */
+  #check(key: string): void { const code = this.#ended(key); if (code) stop(code, 'the approval of this model ended'); }
   #batches(texts: readonly string[]): string[][] {
     const { maxBatch = 32, maxBatchBytes = 256 * 1024 } = this.#o;
     const out: string[][] = []; let size = 0;
