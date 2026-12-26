@@ -20,21 +20,22 @@ node --disable-warning=ExperimentalWarning src/mirror/cli.ts sync --git-dir DIR 
 
 ## StudioOS at the pinned commit
 
-Commit `920cb080b13989bc4eee25d7d8b5146d02b85971`, policy `studioos/1`, manifest
-`sha256:f3342c0408d36f1fb131b1692b5964b691c3b7f52bddab0bbf5e63e5c1873531`.
+Commit `ff8f82596e4d0889904a74a712ec62a89900d7fb`, policy `studioos/1`, manifest
+`sha256:dfdeb09888979053fb1f3a5f52588501bffcf0233ae0fb6d5d9c6248449ed68c`.
 
 | Status | Paths | | Excluded because | Paths |
 | --- | --- | --- | --- | --- |
 | production | 8,439 | | generated file | 1,947 |
-| development-only | 12,402 | | binary extension | 690 |
+| development-only | 12,404 | | binary extension | 690 |
 | generated | 1,954 | | private record | 108 |
 | unknown | 1,069 | | not on the allowlist | 82 |
 | archived | 253 | | secret path | 3 |
 | staged | 73 | | archive | 1 |
 | disabled | 46 | | **Total excluded** | **2,831** |
-| preview | 15 | | **Total admitted** | **21,420** |
+| preview | 15 | | **Total admitted** | **21,422** |
 
-The previous pin was `cac104bc9730cf2c80942a48e9d924b1fb06a669`. The new one is a fast-forward of 275 commits: 303 files added,
+The previous pin was `920cb080b13989bc4eee25d7d8b5146d02b85971`. The new one is a fast-forward of 5 commits and 10 files: 2 added, 8 modified. The pin before
+it, `cac104bc9730cf2c80942a48e9d924b1fb06a669`, was 275 commits earlier: 303 files added,
 449 modified, none deleted or renamed. 19 of them are migrations, and five workflows changed. Tests cover deletion and renames.
 
 ## For other modules

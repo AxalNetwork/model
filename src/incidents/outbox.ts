@@ -7,9 +7,9 @@
  * message, and a send whose result is not known is never repeated blindly.
  */
 import { AxalError, canonicalize, deriveId, digestOf, scanValue } from '#shared';
-import { NOTIFICATION_SCHEMA, type Incident, type IncidentNotification, type NotificationKind } from './contract.ts';
+import { isReleaseIncident, NOTIFICATION_SCHEMA, type Incident, type IncidentNotification, type NotificationKind } from './contract.ts';
 
-export const OUTBOX_SCHEMA = 'axal.incident-outbox/1' as const;
+export const OUTBOX_SCHEMA = 'axal.incident-outbox/2' as const;
 export const MAX_ATTEMPTS = 3;
 
 /** `lost-before`: the message never arrived. `lost-after`: it arrived and the answer did not. The sender cannot tell them apart. */
@@ -42,7 +42,8 @@ interface Snapshot { schemaVersion: typeof OUTBOX_SCHEMA; stopped: boolean; next
 
 /** What a reader must be told about. Another failure of the same open problem is not news. */
 function stateKeyOf(incident: Incident): string {
-  const of = (state: string): unknown[] => incident.tracks.filter((track) => track.state === state).map((track) => [track.id, track.episodes]);
+  const of = (state: string): unknown[] => incident.tracks.flatMap((track) => (track.state === state ? [[track.id, track.episodes]] : []));
+  if (!isReleaseIncident(incident)) return digestOf([incident.state, incident.original?.signal ?? null, of('open'), of('unknown')]);
   return digestOf([incident.state, incident.original?.stage ?? null, incident.state === 'recovered' ? null : incident.original?.reason ?? null, of('open'), of('unknown'), incident.rollback]);
 }
 function kindOf(incident: Incident, before: IncidentNotification | undefined): NotificationKind {
@@ -51,11 +52,14 @@ function kindOf(incident: Incident, before: IncidentNotification | undefined): N
 }
 /** `repeat` counts the earlier messages that said the same, when something else was said in between. */
 export function notificationOf(incident: Incident, before?: IncidentNotification, repeat = 0): IncidentNotification {
-  const original = incident.original && { stage: incident.original.stage, kind: incident.original.kind, status: incident.original.status, reason: incident.original.reason, at: incident.original.at };
+  let original: IncidentNotification['original'] = null;
+  if (isReleaseIncident(incident)) {
+    if (incident.original) { const { stage, kind, status, reason, at } = incident.original; original = { stage, kind, status, reason, at }; }
+  } else if (incident.original) { const { signal, comparison, status, at } = incident.original; original = { signal, comparison, status, at }; }
+  const count = (state: string): number => incident.tracks.reduce((sum, track) => sum + Number(track.state === state), 0);
   const message: IncidentNotification = {
     schemaVersion: NOTIFICATION_SCHEMA, key: deriveId('ntf', incident.id, stateKeyOf(incident), incident.evidenceDigest, ...(repeat ? [repeat] : [])), incidentId: incident.id, kind: kindOf(incident, before), state: incident.state,
-    repository: incident.repository, service: incident.service, environment: incident.environment, releaseSha: incident.releaseSha, hosts: incident.hosts, original,
-    openTracks: incident.tracks.filter((track) => track.state === 'open').length, unknownTracks: incident.tracks.filter((track) => track.state === 'unknown').length,
+    subject: incident.subject, hosts: isReleaseIncident(incident) ? incident.hosts : [], original, openTracks: count('open'), unknownTracks: count('unknown'),
     uncertainty: incident.uncertainty, owner: incident.owner, ownerAction: incident.ownerAction,
   };
   if (scanValue(message).length) throw new AxalError('NOTIFICATION_SENSITIVE', 'the notification looks like it holds a secret');

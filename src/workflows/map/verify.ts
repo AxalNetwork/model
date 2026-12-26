@@ -77,6 +77,14 @@ export function diffTraces(from: WorkflowTrace, to: WorkflowTrace): TraceDiff {
     if (!guard.conditional && best.conditional) weakened.push(`${refusal(guard)} now runs in some branches only`);
     if (guard.reaches === 'answered' && best.reaches !== 'answered') weakened.push(`${refusal(guard)} may no longer reach the caller`);
   }
+  // A new way out before a guard lets a caller answer the guard by not meeting it.
+  const skipped = (trace: WorkflowTrace, ids: string[]): string => [...new Set(ids.map((id) => refusal(trace.guards.find((guard) => guard.id === id)!)))].join(', ');
+  for (const exit of to.exits) {
+    if (!exit.skips.length) continue;
+    const known = from.exits.find((other) => other.in === exit.in && other.condition === exit.condition);
+    if (!known) review.push(`${exit.in} can now leave when ${exit.condition}, before ${skipped(to, exit.skips)}`);
+    else { const [was, now] = [skipped(from, known.skips), skipped(to, exit.skips)]; if (was !== now) review.push(`${exit.in} leaves when ${exit.condition}, now before ${now}, earlier before ${was || 'no access guard'}`); }
+  }
   for (const [id, by] of [...moved].sort(([a], [b]) => (a < b ? -1 : 1))) review.push(`${id} changed, and it decides ${[...new Set(by)].join(', ')}`);
   for (const use of from.middleware) {
     const now = to.middleware.find((other) => (other.target ?? other.text) === (use.target ?? use.text));
@@ -86,7 +94,7 @@ export function diffTraces(from: WorkflowTrace, to: WorkflowTrace): TraceDiff {
   return {
     from: from.digest, to: to.digest, equal: from.digest === to.digest, guards, effects, middleware,
     frontend: compare(from.frontend.map((item) => [item.symbol, '']), to.frontend.map((item) => [item.symbol, ''])),
-    tests: compare(from.tests.map((item) => [item.path, '']), to.tests.map((item) => [item.path, ''])), weakened, review,
+    tests: compare(from.tests.map((item) => [item.path, '']), to.tests.map((item) => [item.path, ''])), exits: compare(from.exits.map((item) => [`leaves ${item.in} when ${item.condition}`, `status ${item.status ?? '?'}`]), to.exits.map((item) => [`leaves ${item.in} when ${item.condition}`, `status ${item.status ?? '?'}`])), weakened, review,
   };
 }
 
@@ -134,8 +142,7 @@ export function routeGuards(traces: readonly WorkflowTrace[]): (method: string, 
   return (method, path) => {
     const trace = traces.find((item) => item.entry.method === method.toUpperCase() && (item.entry.path === path || item.route.path === path));
     const guards = (trace?.guards ?? []).filter((guard) => ['authentication', 'authorization', 'plan'].includes(guard.kind) && guard.reaches !== 'assumed');
-    // An authorization refusal whose basis was not found is not proof of who may call.
-    const firm = guards.filter((guard) => guard.reaches === 'answered' && !guard.conditional);
-    return { established: firm.some((guard) => guard.kind === 'authentication') && firm.some((guard) => guard.basis.some((item) => item.kind !== 'feature-flag')), guards: guards.map((guard) => ({ name: `${guard.status}${guard.code ? ` ${guard.code}` : ''}${guard.basis.length ? ` (${[...new Set(guard.basis.map((item) => item.kind))].join(', ')})` : ''}`, ref: guard.ref })) };
+    // Both must be shown. A refusal that some requests can miss, or whose basis was not found, is not proof of who may call.
+    return { established: trace?.access.authentication === 'shown' && trace.access.authorization === 'shown', guards: guards.map((guard) => ({ name: `${guard.status}${guard.code ? ` ${guard.code}` : ''}${guard.basis.length ? ` (${[...new Set(guard.basis.map((item) => item.kind))].join(', ')})` : ''}`, ref: guard.ref })) };
   };
 }

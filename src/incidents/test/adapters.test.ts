@@ -30,7 +30,7 @@ it('a long wait is a delay dated at the limit, the same in every read', () => {
   assert.equal(brief(adapt({ runnerLabels: ['self-hosted'], startedAt: time(40), completedAt: time(44) }).observations)[0], 'queue passed');
   const e = engine();
   e.ingest(waiting); e.ingest(later);
-  assert.deepEqual([e.incidents()[0]!.state, e.incidents()[0]!.tracks[0]!.episodes], ['recovered', 1]);
+  assert.deepEqual([e.releases()[0]!.state, e.releases()[0]!.tracks[0]!.episodes], ['recovered', 1]);
 });
 it('a job that never ran is no pass and no failure', () => {
   assert.deepEqual(brief(adapt({ conclusion: 'cancelled', runnerAssigned: false, completedAt: time(3) }).observations), ['queue cancelled', 'execution cancelled']);

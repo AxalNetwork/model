@@ -59,7 +59,7 @@ The first hold-out run is the fairest figure. These points qualify the numbers:
 node --disable-warning=ExperimentalWarning src/graph/score.ts --graph DB --inventory fixtures/graph/holdout --misses
 ```
 
-`extract/7+link/6` gives the same symbols and dependencies found as the "After fixes" rows.
+`extract/9+link/8` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
 
 ### Agent tools and middleware
 
@@ -82,31 +82,39 @@ node --disable-warning=ExperimentalWarning src/graph/score-tools.ts --graph DB -
 
 ## StudioOS at the pinned commit
 
-Commit `920cb080b13989bc4eee25d7d8b5146d02b85971`, indexer `extract/7+link/6`, 20,406 files, digest
-`sha256:c78f9395c9c93e9a067629dfb014a00292f682058344f3b98a20125262ddb182`.
+Commit `ff8f82596e4d0889904a74a712ec62a89900d7fb`, the newest on `main` on 26 December 2026, indexer `extract/9+link/8`, 20,408 files, digest
+`sha256:e162fa4b7141131557550214056036d80e5fbe4a5129067a6cabd087051b59bd`.
 
 | Unresolved | Count | Resolved | Main reasons |
 | --- | --- | --- | --- |
-| Imports | 170 | 57,433 | 153 have a computed path |
-| Calls | 54 | 557,352 | The target module is computed, excluded or absent |
-| References | 176 | 415,846 | The same |
-| Requests | 76 | 4,319 | 35 have a computed method, 9 a computed URL, 25 match no route |
-| Mounts | 111 | 2,472 | Mostly tests that build a router in an expression |
-| Bindings used | 1,363 | 18,166 | Not in the Worker configuration: secrets and optional variables |
-| Table reads and writes | 633 | 90,082 | 478 have a computed name, 155 name no known table |
-| Decisions to files | 711 | 28,951 | The decision names a file that has since gone |
-| Files to decisions | 417 | 51,240 | No heading for that decision was found |
+| Imports | 170 | 57,439 | Most have a computed path |
+| Calls | 54 | 558,133 | The target module is computed, excluded or absent |
+| References | 176 | 416,491 | The same |
+| Requests | 60 | 4,335 | 35 have a computed method, 11 a computed URL, 3 match no route |
+| Mounts | 68 | 2,515 | Mostly tests that build a router in an expression |
+| Bindings used | 1,363 | 18,167 | Not in the Worker configuration: secrets and optional variables |
+| Table reads and writes | 633 | 90,086 | 478 have a computed name, 155 name no known table |
+| Workflow job order | 0 | 106 | |
+| Deployments | 3 | 8 | A computed or absent configuration file |
+| Decisions to files | 711 | 28,953 | The decision names a file that has since gone |
+| Files to decisions | 417 | 51,246 | No heading for that decision was found |
+
+### New in `extract/9+link/8`
+
+- **Pages.** A `<Route>` is an endpoint, with the component it shows and the role check in front of it (`ui-role:`, `ui-check:`). A check in the browser is not permission.
+- **Routes** registered in a loop, on a router that a function wraps, or on an object of functions. If a key is known only at run time, there is one call edge to each function, and its reason says so.
+- **Queues**, from the producer binding to the consumer.
+- **Deployments.** `deploys` links a workflow job to the Worker configuration it ships, and workflows that start or reuse each other are linked.
 
 Another 742,325 method calls on values of unknown type are counted per file, but no edge is claimed. Every unresolved edge is
 a row with a reason, and queries report the ones that could hide a result.
 
-Of the 25 requests that match no route, two may be real defects. A StudioOS owner should check them:
+Three requests match no route. Two may be real defects, and a StudioOS owner should check them:
 
-- `POST /api/legal/spinout/:id` (`frontend/src/lib/api.js:1320`): no source file at the pin defines it.
-- `GET /api/dashboard/stats` (`frontend/src/lib/api.js:1083`): only the Python development backend has it.
+- `POST /api/legal/spinout/:id` (`frontend/src/lib/api.js`): no source file at the pin defines it.
+- `GET /api/dashboard/stats` (`frontend/src/lib/api.js`): only the Python development backend has it.
 
-The other 23 are limits of the index or are intended: ten formation case actions and five product tester actions registered in loops, one router
-wrapped by a function, six URLs that end in an interpolated query string, and a sign-in route for development only.
+The third is a sign-in route for development only.
 
 An earlier version also listed `link-account`. That was an indexer fault: a request helper takes its method as a
 parameter that defaults to `PATCH`, and the index read `GET`. `extract/6` corrects 79 requests of this kind.
@@ -118,10 +126,11 @@ parameter that defaults to `PATCH`, and the index read `GET`. `extract/6` correc
 | Cold, 4 threads | 65.0 s | 32.6 s | 1.5 s | 22.3 s |
 | `3623f3b` to `cac104b` | 1.6 s | 2.1 s | 1.6 s | 6.0 s |
 | `cac104b` to `920cb08`, all files already parsed | 0.9 s | 3.0 s | 1.4 s | 6.2 s |
+| `920cb08` to `ff8f825`, all files already parsed | 1.2 s | 1.6 s | 1.7 s | 5.2 s |
 
 The cold build was timed with `extract/5` while other work ran; with `extract/4` on a quiet machine it took 53, 26, 1
 and 20 s. The second build linked 6 files and rewrote 11. Its 2,126,016 rows are identical to those of the clean build. The third linked 763
-of 20,406 files with `extract/7+link/6` and has the same digest as a build that linked them all. A test
+of 20,406 files with `extract/7+link/6`, and the fourth 8 of 20,408 with `extract/9+link/8`. Both have the same digest as a build that linked every file. A test
 repeats this comparison over 25 random edits with a fixed seed. A cold build peaks at about 2.5 GB of memory, the
 database is 251 MB, and a query takes 2 to 5 s from the command line, including opening the file.
 

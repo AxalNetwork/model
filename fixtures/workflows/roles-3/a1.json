@@ -1,0 +1,208 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/advisor.ts",
+  "cloudflare-worker/src/services/advisor/guardrails.ts",
+  "cloudflare-worker/src/services/advisor/tools.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/advisor/tool/auto",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 1481,
+   "function": "advisor.toolAuto"
+  },
+  {
+   "file": "frontend/src/components/advisor/PersonalAdvisor.jsx",
+   "line": 807,
+   "function": "submitToolAuto"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 140,
+   "status": 403,
+   "code": null,
+   "condition": "an admin sends the request from a founder or exploring preview shell",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 670,
+   "status": 503,
+   "code": "disabled",
+   "condition": "the advisor is switched off",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 692,
+   "status": 423,
+   "code": null,
+   "condition": "the caller's advisor access is locked",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 2986,
+   "status": 400,
+   "code": null,
+   "condition": "message is empty or over 2000 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3005,
+   "status": 403,
+   "code": "assist_off",
+   "condition": "AI assistance is switched off for this page",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3062,
+   "status": 403,
+   "code": null,
+   "condition": "the tool gate refused: persona may not use the tool, suspicious arguments, another user id in the arguments, or an admin without the needed tier",
+   "authority": [
+    "role",
+    "person"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3062,
+   "status": 429,
+   "code": null,
+   "condition": "hourly tool-call limit or daily AI budget reached",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3073,
+   "status": 500,
+   "code": null,
+   "condition": "the chosen tool threw",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 458,
+   "op": "insert",
+   "table": "advisor_conversations"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 532,
+   "op": "insert",
+   "table": "advisor_messages"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 545,
+   "op": "insert",
+   "table": "advisor_messages"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3090,
+   "op": "insert",
+   "table": "activity_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisor/guardrails.ts",
+   "line": 560,
+   "op": "insert",
+   "table": "advisor_turn_audit"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "No request id or unique key on the caller's input; each call adds messages, an activity row and an audit row."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/advisor.ts:176",
+    "cloudflare-worker/src/routes/advisor.ts:139",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "partial",
+   "lines": [
+    "cloudflare-worker/src/routes/advisor.ts:140",
+    "cloudflare-worker/src/services/advisor/guardrails.ts:284",
+    "cloudflare-worker/src/routes/advisor.ts:3062"
+   ],
+   "why": "The persona (from the role) is compared per tool only after the conversation and the user message are stored. The preview check at 140 comes first but only applies to an admin with a preview header."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "partial",
+   "lines": [
+    "cloudflare-worker/src/services/advisor/guardrails.ts:320",
+    "cloudflare-worker/src/routes/advisor.ts:3062"
+   ],
+   "why": "A user id in the model's arguments must be the caller's, but this runs after the first writes, only when such an argument exists, and not for an admin. The conversation itself is read and created by the caller's own id."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No venture or project is compared; tools only search or build links."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "advisor.ts:3062 is one return with a dynamic status (3057-3058), labelled once for 403 and once for 429. The reasons come from guardrails.ts: 285 persona_mismatch, 289 tier_required, 309 invalid_args, 321 entity_forbidden, 334 rate_limited, 343 cost_exceeded. Those lines carry no HTTP status, so they are not labelled as refusals.",
+  "The 409 for no_conversation (guardrails.ts:275) and unknown_tool (279) cannot be reached: a conversation always exists by then, and isToolName accepts only allowlisted tools.",
+  "A missing plan does not refuse a non-admin: the answer is 200 with the paywall tool (3047-3055).",
+  "A caller with persona 'unknown' (exploring, no suggested role) is refused even for the fallback openPage tool.",
+  "advisor.ts:140 answers 'role_preview_read_only' from util/investorPreview.ts. advisor.ts:670 names 'disabled' in its reason field, not in an error code field. advisor.ts:692 has a dynamic reason ('user_locked', or 'disabled' in a race); the lock is treated as account state, so authority is empty; arguable.",
+  "advisor.ts:3005 is a refusal by a setting read in services/aiRouter.ts, so authority is empty. aiRouter may already have written its own usage or budget rows (ai_usage_logs and others) by then; those are outside the window and beforeFirstWrite counts window writes only.",
+  "advisor.ts:545 is the fallback for 532 on an older schema; one of the two runs per message. guardrails.ts also writes KV counters.",
+  "All tools in tools.ts are read-only. No notice is sent on this route."
+ ]
+}

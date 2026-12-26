@@ -52,6 +52,8 @@ if (command === 'build') {
     case 'tests': print(graph.applicableTests(rest)); break;
     case 'decisions': print(graph.decisions(first)); break;
     case 'table': print(graph.tableHistory(first)); break;
+    case 'page': print(graph.pages(rest[0])); break;
+    case 'deployments': print(graph.deployments(rest[0])); break;
     case 'route': print(graph.route(first, rest[1] ?? '/')); break;
     default: throw new Error(`unknown command: ${command}`);
   }

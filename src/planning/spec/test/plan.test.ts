@@ -30,7 +30,7 @@ test('the four recorded cases give a checked scope and the expected operation', 
   assert.deepEqual(roles(feature, 'write'), [ROUTES]);
   assert.equal(feature.specification.migration.need, 'required');
   assert.deepEqual(feature.specification.capabilities.map((item) => [item.subject.name, item.state]), [['POST /api/deals/:id/export', 'absent'], ['deals', 'exists']]);
-  assert.deepEqual(feature.specification.dependencies, [{ issue: 30, state: 'open' }]);
+  assert.deepEqual(feature.specification.dependencies, [{ issue: 30, state: 'open', via: null }]);
   assert.deepEqual(feature.specification.exclusions, ['Exports of more than one deal.']);
   assert.equal(feature.specification.tests.maySkip, false);
 

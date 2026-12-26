@@ -1,0 +1,29 @@
+{
+ "note": "Synthetic. Times are hours after the epoch; each reading is `[status, from, to, value, extra]`. Fields that are not given take the defaults.",
+ "epoch": "2026-01-05T00:00:00.000Z",
+ "scope": {
+  "repository": "example/product",
+  "services": { "web": { "hosts": ["www.example.test"] } },
+  "resources": [
+   { "kind": "resource", "project": "product", "account": "main", "resource": "jobs", "resourceKind": "queue", "environment": "production" },
+   { "kind": "resource", "project": "product", "account": "other", "resource": "jobs", "resourceKind": "queue", "environment": "production" },
+   { "kind": "resource", "project": "product", "account": "main", "resource": "jobs-dev", "resourceKind": "queue", "environment": "development" },
+   { "kind": "resource", "project": "product", "account": "main", "resource": "main", "resourceKind": "account", "environment": "shared" }
+  ]
+ },
+ "defaults": { "project": "product", "account": "main", "resource": "jobs", "resourceKind": "queue", "environment": "production", "signal": "queue-dead-letters", "comparison": "limit", "threshold": 5, "source": "cloudflare-metric" },
+ "scenarios": [
+  { "id": "recovered-later", "issue": "A later complete window is within the limit.", "readings": [["anomaly", 0, 1, 9], ["normal", 1, 2, 0]], "state": "recovered", "uncertainty": [], "messages": ["opened", "recovered"] },
+  { "id": "overlapping-window", "issue": "A sliding window holds part of the bad hour.", "readings": [["anomaly", 0, 2, 9], ["normal", 1, 3, 2]], "state": "open", "uncertainty": ["overlapping-window"], "messages": ["opened"] },
+  { "id": "evidence-lost", "issue": "Nobody could read the queue after the problem.", "readings": [["anomaly", 0, 1, 9], ["unknown", 1, 2, null, { "gap": "access-lost" }]], "state": "open", "uncertainty": ["signal-lost"], "messages": ["opened"] },
+  { "id": "stale-reading", "issue": "A good reading was out of date when it arrived.", "readings": [["anomaly", 0, 1, 9], ["normal", 1, 2, 0, { "receivedHour": 9, "staleHour": 4 }]], "state": "open", "uncertainty": ["stale-reading"], "messages": ["opened"] },
+  { "id": "looser-rule", "issue": "The limit was raised after the problem.", "readings": [["anomaly", 0, 1, 9], ["normal", 1, 2, 9, { "threshold": 50, "rule": "looser" }]], "state": "open", "uncertainty": ["other-rule"], "messages": ["opened"] },
+  { "id": "account-total", "issue": "A total of the account is normal. It does not show this queue.", "readings": [["anomaly", 0, 1, 9], ["normal", 1, 2, 1, { "attribution": "shared" }]], "state": "open", "uncertainty": ["shared-measurement"], "messages": ["opened"] },
+  { "id": "lower-bound", "issue": "Hours are missing, and what was seen is already too much.", "readings": [["anomaly", 0, 1, null, { "lowerBound": 7, "gap": "partial-read" }]], "state": "open", "uncertainty": [], "messages": ["opened"] },
+  { "id": "never-read", "issue": "The reading never arrived.", "readings": [["unknown", 0, 1, null, { "gap": "not-collected" }]], "state": "unknown", "uncertainty": ["signal-lost"], "messages": ["unknown"] },
+  { "id": "read-again", "issue": "The same window was complete on the second read.", "readings": [["unknown", 0, 1, null, { "gap": "partial-read" }], ["normal", 0, 1, 1]], "state": "recovered", "uncertainty": ["signal-lost"], "messages": ["unknown", "recovered"] },
+  { "id": "lost-after-recovery", "issue": "The signal was lost after a real recovery.", "readings": [["anomaly", 0, 1, 9], ["normal", 1, 2, 0], ["unknown", 2, 3, null, { "gap": "rate-limited" }]], "state": "unknown", "uncertainty": ["signal-lost"], "messages": ["opened", "recovered", "unknown"] },
+  { "id": "second-episode", "issue": "The same signal failed again.", "readings": [["anomaly", 0, 1, 9], ["normal", 1, 2, 0], ["anomaly", 2, 3, 8]], "state": "open", "uncertainty": [], "messages": ["opened", "recovered", "reopened"] },
+  { "id": "always-normal", "issue": "Nothing happened.", "readings": [["normal", 0, 1, 0], ["normal", 1, 2, 5]], "state": null, "uncertainty": [], "messages": [] }
+ ]
+}

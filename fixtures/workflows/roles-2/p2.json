@@ -1,0 +1,95 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/testing.ts",
+  "cloudflare-worker/src/services/testing.ts",
+  "cloudflare-worker/src/routes/_partner_workspace_helpers.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/partner/testing/programmes/:uid/submit",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/productTesting.js",
+   "line": 90,
+   "function": "submit"
+  },
+  {
+   "file": "frontend/src/pages/partner/offers/TestingZone.jsx",
+   "line": 156,
+   "function": "TestingZone"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_partner_workspace_helpers.ts",
+   "line": 95,
+   "status": 403,
+   "code": null,
+   "condition": "caller neither partner nor admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/testing.ts",
+   "line": 197,
+   "status": 404,
+   "code": null,
+   "condition": "programme missing or another firm owns it",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/testing.ts",
+   "line": 789,
+   "status": 409,
+   "code": "not_submittable",
+   "condition": "programme is not a draft",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/testing.ts",
+   "line": 662,
+   "op": "insert",
+   "table": "testing_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/testing.ts",
+   "line": 777,
+   "op": "update",
+   "table": "testing_programmes"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "Line 787 (409 not_submittable for an HQ programme) is not listed: the partner scope in ownerWhere returns only partner-owned programmes.",
+  "Line 197: wire code not_found, set by NOT_FOUND(). It is also reached by the read-back after the write; marked for the first read.",
+  "Line 789 follows a conditional UPDATE that changed no row, so it is after the first write statement.",
+  "requirePartnerProfile (routes/_t13t14t15_helpers.ts 228 and 235) can also refuse, 403 or 400, outside the window.",
+  "testing_events is an audit trail, not a notification table.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}

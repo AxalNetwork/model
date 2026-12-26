@@ -5,7 +5,7 @@ import { engine, R, random, shuffled, smoke, test } from './support.ts';
 
 const fail = test('failed', { runId: 1, attempt: 1, start: 0, at: 5 });
 const pass = test('passed', { runId: 1, attempt: 2, start: 6, at: 8 });
-const world = (events: OperationalObservation[]) => { const e = engine(); e.ingest(events); return e.incidents(); };
+const world = (events: OperationalObservation[]) => { const e = engine(); e.ingest(events); return e.releases(); };
 /** `n` releases that each have one failure. */
 const many = (n: number) => world(Array.from({ length: n }, (_, i) => test('failed', { runId: i + 1, attempt: 1, start: 0, at: 5, releaseSha: (i + 1).toString(16).padStart(40, '0') })));
 const kinds = (sink: MemorySink): string[] => sink.messages.map((message) => message.kind);
@@ -19,7 +19,8 @@ it('a message is closed metadata', () => {
   const outbox = new Outbox({ sink: new MemorySink() });
   outbox.plan(world([smoke('failed', { start: 0, at: 1 })]));
   const { message } = outbox.deliveries()[0]!;
-  assert.deepEqual(Object.keys(message).sort(), ['environment', 'hosts', 'incidentId', 'key', 'kind', 'openTracks', 'original', 'owner', 'ownerAction', 'releaseSha', 'repository', 'schemaVersion', 'service', 'state', 'uncertainty', 'unknownTracks']);
+  assert.deepEqual(Object.keys(message).sort(), ['hosts', 'incidentId', 'key', 'kind', 'openTracks', 'original', 'owner', 'ownerAction', 'schemaVersion', 'state', 'subject', 'uncertainty', 'unknownTracks']);
+  assert.deepEqual(Object.keys(message.subject).sort(), ['environment', 'kind', 'releaseSha', 'repository', 'service']);
   assert.doesNotMatch(JSON.stringify(message), /https?:|@|token|channel/i);
 });
 it('repeats of a known problem are not news, and planning twice sends once', () => {
@@ -141,12 +142,12 @@ it('200 random runs with faults and crashes: no key arrives twice, and the last 
     const sink = new MemorySink((attempt) => (attempt > 60 || next() < 0.6 ? null : next() < 0.5 ? 'lost-before' : 'lost-after'));
     let outbox = new Outbox({ sink });
     const e = engine();
-    const tick = (): void => { outbox.plan(e.incidents()); outbox.drain(1); if (next() < 0.5) outbox = Outbox.restore(outbox.snapshot(), { sink }); if (next() < 0.7) outbox.reconcile(); };
+    const tick = (): void => { outbox.plan(e.releases()); outbox.drain(1); if (next() < 0.5) outbox = Outbox.restore(outbox.snapshot(), { sink }); if (next() < 0.7) outbox.reconcile(); };
     for (const one of events) { e.ingest([one]); tick(); }
-    for (let i = 0; i < 6; i += 1) { outbox.reconcile(); outbox.plan(e.incidents()); outbox.drain(); }
+    for (let i = 0; i < 6; i += 1) { outbox.reconcile(); outbox.plan(e.releases()); outbox.drain(); }
     const keys = sink.messages.map((message) => message.key);
     assert.equal(new Set(keys).size, keys.length, `seed ${seed}`);
     const last = outbox.deliveries().at(-1)!;
-    if (last.state === 'delivered') assert.equal(sink.messages.at(-1)!.state, e.incidents()[0]!.state, `seed ${seed}`); else assert.equal(last.state, 'failed', `seed ${seed}`);
+    if (last.state === 'delivered') assert.equal(sink.messages.at(-1)!.state, e.releases()[0]!.state, `seed ${seed}`); else assert.equal(last.state, 'failed', `seed ${seed}`);
   }
 });

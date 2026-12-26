@@ -27,7 +27,7 @@ it('10,000 events in batches of 500: nothing dropped, a bounded outbox and one m
     slowest = Math.max(slowest, performance.now() - step);
     peak = Math.max(peak, process.memoryUsage().heapUsed);
   }
-  const incidents = e.incidents();
+  const incidents = e.releases();
   let rounds = 0;
   while (outbox.plan(incidents).deferred.length || outbox.drain(100).remaining) { outbox.drain(100); rounds += 1; assert.ok(rounds < 20); }
   outbox.drain(100);
@@ -38,7 +38,7 @@ it('10,000 events in batches of 500: nothing dropped, a bounded outbox and one m
   assert.equal(stats.maxLagMs, 60_000);
   const straight = engine({ maxBatch: 10_000 });
   straight.ingest(events);
-  assert.equal(canonicalize(straight.incidents()), canonicalize(incidents));
+  assert.equal(canonicalize(straight.releases()), canonicalize(incidents));
   t.diagnostic(`10,000 events in ${total.toFixed(0)} ms, slowest batch ${slowest.toFixed(0)} ms, peak heap ${(peak / 2 ** 20).toFixed(0)} MB, dropped 0`);
   assert.ok(total < 30_000);
 });
@@ -46,9 +46,9 @@ it('10,000 events of one incident stay quick', (t) => {
   const events = Array.from({ length: 10_000 }, (_, i) => test(i % 2 ? 'passed' : 'failed', { runId: i + 1, attempt: 1, start: i, at: i + 0.5 }));
   const e = engine();
   const began = performance.now();
-  for (let from = 0; from < events.length; from += 500) { e.ingest(events.slice(from, from + 500)); e.incidents(); }
+  for (let from = 0; from < events.length; from += 500) { e.ingest(events.slice(from, from + 500)); e.releases(); }
   const total = performance.now() - began;
-  assert.deepEqual([e.incidents()[0]!.state, e.incidents()[0]!.tracks[0]!.episodes], ['recovered', 5_000]);
+  assert.deepEqual([e.releases()[0]!.state, e.releases()[0]!.tracks[0]!.episodes], ['recovered', 5_000]);
   t.diagnostic(`one incident of 10,000 events, read after each batch, in ${total.toFixed(0)} ms`);
   assert.ok(total < 30_000);
 });

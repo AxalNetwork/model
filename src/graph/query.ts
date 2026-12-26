@@ -3,7 +3,7 @@ import { AxalError, openDatabase, type Clock, type Database } from '#shared';
 import type { SourceRef } from '../mirror/index.ts';
 import { SOURCE_REF_SCHEMA } from '../mirror/index.ts';
 import { matchPath, type Applied } from './compose.ts';
-import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type EndpointView, type GraphEdge, type MiddlewareUse, type RouteView, type ToolView, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolQuery } from './contract.ts';
+import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type EndpointView, type GraphEdge, type MiddlewareUse, type PageView, type RouteView, type ToolView, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolQuery } from './contract.ts';
 import { EDGE_KINDS, EDGE_SELECT, edgeRow, type EdgeRow } from './store.ts';
 
 const k = (...kinds: EdgeKind[]): string => kinds.map((kind) => EDGE_KINDS.indexOf(kind)).join(',');
@@ -98,12 +98,12 @@ export class Graph implements GraphQueries {
     const name = symbolId.slice(symbolId.indexOf('#') + 1).split('.').at(-1)!.replace(/~\d+$/, '');
     return this.result(id === null ? [] : this.edges(`e.dst = ? AND e.kind IN (${kinds})`, [id], limit), limit, this.gaps(kinds, name));
   }
-  references(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'runs', 'cites', 'mounts'), limit); }
+  references(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'runs', 'deploys', 'cites', 'mounts'), limit); }
   callers(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'handles'), limit); }
 
   /** Files that depend on `id`, one step away. Prose and decisions cite code without depending on it. */
   private dependants(id: number): { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }[] {
-    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'registers');
+    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'deploys', 'registers');
     const seen = new Map<number, { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }>();
     const take = (rows: Record<string, unknown>[]): void => {
       for (const row of rows) { const path = Number(row['path']); if (path !== id && !seen.has(path)) seen.set(path, { path, kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: row['at'] as string }); }
@@ -226,6 +226,23 @@ export class Graph implements GraphQueries {
     });
     const silent = results.filter((entry) => entry.requires.length === 0);
     return this.result(results, DEFAULT_LIMIT, silent.length ? [{ reason: 'tools whose declaration states no scope or access level; the check, if any, is elsewhere', count: silent.length, examples: silent.slice(0, 3).map((entry) => entry.tool.ref) }] : [], name !== undefined && results.length > 1 ? 'ambiguous' : undefined);
+  }
+
+  pages(path?: string): QueryResult<PageView> {
+    const rows = this.db.all(`SELECT n.id, p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path
+      WHERE n.kind = 'page' AND f.role != 'test' ORDER BY p.text, n.b1`);
+    const partly = (row: Record<string, unknown>): boolean => /^(?:\*\/|\?)/.test(row['name'] as string);
+    const named = path === undefined ? rows : rows.filter((row) => row['name'] !== '*' && !partly(row) && matchPath(row['name'] as string, path.replace(/[?#].*$/, '')) === 2);
+    // The catch-all answers only when no page has the path.
+    const found = named.length ? named : rows.filter((row) => row['name'] === '*');
+    const results = found.map((row) => { const page = this.node(row); const id = Number(row['id']); return { page, path: page.name, renders: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), requires: this.edges(`e.src = ? AND e.kind = ${k('requires')}`, [id]) }; });
+    const partial = rows.filter(partly);
+    return this.result(results, DEFAULT_LIMIT, partial.length ? [{ reason: 'pages whose full path depends on where their router is mounted', count: partial.length, examples: partial.slice(0, 3).map((row) => this.node(row).ref) }] : []);
+  }
+  deployments(config?: string): QueryResult<GraphEdge> {
+    const edges = this.edges(`e.kind = ${k('deploys')}`, []);
+    const lost = edges.filter((edge) => edge.to === null);
+    return this.result(config === undefined ? edges : edges.filter((edge) => edge.to === config), DEFAULT_LIMIT, config !== undefined && lost.length ? [{ reason: 'deployments whose configuration is computed or absent', count: lost.length, examples: lost.slice(0, 3).map((edge) => edge.ref) }] : []);
   }
 
   route(method: string, path: string): QueryResult<RouteView> {
