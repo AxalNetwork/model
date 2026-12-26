@@ -65,7 +65,7 @@ test('profiles are checked, and two projects cannot claim one resource', () => {
 
 test('a cursor key needs 32 bytes, and another key does not open a cursor', () => {
   assert.throws(() => new CursorBox(new Uint8Array(31)), { code: 'CURSOR_KEY_INVALID' });
-  const state = { page: 2, provider: null, expiresAt: 10 };
+  const state = { page: 2, provider: null, seen: 5, last: null, expiresAt: 10 };
   const [a, b] = [new CursorBox(new Uint8Array(32)), new CursorBox(new Uint8Array(32).fill(1))];
   const sealed = a.seal(state, { x: 1 });
   assert.deepEqual([a.open(sealed, { x: 1 }, 9), a.open(sealed, { x: 1 }, 10), a.open(sealed, { x: 2 }, 9), b.open(sealed, { x: 1 }, 9)], [state, null, null, null]);

@@ -21,7 +21,7 @@ Record the result in `contracts/qualification.json` with the digest below, the c
 | --- | --- | --- |
 | [account.get](#accountget) | not qualified | `sha256:3d6bcf73c814b5fcbc256f0e7febd26d511f985e333a985d3199226e1a859714` |
 | [ai_gateway.get](#ai_gatewayget) | not qualified | `sha256:3f6956cf9f7cbef071647727d8edfb2a4f8807c0fbbb508f6748ab5f9670114b` |
-| [ai_gateway.list](#ai_gatewaylist) | not qualified | `sha256:a4d3bf7b84d58c9d8e402217986b0581783f9954e5c77406a4d3c070d1b72ae6` |
+| [ai_gateway.list](#ai_gatewaylist) | not qualified | `sha256:f5fd0b5ed2abdf8ad142574c5100b90198d69aa5f9d7f0005df5ff1b43469289` |
 | [analytics.limits.get](#analyticslimitsget) | not qualified | `sha256:3c4ba4df21407d135fe9944e42fc519460312744f83d8ca3c7d23c30e01b6975` |
 | [builds.list](#buildslist) | not qualified | `sha256:420b3daf7fec26525bbb9d4d69a141e6378938214be4e1222dfd414e1e29f056` |
 | [builds.triggers.list](#buildstriggerslist) | not qualified | `sha256:79879ee36faf7788c6d49dd34171f4ecb3ad6b8db15ef1bc3d84d1ddc3d8187d` |
@@ -53,8 +53,8 @@ Record the result in `contracts/qualification.json` with the digest below, the c
 | [workers.settings.get](#workerssettingsget) | not qualified | `sha256:01f42cacc9eb9c948ab4438f43d9f8bd959d592c95fff21fd741eb1f2eb836a8` |
 | [workers.subdomain.get](#workerssubdomainget) | not qualified | `sha256:5f916074a36fd0d5882bd609560bf93209699fcc3b5ccf17198cf84ea8dc75ef` |
 | [workers.versions.get](#workersversionsget) | not qualified | `sha256:c8d1a51cbc173e00c907c8a7cf234d213f5f17a24c6669634e675df8a285189e` |
-| [workers.versions.list](#workersversionslist) | not qualified | `sha256:25ab1ec8fd1c1b4788d248842f49331a23683dff224af5774ccf6cb9d2ce4ddd` |
-| [workers_ai.models.list](#workers_aimodelslist) | not qualified | `sha256:b28ec644442b54d4e93cc76405a1f472eaec692834a85a262b96859d1fff1417` |
+| [workers.versions.list](#workersversionslist) | not qualified | `sha256:b3e2de7d63cf5d11bc9fef9ce2d9d851438615234ce4257d6c3894641793d52d` |
+| [workers_ai.models.list](#workers_aimodelslist) | not qualified | `sha256:adc47df37e8799667d928d03f648ed2d762a6b8890c882d2f077a3e319769751` |
 | [workflows.get](#workflowsget) | not qualified | `sha256:6bb8c14c827e554076da13343b991b9086dfb79eb4590601bc2f6c4fdf4b57da` |
 | [workflows.list](#workflowslist) | not qualified | `sha256:6509e5ee25ea469605436ddb3f38f9d437028f674197633e68efd4cdf00b8574` |
 | [workflows.versions.list](#workflowsversionslist) | not qualified | `sha256:83ae033ae7d0da2c2a1c6580c00997f142e64a2e308f6654efa59729c48e4e6c` |
@@ -96,7 +96,7 @@ State: not qualified. [Reference](operations.md#ai_gatewaylist)
 
 - [ ] The credential holds only one of "AI Gateway Metadata Read", "AI Gateway Read", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.
 - [ ] Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.
-- [ ] The end is found when the last page is exactly full.
+- [ ] The end is an empty page after the last entry, and the page number has an effect.
 - [ ] A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.
 
 ## analytics.limits.get
@@ -339,7 +339,7 @@ State: not qualified. [Reference](operations.md#workersversionslist)
 
 - [ ] The credential holds only "Workers Scripts Read", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.
 - [ ] Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.
-- [ ] The end is found when the last page is exactly full.
+- [ ] The end is an empty page after the last entry, and the page number has an effect.
 
 ## workers_ai.models.list
 
@@ -347,7 +347,7 @@ State: not qualified. [Reference](operations.md#workers_aimodelslist)
 
 - [ ] The credential holds only one of "Workers AI Metadata Read", "Workers AI Read", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.
 - [ ] Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.
-- [ ] The end is found when the last page is exactly full.
+- [ ] The end is an empty page after the last entry, and the page number has an effect.
 
 ## workflows.get
 
