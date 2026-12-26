@@ -5,42 +5,17 @@ import { HOUR, PROJECT, REPOSITORY, signerOf, World, type SyntheticPrincipal } f
 import { createConnector, createHostReader, type ConnectorOptions, type Limits } from '../architecture/connector.ts';
 import { createHostRegistry, createRegistry, type Registry } from '../architecture/define.ts';
 import { coreOperations } from '../architecture/operations.ts';
-import { RESOURCE_KINDS, type Connector, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type ProjectProfile, type ResourceKind, type ScopeEntry, type Target } from '../architecture/types.ts';
+import type { Connector, ProjectProfile, Target } from '../architecture/types.ts';
 import { brokerRendering, classifyCloudflare, engineAuthorization } from '../host/index.ts';
 import { hostOperations } from '../architecture/host-operations.ts';
 import type { HostReader } from '../architecture/host-records.ts';
 import { describeRead } from '../security/profile.ts';
 import { buildAccount, MockCloudflare, type Account } from './mock-cloudflare.ts';
+import { profileOf, SyntheticCredentials, targetOf } from './portable.ts';
 
+export { entriesOf, profileOf, READ_GROUPS, SyntheticCredentials, targetOf } from './portable.ts';
 export const registry = createRegistry(coreOperations);
 export const hostRegistry = createHostRegistry(hostOperations);
-const NAMES: Record<Exclude<ResourceKind, 'zone' | 'durable_object' | 'r2'>, [keyof Account, string, string]> = {
-  worker: ['workers', 'id', 'tag'], d1: ['d1', 'name', 'uuid'], kv: ['kv', 'title', 'id'], queue: ['queues', 'queue_name', 'queue_id'], vectorize: ['vectorize', 'name', 'name'], ai_gateway: ['gateways', 'id', 'id'], workflow: ['workflows', 'name', 'name'], container: ['containers', 'name', 'id'],
-};
-/** Every resource of an account with one of these names. */
-export function entriesOf(account: Account, kind: ResourceKind, names: readonly string[], jurisdictions: readonly Jurisdiction[] = ['default']): ScopeEntry[] {
-  if (kind === 'r2') return account.r2.filter((b) => names.includes(String(b['name'])) && (jurisdictions as readonly unknown[]).includes(b['jurisdiction'])).map((b) => ({ name: String(b['name']), id: String(b['name']), ...(b['jurisdiction'] === 'default' ? {} : { jurisdiction: b['jurisdiction'] as Jurisdiction }) }));
-  if (kind === 'zone') return account.zones.map((z) => ({ name: String(z['name']), id: String(z['id']) }));
-  if (kind === 'durable_object') return account.durableObjects.filter((d) => names.includes(String(d['script']))).map((d) => ({ name: String(d['name']), id: String(d['id']) }));
-  const [list, name, id] = NAMES[kind];
-  return (account[list] as Record<string, unknown>[]).filter((x) => names.includes(String(x[name]))).map((x) => ({ name: String(x[name]), id: String(x[id]) }));
-}
-export const targetOf = (account: Account, alias: string, credentialRef: string, names: readonly string[] | '*', environment: Environment = 'production'): Target => ({
-  alias, accountId: account.id, environment, credentialRef,
-  resources: Object.fromEntries(RESOURCE_KINDS.map((k) => [k, names === '*' && k !== 'zone' ? '*' : entriesOf(account, k, names === '*' ? [] : names)])),
-});
-export const profileOf = (project: string, targets: Target[]): ProjectProfile => ({ schemaVersion: '1.0.0', kind: 'CloudflareProjectProfile', project, revision: 1, targets });
-
-export const READ_GROUPS = [...new Set(coreOperations.flatMap((o) => o.permission.anyOf))].sort();
-/** Credentials for tests. The values are labels and open nothing. */
-export class SyntheticCredentials implements CredentialProvider {
-  readonly claims = new Map<string, CredentialClaims>();
-  readonly values = new Map<string, string>();
-  uses = 0;
-  add(ref: string, value: string, claims: Partial<CredentialClaims> & { accountId: string }): this { this.values.set(ref, value); this.claims.set(ref, { permissionGroups: READ_GROUPS, expiresAt: null, active: true, ...claims }); return this; }
-  describe(ref: string): CredentialClaims | null { return this.claims.get(ref) ?? null; }
-  async withCredential<T>(ref: string, use: (credential: string) => Promise<T>): Promise<T> { this.uses += 1; return use(this.values.get(ref) ?? ''); }
-}
 
 export type Setup = {
   project?: string; targets?: (alpha: Account, beta: Account) => Target[]; principal?: SyntheticPrincipal; operations?: readonly string[]; grant?: Partial<CapabilityGrant>;

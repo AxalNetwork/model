@@ -10,6 +10,6 @@ export { CredentialHost, manifestDigest, signManifest, verifyToken, type Credent
 export { commandVault, type CommandVaultOptions } from './security/vault.ts';
 export { MemoryCredentialState, MemoryRate, RATE_WINDOW_MS, SharedState, type CredentialState } from './security/rate.ts';
 export { createHttpTransport } from './transport/http.ts';
-export { readInventory, reconcile, staleSources, type Conflict, type Gap, type Intended, type Inventory, type InventoryEdge, type InventoryNode, type InventorySource } from './inventory/inventory.ts';
+export { nodeIdOf, readInventory, reconcile, staleSources, type Conflict, type CoverageGap, type Gap, type Intended, type Inventory, type InventoryEdge, type InventoryNode, type InventorySource } from './inventory/inventory.ts';
 export { callTool, functionTools, localSystemRule, runFunctionCall, toolName, toolsOf, type Tool, type ToolResult } from './mcp/tools.ts';
 export { McpSession, serveStdio, type McpOptions, type StdioOptions } from './mcp/server.ts';
