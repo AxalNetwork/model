@@ -1,7 +1,7 @@
 /**
  * How a host of this repository puts the parts together. Everything private comes in from outside: the
  * profile, the signed credential manifest, the vault, the signer and the cursor key. Not enabled
- * anywhere: a live run needs the qualification in docs/qualification.md first.
+ * anywhere: a live run needs the qualification in docs/checklist.md first.
  */
 import type { KeyObject } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
