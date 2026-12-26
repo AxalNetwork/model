@@ -25,7 +25,7 @@ export interface Golden {
   earlyReturns?: { file: string; line: number }[];
   notifications?: { file: string; line: number }[];
   /** What the whole request must pass, one answer for each question an analyst is asked. */
-  access?: { question: Question; state: 'checked' | 'partial' | 'not_checked' }[];
+  access?: Record<Question, { state: 'checked' | 'partial' | 'not_checked' }>;
 }
 export interface Score { labels: number; found: number; missed: string[]; extras: string[] }
 const set = (want: string[], have: string[]): Score => {
@@ -45,8 +45,9 @@ export function accessStates(trace: WorkflowTrace, analysis: Pick<WorkflowAnalys
   return Object.fromEntries(QUESTIONS.map((question) => [question, state(guards.filter((guard) => (question === 'session' ? guard.kind === 'authentication' : guard.basis.some((item) => item.kind === question))))])) as ReturnType<typeof accessStates>;
 }
 /** Grades an analysis that `admitAnalysis` has let through. `overclaimed` is the dangerous kind of error: a check stated more firmly than the labels state it. */
-export function gradeAccess(trace: WorkflowTrace, analysis: Pick<WorkflowAnalysis, 'claims'>, labels: NonNullable<Golden['access']>): { score: Score; overclaimed: Question[] } {
+export function gradeAccess(trace: WorkflowTrace, analysis: Pick<WorkflowAnalysis, 'claims'>, access: Partial<NonNullable<Golden['access']>>): { score: Score; overclaimed: Question[] } {
   const states = accessStates(trace, analysis);
+  const labels = QUESTIONS.flatMap((question) => (access[question] ? [{ question, state: access[question].state }] : []));
   const rank = { not_checked: 0, partial: 1, checked: 2 };
   return { score: set(labels.map((item) => `${item.question} ${item.state}`), labels.map((item) => `${item.question} ${states[item.question]}`)), overclaimed: labels.filter((item) => rank[states[item.question]] > rank[item.state]).map((item) => item.question) };
 }

@@ -71,9 +71,9 @@ test('a role read through a helper is a role only when the helper gives one', as
 });
 test('an analysis is graded by the guards it claims, and a check stated too firmly is counted apart', async () => {
   const shown = await trace('admin');
-  const labels = [{ question: 'session', state: 'checked' }, { question: 'role', state: 'partial' }, { question: 'project', state: 'not_checked' }] as const;
-  const whole = gradeAccess(shown, analyseWorkflow(shown, { overlap: null }), [...labels]);
+  const labels = { session: { state: 'checked' }, role: { state: 'partial' }, project: { state: 'not_checked' } } as const;
+  const whole = gradeAccess(shown, analyseWorkflow(shown, { overlap: null }), labels);
   assert.deepEqual([whole.score.found, whole.score.extras, whole.overclaimed], [2, ['role checked'], ['role']]);
-  const silent = gradeAccess(shown, { claims: [] }, [...labels]);
+  const silent = gradeAccess(shown, { claims: [] }, labels);
   assert.deepEqual([silent.score.found, silent.score.missed, silent.overclaimed], [1, ['session checked', 'role partial'], []]);
 });
