@@ -87,6 +87,10 @@ test('development, shared and unknown readings are handed over, and every one th
   const [v] = verdicts as [Verdict]; const lost = handOver([v, { ...v, rule: 'own.rule' }, { ...v, evidence: [] }], 'p', context, { admit: (o: ResourceObservation) => { throw Object.assign(new Error(o.signal), {}); } });
   assert.deepEqual([lost.sent.length, lost.dropped, lost.refused], [0, { 'no-signal': 1, 'no-evidence': 1 }, { UNKNOWN: 1 }]);
 });
+test('a sampled count tells its stored rows, and a count too small for one row does not say zero', () => {
+  const rows = (n: number, interval: number | null) => { const observations = errors(n).map((o) => (interval === null ? o : { ...o, sampling: { state: 'sampled' as const, interval } })); return toResourceObservation(only(look({ observations }).verdicts, 'worker.error_share'), 'p', { releases: {}, commits: {} })?.samples; };
+  assert.deepEqual([rows(200, 10), rows(3, 10), rows(0, 10), rows(200, null)], [20, null, null, null]);
+});
 test('entries for the timeline hold codes, a resource and no release', async () => {
   const d = desk(); const { e } = await approved(d); const entries = d.timeline.read(e.episode); assert.ok(entries.length > 2);
   for (const x of entries) { assert.match(x.code, /^[A-Z0-9_:]+$/); assert.deepEqual(x.subject, { kind: 'resource', account: 'dev-account', resource: 'site-dev', environment: 'development' }); assert.ok(!('release' in x)); }
