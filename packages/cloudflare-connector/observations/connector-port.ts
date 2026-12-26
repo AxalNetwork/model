@@ -2,17 +2,18 @@
  * Runs the observation reads through the shared connector (#58). The connector checks authority,
  * credential, scope and pace, and keeps the audit log. This file only translates.
  */
-import { AxalError } from '#shared';
+import { AxalError } from '../contracts.ts';
 import { parseProfile, type Connector, type Field, type Item, type Operation, type Param, type ProjectProfile, type ResourceKind as ConnectorKind } from '../index.ts';
 import type { GraphTemplate } from './catalog.ts';
 import { GRAPH_TEMPLATES } from './catalog.ts';
-import { asRecord, type Json } from './call.ts';
+import { asList, asRecord, type Json } from './call.ts';
 import { queryText, settingsText } from './graphql.ts';
 import type { Environment, Grant, HostSession, ReadPort, WireRequest, WireResponse } from './port.ts';
 
 const KINDS = { worker: ['worker', 'name'], queue: ['queue', 'id'], d1: ['d1', 'id'], kv: ['kv', 'id'], ai_gateway: ['ai_gateway', 'name'] } as const satisfies Partial<Record<Grant['kind'], readonly [ConnectorKind, 'name' | 'id']>>;
 type Mapped = keyof typeof KINDS;
 const PAGE = 1_000;
+const TELEMETRY: ReadonlyMap<string, string> = new Map([['$metadata.error', 'telemetry.errors.count'], ['$metadata.traceId', 'telemetry.traces.count']]);
 const common = { effect: 'read', idempotent: true, risk: 'metadata', approval: 'none', capability: 'cloudflare.read', pagination: { style: 'none' } } as const;
 const analytics = (t: GraphTemplate): Pick<Operation, 'permission' | 'entitlement' | 'docs'> => ({ permission: { anyOf: [t.parent === 'accounts' ? 'Account Analytics Read' : 'Analytics Read'], basis: 'documentation' }, entitlement: 'The settings of the dataset say what the plan includes.', docs: t.documentation });
 const scoped = (t: GraphTemplate): { scope: 'account' | 'zone'; id: string } => (t.parent === 'accounts' ? { scope: 'account', id: '{account_id}' } : { scope: 'zone', id: '{zone_id}' });
@@ -133,7 +134,13 @@ export function connectorPort(connector: Connector, profile: ProjectProfile, tar
       case 'cf.queue.backlog': return invoke('cf.queue.backlog', { queue: nameOf('queue', 'id', part[6] ?? '') }, ([m]) => rest({ backlog_count: m?.['count'], backlog_bytes: m?.['bytes'], oldest_message_timestamp_ms: m?.['oldest'] }));
       // The connector has already refused an answer that names another account.
       case 'cf.account.billing': return invoke('cf.account.billing', { from: request.query['from'], to: request.query['to'] }, (items) => rest(items.map((c) => ({ BillingAccountId: target.accountId, ChargePeriodStart: c['day'], ServiceName: c['service'], BilledCost: c['cost'], BillingCurrency: c['currency'], ConsumedQuantity: c['quantity'], ConsumedUnit: c['unit'], ZoneId: c['zone'] }))));
-      // Telemetry queries need numbers and nested filters in the body. Version 1 of the connector sends text fields only.
+      case 'cf.worker.log_errors': case 'cf.worker.traces': {
+        // Three fixed counts exist: all events, those with an error and those of a trace. Any other filter is not eligible.
+        const frame = asRecord(asRecord(request.body)['timeframe']); const [of, extra, ...others] = (asList(asRecord(asRecord(request.body)['parameters'])['filters']) ?? []).map(asRecord);
+        const operation = extra === undefined ? 'telemetry.events.count' : TELEMETRY.get(String(extra['key']));
+        if (operation === undefined || others.length > 0) return { status: 404, retryAfterMs: null, body: null };
+        return invoke(operation, { worker: nameOf('worker', 'name', String(of?.['value'])), from: frame['from'], to: frame['to'] }, ([c]) => rest({ run: { status: c?.['status'] }, statistics: { abr_level: c?.['sampleLevel'] }, calculations: [{ alias: 'n', aggregates: c?.['counts'] }] }));
+      }
       default: return { status: 404, retryAfterMs: null, body: null };
     }
   } };

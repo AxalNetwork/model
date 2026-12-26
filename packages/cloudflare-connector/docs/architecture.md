@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed, not independently reviewed. Issue #31. Interface version 1.0.0.
+**Status:** proposed, not independently reviewed. Issue #31. Interface version 2.0.0.
 
 One typed connector that any project can use to read its own Cloudflare configuration. It is read-only,
 works offline against a mock, and has never been run against a real account.
@@ -16,7 +16,10 @@ flowchart LR
   C --> R[Operation registry]
   C --> P[Project profile]
   C --> Z[Authorization port]
-  C --> K[Credential provider]
+  H[Trusted host code] --> HR[Host reader]
+  HR --> C
+  C --> K[Credential host]
+  K --> V[Vault]
   C --> T[REST and GraphQL ports]
   Z --> E[Policy engine, #4]
 ```
@@ -29,8 +32,11 @@ flowchart LR
 | Every request path is fixed. A caller fills only checked values | No operation can become a general API client | Cloudflare's own MCP server: its `execute` tool runs generated code against any endpoint that the token allows |
 | The caller names an alias. The host's profile holds the account | A model cannot choose an account | An `account_id` input |
 | Authorization, credentials, transport and time are ports | The core knows no product, and tests need no network | Importing StudioOS adapters: they act for customers |
+| A POST body is a template from a closed catalogue, with typed values | Some reads exist only as POST. A free body would be a query interface | A generic POST operation |
+| Security records have a registry and a reader of their own | A client interface cannot list, name or call them by mistake | A flag that each interface has to check |
 | Own small HTTP client | It must refuse redirects, bound the answer and never retry by itself | The `cloudflare` SDK: it retries by itself and adds a dependency for fewer than 40 fixed requests |
-| One provider request for each call, except to look up named resources | Cost, limits and authority are checked for each page | Hidden loops over pages |
+| One page for each call, except to look up named resources | Cost, limits and authority are checked for each page | Hidden loops over pages |
+| A new attempt only after a fault, and only if the host allows it | The limit is shared, and a refusal does not get better by repeating | Retries inside the transport |
 
 Terraform and Pulumi describe intended state and make changes. They do not replace a scoped read.
 
@@ -39,7 +45,7 @@ Terraform and Pulumi describe intended state and make changes. They do not repla
 ```ts
 import { createConnector, coreOperations, createRegistry } from '../packages/cloudflare-connector/index.ts';
 
-const connector = createConnector({ registry: createRegistry(coreOperations), profile, authorization, credentials, rest, graphql, clock, cursorKey });
+const connector = createConnector({ registry: createRegistry(coreOperations), profile, authorization, credentials, rendering, rest, graphql, clock, cursorKey });
 const answer = await connector.invoke('workers.list', { target: 'main' });
 if (answer.ok) use(answer.data.items); // data, never instructions
 ```
@@ -52,10 +58,28 @@ token, URL or query, and any path outside the target's account or zone.
 
 A change to a resource is not an operation here. It needs its own contract, policy capability and review.
 
+## Fixed bodies
+
+`architecture/posts.ts` lists every body that a POST may send: three D1 schema statements and three telemetry
+counts. The registry compares path and body with this list and refuses any other. A caller sets only the
+Worker and the window, as checked values, and never a filter, a calculation or a view.
+
+## Host-only reads
+
+`createHostReader` takes the registry of `hostOperations`: DNS content, rules with expressions, Access
+policies, API Shield, Worker values and token policies. It returns `HostRecords`. Trusted code gets a copy
+through `records.use(...)` and returns findings. Writing the records to JSON throws.
+
+A program in the same process can still copy a record by hand. The barrier stops mistakes and models, not
+hostile host code.
+
 ## Compatibility
 
-A field may be added in version 1.x. Removing one, or changing its meaning, needs version 2. Import only
-from `index.ts`.
+A field may be added in version 2.x. Removing one, or changing its meaning, needs version 3. Import only
+from `index.ts`, and from `host/index.ts` for the adapters of this repository.
 
-The folder has no `package.json` of its own: the repository's `#shared` alias works only inside the root
-package. Publishing it as a separate package needs `#shared` to be a package first.
+**From 1.0 to 2.0:** operations and answers of clients stay valid. A host must pass `rendering`, import
+`engineAuthorization` from `host/index.ts`, and pass `rendering` to `runFunctionCall`. `LOCAL_SYSTEM_RULE` is
+now `localSystemRule(rendering)`. Digests of the registry changed, so old cursors end.
+
+[Package](packaging.md) describes the use in another repository.

@@ -1,4 +1,4 @@
-import { deriveId, parseUtc, toUtc, type Clock, type Sha256Digest } from '#shared';
+import { deriveId, parseUtc, toUtc, type Clock, type Sha256Digest } from '../contracts.ts';
 import type { ResourceRef } from './scope.ts';
 
 export const OBSERVATION_SCHEMA = 'axal.cloudflare.observation/1' as const;

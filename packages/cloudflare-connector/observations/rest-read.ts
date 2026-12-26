@@ -1,4 +1,4 @@
-import { AxalError, digestOf, parseUtc, toUtc } from '#shared';
+import { AxalError, digestOf, parseUtc, toUtc } from '../contracts.ts';
 import { asList, asNumber, asRecord, asTime, Call, checkWindow, type Json, type ReadContext } from './call.ts';
 import { REST_TEMPLATES, type RestTemplateId } from './catalog.ts';
 import { freshness, observed, seal, unknown, type Attribution, type Draft, type Measured, type Observation, type Sampling, type TimeWindow, type Unit, type UnknownReason } from './observation.ts';
@@ -120,10 +120,13 @@ export class RestReader {
     const count = async (filters: Json[]): Promise<{ value: Measured; sampling: Sampling }> => {
       if (old) return { value: unknown('out_of_retention'), sampling: { state: 'unknown' } };
       // `dry` runs the query without storing it. No event text is requested or read.
-      const body = { queryId: 'axal-count', view: 'calculations', dry: true, timeframe: { from, to }, parameters: { filters: [{ key: '$metadata.service', operation: 'eq', type: 'string', value: grant.tag }, ...filters], filterCombination: 'and', calculations: [{ operator: 'count', alias: 'n' }] } };
+      const body = { queryId: 'axal-count', view: 'calculations', dry: true, ignoreSeries: true, timeframe: { from, to }, parameters: { filters: [{ key: '$metadata.service', operation: 'eq', type: 'string', value: grant.tag }, ...filters], filterCombination: 'and', calculations: [{ operator: 'count', alias: 'n' }] } };
       const answer = await call.send('rest', { operation: id, method: 'POST', path: `${V4}/accounts/${account.tag}/workers/observability/telemetry/query`, query: {}, body });
       if (!answer.ok) return { value: unknown(answer.reason), sampling: { state: 'unknown' } };
       const result = asRecord(answer.body['result']);
+      // A run that has not finished has counted a part.
+      const status = asRecord(result['run'])['status'];
+      if (typeof status === 'string' && status !== 'COMPLETED') return { value: unknown('truncated'), sampling: { state: 'unknown' } };
       const calculation = (asList(result['calculations']) ?? []).map(asRecord).find((c) => c['alias'] === 'n');
       const aggregates = asList(calculation?.['aggregates'])?.map(asRecord);
       if (!aggregates) return { value: unknown('malformed'), sampling: { state: 'unknown' } };

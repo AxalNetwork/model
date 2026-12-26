@@ -1,4 +1,4 @@
-import type { Clock } from '#shared';
+import type { Clock } from '../contracts.ts';
 
 export type BudgetKind = 'graphql' | 'rest';
 export type BudgetLimits = Record<BudgetKind, { requests: number; perMs: number }> & { maxRequestsPerRead: number };
