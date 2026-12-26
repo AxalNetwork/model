@@ -22,6 +22,10 @@ export const SIGNALS = [
 export const COMPARISONS = ['limit', 'baseline', 'share'] as const;
 export const RESOURCE_SOURCES = ['cloudflare-metric', 'cloudflare-health', 'cloudflare-billing'] as const;
 
+/** `stale`: the source answered with a window too old to speak of now. The release contract has no such gap and stays as it was. */
+export const RESOURCE_GAPS = [...GAPS, 'stale'] as const;
+export type ResourceGap = SignalGap | 'stale';
+
 export type ResourceEnvironment = (typeof RESOURCE_ENVIRONMENTS)[number];
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
 export type ResourceSignal = (typeof SIGNALS)[number];
@@ -38,6 +42,7 @@ export interface ResourceObservation {
   resourceKind: ResourceKind;
   environment: ResourceEnvironment;
   signal: ResourceSignal;
+  /** `share`: the value stays a count, and `threshold` is the share of the total worked out as a count. */
   comparison: (typeof COMPARISONS)[number];
   status: 'normal' | 'anomaly' | 'unknown';
   value: number | null;
@@ -56,7 +61,7 @@ export interface ResourceObservation {
   ruleDigest: Digest;
   evidenceDigest: Digest;
   completeness: 'complete' | 'partial';
-  gap: SignalGap | null;
+  gap: ResourceGap | null;
   /** `shared` was measured for a whole account or zone, so no part of it is proven to be this resource's. */
   attribution: 'direct' | 'shared';
   source: (typeof RESOURCE_SOURCES)[number];
@@ -76,7 +81,7 @@ const properties: Record<keyof ResourceObservation, object> = {
   value: nullable(amount), lowerBound: nullable(amount), threshold: nullable(amount), samples: nullable({ type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }),
   windowFrom: time, windowTo: time, receivedAt: time, staleAt: time,
   ruleDigest: digest, evidenceDigest: digest,
-  completeness: { enum: ['complete', 'partial'] }, gap: nullable({ enum: GAPS }), attribution: { enum: ['direct', 'shared'] }, source: { enum: RESOURCE_SOURCES },
+  completeness: { enum: ['complete', 'partial'] }, gap: nullable({ enum: RESOURCE_GAPS }), attribution: { enum: ['direct', 'shared'] }, source: { enum: RESOURCE_SOURCES },
   release: nullable({
     type: 'object', additionalProperties: false, required: ['repository', 'releaseSha', 'evidenceDigest'],
     properties: { repository: { type: 'string', maxLength: 140, pattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$' }, releaseSha: { type: 'string', pattern: '^[0-9a-f]{40}$' }, evidenceDigest: digest },

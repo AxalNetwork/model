@@ -100,7 +100,7 @@ export interface ResourceEvidence {
   lowerBound: number | null;
   threshold: number | null;
   source: ResourceObservation['source'];
-  gap: SignalGap | null;
+  gap: ResourceObservation['gap'];
   digest: Digest;
 }
 /** One signal of the resource, under one kind of comparison. */
