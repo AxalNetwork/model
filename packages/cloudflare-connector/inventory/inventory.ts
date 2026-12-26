@@ -7,8 +7,8 @@ export type InventoryNode = { id: string; kind: NodeKind; target: string; enviro
 export type EdgeType = 'binds' | 'routes_to' | 'serves' | 'consumed_by' | 'dead_letters_to' | 'implemented_by' | 'tails' | 'contains';
 /**
  * `resolved`: `to` was read. `outside`: the resource belongs to another project. `configured`: the
- * settings name something in a list that could not be read, so nobody knows whether it exists.
- * `to` is null for the last two.
+ * settings name something that was not proven, because a list could not be read or because a bucket
+ * could be in several jurisdictions. `to` is then null, or the only candidate.
  */
 export type InventoryEdge = { from: string; to: string | null; type: EdgeType; label: string; source: string; state: 'resolved' | 'configured' | 'outside' };
 /** One operation that was read completely, with the audit receipt of every page. */
@@ -106,6 +106,20 @@ export async function readInventory(connector: Connector, options: { targets?: r
     edges.push({ from, to, type, label, source, state: to !== null ? 'resolved' : v === OUTSIDE ? 'outside' : 'configured' });
   };
 
+  /**
+   * A bucket whose settings name no jurisdiction. It is certain only when every jurisdiction was read
+   * and one bucket has the name. Until then it is `configured`, with the only candidate or with none.
+   */
+  const linkBucket = (target: string, from: string, value: JsonValue | undefined, label: string, source: string): void => {
+    const v = text(value);
+    if (v === null) return;
+    const found = v === OUTSIDE ? [] : JURISDICTIONS.map((j) => nodeId(target, 'r2', v, j)).filter((id) => nodes.has(id));
+    const all = JURISDICTIONS.every((j) => listed.has(`${target}/r2/${j}`));
+    if (v !== OUTSIDE && all && found.length === 0) { conflicts.push({ code: 'DANGLING_REFERENCE', node: from, detail: `binds ${label} names a r2 that the provider does not list` }); return; }
+    const only = found.length === 1 ? found[0] ?? null : null;
+    edges.push({ from, to: only, type: 'binds', label, source, state: v === OUTSIDE ? 'outside' : only !== null && all ? 'resolved' : 'configured' });
+  };
+
   const views = connector.targets().filter((t) => !options.targets || options.targets.includes(t.target));
   for (const { target, environment, resources, r2 = {} } of views) {
     const add = (kind: NodeKind, name: string, providerId: string | null, item: Item, source: string, place?: string): string => {
@@ -150,7 +164,11 @@ export async function readInventory(connector: Connector, options: { targets?: r
       for (const s of settings?.items ?? []) {
         const { bindings, tailConsumers, ...rest } = s;
         worker.attributes = { ...worker.attributes, ...rest, bindings: objects(bindings).map((b) => ({ name: b['name'] ?? null, type: b['type'] ?? null })) };
-        for (const b of objects(bindings)) for (const [field, kind] of Object.entries(BINDINGS)) link(target, worker.id, b[field], kind, 'binds', String(b['name']), String(settings?.source), kind === 'r2' ? text(b['jurisdiction']) ?? 'default' : undefined);
+        for (const b of objects(bindings)) for (const [field, kind] of Object.entries(BINDINGS)) {
+          const place = kind === 'r2' ? text(b['jurisdiction']) : null;
+          if (kind === 'r2' && place === null) linkBucket(target, worker.id, b[field], String(b['name']), String(settings?.source));
+          else link(target, worker.id, b[field], kind, 'binds', String(b['name']), String(settings?.source), place ?? undefined);
+        }
         for (const b of objects(bindings)) if (!COVERED.has(String(b['type']))) coverageGaps.push({ target, code: 'BINDING_UNSUPPORTED', about: worker.name, detail: `${String(b['name'])} is of type ${String(b['type'])}, which no operation reads` });
         for (const t of objects(tailConsumers)) link(target, worker.id, t['worker'], 'worker', 'tails', 'tail', String(settings?.source));
       }
