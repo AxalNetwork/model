@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { AxalError, compileSchema, type OperationReceipt, type Review } from '#shared';
 import type { Attested, Denial } from '../../../security/index.ts';
+import type { ReplayPort } from './replay.ts';
 
 export const HANDOFF_REFUSALS = [
   // the packet and its evidence
   'PACKET_INVALID', 'PACKET_CHANGED', 'PACKET_EXPIRED', 'PACKET_UNSAFE', 'REPOSITORY_NOT_ALLOWED', 'BRANCH_NOT_ALLOWED', 'PATH_NOT_ALLOWED', 'POLICY_CHANGED', 'REQUEST_MISMATCH',
-  'RECEIPT_MISSING', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_NOT_PASSED', 'RECEIPT_WITHOUT_TESTS', 'RECEIPT_OTHER_CHANGE', 'REVIEW_FORGED', 'REVIEW_STALE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_OTHER_CHANGE', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_NOT_INDEPENDENT', 'AUTHOR_NOT_A_WRITER',
+  'RECEIPT_MISSING', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_NOT_PASSED', 'RECEIPT_WITHOUT_TESTS', 'REPLAY_UNKNOWN', 'REPLAY_REFUSED', 'RECEIPT_OTHER_CHANGE', 'REVIEW_FORGED', 'REVIEW_STALE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_OTHER_CHANGE', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_NOT_INDEPENDENT', 'AUTHOR_NOT_A_WRITER',
   // the product repository now
   'STATE_UNAVAILABLE', 'STATE_STALE', 'MAIN_MOVED', 'RULES_CHANGED', 'RULES_INCOMPLETE', 'CHECK_MISSING', 'CHECK_WRONG_APP', 'CHECK_PENDING', 'CHECK_FAILED', 'CHECK_SKIPPED',
   'ISSUE_NOT_OPEN', 'CLAIMED_ELSEWHERE', 'EXISTING_WORK', 'MAIN_RED', 'MAIN_NOT_RED', 'REPAIR_EXISTS',
@@ -33,10 +34,11 @@ export const packetIssues = compileSchema(JSON.parse(readFileSync(new URL('./pac
 
 /**
  * A signed receipt, what it was about and what came out. `subject` has the receipt's `inputDigest`: `RunEvidence` of the
- * sandbox (#16) or `TrialEvidence` of a trial (#17). `result` has its `outputDigest`, and its `tests` hold what each
- * test reported. What a receipt proves is read from these two, never from a label of the caller or from the exit code.
+ * sandbox (#16) or `ReplaySubject` of a signed replay (#17). For the sandbox, `result` has the `outputDigest`, and its
+ * `tests` hold what each test reported. A replay has them in its subject. What a receipt proves is read from these,
+ * never from a label of the caller or from the exit code.
  */
-export type ReceiptEvidence = Attested<OperationReceipt> & { subject: Record<string, unknown>; result: Record<string, unknown> };
+export type ReceiptEvidence = Attested<OperationReceipt> & { subject: Record<string, unknown>; result?: Record<string, unknown> };
 /** The packet and everything it refers to. It is checked in full at every use. */
 export type HandoffBundle = { packet: HandoffPacket; receipts: ReceiptEvidence[]; review: Attested<Review> };
 
@@ -80,6 +82,8 @@ export type HandoffConfig = {
    * nothing else and the change left these files alone. The names come from here, whatever the run itself expected.
    */
   securityTests: Readonly<Record<string, readonly string[]>>;
+  /** The replays that this host asked for. Without it no replay counts, however well it is signed. */
+  replays?: ReplayPort;
   /** Oldest product state that may be acted on. */
   maxStateAgeMs: number;
 };

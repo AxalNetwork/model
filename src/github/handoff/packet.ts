@@ -2,6 +2,8 @@ import { deriveId, digestOf, nowUtc, parseUtc, scanValue, testRunProblem, toUtc,
 import { bodyDigest, isSafePath, withDigest, type PolicyEngine } from '../../../security/index.ts';
 import { packetIssues, refuse, type HandoffBundle, type HandoffConfig, type HandoffPacket, type ReceiptEvidence } from './contract.ts';
 import { isMigration } from './live.ts';
+import { candidateTree, isReplay } from './replay.ts';
+import { verifyReplay, type ReplayReceipt, type ReplaySubject } from '../../runner/index.ts';
 
 const DAY = 86_400_000;
 /**
@@ -20,9 +22,15 @@ export const patchDigestOf = (sourceSha: string, { baseTreeDigest, files }: Pick
 
 /** What a run proves, from the subject that the runner signed. */
 function evidenceOf({ subject }: ReceiptEvidence, patch: HandoffPacket['patch'], config: HandoffConfig): { type: 'test' | 'security'; name: string; tests: string[]; expected: TestRef[] } {
-  const { schemaVersion, commandId, files, expected, caseId } = subject;
-  const trial = schemaVersion === 'axal.trial-evidence/1' && typeof caseId === 'string';
-  if (!trial && commandId !== 'node.test') return refuse('RECEIPT_MISSING', 'a receipt is not about a test run');
+  if (isReplay(subject)) {
+    const { expected, observed } = subject as unknown as ReplaySubject;
+    // Only names for the reader. `checkReceipt` proves them against the case that this host asked for.
+    let tests: string[] = [];
+    try { tests = expected.map(({ name }) => `${observed.after.find((r) => r.name === name)!.file} > ${name}`).sort(); } catch { /* a subject of another shape */ }
+    return tests.length ? { type: 'test', name: 'signed replay', tests, expected: [] } : refuse('RECEIPT_WITHOUT_TESTS', 'a replay does not say which tests had to pass');
+  }
+  const { commandId, files, expected } = subject;
+  if (commandId !== 'node.test') return refuse('RECEIPT_MISSING', 'a receipt is not about a test run');
   if (!Array.isArray(files) || !files.length || !files.every((f) => typeof f === 'string')) return refuse('RECEIPT_MISSING', 'a receipt names no test file');
   const isRef = (e: Partial<TestRef> | null): e is TestRef => typeof e?.name === 'string' && typeof e.file === 'string' && files.includes(e.file);
   if (!Array.isArray(expected) || !expected.length || !expected.every(isRef)) return refuse('RECEIPT_WITHOUT_TESTS', 'a receipt does not say which tests had to pass');
@@ -30,7 +38,7 @@ function evidenceOf({ subject }: ReceiptEvidence, patch: HandoffPacket['patch'],
   const required = (f: string): readonly string[] => (Object.hasOwn(config.securityTests, f) ? config.securityTests[f]! : []);
   const security = files.every((f) => required(f).length > 0 && !changed.has(f));
   const all = new Map([...expected, ...files.flatMap((file) => required(file).map((name) => ({ file, name })))].map((e) => [`${e.file} > ${e.name}`, { file: e.file, name: e.name }]));
-  return { type: security ? 'security' : 'test', name: `${trial ? `trial ${caseId}` : 'node.test'} ${files.join(' ')}`.slice(0, 200), tests: [...all.keys()].sort(), expected: [...all.values()] };
+  return { type: security ? 'security' : 'test', name: `node.test ${files.join(' ')}`.slice(0, 200), tests: [...all.keys()].sort(), expected: [...all.values()] };
 }
 
 /** Puts the evidence together. It grants nothing: `verifyBundle` decides whether the packet holds. */
@@ -74,12 +82,23 @@ export function verifyBundle(bundle: HandoffBundle, context: { engine: PolicyEng
     if (!e || proves?.type !== listed.type || proves.name !== listed.name || digestOf(proves.tests) !== digestOf(listed.tests) || e.record.id !== listed.id || e.record.digest !== listed.digest) return refuse('RECEIPT_MISSING', 'a listed receipt was not supplied');
     checkReceipt(e, proves.expected, p, context);
   });
-  if (new Set(bundle.receipts.map((e) => e.subject['treeDigest'])).size !== 1) refuse('RECEIPT_OTHER_CHANGE', 'the receipts are about different trees');
+  if (new Set(bundle.receipts.map((e) => candidateTree(e.subject))).size !== 1) refuse('RECEIPT_OTHER_CHANGE', 'the receipts are about different trees');
   checkReview(bundle, context);
 }
 
-function checkReceipt(e: ReceiptEvidence, expected: TestRef[], p: HandoffPacket, { engine, clock }: { engine: PolicyEngine; clock: Clock }): void {
+/** The replay must be one that this host asked for, about this patch, and its steps and tests must show the repair themselves. */
+function checkReplay(e: ReceiptEvidence, p: HandoffPacket, { engine, config, clock }: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): void {
+  const subject = e.subject as unknown as ReplaySubject;
+  const wanted = config.replays?.wanted(subject.challenge, p.patch.digest, p.id) ?? null;
+  if (!wanted || wanted.patch.digest !== p.patch.digest || wanted.patch.base.digest !== p.patch.baseTreeDigest || wanted.patch.base.sha !== p.sourceSha) return refuse('REPLAY_UNKNOWN', 'this host did not ask for this replay, or it served another packet');
+  const problems = verifyReplay(e as unknown as ReplayReceipt, { ...wanted, policyVersion: p.policyVersion, challenge: subject.challenge, now: nowUtc(clock) }, { engine, authorId: p.authorId, taskId: p.taskId });
+  if (problems.length) refuse('REPLAY_REFUSED', `the replay proves nothing: ${problems.join(', ')}`);
+}
+
+function checkReceipt(e: ReceiptEvidence, expected: TestRef[], p: HandoffPacket, context: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): void {
+  const { engine, clock } = context;
   const r = e.record;
+  if (isReplay(e.subject)) return checkReplay(e, p, context);
   if (!validateRecord(r, { kind: 'OperationReceipt', project: p.project }).ok) refuse('RECEIPT_FORGED', 'a receipt is not a valid record');
   // Only a runner's own key counts. The author of a change cannot vouch for its tests.
   const runner = engine.directory.get(r.actor.id);
@@ -87,7 +106,7 @@ function checkReceipt(e: ReceiptEvidence, expected: TestRef[], p: HandoffPacket,
   if (digestOf(e.subject) !== r.inputDigest || e.subject['patchDigest'] !== p.patch.digest || e.subject['sourceSha'] !== p.sourceSha || e.subject['baseTreeDigest'] !== p.patch.baseTreeDigest || typeof e.subject['treeDigest'] !== 'string' || r.taskId !== p.taskId || r.sourceSha !== p.sourceSha) refuse('RECEIPT_OTHER_CHANGE', 'a receipt is about another change');
   if (r.status !== 'succeeded' || r.exitCode !== 0 || r.evidenceState !== 'observed') refuse('RECEIPT_NOT_PASSED', 'a required run did not pass');
   // The code under test chooses its own exit code. Only the named tests count.
-  if (digestOf(e.result ?? null) !== r.outputDigest || testRunProblem(expected, e.result['tests'])) refuse('RECEIPT_WITHOUT_TESTS', 'the receipt does not show that each named test passed');
+  if (!e.result || digestOf(e.result) !== r.outputDigest || testRunProblem(expected, e.result['tests'])) refuse('RECEIPT_WITHOUT_TESTS', 'the receipt does not show that each named test passed');
   if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('RECEIPT_STALE', 'a receipt is too old');
 }
 

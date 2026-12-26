@@ -16,9 +16,10 @@
 1. A test receipt names its tests before the run. It counts only if each one reported exactly one pass, in a file that
    ran to its end. An exit code alone never counts.
 2. The sandbox and the trial runner give the same id to the same test, and `testRunProblem` in `#shared` is the one rule.
-3. A trial becomes handoff evidence only through `attestTrial`, which recomputes everything except the results and signs
-   with the runner's key in the central directory.
-4. The sandbox's `PatchManifest` is the one identity of a change. The runner's `ChangeSet` is converted to it, never back.
+3. A trial becomes handoff evidence only as a signed replay. The host asks for it with a challenge and keeps the case and
+   the patch. The handoff runs `verifyReplay` against that copy at every use, so the receipt never says what it proves.
+4. The sandbox's `PatchManifest` is the one identity of a change. The runner's `ChangeSet` is converted to it from the raw
+   objects of the base commit, never back.
 5. The handoff packet has version 2.0.0, because it now lists the named tests.
 
 ## Consequences

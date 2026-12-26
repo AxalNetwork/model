@@ -220,7 +220,7 @@ test('a challenge serves one patch and one use', () => {
 });
 
 test('replay, independent review and handoff: one mock draft, and nothing without each of them', async () => {
-  const w = new HandoffWorld(world, { securityTests: CONFIG.securityTests });
+  const w = new HandoffWorld(world, { replays: { wanted: (challenge, digest, packetId) => (challenges.redeem(challenge, digest as Sha256Digest, packetId) ? null : { case: c, patch, change: changeDigest(tenant.solution), isolation: ['none'] }) } });
   const at = patch.base.sha;
   w.state.main.sha = at;
   for (const check of w.state.checks) check.headSha = at;
@@ -249,15 +249,17 @@ test('replay, independent review and handoff: one mock draft, and nothing withou
 
   const record = handoffReview(review, good.receipt, ctx, situation);
   const receipt = { ...good.receipt, subject: { ...good.receipt.subject } as Record<string, unknown> };
-  const security = w.receipt('security', { sourceSha: at }, subjectOf('security', patch.digest));
-  const evidence = { receipts: [receipt, security], review: { record, attestation: world.sign('agent:reviewer-1', 'review', record.digest) } };
   const packetPatch = { digest: patch.digest, baseTreeDigest: patch.manifest.baseTreeDigest, files: patch.manifest.files };
+  // The sandbox names the commit, the base and the candidate tree of the same patch.
+  const about = { ...subjectOf('security', packetPatch), sourceSha: at, treeDigest: patch.candidate.digest };
+  const security = w.receipt('security', { sourceSha: at }, about);
+  const evidence = { receipts: [receipt, security], review: { record, attestation: world.sign('agent:reviewer-1', 'review', record.digest) } };
   const draft = w.draft({ base: { branch: 'main', sha: at }, branch: `agent/axal-model/${ISSUE}-scope-invoices`, patch: packetPatch });
   // The synthetic grants name another commit, so this packet gets its own.
   const packetId = packetIdOf({ repository: CONFIG.repository, ...draft });
   for (const [who, capability] of [['agent:coordinator-1', 'handoff.prepare'], ['system:publisher-1', 'handoff.publish_mock']] as const) w.grants.set(`${who} ${packetId}`, world.issue(who, { sourceSha: at, capabilities: [capability], resources: [{ type: 'artifact', id: packetId }], dataClasses: ['task_state'] }).grant);
   const bundle = await w.prepared(draft, evidence);
-  assert.deepEqual(bundle.packet.receipts.map((r) => r.name), ['trial replay', `node.test ${CONFIG.securityTests.join(' ')}`]);
+  assert.deepEqual(bundle.packet.receipts.map((r) => r.name), ['signed replay', `node.test ${Object.keys(CONFIG.securityTests).join(' ')}`]);
   const { challenge } = good.receipt.subject;
   assert.deepEqual([challenges.redeem(challenge, patch.digest, bundle.packet.id), verifyReplay(good.receipt, want(), by)], [null, []]);
   const published = await w.publish(bundle, w.approve(bundle.packet, { sourceSha: at }));
@@ -265,7 +267,7 @@ test('replay, independent review and handoff: one mock draft, and nothing withou
   assert.deepEqual(w.drafts.created.map((d) => [d.patchDigest, d.base.sha]), [[patch.digest, at]]);
   assert.equal(challenges.redeem(challenge, patch.digest, 'another packet'), 'REPLAY_CHALLENGE_USED');
 
-  const without = await w.prepare(draft, { ...evidence, receipts: [security, w.receipt('security', { sourceSha: at, id: deriveId('rcp', 'second') }, subjectOf('security', patch.digest))] });
+  const without = await w.prepare(draft, { ...evidence, receipts: [security, w.receipt('security', { sourceSha: at, id: deriveId('rcp', 'second') }, about)] });
   assert.equal(without.ok ? 'OK' : without.code, 'RECEIPT_MISSING');
   const digest: Sha256Digest = treeDigest(c.base);
   assert.notEqual(digest, patch.base.digest, 'the digest of the runner is not the one of the sandbox, so the manifest is needed');

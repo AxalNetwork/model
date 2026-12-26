@@ -45,10 +45,11 @@ packet for the same issue is refused. If the publisher gives no clear answer, th
   signed receipt, which needs an `Attestation` for the purpose `receipt`. `testRunProblem` from `#shared` decides
   whether the named tests passed.
 - A run of the sandbox (#16) names its tests in `expected`. A run without them is no evidence here.
-- `attestTrial` turns a signed trial (#17) into such evidence. It recomputes the base, the judge, the change and the
-  result, takes only a repair from a verified sandbox, and signs with the runner's key in the central directory.
-- `patchManifestOf` gives a `ChangeSet` of the trial runner the sandbox's patch digest. It goes one way, because the
-  runner knows no executable flags; they come from the snapshot of the base commit.
+- A signed replay (#17) is the other kind of evidence. `ReplayBook.ask` gives the challenge and keeps the case and the
+  patch; `HandoffConfig.replays` hands them to `verifyReplay` at every use. A replay that this host did not ask for is
+  `REPLAY_UNKNOWN`, however well it is signed, and one that proves nothing is `REPLAY_REFUSED` with the reasons.
+- A replay is fresh for an hour and its challenge for two. The person who approves has to decide within that time, or the
+  replay runs again. A restart also forgets every challenge.
 - `HandoffConfig.securityTests` lists the files that count as security tests and the names that must pass in each. A
   run is security evidence only if it ran nothing else and the change left them alone. Labels of the sender are ignored.
 - `review` is the shared `Review` contract, signed for the purpose `review` (#18).
