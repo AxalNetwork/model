@@ -13,12 +13,15 @@ const capture = await collect({ scope, port, budget, clock }, { zone: 'main-zone
 const report = checkPosture(capture, baseline);
 ```
 
+`remediationOf(report)` gives one proposal for each finding, with the owner, the change and how to check it. It is text
+for a person and starts nothing.
+
 `collect` needs about 40 read requests. The baseline says which hosts are public, which are protected, what each
 Worker may use, and which exceptions a person accepted until when. Keep it with the project, not in this package.
 
 ## What it checks
 
-36 controls, defined in [`controls.ts`](../posture/controls.ts) with severity, remediation and validation.
+39 controls, defined in [`controls.ts`](../posture/controls.ts) with severity, remediation and validation.
 
 | Area | Examples |
 | --- | --- |
@@ -26,9 +29,9 @@ Worker may use, and which exceptions a person accepted until when. Keep it with 
 | TLS | No encryption to the origin, unverified origin, old versions, weaker mode in a configuration rule |
 | WAF | Managed rules missing or only logging, rules that skip every request, no rate limit |
 | Access | Host without an application, everybody allowed, bypass, any service token, long sessions |
-| API Shield | No active schema, violations not blocked, unknown endpoints allowed |
-| Workers | Public `workers.dev` address, credential in plain text, unlisted binding, production data in another environment |
-| Tokens | Write access to everything, can create tokens, never expires, unused, works from everywhere |
+| API Shield | No active schema, violations not blocked, unknown endpoints allowed, saved operation that nobody approved |
+| Workers | Public `workers.dev` address, credential in plain text, unlisted binding, binding that points elsewhere, production data in another environment |
+| Tokens | Write access to everything, more rights than approved, can create tokens, never expires, unused, works from everywhere |
 | Events | Many events that were only logged |
 | Drift | A section differs from the approved one |
 
@@ -43,6 +46,10 @@ violated.
 - **Expressions are evaluated as logic.** A rule for `ssl or not ssl` matches everybody. If a rule depends on a list or
   a plan that was not read, the answer is `unknown`.
 - **Exceptions** need a person, an open end date, and the exact control and resource.
+- **Three controls need a list from the owner:** `api.operations`, `workers.<name>.targets` and `tokens.approved`.
+  Without the list the control is `NOT_WANTED`, and the coverage counts it as not asked, never as answered.
+- **Coverage** says for each area how many controls were asked and answered, and what was not read.
+- **Evidence** of a finding has the digest of the section it was read from.
 - **Findings carry no raw values.** They name a section, a field and a fixed description. Hostnames appear as the
   baseline's alias, tokens and rules as a derived reference.
 
@@ -50,6 +57,17 @@ violated.
 | --- | --- |
 | `BASELINE_NOT_APPROVED` | No person approved the baseline |
 | `SCOPE_DENIED`, `SCOPE_REVOKED` | As for observations |
+
+## Only for the host
+
+`openHostPosture` is what other code gets. It keeps the raw configuration inside and returns the report only.
+
+| Refusal | When |
+| --- | --- |
+| `HOST_ONLY` | A model or an agent asks. Nothing is read |
+| `CAPABILITY_MISSING` | The session has no `cloudflare.posture.read` |
+| `EVIDENCE_UNREADABLE`, `EVIDENCE_STALE` | The read failed, or it is older than an hour |
+| `FINDING_NOT_SANITIZED` | A private value would appear in the report, for example a hostname used as its own alias |
 
 A check changes nothing, so recovery is to read again. Fixing a finding is a separate plan (#34).
 
@@ -73,20 +91,18 @@ Cloudflare's documentation the count is already scaled.
 
 The check itself takes well under a millisecond for a snapshot of this size.
 
-### For the independent grader (#24, #38)
+Both sets, their labels and both first outputs are frozen by digest in
+[`first-runs.test.ts`](../posture/test/first-runs.test.ts). It also replays every mistake of the first runs, among them
+the two critical ones of `blind-2`: a skip rule for "secure or insecure" connections, and a password in a connection
+string under a harmless name.
 
-Same-model sessions are not independent people. To grade without seeing the labels:
-
-```sh
-node packages/cloudflare-connector/testing/posture-grade.ts blind-2 --blank   # cases without labels
-node packages/cloudflare-connector/testing/posture-grade.ts blind-2           # score against the stored labels
-```
+An independent grade needs new cases from other people: see [qualification.md](qualification.md).
 
 ## Not covered
 
 - **`collect` does not run over the shared connector yet.** It has to see rule expressions, Access policies and token
   metadata. An operation of the connector is visible to every client, models included, and these must not be. It
-  needs reads that only the host can use.
+  needs reads that only the host can use. S04 builds that registry (#33), and `openHostPosture` takes any reader.
 - No real zone, and no independent human labels. Both gates stay open.
 - API tokens of a person. Only account tokens are listed, and only that person can read their own.
 - Rules inside custom rulesets, rate limits that are too high, mTLS, bot settings, email records.

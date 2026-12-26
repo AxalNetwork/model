@@ -67,6 +67,8 @@ const skipsRules = (rule: Rule): boolean => rule.action_parameters?.ruleset === 
 const custom = (c: Capture, flag: string, name: string): boolean => active(read(c.rulesets) ?? [], 'http_request_firewall_custom', facts(c)).some(({ rule, reach }) => reach !== 'undecided' && rule.action === 'block' && testsFlag(rule.expression, flag, name));
 const hostHit = (b: Baseline, name: string, section: SectionName, field: string, saw: string): Hit => { const alias = knownHost(b, name)?.alias; return { key: alias ?? host(name), resource: alias ?? deriveId('host', host(name)), section, field, saw }; };
 
+/** Method and host ignore case, a path does not. The names of path variables mean nothing. */
+const operationKey = (text: string): string => { const [, method = '', name = '', path = ''] = /^(\S+) ([^/]*)(.*)$/.exec(text) ?? []; return `${method.toUpperCase()} ${host(name)}${path.replace(/\{[^}]*\}/g, '{}')}`; };
 const waf: Record<string, Check> = {
   'waf.managed_rules_missing': (c, b) => {
     const rules = managed(c);
@@ -94,6 +96,7 @@ const waf: Record<string, Check> = {
     if (!api || !api.schemas.some((x) => x.validation_enabled)) return { hits: [], undecided: 'API_SHIELD_UNREAD' };
     return absent(c.rulesets, open_.map((h) => hostHit(b, h, 'rulesets', 'schema rule', 'nothing blocks a violation')));
   },
+  'api.unlisted_operation': (c, b) => { const known = new Set((b.api.operations ?? []).map(operationKey)); return seen(c.apiShield, (read(c.apiShield)?.operations ?? []).filter((o) => b.api.hosts.some((h) => host(h) === host(o.host)) && !known.has(operationKey(`${o.method} ${o.host}${o.endpoint}`))).map((o) => ({ ...hostHit(b, o.host, 'apiShield', 'operation', `a ${/^[A-Z]{3,7}$/.test(o.method) ? o.method : 'request'} operation that is not in the baseline`), resource: `${knownHost(b, o.host)?.alias ?? deriveId('host', host(o.host))}/${deriveId('operation', operationKey(`${o.method} ${o.host}${o.endpoint}`))}` }))); },
   'api.unknown_endpoints_allowed': (c, b) => absent(c.rulesets, b.api.hosts.filter((h) => !custom(c, 'cf.api_gateway.fallthrough_detected', host(h))).map((h) => hostHit(b, h, 'rulesets', 'fallthrough rule', 'nothing blocks an unknown endpoint'))),
 };
 
@@ -152,6 +155,8 @@ function target(b: WorkerBinding): string | null {
   const name = b.id ?? b.bucket_name ?? b.queue_name;
   return name === undefined ? null : `${b.type}/${name}`;
 }
+/** What the baseline writes down for a binding: its type and its resource, or the type alone. */
+const aim = (b: WorkerBinding): string => (PER_ACCOUNT.has(b.type) ? b.type : [b.type, b.id ?? b.bucket_name ?? b.queue_name ?? b.service ?? b.script_name].filter((x) => x !== undefined).join('/'));
 const workerHit = (script: string, field: string, saw: string, confidence?: Confidence): Hit => ({ key: script, resource: `worker:${script}`, section: 'workers', field, saw, ...(confidence ? { confidence } : {}) });
 const workers: Record<string, Check> = {
   'worker.public_url': (c, b) => seen(c.workers, (read(c.workers) ?? []).filter((w) => (w.workers_dev || w.preview_urls) && b.workers[w.script]?.publicUrl !== true).map((w) => workerHit(w.script, 'public address', w.workers_dev ? 'workers.dev' : 'preview'))),
@@ -162,6 +167,7 @@ const workers: Record<string, Check> = {
     return namesCredential(x.name) && couldBeCredential(text) ? [workerHit(w.script, `variable ${x.name}`, 'the name says credential', 'likely')] : [];
   }))),
   'worker.unlisted_binding': (c, b) => seen(c.workers, (read(c.workers) ?? []).flatMap((w) => { const known = b.workers[w.script]; return known ? w.bindings.filter((x) => !known.bindings.includes(x.name)).map((x) => workerHit(w.script, `binding ${x.name}`, 'not in the baseline')) : [workerHit(w.script, 'worker', 'not in the baseline')]; })),
+  'worker.binding_retargeted': (c, b) => seen(c.workers, (read(c.workers) ?? []).flatMap((w) => w.bindings.filter((x) => { const want = b.workers[w.script]?.targets?.[x.name]; return want !== undefined && want !== aim(x); }).map((x) => workerHit(w.script, `binding ${x.name}`, b.workers[w.script]?.targets?.[x.name]?.split('/')[0] === x.type ? 'another resource' : 'another type')))),
   'worker.shares_production_data': (c, b) => {
     const list = read(c.workers) ?? [];
     const isProduction = (script: string): boolean => b.workers[script]?.environment === 'production';
@@ -174,11 +180,19 @@ const workers: Record<string, Check> = {
 // --- Tokens ---
 const live = (c: Capture): TokenInfo[] => (read(c.tokens) ?? []).filter((t) => t.status === 'active' && (t.expires_on === null || parseUtc(t.expires_on) > parseUtc(c.readAt)));
 const grants = (t: TokenInfo): TokenInfo['policies'] => t.policies.filter((p) => p.effect === 'allow');
+/** Resources of one policy, also those that are nested under an account. */
+const resourcesOf = (p: TokenInfo['policies'][number]): string[] => [...Object.keys(p.resources), ...Object.values(p.resources).flatMap((v) => (v !== null && typeof v === 'object' ? Object.keys(v) : []))];
 const EVERYTHING = new Set(['com.cloudflare.api.account.*', 'com.cloudflare.api.account.zone.*']);
 const writes = (name: string): boolean => /\b(?:write|edit|admin|revoke|purge|run)\b/i.test(name);
 const tokenCheck = (field: string, bad: (t: TokenInfo, b: Baseline, now: number) => string | null): Check => (c, b) => seen(c.tokens, live(c).flatMap((t) => { const saw = bad(t, b, parseUtc(c.readAt)); return saw === null ? [] : [{ key: t.id, resource: deriveId('token', t.id), section: 'tokens' as const, field, saw }]; }));
 const tokens: Record<string, Check> = {
-  'token.too_broad': tokenCheck('policies', (t) => (grants(t).some((p) => [...Object.keys(p.resources), ...Object.values(p.resources).flatMap((v) => (v !== null && typeof v === 'object' ? Object.keys(v) : []))].some((r) => EVERYTHING.has(r)) && p.permission_groups.some((g) => writes(g.name))) ? 'write permission over everything' : null)),
+  'token.too_broad': tokenCheck('policies', (t) => (grants(t).some((p) => resourcesOf(p).some((r) => EVERYTHING.has(r)) && p.permission_groups.some((g) => writes(g.name))) ? 'write permission over everything' : null)),
+  'token.more_than_approved': tokenCheck('policies', (t, b) => {
+    const known = b.tokens.approved; if (!known) return null;
+    const own = Object.hasOwn(known, t.id) ? known[t.id] : undefined; if (!own) return 'not in the baseline';
+    if (grants(t).some((p) => p.permission_groups.some((g) => !own.permissions.includes(g.name)))) return 'a permission that was not approved';
+    return grants(t).some((p) => resourcesOf(p).some((r) => !own.resources.includes(r))) ? 'a resource that was not approved' : null;
+  }),
   'token.can_make_tokens': tokenCheck('policies', (t) => (grants(t).some((p) => p.permission_groups.some((g) => /\bAPI Tokens\b/i.test(g.name) && writes(g.name))) ? 'token write permission' : null)),
   'token.lives_too_long': tokenCheck('expires_on', (t, b) => (t.expires_on === null ? 'never' : parseUtc(t.expires_on) - parseUtc(t.issued_on) > b.tokens.maxDays * DAY ? `more than ${b.tokens.maxDays} days` : null)),
   'token.unused': tokenCheck('last_used_on', (t, b, now) => (now - parseUtc(t.last_used_on ?? t.issued_on) > b.tokens.unusedDays * DAY ? `more than ${b.tokens.unusedDays} days ago` : null)),
@@ -197,7 +211,8 @@ export const WANTED: Record<string, (b: Baseline) => boolean> = {
   'dns.dnssec_off': (b) => b.dnssec, 'tls.http_allowed': (b) => b.tls.httpsOnly, 'tls.hsts_weak': (b) => b.tls.hstsMinAge !== null, 'waf.managed_rules_missing': (b) => b.waf.managedRules, 'waf.managed_rules_not_blocking': (b) => b.waf.managedRules, 'waf.rate_limit_missing': (b) => b.waf.rateLimit,
   ...Object.fromEntries(['access.app_missing', 'access.anyone_can_log_in', 'access.bypassed', 'access.any_service_token', 'access.session_too_long'].map((id) => [id, (b: Baseline) => b.access.protectedHosts.length > 0])),
   ...Object.fromEntries(['api.schema_missing', 'api.schema_not_enforced', 'api.unknown_endpoints_allowed'].map((id) => [id, (b: Baseline) => b.api.hosts.length > 0])),
-  'token.any_address': (b) => b.tokens.requireIp,
+  'token.any_address': (b) => b.tokens.requireIp, 'token.more_than_approved': (b) => b.tokens.approved !== undefined, 'api.unlisted_operation': (b) => b.api.hosts.length > 0 && b.api.operations !== undefined,
+  'worker.binding_retargeted': (b) => Object.values(b.workers).some((w) => w.targets !== undefined),
 };
 /** Controls that can be answered although a section they name is unread. They say themselves when they cannot. */
 export const SELF_GATED = new Set(['api.schema_not_enforced']);

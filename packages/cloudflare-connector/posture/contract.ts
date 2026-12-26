@@ -58,9 +58,9 @@ export type Baseline = {
   tls: { mode: 'full' | 'strict'; minVersion: '1.0' | '1.1' | '1.2' | '1.3'; httpsOnly: boolean; hstsMinAge: number | null };
   waf: { managedRules: boolean; rateLimit: boolean; /** `ref` of skip rules the owner accepted. */ acceptedSkips: string[] };
   access: { protectedHosts: string[]; /** `host/path` that must be public. */ publicPaths: string[]; maxSessionHours: number };
-  api: { hosts: string[] };
-  workers: Record<string, { environment: 'production' | 'preview' | 'development'; publicUrl: boolean; bindings: string[] }>;
-  tokens: { maxDays: number; unusedDays: number; requireIp: boolean };
+  api: { hosts: string[]; /** Every operation the owner knows, as `GET host/path`. Without the list, new ones are not reported. */ operations?: string[] };
+  workers: Record<string, { environment: 'production' | 'preview' | 'development'; publicUrl: boolean; bindings: string[]; /** What each binding may point at, as `type/resource`, or only `type`. Without an entry a changed target is not reported. */ targets?: Record<string, string> }>;
+  tokens: { maxDays: number; unusedDays: number; requireIp: boolean; /** By token id, what the owner approved. Without the list, extra permissions are not reported. */ approved?: Record<string, { permissions: string[]; resources: string[] }> };
   events: { maxLoggedOnly: number };
   /** Digest per section at the time of approval, from `sectionDigest`. */
   approved: Partial<Record<SectionName, string>>;
