@@ -1,7 +1,8 @@
 import { createCipheriv, createDecipheriv, createHmac } from 'node:crypto';
-import { AxalError, canonicalize } from '#shared';
+import { AxalError, canonicalize } from '../contracts.ts';
 
-export type PageState = { page: number; provider: string | null; expiresAt: number };
+/** `seen` counts the entries of all pages so far. `last` is the digest of the page before, to notice one that repeats. */
+export type PageState = { page: number; provider: string | null; seen: number; last: string | null; expiresAt: number };
 
 /**
  * Cursors are encrypted, so they show nothing of the provider's paging, and bound to one principal,

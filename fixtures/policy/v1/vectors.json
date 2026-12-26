@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "policyVersion": "policy-2026.12.0",
+  "policyVersion": "policy-2026.12.2",
   "description": "Each vector starts from a valid grant for its principal and capability and changes one fact. expect is allow, or the denial code. Ids that start with $ are filled in by the runner.",
   "vectors": [
     {"name": "valid read", "why": "The scoped read that every denial below differs from by one fact.", "principal": "agent:reader-1", "capability": "source.read", "resource": {"type": "path", "id": "cloudflare-worker/src/index.ts", "dataClass": "public_source"}, "grant": {}, "request": {}, "signedBy": "agent:reader-1", "before": [], "expect": "allow"},

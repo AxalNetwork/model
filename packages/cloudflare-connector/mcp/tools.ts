@@ -1,6 +1,5 @@
-import { AxalError, digestOf } from '#shared';
-import { renderForModel, UNTRUSTED_RULE } from '../../../src/tools/index.ts';
-import type { Connector, Operation } from '../architecture/types.ts';
+import { AxalError, digestOf } from '../contracts.ts';
+import type { Connector, Operation, Rendering } from '../architecture/types.ts';
 
 /** One tool, in the words of the Model Context Protocol. Everything in it comes from the registry. */
 export type Tool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; outputSchema: Record<string, unknown>; annotations: { readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: true } };
@@ -18,7 +17,7 @@ const targetsTool: Tool = {
   inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   outputSchema: {
     type: 'object', required: ['targets'], additionalProperties: false,
-    properties: { targets: { type: 'array', maxItems: 20, items: { type: 'object', required: ['target', 'environment', 'resources'], additionalProperties: false, properties: { target: { type: 'string' }, environment: { type: 'string' }, resources: { type: 'object', additionalProperties: { anyOf: [{ const: '*' }, { type: 'array', items: { type: 'string' } }] } } } } } },
+    properties: { targets: { type: 'array', maxItems: 20, items: { type: 'object', required: ['target', 'environment', 'resources'], additionalProperties: false, properties: { target: { type: 'string' }, environment: { type: 'string' }, resources: { type: 'object', additionalProperties: { anyOf: [{ const: '*' }, { type: 'array', items: { type: 'string' } }] } }, r2: { type: 'object', description: 'Bucket names by jurisdiction.', additionalProperties: { anyOf: [{ const: '*' }, { type: 'array', items: { type: 'string' } }] } } } } } },
   },
 };
 const describe = (op: Operation): string => `${op.description}${op.approval === 'exact' ? ' A person must approve each exact read first.' : ''}`;
@@ -46,11 +45,11 @@ export async function callTool(connector: Connector, name: unknown, args: unknow
 
 /** Tool definitions for a local model whose chat template takes function tools, such as MLX models. */
 export const functionTools = (connector: Connector) => toolsOf(connector).map((t) => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
-export const LOCAL_SYSTEM_RULE = `${INSTRUCTIONS} ${UNTRUSTED_RULE}`;
+export const localSystemRule = (rendering: Pick<Rendering, 'rule'>): string => `${INSTRUCTIONS} ${rendering.rule}`;
 
 /** Runs one call that a local model wrote, and returns the message for its next turn. A bad call is an answer, not an exception. */
-export async function runFunctionCall(connector: Connector, call: { name: unknown; arguments: unknown }, options: { signal?: AbortSignal; maxResultBytes?: number; nonce?: string } = {}): Promise<{ role: 'tool'; name: string; content: string }> {
-  const { nonce, ...rest } = options;
+export async function runFunctionCall(connector: Connector, call: { name: unknown; arguments: unknown }, options: { rendering: Rendering; signal?: AbortSignal; maxResultBytes?: number; nonce?: string }): Promise<{ role: 'tool'; name: string; content: string }> {
+  const { nonce, rendering, ...rest } = options;
   const name = typeof call.name === 'string' ? call.name : 'unknown';
   const say = (error: object) => ({ role: 'tool' as const, name: 'cloudflare', content: JSON.stringify({ error }) });
   let args = call.arguments;
@@ -59,5 +58,5 @@ export async function runFunctionCall(connector: Connector, call: { name: unknow
   // The name came from the model. It is repeated only when it is a real tool.
   if (!result) return say({ code: 'TOOL_UNKNOWN', message: 'There is no such tool for this project.' });
   if (!result.ok) return say(result.error);
-  return { role: 'tool', name, content: renderForModel({ trust: 'untrusted', toolId: name, dataClass: 'internal_engineering', digest: digestOf(result.data), flags: result.flags, data: result.data }, nonce) };
+  return { role: 'tool', name, content: rendering.render({ toolId: name, digest: digestOf(result.data), flags: result.flags, data: result.data }, nonce) };
 }

@@ -2,7 +2,8 @@
 
 **Status:** proposed. Issue #39.
 
-[operations.md](operations.md) is generated from the registry. A test fails when it is out of date.
+[operations.md](operations.md) and [checklist.md](checklist.md) are generated from the registries. A
+test fails when one is out of date.
 
 ```bash
 node packages/cloudflare-connector/tools/docs.ts
@@ -28,13 +29,15 @@ and an entry in the reference. If the document does not state something, write t
 
 ## Upgrades
 
-- A new version 1.x may add operations and fields. Consumers must ignore fields they do not know.
+- A new version 2.x may add operations and fields. Consumers must ignore fields they do not know.
 - A new operation needs a new grant. No update gives anybody more access.
-- To go back, use the earlier commit. The connector stores nothing apart from the audit log of the engine.
+- To go back, use the earlier commit. The connector stores the audit log of the engine and, if
+  you use `SharedState`, one file with rate, revocations and manifest revisions. Keep that file: without it,
+  a revoked token could be installed again.
 
 ## Incidents
 
-**A credential may have leaked:** delete the token at Cloudflare first. Then revoke the grant and look in
+**A credential may have leaked:** delete the token at Cloudflare first. Call `revoke`, revoke the grant and look in
 the audit log for reads since the last known good time. Create a new token, and never reuse the reference
 for another account.
 

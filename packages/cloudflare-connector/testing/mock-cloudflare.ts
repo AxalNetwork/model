@@ -3,7 +3,7 @@
  * registry, so a wrong path or parameter in an operation fails here. Every id and credential is synthetic.
  */
 import { createHash } from 'node:crypto';
-import { AxalError } from '#shared';
+import { AxalError } from '../contracts.ts';
 import type { GraphqlRequest, GraphqlTransport, ProviderResponse, RestRequest, RestTransport, TransportOptions } from '../architecture/types.ts';
 
 type Json = Record<string, unknown>;
@@ -50,7 +50,8 @@ export function buildAccount(label: string, extra = 0): Account {
     builds: Object.fromEntries(workers.map((w) => [w.tag, Array.from({ length: 3 }, (_, i) => ({ build_uuid: uuid(label, 'build', w.id, String(i)), status: 'stopped', build_outcome: 'success', created_on: T, stopped_on: T, build_trigger_metadata: { branch: 'main', commit_hash: hex(label, w.id).slice(0, 40), commit_message: 'change', build_trigger_source: 'push', author: 'dev', build_command: 'npm run build', environment_variables: { TOKEN: { value: 'x', is_secret: true } } } }))])),
     triggers: Object.fromEntries(workers.map((w) => [w.tag, [{ trigger_uuid: uuid(label, 'trigger', w.id), trigger_name: 'Deploy', branch_includes: ['main'], branch_excludes: [], path_includes: ['*'], path_excludes: [], root_directory: '/', build_command: 'npm run build', build_token_uuid: uuid(label, 'token'), external_script_id: w.tag, repo_connection: { repo_name: 'app' }, created_on: T }]])),
     tables: Object.fromEntries(d1.map((d) => [d.uuid, { users: [{ cid: 0, name: 'id', type: 'INTEGER', notnull: 1, dflt_value: null, pk: 1 }, { cid: 1, name: 'email', type: 'TEXT', notnull: 1, dflt_value: "'nobody@example'", pk: 0 }], orders: [{ cid: 0, name: 'id', type: 'INTEGER', notnull: 1, dflt_value: null, pk: 1 }] }])),
-    r2: names.map((name) => ({ name, creation_date: T, location: 'weur', storage_class: 'Standard', jurisdiction: 'default' })),
+    // `api` exists in two jurisdictions: two buckets with one name.
+    r2: [...names.map((name) => ({ name, creation_date: T, location: 'weur', storage_class: 'Standard', jurisdiction: 'default' })), ...['api', `eu-${label}`].map((name) => ({ name, creation_date: T, location: 'eeur', storage_class: 'InfrequentAccess', jurisdiction: 'eu' }))],
     consumers: Object.fromEntries(queues.map((q) => [q.queue_id, [{ consumer_id: id32(label, 'consumer', q.queue_name), type: 'worker', script_name: q.queue_name, queue_name: q.queue_name, dead_letter_queue: marker, settings: { batch_size: 10, max_retries: 3, retry_delay: 0, max_wait_time_ms: 5000 }, created_on: T }]])),
     vectorize: names.map((name) => ({ name, description: '', config: { dimensions: 768, metric: 'cosine' }, ...dates })),
     gateways: names.map((name) => ({ id: name, internal_id: uuid(label, 'gateway', name), authentication: true, cache_invalidate_on_update: false, cache_ttl: 0, collect_logs: true, logpush: false, rate_limiting_interval: 60, rate_limiting_limit: 100, rate_limiting_technique: 'fixed', otel: [{ authorization: 'otel-value', url: 'https://otel.example' }], created_at: T, modified_at: T })),
@@ -66,7 +67,7 @@ export function buildAccount(label: string, extra = 0): Account {
 
 /** Replaces the answer to one request, or returns undefined to leave it alone. */
 export type Fault = (request: RestRequest | GraphqlRequest, options: TransportOptions, answer: () => ProviderResponse) => Promise<ProviderResponse> | ProviderResponse | undefined;
-export type Sent = { method: string; path: string; query: Record<string, string>; accounts: string[] };
+export type Sent = { method: string; path: string; query: Record<string, string>; accounts: string[]; jurisdiction?: string; body?: Record<string, unknown> };
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}): ProviderResponse => ({ status, headers, body: Buffer.from(JSON.stringify(body)) });
 const failure = (status: number, code: number, message: string): ProviderResponse => json({ success: false, errors: [{ code, message }], messages: [], result: null }, status);
 
@@ -78,17 +79,20 @@ export class MockCloudflare implements RestTransport, GraphqlTransport {
   /** Requests that would have changed something. Must stay empty. */
   readonly writes: string[] = [];
   fault: Fault | null = null;
+  /** What the verification says about a token, by credential. */
+  readonly tokens = new Map<string, Json>();
   constructor(accounts: Account[], credentials: Record<string, readonly string[]>) { this.accounts = accounts; this.#credentials = new Map(Object.entries(credentials).map(([c, ids]) => [c, new Set(ids)])); }
 
   async send(r: RestRequest, o: TransportOptions): Promise<ProviderResponse> {
-    this.sent.push({ method: r.method, path: r.path, query: r.query, accounts: [...(this.#credentials.get(o.credential) ?? [])] });
+    this.sent.push({ method: r.method, path: r.path, query: r.query, accounts: [...(this.#credentials.get(o.credential) ?? [])], ...(r.headers ? { jurisdiction: r.headers['cf-r2-jurisdiction'] } : {}), ...(r.body ? { body: r.body } : {}) });
     return this.#answer(r, o, () => this.#rest(r, o.credential));
   }
   async query(r: GraphqlRequest, o: TransportOptions): Promise<ProviderResponse> {
     this.sent.push({ method: 'POST', path: '/graphql', query: r.variables, accounts: [...(this.#credentials.get(o.credential) ?? [])] });
     return this.#answer(r, o, () => {
-      const zone = this.#zone(String(r.variables['zoneTag']), o.credential);
+      const zone = this.#zone(String(r.variables['zoneTag'] ?? r.variables['scope']), o.credential);
       if (!zone) return json({ data: null, errors: [{ message: 'zone does not have access to the path', path: ['viewer', 'zones'] }] });
+      if (r.variables['scope'] !== undefined) return json({ data: { viewer: { zones: [{ rows: [{ count: 40, avg: { sampleInterval: 1 }, dimensions: { action: 'block', source: 'firewallCustom' } }, { count: 2, avg: { sampleInterval: 10 }, dimensions: { action: 'log', source: 'ratelimit' } }] }] } }, errors: null });
       const set = { enabled: true, maxDuration: 86400, maxPageSize: 10000, notOlderThan: 691200 };
       return json({ data: { viewer: { zones: [{ settings: { httpRequestsAdaptive: set, firewallEventsAdaptive: { ...set, enabled: false } } }] } }, errors: null });
     });
@@ -107,7 +111,7 @@ export class MockCloudflare implements RestTransport, GraphqlTransport {
     const allowed = this.#credentials.get(credential);
     if (!allowed) return failure(401, 1000, 'Invalid API Token');
     const parts = r.path.split('/').slice(1).map(decodeURIComponent);
-    if (r.method !== 'GET' && !(parts[2] === 'd1' && parts[5] === 'query')) { this.writes.push(r.path); return failure(405, 10405, 'Method not allowed'); }
+    if (r.method !== 'GET' && !(parts[2] === 'd1' && parts[5] === 'query') && !(parts.slice(2).join('/') === 'workers/observability/telemetry/query' && r.body?.['dry'] === true)) { this.writes.push(r.path); return failure(405, 10405, 'Method not allowed'); }
     const one = (v: unknown): ProviderResponse => (v === undefined ? failure(404, 7003, 'Could not find the resource') : json({ success: true, errors: [], messages: [], result: v }));
     const page = (all: Json[] | undefined, wrap: (items: Json[]) => unknown = (x) => x, info = true, size = 20): ProviderResponse => {
       if (!all) return one(undefined);
@@ -122,6 +126,7 @@ export class MockCloudflare implements RestTransport, GraphqlTransport {
     };
     const find = (all: Json[], key: string, value: string | undefined): Json | undefined => all.find((x) => x[key] === value);
 
+    if (r.path === '/user/tokens/verify') return this.tokens.has(credential) ? one(this.tokens.get(credential)) : failure(401, 1000, 'Invalid API Token');
     if (parts[0] === 'zones') {
       if (parts.length === 1) return page(this.accounts.filter((a) => allowed.has(a.id) && (r.query['account.id'] === undefined || r.query['account.id'] === a.id)).flatMap((a) => a.zones));
       const found = this.#zone(String(parts[1]), credential);
@@ -130,11 +135,14 @@ export class MockCloudflare implements RestTransport, GraphqlTransport {
       if (rest === '') return one(found.zone);
       if (rest === 'workers/routes') return one(found.account.routes[String(parts[1])]);
       if (rest === 'dns_records') return page((found.account.dns[String(parts[1])] ?? []).filter((d) => r.query['type'] === undefined || d['type'] === r.query['type']), undefined, true, 100);
-      return failure(404, 7000, 'No route for that URI');
+      const posture = this.#zonePosture(rest, String(found.zone['name']));
+      if (Array.isArray(posture)) return page(posture);
+      return posture === null ? failure(404, 7000, 'No route for that URI') : one(posture);
     }
     const a = this.accounts.find((x) => x.id === parts[1]);
     if (parts[0] !== 'accounts' || !a || !allowed.has(a.id)) return failure(403, 10000, 'Authentication error');
     const own = parts.slice(2);
+    const place = r.headers?.['cf-r2-jurisdiction'] ?? 'default';
     const routes: Record<string, (x: string, y: string) => ProviderResponse> = {
       '': () => one({ id: a.id, name: a.name, type: 'standard', created_on: T, settings: { abuse_contact_email: 'abuse@example' } }),
       'workers/scripts': () => one(a.workers),
@@ -151,8 +159,14 @@ export class MockCloudflare implements RestTransport, GraphqlTransport {
       'd1/database': () => page(a.d1, undefined, true, 1000),
       'd1/database/:': (x) => { const d = find(a.d1, 'uuid', x); return one(d && { ...d, read_replication: { mode: 'disabled' } }); },
       'd1/database/:/query': (x) => this.#sql(a.tables[x], String(r.body?.['sql'])),
-      'r2/buckets': () => cursor(a.r2, 'cursor', 'cursor', (buckets) => ({ buckets })),
-      'r2/buckets/:': (x) => one(find(a.r2, 'name', x)),
+      'r2/buckets': () => cursor(a.r2.filter((b) => b['jurisdiction'] === place), 'cursor', 'cursor', (buckets) => ({ buckets })),
+      'r2/buckets/:': (x) => one(a.r2.find((b) => b['name'] === x && b['jurisdiction'] === place)),
+      'workers/observability/telemetry/query': () => this.#telemetry(a, r.body ?? {}),
+      'tokens/verify': () => (this.tokens.has(credential) ? one(this.tokens.get(credential)) : failure(401, 1000, 'Invalid API Token')),
+      tokens: () => page([{ id: id32(a.id, 'token'), name: 'deploy', status: 'active', issued_on: T, last_used_on: T, policies: [{ effect: 'allow', permission_groups: [{ id: id32('group'), name: 'Workers Scripts Write' }], resources: { [`com.cloudflare.api.account.${a.id}`]: '*' } }], condition: {} }]),
+      dns_settings: () => one({ enforce_dns_only: false, zone_defaults: {} }),
+      'access/apps': () => page([{ id: uuid(a.id, 'app'), domain: `admin.${String(a.zones[0]?.['name'])}`, session_duration: '24h', policies: [{ decision: 'allow', include: [{ email: { email: 'person@example' } }] }] }]),
+      'rulesets/phases/:/entrypoint': (x) => (x === 'http_request_firewall_managed' ? one({ id: id32('ruleset'), phase: x, rules: [] }) : failure(404, 10003, 'could not find entrypoint ruleset')),
       'storage/kv/namespaces': () => page(a.kv),
       'storage/kv/namespaces/:': (x) => one(find(a.kv, 'id', x)),
       queues: () => page(a.queues, undefined, true, 100),
@@ -175,6 +189,26 @@ export class MockCloudflare implements RestTransport, GraphqlTransport {
       return handle(x, y);
     }
     return failure(404, 7000, 'No route for that URI');
+  }
+  /** Records that show how a zone is protected. Null means that there is no such route. */
+  #zonePosture(rest: string, name: string): Json | Json[] | null {
+    const setting = /^settings\/([a-z_]+)$/.exec(rest)?.[1];
+    if (setting) return { id: setting, value: setting === 'security_header' ? { strict_transport_security: { enabled: true, max_age: 31536000, include_subdomains: true } } : setting === 'ssl' ? 'full' : setting === 'min_tls_version' ? '1.0' : 'on', editable: true };
+    const routes: Record<string, Json | Json[]> = {
+      dnssec: { status: 'disabled', ds: 'internal' },
+      'rulesets/phases/http_request_firewall_custom/entrypoint': { id: id32('ruleset'), phase: 'http_request_firewall_custom', rules: [{ id: id32('rule'), ref: 'office', action: 'skip', expression: 'ip.src eq 192.0.2.77', enabled: true, action_parameters: { ruleset: 'current' } }] },
+      'api_gateway/operations': [{ operation_id: uuid('operation'), method: 'GET', host: name, endpoint: '/api/items/{var1}', last_updated: T }],
+      'schema_validation/schemas': [{ schema_id: uuid('schema'), name: 'api', kind: 'openapi_v3', validation_enabled: true, created_at: T }],
+      'schema_validation/settings': { validation_default_mitigation_action: 'log', validation_override_mitigation_action: null },
+    };
+    return routes[rest] ?? null;
+  }
+  /** Counts for one Worker. Like the provider, it answers with much more than was asked for. */
+  #telemetry(a: Account, body: Json): ProviderResponse {
+    const filters = ((body['parameters'] as { filters?: { key: string; value?: string }[] } | undefined)?.filters ?? []);
+    const script = filters.find((f) => f.key === '$metadata.service')?.value;
+    const value = script === undefined || !a.settings[script] ? 0 : filters.some((f) => f.key === '$metadata.error') ? 3 : filters.some((f) => f.key === '$metadata.traceId') ? 7 : 120;
+    return json({ success: true, errors: [], messages: [], result: { run: { id: 'run', accountId: a.id, dry: true, status: 'COMPLETED', userId: 'person', query: body }, calculations: [{ alias: 'events', calculation: 'count', aggregates: value ? [{ value, count: value, interval: 0, sampleInterval: 1, groups: [] }] : [], series: [] }], statistics: { elapsed: 0.1, rows_read: 10, bytes_read: 100, abr_level: 1 }, events: { events: [{ $metadata: { message: 'raw-event-text' } }] } } });
   }
   /** Answers three fixed statements. Any other SQL counts as a write. */
   #sql(tables: Record<string, Json[]> | undefined, sql: string): ProviderResponse {
