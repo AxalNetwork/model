@@ -1,0 +1,22 @@
+{
+  "about": "A defect whose issue was closed and then reopened.",
+  "request": {
+    "title": "Deal page shows an empty label for unnamed deals",
+    "body": "## Actual\n`dealLabel` returns nothing when a deal has no name.\n\n## Expected\nThe label shows \"Not recorded\" when the deal has no name.\n"
+  },
+  "issues": [
+    {
+      "number": 60,
+      "title": "Deal page shows empty label for unnamed deals",
+      "reason": "reopened",
+      "labels": [
+        "task",
+        "slot:S12",
+        "state:ready"
+      ],
+      "milestone": "Data honesty"
+    }
+  ],
+  "pulls": [],
+  "claims": []
+}

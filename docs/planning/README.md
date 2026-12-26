@@ -1,0 +1,90 @@
+# Request planner (#28)
+
+`src/planning/spec/` turns a feature request, defect, refactor or dependency update into a scoped plan and a proposed
+change to the StudioOS backlog. It uses written rules, with no model and no network. **It cannot write to GitHub:** no file in the module
+can send anything, and every proposal says `remoteMutation: 'disabled'` and `requiresHumanReview: true`.
+
+```bash
+node --disable-warning=ExperimentalWarning src/planning/spec/cli.ts replay feature
+```
+
+Import from [`index.ts`](../../src/planning/spec/index.ts). The types are in [`contract.ts`](../../src/planning/spec/contract.ts).
+
+| Function | Use |
+| --- | --- |
+| `plan(input)` | Makes one plan from the request, the repository facts, the rules and a backlog snapshot |
+| `revalidate(plan, input)` | Plans again from today's facts and says what moved. Call it before anybody acts on a plan |
+| `comparePlans(before, after)` | Lists what differs between two revisions, area by area |
+| `graphFacts(...)`, `readConventions(...)` | Read one graph, manifest and commit |
+| `issueFacts(body)`, `readClaim(...)`, `backlogFromEvidence(...)` | Build the backlog snapshot. Issue bodies and session links are not kept |
+
+## What a plan holds
+
+Observable behaviour, exclusions, what already exists, files to change with source references, decisions, ordered steps, migration
+and reversal, access rules, required tests, acceptance criteria, risk, effort, ownership and open questions.
+
+- **Unknown stays unknown.** A guess from words is a `candidate` file and never part of the write scope. If the graph has gaps,
+  something it did not find is `not-seen`, not `absent`.
+- **Tests are never dropped.** The list of existing tests is a guide. The full suite is always required, and `maySkip` is always `false`.
+- **Effort counts pieces of work, not hours.** It is not calibrated against finished work.
+- **StudioOS's rules are read at the pinned commit** from `AGENTS.md`, the coordinator script and the pull request template.
+  A rule whose text is gone becomes an open question, and a proposal waits if the claim rules are missing.
+
+## Proposals
+
+The result is `create`, `update`, `defer` or `no-op`. A blocked plan is deferred, and `intended` says what it would have been.
+
+| Blocker | Meaning |
+| --- | --- |
+| `duplicate`, `declined-before`, `already-exists` | Other work or the product may cover it, or somebody refused it before |
+| `lease-held`, `lease-unknown` | The issue is claimed, or the claim could not be read. An expired claim still counts |
+| `path-owned`, `path-conflict` | An open issue or pull request holds one of the files |
+| `pull-files-unread`, `issue-body-unread`, `backlog-incomplete`, `backlog-stale` | A conflict could not be ruled out |
+| `unclear-request`, `kind-unknown`, `subject-gone`, `too-large` | The requester must say more |
+| `protected-path`, `dependency-cycle`, `conventions-missing` | The rules of the repository do not allow it, or could not be read |
+
+Related records are ranked by what they share, and each says why. The planner tells apart the same plan, duplicate, reopened, superseded,
+obsolete, sibling and merely related work.
+
+A proposed issue carries a hidden marker with the key of its request. A repeated request finds that issue and becomes `no-op`, or
+`update` if the plan changed. The key uses the names as the requester wrote them, so a later rename does not change it.
+
+## Untrusted text
+
+Commands, orders to an agent, attempts to choose or remove a writer, private links, addresses, secrets and code blocks are dropped. `ignored`
+reports the kind and the line, never the text. Issue titles get the same check. Proposed text notifies nobody, closes nothing and does not start with `S1:`.
+
+## Compare revisions
+
+Save two plans and compare them. A digest covers everything except the time of planning and of reading the backlog.
+
+```bash
+node --disable-warning=ExperimentalWarning src/planning/spec/cli.ts replay defect > before.json
+```
+
+```bash
+node --disable-warning=ExperimentalWarning src/planning/spec/cli.ts compare before.json after.json
+```
+
+## Undo
+
+The module stores nothing. To undo a plan, discard it. To take the module out, remove `src/planning/`, `fixtures/planning/` and this folder.
+
+## Checked
+
+`fixtures/planning/` holds a synthetic repository and four cases: a feature, a dependency update, a refactor and a defect.
+Tests also cover a renamed module, obsolete documents, a reopened issue, repeated plans, claims, stale inputs and hostile text.
+
+With 1,000 synthetic records, one plan took 12 ms and 7 MB more heap. It compared 50 records at most, and made one repository look-up for each at
+most. From the command line, a plan against the real StudioOS commit `920cb080b13989bc4eee25d7d8b5146d02b85971` took about 2 s. That run used two requests written for this check and an
+empty backlog.
+
+## Limits
+
+- **Only written rules read the request.** An unusual wording can hide a behaviour, or drop an ordinary line that looks like an order. A person must read the original.
+- **Not run on the real backlog.** This session cannot read StudioOS issues, claims or pull requests.
+- **Duplicates are found by title words, files and names.** Two issues that describe one problem in different words are not matched.
+- **A marker can be copied.** Somebody who copies one into another issue can make a request look already filed. The proposal names that issue, so a reviewer can see it.
+- **Access is not decided here.** Unless a [workflow trace](../workflows/README.md) supplies the guards of a route (`--trace FILE`), they are an open question.
+- **Packages** are read from `package.json` only.
+- **No person has reviewed** the cases or the expected results. The author of the rules wrote both.

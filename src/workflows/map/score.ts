@@ -1,0 +1,69 @@
+/**
+ * Scores traces against labels made from source by someone who never saw a trace.
+ *   node src/workflows/map/score.ts --graph graph.db --git-dir mirror.git --golden fixtures/workflows/golden [--misses] [--repeat 100]
+ * Only code inside each label file's window is compared. Every label the trace lacks is a miss, and every row the labels lack is an extra.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { systemClock } from '#shared';
+import { Graph } from '../../graph/index.ts';
+import { ReadOnlyGit } from '../../mirror/index.ts';
+import type { WorkflowTrace } from './contract.ts';
+import { traceWorkflow } from './trace.ts';
+
+export interface Golden {
+  commit: string; window: string[]; route: string;
+  frontend: { file: string; line: number; function: string }[];
+  refusals: { file: string; line: number; status: number; code: string | null; authority: string[]; beforeFirstWrite: boolean }[];
+  writes: { file: string; line: number; op: string; table: string }[];
+  idempotency: { status: string; table?: string | null; columns?: string[] };
+}
+export interface Score { labels: number; found: number; missed: string[]; extras: string[] }
+const set = (want: string[], have: string[]): Score => {
+  const [a, b] = [new Set(want), new Set(have)];
+  return { labels: a.size, found: [...a].filter((key) => b.has(key)).length, missed: [...a].filter((key) => !b.has(key)), extras: [...b].filter((key) => !a.has(key)) };
+};
+
+export function scoreTrace(trace: WorkflowTrace, golden: Golden): Record<string, Score> {
+  // A window is a file, or one function of a file.
+  const inside = (path: string, symbol: string): boolean => golden.window.includes(path) || golden.window.includes(symbol);
+  const guards = trace.guards.filter((guard) => inside(guard.ref.path, guard.in));
+  const place = (guard: { ref: { path: string; startLine: number }; status: number }): string => `${guard.ref.path}:${guard.ref.startLine} ${guard.status}`;
+  const known = new Map(golden.refusals.map((item) => [`${item.file}:${item.line} ${item.status}`, item]));
+  const both = guards.filter((guard) => known.has(place(guard)));
+  // Details are only compared where both sides have the refusal. An authority kind the labels lack would be an invented permission edge.
+  const authority = both.filter((guard) => guard.kind === 'authorization' || guard.kind === 'plan');
+  return {
+    refusals: set([...known.keys()], guards.map(place)),
+    codes: set(both.map((guard) => `${place(guard)} ${known.get(place(guard))!.code}`), both.map((guard) => `${place(guard)} ${guard.code}`)),
+    order: set(both.map((guard) => `${place(guard)} ${known.get(place(guard))!.beforeFirstWrite}`), both.map((guard) => `${place(guard)} ${guard.beforeFirstWrite !== false}`)),
+    authority: set(authority.flatMap((guard) => known.get(place(guard))!.authority.map((kind) => `${place(guard)} ${kind}`)), authority.flatMap((guard) => guard.basis.map((item) => `${place(guard)} ${item.kind}`))),
+    writes: set(golden.writes.map((item) => `${item.file}:${item.line} ${item.op} ${item.table}`), trace.effects.filter((item) => inside(item.ref.path, item.in) && ['insert', 'update', 'delete'].includes(item.op)).map((item) => `${item.ref.path}:${item.ref.startLine} ${item.op} ${item.target}`)),
+    frontend: set(golden.frontend.map((item) => `${item.file}:${item.line}`), trace.frontend.filter((item) => item.distance <= 1).map((item) => `${item.ref.path}:${item.ref.startLine}`)),
+    replay: set([golden.idempotency.status === 'proven' ? `${golden.idempotency.table} ${(golden.idempotency.columns ?? []).join(',')}` : 'none'], trace.idempotency.status === 'proven' ? trace.idempotency.keys.map((key) => `${key.table} ${key.columns.join(',')}`) : ['none']),
+  };
+}
+
+if (import.meta.main) {
+  const { values } = parseArgs({ options: { graph: { type: 'string' }, 'git-dir': { type: 'string' }, golden: { type: 'string' }, misses: { type: 'boolean', default: false }, repeat: { type: 'string', default: '0' } } });
+  const graph = new Graph(values.graph!, systemClock);
+  const source = new ReadOnlyGit({ gitDir: values['git-dir']! });
+  for (const name of readdirSync(values.golden!).filter((file) => file.endsWith('.json')).sort()) {
+    const golden = JSON.parse(readFileSync(join(values.golden!, name), 'utf8')) as Golden;
+    if (graph.info().commit !== golden.commit) throw new Error(`the graph is at ${graph.info().commit}, the labels are for ${golden.commit}`);
+    const [method, path] = golden.route.split(' ') as [string, string];
+    const started = performance.now();
+    const trace = await traceWorkflow({ method, path }, { graph, source });
+    console.log(`${name} ${golden.route}: ${trace.completeness}, ${Math.round(performance.now() - started)} ms cold`);
+    const times = [];
+    for (let i = 0; i < Number(values.repeat); i += 1) { const at = performance.now(); const again = await traceWorkflow({ method, path }, { graph, source }); if (again.digest !== trace.digest) throw new Error('a repeated trace differs'); times.push(performance.now() - at); }
+    times.sort((a, b) => a - b);
+    if (times.length) console.log(`  ${times.length} repeats: p50 ${Math.round(times[Math.ceil(times.length * 0.5) - 1]!)} ms, p95 ${Math.round(times[Math.ceil(times.length * 0.95) - 1]!)} ms`);
+    for (const [group, score] of Object.entries(scoreTrace(trace, golden))) {
+      console.log(`  ${group}: ${score.found}/${score.labels} found, ${score.extras.length} extra`);
+      if (values.misses) for (const [word, list] of [['MISS', score.missed], ['EXTRA', score.extras]] as const) for (const text of list) console.log(`    ${word} ${text}`);
+    }
+  }
+  graph.close();
+}

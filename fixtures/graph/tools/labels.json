@@ -1,0 +1,978 @@
+{
+ "commit": "920cb080b13989bc4eee25d7d8b5146d02b85971",
+ "labelledBy": "a separate session that read source only and never saw the graph; not a human reviewer",
+ "sample": "the first 14 of 28 tool-bearing files in the order of sha256(\"axal-tools-1\" + path), without one JSON file",
+ "tools": {
+  "cloudflare-worker/src/routes/admin_ai_agents_policy.ts": [],
+  "cloudflare-worker/src/mcp/server.ts": [],
+  "cloudflare-worker/src/services/eadwynTools.ts": [],
+  "cloudflare-worker/src/services/beehiiv/mcp.ts": [],
+  "cloudflare-worker/src/mcp/tools/channels.ts": [
+   {
+    "name": "list_channel_chats",
+    "line": 247,
+    "requires": [
+     "scope:validate:read"
+    ]
+   },
+   {
+    "name": "get_session_insights",
+    "line": 266,
+    "requires": [
+     "scope:validate:read"
+    ]
+   },
+   {
+    "name": "assign_chat_to_interview",
+    "line": 284,
+    "requires": [
+     "scope:validate:write"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/mcp/tools/team.ts": [
+   {
+    "name": "team.propose",
+    "line": 7,
+    "requires": [
+     "scope:team:propose"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/mcp/tools/decks.ts": [
+   {
+    "name": "decks.read_outline",
+    "line": 52,
+    "requires": [
+     "scope:raise:read"
+    ]
+   },
+   {
+    "name": "decks.propose_area",
+    "line": 61,
+    "requires": [
+     "scope:raise:write"
+    ]
+   },
+   {
+    "name": "decks.propose_variant",
+    "line": 78,
+    "requires": [
+     "scope:raise:write"
+    ]
+   },
+   {
+    "name": "raise.prospect_brief",
+    "line": 96,
+    "requires": [
+     "scope:raise:read"
+    ]
+   },
+   {
+    "name": "raise.qa_prep",
+    "line": 105,
+    "requires": [
+     "scope:raise:read"
+    ]
+   },
+   {
+    "name": "raise.draft_follow_up",
+    "line": 114,
+    "requires": [
+     "scope:raise:write"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/mcp/tools/mail.ts": [
+   {
+    "name": "mail_context",
+    "line": 81,
+    "requires": [
+     "scope:mail:read"
+    ]
+   },
+   {
+    "name": "mail_draft",
+    "line": 103,
+    "requires": [
+     "scope:mail:write"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/mcp/tools/interviews.ts": [
+   {
+    "name": "submit_interview",
+    "line": 10,
+    "requires": [
+     "scope:validate:write"
+    ]
+   },
+   {
+    "name": "propose_placements",
+    "line": 23,
+    "requires": [
+     "scope:validate:write"
+    ]
+   },
+   {
+    "name": "structure_with_axalvc",
+    "line": 30,
+    "requires": [
+     "scope:validate:write"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/integrations/providers/linear.ts": [
+   {
+    "name": "list_issues",
+    "line": 84,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_issue",
+    "line": 85,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_comments",
+    "line": 86,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_projects",
+    "line": 87,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_project",
+    "line": 88,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_teams",
+    "line": 89,
+    "requires": [
+     "access:read"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/integrations/providers/cloudflare.ts": [
+   {
+    "name": "list_accounts",
+    "line": 69,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_workers",
+    "line": 70,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_builds",
+    "line": 71,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_build",
+    "line": 72,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_build_logs",
+    "line": 73,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "worker_errors",
+    "line": 74,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "worker_requests",
+    "line": 75,
+    "requires": [
+     "access:read"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/integrations/providers/stripe.ts": [
+   {
+    "name": "read_account",
+    "line": 609,
+    "requires": [
+     "access:read"
+    ]
+   }
+  ],
+  "cloudflare-worker/src/integrations/mcpProviders.ts": [
+   {
+    "name": "getOrganization",
+    "line": 149,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getAccounts",
+    "line": 150,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getAccount",
+    "line": 151,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "listTransactions",
+    "line": 152,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getTransactionById",
+    "line": 153,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getCashflowSummary",
+    "line": 154,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getTreasury",
+    "line": 155,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getAccountStatements",
+    "line": 156,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "listInvoices",
+    "line": 157,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "listCustomers",
+    "line": 158,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getRecipients",
+    "line": 159,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "getSafeRequests",
+    "line": 160,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "listCategories",
+    "line": 161,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "notion-search",
+    "line": 198,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "notion-fetch",
+    "line": 198,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "notion-query-data-sources",
+    "line": 198,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "check_prerequisites",
+    "line": 239,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_phone_numbers",
+    "line": 239,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_message_templates",
+    "line": 239,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "register_phone_number",
+    "line": 242,
+    "requires": [
+     "access:setup"
+    ]
+   },
+   {
+    "name": "subscribe_app",
+    "line": 242,
+    "requires": [
+     "access:setup"
+    ]
+   },
+   {
+    "name": "create_message_template",
+    "line": 242,
+    "requires": [
+     "access:setup"
+    ]
+   },
+   {
+    "name": "organizations-get",
+    "line": 287,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "projects-get",
+    "line": 287,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "insights-list",
+    "line": 288,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "insight-get",
+    "line": 288,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "insight-query",
+    "line": 289,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "query-trends",
+    "line": 289,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "query-funnel",
+    "line": 289,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "query-retention",
+    "line": 289,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "query-lifecycle",
+    "line": 289,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "query-web-overview",
+    "line": 289,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "experiment-list",
+    "line": 290,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "experiment-get",
+    "line": 290,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "experiment-results-get",
+    "line": 290,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "surveys-get-all",
+    "line": 291,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "survey-get",
+    "line": 291,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "survey-stats",
+    "line": 291,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "surveys-responses-list",
+    "line": 291,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "feature-flag-get-all",
+    "line": 292,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "feature-flag-get-definition",
+    "line": 292,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_issues",
+    "line": 335,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_issue",
+    "line": 335,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_comments",
+    "line": 335,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_projects",
+    "line": 335,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_project",
+    "line": 335,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_teams",
+    "line": 335,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_publications",
+    "line": 386,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_publication_stats",
+    "line": 386,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "list_posts",
+    "line": 386,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "get_post_stats",
+    "line": 386,
+    "requires": [
+     "access:read"
+    ]
+   },
+   {
+    "name": "create_post_draft",
+    "line": 387,
+    "requires": [
+     "access:write"
+    ]
+   }
+  ]
+ },
+ "middleware": [
+  {
+   "method": "GET",
+   "path": "/api/deals",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 932,
+     "pattern": "/api/deals",
+     "function": "investorPro"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 933,
+     "pattern": "/api/deals/*",
+     "function": "investorPro"
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/captable/record/:projectId/proposals",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    },
+    {
+     "file": "cloudflare-worker/src/routes/captable.ts",
+     "line": 136,
+     "pattern": "/api/captable/*",
+     "function": "inline"
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/research/ask",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/health",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/teams/queue",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    },
+    {
+     "file": "cloudflare-worker/src/routes/team_agents.ts",
+     "line": 104,
+     "pattern": "/api/teams/*",
+     "function": "inline"
+    },
+    {
+     "file": "cloudflare-worker/src/routes/team_skills.ts",
+     "line": 162,
+     "pattern": "/api/teams/*",
+     "function": "inline"
+    }
+   ]
+  },
+  {
+   "method": "POST",
+   "path": "/api/review-cases/:case/decision",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    }
+   ]
+  },
+  {
+   "method": "GET",
+   "path": "/api/admin/users",
+   "uses": [
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 592,
+     "pattern": "*",
+     "function": "cors"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 619,
+     "pattern": "*",
+     "function": "securityHeadersMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 624,
+     "pattern": "/api/*",
+     "function": "rateLimitMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 625,
+     "pattern": "/api/*",
+     "function": "observabilityMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 629,
+     "pattern": "/api/*",
+     "function": "lastActiveMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 633,
+     "pattern": "/api/*",
+     "function": "csrfMiddleware"
+    },
+    {
+     "file": "cloudflare-worker/src/index.ts",
+     "line": 676,
+     "pattern": "*",
+     "function": "inline"
+    }
+   ]
+  }
+ ],
+ "notes": [
+  "Tool line = first line of the declaring object literal (its '{'), usually one line above the name; team.propose starts on the line of the array opening. For allow-lists it is the line holding the name string.",
+  "mcp/server.ts: the tool name passed to server.registerTool (line 444) is computed from the registry; no tool declared in the file. READ_TOOLS, INTERVIEW_TOOLS etc. are declared elsewhere.",
+  "services/eadwynTools.ts: only filters and calls registered tools; none declared. routes/admin_ai_agents_policy.ts: only routes over a tool policy; none declared.",
+  "services/beehiiv/mcp.ts: BEEHIIV_READ_TOOLS and BEEHIIV_DRAFT_TOOLS are run-time references to MCP_PROVIDERS.beehiiv lists; no literal names in the file, so skipped.",
+  "structure_with_axalvc has the unlisted alias structure_with_studioos (interviews.ts:32); not listed as a separate tool.",
+  "mcpProviders.ts: OAuth scopes are stated on the provider record, not per tool, so they are not in requires. Record scopes: mercury read, offline_access; notion none; whatsapp_business whatsapp_business_management, whatsapp_business_messaging; posthog organization:read, insight:read, query:read, experiment:read, survey:read, feature_flag:read; linear read; beehiiv none.",
+  "readOnly true/false on McpTool declarations is treated as an annotation, not an access requirement. team.propose also states outsideOnly: true, which the vocabulary cannot express. No declaration states a plan (entitlement).",
+  "GET /api/teams/queue: no such GET route exists (only /api/teams/:scope/:id/queue and /api/teams/queue/:proposalUid, team_agents.ts:347 and 368), so the request ends at notFound. The uses listed are all middleware whose pattern matches, in order, assuming each calls next().",
+  "POST /api/review-cases/:case/decision: router mounted by the registry (routes/review_cases.ts:359, no before), at routeRegistry.mountRemaining() in index.ts:1808, after all other mounts. No covering router-level .use matches.",
+  "GET /api/admin/users exists: routes/admin.ts:54, mounted at index.ts:1281.",
+  "/api/deals/* also matches /api/deals in Hono, so the investorPro middleware is registered and run twice. investorPro = requireInvestorTierExcept('professional'), registered in a loop over INVESTOR_PRO_PREFIXES (middleware/paywallPrefixes.ts); lines 932 and 933 are the loop body and the pattern shown is resolved from p. deals.ts:42 use('/:id/*') does not match /api/deals.",
+  "Middleware functions are given by factory name where .use receives a factory call. Router-level patterns are mount prefix + '*'. routes/_registry.ts (generated) is absent from this checkout, so registry mounts were read from the 'mount' exports in routes/."
+ ]
+}

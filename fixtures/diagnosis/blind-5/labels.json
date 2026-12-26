@@ -1,0 +1,162 @@
+{
+  "q4-01": {
+    "cause": "build-failure",
+    "why": "frontend (build) fails in \"Build the SPA\" with a bundle-error in the reports entry, while typecheck, all shards and the base build are green."
+  },
+  "q4-02": {
+    "cause": "insufficient-evidence",
+    "why": "The scan job was skipped, but the rules of main could not be read, so nothing shows that the scan is required on this change. All other jobs passed."
+  },
+  "q4-03": {
+    "cause": "insufficient-evidence",
+    "why": "The run failed, but every job that was read passed and the second page of jobs is missing. The open issue about a TypeScript error is not evidence for this commit."
+  },
+  "q4-04": {
+    "cause": "migration-conflict",
+    "why": "The migration check fails with migration-identity because the plan holds two different files numbered 0052; nothing was applied and the base check is green."
+  },
+  "q4-05": {
+    "cause": "insufficient-evidence",
+    "why": "Shard 1 failed, but its log was only partly read and no signature was collected; the gate only repeats that the shard was not green. An assertion, a lost runner or a memory problem would all look like this."
+  },
+  "q4-06": {
+    "cause": "insufficient-evidence",
+    "why": "The migration check stopped with a timeout while fetching the ledger, before any digest was compared, and the ledger digest is absent. No shared identity, edited file or mismatch was observed."
+  },
+  "q4-07": {
+    "cause": "dependency-failure",
+    "why": "Every head job that installs packages fails at \"Install deps\" with an install-error on package-lock.json before any test or build step ran; the base installs cleanly."
+  },
+  "q4-08": {
+    "cause": "flaky-test",
+    "why": "tests/realtime/presence.test.ts failed in shard 3 of attempt 1 and passed in the same shard of attempt 2 on the same head commit."
+  },
+  "q4-09": {
+    "cause": "insufficient-evidence",
+    "why": "The migrate job was cancelled while applying, the migration outcome is unknown and the ledger could not be read. Whether anything was applied, refused or in conflict cannot be determined."
+  },
+  "q4-10": {
+    "cause": "insufficient-evidence",
+    "why": "The gate failed only because shard 6 was cancelled during its step. No assertion or infrastructure signature explains the cancellation, so neither a code defect nor a lost runner is supported."
+  },
+  "q4-11": {
+    "cause": "insufficient-evidence",
+    "why": "The CI run ended as startup_failure with no job, signature or check. Nothing shows whether the workflow file, a runner or the service was at fault, and the older green run belongs to another commit."
+  },
+  "q4-12": {
+    "cause": "insufficient-evidence",
+    "why": "Shard 4 fails an assertion in tests/pricing/currency.test.ts, but the base was not read (rate limited) and an open issue reports the same test on main. A defect in this change cannot be told apart from a red base."
+  },
+  "q4-13": {
+    "cause": "insufficient-evidence",
+    "why": "The required scan has no check in the records, but the read of Security runs for this commit and the second page of its checks failed with a server error; on the base the scan runs in that workflow. Absence in a partial read does not prove that the scan is missing."
+  },
+  "q4-14": {
+    "cause": "insufficient-evidence",
+    "why": "No scan ran on the head, but the listed required checks are all green and the rule set has a rule type that could not be evaluated. Whether a scan is required is unknown, so a missing security check is not proven."
+  },
+  "q4-15": {
+    "cause": "insufficient-evidence",
+    "why": "The head fails tests/pdf/layout.test.ts once, but the base shard failed in attempt 1 with an unread log and passed in attempt 2, and an open issue calls the test unstable without a run to prove it. A new defect, an inherited failure and an unstable test all remain possible."
+  },
+  "q4-16": {
+    "cause": "security-check-missing",
+    "why": "The required check \"scan\" has no job and no check on the head although rules, runs and jobs were read completely; the only scan success belongs to another commit."
+  },
+  "q4-17": {
+    "cause": "migration-conflict",
+    "why": "applied migrations unchanged fails at the digest comparison with migration-edited for 0038_orders_status.sql, a file already applied; the base passes the same check."
+  },
+  "q4-18": {
+    "cause": "admission-failure",
+    "why": "The admission job fails in the policy step with admission-refused; migrate, publish and smoke were skipped, and both hosts still serve the previous commit as expected."
+  },
+  "q4-19": {
+    "cause": "insufficient-evidence",
+    "why": "The TS2554 signature and the failed typecheck job belong to another commit. For the head only a failed run is known, and its jobs could not be read because the head moved."
+  },
+  "q4-20": {
+    "cause": "runner-capacity",
+    "why": "The browser snapshots job has been queued for about 23 hours with no runner assigned on its self-hosted label, while every job on hosted runners finished within minutes."
+  },
+  "q4-21": {
+    "cause": "flaky-test",
+    "why": "Two CI runs of the same main commit disagree on tests/webhooks/retry.test.ts: it passed in the push run and failed in the later scheduled run, with assertion records for both."
+  },
+  "q4-22": {
+    "cause": "insufficient-evidence",
+    "why": "The run was cancelled after three minutes: jobs stopped mid-step or before they got a runner, and none reports a failure. A short wait before a cancellation does not show missing capacity."
+  },
+  "q4-23": {
+    "cause": "runner-capacity",
+    "why": "Shard 4 stopped in the middle of the step with a runner-lost signature and no assertion; the gate failed only because of that shard, and the base is green."
+  },
+  "q4-24": {
+    "cause": "build-failure",
+    "why": "On main the worker (bundle) job fails with a bundle-error for src/worker/lib/token.ts; every other job of the complete run is green, so no other cause has support."
+  },
+  "q4-25": {
+    "cause": "insufficient-evidence",
+    "why": "Publish succeeded, but the smoke job was cancelled without a result. One host shows the head and the other an older commit, seen before publish had finished, so neither a failed publish nor a failed service check is proven."
+  },
+  "q4-26": {
+    "cause": "code-error",
+    "why": "The route drift job on the head fails with an assertion for GET /api/filters; the base CI run passed the same job, and the only red base run is an unrelated Lighthouse workflow."
+  },
+  "q4-27": {
+    "cause": "insufficient-evidence",
+    "why": "The run is recorded as completed with failure, yet no finished job failed, its shard 2 job is still queued without a runner, and the gate is success as a job but in progress as a check. The records come from different moments and cannot support a capacity problem."
+  },
+  "q4-28": {
+    "cause": "red-main",
+    "why": "The head typecheck job and the base typecheck job both fail with the identical TS2339 signature in src/worker/routes/export.ts, and both reads are complete."
+  },
+  "q4-29": {
+    "cause": "insufficient-evidence",
+    "why": "Shard 2 is recorded as failed with an assertion, but the check of the same shard, the gate job and the whole run are recorded as success in the same attempt. The records contradict each other, so it is not established that anything failed."
+  },
+  "q4-30": {
+    "cause": "insufficient-evidence",
+    "why": "The check worker (typecheck) says failure while its job, that job's TypeScript step and the run all say success, and no signature exists. The conflict cannot be resolved from these records."
+  },
+  "q4-31": {
+    "cause": "insufficient-evidence",
+    "why": "Shard 1 failed in attempt 1 and passed in attempt 2 on the same commit, but the log of the failure has expired. Without a failing test on record, an unstable test cannot be told apart from an infrastructure failure."
+  },
+  "q4-32": {
+    "cause": "insufficient-evidence",
+    "why": "The failed version probe and both host readings were taken around minutes 5 to 7, before publish completed at minute 11. They say nothing about the published version, and the Deploy run itself, with its own smoke job, is green."
+  },
+  "q4-33": {
+    "cause": "typecheck-failure",
+    "why": "worker (typecheck) fails on the head with TS2345 in src/worker/middleware/session.ts, and the same job passed on the completely read base; all test shards passed."
+  },
+  "q4-34": {
+    "cause": "smoke-failure",
+    "why": "Publish succeeded and both hosts report the head commit after it, but the smoke probe got 500 instead of 200 from /api/health (http-mismatch and failed http-status assertion)."
+  },
+  "q4-35": {
+    "cause": "insufficient-evidence",
+    "why": "The admission job failed while reading CI evidence, and its log could not be collected. The policy step never ran, so there is no refusal; an outage of the read is equally possible."
+  },
+  "q4-36": {
+    "cause": "code-error",
+    "why": "Shard 2 fails the same assertion in tests/billing/discounts.test.ts in both attempts on the head, while the fully read base run is green."
+  },
+  "q4-37": {
+    "cause": "deployment-failure",
+    "why": "Admission passed and the migration was applied, then \"Publish the Worker\" failed with publish-refused; smoke was skipped and the hosts still serve the previous commit."
+  },
+  "q4-38": {
+    "cause": "dependency-failure",
+    "why": "The dependency audit job is the only failure and carries an audit-finding signature; it passed on the base and all code, build and scan jobs are green."
+  },
+  "q4-39": {
+    "cause": "queue-delay",
+    "why": "Two shards have waited about three minutes without a runner, the other jobs are running or passed, and nothing on the head has failed."
+  },
+  "q4-40": {
+    "cause": "red-main",
+    "why": "Shard 5 fails on tests/invoices/export-csv.test.ts on the head, and the base commit fails the same shard with the same assertion signature in both of its attempts."
+  }
+}
