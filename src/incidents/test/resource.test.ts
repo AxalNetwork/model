@@ -188,3 +188,11 @@ it('200 random histories end in one state in any order, and only a later complet
     if (!proof) assert.notEqual((JSON.parse(first) as { state: string }[])[0]!.state, 'recovered', `seed ${seed}`);
   }
 });
+
+it('a stale reading is unknown, neither opens nor ends an incident, and is no gap of a release', () => {
+  const stale = read('unknown', 2, 3, null, { gap: 'stale' });
+  assert.deepEqual(incidentsOf(stale).filter((item) => item.state !== 'unknown'), []);
+  const [after] = incidentsOf(read('anomaly', 0, 1, 9), stale);
+  assert.notEqual(after!.state, 'recovered');
+  assert.ok(!(OBSERVATION_JSON_SCHEMA.properties.gap as unknown as { anyOf: { enum?: string[] }[] }).anyOf[0]!.enum!.includes('stale'));
+});

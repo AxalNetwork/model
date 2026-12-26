@@ -39,6 +39,8 @@ The release contract is unchanged, and a test pins its digest. Use `observeResou
 
 - **No release is made up.** `release` is `null` unless a verified record names it, with its repository, commit and evidence digest.
 - **Unknown is never well.** `normal` needs a complete value within its limit. A partial read has a `lowerBound`, not a value. An unknown status names its gap.
+- **The unit is in the name of the signal.** With `comparison: 'share'`, the value stays a count and the threshold is that share worked out as a count.
+- **`stale`** is a gap of this contract only: the source answered with a window too old to speak of now.
 - **`shared`** means that a whole account or zone was measured, so the result is not proven to be this resource's.
 - **One engine takes both kinds.** `engine.releases()` and `engine.resources()` give them apart. A release incident and a resource incident are never merged.
 - **One outbox and one timeline.** An incident, a notification and an outbox now have version 2, with the kind of the incident. `IncidentTimeline` is the port for steps
