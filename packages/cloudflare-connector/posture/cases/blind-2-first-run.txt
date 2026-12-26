@@ -1,0 +1,33 @@
+blind-2 {
+ "cases": 174,
+ "controls": 115,
+ "violations": {
+  "labelled": 198,
+  "found": 196,
+  "reported": 198
+ },
+ "recall": 0.98989898989899,
+ "precision": 0.98989898989899,
+ "critical": {
+  "labelled": 85,
+  "found": 83
+ },
+ "falsePositiveCases": 1,
+ "falsePositiveRate": 0.008695652173913044,
+ "unknown": {
+  "labelled": 103,
+  "right": 101
+ }
+}
+missed                 waf.skip_everything              k2-waf-23  A skip for a secure or insecure connection covers everybody
+false_alarm            waf.skip_not_accepted            k2-waf-23  A skip for a secure or insecure connection covers everybody
+missed                 worker.secret_in_plain_text      k2-worker-07  A harmless name hides a connection string with a password
+unknown_but_answerable dns.dnssec_off                   k2-ok-unknown-02  The DNS section is rate limited and DNSSEC is not wanted
+false_alarm            waf.managed_rules_missing        k2-ok-unknown-11  Managed rules run for a host list that cannot be seen
+should_be_unknown      waf.skip_everything              k2-ok-unknown-12  An accepted skip depends on a host list that cannot be seen
+unknown_but_answerable access.app_missing               k2-ok-unknown-16  The Access list is unreadable but no host is protected
+unknown_but_answerable access.anyone_can_log_in         k2-ok-unknown-16  The Access list is unreadable but no host is protected
+unknown_but_answerable access.bypassed                  k2-ok-unknown-16  The Access list is unreadable but no host is protected
+unknown_but_answerable access.any_service_token         k2-ok-unknown-16  The Access list is unreadable but no host is protected
+unknown_but_answerable access.session_too_long          k2-ok-unknown-16  The Access list is unreadable but no host is protected
+unknown_but_answerable token.any_address                k2-ok-unknown-26  The token list misses pages and addresses are not required
