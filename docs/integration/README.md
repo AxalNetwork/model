@@ -8,7 +8,7 @@ Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact c
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026 at 12:45 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
+Compared by Git ancestry on 26 December 2026 at 12:52 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@ Compared by Git ancestry on 26 December 2026 at 12:45 UTC. Later commits of thes
 | 61 Autonomy register | `a645565472` | 42 | 70 |
 | 62 Serving, scorecards, specialties | `04fa8eac35` | 54 | 70 |
 | 69 Workflows, plans, incidents | `fb06768777` | 57 | itself |
-| 70 Measurements and regressions | `b8c7fd73af` | 59 | itself |
+| 70 Measurements and regressions | `3dc23e16b9` | 59 | itself |
 | 71, 72, 73 Cloudflare observations, posture, changes | `26f816aa33`, `64772e3b8d`, `2ef9bb8330` | 58 and each other | 74 |
 | 74 Cloudflare automation | `c2e4f861ef` | 73 | itself |
 | 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
@@ -32,13 +32,13 @@ Compared by Git ancestry on 26 December 2026 at 12:45 UTC. Later commits of thes
 | 78 Memory guard from the frozen pack | `448e0f14bc` | 76, 55 | itself |
 | 80 Approved files, signed memory, specialists | `781187e874` | 55 | itself |
 | 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
-| 82 Index refresh, workflow access, resource incidents | `6be47bce8c` | 69 | itself |
+| 82 Index refresh, workflow access, resource incidents | `5f74fbc478` | 69 | itself |
 | 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
 
 Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
 
-**Left out, 58 after `3f9c3b3fe2`:** the commits up to `04a2746064` bring ports, a clean-consumer test, a credential host and
+**Left out, 58 after `3f9c3b3fe2`:** the commits up to `a146059998` bring ports, a clean-consumer test, a credential host and
 shared rate state (#65, #66, #68), and `policy-2026.12.2`. They conflict with pull request 71, which is stacked on 58: both keep
 R2 jurisdictions apart in different forms. Sessions 01 and 04 agree on one form, and Session 05 joins them on its branch.
 
@@ -85,10 +85,10 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | Blocker | Why | Who can lift it |
 | --- | --- | --- |
 | No independent review | Every change was written and checked under one account | A second person |
-| One red test | A question is now refused for weak evidence where one was answered. The regression suite allows no missed question, so its control `retrieval/control` raises an alarm. The ceiling was not raised | Sessions 02 and 06 (#9, #23) |
+| One question counts as an accepted refusal | Retrieval refuses `a15` for weak evidence. Session 02 keeps that, and Session 06 names this one question in `RECORDED_REFUSALS`. In return, answers without evidence may be 0, not 1. **A reviewer has to accept this trade** | Sessions 02 and 06 (#9, #23) |
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
 | Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
-| Resource observations do not fit | Both sides say `axal.resource-observation/1`. The incident engine refuses 7 of the 10 signals that the Cloudflare side sends, and the gap `stale` | Sessions 03 and 05 (#29, #36) |
+| Resource observations do not fit | Both sides say `axal.resource-observation/1`. The incident engine refuses 7 of the 10 signals that the Cloudflare side sends. Session 05 has to map seven names | Session 05 (#36) |
 | The connector in this branch cannot be packed | It imports `#shared`, `src/tools` and `security`. The newest commits of 58 solve that, and conflict with 71 | Sessions 04 and 05 (#66, #68) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
@@ -120,17 +120,17 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 | #3 Register | Rights decisions by the owner for real sources |
 | #5 Evaluation cases | Acceptance of the sealed cases by somebody who did not write them. Until then no memory guard exists for the real pack |
 | #6, #11, #24 Hardware, gateway, qualification | Real hardware and models. The adapters have met no real runtime |
-| #9 Retrieval | The 98% targets: 89.5% recall and 69.6% citation support on held-out questions. Also the red test above |
+| #9 Retrieval | The 98% targets: 89.5% recall and 69.6% citation support on held-out questions. Also the accepted refusal above |
 | #10 GitHub reader | A read-only check against the live service |
 | #17 Repairs | The product side: StudioOS pull request 11072 is open |
 | #20 Diagnosis | A blind score for the current rules, on real failures that a person graded |
 | #21, #22 Memory, parallel research | A real admitted lesson, and real research readers. Two readers were only simulated |
-| #23 Regressions | The red test above, and receipts for the final commit |
+| #23 Regressions | Review of the accepted refusal above, and receipts for the final commit |
 | #25 Operations | A second operator, recovery targets, the private register |
 | #26 Skipped suites | StudioOS pull request 11072, with the case of a suite that throws on Node 22 |
 | #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
-| #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). Sessions 03 and 05 have to use the same signal names (#36) |
+| #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). Session 05 has to use its signal names (#36) |
 | #30 Autonomy | 50 graded cases for each class, a recovery target |
 | #31, #37, #68 Connector use elsewhere | The newest commits of 58, then a second repository and four real clients |
 | #32, #65 Credentials | The newest commits of 58, then a real vault and a real verification |
