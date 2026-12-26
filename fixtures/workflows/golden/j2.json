@@ -1,0 +1,144 @@
+{
+ "commit": "920cb080b13989bc4eee25d7d8b5146d02b85971",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/research.ts",
+  "cloudflare-worker/src/util/railContext.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/research/ask",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 5420,
+   "function": "ask"
+  },
+  {
+   "file": "frontend/src/pages/research/AskZone.jsx",
+   "line": 305,
+   "function": "ask"
+  },
+  {
+   "file": "frontend/src/pages/founder/FounderResearchDesk.jsx",
+   "line": 145,
+   "function": "ask"
+  },
+  {
+   "file": "frontend/src/pages/investor/InvestorResearchWorkspace.jsx",
+   "line": 74,
+   "function": "runAsk"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": "unauthenticated",
+   "condition": "no valid session",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/research.ts",
+   "line": 1225,
+   "status": 400,
+   "code": "question_required",
+   "condition": "empty question",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/research.ts",
+   "line": 1352,
+   "status": 403,
+   "code": "assist_off",
+   "condition": "AI assistance switched off for this page",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/util/railContext.ts",
+   "line": 60,
+   "status": 403,
+   "code": "ai_paused",
+   "condition": "the member's AI is paused",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/util/railContext.ts",
+   "line": 62,
+   "status": 402,
+   "code": null,
+   "condition": "budget, kill switch, review hold or spend limit reached",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/util/railContext.ts",
+   "line": 63,
+   "status": 422,
+   "code": null,
+   "condition": "guard blocked the input or output",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/util/railContext.ts",
+   "line": 65,
+   "status": 403,
+   "code": "plan_locked",
+   "condition": "model not on the member's plan",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/util/railContext.ts",
+   "line": 66,
+   "status": 503,
+   "code": null,
+   "condition": "guard or allowance could not be checked",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/research.ts",
+   "line": 871,
+   "op": "insert",
+   "table": "research_ask_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/research.ts",
+   "line": 885,
+   "op": "insert",
+   "table": "research_ask_answers"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/research.ts",
+   "line": 897,
+   "op": "update",
+   "table": "research_ask_sessions"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "notes": [
+  "frontend line = the line that sends the request (client method) or makes the call (caller), not the function's declaration line.",
+  "auth.ts requireAuth is labelled at its throw (689); authority is ['person'] because it asks only for a valid signed-in session. getCurrentUser/sessionStanding (outside the window) may UPDATE user_sessions.last_seen_at first; that session housekeeping is not counted as the handler's first write.",
+  "research.ts:1225: the code question_required travels in `detail`, not `error`. beforeFirstWrite is false because reconcileRoomRefs (line 1222, services/roomLibrary.ts, outside the window) may UPDATE a stale data-room reference before it; with no stale reference nothing is written before this refusal.",
+  "refuseRun refusals are labelled where status and code are decided (railContext.ts runRefusalView); research.ts:1357 relays them and railContext.ts:72 builds them.",
+  "Dynamic codes, given as null: railContext.ts:62 is one of budget_user_day, budget_user_month, budget_org_month, budget_review, kill_switch, spend_limit; :63 is guard_blocked or guard_blocked_output; :66 is guard_unavailable or misconfigured.",
+  "railContext.ts:58 (assist_off) is not reachable here: research.ts:1341 excludes assist_off, which is answered at 1352. railContext.ts:41 is the building helper.",
+  "assist_off is a per-user page switch and ai_paused a per-user pause; neither is an authority in the given list, so authority is empty.",
+  "Failed retrieval, no source and an unreachable model answer 200, not a refusal. No replay key: a repeated question is stored again."
+ ]
+}
