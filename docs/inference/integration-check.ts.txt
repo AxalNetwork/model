@@ -1,0 +1,29 @@
+// Not part of the test run: src/retrieval/ is not on the same branch yet.
+// Passed with src/retrieval/, src/intake/ and fixtures/intake/ of 806d845 (#9), saved as src/inference/test/retrieval.test.ts.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ask } from '../../retrieval/index.ts';
+import { build, reader, withdraw } from '../../retrieval/test/corpus.ts';
+import { gatewayEmbedder, gatewayReranker, storeEvidence } from '../index.ts';
+import { entry, gateway } from './support.ts';
+
+test('S02 store: embedder, reranker, evidence', async () => {
+  const { store, state, options } = build();
+  const e = entry('embedder', { capabilities: ['embed'], embeddingDimensions: 64, maxOutputTokens: 0, contextTokens: 100_000 });
+  const k = entry('reranker', { capabilities: ['rerank'], maxOutputTokens: 0, contextTokens: 100_000 });
+  const filter = () => ({ reader, now: state.now, ledger: state.ledger, commit: options.commit! });
+  const evidence = storeEvidence({ read: (id) => store.recheck(id, filter()), sensitivityOf: () => 'internal' });
+  const g = gateway({ models: [{ entry: e, qualify: { taskClass: 'embedding' } }, { entry: k, qualify: { taskClass: 'reranking' } }, { entry: entry('a', { contextTokens: 100_000 }) }], options: { evidence } });
+  const ctx = () => { const { capability: _c, taskClass: _t, sensitivity: _s, input: _i, ...rest } = g.request(); return rest; };
+  const m = (id: string) => ({ id, digest: g.registry.get(id)!.digest, sensitivity: 'internal' as const });
+  const embedder = gatewayEmbedder(g.gw, { ...m('embedder'), dims: 64 }, ctx);
+  assert.ok(await store.embedAll(embedder) > 0);
+  const answer = await ask('How long does a lease last?', { ...options, embedder, reranker: gatewayReranker(g.gw, m('reranker'), ctx) });
+  assert.ok(answer.status);
+  const hit = store.search('lease retry limit', filter()).hits[0]!;
+  const run = () => g.gw.run(g.request({ input: g.chat({ evidenceIds: [hit.chunkId] }) }));
+  assert.equal((await run()).status, 'completed');
+  state.ledger = withdraw(state.ledger, hit.rightsKey);
+  const gone = await run();
+  assert.equal(gone.status !== 'completed' && gone.code, 'EVIDENCE_REFUSED');
+});

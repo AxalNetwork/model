@@ -1,0 +1,12 @@
+import { Router } from '../router.ts';
+
+export function dealsApp(): { app: Router; archived: Set<string> } {
+  const archived = new Set<string>();
+  const app = new Router()
+    .on('GET', '/api/deals', () => ({ status: 200, body: { deals: ['d1', 'd2'].filter((d) => !archived.has(d)) } }))
+    .on('PUT', '/api/deals/:id/archived', (c) => {
+      archived.add(c.params['id']!);
+      return { status: 200, body: { ok: true } };
+    });
+  return { app, archived };
+}

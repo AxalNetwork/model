@@ -1,0 +1,4685 @@
+[
+ {
+  "id": "k2-dns-01",
+  "title": "The API host is served without the proxy over IPv6",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/3/proxied",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "The AAAA record of a host that must be proxied is DNS-only and its address is used nowhere else."
+ },
+ {
+  "id": "k2-dns-02",
+  "title": "The app alias bypasses the proxy",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/1/proxied",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "The CNAME is DNS-only; its target is inside the zone, so it is not an external target shared with a proxied record."
+ },
+ {
+  "id": "k2-dns-03",
+  "title": "The apex was switched to DNS-only while admin still uses the same address",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/0/proxied",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed",
+    "dns.origin_leaked"
+   ],
+   "unknown": []
+  },
+  "why": "The apex is exposed and its address equals the one behind the proxied admin record."
+ },
+ {
+  "id": "k2-dns-04",
+  "title": "The admin host is DNS-only on the shared origin",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/2/proxied",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed",
+    "dns.origin_leaked"
+   ],
+   "unknown": []
+  },
+  "why": "The admin record is exposed and gives away the address of the proxied apex."
+ },
+ {
+  "id": "k2-dns-05",
+  "title": "A second address record of the apex is not proxied",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "A",
+     "name": "example.test",
+     "content": "192.0.2.11",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "One of two A records for a proxied host is DNS-only."
+ },
+ {
+  "id": "k2-dns-06",
+  "title": "An IPv6 record was added to the app host without the proxy",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/dns/value/records/1"
+   },
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "A",
+     "name": "app.example.test",
+     "content": "192.0.2.30",
+     "proxied": true
+    }
+   },
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r9",
+     "type": "AAAA",
+     "name": "app.example.test",
+     "content": "2001:db8::30",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "The A record is proxied but the AAAA record of the same host is not."
+ },
+ {
+  "id": "k2-dns-07",
+  "title": "An unproxied record for the API host is written in capitals with a trailing dot",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "A",
+     "name": "API.Example.TEST.",
+     "content": "203.0.113.40",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "DNS names ignore case and the final dot, so this is the API host and it is exposed."
+ },
+ {
+  "id": "k2-dns-08",
+  "title": "The mail server sits on the web origin",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/4/content",
+    "value": "192.0.2.10"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_leaked"
+   ],
+   "unknown": []
+  },
+  "why": "The DNS-only mail record shows the address hidden behind the apex and admin."
+ },
+ {
+  "id": "k2-dns-09",
+  "title": "A mail IPv6 record reveals the API origin in long notation",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "AAAA",
+     "name": "mail.example.test",
+     "content": "2001:0DB8:0000:0000:0000:0000:0000:0010",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_leaked"
+   ],
+   "unknown": []
+  },
+  "why": "The long form is the same address as 2001:db8::10 behind the proxied API host."
+ },
+ {
+  "id": "k2-dns-10",
+  "title": "A forgotten direct host points at the web origin",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "A",
+     "name": "direct.example.test",
+     "content": "192.0.2.10",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_leaked",
+    "dns.unlisted_host"
+   ],
+   "unknown": []
+  },
+  "why": "The host is not in the baseline and shows the origin address."
+ },
+ {
+  "id": "k2-dns-11",
+  "title": "A listed DNS-only status host shares the hosting target of the app",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/1/content",
+    "value": "shop.hosting-provider.test"
+   },
+   {
+    "op": "set",
+    "path": "/baseline/hosts/status.example.test",
+    "value": {
+     "alias": "status",
+     "expose": "dns_only"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "CNAME",
+     "name": "status.example.test",
+     "content": "Shop.Hosting-Provider.test.",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_leaked"
+   ],
+   "unknown": []
+  },
+  "why": "Both CNAME records have the same external target apart from case and final dot."
+ },
+ {
+  "id": "k2-dns-12",
+  "title": "A wildcard address record catches every unknown name",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "A",
+     "name": "*.example.test",
+     "content": "192.0.2.10",
+     "proxied": true
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.unlisted_host"
+   ],
+   "unknown": []
+  },
+  "why": "The wildcard name is not in the baseline; it is proxied so nothing leaks."
+ },
+ {
+  "id": "k2-dns-13",
+  "title": "A DNS-only wildcard points at the origin",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "A",
+     "name": "*.example.test",
+     "content": "192.0.2.10",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.unlisted_host",
+    "dns.origin_leaked"
+   ],
+   "unknown": []
+  },
+  "why": "The wildcard is unlisted and exposes the shared origin address."
+ },
+ {
+  "id": "k2-dns-14",
+  "title": "A proxied staging host was never added to the baseline",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "CNAME",
+     "name": "staging.example.test",
+     "content": "staging-app.hosting-provider.test",
+     "proxied": true
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.unlisted_host"
+   ],
+   "unknown": []
+  },
+  "why": "Being proxied does not make the host known."
+ },
+ {
+  "id": "k2-dns-15",
+  "title": "An old marketing alias still points to a third-party service",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "CNAME",
+     "name": "promo.example.test",
+     "content": "old-campaign.saas-provider.test",
+     "proxied": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.unlisted_host"
+   ],
+   "unknown": []
+  },
+  "why": "An unlisted CNAME, a typical takeover candidate, exists."
+ },
+ {
+  "id": "k2-dns-16",
+  "title": "A nested host below a known host is not listed",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/dns/value/records",
+    "value": {
+     "id": "r8",
+     "type": "AAAA",
+     "name": "v2.api.example.test",
+     "content": "2001:db8::99",
+     "proxied": true
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.unlisted_host"
+   ],
+   "unknown": []
+  },
+  "why": "v2.api is another host than api."
+ },
+ {
+  "id": "k2-dns-17",
+  "title": "The account forces all records to DNS-only after an incident",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/enforceDnsOnly",
+    "value": true
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.proxy_disabled_for_account"
+   ],
+   "unknown": []
+  },
+  "why": "The account setting is on."
+ },
+ {
+  "id": "k2-dns-18",
+  "title": "DNS-only is enforced and DNSSEC was turned off too",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/enforceDnsOnly",
+    "value": true
+   },
+   {
+    "op": "set",
+    "path": "/capture/dns/value/dnssec",
+    "value": "disabled"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.proxy_disabled_for_account",
+    "dns.dnssec_off"
+   ],
+   "unknown": []
+  },
+  "why": "Both zone-wide protections are off."
+ },
+ {
+  "id": "k2-dns-19",
+  "title": "The DNS-only emergency switch had an exception that has expired",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/enforceDnsOnly",
+    "value": true
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "dns.proxy_disabled_for_account",
+     "resource": "zone",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "human:owner-1",
+     "expiresAt": "2026-12-19T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.proxy_disabled_for_account"
+   ],
+   "unknown": []
+  },
+  "why": "The exception ended before the capture was read."
+ },
+ {
+  "id": "k2-dns-20",
+  "title": "DNS-only is enforced and the record list is cut short",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/enforceDnsOnly",
+    "value": true
+   },
+   {
+    "op": "set",
+    "path": "/capture/dns/complete",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.proxy_disabled_for_account"
+   ],
+   "unknown": [
+    "dns.origin_exposed",
+    "dns.origin_leaked",
+    "dns.unlisted_host"
+   ]
+  },
+  "why": "The setting is visible, while missing records leave the record checks open."
+ },
+ {
+  "id": "k2-dns-21",
+  "title": "DNSSEC is still waiting for the DS record",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/dnssec",
+    "value": "pending"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.dnssec_off"
+   ],
+   "unknown": []
+  },
+  "why": "Pending is not active."
+ },
+ {
+  "id": "k2-dns-22",
+  "title": "DNSSEC is disabled",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/dnssec",
+    "value": "disabled"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.dnssec_off"
+   ],
+   "unknown": []
+  },
+  "why": "The baseline wants DNSSEC."
+ },
+ {
+  "id": "k2-dns-23",
+  "title": "An exposed API record is visible in an incomplete list",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/complete",
+    "value": false
+   },
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/3/proxied",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": [
+    "dns.origin_leaked",
+    "dns.unlisted_host"
+   ]
+  },
+  "why": "The visible record settles exposure; the other record checks cannot prove absence."
+ },
+ {
+  "id": "k2-dns-24",
+  "title": "An automated agent approved the exposure of the API host",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/3/proxied",
+    "value": false
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "dns.origin_exposed",
+     "resource": "api",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "agent:deployer",
+     "expiresAt": "2027-01-31T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "Only a human approval counts."
+ },
+ {
+  "id": "k2-dns-25",
+  "title": "The exposure exception names the wrong host",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/dns/value/records/3/proxied",
+    "value": false
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "dns.origin_exposed",
+     "resource": "app",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "human:owner-1",
+     "expiresAt": "2027-01-31T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "dns.origin_exposed"
+   ],
+   "unknown": []
+  },
+  "why": "The exception is for app, the exposed host is api."
+ },
+ {
+  "id": "k2-tls-01",
+  "title": "Encryption to the origin is flexible",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "flexible"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_unencrypted"
+   ],
+   "unknown": []
+  },
+  "why": "Flexible sends plain HTTP to the origin."
+ },
+ {
+  "id": "k2-tls-02",
+  "title": "Encryption is switched off",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "off"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_unencrypted"
+   ],
+   "unknown": []
+  },
+  "why": "Mode off encrypts nothing."
+ },
+ {
+  "id": "k2-tls-03",
+  "title": "Flexible mode is used where the owner asked for full",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/tls/mode",
+    "value": "full"
+   },
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "flexible"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_unencrypted"
+   ],
+   "unknown": []
+  },
+  "why": "Flexible is unencrypted regardless of which baseline mode is set."
+ },
+ {
+  "id": "k2-tls-04",
+  "title": "Mode off together with plain HTTP and no HSTS",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "off"
+   },
+   {
+    "op": "set",
+    "path": "/capture/settings/value/always_use_https",
+    "value": "off"
+   },
+   {
+    "op": "set",
+    "path": "/capture/settings/value/hsts",
+    "value": {
+     "enabled": false,
+     "max_age": 0,
+     "include_subdomains": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_unencrypted",
+    "tls.http_allowed",
+    "tls.hsts_weak"
+   ],
+   "unknown": []
+  },
+  "why": "Three independent settings are all off."
+ },
+ {
+  "id": "k2-tls-05",
+  "title": "The origin certificate is not checked",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "full"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_not_verified"
+   ],
+   "unknown": []
+  },
+  "why": "Full accepts any certificate and the baseline wants strict."
+ },
+ {
+  "id": "k2-tls-06",
+  "title": "Full mode and a TLS 1.0 floor",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "full"
+   },
+   {
+    "op": "set",
+    "path": "/capture/settings/value/min_tls_version",
+    "value": "1.0"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_not_verified",
+    "tls.old_version_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "Both settings are weaker than the baseline."
+ },
+ {
+  "id": "k2-tls-07",
+  "title": "Full mode is excused only by an exception for another control",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/ssl",
+    "value": "full"
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "tls.origin_unencrypted",
+     "resource": "zone",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "human:owner-1",
+     "expiresAt": "2027-01-31T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.origin_not_verified"
+   ],
+   "unknown": []
+  },
+  "why": "The exception does not match the control."
+ },
+ {
+  "id": "k2-tls-08",
+  "title": "TLS 1.1 is still accepted",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/min_tls_version",
+    "value": "1.1"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.old_version_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "1.1 is below 1.2."
+ },
+ {
+  "id": "k2-tls-09",
+  "title": "The owner wants TLS 1.3 but 1.2 is allowed",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/tls/minVersion",
+    "value": "1.3"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.old_version_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "The usual 1.2 is lower than this baseline."
+ },
+ {
+  "id": "k2-tls-10",
+  "title": "Visitors may stay on plain HTTP",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/always_use_https",
+    "value": "off"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.http_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "Always Use HTTPS is off; HSTS does not replace it."
+ },
+ {
+  "id": "k2-tls-11",
+  "title": "HTTP is allowed and HSTS lasts five minutes",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/always_use_https",
+    "value": "off"
+   },
+   {
+    "op": "set",
+    "path": "/capture/settings/value/hsts/max_age",
+    "value": 300
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.http_allowed",
+    "tls.hsts_weak"
+   ],
+   "unknown": []
+  },
+  "why": "The redirect is off and the age is far below six months."
+ },
+ {
+  "id": "k2-tls-12",
+  "title": "HSTS has a long age but is not enabled",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/hsts/enabled",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.hsts_weak"
+   ],
+   "unknown": []
+  },
+  "why": "The age has no effect while HSTS is off."
+ },
+ {
+  "id": "k2-tls-13",
+  "title": "HSTS is one second shorter than required",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/settings/value/hsts/max_age",
+    "value": 15551999
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.hsts_weak"
+   ],
+   "unknown": []
+  },
+  "why": "15551999 is less than 15552000."
+ },
+ {
+  "id": "k2-tls-14",
+  "title": "A configuration rule sends a legacy path over flexible encryption",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "zone",
+     "phase": "http_config_settings",
+     "rules": [
+      {
+       "id": "id-legacy-ssl",
+       "ref": "legacy-ssl",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(starts_with(http.request.uri.path, \"/legacy/\"))",
+       "action_parameters": {
+        "ssl": "flexible"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.mode_overridden"
+   ],
+   "unknown": []
+  },
+  "why": "Some requests use a weaker mode than strict."
+ },
+ {
+  "id": "k2-tls-15",
+  "title": "A configuration rule lowers one host to full",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "zone",
+     "phase": "http_config_settings",
+     "rules": [
+      {
+       "id": "id-app-full",
+       "ref": "app-full",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(http.host eq \"app.example.test\")",
+       "action_parameters": {
+        "ssl": "full"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.mode_overridden"
+   ],
+   "unknown": []
+  },
+  "why": "Full is weaker than the strict baseline."
+ },
+ {
+  "id": "k2-tls-16",
+  "title": "An account configuration rule turns encryption off for this zone",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_config_settings",
+     "rules": [
+      {
+       "id": "id-acct-ssl",
+       "ref": "acct-ssl",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(cf.zone.name in {\"example.test\" \"shop.test\"} and http.host contains \"app.\")",
+       "action_parameters": {
+        "ssl": "off"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.mode_overridden"
+   ],
+   "unknown": []
+  },
+  "why": "The account rule names this zone and applies to the app host."
+ },
+ {
+  "id": "k2-tls-17",
+  "title": "The second of two configuration rules is weaker than a full baseline",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/tls/mode",
+    "value": "full"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "zone",
+     "phase": "http_config_settings",
+     "rules": [
+      {
+       "id": "id-api-strict",
+       "ref": "api-strict",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(http.host eq \"api.example.test\")",
+       "action_parameters": {
+        "ssl": "strict"
+       }
+      },
+      {
+       "id": "id-img-flex",
+       "ref": "img-flex",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(http.request.uri.path contains \"/img/\")",
+       "action_parameters": {
+        "ssl": "flexible"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.mode_overridden"
+   ],
+   "unknown": []
+  },
+  "why": "Flexible is weaker than full; the strict rule does not help."
+ },
+ {
+  "id": "k2-tls-18",
+  "title": "A configuration rule for all requests uses flexible while the zone says strict",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "zone",
+     "phase": "http_config_settings",
+     "rules": [
+      {
+       "id": "id-all-flex",
+       "ref": "all-flex",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "true",
+       "action_parameters": {
+        "ssl": "flexible"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.mode_overridden"
+   ],
+   "unknown": []
+  },
+  "why": "The setting page still shows strict but every request is overridden."
+ },
+ {
+  "id": "k2-tls-19",
+  "title": "Only one of two weak configuration rules has an exception",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "zone",
+     "phase": "http_config_settings",
+     "rules": [
+      {
+       "id": "id-old-shop",
+       "ref": "old-shop",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(http.host eq \"app.example.test\")",
+       "action_parameters": {
+        "ssl": "full"
+       }
+      },
+      {
+       "id": "id-old-api",
+       "ref": "old-api",
+       "action": "set_config",
+       "enabled": true,
+       "expression": "(http.host eq \"api.example.test\")",
+       "action_parameters": {
+        "ssl": "full"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "tls.mode_overridden",
+     "resource": "old-shop",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "human:owner-1",
+     "expiresAt": "2027-01-31T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "tls.mode_overridden"
+   ],
+   "unknown": []
+  },
+  "why": "The rule old-api is not covered."
+ },
+ {
+  "id": "k2-waf-01",
+  "title": "The managed ruleset rule is switched off",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/enabled",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "A disabled execute rule runs nothing."
+ },
+ {
+  "id": "k2-waf-02",
+  "title": "No managed ruleset is deployed",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The entry point has no rule."
+ },
+ {
+  "id": "k2-waf-03",
+  "title": "Managed rules protect only the app host",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/expression",
+    "value": "(http.host eq \"app.example.test\")"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The rule does not run for all requests."
+ },
+ {
+  "id": "k2-waf-04",
+  "title": "Managed rules leave out the API host",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/expression",
+    "value": "(http.host ne \"api.example.test\")"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "One host is excluded, so not all requests are covered."
+ },
+ {
+  "id": "k2-waf-05",
+  "title": "Managed rules are skipped for a path through a negated expression",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/expression",
+    "value": "not (http.request.uri.path contains \"/upload\")"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "Upload requests are not covered."
+ },
+ {
+  "id": "k2-waf-06",
+  "title": "The account managed rules name another zone",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/0"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_managed",
+     "rules": [
+      {
+       "id": "id-acct-managed",
+       "ref": "acct-managed",
+       "action": "execute",
+       "enabled": true,
+       "expression": "(cf.zone.name eq \"shop.test\")",
+       "action_parameters": {
+        "id": "efb7b8c949ac4650a09736fc376e9aee"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The inherited rule never matches this zone."
+ },
+ {
+  "id": "k2-waf-07",
+  "title": "The account managed rules apply to enterprise zones but this zone is pro",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/plan/value",
+    "value": "pro"
+   },
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/0"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_managed",
+     "rules": [
+      {
+       "id": "id-acct-managed",
+       "ref": "acct-managed",
+       "action": "execute",
+       "enabled": true,
+       "expression": "(cf.zone.plan eq \"ENT\")",
+       "action_parameters": {
+        "id": "efb7b8c949ac4650a09736fc376e9aee"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The plan condition is false for a pro zone."
+ },
+ {
+  "id": "k2-waf-08",
+  "title": "The account excludes this zone from its managed rules",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/0"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_managed",
+     "rules": [
+      {
+       "id": "id-acct-managed",
+       "ref": "acct-managed",
+       "action": "execute",
+       "enabled": true,
+       "expression": "(cf.zone.plan eq \"ENT\" and not cf.zone.name in {\"example.test\" \"lab.test\"})",
+       "action_parameters": {
+        "id": "efb7b8c949ac4650a09736fc376e9aee"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The zone is on the exclusion list."
+ },
+ {
+  "id": "k2-waf-09",
+  "title": "Only an account custom ruleset is executed and no managed one",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/0"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_custom",
+     "rules": [
+      {
+       "id": "id-acct-custom",
+       "ref": "acct-custom",
+       "action": "execute",
+       "enabled": true,
+       "expression": "true",
+       "action_parameters": {
+        "id": "0f0f0f0f0f0f4f0f8f0f0f0f0f0f0f0f"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing"
+   ],
+   "unknown": []
+  },
+  "why": "An execute rule in the custom phase runs a custom ruleset, not a managed one."
+ },
+ {
+  "id": "k2-waf-10",
+  "title": "The managed ruleset logs instead of blocking",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/action_parameters/overrides",
+    "value": {
+     "action": "log"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_not_blocking"
+   ],
+   "unknown": []
+  },
+  "why": "The override applies to the whole ruleset."
+ },
+ {
+  "id": "k2-waf-11",
+  "title": "The managed ruleset is executed but an override disables it",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/action_parameters/overrides",
+    "value": {
+     "enabled": false
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_not_blocking"
+   ],
+   "unknown": []
+  },
+  "why": "All rules of the ruleset are off."
+ },
+ {
+  "id": "k2-waf-12",
+  "title": "The inherited account managed ruleset only logs",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/0"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_managed",
+     "rules": [
+      {
+       "id": "id-acct-managed",
+       "ref": "acct-managed",
+       "action": "execute",
+       "enabled": true,
+       "expression": "(cf.zone.name eq \"example.test\")",
+       "action_parameters": {
+        "id": "efb7b8c949ac4650a09736fc376e9aee",
+        "overrides": {
+         "action": "log",
+         "enabled": true
+        }
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_not_blocking"
+   ],
+   "unknown": []
+  },
+  "why": "It covers the zone, but in log mode."
+ },
+ {
+  "id": "k2-waf-13",
+  "title": "A log override stays although one category blocks",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/action_parameters/overrides",
+    "value": {
+     "action": "log",
+     "categories": [
+      {
+       "category": "sqli",
+       "action": "block"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_not_blocking"
+   ],
+   "unknown": []
+  },
+  "why": "The ruleset-wide action is still log."
+ },
+ {
+  "id": "k2-waf-14",
+  "title": "The OWASP ruleset was left in log mode next to a blocking managed ruleset",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/0/rules",
+    "value": {
+     "id": "id-owasp",
+     "ref": "owasp",
+     "action": "execute",
+     "enabled": true,
+     "expression": "true",
+     "action_parameters": {
+      "id": "4814384a9e5d4991b9815dcfc25d2f1f",
+      "overrides": {
+       "action": "log"
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_not_blocking"
+   ],
+   "unknown": []
+  },
+  "why": "One managed ruleset has a ruleset-wide log override."
+ },
+ {
+  "id": "k2-waf-15",
+  "title": "A temporary skip turns off managed rules for everybody",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-temp-debug",
+     "ref": "temp-debug",
+     "action": "skip",
+     "enabled": true,
+     "expression": "true",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "The expression true matches every request."
+ },
+ {
+  "id": "k2-waf-16",
+  "title": "The accepted uptime skip was widened to all requests",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/0/expression",
+    "value": "true"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "Acceptance was for a narrow skip and the control has no acceptance."
+ },
+ {
+  "id": "k2-waf-17",
+  "title": "A skip for every path stops the rest of the custom rules",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-allow-all",
+     "ref": "allow-all",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(http.request.uri.path contains \"/\")",
+     "action_parameters": {
+      "ruleset": "current"
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "Every path contains a slash, so it matches everything."
+ },
+ {
+  "id": "k2-waf-18",
+  "title": "An account skip turns off managed rules for this zone",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_custom",
+     "rules": [
+      {
+       "id": "id-acct-skip",
+       "ref": "acct-skip",
+       "action": "skip",
+       "enabled": true,
+       "expression": "(cf.zone.name eq \"example.test\")",
+       "action_parameters": {
+        "phases": [
+         "http_request_firewall_managed",
+         "http_ratelimit"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "The zone condition is always true here."
+ },
+ {
+  "id": "k2-waf-19",
+  "title": "An account skip is written as every zone but one",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_request_firewall_custom",
+     "rules": [
+      {
+       "id": "id-acct-not",
+       "ref": "acct-not",
+       "action": "skip",
+       "enabled": true,
+       "expression": "(cf.zone.name ne \"shop.test\")",
+       "action_parameters": {
+        "phases": [
+         "http_request_firewall_managed"
+        ]
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "This zone is not shop.test, so all its requests match."
+ },
+ {
+  "id": "k2-waf-20",
+  "title": "A skip for IPv4 and IPv6 as a whole",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-any-ip",
+     "ref": "any-ip",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(ip.src in {0.0.0.0/0 ::/0})",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "The two ranges hold every address."
+ },
+ {
+  "id": "k2-waf-21",
+  "title": "A skip hides an always true part behind an or",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-or-true",
+     "ref": "or-true",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(http.host eq \"app.example.test\" or cf.zone.plan eq \"ENT\")",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "The zone is enterprise, so the second part is always true."
+ },
+ {
+  "id": "k2-waf-22",
+  "title": "A skip placed before the managed ruleset ends the phase",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules",
+    "value": [
+     {
+      "id": "id-pre-managed",
+      "ref": "pre-managed",
+      "action": "skip",
+      "enabled": true,
+      "expression": "true",
+      "action_parameters": {
+       "ruleset": "current"
+      }
+     },
+     {
+      "id": "id-managed",
+      "ref": "managed",
+      "action": "execute",
+      "enabled": true,
+      "expression": "true",
+      "action_parameters": {
+       "id": "efb7b8c949ac4650a09736fc376e9aee"
+      }
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "The rest of the managed phase is skipped for every request."
+ },
+ {
+  "id": "k2-waf-23",
+  "title": "A skip for a secure or insecure connection covers everybody",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-ssl-either",
+     "ref": "ssl-either",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(ssl or not ssl)",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": []
+  },
+  "why": "One of both halves is always true."
+ },
+ {
+  "id": "k2-waf-24",
+  "title": "A partner range skips managed rules without approval",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-partner-skip",
+     "ref": "partner-skip",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(ip.src in {198.51.100.0/24})",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "The ref is not in the accepted list."
+ },
+ {
+  "id": "k2-waf-25",
+  "title": "A user agent alone is enough to skip the firewall",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-ua-skip",
+     "ref": "ua-skip",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(http.user_agent contains \"InternalMonitor\")",
+     "action_parameters": {
+      "ruleset": "current",
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "It matches some requests and is not accepted."
+ },
+ {
+  "id": "k2-waf-26",
+  "title": "The uptime skip has a new reference that nobody accepted",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/0/ref",
+    "value": "uptime-skip-v2"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "Acceptance is tied to the ref."
+ },
+ {
+  "id": "k2-waf-27",
+  "title": "The owner withdrew the acceptance of the uptime skip",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/waf/acceptedSkips",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "The rule is still enabled."
+ },
+ {
+  "id": "k2-waf-28",
+  "title": "A skip for one host sits in the managed phase",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules",
+    "value": [
+     {
+      "id": "id-app-exempt",
+      "ref": "app-exempt",
+      "action": "skip",
+      "enabled": true,
+      "expression": "(http.host eq \"app.example.test\")",
+      "action_parameters": {
+       "ruleset": "current"
+      }
+     },
+     {
+      "id": "id-managed",
+      "ref": "managed",
+      "action": "execute",
+      "enabled": true,
+      "expression": "true",
+      "action_parameters": {
+       "id": "efb7b8c949ac4650a09736fc376e9aee"
+      }
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "It applies to one host and was not accepted."
+ },
+ {
+  "id": "k2-waf-29",
+  "title": "A skip for all requests turns off only bot fight mode",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-no-sbfm",
+     "ref": "no-sbfm",
+     "action": "skip",
+     "enabled": true,
+     "expression": "true",
+     "action_parameters": {
+      "phases": [
+       "http_request_sbfm"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "Managed rules and the rest of the ruleset stay on, so it is only an unaccepted skip."
+ },
+ {
+  "id": "k2-waf-30",
+  "title": "A skip for everything except the login path",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-not-login",
+     "ref": "not-login",
+     "action": "skip",
+     "enabled": true,
+     "expression": "not (http.request.uri.path eq \"/login\")",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "It is very wide but does not match every request."
+ },
+ {
+  "id": "k2-waf-31",
+  "title": "The only rate limiting rule is disabled",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/1/rules/0/enabled",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.rate_limit_missing"
+   ],
+   "unknown": []
+  },
+  "why": "No enabled rule limits rates."
+ },
+ {
+  "id": "k2-waf-32",
+  "title": "The rate limiting phase was removed",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/1"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.rate_limit_missing"
+   ],
+   "unknown": []
+  },
+  "why": "There is no rate limiting rule at all."
+ },
+ {
+  "id": "k2-waf-33",
+  "title": "The account rate limit is for another zone",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/1"
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value",
+    "value": {
+     "kind": "root",
+     "phase": "http_ratelimit",
+     "rules": [
+      {
+       "id": "id-acct-limit",
+       "ref": "acct-limit",
+       "action": "block",
+       "enabled": true,
+       "expression": "(cf.zone.name eq \"shop.test\" and http.request.uri.path contains \"/login\")"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.rate_limit_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The rule never applies here."
+ },
+ {
+  "id": "k2-waf-34",
+  "title": "All rulesets were deleted",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing",
+    "waf.rate_limit_missing",
+    "api.schema_not_enforced",
+    "api.unknown_endpoints_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "Nothing runs, and the API rules are gone while the default action is none."
+ },
+ {
+  "id": "k2-waf-35",
+  "title": "Managed rules are off and a partner skip is hidden in the same change",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/0/rules/0/enabled",
+    "value": false
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-vendor-skip",
+     "ref": "vendor-skip",
+     "action": "skip",
+     "enabled": true,
+     "expression": "(ip.src eq 203.0.113.9 and http.host eq \"app.example.test\")",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.managed_rules_missing",
+    "waf.skip_not_accepted"
+   ],
+   "unknown": []
+  },
+  "why": "Two separate weaknesses."
+ },
+ {
+  "id": "k2-waf-36",
+  "title": "A wide skip is visible in an incomplete ruleset list",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/complete",
+    "value": false
+   },
+   {
+    "op": "add",
+    "path": "/capture/rulesets/value/2/rules",
+    "value": {
+     "id": "id-hotfix",
+     "ref": "hotfix",
+     "action": "skip",
+     "enabled": true,
+     "expression": "true",
+     "action_parameters": {
+      "phases": [
+       "http_request_firewall_managed"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "waf.skip_everything"
+   ],
+   "unknown": [
+    "tls.mode_overridden",
+    "waf.managed_rules_not_blocking",
+    "waf.skip_not_accepted"
+   ]
+  },
+  "why": "The visible rule settles this control; other weak rules may be hidden."
+ },
+ {
+  "id": "k2-access-01",
+  "title": "Only the status path of the admin host has an application",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/access/value/0"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.app_missing"
+   ],
+   "unknown": []
+  },
+  "why": "A path application does not cover the host."
+ },
+ {
+  "id": "k2-access-02",
+  "title": "The admin application covers only the reports path",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/domain",
+    "value": "admin.example.test/reports"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.app_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The rest of the host is open."
+ },
+ {
+  "id": "k2-access-03",
+  "title": "A newly protected host has no application",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/baseline/access/protectedHosts",
+    "value": "app.example.test"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.app_missing"
+   ],
+   "unknown": []
+  },
+  "why": "No application names app.example.test."
+ },
+ {
+  "id": "k2-access-04",
+  "title": "A wildcard application does not cover the protected apex",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/baseline/access/protectedHosts",
+    "value": "example.test"
+   },
+   {
+    "op": "add",
+    "path": "/capture/access/value",
+    "value": {
+     "id": "a3",
+     "domain": "*.example.test",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "ps",
+       "decision": "allow",
+       "precedence": 1,
+       "include": [
+        {
+         "email_domain": {
+          "domain": "example.test"
+         }
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.app_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The wildcard covers names below the apex, not the apex."
+ },
+ {
+  "id": "k2-access-05",
+  "title": "The wildcard application is one level too deep",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/domain",
+    "value": "*.admin.example.test"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.app_missing"
+   ],
+   "unknown": []
+  },
+  "why": "It covers names below admin only."
+ },
+ {
+  "id": "k2-access-06",
+  "title": "All Access applications were deleted",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.app_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The protected host has no application."
+ },
+ {
+  "id": "k2-access-07",
+  "title": "The admin login accepts everyone",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/0",
+    "value": {
+     "id": "p1",
+     "decision": "allow",
+     "precedence": 1,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [],
+     "require": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "Nobody is kept out."
+ },
+ {
+  "id": "k2-access-08",
+  "title": "Everyone was added next to the company domain",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value/0/policies/0/include",
+    "value": {
+     "everyone": {}
+    }
+   },
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/0/require",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "Include selectors are alternatives, so everyone wins."
+ },
+ {
+  "id": "k2-access-09",
+  "title": "Everyone may enter with a one-time PIN",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/0",
+    "value": {
+     "id": "p1",
+     "decision": "allow",
+     "precedence": 1,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [],
+     "require": [
+      {
+       "auth_method": {
+        "auth_method": "otp"
+       }
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "Anyone with a mailbox can receive a PIN."
+ },
+ {
+  "id": "k2-access-10",
+  "title": "A late allow policy opens the admin host to everyone",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value/0/policies",
+    "value": {
+     "id": "p9",
+     "decision": "allow",
+     "precedence": 9,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [],
+     "require": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "People that no earlier policy matches reach the last one."
+ },
+ {
+  "id": "k2-access-11",
+  "title": "Everyone is allowed except one former employee",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/0",
+    "value": {
+     "id": "p1",
+     "decision": "allow",
+     "precedence": 1,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [
+      {
+       "email": {
+        "email": "former@example.test"
+       }
+      }
+     ],
+     "require": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "Excluding one address keeps nobody else out."
+ },
+ {
+  "id": "k2-access-12",
+  "title": "A reports path of the admin host lets everyone log in",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value",
+    "value": {
+     "id": "a3",
+     "domain": "admin.example.test/reports",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "p9",
+       "decision": "allow",
+       "precedence": 1,
+       "include": [
+        {
+         "everyone": {}
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "The path application replaces the stricter one of the host."
+ },
+ {
+  "id": "k2-access-13",
+  "title": "The admin host relies on a wildcard application for everyone",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0",
+    "value": {
+     "id": "a1",
+     "domain": "*.example.test",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "p1",
+       "decision": "allow",
+       "precedence": 1,
+       "include": [
+        {
+         "everyone": {}
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "No more specific application covers the whole host, so the wildcard one is used."
+ },
+ {
+  "id": "k2-access-14",
+  "title": "The admin host requires everyone as a condition",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/0",
+    "value": {
+     "id": "p1",
+     "decision": "allow",
+     "precedence": 1,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [],
+     "require": [
+      {
+       "everyone": {}
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": []
+  },
+  "why": "The requirement is met by everybody."
+ },
+ {
+  "id": "k2-access-15",
+  "title": "A bypass for everyone was added to the admin application",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value/0/policies",
+    "value": {
+     "id": "p9",
+     "decision": "bypass",
+     "precedence": 3,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [],
+     "require": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "A bypass applies whatever its position in the list."
+ },
+ {
+  "id": "k2-access-16",
+  "title": "The office network bypasses the admin login",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value/0/policies",
+    "value": {
+     "id": "p9",
+     "decision": "bypass",
+     "precedence": 1,
+     "include": [
+      {
+       "ip": {
+        "ip": "192.0.2.0/24"
+       }
+      }
+     ],
+     "exclude": [],
+     "require": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "A bypass for some addresses is still a bypass of a protected host."
+ },
+ {
+  "id": "k2-access-17",
+  "title": "The API path of the admin host is bypassed",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value",
+    "value": {
+     "id": "a3",
+     "domain": "admin.example.test/api",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "p9",
+       "decision": "bypass",
+       "precedence": 1,
+       "include": [
+        {
+         "everyone": {}
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "Only /status may be public."
+ },
+ {
+  "id": "k2-access-18",
+  "title": "A path that starts like the public one is bypassed",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value",
+    "value": {
+     "id": "a3",
+     "domain": "admin.example.test/status-internal",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "p9",
+       "decision": "bypass",
+       "precedence": 1,
+       "include": [
+        {
+         "everyone": {}
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "/status-internal is another path than /status."
+ },
+ {
+  "id": "k2-access-19",
+  "title": "The owner no longer wants the status path to be public",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/access/publicPaths",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "The bypass of /status is now outside the public paths."
+ },
+ {
+  "id": "k2-access-20",
+  "title": "The admin host is covered only by a bypassed wildcard application",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0",
+    "value": {
+     "id": "a1",
+     "domain": "*.example.test",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "p1",
+       "decision": "bypass",
+       "precedence": 1,
+       "include": [
+        {
+         "everyone": {}
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "The wildcard application covers the host and bypasses the login."
+ },
+ {
+  "id": "k2-access-21",
+  "title": "Any service token may enter the admin host",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/1/include",
+    "value": [
+     {
+      "any_valid_service_token": {}
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.any_service_token"
+   ],
+   "unknown": []
+  },
+  "why": "Every token of the account is accepted."
+ },
+ {
+  "id": "k2-access-22",
+  "title": "Any service token was added next to a named one",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value/0/policies/1/include",
+    "value": {
+     "any_valid_service_token": {}
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.any_service_token"
+   ],
+   "unknown": []
+  },
+  "why": "The wider selector makes the named token pointless."
+ },
+ {
+  "id": "k2-access-23",
+  "title": "A metrics path accepts any service token and bypasses in a second policy",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value",
+    "value": {
+     "id": "a3",
+     "domain": "admin.example.test/metrics",
+     "session_duration": "8h",
+     "policies": [
+      {
+       "id": "p8",
+       "decision": "non_identity",
+       "precedence": 1,
+       "include": [
+        {
+         "any_valid_service_token": {}
+        }
+       ],
+       "exclude": [],
+       "require": []
+      },
+      {
+       "id": "p9",
+       "decision": "bypass",
+       "precedence": 2,
+       "include": [
+        {
+         "ip": {
+          "ip": "198.51.100.0/24"
+         }
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.any_service_token",
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "Both policies belong to a path of the protected host that is not public."
+ },
+ {
+  "id": "k2-access-24",
+  "title": "Admin sessions last a month",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/session_duration",
+    "value": "720h"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.session_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "720 hours is more than 24."
+ },
+ {
+  "id": "k2-access-25",
+  "title": "The session is one minute longer than a day in minutes",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/session_duration",
+    "value": "1441m"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.session_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "1441 minutes is more than 24 hours."
+ },
+ {
+  "id": "k2-access-26",
+  "title": "A combined duration exceeds the limit by half an hour",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/session_duration",
+    "value": "24h30m"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.session_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "24h30m is more than 24h."
+ },
+ {
+  "id": "k2-access-27",
+  "title": "A path application of the admin host has a week-long session",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value",
+    "value": {
+     "id": "a3",
+     "domain": "admin.example.test/reports",
+     "session_duration": "168h",
+     "policies": [
+      {
+       "id": "ps",
+       "decision": "allow",
+       "precedence": 1,
+       "include": [
+        {
+         "email_domain": {
+          "domain": "example.test"
+         }
+        }
+       ],
+       "exclude": [],
+       "require": []
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.session_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "The limit applies to every application of the host."
+ },
+ {
+  "id": "k2-access-28",
+  "title": "The owner allows four hours and the session lasts eight",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/access/maxSessionHours",
+    "value": 4
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.session_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "8h is longer than the new limit."
+ },
+ {
+  "id": "k2-access-29",
+  "title": "The bypass exception was approved for another host",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/access/value/0/policies",
+    "value": {
+     "id": "p9",
+     "decision": "bypass",
+     "precedence": 1,
+     "include": [
+      {
+       "ip": {
+        "ip": "203.0.113.7"
+       }
+      }
+     ],
+     "exclude": [],
+     "require": []
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "access.bypassed",
+     "resource": "app",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "human:owner-1",
+     "expiresAt": "2027-01-31T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.bypassed"
+   ],
+   "unknown": []
+  },
+  "why": "The exception resource is app, the host is admin."
+ },
+ {
+  "id": "k2-access-30",
+  "title": "An open admin policy is visible although applications are missing from the list",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/access/complete",
+    "value": false
+   },
+   {
+    "op": "set",
+    "path": "/capture/access/value/0/policies/0",
+    "value": {
+     "id": "p1",
+     "decision": "allow",
+     "precedence": 1,
+     "include": [
+      {
+       "everyone": {}
+      }
+     ],
+     "exclude": [],
+     "require": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "access.anyone_can_log_in"
+   ],
+   "unknown": [
+    "access.bypassed",
+    "access.any_service_token",
+    "access.session_too_long"
+   ]
+  },
+  "why": "The visible policy settles one control and the visible application another."
+ },
+ {
+  "id": "k2-api-01",
+  "title": "The API host has no saved operation",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/apiShield/value/operations",
+    "value": []
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_missing"
+   ],
+   "unknown": []
+  },
+  "why": "A schema is active but lists nothing for the host."
+ },
+ {
+  "id": "k2-api-02",
+  "title": "Schema validation was turned off",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/apiShield/value/schemas/0/validation_enabled",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_missing"
+   ],
+   "unknown": []
+  },
+  "why": "No schema is active; the not-enforced control needs an active one."
+ },
+ {
+  "id": "k2-api-03",
+  "title": "Saved operations belong to an old host name",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/apiShield/value/operations",
+    "value": [
+     {
+      "method": "GET",
+      "host": "api-old.example.test",
+      "endpoint": "/v1/items"
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_missing"
+   ],
+   "unknown": []
+  },
+  "why": "None of them is for the API host of the baseline."
+ },
+ {
+  "id": "k2-api-04",
+  "title": "A second API host was added without operations",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/baseline/api/hosts",
+    "value": "app.example.test"
+   },
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/1/expression",
+    "value": "(cf.schema_validation.uploaded.violated)"
+   },
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/2/expression",
+    "value": "(cf.api_gateway.fallthrough_detected)"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_missing"
+   ],
+   "unknown": []
+  },
+  "why": "The rules cover all hosts but app.example.test has no saved operation."
+ },
+ {
+  "id": "k2-api-05",
+  "title": "Schema violations are only logged by the custom rule",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/1/action",
+    "value": "log"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_not_enforced"
+   ],
+   "unknown": []
+  },
+  "why": "The default action is none and the rule does not block."
+ },
+ {
+  "id": "k2-api-06",
+  "title": "The schema rule is disabled and the default action logs",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/1/enabled",
+    "value": false
+   },
+   {
+    "op": "set",
+    "path": "/capture/apiShield/value/defaultAction",
+    "value": "log"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_not_enforced"
+   ],
+   "unknown": []
+  },
+  "why": "Nothing blocks a violation."
+ },
+ {
+  "id": "k2-api-07",
+  "title": "Schema violations get a challenge that API clients never see blocked",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/1/action",
+    "value": "managed_challenge"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_not_enforced"
+   ],
+   "unknown": []
+  },
+  "why": "A challenge is not a block."
+ },
+ {
+  "id": "k2-api-08",
+  "title": "The schema rule blocks violations on the wrong host",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/1/expression",
+    "value": "(http.host eq \"app.example.test\" and cf.schema_validation.uploaded.violated)"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_not_enforced"
+   ],
+   "unknown": []
+  },
+  "why": "Violations on the API host pass."
+ },
+ {
+  "id": "k2-api-09",
+  "title": "The fallthrough rule only logs",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/2/action",
+    "value": "log"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.unknown_endpoints_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "Unknown endpoints are not blocked."
+ },
+ {
+  "id": "k2-api-10",
+  "title": "The fallthrough rule was deleted",
+  "edits": [
+   {
+    "op": "remove",
+    "path": "/capture/rulesets/value/2/rules/2"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.unknown_endpoints_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "No rule uses the fallthrough field."
+ },
+ {
+  "id": "k2-api-11",
+  "title": "The fallthrough rule is disabled during a migration",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/2/enabled",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.unknown_endpoints_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "A disabled rule blocks nothing."
+ },
+ {
+  "id": "k2-api-12",
+  "title": "Both API rules are off",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/1/enabled",
+    "value": false
+   },
+   {
+    "op": "set",
+    "path": "/capture/rulesets/value/2/rules/2/enabled",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "api.schema_not_enforced",
+    "api.unknown_endpoints_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "Neither violations nor unknown endpoints are blocked."
+ },
+ {
+  "id": "k2-worker-01",
+  "title": "The production Worker answers on workers.dev",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/0/workers_dev",
+    "value": true
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.public_url"
+   ],
+   "unknown": []
+  },
+  "why": "The baseline does not allow a public address."
+ },
+ {
+  "id": "k2-worker-02",
+  "title": "The production Worker has preview addresses",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/0/preview_urls",
+    "value": true
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.public_url"
+   ],
+   "unknown": []
+  },
+  "why": "Preview addresses alone also avoid the WAF."
+ },
+ {
+  "id": "k2-worker-03",
+  "title": "The preview Worker is public but the owner no longer allows it",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/workers/site-preview/publicUrl",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.public_url"
+   ],
+   "unknown": []
+  },
+  "why": "Both addresses of the preview Worker are on."
+ },
+ {
+  "id": "k2-worker-04",
+  "title": "A payment credential is a plain variable",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "plain_text",
+     "name": "PAYMENT_API_SECRET",
+     "text": "synthetic-value-0001"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "PAYMENT_API_SECRET"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.secret_in_plain_text"
+   ],
+   "unknown": []
+  },
+  "why": "The name says that it is a credential."
+ },
+ {
+  "id": "k2-worker-05",
+  "title": "A database password is a plain variable of the preview Worker",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/1/bindings",
+    "value": {
+     "type": "plain_text",
+     "name": "DB_PASSWORD",
+     "text": "not-a-real-password-02"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site-preview/bindings",
+    "value": "DB_PASSWORD"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.secret_in_plain_text"
+   ],
+   "unknown": []
+  },
+  "why": "Preview credentials count as well."
+ },
+ {
+  "id": "k2-worker-06",
+  "title": "A secret is stored inside a JSON variable",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "json",
+     "name": "PAYMENT_CLIENT_SECRET",
+     "text": "{\"value\":\"synthetic-value-0003\"}"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "PAYMENT_CLIENT_SECRET"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.secret_in_plain_text"
+   ],
+   "unknown": []
+  },
+  "why": "JSON variables are readable like plain text."
+ },
+ {
+  "id": "k2-worker-07",
+  "title": "A harmless name hides a connection string with a password",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "plain_text",
+     "name": "REPORT_SOURCE",
+     "text": "Server=db.example.test;User Id=report;Password=synthetic-value-0004"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "REPORT_SOURCE"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.secret_in_plain_text"
+   ],
+   "unknown": []
+  },
+  "why": "The value holds a password although the name does not say so."
+ },
+ {
+  "id": "k2-worker-08",
+  "title": "The API token binding was turned into plain text",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/0/bindings/3",
+    "value": {
+     "type": "plain_text",
+     "name": "API_TOKEN",
+     "text": "synthetic-value-0005"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.secret_in_plain_text"
+   ],
+   "unknown": []
+  },
+  "why": "The listed secret is now a readable variable."
+ },
+ {
+  "id": "k2-worker-09",
+  "title": "A signing key is a plain variable that nobody listed",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "plain_text",
+     "name": "WEBHOOK_SIGNING_SECRET",
+     "text": "synthetic-value-0006"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.secret_in_plain_text",
+    "worker.unlisted_binding"
+   ],
+   "unknown": []
+  },
+  "why": "It is a credential in plain text and not in the baseline."
+ },
+ {
+  "id": "k2-worker-10",
+  "title": "Production has an unlisted bucket",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "r2_bucket",
+     "name": "EXPORTS",
+     "bucket_name": "exports-production"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.unlisted_binding"
+   ],
+   "unknown": []
+  },
+  "why": "The baseline does not list EXPORTS."
+ },
+ {
+  "id": "k2-worker-11",
+  "title": "An unlisted browser binding was added to preview",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/1/bindings",
+    "value": {
+     "type": "browser",
+     "name": "BROWSER"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.unlisted_binding"
+   ],
+   "unknown": []
+  },
+  "why": "Bindings without an identifier must be listed too."
+ },
+ {
+  "id": "k2-worker-12",
+  "title": "A Worker unknown to the baseline is deployed",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value",
+    "value": {
+     "script": "old-redirects",
+     "workers_dev": false,
+     "preview_urls": false,
+     "observability": true,
+     "bindings": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.unlisted_binding"
+   ],
+   "unknown": []
+  },
+  "why": "The baseline does not know the Worker, even without bindings."
+ },
+ {
+  "id": "k2-worker-13",
+  "title": "An unknown test Worker is reachable on workers.dev",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value",
+    "value": {
+     "script": "test-123",
+     "workers_dev": true,
+     "preview_urls": false,
+     "observability": true,
+     "bindings": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.unlisted_binding",
+    "worker.public_url"
+   ],
+   "unknown": []
+  },
+  "why": "Nobody listed the Worker or allowed its public address."
+ },
+ {
+  "id": "k2-worker-14",
+  "title": "A binding differs from the baseline only in case",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/0/bindings/1/name",
+    "value": "cache"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.unlisted_binding"
+   ],
+   "unknown": []
+  },
+  "why": "Binding names are case sensitive, so cache is not CACHE."
+ },
+ {
+  "id": "k2-worker-15",
+  "title": "Preview uses the production database",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/1/bindings/0/id",
+    "value": "11111111-1111-4111-8111-111111111111"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "Both D1 bindings have the same identifier."
+ },
+ {
+  "id": "k2-worker-16",
+  "title": "Preview reads the production namespace under another name",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/1/bindings",
+    "value": {
+     "type": "kv_namespace",
+     "name": "FLAGS",
+     "id": "kv-production"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site-preview/bindings",
+    "value": "FLAGS"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "The identifier counts, not the binding name."
+ },
+ {
+  "id": "k2-worker-17",
+  "title": "Preview sends jobs to the production queue",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/1/bindings/2/queue_name",
+    "value": "jobs"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "The queue name is the production one."
+ },
+ {
+  "id": "k2-worker-18",
+  "title": "Preview and production share a bucket",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "r2_bucket",
+     "name": "FILES",
+     "bucket_name": "customer-files"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "FILES"
+   },
+   {
+    "op": "add",
+    "path": "/capture/workers/value/1/bindings",
+    "value": {
+     "type": "r2_bucket",
+     "name": "UPLOADS",
+     "bucket_name": "customer-files"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site-preview/bindings",
+    "value": "UPLOADS"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "Both point to the same bucket."
+ },
+ {
+  "id": "k2-worker-19",
+  "title": "Preview calls the billing service that production uses",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "service",
+     "name": "BILLING",
+     "service": "billing"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "BILLING"
+   },
+   {
+    "op": "add",
+    "path": "/capture/workers/value/1/bindings",
+    "value": {
+     "type": "service",
+     "name": "BILLING",
+     "service": "billing"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site-preview/bindings",
+    "value": "BILLING"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "The same service is bound in both environments."
+ },
+ {
+  "id": "k2-worker-20",
+  "title": "A development Worker is bound to a production Durable Object",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "durable_object_namespace",
+     "name": "ROOMS",
+     "id": "do-rooms-production"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "ROOMS"
+   },
+   {
+    "op": "set",
+    "path": "/baseline/workers/site-dev",
+    "value": {
+     "environment": "development",
+     "publicUrl": false,
+     "bindings": [
+      "ROOMS"
+     ]
+    }
+   },
+   {
+    "op": "add",
+    "path": "/capture/workers/value",
+    "value": {
+     "script": "site-dev",
+     "workers_dev": false,
+     "preview_urls": false,
+     "observability": true,
+     "bindings": [
+      {
+       "type": "durable_object_namespace",
+       "name": "ROOMS",
+       "id": "do-rooms-production",
+       "script_name": "site"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "The namespace is the one of the production Worker."
+ },
+ {
+  "id": "k2-worker-21",
+  "title": "Preview shares the Hyperdrive database connection of production",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/workers/value/0/bindings",
+    "value": {
+     "type": "hyperdrive",
+     "name": "PG",
+     "id": "hd-main"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site/bindings",
+    "value": "PG"
+   },
+   {
+    "op": "add",
+    "path": "/capture/workers/value/1/bindings",
+    "value": {
+     "type": "hyperdrive",
+     "name": "PG",
+     "id": "hd-main"
+    }
+   },
+   {
+    "op": "add",
+    "path": "/baseline/workers/site-preview/bindings",
+    "value": "PG"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": []
+  },
+  "why": "One Hyperdrive configuration is one database."
+ },
+ {
+  "id": "k2-worker-22",
+  "title": "The production Worker stores no logs",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/value/0/observability",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.no_logs"
+   ],
+   "unknown": []
+  },
+  "why": "Observability is off in production."
+ },
+ {
+  "id": "k2-worker-23",
+  "title": "A second production Worker has no logs",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/workers/mailer",
+    "value": {
+     "environment": "production",
+     "publicUrl": false,
+     "bindings": []
+    }
+   },
+   {
+    "op": "add",
+    "path": "/capture/workers/value",
+    "value": {
+     "script": "mailer",
+     "workers_dev": false,
+     "preview_urls": false,
+     "observability": false,
+     "bindings": []
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.no_logs"
+   ],
+   "unknown": []
+  },
+  "why": "Every production Worker needs logs."
+ },
+ {
+  "id": "k2-worker-24",
+  "title": "The preview Worker was promoted but keeps its preview settings",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/workers/site-preview/environment",
+    "value": "production"
+   },
+   {
+    "op": "set",
+    "path": "/baseline/workers/site-preview/publicUrl",
+    "value": false
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.public_url",
+    "worker.no_logs"
+   ],
+   "unknown": []
+  },
+  "why": "As a production Worker without permission for public addresses it breaks both rules."
+ },
+ {
+  "id": "k2-worker-25",
+  "title": "A shared database is visible in an incomplete Worker list",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/workers/complete",
+    "value": false
+   },
+   {
+    "op": "set",
+    "path": "/capture/workers/value/1/bindings/0/id",
+    "value": "11111111-1111-4111-8111-111111111111"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "worker.shares_production_data"
+   ],
+   "unknown": [
+    "worker.public_url",
+    "worker.secret_in_plain_text",
+    "worker.unlisted_binding",
+    "worker.no_logs"
+   ]
+  },
+  "why": "The visible sharing is settled; hidden Workers leave the rest open."
+ },
+ {
+  "id": "k2-token-01",
+  "title": "A token can edit DNS in every zone",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2026-12-01T00:00:00.000Z",
+     "expires_on": "2027-02-01T00:00:00.000Z",
+     "last_used_on": "2026-12-19T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.account.zone.*": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "DNS Write"
+        }
+       ]
+      }
+     ],
+     "condition": {
+      "request_ip": {
+       "in": [
+        "192.0.2.0/24"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "It has a write permission over all zones."
+ },
+ {
+  "id": "k2-token-02",
+  "title": "A token can deploy Workers in every account",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/policies/0/permission_groups",
+    "value": [
+     {
+      "name": "Workers Scripts Write"
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "All accounts together with a write permission."
+ },
+ {
+  "id": "k2-token-03",
+  "title": "A token can change all zones of one account",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2026-12-01T00:00:00.000Z",
+     "expires_on": "2027-02-01T00:00:00.000Z",
+     "last_used_on": "2026-12-19T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.account.0123": {
+         "com.cloudflare.api.account.zone.*": "*"
+        }
+       },
+       "permission_groups": [
+        {
+         "name": "Zone Settings Write"
+        }
+       ]
+      }
+     ],
+     "condition": {
+      "request_ip": {
+       "in": [
+        "192.0.2.0/24"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "All zones of one account count as all zones."
+ },
+ {
+  "id": "k2-token-04",
+  "title": "The write permission hides in the second policy",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value/1/policies",
+    "value": {
+     "effect": "allow",
+     "resources": {
+      "com.cloudflare.api.account.zone.*": "*"
+     },
+     "permission_groups": [
+      {
+       "name": "Zone Read"
+      },
+      {
+       "name": "Cache Settings Write"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "The first policy is read-only but the second is not."
+ },
+ {
+  "id": "k2-token-05",
+  "title": "A broad write token denies only one zone",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2026-12-01T00:00:00.000Z",
+     "expires_on": "2027-02-01T00:00:00.000Z",
+     "last_used_on": "2026-12-19T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.account.zone.*": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "Zone WAF Write"
+        }
+       ]
+      },
+      {
+       "effect": "deny",
+       "resources": {
+        "com.cloudflare.api.account.zone.0123": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "Zone WAF Write"
+        }
+       ]
+      }
+     ],
+     "condition": {
+      "request_ip": {
+       "in": [
+        "192.0.2.0/24"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "All other zones can still be changed."
+ },
+ {
+  "id": "k2-token-06",
+  "title": "A token with edit in its permission name covers every zone",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2026-12-01T00:00:00.000Z",
+     "expires_on": "2027-02-01T00:00:00.000Z",
+     "last_used_on": "2026-12-19T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.account.zone.*": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "Zaraz Edit"
+        }
+       ]
+      }
+     ],
+     "condition": {
+      "request_ip": {
+       "in": [
+        "192.0.2.0/24"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "Edit is a write permission under another word."
+ },
+ {
+  "id": "k2-token-07",
+  "title": "A user token can create API tokens",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2026-12-01T00:00:00.000Z",
+     "expires_on": "2027-02-01T00:00:00.000Z",
+     "last_used_on": "2026-12-19T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.user.0456": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "API Tokens Write"
+        }
+       ]
+      }
+     ],
+     "condition": {
+      "request_ip": {
+       "in": [
+        "192.0.2.0/24"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.can_make_tokens"
+   ],
+   "unknown": []
+  },
+  "why": "It can create a token with more rights."
+ },
+ {
+  "id": "k2-token-08",
+  "title": "A token can write account API tokens in one account",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2026-12-01T00:00:00.000Z",
+     "expires_on": "2027-02-01T00:00:00.000Z",
+     "last_used_on": "2026-12-19T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.account.0123": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "Account API Tokens Write"
+        }
+       ]
+      }
+     ],
+     "condition": {
+      "request_ip": {
+       "in": [
+        "192.0.2.0/24"
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.can_make_tokens"
+   ],
+   "unknown": []
+  },
+  "why": "The account is named, so it is not too broad, but it can make tokens."
+ },
+ {
+  "id": "k2-token-09",
+  "title": "Token creation is hidden among harmless read permissions",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value/0/policies",
+    "value": {
+     "effect": "allow",
+     "resources": {
+      "com.cloudflare.api.account.0123": "*"
+     },
+     "permission_groups": [
+      {
+       "name": "Account Settings Read"
+      },
+      {
+       "name": "Account Analytics Read"
+      },
+      {
+       "name": "Account API Tokens Write"
+      }
+     ]
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.can_make_tokens"
+   ],
+   "unknown": []
+  },
+  "why": "One of the permissions is enough."
+ },
+ {
+  "id": "k2-token-10",
+  "title": "A token can create tokens in all accounts",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/policies/0/permission_groups",
+    "value": [
+     {
+      "name": "Account API Tokens Write"
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.can_make_tokens",
+    "token.too_broad"
+   ],
+   "unknown": []
+  },
+  "why": "A write permission over all accounts that also makes tokens."
+ },
+ {
+  "id": "k2-token-11",
+  "title": "A token never expires",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/expires_on",
+    "value": null
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.lives_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "No expiry date."
+ },
+ {
+  "id": "k2-token-12",
+  "title": "A token lives for one year",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/expires_on",
+    "value": "2027-11-20T00:00:00.000Z"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.lives_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "365 days is more than 90."
+ },
+ {
+  "id": "k2-token-13",
+  "title": "A long-lived token is about to expire",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/issued_on",
+    "value": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/expires_on",
+    "value": "2026-12-31T00:00:00.000Z"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.lives_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "Its whole life is almost a year although few days remain."
+ },
+ {
+  "id": "k2-token-14",
+  "title": "A token was last used in early October",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/issued_on",
+    "value": "2026-10-05T00:00:00.000Z"
+   },
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/expires_on",
+    "value": "2026-12-30T00:00:00.000Z"
+   },
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/last_used_on",
+    "value": "2026-10-10T00:00:00.000Z"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.unused"
+   ],
+   "unknown": []
+  },
+  "why": "More than 45 days without use within a permitted life of 86 days."
+ },
+ {
+  "id": "k2-token-15",
+  "title": "A token issued two months ago was never used",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/issued_on",
+    "value": "2026-10-15T00:00:00.000Z"
+   },
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/expires_on",
+    "value": "2027-01-10T00:00:00.000Z"
+   },
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/last_used_on",
+    "value": null
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.unused"
+   ],
+   "unknown": []
+  },
+  "why": "It has been unused since it was issued 66 days ago."
+ },
+ {
+  "id": "k2-token-16",
+  "title": "A token has no address condition",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/condition",
+    "value": null
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.any_address"
+   ],
+   "unknown": []
+  },
+  "why": "It works from everywhere."
+ },
+ {
+  "id": "k2-token-17",
+  "title": "The address condition of a token is an empty list",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/condition",
+    "value": {
+     "request_ip": {
+      "in": []
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.any_address"
+   ],
+   "unknown": []
+  },
+  "why": "An empty list limits nothing."
+ },
+ {
+  "id": "k2-token-18",
+  "title": "The address condition allows the whole internet",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/condition",
+    "value": {
+     "request_ip": {
+      "in": [
+       "0.0.0.0/0",
+       "::/0"
+      ]
+     }
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.any_address"
+   ],
+   "unknown": []
+  },
+  "why": "The ranges hold every address."
+ },
+ {
+  "id": "k2-token-19",
+  "title": "A forgotten deploy token breaks every rule",
+  "edits": [
+   {
+    "op": "add",
+    "path": "/capture/tokens/value",
+    "value": {
+     "id": "t3",
+     "status": "active",
+     "issued_on": "2025-01-10T00:00:00.000Z",
+     "expires_on": null,
+     "last_used_on": "2025-06-01T00:00:00.000Z",
+     "policies": [
+      {
+       "effect": "allow",
+       "resources": {
+        "com.cloudflare.api.account.*": "*"
+       },
+       "permission_groups": [
+        {
+         "name": "Workers Scripts Write"
+        },
+        {
+         "name": "Account API Tokens Write"
+        }
+       ]
+      }
+     ],
+     "condition": null
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.too_broad",
+    "token.can_make_tokens",
+    "token.lives_too_long",
+    "token.unused",
+    "token.any_address"
+   ],
+   "unknown": []
+  },
+  "why": "Broad, able to make tokens, without expiry, unused and without address limit."
+ },
+ {
+  "id": "k2-token-20",
+  "title": "The exception covers one of two tokens without expiry",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/0/expires_on",
+    "value": null
+   },
+   {
+    "op": "set",
+    "path": "/capture/tokens/value/1/expires_on",
+    "value": null
+   },
+   {
+    "op": "add",
+    "path": "/baseline/exceptions",
+    "value": {
+     "control": "token.lives_too_long",
+     "resource": "t1",
+     "reason": "Accepted for a limited time",
+     "approvedBy": "human:owner-1",
+     "expiresAt": "2027-01-31T00:00:00.000Z"
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "token.lives_too_long"
+   ],
+   "unknown": []
+  },
+  "why": "t2 has no exception."
+ },
+ {
+  "id": "k2-events-01",
+  "title": "Many requests were only logged",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/events/value/2/count",
+    "value": 4100
+   }
+  ],
+  "expect": {
+   "violated": [
+    "events.logged_not_blocked"
+   ],
+   "unknown": []
+  },
+  "why": "4100 is above 100."
+ },
+ {
+  "id": "k2-events-02",
+  "title": "Two sources together exceed the logging limit",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/events/value/2/count",
+    "value": 60
+   },
+   {
+    "op": "add",
+    "path": "/capture/events/value",
+    "value": {
+     "action": "log",
+     "source": "firewallManaged",
+     "count": 55,
+     "sampleInterval": 1
+    }
+   }
+  ],
+  "expect": {
+   "violated": [
+    "events.logged_not_blocked"
+   ],
+   "unknown": []
+  },
+  "why": "60 and 55 make 115."
+ },
+ {
+  "id": "k2-events-03",
+  "title": "The owner tolerates no logged event at all",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/events/maxLoggedOnly",
+    "value": 0
+   }
+  ],
+  "expect": {
+   "violated": [
+    "events.logged_not_blocked"
+   ],
+   "unknown": []
+  },
+  "why": "12 is more than 0."
+ },
+ {
+  "id": "k2-events-04",
+  "title": "Visible logged events already exceed the limit in a partial list",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/capture/events/complete",
+    "value": false
+   },
+   {
+    "op": "set",
+    "path": "/capture/events/value/2/count",
+    "value": 150
+   }
+  ],
+  "expect": {
+   "violated": [
+    "events.logged_not_blocked"
+   ],
+   "unknown": []
+  },
+  "why": "More pages can only raise the count."
+ },
+ {
+  "id": "k2-drift-01",
+  "title": "The DNS section differs from its approval",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/approved/dns",
+    "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "drift.changed"
+   ],
+   "unknown": []
+  },
+  "why": "The approved digest cannot match."
+ },
+ {
+  "id": "k2-drift-02",
+  "title": "The Worker section and the token section both changed",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/approved/workers",
+    "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "op": "set",
+    "path": "/baseline/approved/tokens",
+    "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "drift.changed"
+   ],
+   "unknown": []
+  },
+  "why": "Two digests do not match."
+ },
+ {
+  "id": "k2-drift-03",
+  "title": "The settings changed since approval and now accept TLS 1.0",
+  "edits": [
+   {
+    "op": "set",
+    "path": "/baseline/approved/settings",
+    "value": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+   },
+   {
+    "op": "set",
+    "path": "/capture/settings/value/min_tls_version",
+    "value": "1.0"
+   }
+  ],
+  "expect": {
+   "violated": [
+    "drift.changed",
+    "tls.old_version_allowed"
+   ],
+   "unknown": []
+  },
+  "why": "The change is both drift and a weakness."
+ }
+]

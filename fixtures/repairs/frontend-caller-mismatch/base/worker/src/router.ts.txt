@@ -1,0 +1,18 @@
+/** The few parts of a Hono app that this fixture needs. */
+export type Handler = (c: { params: Record<string, string>; user: { tenant: string } }) => { status: number; body: unknown };
+export class Router {
+  readonly #routes: { method: string; parts: string[]; handler: Handler }[] = [];
+  on(method: string, path: string, handler: Handler): this {
+    this.#routes.push({ method, parts: path.split('/'), handler });
+    return this;
+  }
+  request(method: string, path: string, user = { tenant: 't1' }): { status: number; body: unknown } {
+    const parts = path.split('/');
+    for (const r of this.#routes) {
+      if (r.method !== method || r.parts.length !== parts.length) continue;
+      const params: Record<string, string> = {};
+      if (r.parts.every((p, i) => (p.startsWith(':') ? ((params[p.slice(1)] = parts[i]!), true) : p === parts[i]))) return r.handler({ params, user });
+    }
+    return { status: 404, body: { error: 'not_found' } };
+  }
+}

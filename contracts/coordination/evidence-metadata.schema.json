@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/coordination/evidence-metadata.schema.json",
+  "title": "EvidenceMetadata",
+  "description": "One row of the evidence index. The object is addressed by the digest of its bytes.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "EvidenceMetadata"
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "objectKey": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}/evidence/[0-9a-f]{64}$",
+      "maxLength": 140
+    },
+    "contentDigest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16384
+    },
+    "mediaType": {
+      "const": "application/json"
+    },
+    "contentKind": {
+      "const": "ArtifactReceipt"
+    },
+    "createdAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "retainUntil": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "state": {
+      "enum": [
+        "writing",
+        "stored",
+        "delete_pending",
+        "deleted",
+        "quarantined"
+      ]
+    },
+    "revokedAt": {
+      "anyOf": [
+        {
+          "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "project",
+    "objectKey",
+    "contentDigest",
+    "bytes",
+    "mediaType",
+    "contentKind",
+    "createdAt",
+    "retainUntil",
+    "state",
+    "revokedAt",
+    "digest"
+  ],
+  "additionalProperties": false
+}

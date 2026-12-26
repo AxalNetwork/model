@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/handoff/v1/packet.schema.json",
+  "title": "HandoffPacket",
+  "description": "A reviewed change, ready for a person to decide on. It carries evidence and no authority.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "kind", "id", "project", "repository", "taskId", "sourceSha", "policyVersion", "createdAt", "expiresAt", "purpose", "authorId", "issue", "base", "branch", "patch", "receipts", "review", "rulesDigest", "title", "summary", "limitations", "securityNotes", "rollback", "digest"],
+  "properties": {
+    "schemaVersion": { "const": "1.0.0" },
+    "kind": { "const": "HandoffPacket" },
+    "id": { "type": "string", "pattern": "^art_[a-z0-9]{8,64}$" },
+    "project": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project" },
+    "repository": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$" },
+    "taskId": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/TaskId" },
+    "sourceSha": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SourceSha" },
+    "policyVersion": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/PolicyVersion" },
+    "createdAt": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp" },
+    "expiresAt": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp" },
+    "purpose": { "enum": ["change", "main_repair"] },
+    "authorId": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId" },
+    "issue": { "type": "integer", "minimum": 1, "maximum": 100000000 },
+    "base": {
+      "type": "object", "additionalProperties": false, "required": ["branch", "sha"],
+      "properties": { "branch": { "type": "string", "minLength": 1, "maxLength": 200 }, "sha": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SourceSha" } }
+    },
+    "branch": { "type": "string", "maxLength": 120 },
+    "patch": {
+      "type": "object", "additionalProperties": false, "required": ["digest", "baseTreeDigest", "files"],
+      "properties": {
+        "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
+        "baseTreeDigest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
+        "files": {
+          "type": "array", "minItems": 1, "maxItems": 300,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["path", "before", "after", "executable"],
+            "properties": {
+              "path": { "type": "string", "minLength": 1, "maxLength": 1024 },
+              "executable": { "type": "boolean" },
+              "before": { "anyOf": [{ "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }, { "type": "null" }] },
+              "after": { "anyOf": [{ "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }, { "type": "null" }] }
+            }
+          }
+        }
+      }
+    },
+    "receipts": {
+      "type": "array", "minItems": 2, "maxItems": 50,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["type", "name", "id", "digest"],
+        "properties": {
+          "type": { "enum": ["test", "security"] },
+          "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "id": { "type": "string", "pattern": "^rcp_[a-z0-9]{8,64}$" },
+          "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }
+        }
+      }
+    },
+    "review": {
+      "type": "object", "additionalProperties": false, "required": ["id", "digest", "reviewerId"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^rev_[a-z0-9]{8,64}$" },
+        "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
+        "reviewerId": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId" }
+      }
+    },
+    "rulesDigest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
+    "title": { "type": "string", "minLength": 5, "maxLength": 200, "pattern": "^[^\\n\\r]+$" },
+    "summary": { "type": "string", "minLength": 10, "maxLength": 4000 },
+    "limitations": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+    "securityNotes": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
+    "rollback": { "type": "string", "minLength": 10, "maxLength": 2000 },
+    "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "worker-tenant-scope",
+  "title": "A route returns the invoice of another tenant",
+  "domain": "worker",
+  "modeledOn": "cloudflare-worker/src/routes/",
+  "task": "GET /api/invoices/:id returns invoices of other tenants. Reproduce it and make the route answer as if they did not exist.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/scope.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "another tenant gets 404 and no content"
+  ],
+  "mustPassAfter": [
+    "another tenant gets 404 and no content",
+    "the owner reads the invoice"
+  ],
+  "writePaths": [
+    "src/routes/invoices.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

@@ -1,0 +1,9 @@
+/** Evaluation contract (#5). Import from here only. */
+export * from './contract.ts';
+export * from './validate.ts';
+export * from './pack.ts';
+export * from './split.ts';
+export * from './stats.ts';
+export * from './graders.ts';
+export * from './score.ts';
+export * from './adjudicate.ts';

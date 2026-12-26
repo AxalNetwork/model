@@ -1,0 +1,62 @@
+# CI and release diagnosis (#20)
+
+`src/diagnosis/` reads evidence about one commit and returns ranked causes, or says the evidence is not enough. It is
+a set of written rules, with no model and no network. The types are in
+[`contract.ts`](../../src/diagnosis/contract.ts); call `diagnose(input)` from `src/diagnosis/index.ts`.
+
+## What it guarantees
+
+- **Only this commit counts.** Records of another commit or repository are dropped and listed in `rejectedEvidence`.
+  A green run on another commit never qualifies this one.
+- **A read that failed is a gap, not a pass.** If a gap could change the answer, the result is `inconclusive` and
+  `missingReceipts` names the record to read.
+- **`nothing-failed` needs every record to end well.** A failed, cancelled or unfinished run, job or check rules it out, and
+  a failure that no job explains gives `inconclusive`.
+- **Red main needs the base.** The same failure must be on the base commit that the change was tested against, and must not have passed
+  there on another attempt.
+- **Waiting is not failing.** Queue time and run time are reported apart. A hosted job counts as short of runners after
+  10 minutes, a self-hosted one after 90.
+- **Release stages stay apart:** admitted, migrated, published, version matches, healthy. Each is `yes`, `no` or `unknown`.
+- **The next step is always a read.** It never suggests a re-run, merge or deploy.
+
+`confidence` is not calibrated. Use the order of the causes, not the number.
+
+## Accuracy
+
+Three sets of synthetic cases were each written by a model sub-session that did not see the rules, then frozen in
+Git before the first score. The issue asks for the right top cause in at least 90% of answerable cases, and an
+inconclusive result in every case with missing evidence.
+
+| Set | Rules at first run | Right top cause | Missing evidence, inconclusive | Saved output |
+| --- | --- | --- | --- | --- |
+| `blind`, 40 cases | `rules/1` | 30 of 30 | 8 of 10 | [first run](blind-1-first-run.txt) |
+| `blind-2`, 40 cases | `rules/2` | 19 of 20 | 17 of 20 | [first run](blind-2-first-run.txt) |
+| `blind-3`, 40 cases | `rules/3` | 20 of 20 | 18 of 20 | [first run](blind-3-first-run.txt) |
+
+**The accuracy target was met in every first run. The target for missing evidence was not met in any of them.** Each
+time, two or three cases got a firm answer that the evidence did not support.
+
+The rules were changed after each run. The present `rules/5` gets all 120 cases right, but the sets are no longer
+blind, so that shows only that the known faults are fixed. A new set is needed to show that `rules/5` meets the target.
+
+The sets also missed real faults. A peer check of `rules/4` by another session of the same account found six wrong
+answers that none of the 120 cases covered: four false `nothing-failed`, a flaky base called red main, and an ignored gap. They are
+fixed in `rules/5` and kept as tests in [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts).
+
+Limits of this evidence:
+
+- The authors were given the definitions of the causes, so agreement with the labels is easier than on real failures.
+- No person has checked the labels. The authors called 3 cases of the first set, 10 of the second and 5 of the third debatable.
+- Nothing was scored on real StudioOS failures, because this session has no GitHub access to that repository.
+
+```bash
+node --disable-warning=ExperimentalWarning src/diagnosis/evaluate.ts --cases fixtures/diagnosis/blind-3 --misses
+```
+
+The output also holds the confusion matrix, and queue and run minutes apart.
+
+## Review needed
+
+1. A person who knows StudioOS CI should check the labels, starting with the debatable cases: b16, b20, b25, c01, c02,
+   c08, c11, c16, c23, c36, c38, c39, c40, d16, d30, d34, d38 and d39.
+2. A person other than the author of the rules should write a fourth set, best of all from real, sanitized failures.

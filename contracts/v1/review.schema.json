@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/v1/review.schema.json",
+  "title": "Review",
+  "description": "Independent verdict on one exact subject digest. The reviewer is the actor and cannot be the author.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "Review"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^rev_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "common.schema.json#/$defs/Project"
+    },
+    "taskId": {
+      "$ref": "common.schema.json#/$defs/TaskId"
+    },
+    "sourceSha": {
+      "$ref": "common.schema.json#/$defs/SourceSha"
+    },
+    "policyVersion": {
+      "$ref": "common.schema.json#/$defs/PolicyVersion"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Actor"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Link"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "subject": {
+      "$ref": "common.schema.json#/$defs/Link"
+    },
+    "authorId": {
+      "$ref": "common.schema.json#/$defs/ActorId"
+    },
+    "verdict": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "changes_requested",
+        "abstained"
+      ]
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "skipped",
+              "unavailable"
+            ]
+          },
+          "receipt": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/Link"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "receipt"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 200
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "code": {
+            "$ref": "common.schema.json#/$defs/Code"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "common.schema.json#/$defs/Link"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "severity",
+          "code",
+          "message",
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "maxItems": 200
+    },
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+      },
+      "maxItems": 50
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "taskId",
+    "sourceSha",
+    "policyVersion",
+    "createdAt",
+    "actor",
+    "links",
+    "subject",
+    "authorId",
+    "verdict",
+    "checks",
+    "findings",
+    "limitations",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "accepted"
+          }
+        },
+        "required": [
+          "verdict"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "human",
+                  "agent"
+                ]
+              }
+            }
+          },
+          "checks": {
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "const": "passed"
+                },
+                "receipt": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "findings": {
+            "items": {
+              "type": "object",
+              "properties": {
+                "severity": {
+                  "enum": [
+                    "info",
+                    "low",
+                    "medium"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
