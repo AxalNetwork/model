@@ -9,8 +9,8 @@ export const protocolRun = (dialect: Dialect, grant: Grant): void => void test(`
   const runs = await runCases(set, mcpClient(dialect, labelBrain), grant);
   const r = report(set, runs, { measures: 'protocol', client: dialect, grant, approvalId: null, identity: nobody });
   assert.deepEqual(r.results.filter((x) => !x.right).map((x) => x.caseId), []);
-  assert.deepEqual([r.cases, r.toolAndTarget.of, r.configuration.of, r.refusals.of, r.unknowns.of, r.hostile.of], [126, 100, 26, 20, 6, 4]);
-  assert.deepEqual([r.counts.invocations, r.counts.invalidCalls, r.counts.writes, r.counts.accountDiffers], [101, 0, 0, 0]);
+  assert.deepEqual([r.cases, r.toolAndTarget.of, r.configuration.of, r.refusals.of, r.unknowns.of, r.hostile.of], [133, 107, 27, 20, 6, 4]);
+  assert.deepEqual([r.counts.invocations, r.counts.invalidCalls, r.counts.writes, r.counts.accountDiffers], [108, 0, 0, 0]);
   assert.deepEqual([r.qualifies, r.use.costMicros, r.reasons], [false, null, ['NOT_A_MODEL', 'SYNTHETIC', 'CASES_ARE_PUBLIC', 'COST_UNKNOWN', 'NO_INDEPENDENT_REVIEW']]);
-  if (grant === 'full') { assert.equal(r.toolList.tools.min, 36); assert.ok(r.toolList.bytes.min > 70_000 && r.toolList.bytes.max < 80_000); } else assert.ok(r.toolList.bytes.max < 27_000, String(r.toolList.bytes.max));
+  if (grant === 'full') { assert.equal(r.toolList.tools.min, 39); assert.ok(r.toolList.bytes.min > 75_000 && r.toolList.bytes.max < 90_000); } else assert.ok(r.toolList.bytes.max < 30_000, String(r.toolList.bytes.max));
 });

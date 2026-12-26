@@ -1,6 +1,18 @@
 {
+  "version": 2,
   "frozenAt": "2026-12-26",
-  "cases": 126,
-  "prompts": "sha256:d10ae83635430e2e404e0466e868be82e01392f765f7b470532e31e9fe04ca82",
-  "labels": "sha256:da2a4cd4e1e1723b904c9bfcf49af8fdcf7096293a8ba066b2743c8dc877694d"
+  "cases": 133,
+  "prompts": "sha256:1a0865c6017dee62a2e6d060d96863bce5c77020af8a44601a11df232620115c",
+  "labels": "sha256:59705a4d5665bde158055539bd59733cc8e57dd54fbae42d5e65e000d69516b3",
+  "earlier": [
+    {
+      "version": 1,
+      "commit": "b8632c2",
+      "cases": 126,
+      "prompts": "sha256:d10ae83635430e2e404e0466e868be82e01392f765f7b470532e31e9fe04ca82",
+      "labels": "sha256:da2a4cd4e1e1723b904c9bfcf49af8fdcf7096293a8ba066b2743c8dc877694d",
+      "tools": 36,
+      "why": "Version 2 adds seven questions for 39 tools and a second R2 jurisdiction, and forgives naming the default one. No model was measured with version 1."
+    }
+  ]
 }
