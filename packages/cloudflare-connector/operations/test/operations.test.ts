@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deriveId, digestOf, scanValue, validateRecord } from '#shared';
-import { actor, POLICY, SOURCE_SHA } from '#test-support/records';
-import { assertPlan, assertProfile, KIND_RULES, makePlan, OperationEngine, preview, receiptOf, releaseBlockers, stateDigest, wranglerConflicts, type Candidate, type Change, type MockExecutor, type Plan, type WranglerFacts } from '../index.ts';
+import { readFileSync } from 'node:fs';
+import { deriveId, digestOf, nowUtc, scanValue, validateRecord, type Decision } from '#shared';
+import { actor, POLICY, PROJECT, SOURCE_SHA } from '#test-support/records';
+import { admissionBlockers, assertPlan, assertProfile, KIND_RULES, makePlan, OperationEngine, postureCheck, preview, receiptOf, releaseBlockers, ROLLBACK_ACTION, rollbackSubject, stateDigest, verifyRemediation, wranglerConflicts, type AdmissionContext, type AfterCheck, type Candidate, type Change, type MockExecutor, type Plan, type ReleaseEvidence, type RollbackTarget, type WranglerFacts } from '../index.ts';
 import type { Environment } from '../../observations/index.ts';
+import { checkPosture } from '../../posture/index.ts';
 import { finish, interruptions, lab, PROFILE, tenExercises, type Lab } from '../../testing/exercises.ts';
 import { approvalOf, buildArtifact, fullChange, QUEUE, TARGET } from '../../testing/platform.ts';
 
@@ -221,19 +223,84 @@ test('receipts are valid shared records and say unknown when it is', async () =>
   for (const x of [open, done]) assert.equal(validateRecord(x, { project: s.p.project, kind: 'OperationReceipt' }).ok, true);
 });
 
-const green: Candidate = { commitSha: 'c'.repeat(40), branch: 'main', behindCommits: 2, behindMs: 60_000, olderThanLive: false, rollbackClass: 'auto', checks: PROFILE.requiredChecks.map((c) => ({ ...c, headSha: 'c'.repeat(40), branch: 'main', event: 'push', attempt: 1, conclusion: 'success' })) };
-test('a production plan is only a handoff to the StudioOS release, with its six checks', async () => {
-  assertProfile(PROFILE); assert.equal(PROFILE.requiredChecks.length, 6);
-  const l = lab(); const p = await l.plan(next, { ...TARGET, environment: 'production' });
-  assert.equal(p.handoff?.workflow, '.github/workflows/cloudflare-worker-deploy.yml'); assert.equal(p.handoff.commitSha, buildArtifact('next').commitSha);
+/** The artifact `next` is built from this commit. */
+const COMMIT = buildArtifact('next').commitSha;
+const green: Candidate = { commitSha: COMMIT, branch: 'main', behindCommits: 2, behindMs: 60_000, olderThanLive: false, rollbackClass: 'auto', checks: PROFILE.mergeChecks.flatMap((c) => c.events.map((event) => ({ workflow: c.workflow, name: c.name, headSha: COMMIT, branch: event === 'push' ? 'main' : 'gh-readonly-queue/main/pr-1', event, attempt: 1, conclusion: 'success' }))) };
+function evidence(l: Lab, over: { candidate?: Partial<Candidate>; ruleset?: object | null; environments?: object | null; target?: Partial<RollbackTarget>; approval?: (d: Decision) => Decision | null } = {}): { evidence: ReleaseEvidence } & AdmissionContext {
+  const observedAt = nowUtc(l.clock); const old = buildArtifact('v0');
+  const target: RollbackTarget = { project: PROJECT, environment: 'production', worker: 'studioos', commitSha: old.commitSha, artifactDigest: old.digest, observedAt, available: true, blockedBy: [], ...over.target };
+  const approval = l.who.approve(rollbackSubject(target), ROLLBACK_ACTION);
+  return {
+    profile: PROFILE, clock: l.clock, rules: l.who.rules,
+    evidence: {
+      candidate: { ...green, ...over.candidate }, rollback: { target, approval: over.approval ? over.approval(approval) : approval },
+      ruleset: over.ruleset === null ? null : { repository: PROFILE.repository, branch: 'main', commitSha: COMMIT, observedAt, complete: true, checks: PROFILE.mergeChecks.map((c) => c.name), ...over.ruleset },
+      environments: over.environments === null ? null : { observedAt, complete: true, names: ['production', 'preview'], ...over.environments },
+    },
+  };
+}
+test('a production plan is only a handoff to the StudioOS release', async () => {
+  assertProfile(PROFILE); const l = lab(); const p = await l.plan(next, { ...TARGET, environment: 'production' });
+  assert.equal(p.handoff?.workflow, '.github/workflows/cloudflare-worker-deploy.yml'); assert.equal(p.handoff.commitSha, COMMIT);
   assert.deepEqual((await preview(p, l.platform)).blockers, ['PRODUCTION_DISABLED', 'RELEASE_EVIDENCE_MISSING']);
-  assert.deepEqual((await preview(p, l.platform, { candidate: green, profile: PROFILE })).blockers, ['PRODUCTION_DISABLED'], 'green checks do not unlock it');
+  assert.deepEqual((await preview(p, l.platform, evidence(l))).blockers, ['PRODUCTION_DISABLED'], 'complete evidence does not unlock it');
+  const other = await l.plan({ kind: 'worker.deploy', artifact: buildArtifact('else') }, { ...TARGET, environment: 'production' });
+  assert.ok((await preview(other, l.platform, evidence(l))).blockers.includes('RELEASE_OTHER_COMMIT'));
+  for (const bad of [{ mergeChecks: [] }, { requiredChecks: [] }, { mergeChecks: [{ workflow: 'a.yml', name: 'a', events: [] }] }]) assert.throws(() => assertProfile({ ...PROFILE, ...bad }), refuses('PROFILE_INVALID'));
+});
+test('the release waits for its own checks on the branch', () => {
   assert.deepEqual(releaseBlockers(green, PROFILE), []);
-  const last = green.checks.at(-1)!;
+  const last = green.checks.find((c) => c.name === 'scan' && c.event === 'push')!; const without = green.checks.filter((c) => c !== last);
   for (const [want, over] of [
-    ['CHECK_MISSING:scan', { checks: green.checks.slice(0, -1) }], ['CHECK_NOT_GREEN:scan', { checks: [...green.checks, { ...last, attempt: 2, conclusion: null }] }], ['CHECK_NOT_TRUSTED:scan', { checks: [...green.checks.slice(0, -1), { ...last, headSha: 'd'.repeat(40) }] }],
-    ['CHECK_NOT_TRUSTED:scan', { checks: [...green.checks, last] }], ['CHECK_NOT_GREEN:scan', { checks: [...green.checks.slice(0, -1), { ...last, conclusion: 'skipped' }] }], ['NOT_ON_RELEASE_BRANCH', { branch: 'feature' }], ['TOO_FAR_BEHIND', { behindCommits: 31 }], ['DISTANCE_UNKNOWN', { behindMs: null }], ['LIVE_VERSION_UNKNOWN', { olderThanLive: null }], ['OLDER_THAN_LIVE', { olderThanLive: true }], ['COMMIT_INVALID', { commitSha: 'main' }],
+    ['CHECK_MISSING:scan', { checks: without }], ['CHECK_NOT_GREEN:scan', { checks: [...green.checks, { ...last, attempt: 2, conclusion: null }] }], ['CHECK_NOT_TRUSTED:scan', { checks: [...without, { ...last, headSha: 'd'.repeat(40) }] }],
+    ['CHECK_NOT_TRUSTED:scan', { checks: [...green.checks, last] }], ['CHECK_NOT_GREEN:scan', { checks: [...without, { ...last, conclusion: 'skipped' }] }], ['NOT_ON_RELEASE_BRANCH', { branch: 'feature' }], ['TOO_FAR_BEHIND', { behindCommits: 31 }], ['DISTANCE_UNKNOWN', { behindMs: null }], ['LIVE_VERSION_UNKNOWN', { olderThanLive: null }], ['OLDER_THAN_LIVE', { olderThanLive: true }], ['COMMIT_INVALID', { commitSha: 'main' }],
   ] as const) assert.ok(releaseBlockers({ ...green, ...over } as Candidate, PROFILE).includes(want), want);
+});
+test('the merge rules are read for this commit, and any difference from the profile stops the proposal', () => {
+  const l = lab(); const blockers = (over: Parameters<typeof evidence>[1]) => { const { evidence: e, ...at } = evidence(l, over); return admissionBlockers(e, at); };
+  assert.deepEqual(blockers({}), []); const names = PROFILE.mergeChecks.map((c) => c.name); const review = green.checks.find((c) => c.name === 'Dependency Review')!; const rest = green.checks.filter((c) => c !== review); const scan = green.checks.find((c) => c.name === 'scan' && c.event === 'push')!;
+  const cases: [string[], Parameters<typeof evidence>[1]][] = [
+    [['RULESET_MISSING'], { ruleset: null }], [['RULESET_OTHER_COMMIT'], { ruleset: { commitSha: 'd'.repeat(40) } }], [['RULESET_OTHER_REPOSITORY'], { ruleset: { repository: 'other/repo' } }], [['RULESET_OTHER_REPOSITORY'], { ruleset: { branch: 'next' } }], [['RULESET_INCOMPLETE'], { ruleset: { complete: false } }],
+    [['RULESET_STALE'], { ruleset: { observedAt: '2026-12-24T11:44:00.000Z' } }], [['RULESET_STALE'], { ruleset: { observedAt: '2026-12-24T12:01:00.000Z' } }], [['RULESET_AMBIGUOUS:scan'], { ruleset: { checks: [...names, 'scan'] } }],
+    [['RULESET_CHECK_NEW:licence'], { ruleset: { checks: [...names, 'licence'] } }], [['RULESET_CHECK_GONE:scan'], { ruleset: { checks: names.filter((n) => n !== 'scan') } }], [['RULESET_CHECK_NEW:secret scan', 'RULESET_CHECK_GONE:scan'], { ruleset: { checks: names.map((n) => (n === 'scan' ? 'secret scan' : n)) } }],
+    [['MERGE_CHECK_MISSING:Dependency Review'], { candidate: { checks: rest } }], [['MERGE_CHECK_MISSING:Dependency Review'], { candidate: { checks: [...rest, { ...review, event: 'pull_request' }] } }], [['MERGE_CHECK_MISSING:Dependency Review'], { candidate: { checks: [...rest, { ...review, headSha: 'd'.repeat(40) }] } }],
+    [['MERGE_CHECK_NOT_GREEN:Dependency Review'], { candidate: { checks: [...rest, { ...review, conclusion: 'cancelled' }] } }], [['MERGE_CHECK_NOT_GREEN:Dependency Review'], { candidate: { checks: [...green.checks, { ...review, attempt: 2, conclusion: null }] } }], [['CHECK_AMBIGUOUS:Dependency Review'], { candidate: { checks: [...green.checks, { ...review, workflow: 'other.yml' }] } }],
+    [['CHECK_NOT_GREEN:scan', 'MERGE_CHECK_NOT_GREEN:scan'], { candidate: { checks: green.checks.map((c) => (c === scan ? { ...c, conclusion: 'failure' } : c)) } }],
+    [['ENVIRONMENT_UNKNOWN'], { environments: null }], [['ENVIRONMENT_UNKNOWN'], { environments: { complete: false } }], [['ENVIRONMENT_MISSING'], { environments: { names: ['preview'] } }], [['ENVIRONMENT_MISSING'], { environments: { names: ['Production'] } }], [['ENVIRONMENT_AMBIGUOUS'], { environments: { names: ['production', 'Production '] } }], [['ENVIRONMENT_STALE'], { environments: { observedAt: '2026-12-24T11:00:00.000Z' } }],
+  ];
+  for (const [want, over] of cases) assert.deepEqual(blockers(over), want, want[0]);
+});
+test('a release needs one rollback target that exists and that a person approved', () => {
+  const l = lab(); const blockers = (over: Parameters<typeof evidence>[1]) => { const { evidence: e, ...at } = evidence(l, over); return admissionBlockers(e, at); };
+  const { evidence: e, ...at } = evidence(l); assert.deepEqual(admissionBlockers({ ...e, rollback: null }, at), ['ROLLBACK_TARGET_MISSING']);
+  const cases: [string, Parameters<typeof evidence>[1]][] = [
+    ['ROLLBACK_TARGET_IS_CANDIDATE', { target: { commitSha: COMMIT } }], ['ROLLBACK_TARGET_UNKNOWN', { target: { available: null } }], ['ROLLBACK_TARGET_UNKNOWN', { target: { blockedBy: null } }], ['ROLLBACK_TARGET_GONE', { target: { available: false } }], ['ROLLBACK_BLOCKED:DURABLE_OBJECT_MIGRATION', { target: { blockedBy: ['DURABLE_OBJECT_MIGRATION'] } }], ['ROLLBACK_TARGET_STALE', { target: { observedAt: '2026-12-24T11:00:00.000Z' } }],
+    ['ROLLBACK_TARGET_INVALID', { target: { worker: 'other' } }], ['ROLLBACK_TARGET_INVALID', { target: { environment: 'preview' } }], ['ROLLBACK_TARGET_INVALID', { target: { commitSha: 'v0' } }], ['ROLLBACK_TARGET_INVALID', { target: { artifactDigest: 'latest' } }], ['ROLLBACK_TARGET_NOT_APPROVED:NO_DECISION', { approval: () => null }], ['ROLLBACK_TARGET_NOT_APPROVED:NOT_AUTHENTIC', { approval: (d) => { l.who.revoked.add(d.digest); return d; } }],
+  ];
+  l.clock.advance(1); for (const [want, over] of cases) { assert.deepEqual(blockers(over), [want]); l.clock.advance(1); }
+  const swapped = evidence(l).evidence.rollback!; const { evidence: f, ...ctx } = evidence(l, { target: { artifactDigest: buildArtifact('else').digest }, approval: () => swapped.approval });
+  assert.match(admissionBlockers(f, ctx)[0] ?? '', /^ROLLBACK_TARGET_NOT_APPROVED:/, 'the approval of another version');
+  const deploy = evidence(l, { approval: () => l.who.approve(rollbackSubject(e.rollback!.target), 'cloudflare.worker.deploy') }); assert.deepEqual(admissionBlockers(deploy.evidence, deploy), ['ROLLBACK_TARGET_NOT_APPROVED:ACTION_NOT_GRANTED']);
+  l.who.rules.deciders.mayDecide = () => true; const auto = evidence(l, { approval: () => l.who.approve(rollbackSubject(e.rollback!.target), ROLLBACK_ACTION, { actor: actor('policy', 'auto') }) });
+  assert.deepEqual(admissionBlockers(auto.evidence, auto), ['ROLLBACK_TARGET_NOT_APPROVED:HUMAN_REQUIRED']);
+});
+test('a change counts as a fix only when later evidence shows it', async () => {
+  const s = await ready(); const result = await s.eng.run(s.p.id); const finishedAt = nowUtc(s.clock); s.clock.advance(60_000); const from = nowUtc(s.clock); s.clock.advance(1_000);
+  const good: AfterCheck = { name: 'errors', state: 'good', from, evidenceDigest: 'sha256:a' }; const run = (over: object = {}) => verifyRemediation({ result, finishedAt, required: ['errors'], checks: [good], clock: s.clock, ...over });
+  assert.equal(run().verdict, 'verified'); assert.deepEqual(run(), run());
+  for (const [want, verdict, over] of [
+    ['CHECK_MISSING:errors', 'unverified', { checks: [] }], ['CHECK_UNKNOWN:errors', 'unverified', { checks: [{ ...good, state: 'unknown' }] }], ['CHECK_BEFORE_CHANGE:errors', 'unverified', { checks: [{ ...good, from: finishedAt }] }], ['CHECK_STALE:errors', 'unverified', { maxAgeMs: 500 }], ['CHECK_STALE:errors', 'unverified', { checks: [{ ...good, from: '2027-01-01T00:00:00.000Z' }] }],
+    ['CHECK_BAD:errors', 'failed', { checks: [good, { ...good, state: 'bad' }] }], ['CHECK_BAD:extra', 'failed', { checks: [good, { ...good, name: 'extra', state: 'bad' }] }], ['OPERATION_RECOVERED', 'unverified', { result: { ...result, state: 'recovered' } }], ['OPERATION_UNKNOWN', 'unverified', { result: { ...result, state: 'unknown' } }], ['NOT_FINISHED', 'unverified', { finishedAt: '2027-01-01T00:00:00.000Z' }],
+  ] as const) { const v = run(over); assert.equal(v.verdict, verdict, want); assert.ok(v.reasons.includes(want), want); }
+  assert.throws(() => run({ required: [] }), refuses('NOTHING_TO_VERIFY'));
+});
+test('a posture report verifies a fix, but an exception or an unread section does not', () => {
+  const base = JSON.parse(readFileSync(new URL('../../posture/cases/base-3.json', import.meta.url), 'utf8')) as { capture: any; baseline: any };
+  const check = (edit: (c: any, b: any) => void, resource = 'app') => { const { capture, baseline } = structuredClone(base); edit(capture, baseline); return postureCheck(checkPosture(capture, baseline), 'dns.origin_exposed', resource).state; };
+  const expose = (c: any) => { c.dns.value.records[1].proxied = false; };
+  assert.equal(check(() => {}), 'good'); assert.equal(check(expose), 'bad'); assert.equal(check(expose, 'admin'), 'unknown'); assert.equal(check((c) => { c.dns = { state: 'unknown', reason: 'permission_denied' }; }), 'unknown');
+  assert.equal(check((c, b) => { expose(c); b.exceptions = [{ control: 'dns.origin_exposed', resource: 'app', reason: 'x', approvedBy: 'human:owner-1', expiresAt: '2027-01-01T00:00:00.000Z' }]; }), 'bad');
+  const { capture, baseline } = structuredClone(base); baseline.dnssec = false; assert.equal(postureCheck(checkPosture(capture, baseline), 'dns.dnssec_off', 'zone').state, 'unknown', 'nobody asked for it');
 });
 test('a configuration that breaks the Wrangler rules of StudioOS is named', () => {
   const good: WranglerFacts = { name: 'studioos', main: 'cloudflare-worker/src/index.ts', workersDev: false, uploadSourceMaps: false, routes: [{ pattern: 'axal.vc', customDomain: true }, { pattern: 'app.axal.vc', customDomain: true }], environments: ['production', 'preview'], queues: PROFILE.queues };
