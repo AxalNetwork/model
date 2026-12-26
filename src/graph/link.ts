@@ -11,7 +11,7 @@ import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.t
 import { commandPaths, deployments } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/7';
+export const LINKER_VERSION = 'link/8';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -75,7 +75,7 @@ export class World {
     const names = entry.reexports ? this.list(entry.reexports.directory).filter((name) => name.endsWith(entry.reexports!.extension) && !/(?:\.test|\.d)\.[jt]s$/.test(name)) : [];
     const span: Span = [1, 1, 0, 0];
     return {
-      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], lists: [], needs: [], bindings: [], pages: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], lists: [], tables: [], needs: [], bindings: [], pages: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
       imports: names.map((name) => ({ specifier: posix.relative(posix.dirname(path), name).replace(/^(?!\.)/, './'), how: 'reexport' as const, span })),
       exports: names.map((_, star) => ({ name: '*', star })),
     };
@@ -93,7 +93,7 @@ export class World {
     this.lows.push(Infinity);
     this.memo.set(question, NO('circular re-export'));
     const [kind, a = '', b = ''] = question.split('\0');
-    answer = kind === 'M' ? this.module(a, b) : kind === 'X' ? this.exported(a, b) : kind === 'N' ? this.member(a, b)
+    answer = kind === 'M' ? this.module(a, b) : kind === 'X' ? this.exported(a, b) : kind === 'N' ? this.member(a, b) : kind === 'T' ? this.functions(a)
       : kind === 'P' ? this.path(a, b) : kind === 'D' ? (this.decisions.has(a) ? `S${this.decisions.get(a)!}` : NO('no such decision')) : kind === 'Q' ? this.suffix(a) : kind === 'G' ? this.glob(a, b)
       : kind === 'K' ? `${this.symbol(a)?.kind ?? ''}` : kind === 'R' ? this.files.get(a)?.role ?? '' : NO('unknown question');
     this.memo.set(question, answer);
@@ -225,7 +225,24 @@ export class World {
     const symbol = this.symbol(owner);
     if (!symbol) return NO('owner is not indexed');
     if (this.symbol(`${owner}.${name}`)) return `S${owner}.${name}`;
+    const entry = this.table(owner).find(([known]) => known === name);
+    if (entry) { const path = owner.slice(0, owner.indexOf('#')); const found = resolveTarget((question) => this.ask(question), path, this.head(path)!, entry[1]); if (found[0] === 'S' || found[0] === 'P') return found; }
     return `V${owner}`;
+  }
+  private readonly tables = new Map<string, Map<string, [string, FactTarget][]>>();
+  private table(owner: string): [string, FactTarget][] {
+    const path = owner.slice(0, owner.indexOf('#'));
+    let known = this.tables.get(path);
+    if (!known) { const head = this.head(path); this.tables.set(path, known = new Map((head?.tables ?? []).map((table) => [`${path}#${head!.symbols[table.symbol]!.q}`, table.entries]))); }
+    return known.get(owner) ?? [];
+  }
+  /** Names of the functions a constant object holds, for a call that picks one at run time. */
+  private functions(owner: string): Answer {
+    const symbol = this.symbol(owner);
+    if (!symbol) return NO('owner is not indexed');
+    const path = owner.slice(0, owner.indexOf('#'));
+    const own = this.head(path)!.symbols.filter((item) => item.q.startsWith(`${symbol.q}.`) && !item.q.slice(symbol.q.length + 1).includes('.') && (item.kind === 'function' || item.kind === 'method')).map((item) => item.q.slice(symbol.q.length + 1));
+    return `L${[...new Set([...own, ...this.table(owner).map(([name]) => name).filter((name) => !name.includes('.'))])].sort().join('\n')}`;
   }
 
   /** A repository path as text: relative to the file, else to the nearest ancestor directory that has it. */
@@ -333,13 +350,22 @@ export function linkFile(world: World, path: string, head: Head, uses: FactUse[]
 
   let dynamicCalls = head.dynamicCalls;
   for (const use of uses) {
+    if (use.target.members?.at(-1) === '*') {
+      const owner = resolve({ ...use.target, members: use.target.members.slice(0, -1) });
+      const names = owner[0] === 'S' ? ask(`T\0${owner.slice(1)}`) : '';
+      const list = names[0] === 'L' && names.length > 1 ? names.slice(1).split('\n') : [];
+      const found = list.length <= 24 ? list.map((name) => ask(`N\0${owner.slice(1)}\0${name}`)).filter((answer) => answer[0] === 'S' || answer[0] === 'P') : [];
+      for (const answer of [...new Set(found)]) push('calls', id(use.by), answer, use.label, use.span, `one of ${list.length} functions of the object; the key is known only at run time`);
+      if (!found.length) { dynamicCalls += 1; if (owner[0] === 'S') push('references', id(use.by), owner, use.label, use.span, 'call on a member of a value'); }
+      continue;
+    }
     const answer = resolve(use.target);
     if (answer[0] === 'V') {
       if (use.via === 'type' ) { dynamicCalls += 1; continue; }
       // `db.select()` on a value: the code depends on `db`, but which function runs is not known.
       push(use.kind === 'extends' ? 'extends' : 'references', id(use.by), `S${answer.slice(1)}`, use.label, use.span, use.kind === 'calls' ? 'call on a member of a value' : 'member of a value');
       if (use.kind === 'calls') dynamicCalls += 1;
-    } else push(use.kind, id(use.by), answer[0] === 'C' ? `S${answer.slice(1)}` : answer, use.label, use.span, use.via === 'type' ? 'receiver class stated in the file' : null);
+    } else push(use.byDefault ? 'references' : use.kind, id(use.by), answer[0] === 'C' ? `S${answer.slice(1)}` : answer, use.label, use.span, use.via === 'type' ? 'receiver class stated in the file' : use.byDefault ? 'the default value of a parameter' : null);
   }
 
   for (const tool of head.tools) push('registers', id(tool.container), `S${id(tool.symbol)}`, head.symbols[tool.symbol]!.name, head.symbols[tool.symbol]!.span, null);

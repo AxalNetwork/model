@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/8';
+export const EXTRACTOR_VERSION = 'extract/9';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -56,6 +56,8 @@ export interface FactUse {
   span: Span;
   /** The receiver's class is known only from `new C()` or a type annotation. Kept only if `C` declares the member. */
   via?: 'type';
+  /** The receiver is a parameter, and this is what its default value says. */
+  byDefault?: true;
 }
 
 /** A router variable. `key` is the qualified name of its symbol. */
@@ -101,6 +103,8 @@ export interface FileFacts {
   tools: { symbol: number; container: number; requires?: string[] }[];
   /** Constant lists of texts, or the keys of a constant object, which another file may loop over to mount middleware or routes. */
   lists: { symbol: number; values: string[] }[];
+  /** Names of a constant object, dotted for a group, whose value is a function or object that is known elsewhere. */
+  tables: { symbol: number; entries: [string, FactTarget][] }[];
   /** CI jobs that wait for others: symbol index and the job keys. */
   needs: { by: number; jobs: string[]; span: Span }[];
   bindings: FactBinding[];
@@ -127,7 +131,7 @@ export interface FileFacts {
 
 export const emptyFacts = (): FileFacts => ({
   symbols: [], imports: [], exports: [], uses: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [],
-  tools: [], lists: [], needs: [], bindings: [], pages: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+  tools: [], lists: [], tables: [], needs: [], bindings: [], pages: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
 });
 
 /** Converts UTF-16 offsets to lines and UTF-8 bytes. */

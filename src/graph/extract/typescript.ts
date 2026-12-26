@@ -500,7 +500,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   // --- Pass 2: uses ------------------------------------------------------
 
   /** `a.b.c` rooted at a resolvable name, at `this`, or at a value whose class the file states. `node` is the outermost access. */
-  function chain(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type' } | null {
+  function chain(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type'; byDefault?: true } | null {
     const members: string[] = [];
     let current: ts.Expression = node;
     while (ts.isPropertyAccessExpression(current) || ts.isNonNullExpression(current) || ts.isParenthesizedExpression(current)) {
@@ -517,7 +517,33 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       if (typed) return { target: { ...typed, members }, root: current, via: 'type' };
     }
     const target = resolve(current);
-    return target ? { target: members.length ? { ...target, members } : target, root: current } : null;
+    if (target) return { target: members.length ? { ...target, members } : target, root: current };
+    // `function Panel({ api = channelsApi })`: unless the caller says otherwise, `api` is that object.
+    const declaration = checker.getSymbolAtLocation(current)?.declarations?.[0];
+    const fallback = members.length && declaration && (ts.isParameter(declaration) || (ts.isBindingElement(declaration) && parameterOf(declaration))) ? unwrap(declaration.initializer) : undefined;
+    const usual = fallback && ts.isIdentifier(fallback) && fallback.text !== current.text ? resolve(fallback) : null;
+    return usual ? { target: { ...usual, members }, root: current, byDefault: true } : null;
+  }
+  function parameterOf(node: ts.BindingElement): boolean { let up: ts.Node = node; while (ts.isBindingElement(up) || ts.isObjectBindingPattern(up) || ts.isArrayBindingPattern(up)) up = up.parent; return ts.isParameter(up); }
+  /** `HANDLERS[kind]` or `HANDLERS[kind]!`: any of the functions of that object. */
+  function anyOf(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type'; byDefault?: true } | null {
+    const value = unwrap(node);
+    if (!value || !ts.isElementAccessExpression(value)) return null;
+    const known = evaluate(value.argumentExpression);
+    const owner = chain(value.expression);
+    return owner && !owner.byDefault ? { target: { ...owner.target, members: [...(owner.target.members ?? []), known && !known.includes(HOLE) ? known : '*'] }, root: owner.root } : null;
+  }
+  /** Names in a constant object that stand for something declared elsewhere, with groups one or more levels down. */
+  function tableOf(object: ts.ObjectLiteralExpression, prefix = '', depth = 0): [string, FactTarget][] {
+    return object.properties.flatMap((property): [string, FactTarget][] => {
+      const name = property.name ? nameOf(property.name as ts.PropertyName) : null;
+      if (name === null || depth > 2) return [];
+      if (ts.isShorthandPropertyAssignment(property)) { const target = resolve(property.name); return target ? [[prefix + name, target]] : []; }
+      const value = ts.isPropertyAssignment(property) ? unwrap(property.initializer) : undefined;
+      if (value && ts.isObjectLiteralExpression(value)) return tableOf(value, `${prefix}${name}.`, depth + 1);
+      const found = value && (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value)) ? chain(value) : null;
+      return found && !found.via && !found.byDefault ? [[prefix + name, found.target]] : [];
+    });
   }
   /** The class or object literal that `this` means, when the nearest ordinary function is one of its members. */
   function receiver(node: ts.Node): number | undefined {
@@ -727,6 +753,9 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const exported = own !== undefined && symbols.list[own]!.exported;
       const keys = exported && !list ? keysOf(node.initializer!) : null;
       if (keys?.length && keys.length <= 64) facts.lists.push({ symbol: own!, values: keys });
+      const object = own !== undefined && ts.isVariableDeclaration(node) ? unwrap(node.initializer) : undefined;
+      const entries = object && ts.isObjectLiteralExpression(object) ? tableOf(object) : [];
+      if (entries.length && entries.length <= 200) facts.tables.push({ symbol: own!, entries });
       if (list?.length && list.length <= 500 && list.every((element) => ts.isStringLiteralLike(element) && (element.text.startsWith('/') || (exported && list.length <= 64)))) facts.lists.push({ symbol: own!, values: list.map((element) => (element as ts.StringLiteral).text) });
     }
     if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken))
@@ -800,7 +829,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     // Requests: the platform's fetch, XMLHttpRequest.open, or a function given a URL-like string.
     const first = node.arguments[0];
-    const target = chain(callee);
+    const target = chain(callee) ?? anyOf(callee);
     if (first) {
       if (ts.isIdentifier(callee) && callee.text === 'fetch' && !target) urlCall('fetch', first, node.arguments[1], node);
       else if (access && access.name.text === 'fetch' && /^(?:window|globalThis|self)$/.test(access.expression.getText(source))) urlCall('fetch', first, node.arguments[1], node);
@@ -809,7 +838,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     if (target) {
       consumed.add(target.root);
-      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node), ...(target.via ? { via: target.via } : {}) });
+      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node), ...(target.via ? { via: target.via } : {}), ...(target.byDefault ? { byDefault: true as const } : {}) });
     } else facts.dynamicCalls += 1;
   }
 
@@ -936,8 +965,8 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const label = `${shown} ${path ?? (pathNode?.getText(source).slice(0, 80) ?? '?')}`;
       const index = symbols.add({ name: label, q: `route:${label}`, kind: 'route', exported: false, span: nameSpan });
       facts.routes.push({ router, method: shown, path, symbol: index, handlers, span: nameSpan, ...(over ? { over } : {}) });
-      const inline = rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument));
-      for (const handler of inline) if (!scopes.has(handler)) scopes.set(handler, index);
+      // `safe(async (c) => …)` and `write(save)`: what is handed to a wrapper belongs to this route too.
+      for (const handler of rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument) || ts.isCallExpression(argument))) if (!scopes.has(handler)) scopes.set(handler, index);
     }
   }
 
