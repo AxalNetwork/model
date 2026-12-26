@@ -25,7 +25,7 @@ Memory and speed in [MATRIX.md](../hardware/MATRIX.md) are calculated. They deci
 
 `qwen3.6-35b-a3b` waits until the first round shows that the 30B model is close but not good enough.
 `qwen3-coder-next` stays out: at 4 bits it does not fit the 64 GB tier. One model may serve several kinds of work, but
-[each kind needs its own result](STATUS.md). Venture workflow has no planner profile and no test cases, so a person does it.
+[each kind needs its own result](STATUS.md). Venture workflow now has public cases in `eval/specialty/`, but no sealed set and no result, so a person does it.
 
 ## Order of work
 
