@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { json, type Account, type Fault } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, entriesOf, targetOf } from '../testing/world.ts';
+import { JURISDICTIONS, type Jurisdiction } from '../architecture/types.ts';
 import { RESOURCE_KINDS, type Connector, type ResourceKind } from '../index.ts';
 import { readInventory, reconcile, staleSources, type Inventory } from './inventory.ts';
 
@@ -83,7 +84,7 @@ test('an inventory stops when its authority ends', async () => {
 
 test('an edge says whether its resource was read, belongs to somebody else, or is only named in the settings', async () => {
   const w = new ConnectorWorld(); const states = (i: Inventory) => Object.fromEntries(i.edges.filter((e) => e.from === 'main/worker/api' && e.type === 'binds').map((e) => [e.label, [e.state, e.to === null]]));
-  assert.ok(Object.values(states(await readInventory(whole(w)))).every(([state, open]) => state === 'resolved' && open === false));
+  const { FILES, ...others } = states(await readInventory(whole(w))); assert.ok(Object.values(others).every(([state, open]) => state === 'resolved' && open === false)); assert.deepEqual(FILES, ['configured', false], 'only the default jurisdiction was read');
   const unread = states(await readInventory(whole(w, { operations: ['workers.list', 'workers.settings.get'] }))); assert.deepEqual(unread['DB'], ['configured', true]); assert.deepEqual(unread['FILES'], ['configured', true]);
   const narrow = states(await readInventory(w.connect({ targets: (a) => [targetOf(a, 'main', 'alpha-read', ['api'])] }).connector)); assert.deepEqual(narrow['OTHER'], ['outside', true]); assert.deepEqual(narrow['DB'], ['resolved', false]);
 });
@@ -92,4 +93,17 @@ test('a page that comes a second time ends the read as a gap', async () => {
   const w = new ConnectorWorld(); const inner = whole(w); let asked = 0;
   const loop: Connector = { ...inner, targets: () => inner.targets(), discover: () => inner.discover(), async invoke(id, input, options) { const a = await inner.invoke(id, id === 'kv.list' ? { target: 'main', pageSize: 1 } : input, options); if (id === 'kv.list') asked += 1; assert.ok(asked < 5); return a; } };
   const i = await readInventory(loop); assert.deepEqual(i.gaps.map((g) => [g.operation, g.code]), [['kv.list', 'RESPONSE_MALFORMED']]); assert.equal(asked, 2); assert.equal(i.complete, false); assert.ok(!i.nodes.some((n) => n.kind === 'kv'));
+});
+
+test('a bucket binding without a jurisdiction is certain only when every jurisdiction was read and one bucket has the name', async () => {
+  const read = async (places: Jurisdiction[], fault = false) => {
+    const w = new ConnectorWorld(); (w.alpha.settings['web']!['bindings'] as object[]).push({ type: 'r2_bucket', name: 'EU', bucket_name: 'api', jurisdiction: 'eu' }, { type: 'r2_bucket', name: 'GONE', bucket_name: 'deleted' });
+    if (fault) w.mock.fault = (r) => ('headers' in r && r.headers?.['cf-r2-jurisdiction'] === 'us' ? json({ success: false, errors: [] }, 500) : undefined);
+    const i = await readInventory(whole(w, { targets: (a) => [{ ...targetOf(a, 'main', 'alpha-read', '*'), r2Jurisdictions: places }] }));
+    return { i, at: (worker: string, label: string) => i.edges.filter((e) => e.from === `main/worker/${worker}` && e.label === label).map((e) => [e.to, e.state])[0] };
+  };
+  const all = await read([...JURISDICTIONS]);
+  assert.deepEqual([all.at('api', 'FILES'), all.at('web', 'FILES'), all.at('web', 'EU'), all.at('web', 'GONE')], [[null, 'configured'], ['main/r2/web', 'resolved'], ['main/r2/eu:api', 'resolved'], undefined], 'two buckets are called api');
+  assert.deepEqual(all.i.conflicts.map((c) => [c.code, c.node]), [['DANGLING_REFERENCE', 'main/worker/web']]); assert.equal(all.i.complete, true);
+  for (const part of [await read(['default', 'eu']), await read([...JURISDICTIONS], true)]) { assert.deepEqual([part.at('web', 'FILES'), part.at('web', 'EU'), part.at('web', 'GONE')], [['main/r2/web', 'configured'], ['main/r2/eu:api', 'resolved'], [null, 'configured']]); assert.deepEqual(part.i.conflicts, []); }
 });
