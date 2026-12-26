@@ -8,6 +8,7 @@ import { REFERENCE } from './financial/subject.ts';
 import { BUNDLE_BASELINE, BUNDLE_VARIANTS, observeBundle } from './workloads/bundle.ts';
 import { LOCKS, SNAPSHOT, observeDependencies } from './workloads/dependencies.ts';
 import { ASKERS, BILLING, CALLERS, DIAGNOSERS, GATEWAYS, PATHS, observeCost, observeDiagnosis, observeEngine, observeGateway, observePolicy, observeRetrieval } from './workloads/engine.ts';
+import { CLIENTS, READERS, observeConnector, observeMemory } from './workloads/knowledge.ts';
 import { ACCESS, DB_CODE, LOADERS, LOOPS, PROMPTS, RETRIES, observeAgent, observeAuthorization, observeD1, observeFanout, observePrompt, observeQueue } from './workloads/services.ts';
 
 export const NOW = '2026-12-24T12:00:00.000Z';
@@ -32,11 +33,13 @@ export const WORKLOADS: readonly Workload[] = [
   workload('authorization', observeAuthorization, ACCESS, { acceptsExpired: 'authorization.wrongly_allowed', crossProject: 'authorization.wrongly_allowed', refusesMembers: 'authorization.wrongly_refused' }),
   workload('dependencies', (l) => observeDependencies(LOCKS.baseline, l, SNAPSHOT, NOW), LOCKS, { vulnerable: 'dependencies.serious_advisories', replaced: 'dependencies.same_version_new_content', noIntegrity: 'dependencies.without_integrity' }),
   workload('prompt', observePrompt, PROMPTS, { unescaped: 'prompt.instructions_escaped', unbounded: 'prompt.characters_for_long_input' }),
-  workload('retrieval', observeRetrieval, ASKERS, { oldRights: 'retrieval.closed_sources_quoted', codeOnly: 'retrieval.questions_missed', neverAbstains: 'retrieval.answers_without_evidence' }),
+  workload('retrieval', observeRetrieval, ASKERS, { oldRights: 'retrieval.closed_sources_quoted', codeOnly: 'retrieval.questions_missed', refusesAnother: 'retrieval.questions_missed', hidesLeads: 'retrieval.questions_missed', neverAbstains: 'retrieval.answers_without_evidence' }),
   workload('diagnosis', observeDiagnosis, DIAGNOSERS, { ignoresBase: 'diagnosis.wrong_causes', ignoresGaps: 'diagnosis.guesses_without_evidence' }),
   workload('gateway', observeGateway, GATEWAYS, { anySpecialty: 'gateway.unqualified_answers', noSchema: 'gateway.invalid_answers_accepted', newKeyOnRepeat: 'gateway.runs_for_one_request' }),
   workload('policy', observePolicy, CALLERS, { remembers: 'policy.wrongly_allowed', refusesFolders: 'policy.wrongly_refused' }),
   workload('cost', observeCost, BILLING, { unknownIsZero: 'cost.unknown_booked_as_free', newKeyOnRetry: 'cost.runs_for_one_operation', spendsAnyway: 'cost.spent_over_budget' }),
+  workload('memory', observeMemory, READERS, { remembers: 'memory.stale_lessons_served', oldCode: 'memory.stale_lessons_served', trustsEverybody: 'memory.stale_lessons_served', wrongPlace: 'memory.lessons_missed' }),
+  workload('connector', observeConnector, CLIENTS, { hidesFailures: 'connector.failures_shown_as_empty', remembers: 'connector.answers_after_stop', wholeAccount: 'connector.outside_profile', everyTool: 'connector.tool_list_bytes', asksTwice: 'connector.provider_requests' }),
   workload('engine', observeEngine, PATHS, { sendsEverything: 'engine.bytes_sent', rereadsHistory: 'engine.statements_added_by_history' }),
   {
     id: 'financial', baseline: () => observeFinancial(REFERENCE),
