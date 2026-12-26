@@ -1,0 +1,136 @@
+a1.json PATCH /api/advisors/me/session-types/:id: partial, 2303 ms cold
+  refusals: 8/12 found, 0 extra
+    MISS cloudflare-worker/src/routes/advisors.ts:1425 400
+    MISS cloudflare-worker/src/routes/advisors.ts:1426 400
+    MISS cloudflare-worker/src/services/advisorLimits.ts:73 400
+    MISS cloudflare-worker/src/services/advisorLimits.ts:75 400
+  codes: 8/8 found, 0 extra
+  order: 8/8 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 1/1 found, 0 extra
+  frontend: 3/3 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+a2.json POST /api/advisors/bookings/:id/review: partial, 1020 ms cold
+  refusals: 6/6 found, 0 extra
+  codes: 6/6 found, 0 extra
+  order: 6/6 found, 0 extra
+  authority: 1/2 found, 0 extra
+    MISS cloudflare-worker/src/routes/advisors.ts:1174 403 role
+  writes: 1/1 found, 0 extra
+  frontend: 4/4 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+f1.json PUT /api/founder/cadence/runs/:id: partial, 734 ms cold
+  refusals: 6/6 found, 0 extra
+  codes: 6/6 found, 0 extra
+  order: 6/6 found, 0 extra
+  authority: 0/2 found, 0 extra
+    MISS cloudflare-worker/src/routes/founder_cadence.ts:117 403 project
+    MISS cloudflare-worker/src/routes/founder_cadence.ts:117 403 role
+  writes: 1/1 found, 0 extra
+  frontend: 2/3 found, 0 extra
+    MISS frontend/src/pages/founder/FounderBuildCadence.jsx:550
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+f2.json DELETE /api/founder/validate/sessions/:id: partial, 1198 ms cold
+  refusals: 9/12 found, 2 extra
+    MISS cloudflare-worker/src/routes/founder_validate_sessions.ts:1544 503
+    MISS cloudflare-worker/src/services/interviewSessions.ts:460 502
+    MISS cloudflare-worker/src/services/meetingBots.ts:234 502
+    EXTRA cloudflare-worker/src/services/meetingBots.ts:154 503
+    EXTRA cloudflare-worker/src/routes/founder_validate_sessions.ts:265 503
+  codes: 9/9 found, 0 extra
+  order: 9/9 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 17/17 found, 0 extra
+  frontend: 3/6 found, 0 extra
+    MISS frontend/src/lib/activeRecording.js:606
+    MISS frontend/src/pages/founder/InterviewSessionPage.jsx:579
+    MISS frontend/src/pages/founder/RecordCallsTool.jsx:613
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+i1.json POST /api/deals/:id/invitations/respond: partial, 1220 ms cold
+  refusals: 5/6 found, 0 extra
+    MISS cloudflare-worker/src/routes/deals.ts:2016 400
+  codes: 5/5 found, 0 extra
+  order: 5/5 found, 0 extra
+  authority: 1/2 found, 2 extra
+    MISS cloudflare-worker/src/routes/deals.ts:2021 404 person
+    EXTRA cloudflare-worker/src/routes/deals.ts:2013 403 support-session
+    EXTRA cloudflare-worker/src/routes/deals.ts:2021 404 role
+  writes: 1/1 found, 0 extra
+  frontend: 3/3 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+i2.json POST /api/deals/flow/:dealId/pass: partial, 1267 ms cold
+  refusals: 17/17 found, 0 extra
+  codes: 17/17 found, 0 extra
+  order: 14/17 found, 3 extra
+    MISS cloudflare-worker/src/routes/deal_flow.ts:55 403 true
+    MISS cloudflare-worker/src/routes/deal_flow.ts:66 404 true
+    MISS cloudflare-worker/src/routes/deal_flow.ts:61 400 true
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:55 403 false
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:66 404 false
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:61 400 false
+  authority: 2/2 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:155 403 support-session
+  writes: 4/4 found, 0 extra
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+p1.json PATCH /api/partner/delivery/deliverables/:id: partial, 965 ms cold
+  refusals: 16/16 found, 0 extra
+  codes: 6/16 found, 10 extra
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:53 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:56 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:58 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:59 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:35 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:39 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:42 400 null
+    MISS cloudflare-worker/src/services/deliveryHistory.ts:43 400 null
+    MISS cloudflare-worker/src/routes/partner_delivery.ts:120 400 bad_expected_revision
+    MISS cloudflare-worker/src/routes/partner_delivery.ts:1529 409 null
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:53 400 bad_link
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:56 400 bad_link
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:58 400 bad_link
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:59 400 bad_link
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:35 400 bad_date
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:39 400 bad_date
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:42 400 bad_date
+    EXTRA cloudflare-worker/src/services/deliveryHistory.ts:43 400 bad_date
+    EXTRA cloudflare-worker/src/routes/partner_delivery.ts:120 400 null
+    EXTRA cloudflare-worker/src/routes/partner_delivery.ts:1529 409 delivery_changed
+  order: 14/16 found, 2 extra
+    MISS cloudflare-worker/src/routes/partner_delivery.ts:1527 400 true
+    MISS cloudflare-worker/src/routes/partner_delivery.ts:1528 409 true
+    EXTRA cloudflare-worker/src/routes/partner_delivery.ts:1527 400 false
+    EXTRA cloudflare-worker/src/routes/partner_delivery.ts:1528 409 false
+  authority: 1/2 found, 0 extra
+    MISS cloudflare-worker/src/routes/partner_delivery.ts:202 404 person
+  writes: 2/2 found, 0 extra
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+p2.json POST /api/partner/testing/programmes/:uid/submit: partial, 617 ms cold
+  refusals: 4/4 found, 1 extra
+    EXTRA cloudflare-worker/src/services/testing.ts:787 409
+  codes: 3/4 found, 1 extra
+    MISS cloudflare-worker/src/services/testing.ts:197 404 null
+    EXTRA cloudflare-worker/src/services/testing.ts:197 404 not_found
+  order: 4/4 found, 0 extra
+  authority: 1/2 found, 0 extra
+    MISS cloudflare-worker/src/services/testing.ts:197 404 person
+  writes: 2/2 found, 0 extra
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra

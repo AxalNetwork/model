@@ -31,12 +31,12 @@ test('a failed job becomes one incident and one notice, however often it is read
   const { engine, diagnosis, ingest } = await world(true);
   assert.equal(diagnosis.verdict, 'cause-identified');
   ingest(); ingest();
-  assert.equal(engine.incidents().length, 1);
-  assert.equal(engine.incidents()[0]!.state, 'open');
-  assert.match(JSON.stringify(engine.incidents()[0]), /code-error/);
+  assert.equal(engine.releases().length, 1);
+  assert.equal(engine.releases()[0]!.state, 'open');
+  assert.match(JSON.stringify(engine.releases()[0]), /code-error/);
   const sink = new MemorySink();
   const outbox = new Outbox({ sink, persist: () => undefined });
-  outbox.plan(engine.incidents()); outbox.drain(); outbox.plan(engine.incidents()); outbox.drain();
+  outbox.plan(engine.releases()); outbox.drain(); outbox.plan(engine.releases()); outbox.drain();
   assert.equal(sink.messages.length, 1);
 });
 
@@ -44,6 +44,6 @@ test('without the error line the incident stays open and claims no cause', async
   const { engine, diagnosis, ingest } = await world(false);
   assert.equal(diagnosis.verdict, 'inconclusive');
   ingest();
-  assert.equal(engine.incidents().length, 1);
-  assert.doesNotMatch(JSON.stringify(engine.incidents()[0]), /code-error/);
+  assert.equal(engine.releases().length, 1);
+  assert.doesNotMatch(JSON.stringify(engine.releases()[0]), /code-error/);
 });

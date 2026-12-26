@@ -1,0 +1,180 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/deal_flow.ts",
+  "cloudflare-worker/src/services/dealCompareNote.ts",
+  "cloudflare-worker/src/services/aiRouter.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/deals/flow/compare-note",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/dealFlow.js",
+   "line": 37,
+   "function": "draftCompareNote"
+  },
+  {
+   "file": "frontend/src/pages/investor/dealflow/Compare.jsx",
+   "line": 136,
+   "function": "CompareNote"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 55,
+   "status": 403,
+   "code": "investor_required",
+   "condition": "caller holds no investor licence",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 61,
+   "status": 400,
+   "code": "invalid_request",
+   "condition": "body is not a JSON object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealCompareNote.ts",
+   "line": 53,
+   "status": 400,
+   "code": "bad_compare",
+   "condition": "not two to four distinct valid deal ids",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealCompareNote.ts",
+   "line": 82,
+   "status": 404,
+   "code": "not_shared",
+   "condition": "a picked deal is not readable by the caller",
+   "authority": [
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 102,
+   "status": 409,
+   "code": "scores_not_recorded",
+   "condition": "fewer than two ventures have a scored band",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 106,
+   "status": 403,
+   "code": null,
+   "condition": "AI run refused: assist_off, ai_paused or plan_locked",
+   "authority": [
+    "plan",
+    "feature-flag"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 106,
+   "status": 402,
+   "code": null,
+   "condition": "AI run refused: budget, spend limit or kill switch",
+   "authority": [
+    "plan"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 106,
+   "status": 422,
+   "code": null,
+   "condition": "AI run refused: guard blocked input or output",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 106,
+   "status": 503,
+   "code": null,
+   "condition": "AI run refused: guard_unavailable or misconfigured",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 108,
+   "status": 503,
+   "code": "note_unreadable",
+   "condition": "AI run failed for another reason",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 110,
+   "status": 503,
+   "code": "note_ungrounded",
+   "condition": "draft failed the grounding check",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 78,
+   "status": 503,
+   "code": "deal_flow_unreadable",
+   "condition": "any other exception",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 1457,
+   "op": "insert",
+   "table": "ai_usage_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "The 401 is thrown at auth.ts:689, caught by the route and answered through failure() -> mapError at deal_flow.ts:76 as {detail:'Unauthorized'} with no code; labelled once, at the throw.",
+  "user_sessions.last_seen_at (auth.ts:680, memoised session resolution, normally already run by app-wide middleware) is not counted as the handler's first write.",
+  "NoteError/FlowError are labelled at the throw; the response is returned by failure() at deal_flow.ts:73-74.",
+  "deal_flow.ts:106 returns refuseRun's answer; the body carries the refusal as its code, which varies, so code is null and the possible codes are in the condition.",
+  "Line 106 beforeFirstWrite is false because most AI refusals log a row first (ai_usage_logs) and may take a budget hold; assist_off, an unreadable switch and an unrecorded model choice return with no write.",
+  "Line 78 is a catch-all: failures of the reads before the AI run come before any write, failures after it do not; marked false because 'before' is not guaranteed.",
+  "Authority for the 402/403 on line 106 is a judgement: plan allowance and plan model lock, the member's own AI switches, the org kill switch.",
+  "Nothing is saved by the handler itself: the note is written only by POST /compare-note/keep. aiRouter.ts:1451 is not reachable (it needs agentId). Budget holds and settlements are written in aiBudget.ts, outside the window.",
+  "The Professional-tier gate on /api/deals/* is app-wide middleware in index.ts, outside the window."
+ ]
+}

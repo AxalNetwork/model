@@ -1,0 +1,227 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/deal_flow.ts",
+  "cloudflare-worker/src/services/dealFlow.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/deals/flow/:dealId/pass",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/dealFlow.js",
+   "line": 31,
+   "function": "pass"
+  },
+  {
+   "file": "frontend/src/pages/investor/dealflow/StageDialogs.jsx",
+   "line": 43,
+   "function": "PassDialog"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 55,
+   "status": 403,
+   "code": "investor_required",
+   "condition": "caller has no investor licence",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 61,
+   "status": 400,
+   "code": "invalid_request",
+   "condition": "body is not an object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 66,
+   "status": 404,
+   "code": "not_in_flow",
+   "condition": "deal id is not a number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 78,
+   "status": 503,
+   "code": "deal_flow_unreadable",
+   "condition": "unexpected failure",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deal_flow.ts",
+   "line": 155,
+   "status": 403,
+   "code": null,
+   "condition": "super admin in the investor preview",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 89,
+   "status": 400,
+   "code": null,
+   "condition": "note too long or not text",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 97,
+   "status": 404,
+   "code": "deal_not_found",
+   "condition": "deal missing or venture deleted",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 99,
+   "status": 404,
+   "code": "deal_not_found",
+   "condition": "deal is not listed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 186,
+   "status": 404,
+   "code": "not_in_flow",
+   "condition": "flow row gone when read back",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 290,
+   "status": 400,
+   "code": "reason_required",
+   "condition": "pass reason missing or unknown",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 292,
+   "status": 400,
+   "code": "invalid_revisit",
+   "condition": "revisit is neither next_round nor date",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 294,
+   "status": 400,
+   "code": "invalid_revisit",
+   "condition": "revisit date invalid or not after today",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 321,
+   "status": 404,
+   "code": "inbox_item_not_found",
+   "condition": "via_key is not in the inbox",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 334,
+   "status": 409,
+   "code": "flow_changed",
+   "condition": "another add landed first",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 338,
+   "status": 409,
+   "code": "already_passed",
+   "condition": "deal is already passed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 349,
+   "status": 409,
+   "code": "flow_changed",
+   "condition": "the row moved meanwhile",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 210,
+   "op": "insert",
+   "table": "deal_flow_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 307,
+   "op": "update",
+   "table": "deal_invitations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 326,
+   "op": "insert",
+   "table": "deal_flow_entries"
+  },
+  {
+   "file": "cloudflare-worker/src/services/dealFlow.ts",
+   "line": 343,
+   "op": "update",
+   "table": "deal_flow_entries"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "FlowError throws are labelled at the throw; failure() lines 74 and 76 only turn them into a response.",
+  "Line 78 is the catch-all; it can answer before or after the writes, marked false.",
+  "Line 89: the wire code is invalid_note, passed in from line 296.",
+  "Lines 334 and 349 follow a batch that changed no row.",
+  "Line 186 is reached only by the read-back after the write.",
+  "Line 155 returns investorPreviewRefusal: investor_preview_read_only.",
+  "via_key is an inbox item name, not a replay key. The unique key (scope_key, deal_id) in migration 618 line 42 prevents a second row, but a repeat is refused, not replayed.",
+  "The invitation notice goes through services/notify.ts, outside the window.",
+  "The investor plan gate on /api/deals is mounted in index.ts, outside the window.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}
