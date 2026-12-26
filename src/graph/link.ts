@@ -8,10 +8,10 @@ import { posix } from 'node:path';
 import type { EdgeKind, GraphEdge } from './contract.ts';
 import type { Conventions } from './conventions.ts';
 import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.ts';
-import { commandPaths } from './extract/config.ts';
+import { commandPaths, deployments } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/6';
+export const LINKER_VERSION = 'link/7';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -75,7 +75,7 @@ export class World {
     const names = entry.reexports ? this.list(entry.reexports.directory).filter((name) => name.endsWith(entry.reexports!.extension) && !/(?:\.test|\.d)\.[jt]s$/.test(name)) : [];
     const span: Span = [1, 1, 0, 0];
     return {
-      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], lists: [], needs: [], bindings: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], lists: [], needs: [], bindings: [], pages: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
       imports: names.map((name) => ({ specifier: posix.relative(posix.dirname(path), name).replace(/^(?!\.)/, './'), how: 'reexport' as const, span })),
       exports: names.map((_, star) => ({ name: '*', star })),
     };
@@ -346,6 +346,12 @@ export function linkFile(world: World, path: string, head: Head, uses: FactUse[]
   for (const tool of head.tools) for (const need of tool.requires ?? []) push('requires', id(tool.symbol), need.endsWith(':?') ? NO('the declared requirement is computed') : `S${need}`, need, head.symbols[tool.symbol]!.span, null);
   for (const entry of head.needs) for (const job of entry.jobs) push('needs', id(entry.by), head.symbols.some((symbol) => symbol.q === `job:${job}`) ? `S${path}#job:${job}` : NO('no such job in this workflow'), job, entry.span, null);
 
+  for (const page of head.pages) {
+    for (const { target, label, span } of page.components) push('handles', id(page.symbol), resolve(target).replace(/^[CV]/, 'S'), label, span, null);
+    for (const need of page.requires) push('requires', id(page.symbol), need.endsWith(':?') ? NO('the roles are computed') : `S${need}`, need, head.symbols[page.symbol]!.span, 'the browser checks it; the server must check for itself');
+  }
+  for (const use of head.workflow?.uses ?? []) push('runs', id(use.by), use.path.endsWith('.yml') || use.path.endsWith('.yaml') ? ask(`P\0x\0./${use.path}`) : [`${use.path}/action.yml`, `${use.path}/action.yaml`].map((file) => ask(`P\0x\0./${file}`)).find((answer) => answer[0] === 'F') ?? NO('no such action at this commit'), `./${use.path}`, use.span, 'used by the job');
+
   const markdown = path.endsWith('.md');
   for (const mention of head.paths) {
     const bare = !mention.text.includes('/');
@@ -374,6 +380,13 @@ export function linkFile(world: World, path: string, head: Head, uses: FactUse[]
       const answer = ask(`P\0${inside('x')}\0./${text.replace(/^\.\//, '')}`);
       push('runs', id(run.by), answer, text, run.span);
       if (isTest && answer[0] === 'F') tests(answer.slice(1), text, run.span, null);
+    }
+    for (const { config, dry, env, cwd } of deployments(run.command)) {
+      if (dry) continue;
+      const files = config === null ? ['wrangler.toml', 'wrangler.jsonc', 'wrangler.json'] : [config];
+      const computed = config !== null && /[$`*]/.test(config);
+      const found = computed ? undefined : files.map((file) => inside(posix.join(cwd, file))).filter((file) => !file.startsWith('..')).map((file) => ask(`P\0x\0./${file}`)).find((answer) => answer[0] === 'F');
+      push('deploys', id(run.by), found ?? NO(computed ? 'the configuration is computed' : 'no such file at this commit'), config ?? 'wrangler deploy', run.span, env === null ? null : `env ${env || '(top level)'}`);
     }
     for (const match of run.command.matchAll(/\bnpm(?:\s+--prefix[= ](\S+))?\s+(?:run\s+|(?=test\b))(?:--prefix[= ](\S+)\s+)?([\w:.-]+)/g)) {
       const manifest = inside(posix.join(match[1] ?? match[2] ?? '.', 'package.json'));

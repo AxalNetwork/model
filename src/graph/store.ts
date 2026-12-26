@@ -5,7 +5,7 @@ import type { FactSymbol, Span } from './facts.ts';
 import type { Composed, Endpoint } from './compose.ts';
 import type { Edge } from './link.ts';
 
-export const EDGE_KINDS: EdgeKind[] = ['imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'creates', 'alters', 'drops', 'reads', 'writes', 'registers', 'tests', 'decides', 'cites', 'supersedes', 'runs', 'needs', 'foreign-key', 'unique', 'requires'];
+export const EDGE_KINDS: EdgeKind[] = ['imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'creates', 'alters', 'drops', 'reads', 'writes', 'registers', 'tests', 'decides', 'cites', 'supersedes', 'runs', 'needs', 'foreign-key', 'unique', 'requires', 'deploys'];
 const RESOLUTION = ['resolved', 'external', 'unresolved'] as const;
 
 /** `names` interns ids and texts; every integer reference in the other tables points into it. */
@@ -24,7 +24,7 @@ CREATE INDEX IF NOT EXISTS endpoints_route ON endpoints (route);`;
 
 /** The file that owns an id, or null for packages, tables and directories. */
 export const ownerPath = (id: string): string | null => {
-  if (/^(?:pkg|table|index|trigger|view|scope|plan|access|grant):/.test(id) || id.endsWith('/')) return null;
+  if (/^(?:pkg|table|index|trigger|view|scope|plan|access|grant|ui-role|ui-check):/.test(id) || id.endsWith('/')) return null;
   const at = id.indexOf('#');
   return at < 0 ? id : id.slice(0, at);
 };
