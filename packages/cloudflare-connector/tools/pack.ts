@@ -13,13 +13,15 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { INTERFACE_VERSION } from '../architecture/types.ts';
-import { CONTRACTS_VERSION } from '../../engineering-contracts/index.ts';
 
 const HERE = fileURLToPath(new URL('../', import.meta.url));
 const ROOT = resolve(HERE, '../..');
 export const CONTRACTS = '@axalnetwork/engineering-contracts', CONNECTOR = '@axalnetwork/cloudflare-connector';
 const AJV = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { dependencies: { ajv: string } }).dependencies.ajv;
 const COMMON = { private: true, license: 'UNLICENSED', type: 'module', engines: { node: '>=22.24.0 <25' }, files: ['dist'] };
+
+/** The pure files of `src/shared`. Used only until the shared contracts are a package of their own in this tree (#68). */
+const PURE = ['errors.ts', 'clock.ts', 'canonical.ts', 'public-data.ts', 'contracts/schema.ts', 'contracts/types.generated.ts'];
 
 /** Every source file that the entry points need. A file of another module is an error, so nothing private can slip in. */
 export function portableFiles(entries: readonly string[] = ['index.ts', 'testing/index.ts']): string[] {
@@ -60,33 +62,52 @@ export function packFolder(folder: string, out: string, work: string): Packed {
   return { name: p.name, version: p.version, file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex'), files: p.files.map((f) => f.path).sort() };
 }
 
-export function pack(work: string): Packed[] {
-  const out = join(work, 'tarballs'), contracts = join(work, 'engineering-contracts'), connector = join(work, 'cloudflare-connector'), source = join(work, 'source');
-  for (const d of [out, contracts, connector, source]) mkdirSync(d, { recursive: true });
-  const types = join(ROOT, 'node_modules/@types');
-  const manifest = (folder: string, content: object): void => writeFileSync(join(folder, 'package.json'), `${JSON.stringify(content, null, 2)}\n`);
-
-  emit([join(ROOT, 'packages/engineering-contracts/index.ts')], ROOT, join(contracts, 'dist'), types);
+/**
+ * The contracts come from the pack script of the repository where it exists, so that both ways give the
+ * same bytes. Before that, this builds them from the same source files.
+ */
+function packContracts(work: string, out: string, types: string): Packed {
+  const script = join(ROOT, 'scripts/pack.ts');
+  if (existsSync(script)) {
+    const file = execFileSync(process.execPath, ['--no-warnings', script, out, CONTRACTS], { cwd: ROOT, encoding: 'utf8' }).trim();
+    return { name: CONTRACTS, version: String(/-(\d+\.\d+\.\d+)\.tgz$/.exec(file)?.[1]), file, sha256: createHash('sha256').update(readFileSync(file)).digest('hex'), files: [] };
+  }
+  const source = join(work, 'contracts-source'), built = join(work, 'engineering-contracts');
+  for (const f of PURE) { mkdirSync(dirname(join(source, 'src/shared', f)), { recursive: true }); cpSync(join(ROOT, 'src/shared', f), join(source, 'src/shared', f)); }
+  writeFileSync(join(source, 'src/index.ts'), PURE.map((f) => `export ${f.includes('generated') ? 'type ' : ''}* from './shared/${f}';\n`).join(''));
+  writeFileSync(join(source, 'package.json'), '{"type":"module"}\n');
+  symlinkSync(join(ROOT, 'node_modules'), join(source, 'node_modules'), 'dir');
+  emit([join(source, 'src/index.ts')], source, join(built, 'dist'), types);
   // The schema compiler reads these beside its own code. They are public contracts without records.
-  mkdirSync(join(contracts, 'dist/contracts/v1'), { recursive: true });
-  for (const f of readdirSync(join(ROOT, 'contracts/v1')).filter((x) => x.endsWith('.schema.json'))) cpSync(join(ROOT, 'contracts/v1', f), join(contracts, 'dist/contracts/v1', f));
-  const entry = './dist/packages/engineering-contracts/index';
-  manifest(contracts, { name: CONTRACTS, version: CONTRACTS_VERSION, description: 'Errors, time, canonical JSON and schema compilation for portable packages', ...COMMON, exports: { '.': { types: `${entry}.d.ts`, default: `${entry}.js` } }, dependencies: { ajv: AJV } });
+  mkdirSync(join(built, 'dist/contracts/v1'), { recursive: true });
+  for (const f of readdirSync(join(ROOT, 'contracts/v1')).filter((x) => x.endsWith('.schema.json'))) cpSync(join(ROOT, 'contracts/v1', f), join(built, 'dist/contracts/v1', f));
+  manifest(built, { name: CONTRACTS, version: '1.0.0', description: 'Records, validation, digests and clocks that the engineering packages share', ...COMMON, exports: { '.': { types: './dist/src/index.d.ts', default: './dist/src/index.js' } }, dependencies: { ajv: AJV } });
+  return packFolder(built, out, work);
+}
+const manifest = (folder: string, content: object): void => writeFileSync(join(folder, 'package.json'), `${JSON.stringify(content, null, 2)}\n`);
+
+export function pack(work: string): Packed[] {
+  const out = join(work, 'tarballs'), connector = join(work, 'cloudflare-connector'), source = join(work, 'source');
+  for (const d of [out, connector, source]) mkdirSync(d, { recursive: true });
+  const types = join(ROOT, 'node_modules/@types');
+  const contracts = packContracts(work, out, types);
 
   const files = portableFiles();
   for (const f of files) { mkdirSync(dirname(join(source, f)), { recursive: true }); cpSync(join(HERE, f), join(source, f)); }
-  // The only line that differs from the repository: where the shared contracts come from.
-  writeFileSync(join(source, 'contracts.ts'), `export * from '${CONTRACTS}';\n`);
+  // The only file that differs from the repository: where the shared contracts come from.
+  writeFileSync(join(source, 'contracts.ts'), readFileSync(join(HERE, 'contracts.ts'), 'utf8').replace("'#shared'", `'${CONTRACTS}'`));
   manifest(source, { type: 'module' });
-  mkdirSync(join(source, 'node_modules/@axalnetwork'), { recursive: true });
-  if (!existsSync(join(source, 'node_modules', CONTRACTS))) symlinkSync(contracts, join(source, 'node_modules', CONTRACTS), 'dir');
+  // Compiled against the tarball itself, so a symbol that it lacks is an error here and not at the consumer.
+  const installed = join(source, 'node_modules', CONTRACTS);
+  mkdirSync(installed, { recursive: true });
+  execFileSync('tar', ['-xzf', contracts.file, '-C', installed, '--strip-components=1']);
   emit(files.map((f) => join(source, f)), source, join(connector, 'dist'), types);
   cpSync(join(HERE, 'docs/packaging.md'), join(connector, 'README.md'));
   manifest(connector, {
     name: CONNECTOR, version: INTERFACE_VERSION, description: 'Read-only Cloudflare connector with default-deny authorization', ...COMMON,
-    exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' }, './testing': { types: './dist/testing/index.d.ts', default: './dist/testing/index.js' } }, dependencies: { [CONTRACTS]: CONTRACTS_VERSION },
+    exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' }, './testing': { types: './dist/testing/index.d.ts', default: './dist/testing/index.js' } }, dependencies: { [CONTRACTS]: contracts.version },
   });
-  return [contracts, connector].map((folder) => packFolder(folder, out, work));
+  return [contracts, packFolder(connector, out, work)];
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {

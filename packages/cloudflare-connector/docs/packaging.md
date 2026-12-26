@@ -8,8 +8,9 @@ published, and no license has been granted: both packages are `private` and `UNL
 | `@axalnetwork/engineering-contracts` | 1.0.0 | errors, time, canonical JSON, digests, schema compilation, secret scan | `ajv` 8.20.0 |
 | `@axalnetwork/cloudflare-connector` | 2.0.0 | connector, host reader, credential host, inventory, MCP server; an offline test kit under `/testing` | the contracts, exactly 1.0.0 |
 
-They need Node 22.24 or 24. The shared code stays in `src/shared`. The package holds the part that is
-exported by `packages/engineering-contracts/index.ts`.
+They need Node 22.24 or 24. The contracts belong to S01. Where the repository has its own `scripts/pack.ts`
+(on the branch for Wave 5, not merged yet), their tarball comes from there. Without it, the pack script
+builds them from the same files in `src/shared`. The digests of the two ways differ, so use one of them.
 
 ## Build and install
 
