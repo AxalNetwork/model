@@ -35,6 +35,7 @@ flowchart LR
 | A POST body is a template from a closed catalogue, with typed values | Some reads exist only as POST. A free body would be a query interface | A generic POST operation |
 | Security records have a registry and a reader of their own | A client interface cannot list, name or call them by mistake | A flag that each interface has to check |
 | Own small HTTP client | It must refuse redirects, bound the answer and never retry by itself | The `cloudflare` SDK: it retries by itself and adds a dependency for fewer than 40 fixed requests |
+| A list ends at its total or at an empty page, never at a short page. A repeated page is refused | Cloudflare may send fewer entries than asked for | `per_page` as proof of the end |
 | One page for each call, except to look up named resources | Cost, limits and authority are checked for each page | Hidden loops over pages |
 | A new attempt only after a fault, and only if the host allows it | The limit is shared, and a refusal does not get better by repeating | Retries inside the transport |
 

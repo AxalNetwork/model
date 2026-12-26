@@ -219,10 +219,15 @@ function createEngine(options: ConnectorOptions): Connector {
       if (echoed !== undefined && echoed !== state.page) return refuse('RESPONSE_MALFORMED');
       const total = at(answer, 'result_info.total_count');
       if (p.total === 'result_info' && !(Number.isSafeInteger(total) && Number(total) >= 0)) return refuse('RESPONSE_DRIFT');
-      const more = p.total === 'result_info' ? state.page * size < Number(total) : seen === size;
+      // Cloudflare may send fewer entries than asked for, so neither the size nor a short page shows the end.
+      const all = state.seen + seen;
+      const more = p.total === 'result_info' ? all < Number(total) : seen > 0;
       // An empty page before the announced end means that the list and its total disagree.
       if (more && seen === 0) return refuse('RESPONSE_MALFORMED');
-      next = more ? { ...state, page: state.page + 1 } : null;
+      const last = seen === 0 ? null : digestOf(at(answer, op.result.at));
+      // The same page again means that the page number has no effect.
+      if (last !== null && last === state.last) return refuse('RESPONSE_MALFORMED');
+      next = more ? { ...state, page: state.page + 1, seen: all, last } : null;
     }
     if (next && next.page > limits.maxPages) return refuse('PAGINATION_LIMIT');
     return next;
@@ -281,8 +286,9 @@ function createEngine(options: ConnectorOptions): Connector {
       if (!r) return refuse('NOT_AVAILABLE');
       entry = { ...entry, operationDigest: r.use.operationDigest, target: r.target.alias, environment: r.target.environment, inputDigest: r.use.inputDigest };
       if (signal?.aborted) refuse('CANCELLED');
-      const context = { interface: 1, binding: authorization.binding, targets: targetsDigest, operation: r.use.operationDigest, target: r.target.alias, params: r.params, input: r.use.inputDigest };
-      const start = given['cursor'] === undefined ? { page: 1, provider: null, expiresAt: 0 } : box.open(String(given['cursor']), context, clock.nowMs()) ?? refuse('CURSOR_INVALID');
+      // The number changes with the content of a cursor, so an older one does not open.
+      const context = { cursor: 2, binding: authorization.binding, targets: targetsDigest, operation: r.use.operationDigest, target: r.target.alias, params: r.params, input: r.use.inputDigest };
+      const start = given['cursor'] === undefined ? { page: 1, provider: null, seen: 0, last: null, expiresAt: 0 } : box.open(String(given['cursor']), context, clock.nowMs()) ?? refuse('CURSOR_INVALID');
       const wait = rate.waitMs(rateKeys(op, r));
       if (wait > 0) refuse('RATE_LIMITED', wait);
       if (running >= limits.maxConcurrent) refuse('BUSY', 1000);

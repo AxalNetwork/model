@@ -44,7 +44,7 @@ export type Pagination =
   /** The provider returns everything at once. */
   | { style: 'none' }
   /** `total` says how the end is known: from `result_info`, or only from a page that is not full. */
-  | { style: 'page'; minPerPage: number; maxPerPage: number; defaultPerPage: number; total: 'result_info' | 'short_page' }
+  | { style: 'page'; minPerPage: number; maxPerPage: number; defaultPerPage: number; total: 'result_info' | 'empty_page' }
   | { style: 'cursor'; minPerPage: number; maxPerPage: number; defaultPerPage: number; query: 'cursor' | 'page_token'; next: string };
 
 export type Permission = {
