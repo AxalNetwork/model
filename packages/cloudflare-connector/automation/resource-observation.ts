@@ -20,14 +20,14 @@ export type ResourceObservation = {
 export type ReleaseLink = { repository: string; releaseSha: string; evidenceDigest: string };
 export const RESOURCE_SIGNALS = ['worker-errors', 'worker-exceeded-resources', 'worker-cpu-us', 'http-server-errors', 'queue-dead-letters', 'queue-oldest-message-age-ms', 'database-latency-ms', 'ai-cost-usd-micros', 'build-failures', 'billed-cost-usd-micros'] as const;
 export type ResourceSignal = (typeof RESOURCE_SIGNALS)[number];
-export type ResourceGap = 'access-lost' | 'rate-limited' | 'transport-error' | 'malformed' | 'partial-read' | 'outside-retention' | 'not-collected' | 'sampled-out' | 'result-unusable';
+export type ResourceGap = 'access-lost' | 'rate-limited' | 'transport-error' | 'malformed' | 'partial-read' | 'outside-retention' | 'not-collected' | 'sampled-out' | 'result-unusable' | 'stale';
 const SIGNAL: Readonly<Record<string, ResourceSignal>> = {
   'worker.error_share': 'worker-errors', 'worker.exceeded_resources': 'worker-exceeded-resources', 'worker.cpu': 'worker-cpu-us', 'http.server_errors': 'http-server-errors', 'queue.dead_letters': 'queue-dead-letters', 'queue.backlog_age': 'queue-oldest-message-age-ms', 'd1.slow': 'database-latency-ms', 'ai.cost': 'ai-cost-usd-micros', 'build.failed': 'build-failures', 'billing.cost': 'billed-cost-usd-micros',
 };
 const GAP: Readonly<Record<Uppercase<UnknownReason> | 'STALE' | 'WINDOW_TOO_OLD' | 'SAMPLE_TOO_SMALL' | 'TOTAL_UNKNOWN' | 'TOO_LITTLE_HISTORY', ResourceGap>> = {
   NO_ROWS: 'not-collected', GAPS: 'partial-read', UNSETTLED: 'partial-read', NOT_ELIGIBLE: 'not-collected', OUT_OF_RETENTION: 'outside-retention', RATE_LIMITED: 'rate-limited', BUDGET_EXHAUSTED: 'rate-limited', PERMISSION_DENIED: 'access-lost', TRUNCATED: 'partial-read', MALFORMED: 'malformed', INCONSISTENT: 'result-unusable', FOREIGN_ROWS: 'malformed', TRANSPORT_FAILED: 'transport-error', COST_NOT_AVAILABLE: 'not-collected', NOT_APPLICABLE: 'not-collected',
   // The number exists, and it says nothing about now.
-  STALE: 'result-unusable', WINDOW_TOO_OLD: 'result-unusable', SAMPLE_TOO_SMALL: 'sampled-out', TOTAL_UNKNOWN: 'partial-read', TOO_LITTLE_HISTORY: 'not-collected',
+  STALE: 'stale', WINDOW_TOO_OLD: 'stale', SAMPLE_TOO_SMALL: 'sampled-out', TOTAL_UNKNOWN: 'partial-read', TOO_LITTLE_HISTORY: 'not-collected',
 };
 
 /** What is known about deployments: the history of a Worker, and which commit each version was built from. */
