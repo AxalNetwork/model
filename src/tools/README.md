@@ -50,4 +50,5 @@ Each verdict is in the audit log. A call that names a valid task also gets an `O
 - The check for instruction-like text finds common wording only. The real control is that the output has no authority.
 - A server can change a tool between the listing and the call. The output schema still applies, and an effect is limited to what the token allows.
 - Stored answers stay in the local database until it is deleted. There is no retention job yet.
-- A crash between the reservation and the claim leaves money held that `recover()` cannot see. Nothing is overspent, but the ledger needs a person to release it.
+- The engine, the ledger and the broker must share one database. Only then are authorizing, reserving and claiming one
+  commit, so that a crash leaves no money held for a call that nobody recorded.

@@ -51,8 +51,8 @@ export class Graph implements GraphQueries {
     return { schemaVersion: GRAPH_SCHEMA, repository: this.header.repository, commit: this.header.commit, outcome: outcome ?? (results.length ? 'found' : 'not-found'), results: truncated ? results.slice(0, limit) : results, gaps, truncated };
   }
   /** Unresolved edges outside tests whose text could be the thing that was asked for. */
-  private gaps(kinds: string, label: string | null): Gap[] {
-    const where = `e.resolution = 2 AND e.kind IN (${kinds})${label === null ? '' : " AND (l.text = ?1 OR l.text LIKE '%.' || ?1)"} AND e.path NOT IN (SELECT path FROM files WHERE role = 'test')`;
+  private gaps(kinds: string, label: string | null, tests = false): Gap[] {
+    const where = `e.resolution = 2 AND e.kind IN (${kinds})${label === null ? '' : " AND (l.text = ?1 OR l.text LIKE '%.' || ?1)"} ${tests ? '' : "AND e.path NOT IN (SELECT path FROM files WHERE role = 'test')"}`;
     const params = label === null ? [] : [label];
     return this.db.all(`SELECT r.text AS reason, count(*) AS n FROM edges e JOIN names l ON l.id = e.label JOIN names r ON r.id = e.reason WHERE ${where} GROUP BY r.text ORDER BY n DESC, r.text`, params)
       .map((row) => ({ reason: row['reason'] as string, count: Number(row['n']), examples: this.edges(`${where} AND r.text = ?${params.length + 1}`, [...params, row['reason'] as string], 2).slice(0, 3).map((edge) => edge.ref) }));
@@ -107,7 +107,7 @@ export class Graph implements GraphQueries {
     return [...seen.values()];
   }
 
-  private reach(paths: string[], maxDistance: number): Map<number, ImpactedFile> {
+  private reach(paths: string[], maxDistance: number): { found: Map<number, ImpactedFile>; cut: Gap[] } {
     const found = new Map<number, ImpactedFile>();
     const status = (id: number): ImpactedFile['status'] => this.db.get('SELECT status FROM files WHERE path = ?', [id])!['status'] as ImpactedFile['status'];
     let frontier: number[] = [];
@@ -121,11 +121,16 @@ export class Graph implements GraphQueries {
       }
       frontier = next;
     }
-    return found;
+    // An answer that stopped at its depth must say so, or "not found" would read as "nothing depends on this".
+    const cut = frontier.length > 0 && frontier.some((id) => this.dependants(id).some((hit) => !found.has(hit.path)));
+    return { found, cut: cut ? [{ reason: `files at distance ${maxDistance} have dependants that were not followed (raise maxDistance)`, count: frontier.length, examples: [] }] : [] };
   }
   /** What the traversal could not follow, for these files. */
   private reachGaps(paths: string[]): Gap[] {
-    const gaps = this.gaps(k('imports'), null);
+    // Tests are results here, so what their imports hide matters as well.
+    const gaps = [...this.gaps(k('imports'), null, true), ...this.excluded()];
+    const broken = Number(this.db.get("SELECT count(*) AS n FROM files WHERE problems LIKE '%\"syntax-error\"%' OR problems LIKE '%\"parser-unavailable\"%' OR problems LIKE '%\"too-deep\"%'")!['n']);
+    if (broken) gaps.push({ reason: 'files that could not be parsed completely', count: broken, examples: [] });
     let dynamic = 0;
     for (const path of paths) dynamic += Number(this.db.get('SELECT dynamic_calls AS n FROM files WHERE path = ?', [this.knownFile(path)])!['n']);
     if (dynamic) gaps.push({ reason: 'calls inside the changed files on values whose type is not stated', count: dynamic, examples: [] });
@@ -133,12 +138,13 @@ export class Graph implements GraphQueries {
   }
 
   impactedFiles(paths: string[], maxDistance = 2): QueryResult<ImpactedFile> {
-    const results = [...this.reach(paths, maxDistance).values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1));
-    return this.result(results, 5000, this.reachGaps(paths));
+    const { found, cut } = this.reach(paths, maxDistance);
+    const results = [...found.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1));
+    return this.result(results, 5000, [...cut, ...this.reachGaps(paths)]);
   }
 
   applicableTests(paths: string[], maxDistance = 3): QueryResult<ApplicableTest> {
-    const reached = this.reach(paths, Math.max(0, maxDistance - 1));
+    const { found: reached, cut } = this.reach(paths, Math.max(0, maxDistance - 1));
     const out = new Map<string, ApplicableTest>();
     for (const [id, file] of [...reached].sort((a, b) => a[1].distance - b[1].distance)) {
       if (this.db.get("SELECT 1 FROM files WHERE path = ? AND role = 'test'", [id]) && !out.has(file.path)) out.set(file.path, { path: file.path, relation: file.distance <= 1 ? 'direct' : 'transitive', distance: file.distance, ref: file.via.at(-1)?.ref ?? this.ref(file.path, [1, 1, 0, 0]) });
@@ -148,7 +154,7 @@ export class Graph implements GraphQueries {
         if (!known || known.distance > distance) out.set(edge.from, { path: edge.from, relation: distance === 1 ? 'direct' : 'transitive', distance, ref: edge.ref });
       }
     }
-    return this.result([...out.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1)), 5000, this.reachGaps(paths));
+    return this.result([...out.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1)), 5000, [...cut, ...this.reachGaps(paths)]);
   }
 
   decisions(path: string): QueryResult<GraphEdge> {
@@ -164,8 +170,8 @@ export class Graph implements GraphQueries {
     const gaps = this.gaps(k('reads', 'writes', 'creates', 'alters', 'drops'), '?');
     if (id === null) return this.result<GraphEdge>([], DEFAULT_LIMIT, gaps);
     const order = (edge: GraphEdge): string => { const name = edge.ref.path.split('/').at(-1)!; const number = /^(\d+)_/.exec(name)?.[1]; return number && /\/migrations\//.test(edge.ref.path) ? `1${number.padStart(16, '0')}${name}` : `${/baseline/.test(name) ? 0 : 2}${edge.ref.path}`; };
-    const schema = this.edges(`e.dst = ? AND e.kind IN (${k('creates', 'alters', 'drops')})`, [id]).sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : a.ref.startByte - b.ref.startByte));
-    return this.result([...schema, ...this.edges(`e.dst = ? AND e.kind IN (${k('reads', 'writes')})`, [id])], 2 * DEFAULT_LIMIT, gaps);
+    const schema = this.edges(`e.dst = ? AND e.kind IN (${k('creates', 'alters', 'drops')})`, [id], 2 * DEFAULT_LIMIT).sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : a.ref.startByte - b.ref.startByte));
+    return this.result([...schema, ...this.edges(`e.dst = ? AND e.kind IN (${k('reads', 'writes')})`, [id], 2 * DEFAULT_LIMIT)], 2 * DEFAULT_LIMIT, gaps);
   }
 
   route(method: string, path: string): QueryResult<{ route: SymbolNode; mounts: GraphEdge[]; handlers: GraphEdge[]; callers: GraphEdge[] }> {
@@ -173,13 +179,15 @@ export class Graph implements GraphQueries {
     const rows = this.db.all('SELECT a.text AS app, e.method, e.path, e.route, e.mounts, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
     const others = [...new Set(rows.filter((row) => matchPath(row['path'] as string, path) === 2).map((row) => row['method'] as string))].sort();
     const hits = rows.filter((row) => (row['method'] === wanted || row['method'] === 'ALL') && (row['path'] === path || matchPath(row['path'] as string, path) === 2));
-    const results = hits.slice(0, 20).map((row) => {
+    const results = hits.slice(0, 21).map((row) => {
       const id = Number(row['route']);
       const node = this.db.get('SELECT p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path WHERE n.id = ?', [id])!;
       const mounts = (JSON.parse(row['mounts'] as string) as string[]).flatMap((at) => { const cut = at.lastIndexOf(':'); return this.edges(`p.text = ? AND e.l1 = ? AND e.kind = ${k('mounts')}`, [at.slice(0, cut), Number(at.slice(cut + 1))], 1).slice(0, 1); });
       return { route: this.node(node), mounts, handlers: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), callers: this.edges(`e.dst = ? AND e.kind = ${k('requests')}`, [id]) };
     });
     const gaps = this.gaps(k('mounts'), null);
+    const long = results.filter((entry) => entry.handlers.length > DEFAULT_LIMIT || entry.callers.length > DEFAULT_LIMIT);
+    if (long.length) gaps.unshift({ reason: `more than ${DEFAULT_LIMIT} callers or handlers; the rest is not listed (use callers or references)`, count: long.length, examples: [] });
     if (!hits.length && others.length) gaps.unshift({ reason: `the path answers ${others.join(', ')} only`, count: others.length, examples: [] });
     return this.result(results, 20, gaps);
   }

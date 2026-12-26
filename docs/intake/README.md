@@ -38,8 +38,8 @@ numbers to compare with an earlier inspection.
 3. **Rights.** Storage, indexing, retrieval (RAG), commercial use, training and redistribution are six
    separate decisions. Each needs evidence, a purpose, an expiry, and a reviewer who did not prepare it,
    and covers one exact revision. Missing means denied, and any denial wins.
-4. **Revocation.** The ledger is append-only and hash-chained. An entry blocks the source, anything
-   with the same bytes, and every use that rests on the revoked one.
+4. **Revocation.** The ledger is append-only and hash-chained. An entry blocks the source and every
+   use that rests on the revoked one. If it names the content digest, it also blocks copies with the same bytes.
 
 Every register row ends with one disposition:
 
@@ -58,6 +58,8 @@ The reliability score orders review work. It never grants a use.
 
 ## Limits
 
+- A withdrawal without a content digest does not reach copies of the file under another key. Give the digest
+  from the manifest whenever it is known.
 - The locator check compares files, not page or range positions within them.
 - Drive has no checksum for its own Docs and Sheets. Their digest is pinned at the first authorized
   read, so until then an entry is bound to the version number and modified time only.

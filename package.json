@@ -19,7 +19,7 @@
     "validate": "node scripts/generate-types.ts --check && node --disable-warning=ExperimentalWarning scripts/validate.ts && node scripts/check-public.ts",
     "fixtures": "node --disable-warning=ExperimentalWarning scripts/fixtures.ts --check",
     "typecheck": "tsc --noEmit",
-    "test": "node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" \"security/**/*.test.ts\" \"eval/**/*.test.ts\" \"bench/**/*.test.ts\" \"adapters/**/*.test.ts\" \"sandbox/**/*.test.ts\" \"contracts/**/*.test.ts\" \"drills/**/*.test.ts\"",
+    "test": "node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" \"security/**/*.test.ts\" \"eval/**/*.test.ts\" \"bench/**/*.test.ts\" \"adapters/**/*.test.ts\" \"sandbox/**/*.test.ts\" \"contracts/**/*.test.ts\" \"drills/**/*.test.ts\" \"packages/**/*.test.ts\"",
     "ops": "node --disable-warning=ExperimentalWarning src/operations/cli.ts",
     "drills": "node --disable-warning=ExperimentalWarning drills/run.ts",
     "check": "npm run validate && npm run fixtures && npm run typecheck && npm test"

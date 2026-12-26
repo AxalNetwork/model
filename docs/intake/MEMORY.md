@@ -1,0 +1,74 @@
+# Verified engineering memory
+
+Keeps lessons from fixes, rejected patches, failed approaches, decisions, security findings and incidents. A
+lesson is served only after independent review, and only while it still fits the code. This implements
+[issue #21](https://github.com/AxalNetwork/model/issues/21).
+
+**No real lesson has been admitted.** Every record in the tests is invented.
+
+## Five stores
+
+Each store is its own file. `STORES` in `src/memory/stores.ts` is the rule set.
+
+| Store | Who opens it | Kept | After a withdrawal |
+|---|---|---|---|
+| Research | Readers read, the operator writes | While its rights last | Blocked at read, then text, index, vectors and answers go |
+| Commit graph | Readers read, the operator writes | While its commit is pinned | The same, by repository key |
+| Task cache | Readers and the operator, one task at a time | At most one day | Blocked at read, then deleted |
+| Verified experience | Readers read; curator, reviewer and operator write | 180 days after leaving service | Blocked at read, then a tombstone without text |
+| Sealed evaluation | The scorer only | Until retired | The scorer retires the case |
+
+The roles in this table stop mistakes in one process. They do not stop a hostile process running as the same
+user. For that, run each role as its own operating system user.
+
+## How a lesson becomes trusted
+
+1. `stage` checks the evidence: exact records, permitted and observed sources, at least one original source, and
+   what its kind needs. An accepted fix needs an accepted review and passing test receipts. A lesson about what
+   to avoid needs bounds and exact files.
+2. It refuses transcripts, raw logs, secrets, text that gives orders, and overlap with sealed evaluation cases.
+3. `admit` needs an accepted `Review` of that exact text, then a `memory_admission` `Decision` by a person. The
+   author of the lesson, or of the change behind it, can be neither.
+4. Another current fix on the same topic is a conflict. Both stop being served until a person settles
+   it with `resolve`, in a decision that names every loser, or until a new lesson names the one it replaces.
+
+`lookup` repeats the checks on every read, and also checks expiry, withdrawals, changed symbols, changed
+dependencies and newer decisions. Each lesson comes with its author, reviewer, approver and evidence.
+
+`refresh` and `contradict` make a lesson stale for good. Reverting the code does not bring it back.
+
+## Copies on other machines
+
+`buildGeneration` makes one reviewed set. `GenerationStore.activate` checks the manifest, payload, approval,
+allowed sources, activation time and withdrawals before it moves the active pointer. A failed or partial
+transfer, or a set that contradicts itself, leaves the old set active. A damaged active set falls back to the previous one if that is still safe and was not rolled back,
+and otherwise nothing is served.
+
+`purge` deletes every held generation that contains a withdrawn source. If that was the active one and no
+safe one is left, lookups stop until a new generation is approved.
+
+## What it needs from others
+
+- **Identity (#4).** `Trust.isAuthentic` must say whether a review or decision is genuine and still stands.
+  Until then, actor names are only text.
+- **Sealed cases (#5).** The scorer makes a file of hashes with `SealedStore.holdout`. Without that file no lesson
+  can be staged.
+- **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file.
+- **Code state (#8).** `symbolDigests` makes symbol digests from the code graph and the files of one commit. The
+  caller supplies the current versions of dependencies and digests of decisions.
+
+## Known limits
+
+- The sealed-case check finds shared names and eight equal words in a row. It misses a paraphrase
+  and a shortened commit.
+- Sealed cases should list their fix commit and issue as keys, not the base commit, which many lessons share.
+- A holdout file lets its holder test guesses, so treat it as private.
+- Order-giving text and raw logs are found by pattern. A reviewer still has to read the lesson.
+- Conflicts depend on topic names. `stage` also returns lessons on the same symbols for the reviewer to compare.
+- A lesson about an architecture decision, incident or security finding may name no symbol. Then only a changed
+  dependency, a changed decision or its expiry can hide it.
+- A purge says `TEXT_STILL_IN_LOG` while another program is reading the store. Run it again once that has ended.
+- A cached note without the digest of its file is hidden by any withdrawal that names bytes.
+- Backups made before a purge still hold the text. Reads from them are refused, but the files need deleting.
+
+Lessons never train a model. Nothing in this module writes weights or exports training data.

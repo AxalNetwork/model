@@ -52,7 +52,8 @@ export class EvidenceStore {
   close(): void { this.db.close(); }
   transaction<T>(work: () => T): T { return this.db.transaction(work); }
 
-  put(record: EvidenceRecord): PutResult {
+  /** `authoritative` marks a full read. An app can reopen a finished check, and only such a read may say so. */
+  put(record: EvidenceRecord, authoritative = false): PutResult {
     if (record.repository !== this.repository) throw new AxalError('EVIDENCE_ATTRIBUTION', 'the record belongs to another repository');
     if (!isClean(record, { paths: record.type === 'changed-files' })) throw new AxalError('EVIDENCE_NOT_REDACTED', `a ${record.type} record still holds something that looks private`);
     const { key, revision, sha, number } = identify(record);
@@ -60,11 +61,11 @@ export class EvidenceStore {
     return this.db.transaction(() => {
       const known = this.db.get('SELECT current FROM evidence WHERE repository = ? AND type = ? AND key = ? AND digest = ?', [...id, record.evidenceDigest]);
       const current = this.db.get('SELECT revision FROM evidence WHERE repository = ? AND type = ? AND key = ? AND current = 1', id);
-      const newer = !current || revision >= (current['revision'] as string);
+      const newer = !current || authoritative || revision >= (current['revision'] as string);
       if (known) {
         this.db.run('UPDATE evidence SET last_seen = max(last_seen, ?) WHERE repository = ? AND type = ? AND key = ? AND digest = ?', [record.observedAt, ...id, record.evidenceDigest]);
         // A rule can be changed and changed back; the old text is then current again.
-        if (known['current'] === 1 || record.type !== 'required-rules') return known['current'] === 1 ? 'same' : 'older';
+        if (known['current'] === 1 || (record.type !== 'required-rules' && !authoritative)) return known['current'] === 1 ? 'same' : 'older';
         this.db.run('UPDATE evidence SET current = 0 WHERE repository = ? AND type = ? AND key = ?', id);
         this.db.run('UPDATE evidence SET current = 1, revision = ? WHERE repository = ? AND type = ? AND key = ? AND digest = ?', [revision, ...id, record.evidenceDigest]);
         return 'changed';

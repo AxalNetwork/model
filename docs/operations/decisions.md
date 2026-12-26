@@ -1,6 +1,6 @@
 # Decisions and status
 
-As of 24 December 2026. This page records state. It grants nothing.
+As of 25 December 2026. This page records state. It grants nothing.
 
 ## Open, for the owner
 
@@ -40,8 +40,8 @@ The historical implementation register is a private document and was not availab
 **unverified** and are not repeated. Somebody with access must compare it with this table. The table covers
 the current issues only.
 
-"Unverified" means that work is published as a draft and nobody independent has accepted it. Nothing is
-accepted yet: no pull request is merged.
+"Unverified" means that work is published and nobody independent has accepted it. Nothing is accepted yet,
+and nothing is in `main`. [The integration page](../integration/README.md) lists what each issue still needs.
 
 | Issue | Status | Citation |
 | --- | --- | --- |
@@ -50,10 +50,10 @@ accepted yet: no pull request is merged.
 | #4, #13, #16, #19 Identity, tools, sandbox, handoff | Unverified | [PR 47](https://github.com/AxalNetwork/model/pull/47) |
 | #5, #17, #18, #23 Evaluation, repair, review, regressions | Unverified | [PR 45](https://github.com/AxalNetwork/model/pull/45) |
 | #6, #11, #12, #24 Hardware, gateway, budgets, requalification | Unverified | [PR 44](https://github.com/AxalNetwork/model/pull/44) |
-| #7, #8, #10, #20 Mirror, graph, GitHub history, diagnosis | Unverified | Branch only, no pull request found |
-| #9 Retrieval | Unverified | [PR 48](https://github.com/AxalNetwork/model/pull/48) |
-| #21, #22 Memory, parallel research | Unverified | No published work found |
+| #7, #8, #10, #20 Mirror, graph, GitHub history, diagnosis | Unverified | [PR 52](https://github.com/AxalNetwork/model/pull/52), [PR 57](https://github.com/AxalNetwork/model/pull/57) |
+| #9 Retrieval | Unverified | [PR 55](https://github.com/AxalNetwork/model/pull/55) |
+| #21, #22 Memory, parallel research | Unverified | [PR 55](https://github.com/AxalNetwork/model/pull/55) |
 | #14 Planner | Unverified | [PR 43](https://github.com/AxalNetwork/model/pull/43) |
 | #15 Coordination | Unverified. Remote parts deferred | [PR 46](https://github.com/AxalNetwork/model/pull/46), [decisions](../cloudflare/decisions.md) |
-| #25 Operations | Unverified | This change |
+| #25 Operations | Unverified | [PR 49](https://github.com/AxalNetwork/model/pull/49) |
 | #26 to #40 | Unverified | No assigned session and no published work found |

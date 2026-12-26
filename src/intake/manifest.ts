@@ -25,18 +25,20 @@ export type Manifest = {
   digest: string;
 };
 
+/** What each use keeps. A withdrawal reaches the copies of every use that it blocks, as `isRevoked` decides. */
 const TARGETS: Record<Use, string[]> = {
-  storage: ['private_original', 'parsed_text', 'chunk', 'lexical_index', 'embedding', 'answer_cache', 'memory_evidence', 'reader_snapshot'],
-  indexing: ['chunk', 'lexical_index', 'embedding', 'answer_cache', 'reader_snapshot'],
-  retrieval: ['answer_cache', 'reader_snapshot'],
+  storage: ['private_original', 'parsed_text'],
+  indexing: ['chunk', 'lexical_index', 'embedding'],
+  retrieval: ['answer_cache', 'memory_evidence', 'reader_snapshot'],
   commercial_use: [], training: ['training_set'], redistribution: ['published_copy'],
 };
 
 export function deletionManifest(ledger: readonly LedgerEntry[]): DeletionItem[] {
   verifyLedger(ledger);
   return ledger.map((r) => {
-    const uses = r.uses === 'all' ? [...USES] : r.uses;
-    return { sourceKey: r.sourceKey, contentDigest: r.contentDigest ?? null, seq: r.seq, uses, targets: [...new Set(uses.flatMap((u) => TARGETS[u]))].sort(byText) };
+    const blocked = USES.filter((use) => isRevoked([r], { sourceKey: r.sourceKey, use }));
+    const uses = r.uses === 'all' || r.uses.some((u) => !USES.includes(u)) ? [...USES] : r.uses;
+    return { sourceKey: r.sourceKey, contentDigest: r.contentDigest ?? null, seq: r.seq, uses, targets: [...new Set(blocked.flatMap((u) => TARGETS[u]))].sort(byText) };
   });
 }
 

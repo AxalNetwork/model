@@ -11,7 +11,7 @@ import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.t
 import { commandPaths } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/3';
+export const LINKER_VERSION = 'link/4';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -31,6 +31,11 @@ export class World {
   private readonly heads: (path: string) => Head | null;
   private readonly directories = new Map<string, string[]>();
   private readonly memo = new Map<string, Answer>();
+  /** Questions being answered, by depth, and for each depth the outermost open question its answer leaned on. */
+  private readonly open = new Map<string, number>();
+  private readonly lows: number[] = [];
+  /** Answers cut short by a cycle. They hold only until the question that opened the cycle is answered. */
+  private readonly provisional = new Map<string, number>();
   private readonly byQ = new Map<string, Map<string, number>>();
   private names: Map<string, string[]> | null = null;
   private readonly decisions = new Map<string, string>();
@@ -80,14 +85,23 @@ export class World {
   /** Answers a question, once per build. Questions are self-contained strings. */
   ask(question: string): Answer {
     let answer = this.memo.get(question);
-    if (answer !== undefined) return answer;
+    const depth = this.lows.length;
+    const lean = (low: number): void => { if (depth) this.lows[depth - 1] = Math.min(this.lows[depth - 1]!, low); };
+    if (answer !== undefined) { const low = this.open.get(question) ?? this.provisional.get(question); if (low !== undefined) lean(low); return answer; }
     // Circular re-exports answer "nothing here" for the inner visit.
+    this.open.set(question, depth);
+    this.lows.push(Infinity);
     this.memo.set(question, NO('circular re-export'));
     const [kind, a = '', b = ''] = question.split('\0');
     answer = kind === 'M' ? this.module(a, b) : kind === 'X' ? this.exported(a, b) : kind === 'N' ? this.member(a, b)
       : kind === 'P' ? this.path(a, b) : kind === 'D' ? (this.decisions.has(a) ? `S${this.decisions.get(a)!}` : NO('no such decision')) : kind === 'Q' ? this.suffix(a) : kind === 'G' ? this.glob(a, b)
       : kind === 'K' ? `${this.symbol(a)?.kind ?? ''}` : kind === 'R' ? this.files.get(a)?.role ?? '' : NO('unknown question');
     this.memo.set(question, answer);
+    this.open.delete(question);
+    const low = this.lows.pop()!;
+    if (low < depth) { this.provisional.set(question, low); lean(low); } else if (low === depth) {
+      for (const [other, at] of this.provisional) if (at >= depth) { this.provisional.delete(other); this.memo.delete(other); }
+    }
     return answer;
   }
 

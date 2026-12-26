@@ -59,7 +59,7 @@ export type Adjudication = {
 export type Revocation = {
   seq: number;
   sourceKey: string;
-  /** When known, copies with the same bytes are blocked too. */
+  /** Copies with the same bytes are blocked too, but only if this is given. Without it, only `sourceKey` is. */
   contentDigest?: string;
   uses: Use[] | 'all';
   reason: string;

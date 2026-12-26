@@ -99,9 +99,16 @@ export function changedFiles(origin: Origin, number: number, headSha: string, ra
   return attribute<ChangedFilesRecord>(at(origin, `pull/${number}/files`), { type: 'changed-files', number, headSha, files, complete });
 }
 
+/** Rules that restrict how a branch moves or what a commit looks like. They ask for no result of a check. */
+const NO_RESULT = new Set(['creation', 'update', 'deletion', 'non_fast_forward', 'required_linear_history', 'required_signatures', 'commit_message_pattern', 'commit_author_email_pattern', 'committer_email_pattern', 'branch_name_pattern', 'tag_name_pattern', 'file_path_restriction', 'max_file_path_length', 'file_extension_restriction', 'max_file_size']);
+
+/** A name for display, with a digest of the original when redaction could make two names look alike. */
+const named = (original: string): { name: string; digest: ReturnType<typeof digestOf> | undefined } => { const name = redact(original); return { name, digest: name === original ? undefined : digestOf(original) }; };
+
 export function rules(origin: Origin, branch: string, raw: unknown[]): RequiredRulesRecord {
   const out: Bare<RequiredRulesRecord> = { type: 'required-rules', branch, requiredChecks: [], requiresPullRequest: false, requiredApprovals: 0, requiresMergeQueue: false, strictUpToDate: false };
-  const checks = new Map<string, { context: string; appId: number | null }>();
+  const checks = new Map<string, RequiredRulesRecord['requiredChecks'][number]>();
+  const unevaluated = new Set<string>();
   for (const item of raw) {
     const rule = obj(item, 'rule');
     const parameters = rule['parameters'] === undefined ? {} : obj(rule['parameters'], 'rule parameters');
@@ -109,16 +116,18 @@ export function rules(origin: Origin, branch: string, raw: unknown[]): RequiredR
       if (parameters['strict_required_status_checks_policy'] === true) out.strictUpToDate = true;
       for (const entry of list(parameters['required_status_checks'], 'required checks')) {
         const check = obj(entry);
-        const context = redact(text(check['context'], 'context'));
+        const { name: context, digest } = named(text(check['context'], 'context'));
         const appId = check['integration_id'] === undefined || check['integration_id'] === null ? null : int(check['integration_id'], 'integration');
-        checks.set(`${context}\0${appId}`, { context, appId });
+        checks.set(`${context}\0${digest ?? ''}\0${appId}`, { context, ...(digest ? { contextDigest: digest } : {}), appId });
       }
     } else if (rule['type'] === 'pull_request') {
       out.requiresPullRequest = true;
       out.requiredApprovals = Math.max(out.requiredApprovals, int(parameters['required_approving_review_count'] ?? 0, 'approvals'));
     } else if (rule['type'] === 'merge_queue') out.requiresMergeQueue = true;
+    else if (!NO_RESULT.has(rule['type'] as string)) unevaluated.add(typeof rule['type'] === 'string' && /^[a-z_]{1,60}$/.test(rule['type']) ? rule['type'] : 'unknown');
   }
-  out.requiredChecks = [...checks.values()].sort((a, b) => (a.context < b.context ? -1 : a.context > b.context ? 1 : (a.appId ?? 0) - (b.appId ?? 0)));
+  out.requiredChecks = [...checks.values()].sort((a, b) => (a.context < b.context ? -1 : a.context > b.context ? 1 : (a.appId ?? 0) - (b.appId ?? 0) || ((a.contextDigest ?? '') < (b.contextDigest ?? '') ? -1 : 1)));
+  if (unevaluated.size) out.unevaluated = [...unevaluated].sort();
   return attribute<RequiredRulesRecord>(origin, out);
 }
 
@@ -126,9 +135,10 @@ export function check(origin: Origin, raw: Raw): CheckRecord {
   const checkId = int(raw['id'], 'check id');
   const headSha = sha(raw['head_sha'], 'check head');
   const state = status(raw['status']);
+  const { name, digest } = named(text(raw['name'], 'check name'));
   const app = raw['app'] === null || raw['app'] === undefined ? null : int(obj(raw['app'])['id'], 'app id');
   return attribute<CheckRecord>({ ...origin, sourceUrl: `https://github.com/${origin.repository}/runs/${checkId}` }, {
-    type: 'check', checkId, name: redact(text(raw['name'], 'check name')), appId: app, headSha, status: state, conclusion: conclusion(raw['conclusion'], state), startedAt: maybeTime(raw['started_at'], 'started_at'), completedAt: maybeTime(raw['completed_at'], 'completed_at'),
+    type: 'check', checkId, name, ...(digest ? { nameDigest: digest } : {}), appId: app, headSha, status: state, conclusion: conclusion(raw['conclusion'], state), startedAt: maybeTime(raw['started_at'], 'started_at'), completedAt: maybeTime(raw['completed_at'], 'completed_at'),
   });
 }
 
@@ -138,8 +148,9 @@ export function commitStatus(origin: Origin, headSha: string, raw: Raw): CheckRe
   const made = time(raw['created_at'], 'created_at');
   const done = state === 'success' || state === 'failure' || state === 'error';
   if (!done && state !== 'pending') bad('commit status');
+  const { name, digest } = named(text(raw['context'], 'context'));
   return attribute<CheckRecord>({ ...origin, sourceUrl: `https://github.com/${origin.repository}/commit/${headSha}/checks` }, {
-    type: 'check', checkId: int(raw['id'], 'status id'), name: redact(text(raw['context'], 'context')), appId: null, headSha,
+    type: 'check', checkId: int(raw['id'], 'status id'), name, ...(digest ? { nameDigest: digest } : {}), appId: null, headSha,
     status: done ? 'completed' : 'in_progress', conclusion: done ? (state === 'success' ? 'success' : 'failure') : null, startedAt: made, completedAt: done ? made : null,
   });
 }

@@ -47,6 +47,7 @@ There is no build step. Node runs the TypeScript files directly.
 | `docs/decisions/` | Architecture decisions |
 | `docs/contracts/` | How to use the contracts |
 | `docs/operations/`, `drills/` | Runbook and recovery drills |
+| `docs/integration/` | How the modules connect, what blocks them, and what each issue still needs |
 
 [AGENTS.md](AGENTS.md) lists who owns each path. [CONTRIBUTING.md](CONTRIBUTING.md) says how to
 propose a change. Read [SECURITY.md](SECURITY.md) before you add any data.

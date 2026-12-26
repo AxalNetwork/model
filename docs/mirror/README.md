@@ -44,4 +44,5 @@ Commit `cac104bc9730cf2c80942a48e9d924b1fb06a669`, policy `studioos/1`, manifest
 
 - 1,069 paths have status `unknown`, because no rule applies. A StudioOS owner should review them.
 - The allowlist and status rules were written by the author of the code. Nobody else has reviewed them.
-- Content scanning finds known secret formats only.
+- Content scanning finds known secret formats only. Any key block is withheld, including examples in documentation.
+- `classifier` refuses a folder that holds a file it would refuse alone.

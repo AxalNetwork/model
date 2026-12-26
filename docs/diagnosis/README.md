@@ -10,7 +10,10 @@ a set of written rules, with no model and no network. The types are in
   A green run on another commit never qualifies this one.
 - **A read that failed is a gap, not a pass.** If a gap could change the answer, the result is `inconclusive` and
   `missingReceipts` names the record to read.
-- **Red main needs the base.** The same failure must be on the base commit that the change was tested against.
+- **`nothing-failed` needs every record to end well.** A failed, cancelled or unfinished run, job or check rules it out, and
+  a failure that no job explains gives `inconclusive`.
+- **Red main needs the base.** The same failure must be on the base commit that the change was tested against, and must not have passed
+  there on another attempt.
 - **Waiting is not failing.** Queue time and run time are reported apart. A hosted job counts as short of runners after
   10 minutes, a self-hosted one after 90.
 - **Release stages stay apart:** admitted, migrated, published, version matches, healthy. Each is `yes`, `no` or `unknown`.
@@ -33,8 +36,12 @@ inconclusive result in every case with missing evidence.
 **The accuracy target was met in every first run. The target for missing evidence was not met in any of them.** Each
 time, two or three cases got a firm answer that the evidence did not support.
 
-The rules were changed after each run. The present `rules/4` gets all 120 cases right, but the sets are no longer
-blind, so that shows only that the known faults are fixed. A new set is needed to show that `rules/4` meets the target.
+The rules were changed after each run. The present `rules/5` gets all 120 cases right, but the sets are no longer
+blind, so that shows only that the known faults are fixed. A new set is needed to show that `rules/5` meets the target.
+
+The sets also missed real faults. A peer check of `rules/4` by another session of the same account found six wrong
+answers that none of the 120 cases covered: four false `nothing-failed`, a flaky base called red main, and an ignored gap. They are
+fixed in `rules/5` and kept as tests in [`peer.test.ts`](../../src/diagnosis/test/peer.test.ts).
 
 Limits of this evidence:
 

@@ -193,6 +193,16 @@ test('the review must accept this change, be signed, and come from another contr
   }
 });
 
+test('the review rests on receipts of this packet, and its author is a writer', async () => {
+  const w = new HandoffWorld();
+  const { receipts } = w.evidence();
+  w.world.clock.advance(1);
+  assert.equal(codeOf(await w.prepare(w.draft(), { receipts, review: w.review(w.receipt('test').record) })), 'REVIEW_OTHER_EVIDENCE');
+
+  const approver = w.review(receipts[0]!.record, { authorId: 'human:approver-1' });
+  assert.equal(codeOf(await w.prepare(w.draft({ authorId: 'human:approver-1' }), { receipts, review: approver })), 'AUTHOR_NOT_A_WRITER');
+});
+
 test('an old review does not count, even with new test runs', async () => {
   const w = new HandoffWorld();
   const review = w.review(w.receipt('test').record);

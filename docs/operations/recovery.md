@@ -100,6 +100,17 @@ needs a decision made after the withdrawal. Never point it at files that nobody 
 Attempts without a final receipt count their whole budget. Compare them with the ledger (#12). A charge
 that nobody can determine stays unknown and needs a person. It is never set to zero.
 
+A host program settles money in this order when it starts:
+
+1. `ToolBroker.recover()` ends interrupted tool calls. An unsent call gets its money back. A sent call that
+   costs money keeps it held, and a sent write also needs a signed decision about what happened.
+2. `BudgetLedger.recover()` ends metered reservations, such as model calls.
+3. `reconcileHolds(...)` from `src/operations/` gives back money that was held for work that never began.
+   It lists as `unexplained` what nobody can account for, and leaves it held.
+
+All three can be repeated and change nothing the second time. The policy engine, the broker and the ledger
+must share one database. With separate files, a crash between two commits could leave money held.
+
 ## Changed evidence
 
 A receipt whose bytes changed is quarantined at the next read and stays unreadable. Keep it, find out who

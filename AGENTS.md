@@ -31,7 +31,7 @@ Read this before you change anything. It applies to people and to coding agents.
 - Pass time in as a `Clock`. Do not call `Date.now()` or use random values in logic you want to replay.
 - Validate data at the boundary with `validateRecord` or `compileSchema`. Fail closed with an error code.
 - Name tests `*.test.ts` beside your code or in your folder. The root script already finds them in
-  `src`, `test`, `security`, `eval`, `bench`, `adapters`, `sandbox`, `contracts` and `drills`.
+  `src`, `test`, `security`, `eval`, `bench`, `adapters`, `sandbox`, `contracts`, `drills` and `packages`.
 - If a test can be skipped, CI must still be able to require it. See `AXAL_REQUIRE_PYTHON`.
 
 ## Ownership
@@ -40,10 +40,10 @@ Change only the paths you own. Ask the owner, on their issue, for anything else.
 
 | Session | Issues | Paths |
 | --- | --- | --- |
-| S01 | #2, #14, #15, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `src/operations/`, `drills/` |
+| S01 | #2, #4, #13, #14, #15, #16, #19, #25 | Root files, `.github/`, `scripts/`, `python/`, `test/`, `src/shared/`, `contracts/v1/`, `fixtures/contracts/`, `docs/decisions/`, `docs/contracts/`, `src/planner/`, `profiles/`, `docs/cloudflare/`, `contracts/coordination/`, `src/coordination/`, `docs/operations/`, `src/operations/`, `drills/`, `docs/integration/`, `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/` |
 | S02 | #3, #9, #21, #22 | `docs/intake/`, `fixtures/intake/`, `src/intake/`, `src/retrieval/`, `src/memory/`, `src/research/` |
 | S03 | #7, #8, #10, #20 | `src/mirror/`, `src/graph/`, `src/github/read/`, `src/diagnosis/` |
-| S04 | #4, #13, #16, #19 | `security/`, `fixtures/policy/`, `src/tools/`, `src/sandbox/`, `sandbox/`, `src/github/handoff/` |
+| S04 | #31, #32, #33, #37, #38, #39 | `packages/cloudflare-connector/`. New capabilities in `security/` are agreed with S01 |
 | S05 | #5, #17, #18, #23 | `eval/spec/`, `src/runner/`, `fixtures/repairs/`, `src/review/`, `eval/regression/` |
 | S06 | #6, #11, #12, #24 | `bench/hardware/`, `bench/models/`, `src/inference/`, `adapters/local/`, `src/ledger/`, `bench/qualification/` |
 
