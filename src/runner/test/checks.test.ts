@@ -118,6 +118,7 @@ test('history keeps the first failure, and never changes the verdict', () => {
 test('a green exit with a red report is a contradiction', () => {
   const step = { status: 'exited', exitCode: 0 } as StepResult;
   const row = { id: 'asrt_1', file: 'a', name: 'x', outcome: 'failed' as const, kind: 'assertion' as const };
-  assert.deepEqual(codes(completenessIssues(step, { rows: [row], suites: 0 }, [])), ['REPORT_EXIT_MISMATCH']);
-  assert.deepEqual(codes(completenessIssues({ ...step, exitCode: 1 }, { rows: [{ ...row, outcome: 'passed' }], suites: 0 }, [])), ['REPORT_EXIT_MISMATCH']);
+  const report = (outcome: 'passed' | 'failed') => { const n = { tests: 1, passed: outcome === 'passed' ? 1 : 0, suites: 0 }; return { rows: [{ ...row, outcome }], suites: 0, emptySuites: [], ends: [{ file: 'a', ...n }], listed: n }; };
+  assert.deepEqual(codes(completenessIssues(step, report('failed'), [], ['a'])), ['REPORT_EXIT_MISMATCH']);
+  assert.deepEqual(codes(completenessIssues({ ...step, exitCode: 1 }, report('passed'), [], ['a'])), ['REPORT_EXIT_MISMATCH']);
 });

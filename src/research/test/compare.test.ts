@@ -49,7 +49,7 @@ test('the simulation replays exactly, stays within budget and rights, and enable
   const a = await simulate(), r = compare(a, GATE, 'simulated');
   assert.deepEqual(a, await simulate());
   assert.equal(r.gateDigest, 'sha256:141012a751f8270666ae56ae19b27fdc3a8df42fa335ce696f922be5aef8f26a');
-  assert.deepEqual([r.one.supported, r.two.supported, r.one.p95WallMs, r.two.p95WallMs, r.one.costMicros, r.two.costMicros], ['132/144', '142/144', 102818, 64806, 501832, 453134]);
+  assert.deepEqual([r.one.supported, r.two.supported, r.one.p95WallMs, r.two.p95WallMs, r.one.costMicros, r.two.costMicros], ['129/144', '138/144', 102818, 64806, 501482, 452959]);
   assert.deepEqual([r.decision, r.blockers], ['keep_one', ['simulated_not_measured', 'unresolved_charges']]);
   assert.ok(a.every((p) => !p.one.overrun && !p.two.overrun && !p.one.unauthorizedReads && !p.two.unauthorizedReads));
 });

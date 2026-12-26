@@ -1,9 +1,9 @@
-/** Generates TypeScript types from contracts/v1. The schemas are the source of truth. */
+/** Generates the types and the embedded schemas of packages/engineering-contracts from contracts/v1. The schemas are the source of truth. */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 type Schema = Record<string, unknown>;
 const KINDS = { Task: 'task', SourceRef: 'source-ref', Claim: 'claim', Decision: 'decision', OperationReceipt: 'operation-receipt', Review: 'review' };
-const OUT = new URL('../src/shared/contracts/types.generated.ts', import.meta.url);
+const DIR = new URL('../packages/engineering-contracts/src/contracts/', import.meta.url);
 const load = (name: string): Schema => JSON.parse(readFileSync(new URL(`../contracts/v1/${name}.schema.json`, import.meta.url), 'utf8')) as Schema;
 
 function type(schema: Schema): string {
@@ -32,8 +32,15 @@ for (const [kind, file] of Object.entries(KINDS)) { const schema = load(file); p
 parts.push(`export interface RecordByKind {\n${Object.keys(KINDS).map((k) => `  ${k}: ${k};`).join('\n')}\n}`, 'export type ContractKind = keyof RecordByKind;', 'export type ContractRecord = RecordByKind[ContractKind];');
 const text = `${parts.join('\n\n')}\n`;
 
-if (process.argv.includes('--write')) writeFileSync(OUT, text);
-else if (readFileSync(OUT, 'utf8') !== text) {
-  console.error('types.generated.ts does not match contracts/v1. Run npm run generate.');
-  process.exit(1);
-} else console.log('types match contracts/v1');
+// The package carries the schemas inside, so that an installed copy needs no file of this repository.
+const HEADER = parts[0];
+const schemas = `${HEADER}\n\nexport const SCHEMAS: Readonly<Record<string, object>> = ${JSON.stringify(Object.fromEntries(['common', ...Object.values(KINDS)].map((name) => [name, load(name)])), null, 1)};\n`;
+
+for (const [name, content] of [['types.generated.ts', text], ['schemas.generated.ts', schemas]] as const) {
+  const file = new URL(name, DIR);
+  if (process.argv.includes('--write')) writeFileSync(file, content);
+  else if (readFileSync(file, 'utf8') !== content) {
+    console.error(`${name} does not match contracts/v1. Run npm run generate.`);
+    process.exit(1);
+  } else console.log(`${name} matches contracts/v1`);
+}

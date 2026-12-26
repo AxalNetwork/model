@@ -8,3 +8,4 @@ export { LESSON_KINDS, lessonSubject, sealLesson, type Lesson, type LessonDraft,
 export { type CodeState, type Found, type Query, type StaleReason } from './lookup.ts';
 export { Memory, STORES, type MemoryOptions, type Role, type StoreName } from './stores.ts';
 export { symbolDigests, type SymbolGraph } from './code-state.ts';
+export { ReviewProofs, signedTrust, type Authority, type SignedTrustOptions } from './signed.ts';

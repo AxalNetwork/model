@@ -30,7 +30,7 @@ test('Google Sheets drops the same things', async () => {
   const meta = { sheets: [{ properties: { title: 'Open', sheetType: 'GRID' }, data: [{ rowMetadata: [{}, { hiddenByFilter: true }, {}], columnMetadata: [{}, { hiddenByUser: true }, {}] }] }, { properties: { title: 'Secret', sheetType: 'GRID', hidden: true } }] };
   const answer = (url: string) => (url.includes('values:batchGet') ? { valueRanges: [{ values: [['Name', 'Pay', 'Limit'], ['ghost', '1', '2'], ['relay', '777', '5']] }] } : url.includes('sheets.googleapis') ? meta : { id: 'SYNTHETIC-sheet', name: 'n', mimeType: GSHEET, version: '1', modifiedTime: 't' });
   const g = new GoogleReader(() => 't', async (url) => ({ ok: true, status: 200, text: async () => JSON.stringify(answer(url)), arrayBuffer: async () => new ArrayBuffer(0) }));
-  const r = parseContent(await new GoogleContentReader(g).read({ locator: 'drive:SYNTHETIC-sheet', revision: 'v1@t' } as never));
+  const r = parseContent(await new GoogleContentReader(g).read({ locator: 'drive:SYNTHETIC-sheet', revision: 'v1@t' } as never, () => {}));
   assert.deepEqual([r.blocks.map((b) => b.text), r.warnings], [['Name: relay | Limit: 5'], ['hidden_cells_dropped']]);
 });
 

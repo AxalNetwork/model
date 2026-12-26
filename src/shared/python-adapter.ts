@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { AxalError } from './errors.ts';
+import { AxalError } from '@axalnetwork/engineering-contracts';
 import type { InferenceAdapter, InferenceRequest, InferenceResult, ModelIdentity } from './inference.ts';
 
 const WORKER = fileURLToPath(new URL('../../python/inference_worker.py', import.meta.url));

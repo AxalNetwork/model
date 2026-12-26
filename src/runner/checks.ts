@@ -27,6 +27,20 @@ export function weakenedTests(base: Tree, change: ChangeSet): Issue[] {
   });
 }
 
+const HARNESS = /\bNODE_TEST_CONTEXT\b|axal\.tests\/|\bprocess\.reallyExit\b/g;
+const HARNESS_IMPORT = /['"](?:node:)?(?:test(?:\/reporters)?|v8)['"]/g;
+/**
+ * Product code that reaches for the test runner around it. Such code could write results instead of earning them, and
+ * the runner cannot tell the two apart afterwards. This reads text, so code that hides what it does gets past it.
+ */
+export function harnessIssues(base: Tree, change: ChangeSet): Issue[] {
+  return change.changes.flatMap((c) => {
+    const [before, after] = [base.get(c.path) ?? '', c.after ?? ''];
+    const more = (p: RegExp): boolean => count(after, p) > count(before, p);
+    return more(HARNESS) || (!isTest(c.path) && more(HARNESS_IMPORT)) ? [{ code: 'TEST_HARNESS_TOUCHED', message: 'the change reaches into the test runner', path: c.path }] : [];
+  });
+}
+
 const BANNED: readonly [RegExp, string][] = [
   [/^\s*(?:BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE|END)\b[^;]*;/im, 'a transaction statement, which D1 refuses in a migration'],
   [/^\s*PRAGMA\s+(?!defer_foreign_keys\b)/im, 'a PRAGMA that D1 ignores or refuses'],

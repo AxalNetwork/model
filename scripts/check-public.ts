@@ -1,7 +1,7 @@
 /** Refuses credentials, private links and private file types in anything Git would publish. */
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
-import { scanText } from '../src/shared/public-data.ts';
+import { scanText } from '../packages/engineering-contracts/src/public-data.ts';
 
 const root = new URL('../', import.meta.url);
 const MAX_BYTES = 1024 * 1024;

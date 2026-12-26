@@ -2,10 +2,13 @@ import { chunkBlocks, sha256, type Chunk, parseMarkdown, type Block } from '../i
 import { RetrievalError } from './error.ts';
 import { execFileSync } from 'node:child_process';
 import type { SourceInput } from './store.ts';
+import { structureBlocks } from './structure.ts';
 
 const SHA = /^[0-9a-f]{40}$/;
 
-export type CodeOptions = { rightsKey: string; scope: string; observedAt: string };
+/** `structure` cuts along each language's own parts. `declarations` is the earlier rule, kept so that the two can be compared. */
+export type Chunking = 'structure' | 'declarations';
+export type CodeOptions = { rightsKey: string; scope: string; observedAt: string; chunking?: Chunking };
 const source = (path: string, commit: string, text: string, chunks: Chunk[], o: CodeOptions): SourceInput =>
   ({ rightsKey: o.rightsKey, sourceId: path, lane: 'code', scope: o.scope, revision: commit, contentDigest: sha256(text), title: path, reliability: 90, observedAt: o.observedAt, chunks });
 
@@ -36,7 +39,7 @@ export function sourcesFromGit(repo: string, commit: string, paths: string[], o:
     if (!head) throw new RetrievalError('a requested file does not exist at this commit');
     const end = eol + 1 + Number(head[1]), text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(out.subarray(eol + 1, end));
     at = end + 1;
-    const blocks = /\.mdx?$/.test(path) ? parseMarkdown(text).blocks : codeBlocks(text);
+    const blocks = /\.mdx?$/.test(path) ? parseMarkdown(text).blocks : (o.chunking !== 'declarations' && structureBlocks(path, text)) || codeBlocks(text);
     return source(path, commit, text, chunkBlocks(blocks, { sourceKey: path, revision: commit }), o);
   });
 }

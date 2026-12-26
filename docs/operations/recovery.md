@@ -95,6 +95,41 @@ every newer one. When none is left it throws `NO_ROLLBACK_TARGET` and withdraws 
 system has no model, which is safe: planning, code search and recovery do not need one. A withdrawn model
 needs a decision made after the withdrawal. Never point it at files that nobody approved.
 
+## Stop everything that can act
+
+`npm run ops -- halt` stops the planner. The other modules obey the policy engine: revoke the project there. Any known
+principal may sign that, also an agent. It ends every approval given so far, and a restart does not bring one back.
+
+| Module | After the stop |
+| --- | --- |
+| Planner, writers | No lease, no write |
+| Tools, sandbox, connector reads | The next call is refused before anything is sent |
+| Autonomy register (#30) | An approved run is refused. A running one is undone |
+| Cloudflare changes, on a mock only (#34) | The next step is refused. Undoing steps that are already done may finish |
+| Handoff (#19) | An approved packet makes no draft |
+
+`test/integration/stop.test.ts` shows this for one database, also after a restart. The stop cannot recall a request
+that has already left. Look for it with the recovery step below.
+
+## Start again after a crash
+
+Do this before any new work, in one process, on one database:
+
+1. Settle money in the [order below](#costs-after-a-crash).
+2. `AutonomyEngine.recover()` undoes an unfinished run. If somebody else changed the target, the run is `unknown`, its
+   target stays closed, and the class names whom to ask.
+3. `OperationEngine.run(id)` for each open Cloudflare change. It reads the state and never sends a step again blindly.
+4. `HandoffDesk.reconcile(...)` for a packet without an answer. It looks for the draft and does not make a second one.
+5. Ask for every signed replay again. Challenges live in memory, so an older one is `REPLAY_UNKNOWN`.
+
+Autonomy needs a new signed activation afterwards. The evidence for its class stands after a crash and is void after an incident.
+
+## A new policy version
+
+Grants, approvals, packets and test receipts name the version they were made under, and the old ones are refused. Issue
+them again. A lesson in memory stays while the new policy still lets its decider decide. To go back to an older policy,
+restore its file; its digest is in `fixtures/policy/v1/versions.json`.
+
 ## Costs after a crash
 
 Attempts without a final receipt count their whole budget. Compare them with the ledger (#12). A charge

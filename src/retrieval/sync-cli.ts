@@ -1,0 +1,50 @@
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { AxalError } from '#shared';
+import { DriveAccessError, GoogleContentReader, GoogleReader, openExport, privateFile, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig } from '../intake/index.ts';
+import { RetrievalError } from './error.ts';
+import { EvidenceStore } from './store.ts';
+import { syncResearch } from './sync.ts';
+
+/**
+ * node src/retrieval/sync-cli.ts --db <index> --register register.xlsx --config config.json --scope engineering --export <folder>
+ * node src/retrieval/sync-cli.ts --db <index> --register register.xlsx --config config.json --scope engineering --drive
+ *
+ * `--drive` reads Google Drive with the token in AXAL_DRIVE_TOKEN, which needs read-only scopes. The index and the manifest
+ * stay in a folder outside Git. Standard output holds counts and digests only. Exit code 3 means: run it again later.
+ */
+async function main(argv: string[]): Promise<number> {
+  const { values: v } = parseArgs({ args: argv, options: { db: { type: 'string' }, register: { type: 'string' }, config: { type: 'string' }, scope: { type: 'string' }, export: { type: 'string' }, drive: { type: 'boolean' }, now: { type: 'string' }, 'max-removed-share': { type: 'string' } } });
+  if (!v.db || !v.register || !v.config || !v.scope || !v.export === !v.drive) { console.error('usage: sync-cli.ts --db <index> --register <xlsx|json> --config <json> --scope <name> (--export <folder> | --drive)'); return 2; }
+  const share = v['max-removed-share'] === undefined ? undefined : Number(v['max-removed-share']);
+  if (share !== undefined && !(share >= 0 && share <= 1)) throw new RetrievalError('--max-removed-share is a number from 0 to 1');
+  // Rights and register are read and checked before anything is created.
+  const config = v.config, register = v.register, now = () => v.now ?? new Date().toISOString();
+  const read = (): IntakeConfig => { const c = JSON.parse(readPrivate(config).toString('utf8')) as IntakeConfig; verifyLedger(c.revocations ?? []); if (!Array.isArray(c.decisions ?? []) || !c.purpose || !Array.isArray(c.scope?.approvedFolders)) throw new RetrievalError('the config names no purpose, folders or list of decisions'); return c; };
+  const cfg = read(), db = privateFile(v.db, { create: true }), dir = dirname(db), store = new EvidenceStore(db, { lanes: ['research'] });
+  try {
+    // First of all, so that a missing file or an ended token cannot hold up a withdrawal.
+    store.purge(cfg.revocations ?? [], now());
+    // The config is read again for every check, so a withdrawal written to it during the run counts.
+    const authority: Authority = { decisions: () => read().decisions ?? [], revocations: () => read().revocations ?? [], now };
+    const bytes = readPrivate(register), tabs = bytes[0] === 0x50 ? readXlsx(bytes) : JSON.parse(bytes.toString('utf8')).tabs;
+    let run: ReturnType<typeof runIntake> & { notOpened?: Record<string, number> }, reader: ContentReader;
+    if (v.export) { const e = openExport(v.export); run = runExport(tabs, cfg, e, authority); reader = e.reader; } else {
+      const token = process.env['AXAL_DRIVE_TOKEN'];
+      if (!token) throw new RetrievalError('AXAL_DRIVE_TOKEN is not set');
+      const g = new GoogleReader(() => token);
+      // Metadata only. Contents are asked for file by file, once the manifest approves them.
+      run = runIntake(tabs, { ...cfg, observations: await walkApproved(g, cfg.scope, now()) }); reader = new GoogleContentReader(g);
+    }
+    writePrivate(dir, 'manifest.json', run.manifest);
+    const receipt = await syncResearch({ store, manifest: run.manifest, decisions: cfg.decisions ?? [], revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
+    console.log(JSON.stringify({ register: run.summary, ...(run.notOpened ? { notOpened: run.notOpened } : {}), sync: receipt }, null, 2));
+    return receipt.status === 'complete' ? 0 : 3;
+  } finally { store.close(); }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // Only fixed texts are printed. Anything else could quote a private file.
+  try { process.exitCode = await main(process.argv.slice(2)); } catch (e) { console.error(`sync failed: ${e instanceof AxalError || e instanceof DriveAccessError ? e.message : e instanceof SyntaxError ? 'input is not valid JSON' : 'an input could not be read'}`); process.exitCode = 1; }
+}

@@ -3,7 +3,7 @@
   "project": "another-project",
   "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
   "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
-  "policyVersion": "policy-2026.12.0",
+  "policyVersion": "policy-2026.12.1",
   "createdAt": "2026-12-24T12:00:00.000Z",
   "actor": {
     "type": "agent",
@@ -15,7 +15,7 @@
       "rel": "supports",
       "kind": "SourceRef",
       "id": "src_b074a6afd500bbf0891340a1cdda223c",
-      "digest": "sha256:8aa668035335490ef9d99507f6808e89ffa7c91cb38c4772cbb93e3f85322ad4"
+      "digest": "sha256:4e5de0b2adfc942f97468abffc90d02235c9a1461fb1a5fc844fc46f1f641c7c"
     }
   ],
   "kind": "Claim",
@@ -24,5 +24,5 @@
   "basis": "configuration",
   "evidenceState": "observed",
   "uncertainty": null,
-  "digest": "sha256:fadce038db1294e1e17697d56bc5ef0326ed7e55e027f20908bc28c946d15fd4"
+  "digest": "sha256:d10508c6f632cca1e5ad39bb392d0ed147564141852770d8d3e1601536cdb28d"
 }
