@@ -1,0 +1,3 @@
+CREATE TABLE agents (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), sponsor_user_id INTEGER NOT NULL REFERENCES users(id), profile TEXT NOT NULL);
+CREATE TABLE agent_proposals (id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, agent_id INTEGER NOT NULL REFERENCES agents(id), project_id INTEGER NOT NULL REFERENCES projects(id), status TEXT NOT NULL DEFAULT 'proposed', decided_by_user_id INTEGER REFERENCES users(id));
+CREATE TABLE agent_events (id INTEGER PRIMARY KEY, proposal_id INTEGER NOT NULL REFERENCES agent_proposals(id), actor_user_id INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL);

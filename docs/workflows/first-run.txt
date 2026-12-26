@@ -1,0 +1,78 @@
+First score of the tracer against the blind labels, saved before any fix. StudioOS 920cb080b13989bc4eee25d7d8b5146d02b85971.
+j1.json POST /api/review-cases/:case/decision: partial, 2970 ms
+  refusals: 22/22 found, 0 extra
+  codes: 20/22 found, 2 extra
+    MISS cloudflare-worker/src/auth.ts:689 401 unauthenticated
+    MISS cloudflare-worker/src/routes/review_cases.ts:300 409 case_evidence_changed
+    EXTRA cloudflare-worker/src/auth.ts:689 401 Unauthorized
+    EXTRA cloudflare-worker/src/routes/review_cases.ts:300 409 null
+  order: 22/22 found, 0 extra
+  authority: 7/12 found, 6 extra
+    MISS cloudflare-worker/src/routes/review_cases.ts:246 404 person
+    MISS cloudflare-worker/src/routes/review_cases.ts:247 403 person
+    MISS cloudflare-worker/src/routes/review_cases.ts:295 403 person
+    MISS cloudflare-worker/src/routes/review_cases.ts:172 404 person
+    MISS cloudflare-worker/src/routes/review_cases.ts:173 403 person
+    EXTRA cloudflare-worker/src/auth.ts:689 401 support-session
+    EXTRA cloudflare-worker/src/auth.ts:689 401 role
+    EXTRA cloudflare-worker/src/routes/review_cases.ts:246 404 project
+    EXTRA cloudflare-worker/src/routes/review_cases.ts:248 403 person
+    EXTRA cloudflare-worker/src/routes/review_cases.ts:309 404 project
+    EXTRA cloudflare-worker/src/routes/review_cases.ts:172 404 project
+  writes: 3/4 found, 2 extra
+    MISS cloudflare-worker/src/services/reviewCases.ts:439 insert review_case_events
+    EXTRA cloudflare-worker/src/auth.ts:264 insert activity_logs
+    EXTRA cloudflare-worker/src/auth.ts:680 update user_sessions
+  frontend: 2/2 found, 0 extra
+  replay: 1/1 found, 0 extra
+j2.json POST /api/research/ask: partial, 3248 ms
+  refusals: 8/8 found, 1 extra
+    EXTRA cloudflare-worker/src/util/railContext.ts:58 403
+  codes: 5/8 found, 3 extra
+    MISS cloudflare-worker/src/auth.ts:689 401 unauthenticated
+    MISS cloudflare-worker/src/util/railContext.ts:60 403 ai_paused
+    MISS cloudflare-worker/src/util/railContext.ts:65 403 plan_locked
+    EXTRA cloudflare-worker/src/auth.ts:689 401 Unauthorized
+    EXTRA cloudflare-worker/src/util/railContext.ts:60 403 null
+    EXTRA cloudflare-worker/src/util/railContext.ts:65 403 null
+  order: 8/8 found, 0 extra
+  authority: 1/1 found, 4 extra
+    EXTRA cloudflare-worker/src/auth.ts:689 401 support-session
+    EXTRA cloudflare-worker/src/auth.ts:689 401 role
+    EXTRA cloudflare-worker/src/routes/research.ts:1352 403 person
+    EXTRA cloudflare-worker/src/routes/research.ts:1352 403 role
+  writes: 3/3 found, 2 extra
+    EXTRA cloudflare-worker/src/auth.ts:264 insert activity_logs
+    EXTRA cloudflare-worker/src/auth.ts:680 update user_sessions
+  frontend: 1/4 found, 0 extra
+    MISS frontend/src/pages/research/AskZone.jsx:305
+    MISS frontend/src/pages/founder/FounderResearchDesk.jsx:145
+    MISS frontend/src/pages/investor/InvestorResearchWorkspace.jsx:74
+  replay: 0/1 found, 2 extra
+    MISS none
+    EXTRA ai_budget_reservations user_id,idempotency_key
+    EXTRA queue_jobs idempotency_key
+j3.json POST /api/teams/queue/:proposalUid/decide: partial, 1784 ms
+  refusals: 11/12 found, 0 extra
+    MISS cloudflare-worker/src/routes/team_agents.ts:391 500
+  codes: 10/11 found, 1 extra
+    MISS cloudflare-worker/src/auth.ts:689 401 null
+    EXTRA cloudflare-worker/src/auth.ts:689 401 Unauthorized
+  order: 11/11 found, 0 extra
+  authority: 7/8 found, 8 extra
+    MISS cloudflare-worker/src/services/agents/queue.ts:293 403 sponsor
+    EXTRA cloudflare-worker/src/auth.ts:689 401 support-session
+    EXTRA cloudflare-worker/src/auth.ts:689 401 role
+    EXTRA cloudflare-worker/src/services/agents/queue.ts:289 404 project
+    EXTRA cloudflare-worker/src/services/agents/queue.ts:290 403 person
+    EXTRA cloudflare-worker/src/services/agents/queue.ts:290 403 role
+    EXTRA cloudflare-worker/src/services/agents/queue.ts:291 404 role
+    EXTRA cloudflare-worker/src/services/agents/queue.ts:291 404 person
+    EXTRA cloudflare-worker/src/services/agents/queue.ts:293 403 person
+  writes: 2/2 found, 4 extra
+    EXTRA cloudflare-worker/src/auth.ts:264 insert activity_logs
+    EXTRA cloudflare-worker/src/auth.ts:680 update user_sessions
+    EXTRA cloudflare-worker/src/services/railProposals.ts:311 update ai_rail_proposals
+    EXTRA cloudflare-worker/src/services/railProposals.ts:330 update ai_rail_proposals
+  frontend: 2/2 found, 0 extra
+  replay: 1/1 found, 0 extra

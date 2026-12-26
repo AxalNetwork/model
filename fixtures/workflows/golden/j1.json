@@ -1,0 +1,292 @@
+{
+ "commit": "920cb080b13989bc4eee25d7d8b5146d02b85971",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/review_cases.ts",
+  "cloudflare-worker/src/services/reviewCases.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/review-cases/:case/decision",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/reviewCases.js",
+   "line": 23,
+   "function": "decideReviewCase"
+  },
+  {
+   "file": "frontend/src/pages/inbox/cases/CasePage.jsx",
+   "line": 196,
+   "function": "decide"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": "unauthenticated",
+   "condition": "no valid session",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 172,
+   "status": 404,
+   "code": "case_not_found",
+   "condition": "replay or read-back: caller no longer has a part in the case",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 173,
+   "status": 403,
+   "code": "case_access_ended",
+   "condition": "replay or read-back: caller's access ended meanwhile",
+   "authority": [
+    "person",
+    "project"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 246,
+   "status": 404,
+   "code": "case_not_found",
+   "condition": "no such case, or caller never had a part in it",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 247,
+   "status": 403,
+   "code": "case_access_ended",
+   "condition": "caller was reviewer or sender but may not open it now",
+   "authority": [
+    "person",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 248,
+   "status": 403,
+   "code": "support_read_only",
+   "condition": "support session",
+   "authority": [
+    "support-session"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 274,
+   "status": 400,
+   "code": "decision_invalid",
+   "condition": "kind is not accept or return",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 276,
+   "status": 400,
+   "code": "revision_required",
+   "condition": "revision not a positive integer",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 277,
+   "status": 400,
+   "code": "request_id_required",
+   "condition": "request_id missing or malformed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 278,
+   "status": 400,
+   "code": "reason_required",
+   "condition": "reason is not a string",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 280,
+   "status": 400,
+   "code": "reason_too_long",
+   "condition": "reason over 2000 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 281,
+   "status": 400,
+   "code": "reason_required",
+   "condition": "return without a reason",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 288,
+   "status": 409,
+   "code": "request_id_reused",
+   "condition": "request id already used with other words or another case",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 294,
+   "status": 409,
+   "code": "case_reassigned",
+   "condition": "caller is a former reviewer",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 295,
+   "status": 403,
+   "code": "not_the_reviewer",
+   "condition": "caller is the sender, not the named reviewer",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 296,
+   "status": 409,
+   "code": "case_revision_stale",
+   "condition": "revision is not the latest",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 298,
+   "status": 409,
+   "code": "already_decided",
+   "condition": "revision already holds a decision",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 299,
+   "status": 409,
+   "code": "case_closed",
+   "condition": "source closed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 300,
+   "status": 409,
+   "code": "case_evidence_changed",
+   "condition": "accept, but the sent file changed or is gone",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 309,
+   "status": 404,
+   "code": "case_not_found",
+   "condition": "decision insert lost; caller has no part now",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 309,
+   "status": 403,
+   "code": "case_access_ended",
+   "condition": "decision insert lost; access ended meanwhile",
+   "authority": [
+    "person",
+    "project"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/review_cases.ts",
+   "line": 309,
+   "status": 409,
+   "code": "case_changed",
+   "condition": "decision insert lost; case moved, no named reason",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/reviewCases.ts",
+   "line": 524,
+   "op": "insert",
+   "table": "review_case_decisions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/reviewCases.ts",
+   "line": 439,
+   "op": "insert",
+   "table": "review_case_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/reviewCases.ts",
+   "line": 612,
+   "op": "insert",
+   "table": "review_case_results"
+  },
+  {
+   "file": "cloudflare-worker/src/services/reviewCases.ts",
+   "line": 632,
+   "op": "update",
+   "table": "data_room_files"
+  }
+ ],
+ "idempotency": {
+  "status": "proven",
+  "table": "review_case_decisions",
+  "columns": [
+   "reviewer_user_id",
+   "request_id"
+  ],
+  "evidence": "cloudflare-worker/sql/migrations/202612232317_10633_review_cases.sql:91"
+ },
+ "notes": [
+  "frontend line = the line that sends the request (client method) or makes the call (caller), not the function's declaration line.",
+  "auth.ts requireAuth is labelled at its throw (689); authority is ['person'] because it asks only for a valid signed-in session. getCurrentUser/sessionStanding (outside the window) may UPDATE user_sessions.last_seen_at first; that session housekeeping is not counted as the handler's first write.",
+  "review_cases.ts:172/173 (answer) run on the replay path before any write and on the final path after the decision committed; marked false because both are possible.",
+  "review_cases.ts:288 and 294-300 are asked before the write and again after a lost insert (lines 306, 309); marked true for the primary path. blocked(after) at 309 returns through 294-300, so only the 404, 403 and case_changed are labelled at 309.",
+  "review_cases.ts:300 has a dynamic code; for this route the only value reachable there is case_evidence_changed.",
+  "reviewCases.ts:452 rethrows an unexpected storage error (app-level 500/409); reviewCases.ts:333 throws but answer() catches it because `recorded` is always passed. Neither is labelled as a refusal.",
+  "reviewCases.ts:612 is an upsert (ON CONFLICT DO UPDATE), labelled once as insert.",
+  "The same batch also INSERTs/DELETEs decision_guard and writes dd_requests, audit and activity rows, and the notices write notifications_inbox: all outside the window.",
+  "UNIQUE (case_id, revision) at line 90 of the same migration also allows only one decision per revision.",
+  "The frontend caller `decide` is nested in component Case; its call runs through the local helper `write`."
+ ]
+}

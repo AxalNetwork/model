@@ -14,6 +14,7 @@ export type SymbolKind =
   | 'function' | 'class' | 'method' | 'property' | 'interface' | 'type' | 'enum'
   | 'variable' | 'namespace' | 'table' | 'column' | 'index' | 'trigger' | 'view'
   | 'route' | 'binding' | 'workflow' | 'migration' | 'decision' | 'test' | 'tool' | 'job'
+  | 'middleware' // an inline function given to `use`, named by its file and pattern
   | 'router'; // a router created inside a function, which has no name outside it
 
 export interface SymbolNode {
@@ -46,7 +47,11 @@ export type EdgeKind =
   | 'decides' // decision -> path it names
   | 'cites' // file -> decision
   | 'supersedes' // decision -> decision it replaces, amends or reverses, in whole or in part
-  | 'runs'; // CI job -> script path
+  | 'runs' // CI job -> script path
+  | 'needs' // CI job -> job that must finish first
+  | 'foreign-key' // table -> table, as one DDL statement declares it
+  | 'unique' // table -> itself, the columns one row may hold once
+  | 'requires'; // tool -> `scope:<name>`, `plan:<name>`, `access:<level>` or `grant:<what>` it declares
 
 export interface GraphEdge {
   kind: EdgeKind;
@@ -101,6 +106,22 @@ export interface ApplicableTest {
   ref: SourceRef;
 }
 
+/** One middleware that runs before a route's own handlers, in order. */
+export interface MiddlewareUse {
+  /** The full path pattern, or null when it is only known at run time. */
+  pattern: string | null;
+  /** The call as written, shortened: `requireTier('studio')`. */
+  text: string;
+  /** The function, or null when it could not be resolved. */
+  target: string | null;
+  /** `always` covers every path of the route; `maybe` covers some values of a parameter, or has an unknown pattern. */
+  applies: 'always' | 'maybe';
+  ref: SourceRef;
+}
+export interface EndpointView { app: string; method: string; path: string; route: string; seq: number }
+export interface RouteView { route: SymbolNode; path: string; mounts: GraphEdge[]; middleware: MiddlewareUse[]; handlers: GraphEdge[]; callers: GraphEdge[] }
+export interface ToolView { tool: SymbolNode; registeredBy: GraphEdge[]; requires: GraphEdge[]; calls: GraphEdge[] }
+
 export interface SymbolQuery { name: string; path?: string; kind?: SymbolKind; includeNonProduction?: boolean; limit?: number }
 
 export interface GraphQueries {
@@ -111,10 +132,20 @@ export interface GraphQueries {
   callers(symbolId: string, limit?: number): QueryResult<GraphEdge>;
   impactedFiles(paths: string[], maxDistance?: number): QueryResult<ImpactedFile>;
   applicableTests(paths: string[], maxDistance?: number): QueryResult<ApplicableTest>;
+  /** Paths of every test file. */
+  testFiles(): QueryResult<string>;
   /** Decisions that name the path, and decisions the path cites. */
   decisions(path: string): QueryResult<GraphEdge>;
   /** The migrations that create, alter or drop a table, oldest first, then the code that reads or writes it. */
   tableHistory(table: string): QueryResult<GraphEdge>;
   /** Routes a method and path could reach, with the frontend callers of each. */
-  route(method: string, path: string): QueryResult<{ route: SymbolNode; mounts: GraphEdge[]; handlers: GraphEdge[]; callers: GraphEdge[] }>;
+  route(method: string, path: string): QueryResult<RouteView>;
+  /** Everything one symbol does, in source order. */
+  outgoing(symbolId: string, kinds?: EdgeKind[], limit?: number): QueryResult<GraphEdge>;
+  /** Endpoints of non-test apps whose path starts with `prefix`, in registration order. */
+  endpoints(prefix?: string, limit?: number): QueryResult<EndpointView>;
+  /** Foreign keys from and to a table and its unique keys, one edge per declaration in the DDL. */
+  tableKeys(table: string): QueryResult<GraphEdge>;
+  /** Agent and MCP tools by name, with what each one declares it requires. All of them without a name. */
+  tools(name?: string): QueryResult<ToolView>;
 }

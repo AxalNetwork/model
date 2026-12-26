@@ -161,6 +161,16 @@ export function extractWorkflow(text: string): FileFacts {
       let title = name;
       for (let j = i + 1; j <= end; j += 1) { const found = /^\s*name:\s*(.+?)\s*$/.exec(lines[j]!); if (found && indent(lines[j]!) === indent(lines[i + 1]!) ) { title = found[1]!.replace(/^(["'])(.*)\1$/, '$2').replace(/\s+#.*$/, ''); break; } }
       const by = symbols.add({ name: title, q: `job:${name}`, kind: 'job', exported: true, span: positions.span(offsets[i]!, offsets[end]! + lines[end]!.length) });
+      for (let j = i + 1; j <= end; j += 1) {
+        const found = indent(lines[j]!) === indent(lines[i + 1]!) ? /^\s*needs:\s*(.*)$/.exec(lines[j]!) : null;
+        if (!found) continue;
+        let last = j;
+        let value = found[1]!.replace(/\s+#.*$/, '');
+        if (value.trim() === '') for (let k = j + 1; k <= end && (blank(lines[k]!) || /^\s*-\s/.test(lines[k]!)); k += 1) { value += ` ${lines[k]!.replace(/#.*$/, '').replace(/^\s*-/, '')}`; last = k; }
+        else if (value.includes('[')) for (let k = j; !value.includes(']') && k < end; k += 1) { value += ` ${lines[k + 1]!}`; last = k + 1; }
+        const jobs = [...value.matchAll(/[\w-]+/g)].map((match) => match[0]);
+        if (jobs.length) facts.needs.push({ by, jobs, span: positions.span(offsets[j]!, offsets[last]! + lines[last]!.length) });
+      }
       let cwd = '';
       for (let j = i + 1; j <= end; j += 1) {
         const text = lines[j]!;

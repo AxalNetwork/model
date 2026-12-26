@@ -33,6 +33,7 @@ A page and its cursor are stored in one transaction. A second identical sync add
   one counts. A rule type that is not evaluated, such as `workflows`, makes the answer `inconclusive`. A read older than five minutes is `inconclusive`.
 - `relatedWork` says why each result is related. "Nothing found" counts only when `coverage.complete` is true.
   A search by path is complete only once the files of every closed pull request were read too.
+- A required check whose page was not read in full, or that this commit never reported, is `unavailable` or `missing`. Neither counts as passed.
 - `evaluationView` hides held-out pull requests and everything changed after a cutoff.
 
 ## Artifact import

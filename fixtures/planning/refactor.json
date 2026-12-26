@@ -1,0 +1,17 @@
+{
+  "about": "A rename inside one service. A sibling part of the same work exists.",
+  "request": {
+    "title": "Refactor deal labels, part 2",
+    "body": "Move `dealLabel` out of `cloudflare-worker/src/services/deals.ts`. No behaviour change.\n\n## Out of scope\n- Any schema change.\n"
+  },
+  "issues": [
+    {
+      "number": 50,
+      "title": "Refactor deal labels, part 1",
+      "state": "closed",
+      "reason": "completed"
+    }
+  ],
+  "pulls": [],
+  "claims": []
+}

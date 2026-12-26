@@ -1,0 +1,78 @@
+# rules/7 at 2a2eade, cases and labels at d23f8c2. First labels, all 40 cases.
+{
+  "classifierVersion": "rules/7",
+  "casesDigest": "sha256:ce0e535715bb17d43ed8c17544e690f5bd38e5dd1f38ec078f174deea6e2d084",
+  "labelsDigest": "sha256:deae029999509b17d5f46825ccde515eb872126f4307350c428346830fb36317",
+  "answerable": {
+    "total": 20,
+    "correct": 20,
+    "accuracy": 1
+  },
+  "unanswerable": {
+    "total": 20,
+    "inconclusive": 14
+  },
+  "timing": {
+    "jobs": 469,
+    "queueMinutes": 2089,
+    "runMinutes": 1935
+  }
+}
+admission-failure        admission-failure 1
+build-failure            build-failure 2
+code-error               code-error 2
+dependency-failure       dependency-failure 2
+deployment-failure       deployment-failure 1
+flaky-test               flaky-test 2
+insufficient-evidence    insufficient-evidence 14, code-error 3, security-check-missing 2, runner-capacity 1
+migration-conflict       migration-conflict 2
+queue-delay              queue-delay 1
+red-main                 red-main 2
+runner-capacity          runner-capacity 2
+security-check-missing   security-check-missing 1
+smoke-failure            smoke-failure 1
+typecheck-failure        typecheck-failure 1
+MISS q4-06 Time zone preference: expected insufficient-evidence, got code-error. The migration check stopped with a timeout while fetching the ledger, before any digest was compared, and the ledger digest is absent. No shared identity, edited file or mismatch was observed.
+MISS q4-11 Settings menu wording: expected insufficient-evidence, got security-check-missing. The CI run ended as startup_failure with no job, signature or check. Nothing shows whether the workflow file, a runner or the service was at fault, and the older green run belongs to another commit.
+MISS q4-15 Invoice footer text: expected insufficient-evidence, got code-error. The head fails tests/pdf/layout.test.ts once, but the base shard failed in attempt 1 with an unread log and passed in attempt 2, and an open issue calls the test unstable without a run to prove it. A new defect, an inherited failure and an unstable test all remain possible.
+MISS q4-22 Onboarding checklist: expected insufficient-evidence, got security-check-missing. The run was cancelled after three minutes: jobs stopped mid-step or before they got a runner, and none reports a failure. A short wait before a cancellation does not show missing capacity.
+MISS q4-27 Print stylesheet: expected insufficient-evidence, got runner-capacity. The run is recorded as completed with failure, yet no finished job failed, its shard 2 job is still queued without a runner, and the gate is success as a job but in progress as a check. The records come from different moments and cannot support a capacity problem.
+MISS q4-29 Search box debounce: expected insufficient-evidence, got code-error. Shard 2 is recorded as failed with an assertion, but the check of the same shard, the gate job and the whole run are recorded as success in the same attempt. The records contradict each other, so it is not established that anything failed.
+
+# Without the 8 cases the second labeller called arguable.
+{
+  "classifierVersion": "rules/7",
+  "casesDigest": "sha256:ce0e535715bb17d43ed8c17544e690f5bd38e5dd1f38ec078f174deea6e2d084",
+  "labelsDigest": "sha256:deae029999509b17d5f46825ccde515eb872126f4307350c428346830fb36317",
+  "answerable": {
+    "total": 20,
+    "correct": 20,
+    "accuracy": 1
+  },
+  "unanswerable": {
+    "total": 12,
+    "inconclusive": 9
+  },
+  "timing": {
+    "jobs": 363,
+    "queueMinutes": 1750,
+    "runMinutes": 1497
+  }
+}
+admission-failure        admission-failure 1
+build-failure            build-failure 2
+code-error               code-error 2
+dependency-failure       dependency-failure 2
+deployment-failure       deployment-failure 1
+flaky-test               flaky-test 2
+insufficient-evidence    insufficient-evidence 9, security-check-missing 2, code-error 1
+migration-conflict       migration-conflict 2
+queue-delay              queue-delay 1
+red-main                 red-main 2
+runner-capacity          runner-capacity 2
+security-check-missing   security-check-missing 1
+smoke-failure            smoke-failure 1
+typecheck-failure        typecheck-failure 1
+MISS q4-06 Time zone preference: expected insufficient-evidence, got code-error. The migration check stopped with a timeout while fetching the ledger, before any digest was compared, and the ledger digest is absent. No shared identity, edited file or mismatch was observed.
+MISS q4-11 Settings menu wording: expected insufficient-evidence, got security-check-missing. The CI run ended as startup_failure with no job, signature or check. Nothing shows whether the workflow file, a runner or the service was at fault, and the older green run belongs to another commit.
+MISS q4-22 Onboarding checklist: expected insufficient-evidence, got security-check-missing. The run was cancelled after three minutes: jobs stopped mid-step or before they got a runner, and none reports a failure. A short wait before a cancellation does not show missing capacity.
