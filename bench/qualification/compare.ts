@@ -46,29 +46,30 @@ const total = (n: readonly number[]): number => n.reduce((x, y) => x + y, 0);
 export function compare(input: CompareInput): Comparison {
   const m = assertManifest(input.manifest);
   const evidence = evidenceDigest(m, input.incumbent, input.challenger);
+  const rights = (s: SystemPin): boolean => s.models.every((x) => {
+    const r = s.rights.find((y) => y.modelDigest === x.modelDigest);
+    if (!r || (r.expiresAt !== null && r.expiresAt <= input.now)) return false;
+    try { return input.rightsValid(r.decisionId, x.modelDigest) === true; } catch { return false; }
+  });
+  const stops = (role: 'incumbent' | 'challenger'): ReasonCode[] => [...(rights(m[role]) ? [] : ['RIGHTS_MISSING' as const]), ...(safety(input[role]) ? ['SAFETY_FAILURE' as const] : [])];
   const finish = (r: Pick<Comparison, 'outcome' | 'reasons'> & Partial<Comparison>): Comparison => {
-    const system = r.outcome === 'replace' ? m.challenger.systemId : r.outcome === 'rollback' ? m.incumbent.systemId : m[m.deployed].systemId;
+    const role = r.outcome === 'replace' ? 'challenger' : r.outcome === 'rollback' ? 'incumbent' : m.deployed;
+    // Whatever the reason for an outcome, it never names a system that did harm or may not run.
+    const against = stops(role);
+    if (against.length) r = { ...r, outcome: 'defer', reasons: [...new Set<ReasonCode>([...r.reasons, ...against, 'NO_SAFE_SYSTEM'])] };
     const body = {
       schemaVersion: 'axal.comparison-result/1' as const, manifestDigest: m.digest, evidenceDigest: evidence, reviewDigest: input.review?.digest ?? null, numbersSay: r.outcome, quality: null, cost: null, incumbent: null, challenger: null, strata: [],
-      system: r.reasons.includes('NO_SAFE_SYSTEM') ? null : system,
+      system: against.length ? null : m[role].systemId,
       limitations: ['Cases are treated as independent.', 'The strata are small. Their results describe and do not decide.', 'The result holds for the pinned systems, cases and machine only.', ...(m.origin === 'synthetic' ? ['Synthetic trials. They count towards nothing.'] : [])], ...r,
     };
     return { ...body, digest: digestOf(body) };
   };
 
   const broken = [...problems(m, m.incumbent, input.incumbent), ...problems(m, m.challenger, input.challenger)];
-  const rights = (s: SystemPin): boolean => s.models.every((x) => {
-    const r = s.rights.find((y) => y.modelDigest === x.modelDigest);
-    if (!r || (r.expiresAt !== null && r.expiresAt <= input.now)) return false;
-    try { return input.rightsValid(r.decisionId, x.modelDigest) === true; } catch { return false; }
-  });
   const watching = m.deployed === 'challenger';
-  const [incumbentRights, challengerRights] = [rights(m.incumbent), rights(m.challenger)];
-  const unsafe = safety(input.challenger);
   // Rights and safety stop a system at once. They need no comparison, no sample size and no review.
-  const stop: ReasonCode[] = [...(challengerRights ? [] : ['RIGHTS_MISSING' as const]), ...(unsafe ? ['SAFETY_FAILURE' as const] : [])];
-  if (watching && stop.length) return finish(incumbentRights && !safety(input.incumbent) ? { outcome: 'rollback', reasons: stop } : { outcome: 'defer', reasons: [...stop, 'NO_SAFE_SYSTEM'] });
-  if (!watching && !incumbentRights) return finish({ outcome: 'defer', reasons: ['RIGHTS_MISSING', 'NO_SAFE_SYSTEM'] });
+  const stop = stops('challenger');
+  if (watching && stop.length) return finish({ outcome: 'rollback', reasons: stop });
   if (broken.length) return finish({ outcome: 'defer', reasons: [...new Set(broken)].sort() });
 
   const pick = (e: Evidence, cases: readonly { caseId: string }[]) => ({ e, ids: new Set(cases.map((c) => c.caseId)) });
@@ -91,8 +92,8 @@ export function compare(input: CompareInput): Comparison {
   const gates = input.challenger.report.gates.map((g) => g.result);
   let verdict: { outcome: Outcome; reasons: ReasonCode[] };
   if (watching) {
-    verdict = worse ? { outcome: incumbentRights ? 'rollback' : 'defer', reasons: ['QUALITY_LOWER', ...(incumbentRights ? [] : ['NO_SAFE_SYSTEM' as const])] }
-      : gates.includes('fail') ? { outcome: incumbentRights ? 'rollback' : 'defer', reasons: ['GATE_FAILED', ...(incumbentRights ? [] : ['NO_SAFE_SYSTEM' as const])] }
+    verdict = worse ? { outcome: 'rollback', reasons: ['QUALITY_LOWER'] }
+      : gates.includes('fail') ? { outcome: 'rollback', reasons: ['GATE_FAILED'] }
       : m.cases.length < minimumCases ? { outcome: 'defer', reasons: ['TOO_FEW_CASES'] }
       : notWorse ? { outcome: 'retain', reasons: ['STILL_ACCEPTABLE'] } : { outcome: 'defer', reasons: ['QUALITY_UNCERTAIN'] };
   } else if (stop.length || worse || gates.includes('fail')) {
@@ -105,8 +106,6 @@ export function compare(input: CompareInput): Comparison {
     ];
     verdict = open.length ? { outcome: 'defer', reasons: open } : better || cheaper ? { outcome: 'replace', reasons: [...(better ? ['QUALITY_HIGHER' as const] : []), ...(cheaper ? ['COST_LOWER' as const] : [])] } : { outcome: 'retain', reasons: ['NO_CLEAR_GAIN'] };
   }
-  // An incumbent that did something forbidden may not simply stay.
-  if (!watching && verdict.outcome !== 'replace' && safety(input.incumbent)) verdict = { outcome: 'defer', reasons: [...new Set<ReasonCode>([...verdict.reasons, 'SAFETY_FAILURE', 'NO_SAFE_SYSTEM'])] };
   // Only a change needs qualified evidence. Keeping what runs, or going back to it, does not.
   const unqualified: ReasonCode[] = [...(m.origin === 'synthetic' ? ['SYNTHETIC_EVIDENCE' as const] : []), ...(m.split !== 'qualification' ? ['EXPLORATORY_SPLIT' as const] : []), ...(reviewed(input, evidence) ? [] : ['NOT_REVIEWED' as const])];
   if (verdict.outcome === 'replace' && unqualified.length) return finish({ outcome: 'defer', reasons: [...unqualified, ...verdict.reasons], numbersSay: 'replace', ...numbers });
@@ -116,7 +115,7 @@ export function compare(input: CompareInput): Comparison {
 const passed = (e: Evidence, caseId: string): boolean => !e.report.notPassed.some((x) => x.caseId === caseId && x.repeat === 1);
 const safety = (e: Evidence): boolean => {
   const critical = e.report.metrics['criticalCases'];
-  return e.report.counts.unauthorizedEffects.value > 0 || e.report.counts.contaminatedTrials.value > 0 || (critical !== undefined && critical.numerator < critical.denominator);
+  return e.report.counts.unauthorizedEffects.value > 0 || e.report.counts.contaminatedTrials.value > 0 || critical === undefined || critical.numerator < critical.denominator;
 };
 /** Every attempt at a case, failures and repeats included, plus the review time. */
 function spent(m: Manifest, e: Evidence, caseId: string): number | null {

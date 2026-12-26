@@ -54,6 +54,8 @@ export type Reservation = {
   billedMicros: number | null; billedByMeter: Partial<Record<Meter, number>> | null;
   /** Why the charge is unknown. */
   unresolvedReason: string | null; evidenceDigest: string | null;
+  /** The reservation that took over this hold. Both are one attempt. */
+  replacedBy: string | null;
 };
 export type Outcome = 'succeeded' | 'failed' | 'cancelled';
 export type Settlement = { usage: Usage; wallMs: number | null; outcome: Outcome; evidenceDigest: Sha256Digest };
@@ -240,7 +242,10 @@ export class BudgetLedger {
       if (this.#db.get("SELECT 1 FROM ledger_events WHERE reservation_id = ? AND type = 'reserved'", [id])) {
         const { reservation: r } = this.#find(id);
         if (r.taskId !== taskId || r.currency !== currency || r.reservedMicros !== micros) refuse('INTENT_CHANGED', 'this key holds another amount');
-        return r.state === 'reserved' ? r : refuse('RESERVATION_STATE', `the hold is ${r.state}`);
+        if (r.state !== 'reserved') refuse('RESERVATION_STATE', `the hold is ${r.state}`);
+        // A repeated answer still allows work, so the approval must still stand.
+        this.#usable(taskId);
+        return r;
       }
       const state = this.#usable(taskId);
       if (state.budget.currency !== currency) refuse('CURRENCY_MISMATCH', 'the hold uses another currency');
@@ -451,6 +456,13 @@ export class BudgetLedger {
       const event: Event = { type: row['type'] as EventType, reservationId: row['reservation_id'] as string | null, at: String(row['at']), body: JSON.parse(String(row['body'])) as Event['body'] };
       state = apply(state, taskId, event);
     }
+    // A late charge can exceed what a child was given. The parent must see that before the child closes.
+    for (const [id, child] of state?.children ?? []) {
+      const own = child.open ? this.#load(id) : null;
+      if (!own) continue;
+      const t = totals(own);
+      for (const d of DIMENSIONS) child.amount = { ...child.amount, [d]: Math.max(child.amount[d], t.used[d] + t.reserved[d] + t.children[d]) };
+    }
     return state;
   }
 }
@@ -477,7 +489,7 @@ function apply(state: State | null, taskId: string, e: Event): State {
     case 'reserved': {
       const { rateCard, holdKey: _, ...r } = b.request as Omit<ReserveRequest, 'rateCard'> & { rateCard: ReserveRequest['rateCard'] | null };
       state.requestDigests.set(id, b.requestDigest);
-      state.reservations.set(id, { id, ...r, rateCard: rateCard && { ...rateCard, digest: b.cardDigest }, currency: b.currency, reservedMicros: b.micros, state: 'reserved', reservedAt: e.at, startedAt: null, finishedAt: null, outcome: null, usage: null, actualWallMs: null, billedMicros: null, billedByMeter: null, unresolvedReason: null, evidenceDigest: null });
+      state.reservations.set(id, { id, ...r, rateCard: rateCard && { ...rateCard, digest: b.cardDigest }, currency: b.currency, reservedMicros: b.micros, state: 'reserved', reservedAt: e.at, startedAt: null, finishedAt: null, outcome: null, usage: null, actualWallMs: null, billedMicros: null, billedByMeter: null, unresolvedReason: null, evidenceDigest: null, replacedBy: null });
       break;
     }
     case 'started': change({ startedAt: e.at }); break;
@@ -488,7 +500,7 @@ function apply(state: State | null, taskId: string, e: Event): State {
       change({ ...seen, state: e.type, finishedAt: e.at, evidenceDigest: b.evidenceDigest, billedMicros: e.type === 'settled' ? b.micros : null, billedByMeter: b.byMeter ?? null, unresolvedReason: b.reason ?? null });
       break;
     }
-    case 'released': change({ state: 'released', finishedAt: e.at, evidenceDigest: b.evidenceDigest, unresolvedReason: null }); break;
+    case 'released': change({ state: 'released', finishedAt: e.at, evidenceDigest: b.evidenceDigest, unresolvedReason: null, replacedBy: b.replacedBy ?? null }); break;
   }
   return state;
 }
