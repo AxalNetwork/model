@@ -1,4 +1,4 @@
-import { deriveId } from '#shared';
+import { deriveId } from '../contracts.ts';
 import type { Finding, PostureReport } from './evaluate.ts';
 
 /** What a person could do about one finding. It is text for a plan (#34) and starts nothing. */

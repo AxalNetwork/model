@@ -61,6 +61,15 @@ violated.
 ## Only for the host
 
 `openHostPosture` is what other code gets. It keeps the raw configuration inside and returns the report only.
+`readHostCapture` reads it with the host-only reads of the connector, which no client or model can see:
+
+```ts
+const read = () => readHostCapture(createHostReader(options), profile, { target: 'main', zone: 'example.com', clock, isCurrent });
+const report = await openHostPosture({ read, baseline, clock }).check(caller);
+```
+
+Rules of the account, Access, tokens and the DNS settings need `accountWide` in the profile. Without it those controls
+are `unknown`. A shortened answer is `unknown` too.
 
 | Refusal | When |
 | --- | --- |
@@ -101,9 +110,6 @@ An independent grade needs new cases from other people: see [posture-qualificati
 
 ## Not covered
 
-- **`collect` does not run over the shared connector yet.** It has to see rule expressions, Access policies and token
-  metadata. An operation of the connector is visible to every client, models included, and these must not be. It
-  needs reads that only the host can use. S04 builds that registry (#33), and `openHostPosture` takes any reader.
 - No real zone, and no independent human labels. Both gates stay open.
 - API tokens of a person. Only account tokens are listed, and only that person can read their own.
 - Rules inside custom rulesets, rate limits that are too high, mTLS, bot settings, email records.

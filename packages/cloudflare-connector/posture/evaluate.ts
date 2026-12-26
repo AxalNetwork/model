@@ -1,4 +1,4 @@
-import { AxalError, deriveId, digestOf, parseUtc } from '#shared';
+import { AxalError, deriveId, digestOf, parseUtc } from '../contracts.ts';
 import { CHECKS, SELF_GATED, WANTED, type Hit } from './checks.ts';
 import { controlOf, CONTROLS } from './controls.ts';
 import type { Baseline, Capture, Confidence, SectionName, Severity } from './contract.ts';
