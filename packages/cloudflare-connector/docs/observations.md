@@ -63,7 +63,7 @@ an attribution rule.
 `toReading` turns the error rate, the backlog or the age of the oldest message into the record of
 [#69](https://github.com/AxalNetwork/model/pull/69), `axal.operational-observation/1`. Unknown values keep their gap. A
 reading about a mixed or unknown version is unknown, so it can neither open nor close an incident. Development
-resources return null, because that record has no such environment.
+resources return null, because an incident belongs to a release. `toReadings` takes a list and counts what it drops.
 
 ## Paging and budgets
 
