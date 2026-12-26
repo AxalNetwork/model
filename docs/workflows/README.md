@@ -36,7 +36,7 @@ Import from [`index.ts`](../../src/workflows/map/index.ts). The types are in [`c
 - **A check in the browser is never permission**, and refusing a support session is no proof of who may pass.
 - **A sign-in that nobody waits for, that a `catch` swallows or that only one branch runs** does not count as established for the planner.
 - **An unknown is a row.** Computed statuses, package middleware, SQL built at run time and calls beyond five steps are
-  listed under `unknowns`, and the trace is then `partial`. All 15 labelled journeys are `partial`.
+  listed under `unknowns`, and the trace is then `partial`. All 23 labelled journeys are `partial`.
 - **No replay key found is not "safe to repeat".** `idempotency.status` is then `none-found`, and the write is listed as an unknown.
 - **A contract case is a test to write.** It states what the source says, not that the service does it.
 - **An unknown route, or a damaged trace, is an error.** So is a graph of another commit.
@@ -71,32 +71,41 @@ in view, so the second column shows that known faults are fixed and nothing more
 node --disable-warning=ExperimentalWarning src/workflows/map/score.ts --graph graph.db --git-dir mirror.git --golden fixtures/workflows/golden --misses
 ```
 
-## Accuracy on twelve role journeys
+## Accuracy on twenty role journeys
 
-Two more sets cover founders, investors, partners and advisors. Labels were frozen in Git before each first score. Each cell is found of labelled, then extra rows in brackets.
+Three more sets cover founders, investors, partners and advisors. Labels were frozen in Git before each first score. Each cell is found of labelled, then extra rows in brackets.
 
-| | Four journeys, **first run** | After fixes | Eight journeys, **first run** | After fixes |
-| --- | --- | --- | --- | --- |
-| Refusals | 40 of 46 (+19) | 40 of 46 (+45) | 71 of 79 (+3) | 71 of 79 (+3) |
-| Refusal codes | 35 of 40 (+5) | 35 of 40 (+5) | 60 of 71 (+11) | 60 of 71 (+11) |
-| Refuses before the first write | 32 of 40 (+8) | 40 of 40 | 66 of 71 (+5) | 68 of 71 (+3) |
-| What an authorization refusal compares | **3 of 10** (+1) | 8 of 10 | **10 of 16** (+3) | 10 of 16 (+2) |
-| Writes | 6 of 17 (+1) | 17 of 17 (+2) | 29 of 29 | 29 of 29 |
-| Frontend callers | 4 of 9 (+2) | 6 of 9 (+2) | 21 of 25 | 21 of 25 |
-| Early answers | 0 of 0 (+5) | 0 of 0 (+1) | 0 of 0 | 0 of 0 |
-| Replay key | 3 of 4 (+1) | 3 of 4 (+1) | 8 of 8 | 8 of 8 |
+| | Four journeys, **first run** | After fixes | Eight journeys, **first run** | After fixes | Eight more, **first run** | After fixes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Refusals | 40 of 46 (+19) | 40 of 46 (+45) | 71 of 79 (+3) | 71 of 79 (+3) | 63 of 73 (+7) | 63 of 73 (+7) |
+| Refusal codes | 35 of 40 (+5) | 35 of 40 (+5) | 60 of 71 (+11) | 60 of 71 (+11) | 60 of 63 (+3) | 60 of 63 (+3) |
+| Refuses before the first write | 32 of 40 (+8) | 40 of 40 | 66 of 71 (+5) | 68 of 71 (+3) | 57 of 63 (+6) | 57 of 63 (+6) |
+| What an authorization refusal compares | **3 of 10** (+1) | 9 of 10 | **10 of 16** (+3) | 15 of 16 (+2) | **14 of 15** (+6) | 14 of 15 (+4) |
+| Writes | 6 of 17 (+1) | 17 of 17 (+2) | 29 of 29 | 29 of 29 | 31 of 31 | 31 of 31 |
+| Frontend callers | 4 of 9 (+2) | 6 of 9 (+2) | 21 of 25 | 21 of 25 | 20 of 21 | 20 of 21 |
+| Early answers | 0 of 0 (+5) | 0 of 0 (+1) | 0 of 0 | 0 of 0 | 0 of 1 (+5) | 0 of 1 (+5) |
+| Replay key | 3 of 4 (+1) | 3 of 4 (+1) | 8 of 8 | 8 of 8 | 6 of 8 (+2) | 6 of 8 (+2) |
+| Access questions answered as labelled | not labelled | | not labelled | | 32 of 40 | 36 of 40 |
 
-**Only the first-run columns are blind.** Their output is saved unchanged: [four journeys](first-run-roles.txt), [eight journeys](first-run-roles-2.txt). The other columns are regression checks.
+**Only the first-run columns are blind.** Their output is saved unchanged: [four journeys](first-run-roles.txt), [eight journeys](first-run-roles-2.txt),
+[eight more](first-run-roles-3.txt). The other columns are regression checks.
 
 - The eight journeys, at `ff8f82596e4d0889904a74a712ec62a89900d7fb`, were picked by a hash after the tracer was committed. A model sub-session labelled them from source without seeing a trace. No person has checked them.
-- **Permission is the weakest row, so do not read a missing ground as a missing check.** Six grounds are still not found: a role asked by a helper inside a
-  condition, a check passed in as a function, a tagged SQL template, an SQL condition built by a function, and an id compared with a parameter.
-- Both sets have few journeys with an early answer or a notification, so they say little about those two.
+- **The last eight** (`fixtures/workflows/roles-3`) test the change that follows an own record, a handed-over check and a role helper. They were picked by a
+  hash and labelled by another model sub-session, while the change was being written. The change was committed before the labels were opened. The tracer
+  before the change finds 11 of 15 grounds on the same labels.
+- **Access questions** ask whether every request must pass a check of the session, the role, the person, the project and the sponsor. The first run stated one
+  check too firmly: a quota counted as a right. After the fix none is overstated, and four are understated.
+- **Do not read a missing ground as a missing check.** Three grounds are still not found: an SQL condition built by a function, an audience worked out
+  several calls away, and a field of the account that is only compared with null.
+- On 120 other changing routes, the change adds 23 grounds and removes none. Its author read all 23 in the source. One is doubtful: `contacts.ts:1780`,
+  a 404 for a missing row, is given the role that its helper also tests.
+- The sets have few journeys with an early answer or a notification, so they say little about those two.
 - The 45 extra refusals are mostly errors that one shared AI module throws and catches itself. They are marked `reaches: caught`.
 - Some thrown errors have no status that the source shows. They are listed under `unknowns`.
 
 ```bash
-node --disable-warning=ExperimentalWarning src/workflows/map/score.ts --graph graph.db --git-dir mirror.git --golden fixtures/workflows/roles-2 --misses
+node --disable-warning=ExperimentalWarning src/workflows/map/score.ts --graph graph.db --git-dir mirror.git --golden fixtures/workflows/roles-3 --misses
 ```
 
 ### To make a fresh set
@@ -122,7 +131,10 @@ node --disable-warning=ExperimentalWarning src/workflows/map/score.ts --graph gr
 an answer that a model gives in this role, and `analyseWorkflow` is the reference answer to compare it with. The research register is left out of the
 accepted evidence until its rights check says which documents this role may read.
 
-`analyseWorkflow` gives the analysis that rules alone make. It was run on 56 changing routes of StudioOS, and each result passed the check.
+**Grading.** `gradeAccess` in `score.ts` takes an admitted answer and the access labels of `roles-3`. It counts the questions answered as labelled, and lists
+separately each check that the answer states too firmly. The eight files are the first cases in this format whose author saw neither these rules nor a trace.
+
+`analyseWorkflow` gives the analysis that rules alone make. It was run on 120 changing routes of StudioOS, and each result passed the check.
 No model has been run in this role. The profile is proposed in pull request 79, and the gateway still answers `null` for
 this specialty, until the profile, its policy and independent cases are accepted.
 

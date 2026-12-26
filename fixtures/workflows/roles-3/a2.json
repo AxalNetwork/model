@@ -1,0 +1,242 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/advisors_services.ts",
+  "cloudflare-worker/src/routes/advisors.ts",
+  "cloudflare-worker/src/services/advisorPractice.ts",
+  "cloudflare-worker/src/services/advisorAccess.ts",
+  "cloudflare-worker/src/services/advisorLimits.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "PATCH /api/advisors/me/services/:id",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 4431,
+   "function": "updateMyAdvisorService"
+  },
+  {
+   "file": "frontend/src/lib/api/advisorServices.js",
+   "line": 5,
+   "function": "setPublication"
+  },
+  {
+   "file": "frontend/src/pages/advisor/expertise/ServicesZone.jsx",
+   "line": 185,
+   "function": "setPublication"
+  },
+  {
+   "file": "frontend/src/pages/advisor/expertise/ServicesZone.jsx",
+   "line": 225,
+   "function": "saveEdit"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 41,
+   "status": 400,
+   "code": "invalid_publication_state",
+   "condition": "publication_state is not draft, published or hidden",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 154,
+   "status": 404,
+   "code": null,
+   "condition": "no such service, or it belongs to another advisor",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 158,
+   "status": 400,
+   "code": null,
+   "condition": "kind is not fixed, package or retainer",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 163,
+   "status": 400,
+   "code": null,
+   "condition": "title is blank",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 171,
+   "status": 400,
+   "code": "price_required_with_currency",
+   "condition": "currency changes on a priced service without a new price",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 209,
+   "status": 404,
+   "code": null,
+   "condition": "the service was deleted before the update",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 210,
+   "status": 409,
+   "code": "revision_conflict",
+   "condition": "the service changed after the sent revision",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorLimits.ts",
+   "line": 44,
+   "status": 400,
+   "code": "too_long",
+   "condition": "title, duration note or scope is too long",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorLimits.ts",
+   "line": 62,
+   "status": 400,
+   "code": "currency_unsupported",
+   "condition": "currency is not supported",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorLimits.ts",
+   "line": 73,
+   "status": 400,
+   "code": "price_invalid",
+   "condition": "price_cents is not a whole non-negative number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorLimits.ts",
+   "line": 75,
+   "status": 400,
+   "code": "price_invalid",
+   "condition": "price_cents is implausibly large",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorPractice.ts",
+   "line": 205,
+   "status": 403,
+   "code": null,
+   "condition": "caller has no advisor licence and is not an admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/advisorPractice.ts",
+   "line": 208,
+   "status": 400,
+   "code": null,
+   "condition": "no advisor profile belongs to the caller",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/advisors_services.ts",
+   "line": 183,
+   "op": "update",
+   "table": "advisor_services"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "No unique key is involved. The UPDATE sets absolute values, and with a revision a repeat answers 409 (cloudflare-worker/src/routes/advisors_services.ts:195), but the revision is optional."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/advisors_services.ts:148",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/services/advisorPractice.ts:205",
+    "cloudflare-worker/src/services/advisorAccess.ts:43"
+   ],
+   "why": "The caller must hold the advisor licence or be an admin."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/advisors_services.ts:154",
+    "cloudflare-worker/src/services/advisorPractice.ts:208",
+    "cloudflare-worker/src/services/advisorAccess.ts:55",
+    "cloudflare-worker/src/services/advisorAccess.ts:57",
+    "cloudflare-worker/src/routes/advisors_services.ts:195"
+   ],
+   "why": "The advisor profile is found by the caller's own user id, and the service's advisor_id must be that profile; an admin gets no exemption."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No venture or project is involved."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "The handler is in advisors_services.ts, mounted by advisors.ts:1298. advisors.ts is in the window for its router middleware (66-70), which only runs schema bootstrap and refuses nothing.",
+  "On this route the 401 is answered by mapError (routes/_t13t14t15_helpers.ts) as detail 'Unauthorized', because requireAuth runs inside the handler's try.",
+  "advisorPractice.ts:205 and 208 take their codes from constants: 'advisor_licence_required' and 'advisor_profile_missing'.",
+  "advisorPractice.ts:208 is a 400, but it depends on the caller's own profile, so authority is 'person'; arguable.",
+  "The validation throws (advisors_services.ts:41, advisorLimits.ts) are answered at advisorPractice.ts:160 as 400 with the thrown code; labelled at the throw. mapError turns other errors into 400 or 500, for example a JSON body that is null or not an object.",
+  "Lines 209 and 210 follow the UPDATE, which changed no row; beforeFirstWrite is false by position.",
+  "advisorServicesApi.setPublication (lib/api/advisorServices.js) has no caller in frontend/src. ServicesZone.jsx:185 sends no revision."
+ ]
+}
