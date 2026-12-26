@@ -2,35 +2,35 @@
 
 State on 25 December 2026. All four issues stay open. The code is not on `main`, and no independent review is recorded.
 
-| Issue | Pull request | Guide |
-|---|---|---|
-| [#3](https://github.com/AxalNetwork/model/issues/3) register and rights | [41](https://github.com/AxalNetwork/model/pull/41) | [README](README.md) |
-| [#9](https://github.com/AxalNetwork/model/issues/9) ingestion and retrieval | [48](https://github.com/AxalNetwork/model/pull/48) | [RETRIEVAL](RETRIEVAL.md) |
-| [#21](https://github.com/AxalNetwork/model/issues/21) engineering memory | [50](https://github.com/AxalNetwork/model/pull/50) | [MEMORY](MEMORY.md) |
-| [#22](https://github.com/AxalNetwork/model/issues/22) bounded research | [51](https://github.com/AxalNetwork/model/pull/51) | [RESEARCH](RESEARCH.md) |
-
-41 is in the foundation branch of [42](https://github.com/AxalNetwork/model/pull/42). The other three were merged into each other after that, so one more
-pull request from `claude/loving-ride-v57ejx-retrieval` carries them into it.
-
-## Not done, and what each needs
-
-| Open point | Needs |
+| Pull request | Holds |
 |---|---|
-| The register counts (500, 500, 400 exact, 100 candidates) were **not** rechecked | Read access to the register, or an XLSX export for the command in [README](README.md) |
-| No private document has been indexed | The same access, and a reviewed rights decision for each document |
-| Retrieval misses the 98% thresholds: 89.5% recall, 69.6% citation support | Better choice of passage, then a **new** held-out set. The current one has been seen |
-| Embedding and reranking models were not compared | Local weights. The download host is blocked in the environment used |
-| One reader against two was only simulated | An authorized local model |
-| No lesson can be admitted | Signed reviews and policy rules from #4, and a holdout file from #5. See [INTERFACE](INTERFACE.md) |
+| [55](https://github.com/AxalNetwork/model/pull/55) | Intake, retrieval, memory and research, on the foundation of [42](https://github.com/AxalNetwork/model/pull/42) |
+| The one from `claude/loving-ride-v57ejx-knowledge`, on top of 55 | Everything new described below |
+
+Guides: [README](README.md) for the register, [RETRIEVAL](RETRIEVAL.md), [MEMORY](MEMORY.md), [RESEARCH](RESEARCH.md),
+[INTERFACE](INTERFACE.md) for other sessions, and the [RUNBOOK](RUNBOOK.md) for daily use.
+
+## What each issue still needs
+
+| Issue | Done | Open |
+|---|---|---|
+| [#3](https://github.com/AxalNetwork/model/issues/3) register | Reconciliation, rights, withdrawals and a resumable import. The counts reported in the issue are reproduced on invented rows | This code has not read the real register. The 100 pairs need a reviewer. Rights decisions for each document |
+| [#9](https://github.com/AxalNetwork/model/issues/9) retrieval | Structure-aware search, comparison command, answer checking | 84% recall and 65% citation support, not 98%. No model compared. No Drive document indexed |
+| [#21](https://github.com/AxalNetwork/model/issues/21) memory | Admission on real signatures and current rights, retelling check | No real lesson, because no signed independent review and no holdout file from the scorer exist |
+| [#22](https://github.com/AxalNetwork/model/issues/22) research | Benchmark for one and two readers, run on real questions without a model | A run with an approved local model and real review times |
 
 ## How far to trust this
 
-Two other sessions reviewed the code by trying to break it. They reproduced 16 and 23 defects, which are fixed
-and have regression tests. Both ran under the author's account, so they do not count as independent review. No
-second look has been taken at the fixes themselves.
+Three reviews by other sessions, up to pull request 55, reproduced 16, 23 and 12 defects. They are fixed, except one that is a
+documented limit. On the newer branch a separate agent of the same session reproduced 17 more. They are fixed too, except two
+documented limits: long code lines and invented adverbs. A second agent then found nine faults in those fixes, which are
+fixed as well. The last fixes have only been checked with that agent's
+reproductions and on the development questions. All sessions ran under one account, so none of this is
+independent review.
 
 ## Next steps
 
-1. Recheck the register counts first. Everything about private sources waits for that.
-2. Improve which passage is quoted, using the dev set only. It is the largest gap: the right file is usually found.
-3. Have a person check the PDF reader on real documents. Its tests use small, hand-made files.
+1. Connect Drive or export the register, then work through section 7 of the [RUNBOOK](RUNBOOK.md#7-before-real-use-checks-that-still-need-the-real-thing).
+2. Approve weights for one embedding and one reranking model, then run `compare`. Most misses use other words than the code, so this
+   is where the gain is.
+3. Write a new frozen question set, with a person reviewing it. Both earlier sets are spent.
