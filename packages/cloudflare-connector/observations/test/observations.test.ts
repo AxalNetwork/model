@@ -18,11 +18,11 @@ const pick = (list: Observation[], metric: string, labels: Record<string, string
 const refuses = (code: string) => (e: unknown) => (e as { code?: string }).code === code;
 
 test('a complete window gives totals, the worst hour of a percentile, and no identifiers', async () => {
-  const { port, graph } = open(); fill(port, 6, (h) => invocation(100, h === 3 ? 7 : 0, 1_000 * h));
+  const { port, graph } = open(); fill(port, 6, (h) => invocation(100, h === 3 ? 7 : 0, 2_000 * h));
   const all = await graph.read('cf.worker.invocations', 'alpha-api', span(6));
   assert.deepEqual(pick(all, 'requests').value, { state: 'observed', value: 600 });
   assert.deepEqual(pick(all, 'errors').value, { state: 'observed', value: 7 });
-  assert.deepEqual(pick(all, 'cpu_p99').value, { state: 'observed', value: 6_000 });
+  assert.deepEqual(pick(all, 'cpu_p99').value, { state: 'observed', value: 12_000 });
   assert.equal(pick(all, 'cpu_p99').aggregate, 'max_of_buckets');
   assert.equal(pick(all, 'requests').completeness.state, 'complete');
   assert.deepEqual(pick(all, 'requests').sampling, { state: 'unknown' }, 'the dataset documents no sample interval');
@@ -279,11 +279,11 @@ test('a bill stays with the account, and shared cost is never given to a resourc
   assert.deepEqual(pick(observations, 'billed_cost').value, { state: 'observed', value: 34_000_000 });
   assert.deepEqual(observations[0]?.attribution, { state: 'shared', across: 'alpha-account' });
   const plain = attribute(bill);
-  assert.deepEqual(plain, { state: 'complete', totalMicros: 34_000_000, direct: [{ zone: 'alpha-zone', costMicros: 9_000_000 }], shared: [{ service: 'Workers Requests', costMicros: 25_000_000 }], allocated: [] });
+  assert.deepEqual(plain, { state: 'complete', totalMicros: 34_000_000, direct: [{ zone: 'alpha-zone', costMicros: 9_000_000 }], shared: [{ service: 'Workers Requests', costMicros: 25_000_000 }], outsideMicros: 0, rejected: [], allocated: [] });
   const rule = { service: 'Workers Requests', resource: 'alpha-api', share: 0.6, approvedBy: 'human:owner-1' };
   const split = attribute(bill, [rule]);
   assert.deepEqual(split.allocated.map((x) => x.costMicros), [15_000_000]); assert.deepEqual(split.shared.map((x) => x.costMicros), [10_000_000]);
-  for (const bad of [[{ ...rule, approvedBy: 'agent:me' }], [rule, { ...rule, resource: 'x', share: 0.5 }], [{ ...rule, share: -1 }]]) assert.deepEqual(attribute(bill, bad), plain);
+  for (const [reason, bad] of [['NOT_APPROVED', [{ ...rule, approvedBy: 'agent:me' }]], ['SHARES_INVALID', [rule, { ...rule, resource: 'x', share: 0.5 }]], ['SHARES_INVALID', [{ ...rule, share: -1 }]], ['NO_SUCH_COST', [{ ...rule, service: 'R2' }]]] as const) assert.deepEqual(attribute(bill, bad), { ...plain, rejected: [{ service: bad[0].service, reason }] });
   const check = costAnomalies(bill);
   assert.ok(check.state === 'checked'); assert.deepEqual(check.anomalies.map((x) => [x.service, x.ratio]), [['Workers Requests', 4.5]]);
   assert.doesNotMatch(JSON.stringify([bill, observations]), new RegExp(`${A}|${zone}|private name`));
@@ -316,7 +316,7 @@ test('small guards: a disabled dataset, an incomplete history, zero events, late
   const { bill, observations } = await late.rest.billing('alpha-account', { from: '2026-12-19T00:00:00.000Z', to: '2026-12-20T00:00:00.000Z' });
   assert.deepEqual(observations[0]?.value, { state: 'unknown', reason: 'unsettled', lowerBound: 1_000_000 }); assert.equal(attribute(bill).state, 'partial');
 
-  const charges = [1, 2, 3].map((d) => ({ day: `2026-12-0${d}`, service: 'R2', costMicros: d === 3 ? 90_000_000 : 1, currency: 'USD', zone: null, quantity: 1, unit: 'x' }));
+  const charges = [1, 2, 3].map((d) => ({ day: `2026-12-0${d}`, service: 'R2', costMicros: d === 3 ? 90_000_000 : 1, currency: 'USD', zone: null, outside: false, quantity: 1, unit: 'x' }));
   assert.deepEqual(costAnomalies({ state: 'read', complete: true, charges }), { state: 'checked', anomalies: [], skipped: [{ service: 'R2', reason: 'TOO_FEW_DAYS' }] });
 
   const clock = new ManualClock(NOW); const budget = new QueryBudget(clock, { graphql: { requests: 1, perMs: 1_000 }, rest: { requests: 1, perMs: 1_000 }, maxRequestsPerRead: 1 });

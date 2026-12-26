@@ -17,6 +17,7 @@ export const UNKNOWN_REASONS = [
   'permission_denied',
   'truncated', // more rows than we could page through
   'malformed',
+  'inconsistent', // two numbers of one answer contradict each other, such as more errors than requests
   'foreign_rows', // the answer held rows of something else, so it cannot be trusted
   'transport_failed',
   'cost_not_available', // there is usage without a price
