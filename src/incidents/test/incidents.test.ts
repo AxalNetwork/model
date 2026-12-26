@@ -14,13 +14,13 @@ for (const scenario of scenarios) it(`scenario ${scenario.id}: keeps the first p
   let before = 'none';
   scenario.events.forEach((_, i) => {
     assert.deepEqual(e.ingest([events[i]!]).refused, []);
-    const incident = e.incidents()[0];
+    const incident = e.releases()[0];
     assert.equal(incident?.state ?? null, scenario.expect.states[i], `after event ${i}`);
     if (incident) { step(before, incident.state); before = incident.state; }
-    outbox.plan(e.incidents());
+    outbox.plan(e.releases());
     outbox.drain();
   });
-  const incident = only(e.incidents());
+  const incident = only(e.releases());
   const { original } = incident;
   assert.deepEqual([original!.stage, original!.kind, original!.status, original!.reason], scenario.expect.original);
   assert.equal(incident.state, scenario.expect.final);
@@ -31,7 +31,7 @@ for (const scenario of scenarios) it(`scenario ${scenario.id}: keeps the first p
   for (let round = 0; round < 30; round += 1) {
     const other = engine();
     other.ingest(shuffled([...events, ...events], next));
-    assert.equal(canonicalize(other.incidents()), canonicalize(e.incidents()));
+    assert.equal(canonicalize(other.releases()), canonicalize(e.releases()));
   }
   const text = renderTimeline(incident);
   assert.match(text, new RegExp(`First problem: .*${original!.stage}/${original!.kind} ${original!.status}`));
@@ -56,7 +56,7 @@ it('another release, host, service, stage, environment or job never closes an in
   for (const pass of [smoke('passed', { start: 6, at: 7, releaseSha: OLD, servedSha: OLD }), smoke('passed', { start: 6, at: 7, host: APP }), smoke('passed', { start: 6, at: 7, environment: 'staging' }), smoke('passed', { start: 6, at: 7, stage: 'health' }), smoke('passed', { start: 6, at: 7, work: digestOf('another probe') })]) {
     const e = engine();
     e.ingest([down, pass]);
-    assert.equal(e.incidents()[0]!.state, 'open');
+    assert.equal(e.releases()[0]!.state, 'open');
   }
 });
 it('a queue delay ends for each run by itself, or by a wait that began later', () => {
@@ -123,7 +123,7 @@ it('a finished rollback is reported, then confirmed by every affected host, and 
 it('says when a later release was verified, and stays open', () => {
   const e = engine();
   e.ingest([smoke('failed', { start: 2, at: 3 })]);
-  const id = only(e.incidents()).id;
+  const id = only(e.releases()).id;
   e.ingest([version(WWW, OLD, 9, OLD)]);
   assert.deepEqual([e.incident(id)!.state, e.incident(id)!.uncertainty], ['open', ['a-later-release-was-verified']]);
 });
@@ -131,7 +131,7 @@ it('says when a later release was verified, and stays open', () => {
 it('a person takes an incident: a new problem or a new failure is not covered', () => {
   const e = engine();
   e.ingest([fail]);
-  const { id } = only(e.incidents());
+  const { id } = only(e.releases());
   for (const actor of ['agent:planner', 'human:', 'jane@example.test']) assert.throws(() => e.acknowledge(id, actor), { code: 'INCIDENT_ACTOR_INVALID' });
   assert.throws(() => e.acknowledge('inc_nope', 'human:operator'), { code: 'INCIDENT_UNKNOWN' });
   assert.deepEqual([e.acknowledge(id, 'human:operator').state, e.acknowledge(id, 'human:operator').acknowledgedBy], ['acknowledged', ['human:operator']]);
@@ -176,12 +176,12 @@ it('300 random histories end in one state in any order, with repeats, batches an
     let before = 'none';
     for (const one of shuffled([...events, ...events.slice(0, 5)], next)) {
       e.ingest([one]);
-      const now = e.incidents()[0]?.state ?? 'none';
+      const now = e.releases()[0]?.state ?? 'none';
       step(before, now);
       before = now;
       if (next() < 0.2) e = IncidentEngine.restore(e.checkpoint(), { scope, clock: clock() });
     }
-    assert.equal(canonicalize(e.incidents()), canonicalize(straight.incidents()), `seed ${seed}`);
+    assert.equal(canonicalize(e.releases()), canonicalize(straight.releases()), `seed ${seed}`);
     assert.equal(e.checkpoint(), straight.checkpoint(), `seed ${seed}`);
   }
 });
@@ -207,17 +207,17 @@ it('an older checkpoint and out-of-order replay keep the first failure and send 
   const outbox = new Outbox({ sink });
   const e = engine();
   let old = '';
-  events.forEach((one, i) => { e.ingest([one]); outbox.plan(e.incidents()); outbox.drain(); if (i === 1) old = e.checkpoint(); });
+  events.forEach((one, i) => { e.ingest([one]); outbox.plan(e.releases()); outbox.drain(); if (i === 1) old = e.checkpoint(); });
   const sent = sink.messages.map((message) => message.kind);
   assert.deepEqual(sent, ['opened', 'updated', 'updated', 'recovered']);
   const again = IncidentEngine.restore(old, { scope, clock: clock() });
   again.ingest(shuffled(events, random(3)));
-  assert.equal(canonicalize(again.incidents()), canonicalize(e.incidents()));
-  assert.equal(only(again.incidents()).original!.at, at(5));
+  assert.equal(canonicalize(again.releases()), canonicalize(e.releases()));
+  assert.equal(only(again.releases()).original!.at, at(5));
   // With the ledger, nothing is sent. Without it, the receiver can drop the repeat by its key.
-  assert.equal(outbox.plan(again.incidents()).queued, 0);
+  assert.equal(outbox.plan(again.releases()).queued, 0);
   const blank = new Outbox({ sink: new MemorySink() });
-  blank.plan(again.incidents());
+  blank.plan(again.releases());
   assert.equal(only(blank.deliveries()).message.key, sink.messages.at(-1)!.key);
 });
 it('refuses a checkpoint that was changed, is of another repository or holds a bad record', () => {
@@ -244,8 +244,8 @@ it('the timeline shows scope, doubt, the next read and a regression, and stays b
 it('a caller cannot change the state of the engine through an answer', () => {
   const e = engine();
   e.ingest([fail]);
-  const incident: Incident = only(e.incidents());
+  const incident: Incident = only(e.releases());
   incident.state = 'recovered';
   incident.tracks.length = 0;
-  assert.equal(only(e.incidents()).state, 'open');
+  assert.equal(only(e.releases()).state, 'open');
 });

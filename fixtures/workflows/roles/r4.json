@@ -1,0 +1,151 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/advisor.ts",
+  "cloudflare-worker/src/services/aiRouter.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/advisor/transcribe",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 1498,
+   "function": "transcribe"
+  },
+  {
+   "file": "frontend/src/components/advisor/PersonalAdvisor.jsx",
+   "line": 2184,
+   "function": "useMicRecorder"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": "unauthenticated",
+   "condition": "no valid session",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 140,
+   "status": 403,
+   "code": "role_preview_read_only",
+   "condition": "admin writing from a founder/exploring preview, not a support session",
+   "authority": [
+    "role",
+    "support-session"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 670,
+   "status": 503,
+   "code": "disabled",
+   "condition": "Eadwyn switched off by deploy or operator",
+   "authority": [
+    "feature-flag"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 692,
+   "status": 423,
+   "code": "user_locked",
+   "condition": "this user's advisor access is locked",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3273,
+   "status": 503,
+   "code": "ai_unavailable",
+   "condition": "no Workers AI binding",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3284,
+   "status": 400,
+   "code": "no_audio",
+   "condition": "audio missing",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3285,
+   "status": 413,
+   "code": "audio_too_large",
+   "condition": "base64 audio over 6 MB",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3293,
+   "status": 400,
+   "code": "invalid_audio",
+   "condition": "audio is not valid base64",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3295,
+   "status": 400,
+   "code": "no_audio",
+   "condition": "decoded audio is empty",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisor.ts",
+   "line": 3317,
+   "status": 502,
+   "code": "transcribe_failed",
+   "condition": "AI run refused (budget, pause, capacity) or failed",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 1457,
+   "op": "insert",
+   "table": "ai_usage_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "auth.ts:689 only throws; the 401 body is built by app.onError (index.ts:1837) with error 'unauthenticated'. Session/licence resolution inside getCurrentUser is outside the window.",
+  "user_sessions.last_seen_at (auth.ts:680, memoised session resolution, normally already run by app-wide middleware) is not counted as the handler's first write.",
+  "Line 140 returns rolePreviewRefusal's answer (util/investorPreview.ts:39, outside the window). It runs only when the preview header is sent.",
+  "Line 670 (refuseWhenKilled) decides and answers; it is passed on at 688 and 3270. Its `error` is a sentence; the code used is `reason`.",
+  "Line 692: reason is normally user_locked; 'disabled' is possible only if the switch is thrown between the two checks.",
+  "Line 3317 lumps budget refusals and model failures into one 502; the cause is in `refusal`. Authority left empty because the line decides only on whether the run succeeded.",
+  "aiRouter.run returns result objects, not HTTP responses, so its refusals are not labelled separately. Its row at 1457 is written on nearly every outcome. aiRouter.ts:1451 needs agentId and is not reachable. Budget holds and settlements are written in aiBudget.ts, outside the window.",
+  "ensureGuardrailColumns runs only ALTER TABLE statements (DDL); not counted as a write.",
+  "The handler passes no idempotency key, so a repeated request transcribes and charges again.",
+  "Silence returns 200 with empty text at 3327, after the main work."
+ ]
+}

@@ -18,6 +18,9 @@ export interface Golden {
   refusals: { file: string; line: number; status: number; code: string | null; authority: string[]; beforeFirstWrite: boolean }[];
   writes: { file: string; line: number; op: string; table: string }[];
   idempotency: { status: string; table?: string | null; columns?: string[] };
+  /** Only in the later label sets. */
+  earlyReturns?: { file: string; line: number }[];
+  notifications?: { file: string; line: number }[];
 }
 export interface Score { labels: number; found: number; missed: string[]; extras: string[] }
 const set = (want: string[], have: string[]): Score => {
@@ -41,6 +44,8 @@ export function scoreTrace(trace: WorkflowTrace, golden: Golden): Record<string,
     authority: set(authority.flatMap((guard) => known.get(place(guard))!.authority.map((kind) => `${place(guard)} ${kind}`)), authority.flatMap((guard) => guard.basis.map((item) => `${place(guard)} ${item.kind}`))),
     writes: set(golden.writes.map((item) => `${item.file}:${item.line} ${item.op} ${item.table}`), trace.effects.filter((item) => inside(item.ref.path, item.in) && ['insert', 'update', 'delete'].includes(item.op)).map((item) => `${item.ref.path}:${item.ref.startLine} ${item.op} ${item.target}`)),
     frontend: set(golden.frontend.map((item) => `${item.file}:${item.line}`), trace.frontend.filter((item) => item.distance <= 1).map((item) => `${item.ref.path}:${item.ref.startLine}`)),
+    ...(golden.earlyReturns ? { earlyReturns: set(golden.earlyReturns.map((item) => `${item.file}:${item.line}`), trace.exits.filter((item) => item.phase === 'handler' && inside(item.ref.path, item.in)).map((item) => `${item.ref.path}:${item.ref.startLine}`)) } : {}),
+    ...(golden.notifications ? { notifications: set(golden.notifications.map((item) => `${item.file}:${item.line}`), trace.effects.filter((item) => item.kind === 'notification' && inside(item.ref.path, item.in)).map((item) => `${item.ref.path}:${item.ref.startLine}`)) } : {}),
     replay: set([golden.idempotency.status === 'proven' ? `${golden.idempotency.table} ${(golden.idempotency.columns ?? []).join(',')}` : 'none'], trace.idempotency.status === 'proven' ? trace.idempotency.keys.map((key) => `${key.table} ${key.columns.join(',')}`) : ['none']),
   };
 }
