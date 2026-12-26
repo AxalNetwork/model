@@ -32,11 +32,12 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 In TypeScript, skip the server and use the connector directly:
 
 ```ts
-import { functionTools, LOCAL_SYSTEM_RULE, runFunctionCall } from '../packages/cloudflare-connector/index.ts';
+import { functionTools, localSystemRule, runFunctionCall } from '../packages/cloudflare-connector/index.ts';
+import { brokerRendering as rendering } from '../packages/cloudflare-connector/host/index.ts';
 
 const tools = functionTools(connector); // for the chat template
-messages.push({ role: 'system', content: LOCAL_SYSTEM_RULE });
-messages.push(await runFunctionCall(connector, call)); // never throws for a bad call
+messages.push({ role: 'system', content: localSystemRule(rendering) });
+messages.push(await runFunctionCall(connector, call, { rendering })); // never throws for a bad call
 ```
 
 ## A real host
@@ -44,12 +45,15 @@ messages.push(await runFunctionCall(connector, call)); // never throws for a bad
 Write an entry file that builds the connector, as in [host.ts](../examples/host.ts), and then:
 
 ```ts
-await serveStdio(openProject(host), { input: process.stdin, output: process.stdout });
+const { connector } = await openProject(host);
+await serveStdio(connector, { input: process.stdin, output: process.stdout });
 ```
 
 - One server process serves one project and one principal. A client cannot switch either.
 - The host reads the profile and the credential itself. Neither belongs in `.mcp.json`, in `config.toml` or
   in an environment variable that the client sees.
+- An application in another repository installs the [package](packaging.md) and does the same.
+- Host-only reads have no tool. A posture check runs in the host and offers its findings as a tool of its own.
 - Write logs to stderr. Anything else on stdout breaks the protocol.
 
 ## What a client gets
