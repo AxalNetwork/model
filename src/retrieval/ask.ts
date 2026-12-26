@@ -1,11 +1,11 @@
-import type { LedgerEntry } from '../intake/index.ts';
+import { utcMs, type LedgerEntry } from '../intake/index.ts';
 import { randomBytes } from 'node:crypto';
 import { conflictBetween, environments, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import type { Embedder, Reranker } from './embed.ts';
 import { DEFAULT_STRATEGY, find, type Strategy } from './find.ts';
 import type { CodeGraph } from './graph.ts';
 import { windowFor } from './quote.ts';
-import { certainty, MIN_CERTAINTY } from './rank.ts';
+import { certainty, CROWD, givesAmount, MIN_CERTAINTY, NO_CROWD } from './rank.ts';
 import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
 
@@ -35,9 +35,9 @@ export type AskOptions = {
 };
 /** Clock and ledger are read each time, so a later check sees what changed in between. */
 export const filterOf = (o: AskOptions): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), ...(o.where ? { where: o.where } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
-export const POLICY = 'ask/3';
+export const POLICY = 'ask/4';
 
-const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b/i;
+const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|did (?:the|our) (?:last|latest|most recent)|so far (?:this|today)|is there (?:an?|any) (?:open|ongoing|active)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b|\bnow\s*\?\s*$/i;
 /** Asks how to do or check something, which a document can answer even when it is about a running system. */
 const PROCEDURE = /^\s*(?:how|where|what|which command)\b.{0,20}\b(?:do|can|should|would|must)\s+(?:i|we|you|an? \w+)\b/i;
 export const needsLive = (q: string) => LIVE.test(q) && !PROCEDURE.test(q);
@@ -105,12 +105,14 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     const line = defined.get(hit.chunkId), anchor = line === undefined ? -1 : hit.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0);
     const w = windowFor(question, parts, weights, QUOTE_CHARS, anchor);
     if (!w) continue;
+    // A question for an amount is not answered by a passage without one.
+    if (!defined.size && !givesAmount(question, `${hit.text.slice(w.from, w.to)} ${hit.heading.join(' ')}`)) continue;
     // Without the refused sentences, what is left must still be about the question.
     if (parts.some((x) => !x.ok)) { const have = new Set(terms([hit.text.slice(w.from, w.to), hit.title, ...hit.heading].join(' '))); if (q.reduce((s, t) => s + (have.has(t) ? weights.get(t)! : 0), 0) / total < MIN_LEFT) continue; }
     if (!passages.length) {
-      // The next passage that would be judged. One beside the leader in the same file supports it, so it is no rival.
-      const rival = candidates.slice(i + 1).find((c) => !(live && c.hit.lane !== 'live'));
-      sure = defined.size ? 1 : round(certainty(sg, hit.score - (rival?.hit.score ?? 0), unknown));
+      // Only passages that would be judged count. In a small collection there is no crowd to stand out from, which proves less.
+      const others = candidates.slice(i + 1).filter((c) => !(live && c.hit.lane !== 'live'));
+      sure = defined.size ? 1 : round(certainty(sg, others[CROWD - 1] ? hit.score - others[CROWD - 1]!.hit.score : NO_CROWD, unknown));
       if (sure < floor) break;
     }
     passages.push({ hit, quote: hit.text.slice(w.from, w.to), from: w.from, focus: hit.text.slice(w.focusFrom, w.focusTo), focusFrom: w.focusFrom });
@@ -145,11 +147,29 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (claims.length >= (o.maxClaims ?? 3)) break;
   }
   if (!claims.length) return refuse('weak_evidence', [...notes].sort());
+  for (const n of signsOfAge(claims, o, f)) notes.add(n);
   const answer: Answer = { status: 'answered', question, answer: claims.map((c, i) => `${c.text} [${i + 1}]`).join('\n'), claims, conflicts, reason: null, notes: [...notes].sort(), certainty: sure, leads: [] };
   const out = release(answer, o, filter);
   if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
   if (o.useCache !== false) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
   return out;
+}
+
+/** After this long without a fresh look at the source, an answer from a document says so. */
+const OLD = 180 * 86_400_000;
+/**
+ * Signs that a cited text has fallen behind. They are notes and not refusals: an old document can still be right.
+ * A path is only called missing if this reader may read all code of the scope, so the note reveals nothing hidden.
+ */
+function signsOfAge(claims: Answer['claims'], o: AskOptions, f: Filter): string[] {
+  const out = new Set<string>(), whole = !!o.commit && o.reader.lanes.includes('code') && !o.reader.paths && !o.where;
+  for (const c of claims.flatMap((x) => x.citations)) {
+    const h = o.store.recheck(c.chunkId, f);
+    if (!h || (h.lane === 'code' && !/\.mdx?$/.test(h.sourceId))) continue;
+    if (h.lane === 'research' && utcMs(f.now) - utcMs(h.observedAt) > OLD) out.add('a_cited_document_was_last_checked_long_ago');
+    if (whole) for (const m of c.quote.matchAll(/(?<![\w./-])(?:[\w-]+\/)+[\w-]+\.(?:[cm]?[jt]sx?|py|sql|toml|ya?ml)\b(?!\/)/g)) if (o.store.hasCode(f) && !o.store.hasCode(f, m[0])) out.add('a_cited_document_names_a_file_that_is_not_there');
+  }
+  return [...out];
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
@@ -167,6 +187,6 @@ function release(a: Answer, o: AskOptions, filter: () => Filter): Answer | null 
 }
 
 /** For a model prompt. The marker is random, so text inside a passage cannot close its own block. */
-export function untrustedBlock(c: Citation, marker = randomBytes(16).toString('hex')): string {
+export function untrustedBlock(c: Pick<Citation, 'quote'>, marker = randomBytes(16).toString('hex')): string {
   return `BEGIN_EVIDENCE_UNTRUSTED_${marker}\n${c.quote}\nEND_EVIDENCE_UNTRUSTED_${marker}`;
 }

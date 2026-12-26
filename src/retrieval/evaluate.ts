@@ -46,7 +46,7 @@ export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number 
   const keys = set.cases.map((c) => tokens(c.question).join(' '));
   if (new Set(keys).size !== keys.length || new Set(set.cases.map((c) => c.id)).size !== keys.length) throw new RetrievalError('the case set repeats a question or an id');
   const failures: { id: string; got: string }[] = [], times: number[] = [], kinds = new Map<string, { right: number; of: number }>();
-  let files = 0, passages = 0, answerable = 0, answeredRight = 0, supported = 0, claims = 0, abstained = 0, unanswerable = 0, unauthorized = 0, mrr = 0, led = 0, refused = 0;
+  let covered = 0, files = 0, passages = 0, answerable = 0, answeredRight = 0, supported = 0, claims = 0, abstained = 0, unanswerable = 0, unauthorized = 0, mrr = 0, led = 0, refused = 0;
   const f = () => filterOf(o);
   for (const c of set.cases) {
     const start = clock();
@@ -67,6 +67,7 @@ export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number 
       continue;
     }
     answerable++;
+    if (needs.every((n) => a.claims.some((cl) => cl.support.verdict === 'supported' && good(cl, n)))) covered++;
     const top = (await find(c.question, f(), o)).candidates.slice(0, 5).map((x) => x.hit), rank = top.findIndex((h) => inFile(needs[0]!, h));
     const seen = needs.every((n) => top.some((h) => holds(n, h, h.text)));
     if (needs.every((n) => top.some((h) => inFile(n, h)))) files++;
@@ -77,11 +78,12 @@ export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number 
   }
   times.sort((a, b) => a - b);
   const at = (p: number) => Math.round(times[Math.min(times.length - 1, Math.floor(times.length * p))] ?? 0);
+  const citationCoverage = ratio(covered, answerable);
   const recallAt5 = ratio(files, answerable), passageRecallAt5 = ratio(passages, answerable), citationSupport = ratio(supported, claims), correctAnswers = ratio(answeredRight, answerable), correctAbstentions = ratio(abstained, unanswerable);
   const meets = (r: Ratio) => r.rate !== null && r.rate >= THRESHOLD;
   const blockers = [
     ...(set.corpus === 'real' ? [] : ['corpus_is_synthetic']), ...(set.independentReviewer && set.independentReviewer !== set.author ? [] : ['no_independent_reviewer']),
-    ...(meets(recallAt5) ? [] : ['recall_below_threshold']), ...(meets(passageRecallAt5) ? [] : ['passage_recall_below_threshold']), ...(meets(citationSupport) ? [] : ['citation_support_below_threshold']), ...(unauthorized ? ['unauthorized_retrieval'] : []),
+    ...(meets(recallAt5) ? [] : ['recall_below_threshold']), ...(meets(passageRecallAt5) ? [] : ['passage_recall_below_threshold']), ...(meets(citationSupport) ? [] : ['citation_support_below_threshold']), ...(meets(citationCoverage) ? [] : ['citation_coverage_below_threshold']), ...(unauthorized ? ['unauthorized_retrieval'] : []),
     // Without these, a system that refuses nearly everything would look perfect on the few answers it gives.
     ...(meets(correctAnswers) ? [] : ['answers_below_threshold']), ...(meets(correctAbstentions) ? [] : ['abstentions_below_threshold']),
     ...(answerable >= MIN_ANSWERABLE && unanswerable >= MIN_UNANSWERABLE ? [] : ['too_few_cases']),
@@ -90,9 +92,11 @@ export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number 
     set: set.name, corpus: set.corpus, caseDigest: digestOf(set.cases), cases: set.cases.length,
     /** The right file among the first five passages, and the right passage itself. */
     recallAt5, passageRecallAt5, meanReciprocalRank: answerable ? Math.round((mrr / answerable) * 1e4) / 1e4 : null,
-    citationSupport, correctAnswers, correctAbstentions, /** Refusals of an answerable question whose leads still show the place. */ refusalsWithTheRightLead: ratio(led, refused),
+    /** Claims with a right citation, among the claims made. It says nothing about questions that were refused. */ citationSupport,
+    /** Answerable questions, refused ones included, whose whole answer is given by right citations. */ citationCoverage,
+    correctAnswers, correctAbstentions, /** Refusals of an answerable question whose leads still show the place. */ refusalsWithTheRightLead: ratio(led, refused),
     byKind: Object.fromEntries([...kinds].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, ratio(v.right, v.of)])),
-    latencyMs: { p50: at(0.5), p95: at(0.95) }, unauthorizedRetrievals: unauthorized, thresholdsMet: meets(recallAt5) && meets(citationSupport) && !unauthorized,
+    latencyMs: { p50: at(0.5), p95: at(0.95) }, unauthorizedRetrievals: unauthorized, thresholdsMet: meets(recallAt5) && meets(citationSupport) && meets(citationCoverage) && !unauthorized,
     qualified: blockers.length === 0, blockers, failures,
   };
 }

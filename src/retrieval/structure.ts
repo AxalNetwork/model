@@ -19,9 +19,23 @@ function blocks(lines: string[], units: Unit[]): Block[] {
 }
 
 const literal = (n: ts.Node | undefined) => (n && ts.isStringLiteralLike(n) ? n.text : null);
+/** `const [open, setOpen] = useState()` declares two names. */
+const bound = (n: ts.BindingName): string[] => (ts.isIdentifier(n) ? [n.text] : n.elements.flatMap((e) => (ts.isOmittedExpression(e) ? [] : bound(e.name))));
+/** What a reader of a page would call an element: its label, its place or the text on it. */
+const LABELS = new Set(['path', 'to', 'href', 'id', 'name', 'title', 'label', 'aria-label', 'placeholder', 'heading']);
+function elementName(n: ts.JsxElement | ts.JsxSelfClosingElement, inside = true): string | null {
+  const open = ts.isJsxElement(n) ? n.openingElement : n, words: string[] = [];
+  for (const a of open.attributes.properties) if (ts.isJsxAttribute(a) && ts.isIdentifier(a.name) && LABELS.has(a.name.text) && a.initializer && ts.isStringLiteral(a.initializer)) words.push(a.initializer.text);
+  const text = ts.isJsxElement(n) ? n.children.filter(ts.isJsxText).map((t) => t.text.trim()).filter(Boolean).join(' ') : '';
+  if (/^h[1-6]$|^button$/i.test(ts.isIdentifier(open.tagName) ? open.tagName.text : '') && text) words.push(text);
+  // A plain wrapper goes by the names of what it holds.
+  if (!words.length && inside && ts.isJsxElement(n)) words.push(...n.children.flatMap((c) => (ts.isJsxElement(c) || ts.isJsxSelfClosingElement(c) ? elementName(c, false) ?? [] : [])).slice(0, 4));
+  return words.length ? words.join(' ').slice(0, 80) : null;
+}
 /** What a node declares: a symbol, or the route it registers. */
-function nameOf(n: ts.Node): string | null {
-  if (ts.isVariableStatement(n)) return n.declarationList.declarations.map((d) => d.name).filter(ts.isIdentifier).map((d) => d.text).join(' ') || null;
+function nameOf(n: ts.Node, whole = true): string | null {
+  if (ts.isVariableStatement(n)) return n.declarationList.declarations.flatMap((d) => bound(d.name)).join(' ') || null;
+  if (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) return elementName(n, whole);
   if (ts.isExpressionStatement(n)) {
     const call = ts.isAwaitExpression(n.expression) ? n.expression.expression : n.expression;
     if (!ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return null;
@@ -54,9 +68,9 @@ function script(path: string, text: string, lines: string[]): Unit[] {
     let cursor = from, names: string[] = [], run: string | null = null, last = from;
     const flush = (end: number) => { if (end >= cursor) out.push({ start: cursor, end, heading: names.length ? [...heading, names.join(' ')] : heading }); cursor = Math.max(cursor, end + 1); names = []; };
     for (const n of nodes) {
-      const start = first(n, cursor), end = at(n.getEnd()), name = nameOf(n);
+      const start = first(n, cursor), end = at(n.getEnd()), big = size(start, end) > WHOLE, name = nameOf(n, !big);
       if (end < cursor) continue;
-      if (size(start, end) > WHOLE) {
+      if (big) {
         flush(start - 1);
         const inner: ts.Node[] = []; ts.forEachChild(n, (c) => { inner.push(c); });
         // A wrapper with one line of its own is passed through until something can be cut.
@@ -131,6 +145,18 @@ function packed(lines: string[], units: Unit[]): Unit[] {
   return out;
 }
 
+/** A workflow's own name leads to each of its parts, also to a step far below it. */
+function workflow(lines: string[], units: Unit[]): Unit[] {
+  const name = lines.map((l) => /^name:\s*(.+)$/.exec(l)?.[1]).find((x) => x)?.replace(/^['"]|['"]$/g, '');
+  return units.map((u) => ({ ...u, heading: ['workflow', ...(name && !u.heading.includes(name) ? [name] : []), ...u.heading] }));
+}
+const yaml = (path: string, lines: string[]): Unit[] => { const u = packed(lines, indented(lines, /^([\w.-]+):|^- (?:name|uses|id|run):\s*(.*)$/, /^\s*#/, [0, 2, 6])); return /(?:^|\/)\.github\/workflows\//.test(path) ? workflow(lines, u) : u; };
+/** A section such as `[[queues.consumers]]` is known by the queue or binding it is about. */
+const sections = (lines: string[], units: Unit[]): Unit[] => units.map((u) => {
+  const about = lines.slice(u.start - 1, u.end).flatMap((l) => /^\s*(?:name|binding|queue|database_name|class_name|service|pattern)\s*=\s*"([^"]+)"/.exec(l)?.[1] ?? []);
+  return { ...u, heading: [...u.heading, ...new Set(about)].slice(0, 6) };
+});
+
 /** Splits a file along its own structure, so that a passage is a whole thing with a name. Null means: no rule for this file. */
 export function structureBlocks(path: string, text: string): Block[] | null {
   if (ODD_LINES.test(text)) return null;
@@ -138,7 +164,7 @@ export function structureBlocks(path: string, text: string): Block[] | null {
   const units = /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) ? script(path, text, lines)
     : /\.sql$/.test(path) ? sql(lines)
     : /\.py$/.test(path) ? indented(lines, /^(?:async\s+)?(?:def|class)\s+(\w+)|^([A-Z_][A-Z0-9_]*)\s*[:=]/, /^\s*(?:#|@)/, [0, 4])
-    : /\.ya?ml$/.test(path) ? packed(lines, indented(lines, /^([\w.-]+):|^- (?:name|uses|id|run):\s*(.*)$/, /^\s*#/, [0, 2, 6]))
-    : /\.toml$/.test(path) ? indented(lines, /^\[+([\w.-]+)\]+/, /^\s*#/, [0]) : null;
+    : /\.ya?ml$/.test(path) ? yaml(path, lines)
+    : /\.toml$/.test(path) ? sections(lines, indented(lines, /^\[+([\w.-]+)\]+/, /^\s*#/, [0])) : null;
   return units && blocks(lines, units);
 }
