@@ -8,7 +8,7 @@ Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact c
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026 at 12:15 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
+Compared by Git ancestry on 26 December 2026 at 12:30 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -18,16 +18,15 @@ Compared by Git ancestry on 26 December 2026 at 12:15 UTC. Later commits of thes
 | 54 Gateway and comparison fixes | `a8dd339422` | 42 | 70 |
 | 55 Research, retrieval, memory | `27cb9a4879` | 42 | itself |
 | 57 Mirror, graph, reader, diagnosis | `60247978b3` | 42 | 70 |
-| 58 Cloudflare connector | `3f9c3b3fe2` | 42 | 71 |
+| 58 Cloudflare connector, **not its newest commits** | `3f9c3b3fe2` | 42 | 71 |
 | 59 Earlier candidate | `f411797fc9` | 42 | 70 |
 | 60 Skipped suites, runner fixes | `8561de78cf` | 53 | 70 |
 | 61 Autonomy register | `a645565472` | 42 | 70 |
 | 62 Serving, scorecards, specialties | `04fa8eac35` | 54 | 70 |
 | 69 Workflows, plans, incidents | `fb06768777` | 57 | itself |
 | 70 Measurements and regressions | `b8c7fd73af` | 59 | itself |
-| 71 Cloudflare observations | `79d1966d78` | 58 | itself, twice |
-| 72 Cloudflare posture | `6803e0a1b4` | 71 | itself, twice |
-| 73, 74 Changes, automation | `c2f5744d3b`, `ca4be0661c` | 72 | 74 |
+| 71, 72, 73 Cloudflare observations, posture, changes | `26f816aa33`, `64772e3b8d`, `2ef9bb8330` | 58 and each other | 74 |
+| 74 Cloudflare automation | `c2e4f861ef` | 73 | itself |
 | 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
 | 77 Local model list and fallback | `3ec6d5970c` | 76 | itself |
 | 78 Memory guard from the frozen pack | `448e0f14bc` | 76, 55 | itself |
@@ -35,8 +34,13 @@ Compared by Git ancestry on 26 December 2026 at 12:15 UTC. Later commits of thes
 The commit `effa435140` of the research branch has no pull request of its own yet. It is in here too. Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
 
-**Left out:** the branch `claude/stoic-babbage-27pop2-blind` (four commits). It holds the labels of two blind diagnosis
-sets and has no pull request. Session 06 has to say whether the labels should be public.
+**Left out, 58 after `3f9c3b3fe2`:** five commits up to `eea238394c` bring ports, a clean-consumer test, a credential host and
+shared rate state (#65, #66, #68). They conflict with pull request 71, which is stacked on 58: both keep R2 jurisdictions
+apart, with other ids, other gap records and other edge states. Sessions 04 and 05 have to choose one form in their own
+stack. They also use the name `policy-2026.12.1` for other content, so their policy change needs `policy-2026.12.2`.
+
+**Left out, no pull request:** the branch `claude/stoic-babbage-27pop2-blind` (four commits). It holds the labels of two blind diagnosis
+sets. Session 06 has to say whether the labels should be public.
 
 ## What this branch adds
 
@@ -82,7 +86,7 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
 | Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
 | The autonomy register does not ask the new contract | `autonomyProblems` exists in `security/`. The register still uses only the main policy, which denies it | Session 06 (#30) |
-| The connector cannot be packed yet | It imports `#shared`, `src/tools` and `security`. The contracts are extracted, the ports are not | Session 04 (#68) |
+| The connector in this branch cannot be packed | It imports `#shared`, `src/tools` and `security`. The newest commits of 58 solve that, and conflict with 71 | Sessions 04 and 05 (#66, #68) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
 ## Issues
@@ -125,9 +129,9 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
 | #29 Incidents | A separate record for resources without a release, agreed by Sessions 03 and 05 |
 | #30 Autonomy | The new contract in the register, 50 graded cases for each class, a recovery target |
-| #31, #37, #68 Connector use elsewhere | The ports of the connector, then a second repository and four real clients |
-| #32, #65 Credentials | The host's credential provider and the shared rate state |
-| #33, #66 Inventory | Live confirmation. Jurisdictions are now kept apart on the mock |
+| #31, #37, #68 Connector use elsewhere | The newest commits of 58, then a second repository and four real clients |
+| #32, #65 Credentials | The newest commits of 58, then a real vault and a real verification |
+| #33, #66 Inventory | One form for jurisdictions, agreed by Sessions 04 and 05, then live confirmation |
 | #34 Changes | A disposable environment. A mock cannot unlock it |
 | #35 Posture | Independent labels, and a real zone |
 | #36 Telemetry | A real account and an independent verdict |
