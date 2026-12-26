@@ -1,10 +1,12 @@
 import type { LedgerEntry } from '../intake/index.ts';
-import { RetrievalError } from './error.ts';
 import { randomBytes } from 'node:crypto';
 import { conflictBetween, environments, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import type { Embedder, Reranker } from './embed.ts';
-import { ASKS_FOR_DEFINITION, placesFor, type CodeGraph } from './graph.ts';
-import type { EvidenceStore, Filter, Hit, Reader } from './store.ts';
+import { DEFAULT_STRATEGY, find, type Strategy } from './find.ts';
+import type { CodeGraph } from './graph.ts';
+import { windowFor } from './quote.ts';
+import { certainty, MIN_CERTAINTY } from './rank.ts';
+import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
 
 export type AbstainReason =
@@ -13,7 +15,12 @@ export type AbstainReason =
 export type Answer = {
   status: 'answered' | 'abstained'; question: string; answer: string;
   claims: (Claim & { support: Support })[]; conflicts: Conflict[]; reason: AbstainReason | null; notes: string[];
+  /** How likely the first quote is to answer, by the calibration in rank.ts. Null when nothing was ranked. */
+  certainty: number | null;
+  /** With a refusal: where the best passages are. They are places to look, and nobody claims that they answer. */
+  leads: Lead[];
 };
+export type Lead = Pick<Citation, 'chunkId' | 'sourceId' | 'lane' | 'revision' | 'locator'>;
 export type AskOptions = {
   store: EvidenceStore; reader: Reader; commit?: string; now: () => string;
   /** The authority for withdrawals, read again before the answer leaves. If it throws, nothing is served. */
@@ -21,10 +28,14 @@ export type AskOptions = {
   /** Points at definitions and callers by name. It adds places to look, never text. */
   graph?: CodeGraph;
   embedder?: Embedder; reranker?: Reranker; liveMaxAgeMs?: number; maxClaims?: number; useCache?: boolean;
+  /** Which parts of the search run. Left out, all of them do. */
+  strategy?: Strategy; minCertainty?: number;
+  /** Looks only at some sources. */
+  where?: Where;
 };
-export const POLICY = 'ask/2';
-/** Share of the question's weight, rare words counting more, that one passage must cover. */
-export const MIN_COVERAGE = 0.6;
+/** Clock and ledger are read each time, so a later check sees what changed in between. */
+export const filterOf = (o: AskOptions): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), ...(o.where ? { where: o.where } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
+export const POLICY = 'ask/3';
 
 const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b/i;
 /** Asks how to do or check something, which a document can answer even when it is about a running system. */
@@ -32,13 +43,12 @@ const PROCEDURE = /^\s*(?:how|where|what|which command)\b.{0,20}\b(?:do|can|shou
 export const needsLive = (q: string) => LIVE.test(q) && !PROCEDURE.test(q);
 
 /** `focus` is the sentence that answers best; `quote` is that sentence with what stands around it. */
-const QUANTITY = /\bhow (?:many|much|long|often|large|big|far|old)\b|\b(?:smallest|largest|maximum|minimum|at what rate)\b/i;
-const AMOUNT = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|once|twice|hourly|daily|weekly|monthly|yearly|never|unlimited)\b/i;
-
-type Passage = { hit: Hit; quote: string; from: number; focus: string; focusFrom: number; score: number };
-const QUOTE_CHARS = 700, LEAD_SHARE = 0.85;
+type Passage = { hit: Hit; quote: string; from: number; focus: string; focusFrom: number };
+const QUOTE_CHARS = 1000, LEADS = 5, MIN_LEFT = 0.6;
+/** Two passages this close in score answer equally well, so a disagreement between them is open. */
+const CLOSE = 2;
 /** A further passage is shown only when it is practically as good. A weaker one adds a citation, not evidence. */
-const SHOW_SHARE = 0.95;
+const SHOW = 0.4;
 
 function cite(p: Passage, part: 'quote' | 'focus' = 'quote'): Citation {
   const text = p[part], from = part === 'quote' ? p.from : p.focusFrom;
@@ -49,14 +59,18 @@ function cite(p: Passage, part: 'quote' | 'focus' = 'quote'): Citation {
 
 /** Quotes authorized passages or says why it cannot. It writes no sentence of its own, so it cannot invent one. */
 export async function ask(question: string, o: AskOptions): Promise<Answer> {
-  const abstain = (reason: AbstainReason, conflicts: Conflict[] = [], notes: string[] = []): Answer => ({ status: 'abstained', question, answer: '', claims: [], conflicts, reason, notes });
+  let sure: number | null = null, leads: Lead[] = [];
+  const abstain = (reason: AbstainReason, conflicts: Conflict[] = [], notes: string[] = []): Answer => ({ status: 'abstained', question, answer: '', claims: [], conflicts, reason, notes, certainty: sure, leads });
+  /** Leads leave under the same last check as a quote does. */
+  const refuse = (reason: AbstainReason, why: string[] = []): Answer => release(abstain(reason, [], why), o, filter) ?? { ...abstain('evidence_withdrawn'), leads: [] };
   const q = [...new Set(terms(question))];
   if (q.length < 2 && !identifiers(question).length) return abstain('question_too_vague');
-  const filter = (): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
+  const filter = () => filterOf(o);
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return abstain('revocation_state_unavailable'); }
 
-  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, graph: !!o.graph, rerank: o.reranker?.model ?? null, max: o.maxClaims ?? 3 });
+  const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? MIN_CERTAINTY;
+  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: !!o.graph, rerank: o.reranker?.model ?? null, max: o.maxClaims ?? 3 });
   if (o.useCache !== false) {
     const hit = o.store.cached(key) as Answer | undefined;
     // A cached answer that no longer passes is dropped, and the question is asked afresh.
@@ -64,78 +78,44 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (still) return still;
   }
 
-  const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([question]))[0]! } : undefined;
-  const found = o.store.search(question, f, 20, vector);
-  let hits = found.hits;
-  /** The line each chunk's definition starts on, when the question asks where a name is defined. */
-  const defined = new Map<string, number>();
-  if (o.graph) {
-    const lead = Math.max(0, ...hits.map((h) => h.score)) || 1;
-    const places = placesFor(question, o.graph, o.commit), placed = places.flatMap((p) => o.store.chunksAt(p.path, p.startLine, p.endLine, f)).map((h) => ({ ...h, score: lead }));
-    if (ASKS_FOR_DEFINITION.test(question)) for (const p of places) for (const h of placed) {
-      const l = h.locator;
-      if (h.sourceId === p.path && l.kind === 'lines' && l.start <= p.startLine && l.end >= p.startLine) defined.set(h.chunkId, p.startLine - l.start);
-    }
-    hits = [...new Map([...placed, ...hits].map((h) => [h.chunkId, h])).values()].sort((a, b) => b.score - a.score).slice(0, 20);
-    if (defined.size) hits = placed.filter((h) => defined.has(h.chunkId));
-  }
-  if (o.reranker && hits.length) {
-    const s = await o.reranker.score(question, hits.map((h) => h.text));
-    if (s.length !== hits.length || s.some((x) => !Number.isFinite(x))) throw new RetrievalError('reranker returned the wrong shape');
-    hits = hits.map((h, i) => ({ h, s: s[i]! })).sort((a, b) => b.s - a.s).map((x) => x.h);
-  }
-  if (!hits.length) return abstain(needsLive(question) ? 'needs_live_observation' : 'insufficient_authorized_evidence');
+  const { candidates, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(o.graph ? { graph: o.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
+  const live = needsLive(question);
+  if (!candidates.length) return abstain(live ? 'needs_live_observation' : 'insufficient_authorized_evidence');
+  leads = candidates.slice(0, LEADS).map(({ hit }) => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator }));
 
   // The question is about something no readable source mentions, so whatever else matched is about another subject.
-  if (properNames(question).some((n) => terms(n).some((t) => found.unseen.has(t)))) return abstain(needsLive(question) ? 'needs_live_observation' : 'weak_evidence', [], ['the question names something no readable source mentions']);
+  if (properNames(question).some((n) => terms(n).some((t) => unseen.has(t)))) return refuse(live ? 'needs_live_observation' : 'weak_evidence', ['the question names something no readable source mentions']);
 
-  const total = q.reduce((s, t) => s + found.weights.get(t)!, 0);
-  const envs = environments(question), names = identifiers(question);
-  const notes = new Set<string>();
-  const weigh = (ts: Iterable<string>) => { const have = new Set(ts); return q.reduce((a, t) => a + (have.has(t) ? found.weights.get(t)! : 0), 0) / total; };
-  const live = needsLive(question), top = Math.max(...hits.map((h) => h.score)) || 1;
-  const passages: Passage[] = [], quantity = QUANTITY.test(question);
-  for (const [rank, hit] of hits.slice(0, 12).entries()) {
+  const total = q.reduce((s, t) => s + weights.get(t)!, 0) || 1, unknown = q.reduce((s, t) => s + (unseen.has(t) ? weights.get(t)! : 0), 0) / total;
+  const envs = environments(question), names = identifiers(question), notes = new Set<string>();
+  const named = (h: Hit) => { const where = `${h.text} ${h.title} ${h.heading.join(' ')} ${h.sourceId}`.toLowerCase(); return names.filter((n) => where.includes(n)).length; };
+  const most = Math.max(0, ...candidates.map((c) => named(c.hit)));
+  // A name that is written nowhere we looked is a sign that the question is about something else.
+  if (names.length && !most && !defined.size) return refuse(live ? 'needs_live_observation' : 'weak_evidence', ['the question names something the best passages do not mention']);
+  const passages: Passage[] = [];
+  for (const [i, { hit, signals: sg }] of candidates.slice(0, 12).entries()) {
     if (live && hit.lane !== 'live') continue;
-    // Titles and headings say what a passage is about, so they count, but the text must carry a good part itself.
-    const own = terms(hit.text), whole = weigh([...own, ...terms([hit.title, ...hit.heading].join(' '))]);
-    const line = defined.get(hit.chunkId);
-    // The graph already says that this passage is the answer, so its wording need not repeat the question.
-    if (line === undefined && (whole < MIN_COVERAGE || weigh(own) < MIN_COVERAGE / 2)) continue;
-    const where = `${hit.text} ${hit.title} ${hit.heading.join(' ')} ${hit.sourceId}`.toLowerCase();
-    if (names.some((n) => !where.includes(n))) continue;
-    const usable = sentences(hit.text).map((s) => {
+    if (!defined.size && named(hit) < most) continue;
+    const parts = sentences(hit.text).map((s) => {
       const pe = environments(s.text), injected = looksLikeInstruction(s.text), elsewhere = envs.length > 0 && pe.length > 0 && !pe.some((e) => envs.includes(e));
       if (injected) notes.add('instruction_like_text_ignored');
       if (elsewhere) notes.add('passage_about_another_environment_ignored');
-      // Asked for an amount, a sentence that states one is the better centre for the quote.
-      return { ...s, ok: !injected && !elsewhere, weight: weigh(terms(s.text)) * (quantity && !AMOUNT.test(s.text) ? 0.5 : 1) };
+      return { ...s, ok: !injected && !elsewhere };
     });
-    let best = -1;
-    usable.forEach((s, i) => { if (s.ok && s.weight > 0 && (best < 0 || s.weight > usable[best]!.weight)) best = i; });
-    if (line !== undefined) { const at = hit.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0); best = usable.findIndex((s) => s.ok && s.to > at); }
-    if (best < 0) continue;
-    // An answer often sits beside the sentence that matches the question, so the quote grows to its neighbours.
-    let a = best, b = best;
-    for (let grew = true; grew;) {
-      grew = false;
-      for (const next of [b + 1, a - 1]) {
-        const s = usable[next];
-        if (!s?.ok) continue;
-        const from = Math.min(usable[a]!.from, s.from), to = Math.max(usable[b]!.to, s.to);
-        if (to - from > QUOTE_CHARS) continue;
-        a = Math.min(a, next); b = Math.max(b, next); grew = true;
-      }
-    }
-    const from = usable[a]!.from, focus = usable[best]!;
-    const strength = o.reranker || o.embedder ? 1 / (1 + rank * 0.1) : hit.score / top;
-    if (quantity && !AMOUNT.test(hit.text.slice(from, usable[b]!.to))) continue;
+    const line = defined.get(hit.chunkId), anchor = line === undefined ? -1 : hit.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0);
+    const w = windowFor(question, parts, weights, QUOTE_CHARS, anchor);
+    if (!w) continue;
     // Without the refused sentences, what is left must still be about the question.
-    if (line === undefined && weigh([...terms(hit.text.slice(from, usable[b]!.to)), ...terms([hit.title, ...hit.heading].join(' '))]) < MIN_COVERAGE) continue;
-    passages.push({ hit, quote: hit.text.slice(from, usable[b]!.to), from, focus: focus.text, focusFrom: focus.from, score: (whole + strength) / 2 });
+    if (parts.some((x) => !x.ok)) { const have = new Set(terms([hit.text.slice(w.from, w.to), hit.title, ...hit.heading].join(' '))); if (q.reduce((s, t) => s + (have.has(t) ? weights.get(t)! : 0), 0) / total < MIN_LEFT) continue; }
+    if (!passages.length) {
+      // The next passage that would be judged. One beside the leader in the same file supports it, so it is no rival.
+      const rival = candidates.slice(i + 1).find((c) => !(live && c.hit.lane !== 'live'));
+      sure = defined.size ? 1 : round(certainty(sg, hit.score - (rival?.hit.score ?? 0), unknown));
+      if (sure < floor) break;
+    }
+    passages.push({ hit, quote: hit.text.slice(w.from, w.to), from: w.from, focus: hit.text.slice(w.focusFrom, w.focusTo), focusFrom: w.focusFrom });
   }
-  if (!passages.length) return live ? abstain('needs_live_observation', [], ['configuration and documents do not show what is running']) : abstain('weak_evidence', [], [...notes].sort());
-  passages.sort((a, b) => b.score - a.score || (a.hit.chunkId < b.hit.chunkId ? -1 : 1));
+  if (!passages.length) return live ? refuse('needs_live_observation', ['configuration and documents do not show what is running']) : refuse('weak_evidence', [...notes].sort());
 
   // Conflicts are looked for among every passage strong enough to answer, not only the ones that would be shown.
   const conflicts: Conflict[] = [], losers = new Set<Passage>(), lead0 = passages[0]!;
@@ -147,30 +127,32 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     conflicts.push(c);
     const preferred = c.resolution === 'live_over_config' ? 'live' : c.resolution === 'code_over_research' ? 'code' : null;
     if (preferred) losers.add(a.hit.lane === preferred ? b : a);
-    else if (a.score >= lead0.score * LEAD_SHARE && b.score >= lead0.score * LEAD_SHARE) open = true;
+    else if (a.hit.score >= lead0.hit.score - CLOSE && b.hit.score >= lead0.hit.score - CLOSE) open = true;
   }
   const usable = passages.filter((p) => !losers.has(p));
   // A refusal that shows both sides quotes them, so it passes the last gate like an answer does.
-  if (open || !usable.length) return release(abstain('conflicting_evidence', conflicts, [...notes].sort()), o, filter) ?? abstain('evidence_withdrawn');
+  if (open || !usable.length) return release(abstain('conflicting_evidence', conflicts, [...notes].sort()), o, filter) ?? { ...abstain('evidence_withdrawn'), leads: [] };
   const lead = usable[0]!;
 
   const claims: Answer['claims'] = [], shown = new Set<string>();
   for (const p of usable) {
     const norm = p.quote.toLowerCase().replace(/\W+/g, ' ').trim(), c = cite(p);
-    if (shown.has(norm) || (!defined.size && p.score < lead.score * SHOW_SHARE)) continue;
+    if (shown.has(norm) || (!defined.size && p.hit.score < lead.hit.score - SHOW)) continue;
     const claim = { text: p.quote, citations: [c] };
     const support = verifyClaim(claim, (id) => (id === p.hit.chunkId ? p.hit : null));
     if (support.verdict !== 'supported') continue;
     shown.add(norm); claims.push({ ...claim, support });
     if (claims.length >= (o.maxClaims ?? 3)) break;
   }
-  if (!claims.length) return abstain('weak_evidence', [], [...notes]);
-  const answer: Answer = { status: 'answered', question, answer: claims.map((c, i) => `${c.text} [${i + 1}]`).join('\n'), claims, conflicts, reason: null, notes: [...notes].sort() };
+  if (!claims.length) return refuse('weak_evidence', [...notes].sort());
+  const answer: Answer = { status: 'answered', question, answer: claims.map((c, i) => `${c.text} [${i + 1}]`).join('\n'), claims, conflicts, reason: null, notes: [...notes].sort(), certainty: sure, leads: [] };
   const out = release(answer, o, filter);
-  if (!out) return abstain('evidence_withdrawn');
+  if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
   if (o.useCache !== false) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
   return out;
 }
+
+const round = (x: number) => Math.round(x * 1000) / 1000;
 
 /** The last gate. Every passage, conflicts included, is read again under the rights and withdrawals of this moment. */
 function release(a: Answer, o: AskOptions, filter: () => Filter): Answer | null {
@@ -178,6 +160,7 @@ function release(a: Answer, o: AskOptions, filter: () => Filter): Answer | null 
     const f = filter();
     const ok = (id: string) => o.store.recheck(id, f);
     if (a.claims.some((c) => verifyClaim(c, ok).verdict !== 'supported')) return null;
+    if (a.leads.some((l) => !ok(l.chunkId))) return null;
     if (a.conflicts.some((c) => !ok(c.a.chunkId) || !ok(c.b.chunkId))) return null;
     return a;
   } catch { return null; }

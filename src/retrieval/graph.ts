@@ -8,6 +8,8 @@ export interface CodeGraph {
   info(): { commit: string };
   definition(q: { name: string; limit?: number }): Found<{ id: string; ref: Ref }>;
   callers(symbolId: string, limit?: number): Found<{ ref: Ref }>;
+  route?(method: string, path: string): Found<{ route: { ref: Ref }; handlers: { to: string | null; ref: Ref }[] }>;
+  tableHistory?(table: string): Found<{ kind: string; ref: Ref }>;
 }
 export type Place = { path: string; startLine: number; endLine: number };
 
@@ -33,6 +35,28 @@ export function placesFor(question: string, graph: CodeGraph, commit: string | u
       if (ASKS_FOR_CALLERS.test(question)) { const c = graph.callers(n.id, 10); check(c.commit); for (const e of c.results) add(e.ref); }
       add(n.ref);
     }
+  }
+  return out;
+}
+
+/** Routes a question spells out, and tables it names. */
+export function namedPlaces(question: string, graph: CodeGraph, commit: string | undefined): Place[] {
+  const out: Place[] = [], add = (r: Ref) => { if (r.commit !== commit) throw new RetrievalError('code graph is for another commit'); out.push({ path: r.path, startLine: r.startLine, endLine: r.endLine }); };
+  for (const m of [...question.matchAll(/\b(GET|POST|PUT|PATCH|DELETE)\s+(\/[\w\-/.:{}*]*)/g)].slice(0, 3)) for (const r of graph.route?.(m[1]!, m[2]!.replace(/[.]$/, '')).results.slice(0, 2) ?? []) {
+    add(r.route.ref);
+    for (const h of r.handlers.slice(0, 2)) if (h.to) for (const d of graph.definition({ name: h.to.slice(h.to.indexOf('#') + 1), limit: 2 }).results) if (d.id === h.to) add(d.ref);
+  }
+  for (const t of identifiers(question).filter((x) => /^[a-z]\w*_\w+$/.test(x)).slice(0, 3)) for (const e of (graph.tableHistory?.(t).results ?? []).filter((x) => x.kind === 'creates' || x.kind === 'alters').slice(0, 3)) add(e.ref);
+  return out;
+}
+
+/** Where the functions that a passage calls are defined. An answer often starts in one file and ends in the next. */
+export function calledFrom(text: string, graph: CodeGraph, commit: string | undefined, limit = 6): Place[] {
+  const names = [...new Set([...text.matchAll(/\b([a-z][\w$]*[A-Z][\w$]*)\s*(?:<[^>()]*>)?\(/g)].map((m) => m[1]!))].slice(0, limit), out: Place[] = [];
+  for (const name of names) {
+    const d = graph.definition({ name, limit: 2 });
+    // Two definitions of one name cannot be told apart from the text alone, so neither is followed.
+    if (d.results.length === 1 && d.results[0]!.ref.commit === commit) { const r = d.results[0]!.ref; out.push({ path: r.path, startLine: r.startLine, endLine: r.endLine }); }
   }
   return out;
 }

@@ -27,3 +27,9 @@ export function unit(v: Float32Array): Float32Array {
   return n ? v.map((x) => x / Math.sqrt(n)) : v;
 }
 export const dot = (a: Float32Array, b: Float32Array): number => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i]! * b[i]!; return s; };
+
+/** Share of the question's words that a passage holds. A stand-in that exercises the reranker path. It understands nothing. */
+export class OverlapReranker implements Reranker {
+  readonly local = true; readonly model = 'word-overlap/1';
+  async score(query: string, texts: string[]): Promise<number[]> { const q = [...new Set(tokens(query))]; return texts.map((t) => { const have = new Set(tokens(t)); return q.filter((w) => have.has(w)).length / (q.length || 1); }); }
+}

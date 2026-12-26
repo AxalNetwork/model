@@ -19,14 +19,14 @@ import { build, cases, corpus, decide, PURPOSE, reader, rights, toSource, withdr
 const cited = (a: Answer) => a.claims.flatMap((c) => c.citations.map((x) => x.sourceId));
 const Q = 'How many times does the relay queue retry a failed delivery?';
 
-// The one known failure is pinned so that a change in either direction is noticed: n42 asks about a medium encoder
-// and is given facts about the small and large ones.
+// The one known failure is pinned so that a change in either direction is noticed. a15 is refused although the answer
+// is there: in a collection this small, one word that no document uses ("fire") weighs too much.
 test('the frozen synthetic set gives its recorded results, and qualifies nothing', async () => {
   const r = await evaluate(cases, build().options);
   assert.deepEqual([r.recallAt5.passed, r.recallAt5.of], [30, 30]);
-  assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [30, 30]);
-  assert.deepEqual([r.correctAbstentions.passed, r.correctAbstentions.of], [14, 15]);
-  assert.deepEqual(r.failures.map((f) => f.id), ['n42']);
+  assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [29, 30]);
+  assert.deepEqual([r.correctAbstentions.passed, r.correctAbstentions.of], [15, 15]);
+  assert.deepEqual(r.failures.map((f) => f.id), ['a15']);
   assert.equal(r.unauthorizedRetrievals, 0);
   assert.equal(r.qualified, false);
   assert.ok(r.blockers.includes('corpus_is_synthetic') && r.blockers.includes('no_independent_reviewer'));
@@ -259,4 +259,14 @@ test('text helpers', () => {
   for (const t of ['One. Two is here! "Three"?', '- a\n- b\n\npara', 'x = 1;\ny = 2;']) for (const s of sentences(t)) assert.equal(t.slice(s.from, s.to), s.text);
   assert.deepEqual(ratio(0, 0), { passed: 0, of: 0, rate: null, lower95: null });
   assert.ok(ratio(30, 30).lower95! < 0.9, 'thirty out of thirty does not show 98%');
+});
+
+test('a text withdrawn while the question is embedded never reaches the reranker, and documents have no code role', async () => {
+  const b = build(), src = (await ask(Q, b.options)).claims[0]!.citations[0]!; let seen: string[] | null = null;
+  const embedder = { local: true as const, model: 'slow', dims: 2, embed: async (t: string[]) => { b.state.ledger = withdraw(b.state.ledger, src.rightsKey); return t.map(() => new Float32Array([1, 0])); } };
+  const reranker = { local: true as const, model: 'spy', score: async (_q: string, t: string[]) => { seen = t; return t.map(() => 0); } };
+  await ask(Q, { ...b.options, embedder, reranker });
+  assert.ok(seen && !(seen as string[]).some((t) => t.includes(src.quote)));
+  const hits = build().store.search('relay queue retries', { reader: b.options.reader, now: b.state.now, ledger: [], commit: corpus.commit, where: { roles: ['code'] } }).hits;
+  assert.ok(hits.every((h) => h.lane === 'code'));
 });

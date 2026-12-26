@@ -53,8 +53,8 @@ export function compare(pairs: readonly Pair[], gate: Gate, basis: 'simulated' |
   const bad = (f: (a: Arm) => boolean) => pairs.some((p) => f(p.one) || f(p.two));
   const blockers = [
     ...(basis === 'measured' ? [] : ['simulated_not_measured']), ...(pairs.length < gate.minTasks ? ['too_few_tasks'] : []),
-    // Two arms that prove nothing are equally good, and equally useless.
-    ...(pairs.some((p) => p.two.supported > 0) ? [] : ['nothing_supported']), ...(nonInferior ? [] : ['quality_may_be_worse']), ...(targetMet ? [] : [`${gate.target.metric}_target_not_met`]),
+    // Silence is right on some questions. Two arms that prove nothing are equally good, and equally useless.
+    ...(pairs.some((p) => p.two.supported > 0 && p.two.distinctEvidence > 0) ? [] : ['nothing_supported']), ...(nonInferior ? [] : ['quality_may_be_worse']), ...(targetMet ? [] : [`${gate.target.metric}_target_not_met`]),
     ...(bad((a) => a.staleClaims > 0) ? ['stale_claims'] : []), ...(bad((a) => a.unauthorizedReads > 0) ? ['unauthorized_reads'] : []),
     ...(pairs.some((p) => overran(p.one, p.budget.one) || overran(p.two, p.budget.two)) ? ['budget_overrun'] : []), ...(bad((a) => a.unresolvedCharges > 0) ? ['unresolved_charges'] : []),
   ];

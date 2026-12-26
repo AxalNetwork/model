@@ -13,8 +13,11 @@ const SHORTCUT = 'application/vnd.google-apps.shortcut';
 /** Google said no, or the grant is missing. Callers report this; they never fall back to another route. */
 export class DriveAccessError extends Error {
   readonly status: number;
-  constructor(status: number) { super(`Drive read refused with status ${status}`); this.status = status; }
+  constructor(status: number) { super(status ? `Drive read refused with status ${status}` : 'Drive could not be reached'); this.status = status; }
 }
+
+/** A line that is down, a timeout or a broken transfer is about the origin, not about one file. Status 0 stands for that. */
+async function reach<T>(f: () => Promise<T>): Promise<T> { try { return await f(); } catch { throw new DriveAccessError(0); } }
 
 /** GET only, three hosts only, no redirects. There is no method here that could change Drive. */
 export class GoogleReader {
@@ -24,12 +27,12 @@ export class GoogleReader {
 
   async #get(url: URL) {
     if (url.protocol !== 'https:' || !HOSTS.has(url.hostname)) throw new IntakeError('host is not on the read allowlist');
-    const res = await this.#fetch(url.href, { method: 'GET', headers: { authorization: `Bearer ${this.#token()}` }, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+    const res = await reach(() => this.#fetch(url.href, { method: 'GET', headers: { authorization: `Bearer ${this.#token()}` }, redirect: 'error', signal: AbortSignal.timeout(30_000) }));
     if (!res.ok) throw new DriveAccessError(res.status);
     return res;
   }
-  async json(url: URL): Promise<any> { return JSON.parse(await (await this.#get(url)).text()); }
-  async bytes(url: URL): Promise<Uint8Array> { return new Uint8Array(await (await this.#get(url)).arrayBuffer()); }
+  async json(url: URL): Promise<any> { return JSON.parse(await this.#get(url).then((r) => reach(() => r.text()))); }
+  async bytes(url: URL): Promise<Uint8Array> { const r = await this.#get(url), b: ArrayBuffer = await reach(() => r.arrayBuffer()); return new Uint8Array(b); }
 
   /** Every folder above this one that the grant can see, nearest first. */
   async ancestors(folderId: string): Promise<string[]> {
