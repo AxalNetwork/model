@@ -8,11 +8,11 @@ recorded review. A peer check by another session of the same account then report
 
 | What | Value |
 | --- | --- |
-| StudioOS commit indexed | `920cb080b13989bc4eee25d7d8b5146d02b85971` |
-| Commit indexed before | `cac104bc9730cf2c80942a48e9d924b1fb06a669` |
+| StudioOS commit indexed | `ff8f82596e4d0889904a74a712ec62a89900d7fb` |
+| Commit indexed before | `920cb080b13989bc4eee25d7d8b5146d02b85971` |
 | Commit named in the issues | `3623f3b15ad60125d276023c5792a72af5f82527` |
-| Unmerged base used here | pull request 57 of this repository, at `60247978b3c9e79257d78f6f85c203a13448f858` |
-| Versions | policy `studioos/1`, indexer `extract/7+link/6`, diagnosis `rules/9` |
+| Unmerged base used here | pull request 69 of this repository, at `fb0676877775c3586a10ad373640d607904924df` |
+| Versions | policy `studioos/1`, indexer `extract/9+link/8`, diagnosis `rules/10`, planner `plan/2`, trace `axal.workflow-trace/2` |
 
 ## To rebuild
 
@@ -27,19 +27,21 @@ node --disable-warning=ExperimentalWarning src/mirror/cli.ts sync --git-dir DIR 
 ```
 
 ```bash
-node --disable-warning=ExperimentalWarning src/graph/cli.ts build --git-dir DIR --out DIR --commit 920cb080b13989bc4eee25d7d8b5146d02b85971
+node --disable-warning=ExperimentalWarning src/graph/cli.ts build --git-dir DIR --out DIR --commit ff8f82596e4d0889904a74a712ec62a89900d7fb
 ```
 
 Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or the cache will serve old facts.
 
 ## Open
 
-1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/9` has no blind score. Session 06 made `blind-5` and `blind-6` and makes no more. The need is real failures, graded by a person.
+1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/9` and `rules/10` have no blind score. Session 06 made `blind-5` and `blind-6` and makes no more. The need is real failures, graded by a person.
 2. **GitHub reader on real data.** It needs read access to the StudioOS API, which this session did not have.
 3. **Release evidence.** StudioOS publishes no `axal-release-evidence` artifact. Its owners must agree to the format.
 4. **New modules.** The [workflow map](../workflows/README.md), [request planner](../planning/README.md) and [incident timelines](../incidents/README.md) have
    never run on a real backlog, real GitHub records or a real incident.
-5. **Unknown paths.** 1,069 paths have no status rule.
+5. **Permission in workflows.** In the last blind run the map found 10 of 16 grounds of an authorization refusal. See the [workflow notes](../workflows/README.md).
+6. **Venture-workflow analyst.** The check of an answer exists. Session 01 owns the profile, the policy and the report (pull request 79), Session 06 the gateway and independent cases. Until then the gateway keeps refusing.
+7. **Unknown paths.** 1,069 paths have no status rule.
 
 ## Reviews needed
 

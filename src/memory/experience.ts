@@ -2,7 +2,7 @@ import { assertRecord, AxalError, canonicalize, decisionRefusal, digestOf, nowUt
 import type { LedgerEntry } from '../intake/index.ts';
 import { authentic, checkAdmission, checkEvidence, checkHoldout, checkRights, isWithdrawn, RESOLVE, writersOf, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
-import type { HoldoutGuard } from './holdout.ts';
+import type { HoldoutCheck } from './holdout-port.ts';
 import { isNegative, type Lesson } from './lesson.ts';
 import { assertLedger, markOf, overlaps, selectLessons, staleReason, type CodeState, type Found, type Mark, type Query } from './lookup.ts';
 
@@ -25,7 +25,7 @@ const MIGRATIONS: readonly Migration[] = [{
 }];
 const GENESIS: string = digestOf('axal memory');
 
-export type ExperienceOptions = { clock: Clock; trust: Trust; guard: HoldoutGuard | null; /** The file must exist already. */ readOnly?: boolean };
+export type ExperienceOptions = { clock: Clock; trust: Trust; guard: HoldoutCheck | null; /** The file must exist already. */ readOnly?: boolean };
 
 /** The verified-experience store. A lesson enters as `staged`, which no reader can see. */
 export class ExperienceStore {
@@ -113,6 +113,16 @@ export class ExperienceStore {
       this.#set(l.id, 'stale', why, 'system:memory');
       return [{ id: l.id, code: why }];
     }));
+  }
+
+  /**
+   * Asks the guard about every lesson in service again. Do this when a new set is sealed: a lesson that was clear of the
+   * old one may give away a case of the new one. If the guard cannot answer, nothing changes and the call fails.
+   */
+  recheckHoldout(): string[] {
+    const hit = this.#load(['verified', 'conflicting']).filter((b) => { try { checkHoldout(b.lesson, b.records, this.#o.guard); return false; } catch (e) { if (e instanceof AxalError && e.code === 'HOLDOUT_OVERLAP') return true; throw e; } }).map((b) => b.lesson.id);
+    this.#db.transaction(() => { for (const id of hit) this.#set(id, 'stale', 'HOLDOUT_OVERLAP', 'system:memory'); });
+    return hit;
   }
 
   /** The same test on the same input now ends differently, so the lesson no longer describes what happens. */

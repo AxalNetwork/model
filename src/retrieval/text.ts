@@ -33,7 +33,9 @@ export const terms = (text: string): string[] => tokens(text).filter((t) => !STO
 /** Names a question or claim points at exactly: `code`, "quoted", snake_case, camelCase, paths, numbered ids. */
 export function identifiers(text: string): string[] {
   const out = new Set<string>();
-  for (const m of text.matchAll(/`([^`]+)`|"([^"]+)"|“([^”]+)”/g)) out.add((m[1] ?? m[2] ?? m[3])!.trim().toLowerCase());
+  // `name()` is a name, also when nothing else about it looks like one.
+  for (const m of text.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]{2,})\(\)/g)) out.add(m[1]!.toLowerCase());
+  for (const m of text.matchAll(/`([^`]+)`|"([^"]+)"|“([^”]+)”/g)) out.add((m[1] ?? m[2] ?? m[3])!.trim().replace(/\(\)$/, '').toLowerCase());
   for (const m of text.matchAll(/[\w$]+(?:[./-][\w$]+)*/g)) if (/_|[a-z][A-Z]|\/|\w\.\w|[A-Za-z]-?\d|\d[A-Za-z]/.test(m[0])) out.add(m[0].toLowerCase());
   return [...out].filter(Boolean);
 }

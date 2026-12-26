@@ -47,6 +47,23 @@ test('Python is cut at definitions, with decorators and comments', () => {
   assert.deepEqual(cut('a.py', src).map((b) => [b.name, ...b.lines]), [['', 1, 1], ['LIMIT', 3, 3], ['clean', 6, 9], ['A', 12, 14]]);
 });
 
+test('a large component is cut at its parts, and each is known by what is written on it', () => {
+  const filler = (n: number) => Array.from({ length: 14 }, (_, i) => `          <Row key="${n}-${i}" value={rows[${n * 20 + i}]} onOpen={() => open(${i})} />`).join('\n');
+  const src = `export function Settings({ rows }) {\n  const [draft, setDraft] = useState(null);\n  const { save, busy: pending } = useSave();\n  useEffect(() => { load(); }, []);\n  return (\n    <Page>\n      <Section title="Quiet hours">\n${filler(1)}\n${filler(4)}\n      </Section>\n      <Section title="Seats">\n        <h2>Seat limit</h2>\n${filler(2)}\n${filler(5)}\n      </Section>\n      <Routes>\n        <Route path="/billing" element={<Billing />} />\n${filler(3)}\n      </Routes>\n    </Page>\n  );\n}\n`;
+  const bs = cut('src/Settings.tsx', src), lines = src.split('\n');
+  for (const b of bs) assert.equal(b.text, lines.slice(b.lines[0]! - 1, b.lines[1]).join('\n'));
+  for (const [name, text] of [['Quiet hours', 'title="Quiet hours"'], ['/billing', 'path="/billing"'], ['setDraft', 'useState'], ['pending', 'useSave']] as const) assert.ok(bs.some((b) => b.name.startsWith('Settings') && b.name.includes(name) && b.text.includes(text)), name);
+  assert.ok(!bs.some((b) => b.name.includes('Quiet hours') && b.text.includes('Seat limit')), 'two sections are two passages');
+});
+
+test('a part of a long workflow is known by the workflow, and a section by the queue it is about', () => {
+  const step = (n: number) => `      - name: Step ${n}\n        run: |\n${`          echo "a line that takes some room ${n}"\n`.repeat(12)}`;
+  const bs = cut('.github/workflows/b.yml', `name: "Nightly backup"\non:\n  schedule:\n    - cron: "5 2 * * *"\njobs:\n  dump:\n    steps:\n${[1, 2, 3, 4, 5].map(step).join('')}`);
+  assert.ok(bs.length > 2 && bs.every((b) => b.name.startsWith('workflow > Nightly backup')));
+  assert.equal(cut('config/b.yml', 'name: x\n')[0]!.name, 'name');
+  assert.deepEqual(cut('wrangler.toml', '[[queues.consumers]]\nqueue = "relay"\nmax_retries = 5\n\n[[d1_databases]]\nbinding = "DB"\n').map((b) => b.name), ['queues.consumers > relay', 'd1_databases > DB']);
+});
+
 test('a kind of file without a rule is left to the caller', () => { assert.equal(structureBlocks('a.css', 'a{}'), null); });
 
 test('a file with line ends that Git does not count is cut without its structure, and never in the wrong place', () => {

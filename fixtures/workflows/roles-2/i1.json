@@ -1,0 +1,112 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/deals.ts",
+  "cloudflare-worker/src/services/dealInvitationAnswer.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/deals/:id/invitations/respond",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 1596,
+   "function": "respondDealInvitation"
+  },
+  {
+   "file": "frontend/src/pages/investor/InvestorDealsWorkspace.jsx",
+   "line": 119,
+   "function": "InvestorDealsWorkspace"
+  },
+  {
+   "file": "frontend/src/pages/DealRoomPage.jsx",
+   "line": 138,
+   "function": "DealRoomPage"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 45,
+   "status": 404,
+   "code": null,
+   "condition": "deal is hidden by its preparation state",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2013,
+   "status": 403,
+   "code": null,
+   "condition": "super admin in the investor preview",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2016,
+   "status": 400,
+   "code": null,
+   "condition": "body is not a JSON object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2018,
+   "status": 400,
+   "code": null,
+   "condition": "response is not interested or passed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2021,
+   "status": 404,
+   "code": null,
+   "condition": "caller has no invitation to this deal",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/deals.ts",
+   "line": 2022,
+   "op": "update",
+   "table": "deal_invitations"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "requireAuth is reached through requireRole. The 403 for a caller without the investor licence is thrown by requireRole in auth.ts line 1028, outside the window (called at deals.ts 2011).",
+  "Line 45 is router middleware for /:id/*; it runs before sign-in and reads no caller.",
+  "Line 2013 returns investorPreviewRefusal: 403 investor_preview_read_only; a support session is exempted there but is not what is refused.",
+  "Line 2016 returns invalid_json or body_not_object from readJsonObject.",
+  "Line 2021: the row is looked up by the caller id, so it decides on being the addressee.",
+  "The answer notice goes through services/notify.ts, whose SQL is outside the window.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}

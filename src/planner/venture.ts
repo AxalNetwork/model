@@ -7,7 +7,7 @@ type Place = { path: string; line: number; commit: string; blob: string };
 /** Who may do this, for which project, and under which sponsor. `session` asks whether anybody is signed in at all. */
 export type PermissionQuestion = 'session' | 'role' | 'person' | 'project' | 'sponsor';
 /**
- * `checked`: a refusal before the first write that every request passes. `unproven`: a refusal exists, and some requests
+ * `checked`: a refusal before the first write that every request passes, in a decision that the map calls shown. `unproven`: a refusal exists, and some requests
  * may miss it. `not_seen`: the source that was followed shows none. `compares` says what the refusals look at, and only a
  * person can say whether that is enough. None of the three states says that somebody has access.
  */
@@ -47,7 +47,11 @@ function finding(question: PermissionQuestion, trace: WorkflowTrace): Permission
   const places = guards.map((g) => placeOf(g.ref));
   const compares = [...new Set(guards.flatMap((g) => g.basis.filter((b) => question === 'session' || b.kind === BASIS[question]).map((b) => b.detail)))].sort();
   if (!guards.length) return { question, state: 'not_seen', why: 'no refusal that reads this was found on the way that was followed', compares, places };
-  if (guards.some(firm)) return { question, state: 'checked', why: 'a refusal comes before the first write', compares, places };
+  const seen = question === 'session' ? trace.access.authentication : trace.access.authorization;
+  if (guards.some(firm)) {
+    if (seen === 'shown') return { question, state: 'checked', why: 'a refusal comes before the first write', compares, places };
+    return { question, state: 'unproven', why: `a refusal comes before the first write, but the map calls this decision ${seen}`, compares, places };
+  }
   return { question, state: 'unproven', why: 'the refusal can be skipped, comes after a write, or may not reach the caller', compares, places };
 }
 
@@ -77,6 +81,7 @@ export function ventureAnalysis(input: VentureInput): VentureAnalysis {
   const writes = usable !== null && usable.effects.some((e) => e.kind === 'write');
   const { cases, without } = usable ? contractCases(usable) : { cases: [], without: [] };
   const uncertain = [
+    ...(usable?.access.limits.map((l) => `access: ${l}`) ?? []),
     ...(usable?.unknowns.map((u) => `${u.what} (${u.count})`) ?? []), ...without.map((w) => `no test for ${w.guard}: ${w.reason}`),
     ...(usable && usable.idempotency.status !== 'proven' ? [`a repeated request may act twice: replay protection is ${usable.idempotency.status}`] : []), ...(plan?.specification.unknowns ?? []),
   ];

@@ -5,7 +5,7 @@
  * outside the text is read.
  */
 import ts from 'typescript';
-import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type WrapperMethod } from '../facts.ts';
+import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactPage, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type WrapperMethod } from '../facts.ts';
 import type { SymbolKind } from '../contract.ts';
 import { HOLE, looksLikeSql, sqlFacts } from './sql.ts';
 
@@ -389,8 +389,11 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     let current = unwrap(node);
     while (current) {
       if (ts.isNewExpression(current)) return ts.isIdentifier(current.expression) && /^(?:Hono|OpenAPIHono)$/.test(current.expression.text);
-      if (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression)) current = unwrap(current.expression.expression);
-      else return false;
+      if (!ts.isCallExpression(current)) return false;
+      if (ts.isPropertyAccessExpression(current.expression)) { current = unwrap(current.expression.expression); continue; }
+      const through = passes(current);
+      if (!through) return false;
+      current = unwrap(current.arguments[through.index]);
     }
     return false;
   }
@@ -416,6 +419,12 @@ export function extractTypeScript(text: string, language: string): FileFacts {
           key = symbols.list[known ?? add(value.text, `${outer < 0 ? '' : `${symbols.list[outer]!.q}.`}${value.text}`, 'router', declaration, false)]!.q;
           routerKeys.set(declaration, key);
           facts.routers.push({ key, framework: 'hono', prefix: basePath(declaration.initializer), span: span(declaration) });
+          for (let made = unwrap(declaration.initializer); made && ts.isCallExpression(made);) {
+            const through = passes(made);
+            if (!through) break;
+            prepared.push({ key, ...through, at: declaration.getStart(source) });
+            made = unwrap(made.arguments[through.index]);
+          }
         }
         return { key };
       }
@@ -434,6 +443,22 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       if (ts.isPropertyAccessExpression(value.expression)) return routerRef(value.expression.expression);
     }
     return null;
+  }
+  /** `withGuard(new Hono())`, where a function of this file returns the router it was given. What it registers belongs to that router. */
+  const prepared: { key: string; owner: ts.Node; index: number; at: number }[] = [];
+  function passes(call: ts.CallExpression): { owner: ts.Node; index: number } | null {
+    const declaration = ts.isIdentifier(call.expression) ? checker.getSymbolAtLocation(call.expression)?.declarations?.[0] : undefined;
+    const owner = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : declaration;
+    if (!owner || !(isFunction(owner) || ts.isFunctionDeclaration(owner)) || !owner.body) return null;
+    const index = owner.parameters.findIndex((parameter) => parameter.type && /\bHono\b/.test(parameter.type.getText(source)));
+    const parameter = owner.parameters[index];
+    if (!parameter || !call.arguments[index]) return null;
+    const isIt = (node: ts.Expression | undefined): boolean => { const value = unwrap(node); return !!value && ts.isIdentifier(value) && checker.getSymbolAtLocation(value)?.declarations?.[0] === parameter; };
+    if (!ts.isBlock(owner.body)) return isIt(owner.body) ? { owner, index } : null;
+    const returns: ts.ReturnStatement[] = [];
+    const look = (node: ts.Node): void => { if (ts.isReturnStatement(node)) returns.push(node); if (!ts.isFunctionLike(node)) ts.forEachChild(node, look); };
+    look(owner.body);
+    return returns.length > 0 && returns.every((node) => isIt(node.expression)) ? { owner, index } : null;
   }
   function basePath(node: ts.Expression | undefined): string {
     let found = '';
@@ -475,7 +500,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   // --- Pass 2: uses ------------------------------------------------------
 
   /** `a.b.c` rooted at a resolvable name, at `this`, or at a value whose class the file states. `node` is the outermost access. */
-  function chain(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type' } | null {
+  function chain(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type'; byDefault?: true } | null {
     const members: string[] = [];
     let current: ts.Expression = node;
     while (ts.isPropertyAccessExpression(current) || ts.isNonNullExpression(current) || ts.isParenthesizedExpression(current)) {
@@ -492,7 +517,33 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       if (typed) return { target: { ...typed, members }, root: current, via: 'type' };
     }
     const target = resolve(current);
-    return target ? { target: members.length ? { ...target, members } : target, root: current } : null;
+    if (target) return { target: members.length ? { ...target, members } : target, root: current };
+    // `function Panel({ api = channelsApi })`: unless the caller says otherwise, `api` is that object.
+    const declaration = checker.getSymbolAtLocation(current)?.declarations?.[0];
+    const fallback = members.length && declaration && (ts.isParameter(declaration) || (ts.isBindingElement(declaration) && parameterOf(declaration))) ? unwrap(declaration.initializer) : undefined;
+    const usual = fallback && ts.isIdentifier(fallback) && fallback.text !== current.text ? resolve(fallback) : null;
+    return usual ? { target: { ...usual, members }, root: current, byDefault: true } : null;
+  }
+  function parameterOf(node: ts.BindingElement): boolean { let up: ts.Node = node; while (ts.isBindingElement(up) || ts.isObjectBindingPattern(up) || ts.isArrayBindingPattern(up)) up = up.parent; return ts.isParameter(up); }
+  /** `HANDLERS[kind]` or `HANDLERS[kind]!`: any of the functions of that object. */
+  function anyOf(node: ts.Expression): { target: FactTarget; root: ts.Node; via?: 'type'; byDefault?: true } | null {
+    const value = unwrap(node);
+    if (!value || !ts.isElementAccessExpression(value)) return null;
+    const known = evaluate(value.argumentExpression);
+    const owner = chain(value.expression);
+    return owner && !owner.byDefault ? { target: { ...owner.target, members: [...(owner.target.members ?? []), known && !known.includes(HOLE) ? known : '*'] }, root: owner.root } : null;
+  }
+  /** Names in a constant object that stand for something declared elsewhere, with groups one or more levels down. */
+  function tableOf(object: ts.ObjectLiteralExpression, prefix = '', depth = 0): [string, FactTarget][] {
+    return object.properties.flatMap((property): [string, FactTarget][] => {
+      const name = property.name ? nameOf(property.name as ts.PropertyName) : null;
+      if (name === null || depth > 2) return [];
+      if (ts.isShorthandPropertyAssignment(property)) { const target = resolve(property.name); return target ? [[prefix + name, target]] : []; }
+      const value = ts.isPropertyAssignment(property) ? unwrap(property.initializer) : undefined;
+      if (value && ts.isObjectLiteralExpression(value)) return tableOf(value, `${prefix}${name}.`, depth + 1);
+      const found = value && (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value)) ? chain(value) : null;
+      return found && !found.via && !found.byDefault ? [[prefix + name, found.target]] : [];
+    });
   }
   /** The class or object literal that `this` means, when the nearest ordinary function is one of its members. */
   function receiver(node: ts.Node): number | undefined {
@@ -699,7 +750,13 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       else if (/(?:^|_)TOOL_NAMES$/.test(name)) toolList(node.initializer!, null);
       const own = ts.isVariableDeclaration(node) ? declared.get(node) : undefined;
       const list = own !== undefined && symbols.list[own]!.kind === 'variable' ? elementsOf(node.initializer) : null;
-      if (list?.length && list.length <= 500 && list.every((element) => ts.isStringLiteralLike(element) && element.text.startsWith('/'))) facts.lists.push({ symbol: own!, values: list.map((element) => (element as ts.StringLiteral).text) });
+      const exported = own !== undefined && symbols.list[own]!.exported;
+      const keys = exported && !list ? keysOf(node.initializer!) : null;
+      if (keys?.length && keys.length <= 64) facts.lists.push({ symbol: own!, values: keys });
+      const object = own !== undefined && ts.isVariableDeclaration(node) ? unwrap(node.initializer) : undefined;
+      const entries = object && ts.isObjectLiteralExpression(object) ? tableOf(object) : [];
+      if (entries.length && entries.length <= 200) facts.tables.push({ symbol: own!, entries });
+      if (list?.length && list.length <= 500 && list.every((element) => ts.isStringLiteralLike(element) && (element.text.startsWith('/') || (exported && list.length <= 64)))) facts.lists.push({ symbol: own!, values: list.map((element) => (element as ts.StringLiteral).text) });
     }
     if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken))
       && !(ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind === ts.SyntaxKind.PlusToken)) {
@@ -716,6 +773,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const target = ts.isIdentifier(node.tagName) && /^[a-z]/.test(node.tagName.text) ? null : chain(node.tagName as ts.Expression);
       if (target) { consumed.add(target.root); facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: `<${node.tagName.getText(source)}>`, span: span(node.tagName) }); }
       if (ts.isIdentifier(node.tagName)) consumed.add(node.tagName);
+      if (ts.isIdentifier(node.tagName) && node.tagName.text === 'Route') page(node);
     } else if (ts.isJsxClosingElement(node)) return;
     else if (ts.isHeritageClause(node)) {
       for (const type of node.types) {
@@ -771,7 +829,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     // Requests: the platform's fetch, XMLHttpRequest.open, or a function given a URL-like string.
     const first = node.arguments[0];
-    const target = chain(callee);
+    const target = chain(callee) ?? anyOf(callee);
     if (first) {
       if (ts.isIdentifier(callee) && callee.text === 'fetch' && !target) urlCall('fetch', first, node.arguments[1], node);
       else if (access && access.name.text === 'fetch' && /^(?:window|globalThis|self)$/.test(access.expression.getText(source))) urlCall('fetch', first, node.arguments[1], node);
@@ -780,7 +838,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     }
     if (target) {
       consumed.add(target.root);
-      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node), ...(target.via ? { via: target.via } : {}) });
+      facts.uses.push({ kind: 'calls', by: enclosing(node), target: target.target, label: callee.getText(source).slice(0, 120), span: span(node), ...(target.via ? { via: target.via } : {}), ...(target.byDefault ? { byDefault: true as const } : {}) });
     } else facts.dynamicCalls += 1;
   }
 
@@ -792,10 +850,76 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     if (!name || !ts.isIdentifier(name)) return null;
     const declaration = checker.getSymbolAtLocation(name)?.declarations?.[0];
     if (!declaration || !ts.isVariableDeclaration(declaration) || !ts.isForOfStatement(declaration.parent.parent)) return null;
-    const over = unwrap(declaration.parent.parent.expression);
+    const whole = unwrap(declaration.parent.parent.expression);
+    // `Object.keys(TABLE)`: the list of an object is its keys.
+    const over = whole && ts.isCallExpression(whole) && whole.expression.getText(source) === 'Object.keys' ? unwrap(whole.arguments[0]) : whole;
     const list = over ? chain(over) : null;
     return list ? { list: list.target, prefix: simple?.head.text ?? '', suffix: simple?.templateSpans[0]!.literal.text ?? '' } : null;
   }
+
+  const attribute = (node: ts.JsxOpeningLikeElement, name: string): ts.Expression | true | null => {
+    for (const property of node.attributes.properties) {
+      if (!ts.isJsxAttribute(property) || property.name.getText(source) !== name) continue;
+      const value = property.initializer;
+      return value === undefined ? true : ts.isJsxExpression(value) ? value.expression ?? null : value as ts.Expression;
+    }
+    return null;
+  };
+  /** The path of a `<Route>` as written, `/` for an index and null when it is computed or absent. */
+  const routePath = (node: ts.JsxOpeningLikeElement): (string | null)[] => {
+    const value = attribute(node, 'path');
+    if (value === null || value === true) return attribute(node, 'index') ? [''] : [null];
+    return evaluateAll(value).map((text) => (text === null || text.includes(HOLE) ? null : text));
+  };
+  /** `<Route path element>` of React Router: a page, what it renders, and the checks written around that. */
+  function page(node: ts.JsxOpeningLikeElement): void {
+    if (!facts.imports.some((entry) => /^react-router(?:-dom)?$/.test(entry.specifier ?? ''))) return;
+    const element = attribute(node, 'element');
+    if (element === null || element === true) return;
+    let prefixes: string[] = [''];
+    let above: ts.Node = ts.isJsxOpeningElement(node) ? node.parent.parent : node.parent;
+    for (; above; above = above.parent) if (ts.isJsxElement(above) && above.openingElement.tagName.getText(source) === 'Route' && above.openingElement !== node && !prefixes[0]!.startsWith('/')) {
+      // A layout route has no path of its own and adds nothing.
+      const own = attribute(above.openingElement, 'path') === null ? [''] : routePath(above.openingElement).map((path) => path ?? '?');
+      prefixes = own.flatMap((path) => prefixes.map((rest) => [path.replace(/\/$/, ''), rest].filter(Boolean).join('/')));
+    }
+    const components: FactPage['components'] = [];
+    const requires = new Set<string>();
+    const look = (inner: ts.Node): void => {
+      if (ts.isJsxOpeningLikeElement(inner) && !(ts.isIdentifier(inner.tagName) && /^[a-z]/.test(inner.tagName.text))) {
+        const target = lazyModule(inner.tagName) ?? chain(inner.tagName as ts.Expression)?.target;
+        if (target) components.push({ target, label: `<${inner.tagName.getText(source)}>`, span: span(inner.tagName) });
+      }
+      if (ts.isCallExpression(inner) && ts.isIdentifier(inner.expression) && inner.arguments.some((argument) => holdsJsx(argument))) {
+        requires.add(`ui-check:${inner.expression.text}`);
+        const roles = inner.arguments.filter((argument) => !holdsJsx(argument));
+        for (const argument of roles) {
+          const names = elementsOf(argument)?.map((role) => evaluate(role) ?? '');
+          if (names?.length && names.every((name) => /^[\w-]+$/.test(name))) for (const name of names) requires.add(`ui-role:${name}`);
+          else if (inner.expression.text === 'guard' || names) requires.add('ui-role:?');
+        }
+      }
+      ts.forEachChild(inner, look);
+    };
+    look(element);
+    for (const path of routePath(node)) for (const prefix of prefixes) {
+      const full = path === null ? null : path.startsWith('/') ? path : [prefix, path].filter(Boolean).join('/') || '/';
+      const shown = full === '*' ? '*' : full === null ? `? ${node.getText(source).slice(0, 60).replace(/\s+/g, ' ')}` : full.startsWith('/') ? full : `*/${full}`;
+      const symbol = symbols.add({ name: shown, q: `page:${shown}`, kind: 'page', exported: false, span: span(node) });
+      facts.pages.push({ symbol, components, requires: [...requires] });
+    }
+  }
+  /** `const Page = lazy(() => import('./Page'))`: the page is the default export of that module. */
+  function lazyModule(tag: ts.Node): FactTarget | null {
+    const declaration = ts.isIdentifier(tag) ? checker.getSymbolAtLocation(tag)?.declarations?.[0] : undefined;
+    const made = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : undefined;
+    if (!made || !ts.isCallExpression(made) || !/^(?:React\.)?lazy$/.test(made.expression.getText(source)) || !made.arguments[0]) return null;
+    const load = unwrap(made.arguments[0])!;
+    const body = ts.isArrowFunction(load) && !ts.isBlock(load.body) ? unwrap(load.body)! : null;
+    const imp = body && ts.isCallExpression(body) ? importedModule(body) : null;
+    return imp === null ? null : { imp, name: 'default' };
+  }
+  function holdsJsx(node: ts.Node): boolean { return ts.isJsxOpeningLikeElement(node) || ts.isJsxFragment(node) || (ts.forEachChild(node, (inner) => holdsJsx(inner) || undefined) ?? false); }
 
   function route(node: ts.CallExpression, access: ts.PropertyAccessExpression, router: RouterRef): void {
     const verb = access.name.text;
@@ -835,17 +959,26 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       for (const path of paths) facts.mounts.push({ parent: router, path, child: { key: '' }, span: nameSpan, before: handlers, middleware: true, text: rest.map((argument) => (isFunction(unwrap(argument)) ? 'inline function' : argument.getText(source).replace(/\s+/g, ' '))).join(', ').slice(0, 120), ...(over ? { over } : {}) });
       return;
     }
+    const over = paths.length === 1 && paths[0] === null && pathNode ? overList(pathNode) : null;
     for (const method of methods) for (const path of paths) {
       const shown = method === HOLE ? '?' : method;
       const label = `${shown} ${path ?? (pathNode?.getText(source).slice(0, 80) ?? '?')}`;
       const index = symbols.add({ name: label, q: `route:${label}`, kind: 'route', exported: false, span: nameSpan });
-      facts.routes.push({ router, method: shown, path, symbol: index, handlers, span: nameSpan });
-      const inline = rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument));
-      for (const handler of inline) if (!scopes.has(handler)) scopes.set(handler, index);
+      facts.routes.push({ router, method: shown, path, symbol: index, handlers, span: nameSpan, ...(over ? { over } : {}) });
+      // `safe(async (c) => …)` and `write(save)`: what is handed to a wrapper belongs to this route too.
+      for (const handler of rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument) || ts.isCallExpression(argument))) if (!scopes.has(handler)) scopes.set(handler, index);
     }
   }
 
   visit(source);
+
+  // Each router that went through such a function has a copy of what the function registers, from the place where it was made.
+  for (const { key, owner, index, at } of prepared) {
+    const symbol = scopes.get(owner);
+    const mine = (router: RouterRef | null): boolean => router !== null && 'param' in router && router.param === symbol && router.index === index;
+    facts.routes.push(...facts.routes.filter((entry) => mine(entry.router)).map((entry) => ({ ...entry, router: { key }, at })));
+    facts.mounts.push(...facts.mounts.filter((entry) => mine(entry.parent)).map((entry) => ({ ...entry, parent: { key }, at })));
+  }
 
   // Exports that depend on resolved names.
   const defaults = new Set<number>();

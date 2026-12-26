@@ -55,9 +55,11 @@ async function arm(n: number, readers: 1 | 2): Promise<Arm> {
     return f.some((x) => x.citations.some((k) => c.expect.includes(k.sourceId)) && (!c.contains || x.statement.toLowerCase().includes(c.contains.toLowerCase())));
   };
   const lost = r.outcomes.filter((o) => o.status !== 'reported').reduce((s, o) => s + o.spent.costMicros, 0);
+  const ended = (s: string) => r.outcomes.filter((o) => o.status === s).length;
   const permitted = new Set(corpus.documents.filter((d) => !d.rights && !d.scope).map((d) => d.id));
   return {
-    asked: picked.length, supported: picked.filter(right).length, distinctEvidence: r.counts.distinctEvidence, duplicates: r.counts.duplicates, reported: r.counts.reported,
+    asked: picked.length, supported: picked.filter(right).length, right: picked.filter(right).map((c) => c.id), readers: r.outcomes.length, attempts: r.outcomes.reduce((k, o) => k + o.attempts, 0),
+    failed: ended('failed'), timedOut: ended('timed_out'), exhausted: ended('exhausted'), cancelled: ended('cancelled'), distinctEvidence: r.counts.distinctEvidence, duplicates: r.counts.duplicates, reported: r.counts.reported,
     reviewMs: r.findings.length * MODEL.reviewMsPerFinding + r.contradictions.length * MODEL.reviewMsPerConflict, wallMs: r.wallMs,
     costMicros: r.spent.costMicros, cancelledCostMicros: lost, tokens: r.spent.inputTokens + r.spent.outputTokens,
     staleClaims: r.status === 'stale' ? r.findings.length : 0, unauthorizedReads: r.findings.flatMap((f) => f.citations).filter((c) => !permitted.has(c.sourceId)).length,
@@ -65,6 +67,6 @@ async function arm(n: number, readers: 1 | 2): Promise<Arm> {
   };
 }
 export async function simulate(tasks = TASKS): Promise<Pair[]> {
-  return Promise.all(Array.from({ length: tasks }, async (_, n) => ({ task: `task-${n}`, budget: { one: BUDGET, two: BUDGET }, one: await arm(n, 1), two: await arm(n, 2) })));
+  return Promise.all(Array.from({ length: tasks }, async (_, n) => ({ task: `task-${n}`, budget: { one: BUDGET, several: BUDGET }, one: await arm(n, 1), several: await arm(n, 2) })));
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) console.log(JSON.stringify(compare(await simulate(), GATE, 'simulated'), null, 2));

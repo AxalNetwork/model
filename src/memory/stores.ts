@@ -6,7 +6,8 @@ import { EvidenceStore } from '../retrieval/index.ts';
 import type { Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import { ExperienceStore, remember, scrub } from './experience.ts';
-import { holdoutFile, type HoldoutFile, type HoldoutGuard, type SealedCase } from './holdout.ts';
+import { holdoutFile, type HoldoutFile, type SealedCase } from './holdout.ts';
+import type { HoldoutCheck } from './holdout-port.ts';
 import { markOf, readLedger, type Mark } from './lookup.ts';
 
 export type StoreName = 'research' | 'commit_graph' | 'task_cache' | 'experience' | 'evaluation';
@@ -26,7 +27,7 @@ export const STORES: Record<StoreName, { access: Record<Role, Access>; retention
   evaluation: { access: { reader: null, curator: null, reviewer: null, operator: null, scorer: 'write' }, retentionMs: null, retention: 'Until the set is retired.', revocation: 'The scorer retires the case.' },
 };
 
-export type MemoryOptions = { root: string; role: Role; clock: Clock; trust: Trust; guard?: HoldoutGuard | null };
+export type MemoryOptions = { root: string; role: Role; clock: Clock; trust: Trust; guard?: HoldoutCheck | null };
 
 /** What one role may touch. Asking for anything else is refused before a file is opened. */
 export class Memory {

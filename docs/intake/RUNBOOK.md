@@ -1,7 +1,7 @@
 # Runbook: local engineering knowledge
 
 How to fill, update, question, check and clean the local index. Everything private stays in one folder outside Git, here
-`~/axal-private`. The commands refuse to write an index or manifest inside a checkout, except `index-code`, which does not check.
+`~/axal-private`. The commands refuse to write inside a Git checkout, through a link, or into a folder that others can open.
 
 Run `npm ci` once. Node 22.24 or newer is needed.
 
@@ -40,12 +40,13 @@ change a file.
 |---|---|
 | Exit 0 | Done. `failed` counts files that were held back, by reason |
 | Exit 3, `interrupted` | Drive did not answer, the line was down, or the token ended. Run the same command again: finished files are not read twice. If one file never answers, the others are still imported |
-| `the manifest would remove N of M sources` | The register or the list of approvals is probably incomplete. If the removal is right, add `--max-removed-share 1` |
+| `the manifest would remove N of M sources` | The register or the list of approvals is probably incomplete. Those sources stay in the index and are not served until a complete run puts them back. If the removal is right, add `--max-removed-share 1` |
 | `a newer manifest was already applied` | Set `asOf` in the config to the time of this check |
 
-A denial removes the source at once. A missing entry or approval removes it too, but if many are missing, the run stops and changes
-nothing, because an empty or half-read file looks the same. A recorded denial stays
-in the index: to undo one, build a new index. Export approved files only, because every listed file is opened to take its digest.
+A denial removes the source at once. A missing entry or approval removes it too, but if many are missing, the run stops and only
+suspends them, because an empty or half-read file looks the same. A recorded denial stays
+in the index: to undo one, build a new index. A file that nobody approved may stand in the folder: the run reads its
+entry in `export.json`, does not open it, and counts it in `notOpened`.
 
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 
@@ -67,17 +68,17 @@ citations point at the right passage, so a person should open the citation befor
 
 ## 5. Admit a lesson
 
-1. The scorer makes the holdout file: `SealedStore.holdout`. Without it nothing can be staged.
+1. The keeper of the sealed set runs `holdoutPort`, and memory is opened with `signedMemory`. Without an answer nothing can be staged.
 2. `stage` the lesson with its evidence.
 3. A reviewer under another controller reads it, looks for overlap with sealed cases, and signs a `Review`. Store the signature with
    `ReviewProofs.put`.
 4. A person signs the `memory_admission` decision, and the policy engine admits it. Then call `admit`.
-5. After each new commit, call `refresh`.
+5. After each new commit, call `refresh`. After each new sealed set, call `recheckHoldout`.
 
 ## 6. Measure
 
 - `cli.ts compare` for searches. See [RETRIEVAL](RETRIEVAL.md#compare-searches).
-- `benchmark` in `src/research` for one reader against two. Keep one until it returns `enable_two` with a real model.
+- `benchmark` in `src/research` for one reader against two or three. Keep one until it returns `enable_several` with a real model.
 - Tune on development questions only. Freeze new questions by digest first, measure once, and never commit them.
 
 ## 7. Before real use: checks that still need the real thing
