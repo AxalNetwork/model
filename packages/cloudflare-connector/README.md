@@ -1,0 +1,23 @@
+# Cloudflare connector
+
+Typed, read-only access to the Cloudflare configuration of one project. Application code, MCP clients and
+local models use the same operations with the same checks.
+
+**Status:** works offline against a mock with two accounts. It has not been run against a real Cloudflare
+account, and nobody has reviewed it independently.
+
+Try it from the root of the repository. It needs no account and no credential:
+
+```bash
+python3 packages/cloudflare-connector/examples/stdio_client.py
+```
+
+| Read | For |
+| --- | --- |
+| [Architecture](docs/architecture.md) | decisions, use in code, extensions |
+| [Security](docs/security.md) | who may read what, credentials, refusals |
+| [Operations](docs/operations.md) | every operation with endpoint, permission, paging and plan |
+| [Inventory](docs/inventory.md) | the graph of resources, gaps and conflicts |
+| [MCP](docs/mcp.md) | set up Claude Code, Codex and local MLX agents |
+| [Testing](docs/testing.md) | what is proven, how to repeat it, live qualification |
+| [Maintenance](docs/docs.md) | API changes, upgrades, incidents |
