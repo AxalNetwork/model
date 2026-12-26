@@ -31,18 +31,23 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm ci
+        id: install
       - run: npm run check
       # Real isolation needs root. Without this step those tests would only be skipped.
       - name: Isolation tests
-        if: hashFiles('src/sandbox/**/*.test.ts') != ''
+        # This and the steps below also run after a failed test, so that one red test hides nothing. The job stays red.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && hashFiles('src/sandbox/**/*.test.ts') != '' }}
         # Root in a user namespace has no power over files of other users, so it must be allowed to pass
         # through the home folder to the checkout. This gives no right to list or read that folder.
         run: |
           chmod o+x "$HOME"
           sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/test/fixtures.test.ts"
       - name: Test again without a network interface
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: sudo unshare --net -- sudo -u "$USER" env "PATH=$PATH" AXAL_REQUIRE_PYTHON=1 npm test
       - name: Rehearse recovery
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run drills -- --operator ci
       - name: The working tree is unchanged
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }
