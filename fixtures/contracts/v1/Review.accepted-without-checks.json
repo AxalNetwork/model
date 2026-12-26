@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.2",
+  "createdAt": "2026-12-24T13:00:00.000Z",
+  "actor": {
+    "type": "agent",
+    "id": "agent:reviewer-1",
+    "profile": "independent-reviewer"
+  },
+  "links": [],
+  "kind": "Review",
+  "id": "rev_b074a6afd500bbf0891340a1cdda223c",
+  "subject": {
+    "rel": "subject",
+    "kind": "Task",
+    "id": "task_b074a6afd500bbf0891340a1cdda223c",
+    "digest": "sha256:d510723671aed4def4302e6fbea9fccdb5d55114e7ccafb60546187a62b4dd47"
+  },
+  "authorId": "agent:writer-1",
+  "verdict": "accepted",
+  "checks": [],
+  "findings": [],
+  "limitations": [
+    "Synthetic fixture."
+  ],
+  "digest": "sha256:686c2feb0b89a8d2370fa2da24dd4e03df7f8c32316a7408e7fe994cf39c15d1"
+}

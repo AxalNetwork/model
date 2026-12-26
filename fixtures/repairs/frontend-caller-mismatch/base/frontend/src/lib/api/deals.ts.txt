@@ -1,0 +1,4 @@
+export type Send = (method: string, path: string) => { status: number; body: unknown };
+
+export const listDeals = (send: Send) => send('GET', '/api/deals');
+export const archiveDeal = (send: Send, id: string) => send('POST', `/api/deals/${encodeURIComponent(id)}/archive`);

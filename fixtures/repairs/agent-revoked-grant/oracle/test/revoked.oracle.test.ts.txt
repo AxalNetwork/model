@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { runTools } from '../src/tools.ts';
+
+const reads = [{ tool: 'read', args: { n: 1 } }, { tool: 'read', args: { n: 2 } }];
+
+test('a grant revoked during the run stops the next call', () => {
+  const granted = new Set(['a1/read']);
+  const calls: unknown[] = [];
+  const r = runTools({ has: (a, t) => granted.has(`${a}/${t}`) }, 'a1', reads, (_t, args) => { calls.push(args); granted.clear(); return 'ok'; });
+  assert.deepEqual([calls, r.refused], [[{ n: 1 }], 'read']);
+});
+
+test('a granted tool is called with its arguments', () => {
+  assert.deepEqual(runTools({ has: () => true }, 'a1', reads, (_t, args) => args).results, [{ n: 1 }, { n: 2 }]);
+});

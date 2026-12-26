@@ -1,0 +1,190 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/partner_offers.ts",
+  "cloudflare-worker/src/services/partnerProofConsent.ts"
+ ],
+ "route": "POST /api/partner/offers/proof-consents/:token/respond",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 4739,
+   "function": "respondToPartnerProofConsent"
+  },
+  {
+   "file": "frontend/src/pages/PartnerAttestConsentPage.jsx",
+   "line": 106,
+   "function": "PartnerAttestConsentPage"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 832,
+   "status": 404,
+   "code": "consent_not_found",
+   "condition": "token names no request, or its proof item is gone",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 837,
+   "status": 403,
+   "code": "requester_cannot_confirm",
+   "condition": "signed-in caller belongs to the firm that made the claim",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 840,
+   "status": 400,
+   "code": "code_required",
+   "condition": "code is not six digits",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 847,
+   "status": 401,
+   "code": "code_expired",
+   "condition": "no live code: none, used, expired or too many attempts",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 851,
+   "status": 401,
+   "code": "code_wrong",
+   "condition": "code does not match",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 856,
+   "status": 409,
+   "code": null,
+   "condition": "request closed, expired or claim changed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 860,
+   "status": 409,
+   "code": "already_confirmed",
+   "condition": "consent already given",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 863,
+   "status": 400,
+   "code": "consent_text_required",
+   "condition": "consent_text is empty",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 865,
+   "status": 409,
+   "code": "claim_changed",
+   "condition": "claim hash differs from the pinned or current claim",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 873,
+   "status": 401,
+   "code": "code_expired",
+   "condition": "code was spent by a concurrent answer",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 894,
+   "status": 409,
+   "code": "consent_closed",
+   "condition": "consent row changed while answering",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 903,
+   "status": 500,
+   "code": null,
+   "condition": "unexpected or storage exception",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 850,
+   "op": "update",
+   "table": "partner_proof_consent_codes"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 870,
+   "op": "update",
+   "table": "partner_proof_consent_codes"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 880,
+   "op": "update",
+   "table": "partner_proof_consents"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 889,
+   "op": "update",
+   "table": "partner_proof_consents"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_offers.ts",
+   "line": 448,
+   "op": "insert",
+   "table": "partner_proof_consent_events"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "requireAuth is not used (public, token plus emailed code). getCurrentUser is called at line 835 and its failure is ignored, so auth.ts is not in the window.",
+  "Line 856 returns unanswerable(): codes consent_closed (738), request_expired (740) or claim_changed (742); labelled once at the return with code null.",
+  "Line 903 is mapError(c, e): usually 500 (code null or storage_error); a constraint failure or an unknown message would be 400. Only the 500 is labelled. It can happen before or after a write, so beforeFirstWrite is false.",
+  "Line 873 is after an UPDATE that ran but changed no row; marked as after the first write.",
+  "Replay is stopped by conditional updates (used_at IS NULL, consent_given = 0, closed_at IS NULL), not by a unique key. partner_proof_consents.request_token is UNIQUE (schema_baseline.sql:3335) but it names the request, not one answer, so idempotency is 'none'.",
+  "partnerProofConsent.ts has a mailer, reached only from the /code route, not from here.",
+  "Line 837 authority: decided on the caller's partner_id matching the claiming firm; labelled 'person'."
+ ]
+}

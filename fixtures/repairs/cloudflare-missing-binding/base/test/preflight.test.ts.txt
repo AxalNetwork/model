@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { preflight } from '../src/preflight.ts';
+
+test('a binding that the top level lacks is reported', () => {
+  assert.deepEqual(preflight({ kv_namespaces: [{ binding: 'CACHE', id: 'k1' }] }, ['CACHE', 'DB']), ['top level: DB is missing']);
+});

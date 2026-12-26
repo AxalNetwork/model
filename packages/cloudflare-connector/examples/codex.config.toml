@@ -1,0 +1,6 @@
+# Copy into .codex/config.toml of the repository. Codex reads it only in a trusted project.
+[mcp_servers.cloudflare]
+command = "node"
+args = ["packages/cloudflare-connector/mcp/demo.ts", "--project", "project-a"]
+startup_timeout_sec = 20
+tool_timeout_sec = 30

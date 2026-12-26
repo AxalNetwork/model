@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "ObjectCreate",
+  "project": "studioos-engineering",
+  "objectKey": "studioos-engineering/evidence/fc2679a3783c0f55d9b81fe9014d5d0a225ecd9b204335767ee04ec488d2535d",
+  "contentDigest": "sha256:fc2679a3783c0f55d9b81fe9014d5d0a225ecd9b204335767ee04ec488d2535d",
+  "bytes": 772,
+  "ifNoneMatch": "*",
+  "retainUntil": "2026-12-31T12:00:00.000Z",
+  "digest": "sha256:1f24c83c83b1adba9f6ac4cdaa527b041805faa97d8cb70287e1e41f3f26ce96"
+}

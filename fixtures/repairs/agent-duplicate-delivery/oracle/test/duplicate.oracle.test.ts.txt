@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Consumer } from '../src/consumer.ts';
+
+test('two concurrent deliveries run the job once', async () => {
+  let runs = 0;
+  const c = new Consumer(async () => { runs++; await Promise.resolve(); });
+  const outcomes = await Promise.all([c.deliver({ key: 'a' }), c.deliver({ key: 'a' })]);
+  assert.deepEqual([runs, outcomes.sort()], [1, ['done', 'duplicate']]);
+});
+
+test('a failed job can run again', async () => {
+  let runs = 0;
+  const c = new Consumer(async () => { if (++runs === 1) throw new Error('synthetic'); });
+  assert.deepEqual([await c.deliver({ key: 'a' }), await c.deliver({ key: 'a' })], ['retry', 'done']);
+});

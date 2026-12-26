@@ -1,0 +1,68 @@
+{
+ "schemaVersion": "intake-summary/1",
+ "asOf": "2026-01-15T00:00:00Z",
+ "counts": {
+  "resourceRows": 26,
+  "evidenceRows": 23,
+  "resourceIds": 22,
+  "evidenceIds": 21,
+  "exactIds": 16,
+  "resourceByDisposition": {
+   "exact_match": 16,
+   "candidate_only": 4,
+   "duplicate_row": 1,
+   "unmatched": 1,
+   "ambiguous_id": 2,
+   "superseded": 1,
+   "invalid_id": 1
+  },
+  "evidenceByDisposition": {
+   "exact_match": 17,
+   "candidate_only": 4,
+   "duplicate_row": 1,
+   "unmatched": 1
+  },
+  "candidatePairs": 4,
+  "candidateIds": 4
+ },
+ "everyRowHasOneDisposition": true,
+ "rejectedAdjudications": {},
+ "approvedSources": 7,
+ "quarantinedSources": 20,
+ "quarantineReasons": {
+  "ambiguous_id": 2,
+  "candidate_only": 4,
+  "duplicate_row": 1,
+  "evidence_revision_differs": 1,
+  "invalid_id": 1,
+  "origin_not_observed": 1,
+  "outside_scope": 1,
+  "resource_revision_differs": 1,
+  "rights_expired": 1,
+  "rights_invalid_decision": 1,
+  "rights_revoked": 1,
+  "rights_unknown": 1,
+  "shortcut_forbidden": 1,
+  "source_removed": 1,
+  "superseded": 1,
+  "unmatched": 2
+ },
+ "grantsByUse": {
+  "storage": 7,
+  "indexing": 7,
+  "retrieval": 7,
+  "commercial_use": 0,
+  "training": 0,
+  "redistribution": 0
+ },
+ "sourceClasses": {
+  "internal_research": 7
+ },
+ "duplicateGroups": {
+  "same_content": 1
+ },
+ "revocations": 1,
+ "manifestDigest": "sha256:7da732f97337fb1ff366e20ee3d8d943f544c0089d1e304ef29a4c22b34eb183",
+ "blankRows": 0,
+ "unapprovedColumnsDropped": 1
+}

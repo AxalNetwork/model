@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/coordination/artifact-receipt.schema.json",
+  "title": "ArtifactReceipt",
+  "description": "The part of an OperationReceipt that may leave the machine. Messages, paths, actors and links stay behind.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "ArtifactReceipt"
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^art_[a-f0-9]{32}$",
+      "maxLength": 36
+    },
+    "taskId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/TaskId"
+    },
+    "receiptDigest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest",
+      "description": "Digest of the full local OperationReceipt."
+    },
+    "operation": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.:-]{0,79}$",
+      "maxLength": 80
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "refused",
+        "skipped",
+        "unknown"
+      ]
+    },
+    "effect": {
+      "enum": [
+        "none",
+        "confirmed",
+        "unknown"
+      ]
+    },
+    "startedAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "finishedAt": {
+      "anyOf": [
+        {
+          "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "inputDigest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "outputDigest": {
+      "anyOf": [
+        {
+          "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "errorCode": {
+      "anyOf": [
+        {
+          "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Code"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "cost": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Cost"
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "project",
+    "id",
+    "taskId",
+    "receiptDigest",
+    "operation",
+    "status",
+    "effect",
+    "startedAt",
+    "finishedAt",
+    "inputDigest",
+    "outputDigest",
+    "errorCode",
+    "cost",
+    "digest"
+  ],
+  "additionalProperties": false
+}

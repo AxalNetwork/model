@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "RemoteConfig",
+  "project": "studioos-engineering",
+  "id": "art_cccccccccccccccccccccccccccccccc",
+  "services": [
+    "queue",
+    "objects"
+  ],
+  "maxMessagesPerRun": 50,
+  "retentionDays": 30,
+  "digest": "sha256:1ed4866b4c9996d38231989cf3c959a23fee4f6bdced68b6e0536c7a6dedfe8c"
+}

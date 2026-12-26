@@ -1,0 +1,91 @@
+{
+  "capture": {
+    "readAt": "2026-12-20T12:00:00.000Z",
+    "zone": "example.test",
+    "plan": { "state": "read", "complete": true, "value": "enterprise" },
+    "dns": { "state": "read", "complete": true, "value": { "dnssec": "active", "enforceDnsOnly": false, "records": [
+      { "id": "r1", "type": "A", "name": "example.test", "content": "192.0.2.10", "proxied": true },
+      { "id": "r2", "type": "CNAME", "name": "app.example.test", "content": "example.test", "proxied": true },
+      { "id": "r3", "type": "A", "name": "admin.example.test", "content": "192.0.2.10", "proxied": true },
+      { "id": "r4", "type": "AAAA", "name": "api.example.test", "content": "2001:db8::10", "proxied": true },
+      { "id": "r5", "type": "A", "name": "mail.example.test", "content": "198.51.100.25", "proxied": false },
+      { "id": "r6", "type": "MX", "name": "example.test", "content": "mail.example.test", "proxied": false },
+      { "id": "r7", "type": "TXT", "name": "example.test", "content": "v=spf1 mx -all", "proxied": false }
+    ] } },
+    "settings": { "state": "read", "complete": true, "value": { "ssl": "strict", "min_tls_version": "1.2", "always_use_https": "on", "hsts": { "enabled": true, "max_age": 31536000, "include_subdomains": true } } },
+    "rulesets": { "state": "read", "complete": true, "value": [
+      { "kind": "zone", "phase": "http_request_firewall_managed", "rules": [
+        { "id": "m1", "ref": "managed", "action": "execute", "enabled": true, "expression": "true", "action_parameters": { "id": "efb7b8c949ac4650a09736fc376e9aee" } }
+      ] },
+      { "kind": "zone", "phase": "http_ratelimit", "rules": [
+        { "id": "l1", "ref": "login-limit", "action": "block", "enabled": true, "expression": "(http.request.uri.path eq \"/login\")" }
+      ] },
+      { "kind": "zone", "phase": "http_request_firewall_custom", "rules": [
+        { "id": "c1", "ref": "uptime-skip", "action": "skip", "enabled": true, "expression": "(ip.src in {192.0.2.200} and http.request.uri.path eq \"/health\")", "action_parameters": { "phases": ["http_request_firewall_managed"] } },
+        { "id": "c2", "ref": "schema-block", "action": "block", "enabled": true, "expression": "(http.host eq \"api.example.test\" and cf.schema_validation.uploaded.violated)" },
+        { "id": "c3", "ref": "unknown-endpoint", "action": "block", "enabled": true, "expression": "(http.host eq \"api.example.test\" and cf.api_gateway.fallthrough_detected)" }
+      ] }
+    ] },
+    "access": { "state": "read", "complete": true, "value": [
+      { "id": "a1", "domain": "admin.example.test", "session_duration": "8h", "policies": [
+        { "id": "p1", "decision": "allow", "precedence": 1, "include": [{ "email_domain": { "domain": "example.test" } }], "exclude": [], "require": [{ "auth_method": { "auth_method": "mfa" } }] },
+        { "id": "p2", "decision": "non_identity", "precedence": 2, "include": [{ "service_token": { "token_id": "st-1" } }], "exclude": [], "require": [] }
+      ] },
+      { "id": "a2", "domain": "admin.example.test/status", "session_duration": "8h", "policies": [
+        { "id": "p3", "decision": "bypass", "precedence": 1, "include": [{ "everyone": {} }], "exclude": [], "require": [] }
+      ] }
+    ] },
+    "apiShield": { "state": "read", "complete": true, "value": { "defaultAction": "none", "schemas": [{ "id": "s1", "validation_enabled": true }], "operations": [
+      { "method": "GET", "host": "api.example.test", "endpoint": "/v1/items/{var1}" },
+      { "method": "POST", "host": "api.example.test", "endpoint": "/v1/items" }
+    ] } },
+    "workers": { "state": "read", "complete": true, "value": [
+      { "script": "site", "workers_dev": false, "preview_urls": false, "observability": true, "bindings": [
+        { "type": "d1", "name": "DB", "id": "11111111-1111-4111-8111-111111111111" },
+        { "type": "kv_namespace", "name": "CACHE", "id": "kv-production" },
+        { "type": "queue", "name": "JOBS", "queue_name": "jobs" },
+        { "type": "secret_text", "name": "API_TOKEN" },
+        { "type": "plain_text", "name": "ENVIRONMENT", "text": "production" },
+        { "type": "ai", "name": "AI" }
+      ] },
+      { "script": "site-preview", "workers_dev": true, "preview_urls": true, "observability": false, "bindings": [
+        { "type": "d1", "name": "DB", "id": "22222222-2222-4222-8222-222222222222" },
+        { "type": "kv_namespace", "name": "CACHE", "id": "kv-preview" },
+        { "type": "queue", "name": "JOBS", "queue_name": "jobs-preview" },
+        { "type": "plain_text", "name": "ENVIRONMENT", "text": "preview" },
+        { "type": "ai", "name": "AI" }
+      ] }
+    ] },
+    "tokens": { "state": "read", "complete": true, "value": [
+      { "id": "t1", "status": "active", "issued_on": "2026-11-20T00:00:00.000Z", "expires_on": "2027-01-20T00:00:00.000Z", "last_used_on": "2026-12-19T00:00:00.000Z",
+        "policies": [{ "effect": "allow", "resources": { "com.cloudflare.api.account.zone.0123": "*" }, "permission_groups": [{ "name": "DNS Read" }, { "name": "Zone WAF Write" }] }], "condition": { "request_ip": { "in": ["192.0.2.0/24"] } } },
+      { "id": "t2", "status": "active", "issued_on": "2026-12-01T00:00:00.000Z", "expires_on": "2027-02-01T00:00:00.000Z", "last_used_on": "2026-12-18T00:00:00.000Z",
+        "policies": [{ "effect": "allow", "resources": { "com.cloudflare.api.account.*": "*" }, "permission_groups": [{ "name": "Account Analytics Read" }] }], "condition": { "request_ip": { "in": ["192.0.2.0/24"] } } }
+    ] },
+    "events": { "state": "read", "complete": true, "value": [
+      { "action": "block", "source": "firewallManaged", "count": 5200, "sampleInterval": 1 },
+      { "action": "managed_challenge", "source": "firewallCustom", "count": 900, "sampleInterval": 1 },
+      { "action": "log", "source": "firewallCustom", "count": 12, "sampleInterval": 1 }
+    ] }
+  },
+  "baseline": {
+    "version": "2026-12-01", "approvedBy": "human:owner-1",
+    "hosts": {
+      "example.test": { "alias": "home", "expose": "proxied" }, "app.example.test": { "alias": "app", "expose": "proxied" }, "admin.example.test": { "alias": "admin", "expose": "proxied" },
+      "api.example.test": { "alias": "api", "expose": "proxied" }, "mail.example.test": { "alias": "mail", "expose": "dns_only" }
+    },
+    "dnssec": true,
+    "tls": { "mode": "strict", "minVersion": "1.2", "httpsOnly": true, "hstsMinAge": 15552000 },
+    "waf": { "managedRules": true, "rateLimit": true, "acceptedSkips": ["uptime-skip"] },
+    "access": { "protectedHosts": ["admin.example.test"], "publicPaths": ["admin.example.test/status"], "maxSessionHours": 24 },
+    "api": { "hosts": ["api.example.test"] },
+    "workers": {
+      "site": { "environment": "production", "publicUrl": false, "bindings": ["DB", "CACHE", "JOBS", "API_TOKEN", "ENVIRONMENT", "AI"] },
+      "site-preview": { "environment": "preview", "publicUrl": true, "bindings": ["DB", "CACHE", "JOBS", "ENVIRONMENT", "AI"] }
+    },
+    "tokens": { "maxDays": 90, "unusedDays": 45, "requireIp": true },
+    "events": { "maxLoggedOnly": 100 },
+    "approved": {},
+    "exceptions": []
+  }
+}

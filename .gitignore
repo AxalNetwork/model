@@ -1,0 +1,62 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Credentials
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+token*.json
+id_rsa*
+id_ed25519*
+
+# Local state: databases, indexes, mirrors, worktrees, receipts
+/private/
+/research/
+/.axal/
+/.worktrees/
+/mirrors/
+/indexes/
+/backups/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+*.db-*
+
+# Model weights and embeddings
+/models/
+/weights/
+*.safetensors
+*.gguf
+*.mlx
+*.npz
+*.npy
+*.pt
+*.pth
+*.bin
+*.onnx
+
+# Private research documents
+*.docx
+*.pptx
+*.xlsx
+*.pdf
+
+# Logs and editor files
+*.log
+.DS_Store
+.idea/
+.vscode/

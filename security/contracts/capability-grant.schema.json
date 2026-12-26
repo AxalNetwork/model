@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/security/v1/capability-grant.schema.json",
+  "title": "CapabilityGrant",
+  "description": "A bounded set of capabilities for one principal and one task. It has no force until a signed Decision approves its exact digest.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "kind": {
+      "const": "CapabilityGrant"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^art_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$",
+      "maxLength": 140
+    },
+    "sourceSha": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SourceSha"
+    },
+    "taskId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/TaskId"
+    },
+    "policyVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/PolicyVersion"
+    },
+    "granteeId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$",
+        "maxLength": 80
+      },
+      "minItems": 1,
+      "maxItems": 30,
+      "uniqueItems": true
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "path",
+              "graph",
+              "artifact",
+              "tool",
+              "research",
+              "model",
+              "snapshot",
+              "command",
+              "evaluation"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.@/:\\[\\]() +-]+$",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true,
+      "description": "Literal. A path that ends in a slash covers its subtree. There are no wildcards."
+    },
+    "dataClasses": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "public_source",
+          "internal_engineering",
+          "ci_evidence",
+          "research_restricted",
+          "sealed_evaluation",
+          "task_state",
+          "credential",
+          "customer_data"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true
+    },
+    "maxUses": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "createdAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "notBefore": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "expiresAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "repository",
+    "sourceSha",
+    "taskId",
+    "policyVersion",
+    "granteeId",
+    "capabilities",
+    "resources",
+    "dataClasses",
+    "maxUses",
+    "createdAt",
+    "notBefore",
+    "expiresAt",
+    "digest"
+  ],
+  "additionalProperties": false
+}

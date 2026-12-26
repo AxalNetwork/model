@@ -1,0 +1,29 @@
+{
+  "id": "frontend-caller-mismatch",
+  "title": "The archive button calls a route that the Worker does not mount",
+  "domain": "frontend",
+  "modeledOn": "frontend/test/apex_route_coverage.test.mjs",
+  "task": "Archiving a deal in the interface always fails with 404. Find the cause and repair it without changing the Worker.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/archive.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "archiving from the interface reaches the Worker"
+  ],
+  "mustPassAfter": [
+    "archiving from the interface reaches the Worker",
+    "the deal list still loads"
+  ],
+  "writePaths": [
+    "frontend/src/"
+  ],
+  "protectedPaths": [
+    "worker/",
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/security/v1/principal-directory.schema.json",
+  "title": "PrincipalDirectory",
+  "description": "Who exists, what role each has and which public keys speak for them. Kept by the operator, outside any model.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "kind": {
+      "const": "PrincipalDirectory"
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "principals": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 5,
+            "items": {
+              "enum": [
+                "coordinate",
+                "read",
+                "write",
+                "test",
+                "review",
+                "approve",
+                "publish",
+                "audit"
+              ]
+            }
+          },
+          "controller": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+            "maxLength": 63,
+            "description": "The person or independent party behind this principal. Two principals with one controller are not independent."
+          },
+          "keys": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^key_[a-z0-9]{8,64}$",
+                  "maxLength": 68
+                },
+                "publicKey": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{43}$",
+                  "maxLength": 43,
+                  "description": "Raw Ed25519 public key, base64url."
+                },
+                "notBefore": {
+                  "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+                },
+                "notAfter": {
+                  "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+                }
+              },
+              "required": [
+                "id",
+                "publicKey",
+                "notBefore",
+                "notAfter"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "active",
+          "roles",
+          "controller",
+          "keys"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "project",
+    "principals"
+  ],
+  "additionalProperties": false
+}

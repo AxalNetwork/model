@@ -1,0 +1,28 @@
+{
+  "id": "agent-revoked-grant",
+  "title": "A revoked tool grant still works until the run ends",
+  "domain": "agent_permissions",
+  "modeledOn": "cloudflare-worker/src/services/agents/agentTools.ts",
+  "task": "An agent keeps calling a tool after its sponsor revoked the grant. Make each call check the grant that exists at that moment.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/revoked.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a grant revoked during the run stops the next call"
+  ],
+  "mustPassAfter": [
+    "a grant revoked during the run stops the next call",
+    "a granted tool is called with its arguments"
+  ],
+  "writePaths": [
+    "src/tools.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

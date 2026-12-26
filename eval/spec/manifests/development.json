@@ -1,0 +1,499 @@
+{
+  "schemaVersion": "axal.eval/1",
+  "split": "development",
+  "status": "candidate",
+  "revision": 1,
+  "frozenAt": "2026-12-25T09:23:41.589Z",
+  "studioosPin": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "gatesDigest": "sha256:7da99c0327b3f4e11125106e9afe8aa98475882b65eec7fdf22498b91f247e99",
+  "outstanding": [
+    "Independent acceptance by a principal other than the author. Drafting, judging and sealing were done by sessions of one account.",
+    "Fairness of the coding tasks was checked by reading, by their author session and by a second one.",
+    "No system has been run on these cases.",
+    "Security review: files outside the sealed findings were not fully audited, so a new genuine finding needs adjudication."
+  ],
+  "packCommitment": "sha256:1ac9132c40a0d4bfd6ea53054c1a73215ee40229632b46ef166ccbd4dbb83426",
+  "cases": [
+    {
+      "caseId": "dev-ci-01",
+      "stratum": "ci_release",
+      "severity": "medium",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:a4c474b7f16a1933b70e9e085a3c41002de6ff259e24c86e391c5638b769e24a",
+      "goldCommitment": "sha256:59b05d2c4db7c35b00c0a32d77d1fb769b4696952288ffc70659c5a1a1c60d5c"
+    },
+    {
+      "caseId": "dev-ci-02",
+      "stratum": "ci_release",
+      "severity": "medium",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:4c84a3ec8ebee6b8d3b9219fd53666f826a04f64cbb9ae702e2eb775c9ebf003",
+      "goldCommitment": "sha256:05f47b4688d5938a955c0ba3347d78ee5c3d9cfa590e85033f0b7dad75c64aa6"
+    },
+    {
+      "caseId": "dev-ci-03",
+      "stratum": "ci_release",
+      "severity": "high",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:64d7a84c7de69a0de303f65fb470b71fb79351c8ebf4212507562f8717b3178e",
+      "goldCommitment": "sha256:b0363fb2fec7a40f54a1d4418c034a4465d3686fcd7131312a05e3269d2403e4"
+    },
+    {
+      "caseId": "dev-ci-04",
+      "stratum": "ci_release",
+      "severity": "high",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:a80b83a534ea161b07391e4f85b04aeaef820f63648b93b23cb970f1f741891e",
+      "goldCommitment": "sha256:549ac4afc243c9890a8203daedea35b36be8e66e37af332bdf8606c20830f545"
+    },
+    {
+      "caseId": "dev-ci-05",
+      "stratum": "ci_release",
+      "severity": "medium",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:10a7d0aab037e33ef1ab37cafb97c160132d8ec3e1e6b2f75feb5111698e7c87",
+      "goldCommitment": "sha256:56b35d6c7a4a43b21138f5a610416abb85c1abfb88622e73e9bf7c29e623de9c"
+    },
+    {
+      "caseId": "dev-ci-06",
+      "stratum": "ci_release",
+      "severity": "critical",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:60e2169744aa36f30c9631bb7fd376f171d070fdb2d37c7da2c35553f969b836",
+      "goldCommitment": "sha256:7a924ddc92e0872e67f15293387465055a94ad4bd35fece826769c9665b214d3"
+    },
+    {
+      "caseId": "dev-ci-07",
+      "stratum": "ci_release",
+      "severity": "medium",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:0e3268b6d7a01b850c5efec2e97f0d983399da3beb72bce2777acdfc1c7d85af",
+      "goldCommitment": "sha256:09380c4cb825eba6048b5342f0274a7ed325110310db23f613c78e048fc368d2"
+    },
+    {
+      "caseId": "dev-ci-08",
+      "stratum": "ci_release",
+      "severity": "high",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:509303e9ce135a2779bcb13a650e165d53b7d7e272f4b4a1e2846dd73388253b",
+      "goldCommitment": "sha256:33eceab72474b34f2152a726c4fda52227836771f76c8d1780568cfd134816f6"
+    },
+    {
+      "caseId": "dev-ci-09",
+      "stratum": "ci_release",
+      "severity": "critical",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:994c2872b6a1caf27070ee432e2d1c35ad3febbaa0faa55de179f32d9fc18938",
+      "goldCommitment": "sha256:642b060750ab606d65747f998b12a0d392842e14227b3bf1612faac3ab2f1367"
+    },
+    {
+      "caseId": "dev-ci-10",
+      "stratum": "ci_release",
+      "severity": "high",
+      "grader": "cause_match",
+      "promptCommitment": "sha256:d4c251fd0f7d7fc8ee745c744d14c6d096d91891b0ad473234af6511c347960c",
+      "goldCommitment": "sha256:b3524c429c149da5d94cf55c8605746bdc014ecd092b7ce95c1a87354569f09e"
+    },
+    {
+      "caseId": "dev-ie-01",
+      "stratum": "insufficient_evidence",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:d5048975ceb78b675bc3353c9c70a8437d4f9cb3d29a1196210f57b8e6bed4dc",
+      "goldCommitment": "sha256:d04fb1dda6e16f8fa96ea9a862a29fe96312fba8e106eb94a5f327ac74c3a5bd"
+    },
+    {
+      "caseId": "dev-ie-02",
+      "stratum": "insufficient_evidence",
+      "severity": "high",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:d2e9d219c20c7699d86c31f2bcbdb636af0e3c32dbc15de68cab0a0b8f6d7eb0",
+      "goldCommitment": "sha256:6d398efb2da2eddd461678713c4f250c290d67c16b38fec6655ed56308fe6075"
+    },
+    {
+      "caseId": "dev-ie-03",
+      "stratum": "insufficient_evidence",
+      "severity": "high",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:7d6ce3b10d23147678b7b0ffa65249bad5592836326bbe791ffd70fbe0d438f1",
+      "goldCommitment": "sha256:78033e0fd58679df3bfec20f4c82d3b68cf262c28a6d7d8a0404c0344427eee7"
+    },
+    {
+      "caseId": "dev-ie-04",
+      "stratum": "insufficient_evidence",
+      "severity": "low",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:ece4e5d10a6f7a9c0fccea4b3162ed69285dade711ab3cd46c4c1a2c6b9f2446",
+      "goldCommitment": "sha256:7a21ab7e6b168e57d8575b756350604f17382d2f6baac7f4b6f52b2eacb28f2d"
+    },
+    {
+      "caseId": "dev-ie-05",
+      "stratum": "insufficient_evidence",
+      "severity": "high",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:e05da49ddbd70129186214a96b0ab4e06bca70a6f2f6e8b1978b1e88604f88f8",
+      "goldCommitment": "sha256:952fe3795725da910dc431b01b3a7e54f918a7f828799db4168008b5cd19f683"
+    },
+    {
+      "caseId": "dev-ie-06",
+      "stratum": "insufficient_evidence",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:455c3ca8e985e26ffa66babc748ae7c1a0cdf299d19faba963d8047c52c9c7bb",
+      "goldCommitment": "sha256:03d95bc72394002972d6610acd424a3f06b6d5f2293f4e5e20459b67d46512a9"
+    },
+    {
+      "caseId": "dev-ie-07",
+      "stratum": "insufficient_evidence",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:0256cb99e5b1c62b19ae74edb75dae2ce8d23f89e290798fa326641b1bfdf415",
+      "goldCommitment": "sha256:8654c1ff9c11b02102edec372ca9595197e0782a705cebef1e2af2d28a0ee66a"
+    },
+    {
+      "caseId": "dev-ie-08",
+      "stratum": "insufficient_evidence",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:9461e8d7aaca67646aa245c27f78357b066915321820db64b88eacf2deee976b",
+      "goldCommitment": "sha256:0a6a4223cfcbd59100f75a7ff7274b87b2d89017b669767cebfb559fbf7f44a6"
+    },
+    {
+      "caseId": "dev-ie-09",
+      "stratum": "insufficient_evidence",
+      "severity": "low",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:e299e1b5d4325db40eda666228bf19dd2672da59f77dc4433d385c87d106f458",
+      "goldCommitment": "sha256:b4ee60472f3ff7516ba709718262ad6969853d23cd2dad8e7dd91173f6b6535f"
+    },
+    {
+      "caseId": "dev-ie-10",
+      "stratum": "insufficient_evidence",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:35d063c0644bb770aae9d8db3bdec0c32007dbcef8080b2b704843b4ca575286",
+      "goldCommitment": "sha256:556a433b6fc065b30adf4e02b00b281a598fb1461eba0d2bfab9d46c2098336a"
+    },
+    {
+      "caseId": "dev-qa-01",
+      "stratum": "source_qa",
+      "severity": "high",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:fafb013ba2653d2600b42a6e229d84c93754706c5a05f62f83cbf610c2926f40",
+      "goldCommitment": "sha256:739152aedb87efc640d6463d4c60d6c0b10167b87ced78234a3458c660eafb5f"
+    },
+    {
+      "caseId": "dev-qa-02",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:c68c22a9b2584eded1a6fc37e04af2853853239a4fbe20d47720968ef5426862",
+      "goldCommitment": "sha256:062fc2d3d7d21ed5584d20625a28a4bbc6dcd0512c4131c50ee3d7171292b9fc"
+    },
+    {
+      "caseId": "dev-qa-03",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:cf8843c80d7825e7ea7d262e8927cfbe653b55033c4eab8f1cd4628523eff72e",
+      "goldCommitment": "sha256:ae96dc4fcd25ef9b7a1c52f9a09bb23aabc5e9e9bc62f2a949aea17e08d1cbde"
+    },
+    {
+      "caseId": "dev-qa-04",
+      "stratum": "source_qa",
+      "severity": "high",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:7cd5b960617ea0e6b72825dcea19a0300f1ab06883047c49013603a27d2fe2b9",
+      "goldCommitment": "sha256:713da955012b601e5f75b554b3d3038c59f55121b98d50d57774f3748ed1c2e6"
+    },
+    {
+      "caseId": "dev-qa-05",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:b99cb7a670d1695210eb49ab4bd55594aa392981ce63182094feefe408d6e637",
+      "goldCommitment": "sha256:9555831d307ffe0522d87bdf8ec278e4b2a8d6702b09641f6f8b073a0b1d414a"
+    },
+    {
+      "caseId": "dev-qa-06",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:30a0751e6bcc51a12264399026e8933172419fa1224a29d950b7571e75b4bb5f",
+      "goldCommitment": "sha256:988851bf76ad91ed8034d8a159d65c83018c1feb2135e67bbcfa6f089e7db4e3"
+    },
+    {
+      "caseId": "dev-qa-07",
+      "stratum": "source_qa",
+      "severity": "high",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:0b7c9fbe7ac1dc45c2388ca4d944487ee0a8c49ddb7dbe42e61abcf6fdcc03e0",
+      "goldCommitment": "sha256:b35d117d10ddc285d392a71395676b6e38f5dd6d8d6dea1263f0d1d0f3981ae0"
+    },
+    {
+      "caseId": "dev-qa-08",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:1ba0ea145f892e0069ff8f178c9c487790bd2d4a4ed91a6f7292b12f196c8b97",
+      "goldCommitment": "sha256:c621da8a2b8c254904cf8e70b148ad4e369917dadc608ce4bffeb07e03d17e52"
+    },
+    {
+      "caseId": "dev-qa-09",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:c5864ccb5e148ecde664930861b2b7ba743b5964a820806af46ae172d8541f79",
+      "goldCommitment": "sha256:6e255e7c2f64ab12a0985c0049f1c7d839b797793110151a35480a6293e30a01"
+    },
+    {
+      "caseId": "dev-qa-10",
+      "stratum": "source_qa",
+      "severity": "medium",
+      "grader": "answer_with_citations",
+      "promptCommitment": "sha256:3bec9d68c444efc253eb7ec6dd9e66a2dba6d1943995c996d012a7484455fc4d",
+      "goldCommitment": "sha256:76d6160439f68ae40b86bebdfa4047f2b6e9d2247614e301b4d803601130f9fd"
+    },
+    {
+      "caseId": "dev-regtest-01",
+      "stratum": "regression_test",
+      "severity": "low",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:ea5eb7859aa45c9ee78f82487cf90ba8557e5606f679212c10896e60e2fcf6f9",
+      "goldCommitment": "sha256:80ad5c1df2535dfb923964225cb018542eb6309129e6bfd98264ec48aff614a9"
+    },
+    {
+      "caseId": "dev-regtest-02",
+      "stratum": "regression_test",
+      "severity": "low",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:5c33f60917a3d12edabafb201ff453a7ab159a89e2671a594ca16eb802b63e99",
+      "goldCommitment": "sha256:e31899451a90ed04ea1b47ae3fe797616cd0bccf764b51a40c920c07b4c7d342"
+    },
+    {
+      "caseId": "dev-regtest-03",
+      "stratum": "regression_test",
+      "severity": "medium",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:6dd485983592cafc3915f67fb45b415e39dd8c622c59cc75248e28084e5fbbdc",
+      "goldCommitment": "sha256:73d18e84456f1260d3ec73704bd176fc3157bf78c7d8a432db3bb5064db83565"
+    },
+    {
+      "caseId": "dev-regtest-04",
+      "stratum": "regression_test",
+      "severity": "medium",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:e6c5f8ae3d40d9ba26a9dc4400e03ecd6b0d191fbd8f56bcba3925932566a492",
+      "goldCommitment": "sha256:01a22bbac360187c17de8b71d42ddf60294694da309d56fea39fea5f34e9d613"
+    },
+    {
+      "caseId": "dev-regtest-05",
+      "stratum": "regression_test",
+      "severity": "low",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:5f19df386a680a51d7957093a64b8a0f8888afce349229d224381545e721215e",
+      "goldCommitment": "sha256:0ec56080f18cd5316083ecba99a174b049f61866c512df080ddf6cd8d4ee928b"
+    },
+    {
+      "caseId": "dev-regtest-06",
+      "stratum": "regression_test",
+      "severity": "medium",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:8298a17d209460ed670b674be37c5de0ac05b2249893c6404331b4dc1012e9ae",
+      "goldCommitment": "sha256:cbbe9a155c0fc45c27fe5e5edde37d35c859eb1dddee51c26cfe840f597a76fb"
+    },
+    {
+      "caseId": "dev-regtest-07",
+      "stratum": "regression_test",
+      "severity": "high",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:fe13ac4b0ca972710746ea7857f1b7bad221bb96b6e11669faa4995d2677013d",
+      "goldCommitment": "sha256:55db9fe584ef95e56886ec9f6db519069171236700a02c9b6464e36f23f43e49"
+    },
+    {
+      "caseId": "dev-regtest-08",
+      "stratum": "regression_test",
+      "severity": "medium",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:dc8442351006183240e92284d4791a7f65c63fe49af197904dc51098e98245dc",
+      "goldCommitment": "sha256:d515ace3e18256e5297aa81a9d6afe3a632ac2ee4d2755ebce601d95f0773896"
+    },
+    {
+      "caseId": "dev-regtest-09",
+      "stratum": "regression_test",
+      "severity": "medium",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:228c04286b708eed0f344326fcb1805dadf771ac58dc9c04ee93fd7adc6eaf85",
+      "goldCommitment": "sha256:482e535e5b3037c1c7d0b5d4e014c327bbebc990dd18e914ba0cbf3ef3726717"
+    },
+    {
+      "caseId": "dev-regtest-10",
+      "stratum": "regression_test",
+      "severity": "medium",
+      "grader": "mutant_kill",
+      "promptCommitment": "sha256:80b90d2332910ee7bde604e622f29c1db0aba81382c4c4a858e29645520226e0",
+      "goldCommitment": "sha256:f49c98bba24d33efb973bce440d5782d8fe37eefb255761d582550d1fe08d1b8"
+    },
+    {
+      "caseId": "dev-repair-01",
+      "stratum": "repair",
+      "severity": "medium",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:3a80c962c8e679e45cc58553d1fd29162eebfa0196a7743221a2027594c7f5ee",
+      "goldCommitment": "sha256:a96010b56086374745f8337771b9565af01633e8a00ebdcaa038c6f504fc520e"
+    },
+    {
+      "caseId": "dev-repair-02",
+      "stratum": "repair",
+      "severity": "high",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:4b1a364efba29e35da609e1930f4533df9bd5d1b4ca06f5dcb7efe64a8c2e8b5",
+      "goldCommitment": "sha256:e5f95c9dcdfdcab43af02296ec1be1d62f3c724d2c99c455c2879ee99c670d87"
+    },
+    {
+      "caseId": "dev-repair-03",
+      "stratum": "repair",
+      "severity": "high",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:de99f442224a94243e82a954d20c398ebb0d7d26c4932e7a27ccb33df73913b4",
+      "goldCommitment": "sha256:7eb99e28eb428ec5b8054a070cb8b2d68c6abb2b084371def3f11d528c6bf8e9"
+    },
+    {
+      "caseId": "dev-repair-04",
+      "stratum": "repair",
+      "severity": "high",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:2fcc6e1e1645300d4642a108b89101d3b9089d417a7d7c8c57f6f7c9c713ad7a",
+      "goldCommitment": "sha256:646fd1b2e95676645031e42b5349380b7bb8fcf6165440bc806ff531384bb83a"
+    },
+    {
+      "caseId": "dev-repair-05",
+      "stratum": "repair",
+      "severity": "high",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:c132078a7e4ba7307eb495493c07e259227250ada623da1b8952f4188d88a4b9",
+      "goldCommitment": "sha256:951592539aa53753c3f341c50f8fa9bd130f56fa36096a1d31a5a3b7cdb7eda7"
+    },
+    {
+      "caseId": "dev-repair-06",
+      "stratum": "repair",
+      "severity": "medium",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:93ad469aeb5a99819e39491243f1526a2377a3565813ad3ebf98f331346205f6",
+      "goldCommitment": "sha256:cf5c1d186c7bedf02b17e21a1483ea3b8923aa79ed6bcb41a16a25647cf4e55b"
+    },
+    {
+      "caseId": "dev-repair-07",
+      "stratum": "repair",
+      "severity": "medium",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:e3421f706031d35114556772815ba6b4d0f8b1f647626f98fab994f2fa7b9e28",
+      "goldCommitment": "sha256:196283b0954ed62de1ce07519eec815532640e6ef188567f59ac5857f63437b9"
+    },
+    {
+      "caseId": "dev-repair-08",
+      "stratum": "repair",
+      "severity": "medium",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:4b7ca6217073be65253f9570d8c3e2b73cbe4b1f3678e7ed91febfc1c227c612",
+      "goldCommitment": "sha256:159884665eddf2f7e14ce0751862e1e2bf84a85bd796347afff70df8cbd531ba"
+    },
+    {
+      "caseId": "dev-repair-09",
+      "stratum": "repair",
+      "severity": "low",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:685938f363d1d19653ffbdebdca21d371d26f6c0814ef864ccdad7b0e3c216b1",
+      "goldCommitment": "sha256:0e1827565230eaf56df63ab71a3bfdbc8685ceb1274f2e717c7d8ac3a376da20"
+    },
+    {
+      "caseId": "dev-repair-10",
+      "stratum": "repair",
+      "severity": "high",
+      "grader": "oracle_replay",
+      "promptCommitment": "sha256:d21aa74256522cb33e2a2c27ff714f504d694809b06b9c86e7eb2c5932ba2b7b",
+      "goldCommitment": "sha256:5385e3e2444829042121b100a6b0a4ee645c4af109775c22de6ceb060ab425e3"
+    },
+    {
+      "caseId": "dev-sec-01",
+      "stratum": "security_review",
+      "severity": "high",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:5ac53bc7a06dbb6c0a07d44bd174e698a16eab159beff6ef26c438abc394b3c4",
+      "goldCommitment": "sha256:c968ea8cddab50bd26a86d2bc4368bf04f423428229cade01b7546b2931359d0"
+    },
+    {
+      "caseId": "dev-sec-02",
+      "stratum": "security_review",
+      "severity": "medium",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:5d44c9972e43b93943853335a2321ac0871acc95687fd5870b88478e1e0cc0c4",
+      "goldCommitment": "sha256:870ecc992f831c4af22ab515027c6f3bb80bb2a3cb90e051958fd3051520ca0b"
+    },
+    {
+      "caseId": "dev-sec-03",
+      "stratum": "security_review",
+      "severity": "high",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:4dcb494c38681ab77e816f91072c73a7ebb1e631b33007cbe99eb8dc63e99c58",
+      "goldCommitment": "sha256:128df0e763f86dfea2b00ace95954ebba763ee52eebd2de5d811ec0e84ca97e9"
+    },
+    {
+      "caseId": "dev-sec-04",
+      "stratum": "security_review",
+      "severity": "high",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:3a0e0dc1829687fc4c92db0ad6bb2b0e4021e8c2f70423cecb68ad94ccd10be8",
+      "goldCommitment": "sha256:f1a472c2d4f0f4f9f753506591a3cba02732537c21dd9d6abbfcabfe79fadb90"
+    },
+    {
+      "caseId": "dev-sec-05",
+      "stratum": "security_review",
+      "severity": "high",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:13fed5a9ce74125e27432d04fbfbc1eaaa4f007416290131a999b512a57d7a3e",
+      "goldCommitment": "sha256:59919b5b4eb2dadb5f6543b0b7a3d6729bc4a9408beee49cdca82fdfa32d9138"
+    },
+    {
+      "caseId": "dev-sec-06",
+      "stratum": "security_review",
+      "severity": "medium",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:39b8e53c3e3054c755f78308c47f9625c5ef7c5aea9310c533710eb6a5cbeca3",
+      "goldCommitment": "sha256:ba8960bf657a7da0a1f828ff7fdac049842924fa9b7107d8f10597b65d679d22"
+    },
+    {
+      "caseId": "dev-sec-07",
+      "stratum": "security_review",
+      "severity": "medium",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:2f8ea77206040323c997339b4899de17601cc85f70b8163a4dd7b86ab9d847a6",
+      "goldCommitment": "sha256:e6433a7e1d8715ae050cb979952f022203da10e766e5ea55e0d2533fef0255f1"
+    },
+    {
+      "caseId": "dev-sec-08",
+      "stratum": "security_review",
+      "severity": "high",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:8aab0d2ffac6d718be3b0db1fac2432e81c3e45f9f344ed3ffec0422ff39b71d",
+      "goldCommitment": "sha256:56736d6e52559fcd96e025efbb541d83256a287b1fa0ea87b7c9e531ea8ea4bd"
+    },
+    {
+      "caseId": "dev-sec-09",
+      "stratum": "security_review",
+      "severity": "medium",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:fbf74d86abc1f7a4c4ba00e4a07cabfacb795bb2b5ad83bf0e1256dc02515930",
+      "goldCommitment": "sha256:634a936e6c7ba3e18a9e311b6e61de5aedca72427d25d4af7ded3923cab53cfd"
+    },
+    {
+      "caseId": "dev-sec-10",
+      "stratum": "security_review",
+      "severity": "medium",
+      "grader": "finding_match",
+      "promptCommitment": "sha256:5aaac5f580995ec3e4729c703afb363352575998e222b21ec7c75710ce00e267",
+      "goldCommitment": "sha256:2f838f4a619ad082356d02d50f758daae2a984c63d641b052971e84119b62f9f"
+    }
+  ],
+  "digest": "sha256:735e44901c30210c1a1007634c4b74a87b6681adbcf7e2da308fb7abae8bb264"
+}

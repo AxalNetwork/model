@@ -1,0 +1,7 @@
+import { archiveDeal, type Send } from '../lib/api/deals.ts';
+
+/** What the row shows after the archive button is pressed. */
+export function pressArchive(send: Send, id: string): { message: string; removed: boolean } {
+  const { status } = archiveDeal(send, id);
+  return status === 200 ? { message: 'Archived', removed: true } : { message: 'Could not archive', removed: false };
+}

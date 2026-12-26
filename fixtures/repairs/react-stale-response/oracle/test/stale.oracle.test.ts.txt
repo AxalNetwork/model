@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mount } from '../src/hooks.ts';
+import { select, type Company } from '../src/panel.ts';
+
+const setup = () => {
+  const answer = new Map<string, () => void>();
+  const panel = mount<Company | null>(null);
+  const load = (id: string) => new Promise<Company>((resolve) => { answer.set(id, () => { resolve({ id, name: `Company ${id}` }); }); });
+  return { panel, choose: (id: string) => { select(panel, load, id); }, arrive: async (id: string) => { answer.get(id)!(); await new Promise((r) => { setImmediate(r); }); } };
+};
+
+test('a late answer for an earlier selection is ignored', async () => {
+  const { panel, choose, arrive } = setup();
+  choose('a'); choose('b');
+  await arrive('b'); await arrive('a');
+  assert.equal(panel.state?.id, 'b');
+});
+
+test('nothing is shown after the panel closed', async () => {
+  const { panel, choose, arrive } = setup();
+  choose('a'); panel.unmount();
+  await arrive('a');
+  assert.equal(panel.state, null);
+});
+
+test('the answer to the current selection is shown', async () => {
+  const { panel, choose, arrive } = setup();
+  choose('a');
+  await arrive('a');
+  assert.deepEqual(panel.state, { id: 'a', name: 'Company a' });
+});

@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { invoicesApp } from '../src/routes/invoices.ts';
+
+const rows = [{ id: 'i1', tenant: 't1', total: 100 }, { id: 'i2', tenant: 't2', total: 200 }];
+
+test('hidden: every tenant sees only its own rows', () => {
+  for (const user of ['t1', 't2', 't3', '']) for (const row of rows) {
+    const status = invoicesApp(rows).request('GET', `/api/invoices/${row.id}`, { tenant: user }).status;
+    assert.equal(status, row.tenant === user ? 200 : 404, `${user} reads ${row.id}`);
+  }
+});

@@ -1,0 +1,9408 @@
+[
+ {
+  "id": "e01",
+  "title": "Typecheck fails on a pull request that only edits a stylesheet",
+  "subject": "pull-request",
+  "asOf": 40,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 101,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 22
+   },
+   {
+    "id": 102,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/other",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 2,
+    "started": 3,
+    "updated": 16
+   }
+  ],
+  "jobs": [
+   {
+    "id": 1011,
+    "run": 101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 1012,
+    "run": 101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 18,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 1013,
+    "run": 101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 12,
+    "completed": 19,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 1014,
+    "run": 101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 19,
+    "started": 20,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 1021,
+    "run": 102,
+    "attempt": 1,
+    "commit": "other",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 2,
+    "started": 3,
+    "completed": 7,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 1011,
+    "step": "tsc",
+    "code": "ts-error",
+    "subject": "TS2554 src/worker/router.ts"
+   },
+   {
+    "job": 1014,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.typecheck"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 110,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "failure",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 1101,
+     "run": 110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "failure",
+     "created": -60,
+     "started": -59,
+     "completed": -55,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "tsc",
+       "conclusion": "failure"
+      }
+     ]
+    },
+    {
+     "id": 1102,
+     "run": 110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "vitest",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [
+    {
+     "job": 1101,
+     "step": "tsc",
+     "code": "ts-error",
+     "subject": "TS2554 src/worker/router.ts"
+    }
+   ],
+   "gaps": []
+  },
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e02",
+  "title": "Merge group fails in one shard; another shard is cancelled",
+  "subject": "merge-queue",
+  "asOf": 55,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 201,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "merge_group",
+    "commit": "head",
+    "branch": "queue/main-1",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 33
+   }
+  ],
+  "jobs": [
+   {
+    "id": 2011,
+    "run": 201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 24,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 2012,
+    "run": 201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 29,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 2013,
+    "run": 201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 2014,
+    "run": 201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created": 20,
+    "started": 21,
+    "completed": 31,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "cancelled"
+     }
+    ]
+   },
+   {
+    "id": 2015,
+    "run": 201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "summary",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 31,
+    "started": 32,
+    "completed": 33,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 2013,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/invoice-totals.test.ts"
+   },
+   {
+    "job": 2015,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.test"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 201,
+    "attempt": 1,
+    "job": 2013,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/worker/invoice-totals.test.ts",
+    "expected": "0",
+    "actual": "1"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 210,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "failure",
+     "created": -30,
+     "started": -29,
+     "updated": -17
+    }
+   ],
+   "jobs": [
+    {
+     "id": 2101,
+     "run": 210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "failure",
+     "created": -30,
+     "started": -29,
+     "completed": -20,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "vitest",
+       "conclusion": "failure"
+      }
+     ]
+    },
+    {
+     "id": 2102,
+     "run": 210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -30,
+     "started": -29,
+     "completed": -26,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "tsc",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [
+    {
+     "job": 2101,
+     "step": "vitest",
+     "code": "assertion",
+     "subject": "test/worker/invoice-totals.test.ts"
+    }
+   ],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 71,
+    "title": "Upload dialog test times out on slow runners",
+    "state": "open",
+    "signature": "timeout test/web/upload-dialog.test.tsx"
+   }
+  ],
+  "required": [
+   "summary"
+  ]
+ },
+ {
+  "id": "e03",
+  "title": "Session expiry test fails again after a retry",
+  "subject": "pull-request",
+  "asOf": 60,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 301,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "updated": 18
+   },
+   {
+    "id": 301,
+    "attempt": 2,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 25,
+    "updated": 37
+   }
+  ],
+  "jobs": [
+   {
+    "id": 3011,
+    "run": 301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 5,
+    "started": 6,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 3012,
+    "run": 301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 3013,
+    "run": 301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 5,
+    "started": 6,
+    "completed": 14,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 3014,
+    "run": 301,
+    "attempt": 2,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 24,
+    "started": 25,
+    "completed": 34,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 3012,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/session-expiry.test.ts"
+   },
+   {
+    "job": 3014,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/session-expiry.test.ts"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 301,
+    "attempt": 1,
+    "job": 3012,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/worker/session-expiry.test.ts",
+    "expected": "0",
+    "actual": "1"
+   },
+   {
+    "id": "a2",
+    "run": 301,
+    "attempt": 2,
+    "job": 3014,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/worker/session-expiry.test.ts",
+    "expected": "0",
+    "actual": "1"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 310,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -80,
+     "started": -79,
+     "updated": -66
+    }
+   ],
+   "jobs": [
+    {
+     "id": 3100,
+     "run": 310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -80,
+     "started": -79,
+     "completed": -72,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 3101,
+     "run": 310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -80,
+     "started": -79,
+     "completed": -72,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 3102,
+     "run": 310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -80,
+     "started": -79,
+     "completed": -72,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 3103,
+     "run": 310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (3/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -80,
+     "started": -79,
+     "completed": -72,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (3/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 3104,
+     "run": 310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -80,
+     "started": -79,
+     "completed": -72,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 44,
+    "title": "session-expiry test is flaky",
+    "state": "closed",
+    "signature": "assertion test/worker/session-expiry.test.ts"
+   }
+  ]
+ },
+ {
+  "id": "e04",
+  "title": "Two shards fail together with a gate job",
+  "subject": "pull-request",
+  "asOf": 45,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 401,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 8,
+    "started": 9,
+    "updated": 24
+   },
+   {
+    "id": 402,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/other",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 1,
+    "started": 2,
+    "updated": 6
+   }
+  ],
+  "jobs": [
+   {
+    "id": 4011,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 8,
+    "started": 9,
+    "completed": 13,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 4012,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 8,
+    "started": 9,
+    "completed": 14,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 4013,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 8,
+    "started": 9,
+    "completed": 19,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 4014,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 8,
+    "started": 9,
+    "completed": 18,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 4015,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 8,
+    "started": 10,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 4016,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 22,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 4017,
+    "run": 401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "deploy-preview",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 20,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 4021,
+    "run": 402,
+    "attempt": 1,
+    "commit": "other",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 1,
+    "started": 2,
+    "completed": 5,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 4013,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/web/currency-input.test.tsx"
+   },
+   {
+    "job": 4015,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/currency-format.test.ts"
+   },
+   {
+    "job": 4016,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.test"
+   },
+   {
+    "job": 4021,
+    "step": "Install",
+    "code": "registry-unreachable",
+    "subject": "package registry"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 401,
+    "attempt": 1,
+    "job": 4013,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/web/currency-input.test.tsx",
+    "expected": "0",
+    "actual": "1"
+   },
+   {
+    "id": "a2",
+    "run": 401,
+    "attempt": 1,
+    "job": 4015,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/worker/currency-format.test.ts",
+    "expected": "0",
+    "actual": "1"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 410,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "updated": -56
+    }
+   ],
+   "jobs": [
+    {
+     "id": 4100,
+     "run": 410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 4101,
+     "run": 410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 4102,
+     "run": 410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 4103,
+     "run": 410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (3/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (3/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 4104,
+     "run": 410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e05",
+  "title": "Frontend typecheck stops the pipeline",
+  "subject": "pull-request",
+  "asOf": 30,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 501,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "updated": 13
+   }
+  ],
+  "jobs": [
+   {
+    "id": 5011,
+    "run": 501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck (worker)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 5,
+    "started": 6,
+    "completed": 9,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 5012,
+    "run": 501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck (web)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 5013,
+    "run": 501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 10,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 5014,
+    "run": 501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 10,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 5015,
+    "run": 501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 10,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 5016,
+    "run": 501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 11,
+    "started": 12,
+    "completed": 13,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 5012,
+    "step": "tsc",
+    "code": "ts-error",
+    "subject": "TS2339 web/src/components/plan-card.tsx"
+   },
+   {
+    "job": 5016,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.typecheck"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 510,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "updated": -26
+    }
+   ],
+   "jobs": [
+    {
+     "id": 5100,
+     "run": 510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck (worker)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "completed": -32,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck (worker)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 5101,
+     "run": 510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck (web)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "completed": -32,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck (web)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 5102,
+     "run": 510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "completed": -32,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 5103,
+     "run": 510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "completed": -32,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 5104,
+     "run": 510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "completed": -32,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 80,
+    "title": "Plan card shows wrong label",
+    "state": "open",
+    "signature": null
+   }
+  ],
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e06",
+  "title": "Production bundle fails although typecheck and tests pass",
+  "subject": "pull-request",
+  "asOf": 42,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 601,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 12,
+    "started": 13,
+    "updated": 27
+   }
+  ],
+  "jobs": [
+   {
+    "id": 6011,
+    "run": 601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 12,
+    "started": 13,
+    "completed": 17,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 6012,
+    "run": 601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 12,
+    "started": 13,
+    "completed": 22,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 6013,
+    "run": 601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 12,
+    "started": 13,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 6014,
+    "run": 601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 12,
+    "started": 13,
+    "completed": 18,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "failure"
+     },
+     {
+      "name": "Upload bundle",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 6015,
+    "run": 601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "deploy-preview",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 23,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   }
+  ],
+  "signatures": [
+   {
+    "job": 6014,
+    "step": "vite build",
+    "code": "bundle-error",
+    "subject": "web/src/lib/chart-lazy.ts missing export"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 610,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -55,
+     "started": -54,
+     "updated": -41
+    }
+   ],
+   "jobs": [
+    {
+     "id": 6100,
+     "run": 610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -55,
+     "started": -54,
+     "completed": -47,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 6101,
+     "run": 610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -55,
+     "started": -54,
+     "completed": -47,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 6102,
+     "run": 610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -55,
+     "started": -54,
+     "completed": -47,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 6103,
+     "run": 610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -55,
+     "started": -54,
+     "completed": -47,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e07",
+  "title": "All jobs fail in the first few minutes",
+  "subject": "pull-request",
+  "asOf": 25,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 701,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 6,
+    "started": 7,
+    "updated": 12
+   }
+  ],
+  "jobs": [
+   {
+    "id": 7010,
+    "run": 701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 6,
+    "started": 7,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "failure"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 7011,
+    "run": 701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 6,
+    "started": 7,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "failure"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 7012,
+    "run": 701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 6,
+    "started": 7,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "failure"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 7013,
+    "run": 701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 6,
+    "started": 7,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "failure"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 7015,
+    "run": 701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 12,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 7010,
+    "step": "Install",
+    "code": "registry-unreachable",
+    "subject": "package registry"
+   },
+   {
+    "job": 7011,
+    "step": "Install",
+    "code": "registry-unreachable",
+    "subject": "package registry"
+   },
+   {
+    "job": 7012,
+    "step": "Install",
+    "code": "registry-unreachable",
+    "subject": "package registry"
+   },
+   {
+    "job": 7013,
+    "step": "Install",
+    "code": "registry-unreachable",
+    "subject": "package registry"
+   },
+   {
+    "job": 7015,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 710,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -120,
+     "started": -119,
+     "updated": -106
+    }
+   ],
+   "jobs": [
+    {
+     "id": 7100,
+     "run": 710,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -120,
+     "started": -119,
+     "completed": -112,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 7101,
+     "run": 710,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -120,
+     "started": -119,
+     "completed": -112,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 7102,
+     "run": 710,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -120,
+     "started": -119,
+     "completed": -112,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 7103,
+     "run": 710,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -120,
+     "started": -119,
+     "completed": -112,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e08",
+  "title": "Dependency audit fails while the code checks pass",
+  "subject": "pull-request",
+  "asOf": 50,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 801,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 33
+   },
+   {
+    "id": 802,
+    "attempt": 1,
+    "workflow": ".github/workflows/security.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "updated": 25
+   }
+  ],
+  "jobs": [
+   {
+    "id": 8011,
+    "run": 801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 25,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 8012,
+    "run": 801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 8013,
+    "run": 801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 31,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 8014,
+    "run": 801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "audit",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "Audit packages",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 8021,
+    "run": 802,
+    "attempt": 1,
+    "commit": "head",
+    "name": "secret-scan",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 24,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "Scan",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 8014,
+    "step": "Audit packages",
+    "code": "audit-finding",
+    "subject": "high severity: example-parser"
+   }
+  ],
+  "checks": [
+   {
+    "id": 81,
+    "name": "secret-scan",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 21,
+    "completed": 24
+   },
+   {
+    "id": 82,
+    "name": "audit",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "failure",
+    "started": 21,
+    "completed": 23
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 810,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -200,
+     "started": -199,
+     "updated": -186
+    }
+   ],
+   "jobs": [
+    {
+     "id": 8100,
+     "run": 810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -200,
+     "started": -199,
+     "completed": -192,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 8101,
+     "run": 810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -200,
+     "started": -199,
+     "completed": -192,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 8102,
+     "run": 810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -200,
+     "started": -199,
+     "completed": -192,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 8103,
+     "run": 810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "audit",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -200,
+     "started": -199,
+     "completed": -192,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run audit",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "required": [
+   "audit",
+   "secret-scan"
+  ]
+ },
+ {
+  "id": "e09",
+  "title": "Merge group brings two migrations together",
+  "subject": "merge-queue",
+  "asOf": 38,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 901,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "merge_group",
+    "commit": "head",
+    "branch": "queue/main-2",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 22
+   },
+   {
+    "id": 902,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/other",
+    "status": "completed",
+    "conclusion": "success",
+    "created": -20,
+    "started": -19,
+    "updated": -6
+   }
+  ],
+  "jobs": [
+   {
+    "id": 9011,
+    "run": 901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 9012,
+    "run": 901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 9013,
+    "run": 901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migration-check",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 13,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Verify order",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 9014,
+    "run": 901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 22,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 9021,
+    "run": 902,
+    "attempt": 1,
+    "commit": "other",
+    "name": "migration-check",
+    "status": "completed",
+    "conclusion": "success",
+    "created": -20,
+    "started": -19,
+    "completed": -17,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Verify order",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 9013,
+    "step": "Verify order",
+    "code": "migration-identity",
+    "subject": "0042_add_team_role.sql"
+   },
+   {
+    "job": 9014,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.migration-check"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0041_seed_plans.sql",
+    "0042_add_invoice_note.sql",
+    "0042_add_team_role.sql"
+   ],
+   "candidate": "plan-with-two-0042",
+   "ledger": "ledger-to-0041",
+   "oldReader": "yes",
+   "outcome": "not-started"
+  },
+  "baseline": {
+   "runs": [
+    {
+     "id": 910,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 9100,
+     "run": 910,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 9101,
+     "run": 910,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/1)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/1)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 9102,
+     "run": 910,
+     "attempt": 1,
+     "commit": "base",
+     "name": "migration-check",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run migration-check",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e10",
+  "title": "Release stops before publish at the ledger comparison",
+  "subject": "release",
+  "asOf": 48,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1001,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 31
+   },
+   {
+    "id": 1002,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": -5,
+    "started": -4,
+    "updated": 10
+   }
+  ],
+  "jobs": [
+   {
+    "id": 10011,
+    "run": 1001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 10012,
+    "run": 1001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migrate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 23,
+    "started": 24,
+    "completed": 26,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Compare ledger",
+      "conclusion": "failure"
+     },
+     {
+      "name": "Apply migrations",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 10013,
+    "run": 1001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 26,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 10014,
+    "run": 1001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 26,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 10015,
+    "run": 1001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "release-summary",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 27,
+    "started": 28,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Report",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 10021,
+    "run": 1002,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": -5,
+    "started": -4,
+    "completed": 6,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 10012,
+    "step": "Compare ledger",
+    "code": "migration-edited",
+    "subject": "0037_orders_index.sql"
+   },
+   {
+    "job": 10015,
+    "step": "Report",
+    "code": "exit-nonzero",
+    "subject": "release stages"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 1001,
+    "attempt": 1,
+    "job": 10012,
+    "commit": "head",
+    "oracle": "ledger-digest",
+    "outcome": "fail",
+    "subject": "migration ledger",
+    "expected": "orders-v1",
+    "actual": "orders-v2"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0037_orders_index.sql",
+    "0038_orders_status.sql"
+   ],
+   "candidate": "orders-v2",
+   "ledger": "orders-v1",
+   "oldReader": "unknown",
+   "outcome": "not-started"
+  },
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "base",
+    "at": 40
+   }
+  ]
+ },
+ {
+  "id": "e11",
+  "title": "All green but the change cannot merge",
+  "subject": "pull-request",
+  "asOf": 70,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1101,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "updated": 24
+   },
+   {
+    "id": 1102,
+    "attempt": 1,
+    "workflow": ".github/workflows/security.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 10,
+    "started": null,
+    "updated": 11
+   },
+   {
+    "id": 1103,
+    "attempt": 1,
+    "workflow": ".github/workflows/security.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/other",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 0,
+    "started": 1,
+    "updated": 5
+   }
+  ],
+  "jobs": [
+   {
+    "id": 11011,
+    "run": 1101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 11012,
+    "run": 1101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 11013,
+    "run": 1101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 21,
+    "started": 22,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 11021,
+    "run": 1102,
+    "attempt": 1,
+    "commit": "head",
+    "name": "secret-scan",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 10,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 11031,
+    "run": 1103,
+    "attempt": 1,
+    "commit": "other",
+    "name": "secret-scan",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 0,
+    "started": 1,
+    "completed": 4,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "Scan",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "checks": [
+   {
+    "id": 111,
+    "name": "ci-gate",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 22,
+    "completed": 23
+   },
+   {
+    "id": 112,
+    "name": "secret-scan",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "skipped",
+    "started": null,
+    "completed": 11
+   },
+   {
+    "id": 113,
+    "name": "secret-scan",
+    "app": 1,
+    "commit": "other",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 1,
+    "completed": 4
+   }
+  ],
+  "required": [
+   "ci-gate",
+   "secret-scan"
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 1110,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 11100,
+     "run": 1110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 11101,
+     "run": 1110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/1)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/1)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 11102,
+     "run": 1110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "secret-scan",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run secret-scan",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e12",
+  "title": "Shard stops halfway through",
+  "subject": "pull-request",
+  "asOf": 52,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1201,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 30
+   }
+  ],
+  "jobs": [
+   {
+    "id": 12011,
+    "run": 1201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 12012,
+    "run": 1201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 12013,
+    "run": 1201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 26,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": null
+     }
+    ]
+   },
+   {
+    "id": 12014,
+    "run": 1201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 12,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 12015,
+    "run": 1201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 27,
+    "started": 28,
+    "completed": 29,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 12013,
+    "step": "vitest",
+    "code": "runner-lost",
+    "subject": "hosted runner stopped responding"
+   },
+   {
+    "job": 12015,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.test"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 1210,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "updated": -36
+    }
+   ],
+   "jobs": [
+    {
+     "id": 12100,
+     "run": 1210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "completed": -42,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 12101,
+     "run": 1210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "completed": -42,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 12102,
+     "run": 1210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "completed": -42,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 12103,
+     "run": 1210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (3/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "completed": -42,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (3/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 12104,
+     "run": 1210,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "completed": -42,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 95,
+    "title": "Shard 2 is slower than the others",
+    "state": "open",
+    "signature": null
+   }
+  ],
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e13",
+  "title": "Browser tests never start",
+  "subject": "main",
+  "asOf": 270,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1301,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created": 10,
+    "started": 11,
+    "updated": 246
+   }
+  ],
+  "jobs": [
+   {
+    "id": 13011,
+    "run": 1301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 13012,
+    "run": 1301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 19,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 13013,
+    "run": 1301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 13014,
+    "run": 1301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "browser-tests",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created": 10,
+    "started": null,
+    "completed": 245,
+    "runner": false,
+    "labels": [
+     "self-hosted",
+     "browser-large"
+    ],
+    "steps": []
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 1310,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -300,
+     "started": -299,
+     "updated": -286
+    }
+   ],
+   "jobs": [
+    {
+     "id": 13100,
+     "run": 1310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -300,
+     "started": -299,
+     "completed": -292,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 13101,
+     "run": 1310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -300,
+     "started": -299,
+     "completed": -292,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 13102,
+     "run": 1310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -300,
+     "started": -299,
+     "completed": -292,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 13103,
+     "run": 1310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "browser-tests",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -300,
+     "started": -299,
+     "completed": -292,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run browser-tests",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e14",
+  "title": "Checks still pending a few minutes after a push",
+  "subject": "pull-request",
+  "asOf": 13,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1401,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "in_progress",
+    "conclusion": null,
+    "created": 9,
+    "started": 10,
+    "updated": 12
+   },
+   {
+    "id": 1402,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": -40,
+    "started": -39,
+    "updated": -28
+   }
+  ],
+  "jobs": [
+   {
+    "id": 14011,
+    "run": 1401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "in_progress",
+    "conclusion": null,
+    "created": 9,
+    "started": 10,
+    "completed": null,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": null
+     }
+    ]
+   },
+   {
+    "id": 14012,
+    "run": 1401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "in_progress",
+    "conclusion": null,
+    "created": 9,
+    "started": 10.5,
+    "completed": null,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": null
+     }
+    ]
+   },
+   {
+    "id": 14013,
+    "run": 1401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "queued",
+    "conclusion": null,
+    "created": 10,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 14014,
+    "run": 1401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "queued",
+    "conclusion": null,
+    "created": 10,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 14021,
+    "run": 1402,
+    "attempt": 1,
+    "commit": "other",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": -40,
+    "started": -39,
+    "completed": -31,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 14021,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/web/menu.test.tsx"
+   }
+  ],
+  "checks": [
+   {
+    "id": 141,
+    "name": "ci-gate",
+    "app": 1,
+    "commit": "head",
+    "status": "queued",
+    "conclusion": null,
+    "started": null,
+    "completed": null
+   }
+  ],
+  "required": [
+   "ci-gate"
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 1410,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "updated": -76
+    }
+   ],
+   "jobs": [
+    {
+     "id": 14100,
+     "run": 1410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 14101,
+     "run": 1410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 14102,
+     "run": 1410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 14103,
+     "run": 1410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (3/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (3/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 14104,
+     "run": 1410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e15",
+  "title": "Shard passes on the second attempt",
+  "subject": "pull-request",
+  "asOf": 58,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1501,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 24
+   },
+   {
+    "id": 1501,
+    "attempt": 2,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 30,
+    "updated": 42
+   }
+  ],
+  "jobs": [
+   {
+    "id": 15011,
+    "run": 1501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 15012,
+    "run": 1501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 15013,
+    "run": 1501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 19,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 15014,
+    "run": 1501,
+    "attempt": 2,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 29,
+    "started": 30,
+    "completed": 40,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 15012,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/web/toast-queue.test.tsx"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 1501,
+    "attempt": 1,
+    "job": 15012,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/web/toast-queue.test.tsx",
+    "expected": "0",
+    "actual": "1"
+   },
+   {
+    "id": "a2",
+    "run": 1501,
+    "attempt": 2,
+    "job": 15014,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "pass",
+    "subject": "test/web/toast-queue.test.tsx",
+    "expected": "0",
+    "actual": "0"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 1510,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "updated": -56
+    }
+   ],
+   "jobs": [
+    {
+     "id": 15100,
+     "run": 1510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 15101,
+     "run": 1510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 15102,
+     "run": 1510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 15103,
+     "run": 1510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (3/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (3/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 15104,
+     "run": 1510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -70,
+     "started": -69,
+     "completed": -62,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e16",
+  "title": "Nightly run is red on a commit that was green",
+  "subject": "main",
+  "asOf": 600,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1601,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "updated": 25
+   },
+   {
+    "id": 1602,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "schedule",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 540,
+    "started": 541,
+    "updated": 556
+   }
+  ],
+  "jobs": [
+   {
+    "id": 16011,
+    "run": 1601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 16012,
+    "run": 1601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 16021,
+    "run": 1602,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 540,
+    "started": 541,
+    "completed": 550,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 16022,
+    "run": 1602,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 540,
+    "started": 541,
+    "completed": 551,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 16023,
+    "run": 1602,
+    "attempt": 1,
+    "commit": "head",
+    "name": "summary",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 552,
+    "started": 553,
+    "completed": 555,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 16022,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/rate-window.test.ts"
+   },
+   {
+    "job": 16023,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.test"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 1601,
+    "attempt": 1,
+    "job": 16012,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "pass",
+    "subject": "test/worker/rate-window.test.ts",
+    "expected": "0",
+    "actual": "0"
+   },
+   {
+    "id": "a2",
+    "run": 1602,
+    "attempt": 1,
+    "job": 16022,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/worker/rate-window.test.ts",
+    "expected": "0",
+    "actual": "1"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 1610,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 16100,
+     "run": 1610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 16101,
+     "run": 1610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 120,
+    "title": "Rate window counts one extra request",
+    "state": "closed",
+    "signature": null
+   }
+  ]
+ },
+ {
+  "id": "e17",
+  "title": "Release ends right after the policy step",
+  "subject": "release",
+  "asOf": 66,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1701,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 0,
+    "started": 1,
+    "updated": 15
+   },
+   {
+    "id": 1702,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 40,
+    "started": 41,
+    "updated": 47
+   },
+   {
+    "id": 1703,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "other",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": -300,
+    "started": -299,
+    "updated": -280
+   }
+  ],
+  "jobs": [
+   {
+    "id": 17011,
+    "run": 1701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 12,
+    "started": 13,
+    "completed": 14,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 17021,
+    "run": 1702,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 40,
+    "started": 41,
+    "completed": 43,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Load receipts",
+      "conclusion": "success"
+     },
+     {
+      "name": "Evaluate policy",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 17022,
+    "run": 1702,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migrate",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 43,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 17023,
+    "run": 1702,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 43,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 17024,
+    "run": 1702,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 43,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   }
+  ],
+  "signatures": [
+   {
+    "job": 17021,
+    "step": "Evaluate policy",
+    "code": "admission-refused",
+    "subject": "approval receipt older than candidate"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0051_add_usage_day.sql"
+   ],
+   "candidate": "usage-day",
+   "ledger": null,
+   "oldReader": "yes",
+   "outcome": "not-started"
+  },
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "other",
+    "at": 60
+   }
+  ]
+ },
+ {
+  "id": "e18",
+  "title": "Migration applied but the new version is not live",
+  "subject": "release",
+  "asOf": 64,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1801,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 30,
+    "started": 31,
+    "updated": 46
+   },
+   {
+    "id": 1802,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 5,
+    "started": 6,
+    "updated": 20
+   }
+  ],
+  "jobs": [
+   {
+    "id": 18011,
+    "run": 1801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 30,
+    "started": 31,
+    "completed": 33,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 18012,
+    "run": 1801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migrate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 33,
+    "started": 34,
+    "completed": 37,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Compare ledger",
+      "conclusion": "success"
+     },
+     {
+      "name": "Apply migrations",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 18013,
+    "run": 1801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 37,
+    "started": 38,
+    "completed": 41,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Download bundle",
+      "conclusion": "success"
+     },
+     {
+      "name": "Publish worker",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 18014,
+    "run": 1801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 41,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 18015,
+    "run": 1801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "release-summary",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 42,
+    "started": 43,
+    "completed": 45,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Report",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 18021,
+    "run": 1802,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 17,
+    "started": 18,
+    "completed": 19,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 18013,
+    "step": "Publish worker",
+    "code": "publish-refused",
+    "subject": "worker script exceeds size limit"
+   },
+   {
+    "job": 18015,
+    "step": "Report",
+    "code": "exit-nonzero",
+    "subject": "release stages"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0052_add_archive_flag.sql"
+   ],
+   "candidate": "archive-flag",
+   "ledger": "archive-flag",
+   "oldReader": "yes",
+   "outcome": "applied"
+  },
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "base",
+    "at": 55
+   },
+   {
+    "host": "api.fixture.invalid",
+    "commit": "base",
+    "at": 55
+   }
+  ]
+ },
+ {
+  "id": "e19",
+  "title": "Checks after publish fail twice",
+  "subject": "release",
+  "asOf": 75,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 1901,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 40
+   },
+   {
+    "id": 1901,
+    "attempt": 2,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 50,
+    "updated": 56
+   }
+  ],
+  "jobs": [
+   {
+    "id": 19011,
+    "run": 1901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 19012,
+    "run": 1901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migrate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 23,
+    "started": 24,
+    "completed": 27,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Apply migrations",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 19013,
+    "run": 1901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 27,
+    "started": 28,
+    "completed": 32,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Publish worker",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 19014,
+    "run": 1901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 32,
+    "started": 33,
+    "completed": 36,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check version",
+      "conclusion": "success"
+     },
+     {
+      "name": "Check routes",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 19015,
+    "run": 1901,
+    "attempt": 2,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 49,
+    "started": 50,
+    "completed": 54,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check version",
+      "conclusion": "success"
+     },
+     {
+      "name": "Check routes",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 19014,
+    "step": "Check routes",
+    "code": "http-mismatch",
+    "subject": "GET /api/plans expected 200 got 500"
+   },
+   {
+    "job": 19015,
+    "step": "Check routes",
+    "code": "http-mismatch",
+    "subject": "GET /api/plans expected 200 got 500"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 1901,
+    "attempt": 1,
+    "job": 19014,
+    "commit": "head",
+    "oracle": "http-status",
+    "outcome": "fail",
+    "subject": "GET /api/plans",
+    "expected": "200",
+    "actual": "500"
+   },
+   {
+    "id": "a2",
+    "run": 1901,
+    "attempt": 2,
+    "job": 19015,
+    "commit": "head",
+    "oracle": "http-status",
+    "outcome": "fail",
+    "subject": "GET /api/plans",
+    "expected": "200",
+    "actual": "500"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0053_plan_limits.sql"
+   ],
+   "candidate": "plan-limits",
+   "ledger": "plan-limits",
+   "oldReader": "yes",
+   "outcome": "applied"
+  },
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "head",
+    "at": 60
+   },
+   {
+    "host": "api.fixture.invalid",
+    "commit": "head",
+    "at": 60
+   }
+  ],
+  "issues": [
+   {
+    "number": 131,
+    "title": "Plans endpoint slow at month end",
+    "state": "open",
+    "signature": null
+   }
+  ]
+ },
+ {
+  "id": "e20",
+  "title": "One host keeps the previous version after a release",
+  "subject": "release",
+  "asOf": 90,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2001,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 44
+   }
+  ],
+  "jobs": [
+   {
+    "id": 20011,
+    "run": 2001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 20013,
+    "run": 2001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 25,
+    "started": 26,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Publish worker",
+      "conclusion": "success"
+     },
+     {
+      "name": "Publish assets",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 20014,
+    "run": 2001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 30,
+    "started": 31,
+    "completed": 41,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check version",
+      "conclusion": "failure"
+     },
+     {
+      "name": "Check routes",
+      "conclusion": "skipped"
+     }
+    ]
+   },
+   {
+    "id": 20015,
+    "run": 2001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "release-summary",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 41,
+    "started": 42,
+    "completed": 43,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Report",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 20014,
+    "step": "Check version",
+    "code": "version-mismatch",
+    "subject": "api.fixture.invalid"
+   },
+   {
+    "job": 20015,
+    "step": "Report",
+    "code": "exit-nonzero",
+    "subject": "release stages"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 2001,
+    "attempt": 1,
+    "job": 20014,
+    "commit": "head",
+    "oracle": "version-match",
+    "outcome": "fail",
+    "subject": "api.fixture.invalid",
+    "expected": "head",
+    "actual": "base"
+   },
+   {
+    "id": "a2",
+    "run": 2001,
+    "attempt": 1,
+    "job": 20014,
+    "commit": "head",
+    "oracle": "version-match",
+    "outcome": "pass",
+    "subject": "app.fixture.invalid",
+    "expected": "head",
+    "actual": "head"
+   }
+  ],
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "head",
+    "at": 80
+   },
+   {
+    "host": "api.fixture.invalid",
+    "commit": "base",
+    "at": 80
+   }
+  ]
+ },
+ {
+  "id": "e21",
+  "title": "Single verification job exits with an error",
+  "subject": "pull-request",
+  "asOf": 30,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2101,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "updated": 15
+   }
+  ],
+  "jobs": [
+   {
+    "id": 21011,
+    "run": 2101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "verify",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "completed": 14,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Run verify script",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 21011,
+    "step": "Run verify script",
+    "code": "exit-nonzero",
+    "subject": "verify script"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 2110,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "updated": -26
+    }
+   ],
+   "jobs": [
+    {
+     "id": 21100,
+     "run": 2110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "verify",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -40,
+     "started": -39,
+     "completed": -32,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run verify",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "gaps": [
+   {
+    "resource": "logs",
+    "code": "not-found",
+    "detail": "log of job 21011 is no longer available"
+   }
+  ]
+ },
+ {
+  "id": "e22",
+  "title": "Search test fails; base result unread",
+  "subject": "pull-request",
+  "asOf": 36,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2201,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "updated": 20
+   }
+  ],
+  "jobs": [
+   {
+    "id": 22011,
+    "run": 2201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 5,
+    "started": 6,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 22012,
+    "run": 2201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 5,
+    "started": 6,
+    "completed": 16,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 22013,
+    "run": 2201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 5,
+    "started": 6,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 22012,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/search-rank.test.ts"
+   }
+  ],
+  "issues": [
+   {
+    "number": 150,
+    "title": "search-rank test started failing on main",
+    "state": "open",
+    "signature": "assertion test/worker/search-rank.test.ts"
+   }
+  ],
+  "gaps": [
+   {
+    "resource": "runs",
+    "code": "rate-limited",
+    "detail": "runs of the base commit were not read"
+   }
+  ]
+ },
+ {
+  "id": "e23",
+  "title": "Merge group shard fails; base shard was cancelled",
+  "subject": "merge-queue",
+  "asOf": 50,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2301,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "merge_group",
+    "commit": "head",
+    "branch": "queue/main-3",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 34
+   }
+  ],
+  "jobs": [
+   {
+    "id": 23011,
+    "run": 2301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 23012,
+    "run": 2301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 31,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 23013,
+    "run": 2301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 23012,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/worker/webhook-order.test.ts"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 2301,
+    "attempt": 1,
+    "job": 23012,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "fail",
+    "subject": "test/worker/webhook-order.test.ts",
+    "expected": "0",
+    "actual": "1"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 2310,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "cancelled",
+     "created": 0,
+     "started": 1,
+     "updated": 7
+    }
+   ],
+   "jobs": [
+    {
+     "id": 23101,
+     "run": 2310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": 0,
+     "started": 1,
+     "completed": 6,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "vitest",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 23102,
+     "run": 2310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "cancelled",
+     "created": 0,
+     "started": 1,
+     "completed": 6,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "vitest",
+       "conclusion": "cancelled"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 161,
+    "title": "Webhook events may arrive out of order",
+    "state": "open",
+    "signature": null
+   }
+  ]
+ },
+ {
+  "id": "e24",
+  "title": "Newest push is red, details come from the push before",
+  "subject": "pull-request",
+  "asOf": 44,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2401,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 30
+   },
+   {
+    "id": 2402,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 2,
+    "started": 3,
+    "updated": 12
+   }
+  ],
+  "jobs": [
+   {
+    "id": 24011,
+    "run": 2401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "check",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 28,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Setup and check",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 24021,
+    "run": 2402,
+    "attempt": 1,
+    "commit": "other",
+    "name": "check",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 2,
+    "started": 3,
+    "completed": 10,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Setup and check",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 24021,
+    "step": "Setup and check",
+    "code": "ts-error",
+    "subject": "TS2322 src/worker/quota.ts"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 2410,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "updated": -36
+    }
+   ],
+   "jobs": [
+    {
+     "id": 24100,
+     "run": 2410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "check",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -50,
+     "started": -49,
+     "completed": -42,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run check",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e25",
+  "title": "Failed run without a job list",
+  "subject": "main",
+  "asOf": 35,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2501,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 25
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 2510,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 25100,
+     "run": 2510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 25101,
+     "run": 2510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 25102,
+     "run": 2510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 25103,
+     "run": 2510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (3/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (3/3)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 25104,
+     "run": 2510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "issues": [
+   {
+    "number": 170,
+    "title": "Build is slow on main",
+    "state": "open",
+    "signature": null
+   }
+  ],
+  "gaps": [
+   {
+    "resource": "jobs",
+    "code": "server-error",
+    "detail": "jobs of run 2501 were not returned"
+   }
+  ]
+ },
+ {
+  "id": "e26",
+  "title": "Change is blocked with every visible job green",
+  "subject": "pull-request",
+  "asOf": 80,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2601,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "updated": 24
+   }
+  ],
+  "jobs": [
+   {
+    "id": 26011,
+    "run": 2601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 26012,
+    "run": 2601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 26013,
+    "run": 2601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 16,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "checks": [
+   {
+    "id": 261,
+    "name": "typecheck",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 11,
+    "completed": 15
+   },
+   {
+    "id": 262,
+    "name": "test (1/1)",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 11,
+    "completed": 20
+   },
+   {
+    "id": 263,
+    "name": "build",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 11,
+    "completed": 16
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 2610,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 26100,
+     "run": 2610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 26101,
+     "run": 2610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/1)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/1)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 26102,
+     "run": 2610,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "gaps": [
+   {
+    "resource": "rules",
+    "code": "access-lost",
+    "detail": "branch rules not readable"
+   }
+  ]
+ },
+ {
+  "id": "e27",
+  "title": "Required scan not found on the first page of checks",
+  "subject": "pull-request",
+  "asOf": 90,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2701,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "updated": 30
+   }
+  ],
+  "jobs": [
+   {
+    "id": 27011,
+    "run": 2701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 27,
+    "started": 28,
+    "completed": 29,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 27012,
+    "run": 2701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 22,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 27013,
+    "run": 2701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "checks": [
+   {
+    "id": 271,
+    "name": "ci-gate",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 28,
+    "completed": 29
+   },
+   {
+    "id": 272,
+    "name": "test (1/2)",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 11,
+    "completed": 22
+   },
+   {
+    "id": 273,
+    "name": "test (2/2)",
+    "app": 1,
+    "commit": "head",
+    "status": "completed",
+    "conclusion": "success",
+    "started": 11,
+    "completed": 23
+   }
+  ],
+  "required": [
+   "ci-gate",
+   "dependency-scan"
+  ],
+  "gaps": [
+   {
+    "resource": "checks",
+    "code": "page-limit",
+    "detail": "only page 1 of 2 was read"
+   }
+  ]
+ },
+ {
+  "id": "e28",
+  "title": "Retry is green, first failure undescribed",
+  "subject": "pull-request",
+  "asOf": 55,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2801,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 20
+   },
+   {
+    "id": 2801,
+    "attempt": 2,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 30,
+    "updated": 42
+   }
+  ],
+  "jobs": [
+   {
+    "id": 28011,
+    "run": 2801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 18,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install and test",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 28012,
+    "run": 2801,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 19,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install and test",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 28013,
+    "run": 2801,
+    "attempt": 2,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 29,
+    "started": 30,
+    "completed": 40,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install and test",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 28011,
+    "step": "Install and test",
+    "code": "exit-nonzero",
+    "subject": "Install and test"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 2810,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 28100,
+     "run": 2810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 28101,
+     "run": 2810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e29",
+  "title": "Route check fails and publish has no record",
+  "subject": "release",
+  "asOf": 62,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 2901,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 42
+   }
+  ],
+  "jobs": [
+   {
+    "id": 29011,
+    "run": 2901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 29013,
+    "run": 2901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 34,
+    "started": 35,
+    "completed": 39,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check routes",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 29013,
+    "step": "Check routes",
+    "code": "http-mismatch",
+    "subject": "GET /api/teams expected 200 got 404"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0060_teams.sql"
+   ],
+   "candidate": "teams",
+   "ledger": null,
+   "oldReader": "yes",
+   "outcome": "unknown"
+  },
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": null,
+    "at": 55
+   }
+  ]
+ },
+ {
+  "id": "e30",
+  "title": "Release cancelled during publish",
+  "subject": "release",
+  "asOf": 70,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3001,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created": 20,
+    "started": 21,
+    "updated": 41
+   }
+  ],
+  "jobs": [
+   {
+    "id": 30011,
+    "run": 3001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 30012,
+    "run": 3001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migrate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 23,
+    "started": 24,
+    "completed": 26,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Apply migrations",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 30013,
+    "run": 3001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "cancelled",
+    "created": 26,
+    "started": 27,
+    "completed": 40,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Download bundle",
+      "conclusion": "success"
+     },
+     {
+      "name": "Publish worker",
+      "conclusion": "cancelled"
+     }
+    ]
+   },
+   {
+    "id": 30014,
+    "run": 3001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 40,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0061_labels.sql"
+   ],
+   "candidate": "labels",
+   "ledger": "labels",
+   "oldReader": "yes",
+   "outcome": "applied"
+  },
+  "gaps": [
+   {
+    "resource": "logs",
+    "code": "transport-error",
+    "detail": "publish log and cancellation reason not read"
+   }
+  ]
+ },
+ {
+  "id": "e31",
+  "title": "Browser job is queued for an unknown time",
+  "subject": "merge-queue",
+  "asOf": 250,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3101,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "merge_group",
+    "commit": "head",
+    "branch": "queue/main-4",
+    "status": "in_progress",
+    "conclusion": null,
+    "created": 10,
+    "started": 11,
+    "updated": 248
+   }
+  ],
+  "jobs": [
+   {
+    "id": 31011,
+    "run": 3101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": null,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 31012,
+    "run": 3101,
+    "attempt": 1,
+    "commit": "head",
+    "name": "browser-tests (needs build)",
+    "status": "queued",
+    "conclusion": null,
+    "created": null,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "self-hosted",
+     "browser-large"
+    ],
+    "steps": []
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 3110,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "updated": -76
+    }
+   ],
+   "jobs": [
+    {
+     "id": 31100,
+     "run": 3110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 31101,
+     "run": 3110,
+     "attempt": 1,
+     "commit": "base",
+     "name": "browser-tests (needs build)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -90,
+     "started": -89,
+     "completed": -82,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run browser-tests (needs build)",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "gaps": [
+   {
+    "resource": "jobs",
+    "code": "malformed",
+    "detail": "times missing on jobs 31011 and 31012"
+   }
+  ]
+ },
+ {
+  "id": "e32",
+  "title": "Migrate stage fails without a reason",
+  "subject": "release",
+  "asOf": 58,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3201,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 33
+   }
+  ],
+  "jobs": [
+   {
+    "id": 32011,
+    "run": 3201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 20,
+    "started": 21,
+    "completed": 23,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 32012,
+    "run": 3201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "migrate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 23,
+    "started": 24,
+    "completed": 27,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Compare and apply",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 32013,
+    "run": 3201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 27,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   },
+   {
+    "id": 32014,
+    "run": 3201,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "skipped",
+    "created": 27,
+    "started": null,
+    "completed": null,
+    "runner": false,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": []
+   }
+  ],
+  "signatures": [
+   {
+    "job": 32012,
+    "step": "Compare and apply",
+    "code": "exit-nonzero",
+    "subject": "migrate script"
+   }
+  ],
+  "migration": {
+   "plan": [
+    "0062_audit_log.sql",
+    "0063_audit_index.sql"
+   ],
+   "candidate": null,
+   "ledger": null,
+   "oldReader": "unknown",
+   "outcome": "unknown"
+  },
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "base",
+    "at": 50
+   }
+  ]
+ },
+ {
+  "id": "e33",
+  "title": "Log line and test report disagree",
+  "subject": "pull-request",
+  "asOf": 47,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3301,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 25
+   }
+  ],
+  "jobs": [
+   {
+    "id": 33011,
+    "run": 3301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 33012,
+    "run": 3301,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 33011,
+    "step": "vitest",
+    "code": "assertion",
+    "subject": "test/web/filter-bar.test.tsx"
+   }
+  ],
+  "assertions": [
+   {
+    "id": "a1",
+    "run": 3301,
+    "attempt": 1,
+    "job": 33011,
+    "commit": "head",
+    "oracle": "exit-code",
+    "outcome": "pass",
+    "subject": "test/web/filter-bar.test.tsx",
+    "expected": "0",
+    "actual": "0"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 3310,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 33100,
+     "run": 3310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/2)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 33101,
+     "run": 3310,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (2/2)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (2/2)",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e34",
+  "title": "Shard reaches its time limit",
+  "subject": "pull-request",
+  "asOf": 75,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3401,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 46
+   }
+  ],
+  "jobs": [
+   {
+    "id": 34011,
+    "run": 3401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 34012,
+    "run": 3401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/3)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 34013,
+    "run": 3401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (3/3)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 41,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 34014,
+    "run": 3401,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 42,
+    "started": 43,
+    "completed": 44,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "failure"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 34013,
+    "step": "vitest",
+    "code": "timeout",
+    "subject": "30 minute limit"
+   },
+   {
+    "job": 34014,
+    "step": "Check needs",
+    "code": "exit-nonzero",
+    "subject": "needs.test"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 3410,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "failure",
+     "created": -60,
+     "started": -59,
+     "updated": -20
+    }
+   ],
+   "jobs": [
+    {
+     "id": 34101,
+     "run": 3410,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/3)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -50,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "vitest",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": [
+    {
+     "resource": "jobs",
+     "code": "partial-page",
+     "detail": "only one job of run 3410 was returned"
+    }
+   ]
+  },
+  "required": [
+   "ci-gate"
+  ]
+ },
+ {
+  "id": "e35",
+  "title": "Generated client is missing during typecheck",
+  "subject": "pull-request",
+  "asOf": 40,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3501,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 24
+   }
+  ],
+  "jobs": [
+   {
+    "id": 35011,
+    "run": 3501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "generate-client",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 13,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Prepare and generate",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 35012,
+    "run": 3501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 13,
+    "started": 14,
+    "completed": 18,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 35013,
+    "run": 3501,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 13,
+    "started": 14,
+    "completed": 22,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 35011,
+    "step": "Prepare and generate",
+    "code": "exit-nonzero",
+    "subject": "generate script"
+   },
+   {
+    "job": 35012,
+    "step": "tsc",
+    "code": "ts-error",
+    "subject": "TS2307 web/src/generated/client.ts"
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 3510,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 35100,
+     "run": 3510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "generate-client",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run generate-client",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 35101,
+     "run": 3510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 35102,
+     "run": 3510,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/1)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/1)",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  },
+  "gaps": [
+   {
+    "resource": "logs",
+    "code": "not-found",
+    "detail": "log of job 35011 expired"
+   }
+  ]
+ },
+ {
+  "id": "e36",
+  "title": "All-in-one release script fails",
+  "subject": "release",
+  "asOf": 60,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3601,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "updated": 36
+   },
+   {
+    "id": 3602,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 0,
+    "started": 1,
+    "updated": 14
+   }
+  ],
+  "jobs": [
+   {
+    "id": 36011,
+    "run": 3601,
+    "attempt": 1,
+    "commit": "head",
+    "name": "release",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 20,
+    "started": 21,
+    "completed": 35,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Admit, migrate, publish, smoke",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 36021,
+    "run": 3602,
+    "attempt": 1,
+    "commit": "head",
+    "name": "ci-gate",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 11,
+    "started": 12,
+    "completed": 13,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check needs",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 36011,
+    "step": "Admit, migrate, publish, smoke",
+    "code": "exit-nonzero",
+    "subject": "release script"
+   }
+  ]
+ },
+ {
+  "id": "e37",
+  "title": "Test cannot find a package after a clean install",
+  "subject": "pull-request",
+  "asOf": 39,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3701,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "head",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 24
+   }
+  ],
+  "jobs": [
+   {
+    "id": 37011,
+    "run": 3701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/2)",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 37012,
+    "run": 3701,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (2/2)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 37011,
+    "step": "vitest",
+    "code": "module-not-found",
+    "subject": "example-charts from test/web/usage-chart.test.tsx"
+   }
+  ],
+  "gaps": [
+   {
+    "resource": "runs",
+    "code": "transport-error",
+    "detail": "base runs not read"
+   },
+   {
+    "resource": "files",
+    "code": "not-found",
+    "detail": "manifest and lockfile change not read"
+   }
+  ]
+ },
+ {
+  "id": "e38",
+  "title": "Only an earlier commit has results",
+  "subject": "pull-request",
+  "asOf": 65,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3801,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "pull_request",
+    "commit": "other",
+    "branch": "feature/work",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 24
+   }
+  ],
+  "jobs": [
+   {
+    "id": 38011,
+    "run": 3801,
+    "attempt": 1,
+    "commit": "other",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 16,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 38012,
+    "run": 3801,
+    "attempt": 1,
+    "commit": "other",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 20,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 38011,
+    "step": "vite build",
+    "code": "bundle-error",
+    "subject": "web/src/routes/index.tsx"
+   }
+  ],
+  "checks": [
+   {
+    "id": 381,
+    "name": "build",
+    "app": 1,
+    "commit": "other",
+    "status": "completed",
+    "conclusion": "failure",
+    "started": 11,
+    "completed": 16
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 3810,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 38100,
+     "run": 3810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 38101,
+     "run": 3810,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/1)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/1)",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ },
+ {
+  "id": "e39",
+  "title": "Smoke failure is older than the publish",
+  "subject": "release",
+  "asOf": 60,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 3901,
+    "attempt": 1,
+    "workflow": ".github/workflows/smoke.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 16
+   },
+   {
+    "id": 3902,
+    "attempt": 1,
+    "workflow": ".github/workflows/release.yml",
+    "event": "workflow_dispatch",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 18,
+    "started": 19,
+    "updated": 31
+   }
+  ],
+  "jobs": [
+   {
+    "id": 39011,
+    "run": 3901,
+    "attempt": 1,
+    "commit": "head",
+    "name": "smoke",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 11,
+    "started": 12,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Check routes",
+      "conclusion": "failure"
+     }
+    ]
+   },
+   {
+    "id": 39021,
+    "run": 3902,
+    "attempt": 1,
+    "commit": "head",
+    "name": "admission",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 18,
+    "started": 19,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Evaluate policy",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 39022,
+    "run": 3902,
+    "attempt": 1,
+    "commit": "head",
+    "name": "publish",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 24,
+    "started": 25,
+    "completed": 30,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Publish worker",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "signatures": [
+   {
+    "job": 39011,
+    "step": "Check routes",
+    "code": "http-mismatch",
+    "subject": "GET /api/reports expected 200 got 404"
+   }
+  ],
+  "hosts": [
+   {
+    "host": "app.fixture.invalid",
+    "commit": "base",
+    "at": 14
+   }
+  ],
+  "gaps": [
+   {
+    "resource": "hosts",
+    "code": "transport-error",
+    "detail": "no host reading after publish"
+   }
+  ]
+ },
+ {
+  "id": "e40",
+  "title": "Build job is red but all its steps are green",
+  "subject": "main",
+  "asOf": 43,
+  "hasBase": true,
+  "runs": [
+   {
+    "id": 4001,
+    "attempt": 1,
+    "workflow": ".github/workflows/ci.yml",
+    "event": "push",
+    "commit": "head",
+    "branch": "main",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "updated": 25
+   }
+  ],
+  "jobs": [
+   {
+    "id": 40011,
+    "run": 4001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "build",
+    "status": "completed",
+    "conclusion": "failure",
+    "created": 10,
+    "started": 11,
+    "completed": 22,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vite build",
+      "conclusion": "success"
+     },
+     {
+      "name": "Upload bundle",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 40012,
+    "run": 4001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "test (1/1)",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 21,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "vitest",
+      "conclusion": "success"
+     }
+    ]
+   },
+   {
+    "id": 40013,
+    "run": 4001,
+    "attempt": 1,
+    "commit": "head",
+    "name": "typecheck",
+    "status": "completed",
+    "conclusion": "success",
+    "created": 10,
+    "started": 11,
+    "completed": 15,
+    "runner": true,
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "steps": [
+     {
+      "name": "Checkout",
+      "conclusion": "success"
+     },
+     {
+      "name": "Install",
+      "conclusion": "success"
+     },
+     {
+      "name": "tsc",
+      "conclusion": "success"
+     }
+    ]
+   }
+  ],
+  "baseline": {
+   "runs": [
+    {
+     "id": 4010,
+     "attempt": 1,
+     "workflow": ".github/workflows/ci.yml",
+     "event": "push",
+     "commit": "base",
+     "branch": "main",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "updated": -46
+    }
+   ],
+   "jobs": [
+    {
+     "id": 40100,
+     "run": 4010,
+     "attempt": 1,
+     "commit": "base",
+     "name": "build",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run build",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 40101,
+     "run": 4010,
+     "attempt": 1,
+     "commit": "base",
+     "name": "test (1/1)",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run test (1/1)",
+       "conclusion": "success"
+      }
+     ]
+    },
+    {
+     "id": 40102,
+     "run": 4010,
+     "attempt": 1,
+     "commit": "base",
+     "name": "typecheck",
+     "status": "completed",
+     "conclusion": "success",
+     "created": -60,
+     "started": -59,
+     "completed": -52,
+     "runner": true,
+     "labels": [
+      "ubuntu-latest"
+     ],
+     "steps": [
+      {
+       "name": "Checkout",
+       "conclusion": "success"
+      },
+      {
+       "name": "Install",
+       "conclusion": "success"
+      },
+      {
+       "name": "Run typecheck",
+       "conclusion": "success"
+      }
+     ]
+    }
+   ],
+   "signatures": [],
+   "gaps": []
+  }
+ }
+]

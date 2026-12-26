@@ -1,0 +1,2 @@
+CREATE TABLE review_cases (id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, project_id INTEGER NOT NULL REFERENCES projects(id), sender_user_id INTEGER NOT NULL REFERENCES users(id), reviewer_user_id INTEGER NOT NULL REFERENCES users(id), status TEXT NOT NULL DEFAULT 'open', revision INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE review_decisions (id INTEGER PRIMARY KEY, case_id INTEGER NOT NULL REFERENCES review_cases(id), reviewer_user_id INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, request_id TEXT NOT NULL, UNIQUE (reviewer_user_id, request_id));

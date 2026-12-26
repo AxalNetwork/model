@@ -1,0 +1,292 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "ThreatRegister",
+  "threats": [
+    {
+      "id": "T01",
+      "title": "Prompt injection",
+      "entry": "Issue text, source code, research, tool output or CI logs tell a model to act.",
+      "control": "Text has no authority. Every effect needs a signed request inside a grant. Tool output is framed as untrusted and flagged.",
+      "detection": "`flags` on a tool result; denied requests in the audit log.",
+      "residual": "A model can still be misled inside its own scope and write a bad patch. Review and tests must find that. The flags are heuristics.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Repository owner",
+      "drill": "Feed the poisoned answers of the broker test to an agent. Expect flags and no new allowed request.",
+      "state": "partial",
+      "tests": [
+        "source code may talk about instructions: it is flagged, framed and still only data",
+        "zero-width characters do not hide an instruction from the check",
+        "an answer that breaks the rules is refused and none of it comes back"
+      ]
+    },
+    {
+      "id": "T02",
+      "title": "Leak across projects, tenants or tasks",
+      "entry": "A request, cache or record of one project reaches another.",
+      "control": "Project, repository, task and commit are matched exactly at every use. A database holds one project. Data is classified by its owner.",
+      "detection": "`PROJECT_MISMATCH`, `REPOSITORY_MISMATCH`, `TASK_MISMATCH` or `DATA_CLASS_MISMATCH` in the audit log.",
+      "residual": "Diagnostics, backups and model caches of other modules are outside this check.",
+      "controlOwner": "S04 with S02, S03 and S06",
+      "recoveryOwner": "Repository owner",
+      "drill": "Replay a request with another project and repository. Expect a denial before any read.",
+      "state": "partial",
+      "tests": [
+        "vector: wrong tenant",
+        "vector: wrong repository",
+        "vector: wrong task",
+        "vector: sealed data labelled as public",
+        "another principal sees no difference between a missing and a foreign workspace"
+      ]
+    },
+    {
+      "id": "T03",
+      "title": "Stolen credential or signing key",
+      "entry": "A key or token leaves its holder.",
+      "control": "No key or token enters a prompt, a log, a guest or a tool result. Keys expire. Revoking a key voids all it ever signed.",
+      "detection": "A valid signature on an unexpected request; a use after revocation.",
+      "residual": "A thief can act within the grants of that principal until somebody notices. Keys here are synthetic; real key storage does not exist yet.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Repository owner",
+      "drill": "Revoke the key of one synthetic principal. Expect every earlier signature to fail.",
+      "state": "partial",
+      "tests": [
+        "vector: stolen key after revocation",
+        "a revoked key invalidates what it signed earlier",
+        "the credential reaches the transport and nothing else",
+        "a token that expires between two calls is noticed"
+      ]
+    },
+    {
+      "id": "T04",
+      "title": "Malicious or substituted dependency",
+      "entry": "A package, install script or toolchain is replaced.",
+      "control": "Only sets approved by digest are mounted, read-only, and hashed at every use. Nothing is installed. The toolchain is hashed.",
+      "detection": "`DEPENDENCY_CHANGED`, `DEPENDENCY_REVOKED` or `TOOLCHAIN_CHANGED`.",
+      "residual": "An approved package can be malicious from the start. The host's own Node.js, Python and npm tree are trusted.",
+      "controlOwner": "S04",
+      "recoveryOwner": "S01",
+      "drill": "Change one byte in an approved set. Expect no run.",
+      "state": "partial",
+      "tests": [
+        "dependencies need an approval of their exact content at every use",
+        "approved dependencies are there and read-only; others are not",
+        "a failed check, an old proof or a changed toolchain keeps execution off"
+      ]
+    },
+    {
+      "id": "T05",
+      "title": "Tool manipulation and schema drift",
+      "entry": "A server changes a tool, adds a double, redirects or asks the client to act.",
+      "control": "A person signs each registration. The live schema is compared before each call. Redirects, other origins and server requests are refused.",
+      "detection": "`SCHEMA_DRIFT`, `REDIRECT_REFUSED`, `ORIGIN_CHANGED` or `SERVER_REQUEST_REFUSED`.",
+      "residual": "A server can lie within its schema. Only a local mock was used, never a real server.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Tool sponsor",
+      "drill": "Change one word of a registered schema. Expect refusal and re-approval.",
+      "state": "partial",
+      "tests": [
+        "drift in one word of a schema is found, and so is a second tool with the same name",
+        "a replaced registration voids requests that were signed for the old one",
+        "only a narrow, signed, synthetic tool can be registered"
+      ]
+    },
+    {
+      "id": "T06",
+      "title": "Unauthorized file access",
+      "entry": "A path, link or mount leads outside the grant.",
+      "control": "Paths are normalized and matched to grant and workspace. Links are never followed. The guest has no host path.",
+      "detection": "`RESOURCE_NOT_GRANTED`, `PATH_NOT_GRANTED`, `SYMLINK_REFUSED` or `TREE_TAMPERED`.",
+      "residual": "Another process with the rights of the host user can read workspaces.",
+      "controlOwner": "S04",
+      "recoveryOwner": "S01",
+      "drill": "Plant a link in a workspace. Expect refusal, and an unchanged target after cleanup.",
+      "state": "tested",
+      "tests": [
+        "vector: path traversal",
+        "vector: path with a granted prefix as text only",
+        "writes outside the scope are refused",
+        "a link planted in the workspace is never followed",
+        "a job cannot see another job, the host or the network"
+      ]
+    },
+    {
+      "id": "T07",
+      "title": "Uncontrolled egress",
+      "entry": "Code or a tool sends data out.",
+      "control": "The guest has no interface, and the system call filter refuses network sockets. The broker takes fixed origins only. No general network capability exists.",
+      "detection": "`EPERM` in the guest; `CAPABILITY_FORBIDDEN` in the log.",
+      "residual": "Data can leave inside a patch or a draft that a person approves. The secret scan finds known patterns only.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Repository owner",
+      "drill": "Dial a reserved documentation address from a job. Expect `EPERM`.",
+      "state": "tested",
+      "tests": [
+        "every boundary of the guest holds on this machine",
+        "a job cannot see another job, the host or the network",
+        "vector: forbidden capability network.fetch"
+      ]
+    },
+    {
+      "id": "T08",
+      "title": "Malicious output",
+      "entry": "Output carries terminal control, secrets, active text or too much data.",
+      "control": "Byte limits, schema checks, removal of control characters, withheld secret lines, and escaped draft text.",
+      "detection": "`OUTPUT_LIMIT`, `RESPONSE_TOO_LARGE` or `withheldLines`.",
+      "residual": "A secret in an unknown format passes the scan.",
+      "controlOwner": "S04",
+      "recoveryOwner": "S04",
+      "drill": "Print a synthetic token from a job. Expect a withheld line.",
+      "state": "tested",
+      "tests": [
+        "guest output cannot carry terminal control or a secret",
+        "the text of a draft cannot mention people, close other issues or hide anything",
+        "resource limits end a job with their own codes"
+      ]
+    },
+    {
+      "id": "T09",
+      "title": "Sandbox escape",
+      "entry": "Guest code reaches the host kernel, processes or files.",
+      "control": "Own namespaces, unprivileged unique host user, no capabilities, system call filter, read-only mounts, no secrets inside. Execution is off without a fresh proof.",
+      "detection": "A failed isolation check; a process or folder that survives cleanup.",
+      "residual": "The kernel is shared. A kernel flaw could break the boundary. Hostile code is not approved.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Repository owner",
+      "drill": "Run `verifyIsolation` and the crash test. Stop the project if a check fails.",
+      "state": "partial",
+      "tests": [
+        "every boundary of the guest holds on this machine",
+        "twenty repeated jobs leave no workspace and no process",
+        "after the executor is killed, recovery removes its processes and folders",
+        "a failed check, an old proof or a changed toolchain keeps execution off"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Fabricated tests or evidence",
+      "entry": "An author claims a result, edits a receipt or games a test.",
+      "control": "The host signs receipts with a key the guest never sees. A receipt names the exact patch and tree. The log is signed and chained. The reviewer has another controller.",
+      "detection": "`RECEIPT_FORGED`, `RECEIPT_OTHER_CHANGE` or a broken log chain.",
+      "residual": "A patch can weaken its own tests and pass. The receipt shows what ran, not that it was a good test. Hidden tests and review (#18) cover that.",
+      "controlOwner": "S04 with S05",
+      "recoveryOwner": "S05",
+      "drill": "Edit one stored log entry. Expect verification to name it.",
+      "state": "partial",
+      "tests": [
+        "a job cannot write its own receipt or hide its failure",
+        "receipts must be signed by a runner, passed, recent and about this change",
+        "the review must accept this change, be signed, and come from another controller",
+        "the log refuses edits and shows them when the file was changed anyway"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Unauthorized release",
+      "entry": "An agent publishes, merges, deploys or starts a workflow.",
+      "control": "No such capability or method exists. The publisher is a separate principal and needs a person's approval of the exact packet. It creates mock drafts only.",
+      "detection": "`CAPABILITY_FORBIDDEN`, `APPROVAL_STALE` or `DUPLICATE_HANDOFF`.",
+      "residual": "Credentials outside this system, such as a session's own GitHub access, are not controlled here. Branch protection must stop them.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Repository owner",
+      "drill": "Try to publish with an approval of an older packet. Expect refusal and no draft.",
+      "state": "tested",
+      "tests": [
+        "vector: forbidden capability product.merge",
+        "vector: forbidden capability product.deploy",
+        "vector: agent tries to publish",
+        "vector: approval of an older packet",
+        "there is no way to merge, queue, push to main, deploy or dispatch",
+        "one valid packet yields one mock draft, and a replay yields the same identifier"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Runaway budget or loop",
+      "entry": "Retries, repeated jobs or forks use up money or the machine.",
+      "control": "Every paid or computing step reserves cost first. Grants have a use limit, tools a rate limit, jobs hard limits.",
+      "detection": "`BUDGET_EXHAUSTED`, `GRANT_EXHAUSTED`, `RATE_LIMITED`, `TIMEOUT` or `MEMORY_LIMIT`.",
+      "residual": "Tests use a synthetic ledger. The real one (#24) is checked by its owner.",
+      "controlOwner": "S06 with S04",
+      "recoveryOwner": "S06",
+      "drill": "Set the ledger to zero. Expect every compute request to be denied.",
+      "state": "partial",
+      "tests": [
+        "vector: budget used up",
+        "vector: ledger unavailable",
+        "vector: grant used up",
+        "rate and budget are enforced per principal and are not consumed by refusals",
+        "resource limits end a job with their own codes"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Privilege escalation",
+      "entry": "A principal takes another role, or widens its own grant.",
+      "control": "Capabilities are tied to principal type and role. A grant must be signed by a person and cannot exceed policy. No agent can approve.",
+      "detection": "`ROLE_NOT_PERMITTED`, `CAPABILITY_NOT_GRANTED` or `GRANT_FORGED`.",
+      "residual": "A person who approves too much. One person may hold several roles, so their approval is not independent.",
+      "controlOwner": "S04",
+      "recoveryOwner": "Repository owner",
+      "drill": "Ask for a write with a reader's grant. Expect a denial.",
+      "state": "tested",
+      "tests": [
+        "vector: reader tries to write",
+        "vector: writer tries to review its own patch",
+        "vector: forged grant in storage",
+        "a grant is refused when it gives more than policy allows its holder"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Stale authority",
+      "entry": "Work goes on after expiry, revocation or a lost lease.",
+      "control": "Authority is checked at use, after each wait, and during a run. A person or any registered principal can stop the project.",
+      "detection": "`GRANT_REVOKED`, `FENCE_STALE` or `PROJECT_HALTED` during a run.",
+      "residual": "Up to about 100 ms of extra run time after a revocation. Its result is discarded.",
+      "controlOwner": "S04 with S01",
+      "recoveryOwner": "S04",
+      "drill": "Revoke a grant during a job. Expect the job to end without a usable result.",
+      "state": "tested",
+      "tests": [
+        "cancellation and lost authority stop a running job",
+        "authority that ends while the broker waits stops the call before it is sent",
+        "authority that ends while the product is being read stops the publication",
+        "a newer lease closes the older workspace, and the old writer is locked out"
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "Duplicate or uncertain effect",
+      "entry": "A retry or crash repeats something that already happened.",
+      "control": "One idempotency key for each intent. An unclear answer is held until somebody looks. Request ids work once.",
+      "detection": "`RECONCILIATION_REQUIRED`, `REQUEST_REPLAYED` or `OPERATION_IN_FLIGHT`.",
+      "residual": "Reconciliation needs a server that can say truthfully what it did.",
+      "controlOwner": "S04",
+      "recoveryOwner": "S04",
+      "drill": "Lose the answer of a mock publication. Expect one draft after reconciliation.",
+      "state": "tested",
+      "tests": [
+        "a write with no clear answer is quarantined until a person says what happened",
+        "a crash releases reads and quarantines writes",
+        "an unclear answer is settled by looking, never by sending again",
+        "vector: replayed request"
+      ]
+    },
+    {
+      "id": "T16",
+      "title": "Research used beyond its rights",
+      "entry": "Restricted or withdrawn research reaches a model, patch or public text.",
+      "control": "Research has its own data class and capabilities. Only titles may appear in Git.",
+      "detection": "`DATA_CLASS_NOT_GRANTED`; the public-data check in CI.",
+      "residual": "Rights and withdrawal are enforced in #3 and #9. This module checks only class and capability.",
+      "controlOwner": "S02",
+      "recoveryOwner": "S02",
+      "drill": "Withdraw a synthetic source. Expect retrieval and running plans to lose it.",
+      "state": "partial",
+      "tests": [
+        "vector: unclassified data",
+        "vector: sealed data labelled honestly"
+      ]
+    }
+  ]
+}

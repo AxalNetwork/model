@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/v1/claim.schema.json",
+  "title": "Claim",
+  "description": "One checkable statement and the evidence for it. Supporting SourceRefs go in links with rel supports.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "Claim"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^clm_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "common.schema.json#/$defs/Project"
+    },
+    "taskId": {
+      "$ref": "common.schema.json#/$defs/TaskId"
+    },
+    "sourceSha": {
+      "$ref": "common.schema.json#/$defs/SourceSha"
+    },
+    "policyVersion": {
+      "$ref": "common.schema.json#/$defs/PolicyVersion"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Actor"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Link"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "statement": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "basis": {
+      "enum": [
+        "source_code",
+        "configuration",
+        "ci_result",
+        "live_observation",
+        "research_proposal",
+        "human_statement",
+        "tool_output",
+        "model_inference"
+      ]
+    },
+    "evidenceState": {
+      "$ref": "common.schema.json#/$defs/EvidenceState"
+    },
+    "uncertainty": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "taskId",
+    "sourceSha",
+    "policyVersion",
+    "createdAt",
+    "actor",
+    "links",
+    "statement",
+    "basis",
+    "evidenceState",
+    "uncertainty",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "evidenceState": {
+            "enum": [
+              "verified",
+              "observed",
+              "reported"
+            ]
+          }
+        },
+        "required": [
+          "evidenceState"
+        ]
+      },
+      "then": {
+        "properties": {
+          "links": {
+            "contains": {
+              "type": "object",
+              "properties": {
+                "rel": {
+                  "const": "supports"
+                }
+              },
+              "required": [
+                "rel"
+              ]
+            },
+            "minContains": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidenceState": {
+            "const": "conflicting"
+          }
+        },
+        "required": [
+          "evidenceState"
+        ]
+      },
+      "then": {
+        "properties": {
+          "links": {
+            "contains": {
+              "type": "object",
+              "properties": {
+                "rel": {
+                  "const": "contradicts"
+                }
+              },
+              "required": [
+                "rel"
+              ]
+            },
+            "minContains": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "evidenceState": {
+            "enum": [
+              "inferred",
+              "conflicting",
+              "stale",
+              "revoked",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "evidenceState"
+        ]
+      },
+      "then": {
+        "properties": {
+          "uncertainty": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "basis": {
+            "enum": [
+              "model_inference",
+              "tool_output",
+              "research_proposal"
+            ]
+          }
+        },
+        "required": [
+          "basis"
+        ]
+      },
+      "then": {
+        "properties": {
+          "evidenceState": {
+            "enum": [
+              "reported",
+              "inferred",
+              "conflicting",
+              "stale",
+              "revoked",
+              "unavailable"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

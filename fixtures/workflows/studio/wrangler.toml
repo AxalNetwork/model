@@ -1,0 +1,6 @@
+name = "studio-fixture"
+main = "cloudflare-worker/src/index.ts"
+[[d1_databases]]
+binding = "DB"
+[ai]
+binding = "AI"

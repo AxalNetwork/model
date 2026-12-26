@@ -1,0 +1,13 @@
+export interface Grants { has(agent: string, tool: string): boolean }
+export type Call = (tool: string, args: Record<string, unknown>) => unknown;
+
+/** Runs the reads of one agent run in order. The first refusal ends the run. */
+export function runTools(grants: Grants, agent: string, reads: readonly { tool: string; args: Record<string, unknown> }[], call: Call): { results: unknown[]; refused: string | null } {
+  const allowed = new Set(reads.map((r) => r.tool).filter((tool) => grants.has(agent, tool)));
+  const results: unknown[] = [];
+  for (const { tool, args } of reads) {
+    if (!allowed.has(tool)) return { results, refused: tool };
+    results.push(call(tool, args));
+  }
+  return { results, refused: null };
+}

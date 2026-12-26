@@ -1,0 +1,444 @@
+{
+ "note": "Synthetic. `start`, `at` and `seen` are minutes after the epoch below. Fields that are not given take the defaults.",
+ "epoch": "2026-01-05T09:00:00.000Z",
+ "scope": {
+  "repository": "example/product",
+  "services": {
+   "web": {
+    "hosts": [
+     "www.example.test",
+     "app.example.test"
+    ]
+   }
+  }
+ },
+ "defaults": {
+  "repository": "example/product",
+  "service": "web",
+  "environment": "production",
+  "releaseSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+ },
+ "scenarios": [
+  {
+   "id": "queue-delay",
+   "issue": "A job waited past its limit, then ran and passed.",
+   "events": [
+    {
+     "stage": "test",
+     "kind": "queue",
+     "status": "delayed",
+     "reason": "queue-delay",
+     "runId": 100,
+     "attempt": 1,
+     "work": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+     "start": 0,
+     "at": 10,
+     "seen": 11,
+     "source": "github-job"
+    },
+    {
+     "stage": "test",
+     "kind": "queue",
+     "status": "passed",
+     "runId": 100,
+     "attempt": 1,
+     "work": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+     "start": 0,
+     "at": 25,
+     "seen": 26,
+     "source": "github-job"
+    },
+    {
+     "stage": "test",
+     "kind": "execution",
+     "status": "passed",
+     "runId": 100,
+     "attempt": 1,
+     "work": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+     "start": 25,
+     "at": 30,
+     "seen": 31,
+     "source": "github-job"
+    }
+   ],
+   "expect": {
+    "original": [
+     "test",
+     "queue",
+     "delayed",
+     "queue-delay"
+    ],
+    "states": [
+     "open",
+     "recovered",
+     "recovered"
+    ],
+    "final": "recovered",
+    "notifications": [
+     "opened",
+     "recovered"
+    ],
+    "uncertainty": []
+   }
+  },
+  {
+   "id": "stale-smoke",
+   "issue": "Smoke failed. A later pass came from the older release, another one had begun before the failure, and the last one names no version.",
+   "events": [
+    {
+     "stage": "publish",
+     "kind": "execution",
+     "status": "passed",
+     "runId": 200,
+     "attempt": 1,
+     "start": 0,
+     "at": 2,
+     "seen": 2,
+     "source": "github-job",
+     "work": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+     "stage": "smoke",
+     "kind": "verification",
+     "status": "failed",
+     "reason": "smoke-failure",
+     "host": "www.example.test",
+     "servedSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runId": 201,
+     "attempt": 1,
+     "start": 3,
+     "at": 5,
+     "seen": 5,
+     "source": "smoke-receipt",
+     "work": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+     "stage": "smoke",
+     "kind": "verification",
+     "status": "passed",
+     "host": "www.example.test",
+     "servedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "runId": 202,
+     "attempt": 1,
+     "start": 6,
+     "at": 7,
+     "seen": 7,
+     "source": "smoke-receipt",
+     "work": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+     "stage": "smoke",
+     "kind": "verification",
+     "status": "passed",
+     "host": "www.example.test",
+     "servedSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runId": 203,
+     "attempt": 1,
+     "start": 4,
+     "at": 8,
+     "seen": 8,
+     "source": "smoke-receipt",
+     "work": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+     "stage": "smoke",
+     "kind": "verification",
+     "status": "passed",
+     "host": "www.example.test",
+     "runId": 204,
+     "attempt": 1,
+     "start": 9,
+     "at": 10,
+     "seen": 10,
+     "source": "smoke-receipt",
+     "work": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    }
+   ],
+   "expect": {
+    "original": [
+     "smoke",
+     "verification",
+     "failed",
+     "smoke-failure"
+    ],
+    "states": [
+     null,
+     "open",
+     "open",
+     "open",
+     "open"
+    ],
+    "final": "open",
+    "notifications": [
+     "opened"
+    ],
+    "uncertainty": [
+     "other-version",
+     "started-before-the-problem",
+     "version-not-reported"
+    ]
+   }
+  },
+  {
+   "id": "interrupted-delivery",
+   "issue": "The release failed to publish and was then fixed. The answer to the first message is lost.",
+   "events": [
+    {
+     "stage": "publish",
+     "kind": "execution",
+     "status": "failed",
+     "reason": "deployment-failure",
+     "runId": 300,
+     "attempt": 1,
+     "start": 0,
+     "at": 3,
+     "seen": 3,
+     "source": "github-job",
+     "work": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+     "stage": "publish",
+     "kind": "execution",
+     "status": "cancelled",
+     "runId": 301,
+     "attempt": 1,
+     "start": 4,
+     "at": 5,
+     "seen": 5,
+     "source": "github-job",
+     "work": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+     "stage": "publish",
+     "kind": "execution",
+     "status": "passed",
+     "runId": 300,
+     "attempt": 2,
+     "start": 6,
+     "at": 9,
+     "seen": 9,
+     "source": "github-job",
+     "work": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    }
+   ],
+   "expect": {
+    "original": [
+     "publish",
+     "execution",
+     "failed",
+     "deployment-failure"
+    ],
+    "states": [
+     "open",
+     "open",
+     "recovered"
+    ],
+    "final": "recovered",
+    "notifications": [
+     "opened",
+     "recovered"
+    ],
+    "uncertainty": [
+     "cancelled-work-proves-nothing",
+     "later-pass-on-the-same-commit"
+    ]
+   }
+  },
+  {
+   "id": "failed-migration",
+   "issue": "A migration stopped part of the way. The service still answers, and that does not close the incident.",
+   "events": [
+    {
+     "stage": "migration",
+     "kind": "execution",
+     "status": "incomplete",
+     "reason": "migration-conflict",
+     "runId": 400,
+     "attempt": 1,
+     "work": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+     "start": 0,
+     "at": 4,
+     "seen": 4,
+     "source": "migration-receipt"
+    },
+    {
+     "stage": "publish",
+     "kind": "execution",
+     "status": "skipped",
+     "runId": 400,
+     "attempt": 1,
+     "at": 4,
+     "seen": 5,
+     "source": "github-job",
+     "work": "sha256:3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+     "stage": "smoke",
+     "kind": "verification",
+     "status": "passed",
+     "host": "www.example.test",
+     "servedSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "runId": 401,
+     "attempt": 1,
+     "start": 6,
+     "at": 7,
+     "seen": 7,
+     "source": "smoke-receipt",
+     "work": "sha256:4444444444444444444444444444444444444444444444444444444444444444"
+    }
+   ],
+   "expect": {
+    "original": [
+     "migration",
+     "execution",
+     "incomplete",
+     "migration-conflict"
+    ],
+    "states": [
+     "open",
+     "open",
+     "open"
+    ],
+    "final": "open",
+    "notifications": [
+     "opened"
+    ],
+    "uncertainty": []
+   }
+  },
+  {
+   "id": "mismatched-hosts",
+   "issue": "One host serves the release and the other an older one. The first cannot answer for the second.",
+   "events": [
+    {
+     "stage": "version",
+     "kind": "verification",
+     "status": "passed",
+     "host": "www.example.test",
+     "servedSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "start": 5,
+     "at": 5,
+     "seen": 5,
+     "source": "host-version"
+    },
+    {
+     "stage": "version",
+     "kind": "verification",
+     "status": "failed",
+     "host": "app.example.test",
+     "servedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "start": 5,
+     "at": 5,
+     "seen": 5,
+     "source": "host-version"
+    },
+    {
+     "stage": "version",
+     "kind": "verification",
+     "status": "passed",
+     "host": "www.example.test",
+     "servedSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "start": 9,
+     "at": 9,
+     "seen": 9,
+     "source": "host-version"
+    },
+    {
+     "stage": "version",
+     "kind": "verification",
+     "status": "unknown",
+     "host": "app.example.test",
+     "gap": "transport-error",
+     "completeness": "partial",
+     "at": 10,
+     "seen": 10,
+     "source": "host-version"
+    }
+   ],
+   "expect": {
+    "original": [
+     "version",
+     "verification",
+     "failed",
+     null
+    ],
+    "states": [
+     null,
+     "open",
+     "open",
+     "open"
+    ],
+    "final": "open",
+    "notifications": [
+     "opened"
+    ],
+    "uncertainty": [
+     "signal-lost"
+    ]
+   }
+  },
+  {
+   "id": "cancelled-run",
+   "issue": "A test failed and its next run was cancelled. A cancelled run on its own opens nothing.",
+   "events": [
+    {
+     "stage": "build",
+     "kind": "execution",
+     "status": "cancelled",
+     "runId": 500,
+     "attempt": 1,
+     "start": 0,
+     "at": 1,
+     "seen": 1,
+     "source": "github-job",
+     "work": "sha256:5555555555555555555555555555555555555555555555555555555555555555"
+    },
+    {
+     "stage": "test",
+     "kind": "execution",
+     "status": "failed",
+     "reason": "code-error",
+     "runId": 501,
+     "attempt": 1,
+     "work": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+     "start": 2,
+     "at": 5,
+     "seen": 5,
+     "source": "github-job"
+    },
+    {
+     "stage": "test",
+     "kind": "execution",
+     "status": "cancelled",
+     "runId": 501,
+     "attempt": 2,
+     "work": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+     "start": 6,
+     "at": 7,
+     "seen": 7,
+     "source": "github-job"
+    }
+   ],
+   "expect": {
+    "original": [
+     "test",
+     "execution",
+     "failed",
+     "code-error"
+    ],
+    "states": [
+     null,
+     "open",
+     "open"
+    ],
+    "final": "open",
+    "notifications": [
+     "opened"
+    ],
+    "uncertainty": [
+     "cancelled-work-proves-nothing"
+    ]
+   }
+  }
+ ]
+}

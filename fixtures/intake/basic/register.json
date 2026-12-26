@@ -1,0 +1,402 @@
+{
+ "synthetic": true,
+ "tabs": [
+  {
+   "name": "Resources",
+   "rows": [
+    [
+     "Entry ID",
+     "Title",
+     "Link",
+     "Revision",
+     "Status",
+     "Superseded By",
+     "Private Notes"
+    ],
+    [
+     "SYN-001",
+     "Synthetic study number 1",
+     "https://docs.google.com/document/d/SYNTHETIC-file-1/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-002",
+     "Synthetic study number 2",
+     "https://docs.google.com/document/d/SYNTHETIC-file-2/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-003",
+     "Synthetic study number 3",
+     "https://docs.google.com/document/d/SYNTHETIC-file-3/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-004",
+     "Synthetic study number 4",
+     "https://docs.google.com/document/d/SYNTHETIC-file-4/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-005",
+     "Synthetic study number 5",
+     "https://docs.google.com/document/d/SYNTHETIC-file-5/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-006",
+     "Synthetic study number 6",
+     "https://docs.google.com/document/d/SYNTHETIC-file-6/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-007",
+     "Synthetic study number 7",
+     "https://docs.google.com/document/d/SYNTHETIC-file-7/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-008",
+     "Synthetic study number 8",
+     "https://docs.google.com/document/d/SYNTHETIC-file-8/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-009",
+     "Synthetic study number 9",
+     "https://docs.google.com/document/d/SYNTHETIC-file-9/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-010",
+     "Synthetic study number 10",
+     "https://docs.google.com/document/d/SYNTHETIC-file-10/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-011",
+     "Synthetic study number 11",
+     "https://docs.google.com/document/d/SYNTHETIC-file-11/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-012",
+     "Synthetic study number 12",
+     "https://docs.google.com/document/d/SYNTHETIC-file-12/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-013",
+     "Synthetic study number 13",
+     "https://docs.google.com/document/d/SYNTHETIC-file-13/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-014",
+     "Synthetic study number 14",
+     "https://docs.google.com/document/d/SYNTHETIC-file-14/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-015",
+     "Synthetic study number 15",
+     "https://docs.google.com/document/d/SYNTHETIC-file-15/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-016",
+     "Synthetic study number 16",
+     "https://docs.google.com/document/d/SYNTHETIC-file-16/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-017",
+     "Synthetic study number 17",
+     "https://docs.google.com/document/d/SYNTHETIC-file-17/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-018",
+     "Synthetic study number 18",
+     "https://docs.google.com/document/d/SYNTHETIC-file-18/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-019",
+     "Synthetic study number 19",
+     "https://docs.google.com/document/d/SYNTHETIC-file-19/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-020",
+     "Synthetic study number 20",
+     "https://docs.google.com/document/d/SYNTHETIC-file-20/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-001",
+     "Synthetic study number 1",
+     "https://docs.google.com/document/d/SYNTHETIC-file-1/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-021",
+     "Synthetic study number 21",
+     "https://docs.google.com/document/d/SYNTHETIC-file-21/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-022",
+     "Synthetic study number 22",
+     "https://docs.google.com/document/d/SYNTHETIC-file-22/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-022",
+     "Synthetic study number 23",
+     "https://docs.google.com/document/d/SYNTHETIC-file-23/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "SYN-002",
+     "Synthetic study number 2",
+     "https://docs.google.com/document/d/SYNTHETIC-file-2/edit",
+     "r0",
+     "superseded",
+     "",
+     "SECRET-NOTE"
+    ],
+    [
+     "",
+     "Synthetic study number 24",
+     "https://docs.google.com/document/d/SYNTHETIC-file-24/edit",
+     "r1",
+     "active",
+     "",
+     "SECRET-NOTE"
+    ]
+   ]
+  },
+  {
+   "name": "Evidence",
+   "rows": [
+    [
+     "Entry ID",
+     "Title",
+     "Link",
+     "Revision"
+    ],
+    [
+     "SYN-001",
+     "Synthetic study number 1",
+     "https://docs.google.com/document/d/SYNTHETIC-file-1/edit",
+     "r1"
+    ],
+    [
+     "SYN-002",
+     "Synthetic study number 2",
+     "https://docs.google.com/document/d/SYNTHETIC-file-2/edit",
+     "r1"
+    ],
+    [
+     "SYN-003",
+     "Synthetic study number 3",
+     "https://docs.google.com/document/d/SYNTHETIC-file-3/edit",
+     "r1"
+    ],
+    [
+     "SYN-004",
+     "Synthetic study number 4",
+     "https://docs.google.com/document/d/SYNTHETIC-file-4/edit",
+     "r1"
+    ],
+    [
+     "SYN-005",
+     "Synthetic study number 5",
+     "https://docs.google.com/document/d/SYNTHETIC-file-5/edit",
+     "r1"
+    ],
+    [
+     "SYN-006",
+     "Synthetic study number 6",
+     "https://docs.google.com/document/d/SYNTHETIC-file-6/edit",
+     "r1"
+    ],
+    [
+     "SYN-007",
+     "Synthetic study number 7",
+     "https://docs.google.com/document/d/SYNTHETIC-file-7/edit",
+     "r1"
+    ],
+    [
+     "SYN-008",
+     "Synthetic study number 8",
+     "https://docs.google.com/document/d/SYNTHETIC-file-8/edit",
+     "r1"
+    ],
+    [
+     "SYN-009",
+     "Synthetic study number 9",
+     "https://docs.google.com/document/d/SYNTHETIC-file-9/edit",
+     "r1"
+    ],
+    [
+     "SYN-010",
+     "Synthetic study number 10",
+     "https://docs.google.com/document/d/SYNTHETIC-file-10/edit",
+     "r1"
+    ],
+    [
+     "SYN-011",
+     "Synthetic study number 11",
+     "https://docs.google.com/document/d/SYNTHETIC-file-11/edit",
+     "r1"
+    ],
+    [
+     "SYN-012",
+     "Synthetic study number 12",
+     "https://docs.google.com/document/d/SYNTHETIC-file-12/edit",
+     "r1"
+    ],
+    [
+     "SYN-013",
+     "Synthetic study number 13",
+     "https://docs.google.com/document/d/SYNTHETIC-file-13/edit",
+     "r1"
+    ],
+    [
+     "SYN-014",
+     "Synthetic study number 14",
+     "https://docs.google.com/document/d/SYNTHETIC-file-14/edit",
+     "r1"
+    ],
+    [
+     "SYN-015",
+     "Synthetic study number 15",
+     "https://docs.google.com/document/d/SYNTHETIC-file-15/edit",
+     "r1"
+    ],
+    [
+     "SYN-016",
+     "Synthetic study number 16",
+     "https://docs.google.com/document/d/SYNTHETIC-file-16/edit",
+     "r1"
+    ],
+    [
+     "SYN-E017",
+     "Synthetic study number 17",
+     "https://docs.google.com/document/d/SYNTHETIC-file-17/edit",
+     "r1"
+    ],
+    [
+     "SYN-E018",
+     "Synthetic study number 18",
+     "https://docs.google.com/document/d/SYNTHETIC-file-18/edit",
+     "r1"
+    ],
+    [
+     "SYN-E019",
+     "Synthetic study number 19",
+     "https://docs.google.com/document/d/SYNTHETIC-file-19/edit",
+     "r1"
+    ],
+    [
+     "SYN-E020",
+     "Synthetic study number 20",
+     "https://docs.google.com/document/d/SYNTHETIC-file-20/edit",
+     "r1"
+    ],
+    [
+     "SYN-001",
+     "Synthetic study number 1",
+     "https://docs.google.com/document/d/SYNTHETIC-file-1/edit",
+     "r1"
+    ],
+    [
+     "SYN-030",
+     "Synthetic study number 30",
+     "https://docs.google.com/document/d/SYNTHETIC-file-30/edit",
+     "r1"
+    ],
+    [
+     "SYN-016",
+     "Second synthetic finding",
+     "https://docs.google.com/document/d/SYNTHETIC-file-16/edit",
+     "r1"
+    ]
+   ]
+  }
+ ]
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/coordination/replay-request.schema.json",
+  "title": "ReplayRequest",
+  "description": "Send named dead letters again, once. The subject of a coordination.replay decision.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "ReplayRequest"
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^art_[a-f0-9]{32}$",
+      "maxLength": 36
+    },
+    "messageIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^art_[a-f0-9]{32}$",
+        "maxLength": 36
+      },
+      "minItems": 1,
+      "maxItems": 100,
+      "uniqueItems": true
+    },
+    "reasonCode": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Code"
+    },
+    "expiresAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "project",
+    "id",
+    "messageIds",
+    "reasonCode",
+    "expiresAt",
+    "digest"
+  ],
+  "additionalProperties": false
+}

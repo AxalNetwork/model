@@ -1,0 +1,28 @@
+blind-3 {
+ "cases": 128,
+ "controls": 90,
+ "violations": {
+  "labelled": 151,
+  "found": 148,
+  "reported": 150
+ },
+ "recall": 0.9801324503311258,
+ "precision": 0.9866666666666667,
+ "critical": {
+  "labelled": 62,
+  "found": 60
+ },
+ "falsePositiveCases": 2,
+ "falsePositiveRate": 0.022222222222222223,
+ "unknown": {
+  "labelled": 97,
+  "right": 95
+ }
+}
+missed                 access.bypassed                  k3-access-14  Bypass application moved to the whole host
+missed                 access.session_too_long          k3-access-20  Long session on the public path application
+missed                 worker.secret_in_plain_text      k3-worker-06  Credential in a JSON setting
+unknown_but_answerable tls.origin_not_verified          k3-ok-tls-09  Settings unread, few wishes
+false_alarm            waf.managed_rules_missing        k3-ok-waf-08  Managed rules except for an unread list
+should_be_unknown      waf.skip_everything              k3-ok-waf-16  Accepted skip by an unread list
+false_alarm            api.unknown_endpoints_allowed    k3-ok-api-03  Double negation around the fallthrough field

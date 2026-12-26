@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "axal.autonomy-policy/1",
+  "version": "autonomy-2026.12.0",
+  "execution": false,
+  "environments": ["synthetic"],
+  "resources": ["indexes/", "reports/"],
+  "actions": [
+    {"action": "autonomy.activate", "roles": ["approve"], "maxMs": 604800000, "maxUses": 1000},
+    {"action": "autonomy.run", "roles": ["approve"], "maxMs": 86400000, "maxUses": 1}
+  ]
+}

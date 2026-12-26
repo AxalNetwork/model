@@ -1,0 +1,43 @@
+import { AxalError, deriveId, digestOf, parseUtc, type Clock } from '#shared';
+import type { PostureReport } from '../posture/index.ts';
+import type { OperationResult } from './engine.ts';
+
+/** One look at the system after a change. `from` is when the thing it describes began, not when it was read. */
+export type AfterCheck = { name: string; state: 'good' | 'bad' | 'unknown'; from: string; evidenceDigest: string };
+export type Verification = { schemaVersion: 'axal.cloudflare.verification/1'; id: string; operation: string; verdict: 'verified' | 'failed' | 'unverified'; reasons: string[]; checks: AfterCheck[]; evidenceDigest: string };
+
+/**
+ * Whether a finished change fixed what it was made for. A successful operation only shows that the new
+ * state is there. `required` names the checks that must be good, so a forgotten one is noticed.
+ */
+export function verifyRemediation(at: { result: OperationResult; finishedAt: string; required: string[]; checks: AfterCheck[]; clock: Clock; maxAgeMs?: number }): Verification {
+  if (at.required.length === 0) throw new AxalError('NOTHING_TO_VERIFY', 'name at least one check that shows the problem is gone');
+  const reasons: string[] = []; let failed = false; const now = at.clock.nowMs(); const done = parseUtc(at.finishedAt);
+  if (at.result.state !== 'succeeded') reasons.push(`OPERATION_${at.result.state.toUpperCase()}`);
+  if (!(done <= now)) reasons.push('NOT_FINISHED');
+  for (const name of new Set([...at.required, ...at.checks.map((c) => c.name)])) {
+    const own = at.checks.filter((c) => c.name === name);
+    if (own.length === 0) { reasons.push(`CHECK_MISSING:${name}`); continue; }
+    // Two answers under one name: the worse one counts.
+    for (const c of own) {
+      const from = parseUtc(c.from);
+      if (!(from > done)) reasons.push(`CHECK_BEFORE_CHANGE:${name}`);
+      else if (!(from <= now) || now - from > (at.maxAgeMs ?? 3_600_000)) reasons.push(`CHECK_STALE:${name}`);
+      else if (c.state === 'bad') { failed = true; reasons.push(`CHECK_BAD:${name}`); } else if (c.state === 'unknown') reasons.push(`CHECK_UNKNOWN:${name}`);
+    }
+  }
+  const body = { operation: at.result.id, verdict: failed ? 'failed' as const : reasons.length ? 'unverified' as const : 'verified' as const, reasons: [...new Set(reasons)].sort(), checks: [...at.checks].sort((a, b) => (digestOf(a) < digestOf(b) ? -1 : 1)) };
+  const evidenceDigest = digestOf(body);
+  return { schemaVersion: 'axal.cloudflare.verification/1', id: deriveId('art', 'cloudflare-verification', evidenceDigest), ...body, evidenceDigest };
+}
+
+/**
+ * Turns a posture report into one check. An exception accepts the problem and fixes nothing, and a
+ * control that the owner does not ask for says nothing.
+ */
+export function postureCheck(report: PostureReport, control: string, resource: string): AfterCheck {
+  const r = report.results.find((x) => x.control === control); const here = report.findings.some((f) => f.control === control && f.resource === resource);
+  // With a violation elsewhere the report does not say whether the whole section was read, so this resource stays open.
+  const state = here || r?.state === 'excepted' ? 'bad' : r?.state === 'passed' && r.reason !== 'NOT_WANTED' ? 'good' : 'unknown';
+  return { name: `posture:${control}`, state, from: report.readAt, evidenceDigest: report.captureDigest };
+}

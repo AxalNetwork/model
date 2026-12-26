@@ -1,0 +1,11 @@
+{
+  "schemaVersion": "1.0.0",
+  "kind": "SignedIntake",
+  "project": "studioos-engineering",
+  "keyId": "example-key",
+  "nonce": "00000000000000000000000000000001",
+  "issuedAt": "2026-12-24T12:00:00.000Z",
+  "bodyDigest": "sha256:cc929f700da857c1036574cfdc91a13e02b7be923f1d27bf82c9ea3595377589",
+  "signature": "UCR08TCEh3nGQAPY6UUuNNOAbRrwCK3BxoTG8WM-1x0MPNVAeqFGmTidq5rK3Wkj6iCvmNdmMmGOKIoCreozCw",
+  "digest": "sha256:4b0cbb0ac3caf3056dbfb6cb0adecc406eaf073d052051a9e67a052388b7a484"
+}

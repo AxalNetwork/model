@@ -1,0 +1,31 @@
+{
+  "repository": "AxalNetwork/StudioOS",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "workflow": ".github/workflows/cloudflare-worker-deploy.yml",
+  "environment": "production",
+  "branch": "main",
+  "requiredChecks": [
+    { "workflow": "ci.yml", "name": "frontend (build)" },
+    { "workflow": "ci.yml", "name": "worker (typecheck)" },
+    { "workflow": "ci.yml", "name": "api ↔ worker drift" },
+    { "workflow": "ci.yml", "name": "test:drift (full suite)" },
+    { "workflow": "migration-immutability.yml", "name": "applied migrations unchanged" },
+    { "workflow": "gitleaks.yml", "name": "scan" }
+  ],
+  "mergeChecks": [
+    { "workflow": "ci.yml", "name": "test:drift (full suite)", "events": ["push", "merge_group"] },
+    { "workflow": "ci.yml", "name": "worker (typecheck)", "events": ["push", "merge_group"] },
+    { "workflow": "ci.yml", "name": "frontend (build)", "events": ["push", "merge_group"] },
+    { "workflow": "ci.yml", "name": "api ↔ worker drift", "events": ["push", "merge_group"] },
+    { "workflow": "migration-immutability.yml", "name": "applied migrations unchanged", "events": ["push", "merge_group"] },
+    { "workflow": "gitleaks.yml", "name": "scan", "events": ["push", "merge_group"] },
+    { "workflow": "dependency-review.yml", "name": "Dependency Review", "events": ["merge_group"] }
+  ],
+  "maxBehindCommits": 30,
+  "maxBehindMs": 21600000,
+  "worker": { "name": "studioos", "main": "cloudflare-worker/src/index.ts", "customDomains": ["axal.vc", "app.axal.vc"], "workersDev": false, "uploadSourceMaps": false },
+  "queues": {
+    "studioos-job-queue": { "batchSize": 25, "maxRetries": 3, "deadLetterQueue": "studioos-job-queue-dlq" },
+    "studioos-agent-queue": { "batchSize": 5, "maxRetries": 3, "deadLetterQueue": "studioos-agent-queue-dlq" }
+  }
+}

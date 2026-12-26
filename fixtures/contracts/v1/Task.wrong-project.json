@@ -1,0 +1,49 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "another-project",
+  "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
+  "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
+  "policyVersion": "policy-2026.12.2",
+  "createdAt": "2026-12-24T12:00:00.000Z",
+  "actor": {
+    "type": "agent",
+    "id": "agent:coordinator-1",
+    "profile": "coordinator"
+  },
+  "links": [],
+  "kind": "Task",
+  "id": "task_b074a6afd500bbf0891340a1cdda223c",
+  "taskType": "change",
+  "title": "Repair a synthetic handler",
+  "objective": "Make the synthetic handler return 404 for an unknown id.",
+  "parentTaskId": null,
+  "dependsOn": [],
+  "profile": "worker-developer",
+  "readPaths": [
+    "cloudflare-worker/src/"
+  ],
+  "writePaths": [
+    "cloudflare-worker/src/routes/example.ts"
+  ],
+  "preconditions": [
+    "The baseline test fails first."
+  ],
+  "exclusions": [
+    "No migration."
+  ],
+  "acceptance": [
+    "The example route test passes."
+  ],
+  "budget": {
+    "currency": "USD",
+    "maxCostMicros": 0,
+    "maxInputTokens": 20000,
+    "maxOutputTokens": 4000,
+    "maxWallMs": 600000,
+    "maxAttempts": 2
+  },
+  "deadline": "2026-12-31T12:00:00.000Z",
+  "riskTier": "low",
+  "idempotencyKey": "fixture:task:0001",
+  "digest": "sha256:12003f7bfac75cde3e35ca0f2d50e79b7a1018971b98b1c394369b4a0ca17b68"
+}

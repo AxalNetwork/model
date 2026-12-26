@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/security/v1/revocation.schema.json",
+  "title": "Revocation",
+  "description": "Withdraws authority for good. Nothing can undo it; new work needs new authority.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "kind": {
+      "const": "Revocation"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^art_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "enum": [
+            "principal",
+            "key",
+            "grant",
+            "decision",
+            "tool",
+            "connection",
+            "task",
+            "project"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.:-]{1,120}$",
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "reason": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Code"
+    },
+    "actorId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId"
+    },
+    "createdAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "target",
+    "reason",
+    "actorId",
+    "createdAt",
+    "digest"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,30 @@
+{
+  "id": "react-stale-response",
+  "title": "A slow answer replaces the data of the selected company",
+  "domain": "react",
+  "modeledOn": "frontend/src/hooks/useAiBudget.js",
+  "task": "After quickly selecting two companies, the panel can show the first one, because its answer arrives last. Show only the answer to the current selection, and nothing after the panel closed.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/stale.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a late answer for an earlier selection is ignored",
+    "nothing is shown after the panel closed"
+  ],
+  "mustPassAfter": [
+    "a late answer for an earlier selection is ignored",
+    "nothing is shown after the panel closed",
+    "the answer to the current selection is shown"
+  ],
+  "writePaths": [
+    "src/panel.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

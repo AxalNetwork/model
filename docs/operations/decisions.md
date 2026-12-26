@@ -1,0 +1,45 @@
+# Decisions and status
+
+As of 26 December 2026. This page records state. It grants nothing.
+
+## Open, for the owner
+
+| Decision | Now | Blocks |
+| --- | --- | --- |
+| Recovery targets: time to halt, time to restore, records that may be lost | **Owner decision pending** | Operational signoff |
+| Backup interval, 30 day limit, where offline copies are kept | Proposal only | Routine operation |
+| Who approves plans, model pins, restores and spending | Unnamed | Any real run |
+| Rules on `main` and a licence | None | Safe merging, reuse |
+
+## Permissions that are off
+
+| Kind | Status | Who decides | Evidence it needs |
+| --- | --- | --- | --- |
+| Spending | None allowed. No budget exists | Budget owner | A `budget` Decision for one task (#12) |
+| Data leaving the machine | Off | Programme owner | A Decision for the exact content and destination |
+| Hosted models | Off | Programme owner | The sanitized text, provider terms and a price limit (#11) |
+| Writes to StudioOS or GitHub | Off | A person, each time | An accepted review and #19 |
+| Remote coordination | Off. [Every service is deferred or rejected, except local storage](../cloudflare/README.md) | Programme owner | `coordination.enable` for one exact config (#15) |
+| Work without a person | Off. The schema of [autonomy.v1.json](../../security/autonomy.v1.json) allows no other value | Programme owner | A new schema version, 50 graded cases, 20 rollbacks and an agreed recovery target (#30) |
+| Changes in Cloudflare | Off. Only a mock can be changed, and the policy lets nobody approve even that | Programme owner | A disposable environment and separate credentials (#34) |
+| Training | Off | Programme owner | Separate approval, after #24 |
+
+## Who decides during an incident
+
+| Action | Who |
+| --- | --- |
+| Halt | Anyone |
+| Lift a halt | A person with `planner.resume` |
+| Restore | The operator, from a snapshot that somebody else approved |
+| Revoke a source | Rights owner |
+| Delete backups | Rights owner approves, the operator deletes |
+| Go back to an older model | The operator. A new model needs its approver |
+| Accept lost data | Programme owner |
+
+## Work packages
+
+The historical implementation register is a private document and was not available here, so its entries are
+**unverified** and are not repeated. Somebody with access must compare it with the current issues.
+
+Nothing is accepted by anybody independent yet, and nothing is in `main`.
+[The integration page](../integration/README.md) lists every issue and what it still needs.

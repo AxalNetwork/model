@@ -1,0 +1,123 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/partnernet.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/partnernet/book/:uid/interactions",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 3121,
+   "function": "partnerBookLogInteraction"
+  },
+  {
+   "file": "frontend/src/pages/RelationshipsPage.jsx",
+   "line": 165,
+   "function": "logInteraction"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partnernet.ts",
+   "line": 30,
+   "status": 403,
+   "code": "support_session_refused",
+   "condition": "the session is a support (impersonation) session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partnernet.ts",
+   "line": 1280,
+   "status": 400,
+   "code": "happened_at_required",
+   "condition": "happened_at is not a YYYY-MM-DD date",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partnernet.ts",
+   "line": 1284,
+   "status": 404,
+   "code": null,
+   "condition": "no contact with this uid in the caller's own book",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/partnernet.ts",
+   "line": 1286,
+   "op": "insert",
+   "table": "partner_book_interactions"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "The only unique column is uid (cloudflare-worker/sql/migrations/224_partner_book.sql:86), which the server makes new for each request, so a repeat adds a second row."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/partnernet.ts:1277",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No role or licence is compared; any signed-in member may log on a contact they own."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/partnernet.ts:1282",
+    "cloudflare-worker/src/routes/partnernet.ts:1284"
+   ],
+   "why": "The contact must have owner_user_id equal to the caller's id."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No venture or project is involved."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "partnernet.ts:30 is an authorization refusal that compares who is acting for the member. No listed authority value names it, so authority is empty; arguable.",
+  "The support-session check runs before requireAuth and lets a request without a session through to it."
+ ]
+}

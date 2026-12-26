@@ -1,0 +1,201 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/contracts/v1/decision.schema.json",
+  "title": "Decision",
+  "description": "Authority over one exact subject digest. Only a human or a deterministic policy can approve.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "$ref": "common.schema.json#/$defs/SchemaVersion"
+    },
+    "kind": {
+      "const": "Decision"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^dec_[a-z0-9]{8,64}$",
+      "maxLength": 69
+    },
+    "project": {
+      "$ref": "common.schema.json#/$defs/Project"
+    },
+    "taskId": {
+      "$ref": "common.schema.json#/$defs/TaskId"
+    },
+    "sourceSha": {
+      "$ref": "common.schema.json#/$defs/SourceSha"
+    },
+    "policyVersion": {
+      "$ref": "common.schema.json#/$defs/PolicyVersion"
+    },
+    "createdAt": {
+      "$ref": "common.schema.json#/$defs/Timestamp"
+    },
+    "actor": {
+      "$ref": "common.schema.json#/$defs/Actor"
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Link"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "decisionType": {
+      "enum": [
+        "task_authorization",
+        "budget",
+        "rights",
+        "tool_grant",
+        "publication",
+        "memory_admission",
+        "adoption",
+        "revocation"
+      ]
+    },
+    "subject": {
+      "$ref": "common.schema.json#/$defs/Link"
+    },
+    "requestedBy": {
+      "$ref": "common.schema.json#/$defs/ActorId"
+    },
+    "outcome": {
+      "enum": [
+        "approved",
+        "denied",
+        "deferred",
+        "revoked"
+      ]
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/Reason"
+      },
+      "maxItems": 50,
+      "minItems": 1
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_.:-]{0,79}$",
+        "maxLength": 80
+      },
+      "maxItems": 50,
+      "uniqueItems": true
+    },
+    "expiresAt": {
+      "anyOf": [
+        {
+          "$ref": "common.schema.json#/$defs/Timestamp"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "digest": {
+      "$ref": "common.schema.json#/$defs/Digest"
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "id",
+    "project",
+    "taskId",
+    "sourceSha",
+    "policyVersion",
+    "createdAt",
+    "actor",
+    "links",
+    "decisionType",
+    "subject",
+    "requestedBy",
+    "outcome",
+    "reasons",
+    "actions",
+    "expiresAt",
+    "digest"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "const": "approved"
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actor": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "enum": [
+                  "human",
+                  "policy"
+                ]
+              }
+            }
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "actions": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outcome": {
+            "enum": [
+              "denied",
+              "deferred",
+              "revoked"
+            ]
+          }
+        },
+        "required": [
+          "outcome"
+        ]
+      },
+      "then": {
+        "properties": {
+          "actions": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "decisionType": {
+            "const": "revocation"
+          }
+        },
+        "required": [
+          "decisionType"
+        ]
+      },
+      "then": {
+        "properties": {
+          "outcome": {
+            "const": "revoked"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+# What intake, retrieval, memory and research use from other sessions
+
+## Shared contracts (issue #2)
+
+Built on `#shared` at commit `5c114e7` of [PR 42](https://github.com/AxalNetwork/model/pull/42): canonical
+digests, `AxalError`, record validation and the test records. Refusals from this module carry the code
+`INTAKE_REFUSED`.
+
+| Shared record | How it is used |
+|---|---|
+| `Decision` with `decisionType: "rights"` | `rightsFromDecision` turns it into the per-use form the rights gate evaluates |
+| `SourceRef` | The exact revision a rights decision is about |
+
+The actions that grant each use are `rights.store`, `rights.index`, `rights.retrieve`,
+`rights.commercial`, `rights.train` and `rights.redistribute`.
+
+`Decision` has no field for purpose, so the caller supplies it. A purpose field would let the gate check
+it against what the reviewer approved.
+
+## Code graph (issue #8)
+
+Retrieval uses the published `GraphQueries` interface, read only and at one commit. A graph for another
+commit is refused. Text comes from the Git object store, because graph nodes carry positions and no text.
+
+Memory uses the same graph. `symbolDigests` turns its positions into digests, so a lesson notices changed code.
+Both were run once against the real StudioOS graph: 300 of 300 sampled symbols gave a digest.
+
+## Evaluation cases (issue #5)
+
+Retrieval needs frozen cases with a question, the expected source spans, whether abstention is the right
+answer, and a declared split. Sealed cases should reach the scorer only, never the index or the memory.
+
+Memory refuses every lesson until the scorer supplies a holdout file made with `holdoutFile`. Each case should
+list its fix commit and issue as keys, and its text. The file holds hashes and
+sketches, and no text. Its format is `holdout/3`. The scorer makes it, and only the file travels: memory never sees a case.
+
+Better, the keeper of the set keeps that file too and runs `holdoutPort` (`src/memory/holdout-port.ts`). It needs:
+
+| Field | From |
+|---|---|
+| `guard` | `new HoldoutGuard(holdoutFile(cases, salt))` on the private side |
+| `scope` | `packCommitment`, `split` and `revision` of the published manifest, the digest of the evaluation policy, and the candidate's commit or model |
+| `reviewer`, `sign` | A principal with the review role, and `attest` with the purpose `review` |
+
+Memory gives `boundGuard` the same scope and the number of published cases. The transport between the two is the host's choice.
+
+## Identity and authority (issue #4)
+
+Use `signedMemory`: it wires all of this. `Trust` has two fields that a hand-written one must now also have, `mayUse` for rights and
+`independent` for controllers. Leaving either out refuses every lesson.
+
+`signedTrust` in `src/memory/signed.ts` uses four things from `security/`: `isAuthentic`, `mayDecide`, `signatureRefusal` and the
+directory. All exist since [PR 56](https://github.com/AxalNetwork/model/pull/56), and the policy allows `memory.*`, `research.read`
+and `rights.store`, `rights.index` and `rights.retrieve`. It denies training, commercial use and redistribution.
+
+The engine does not store reviews, so whoever collects a review also hands its signature to `ReviewProofs.put`.
+`planResearch` takes the engine's `isAuthentic` in the same way.
+
+## Local models (issue #11)
+
+`gatewayEmbedder` and `gatewayReranker` from `src/inference` fit `Embedder` and `Reranker` here. Vectors are kept under the
+name and digest of the model, so new weights never meet old vectors.
+
+## Budget (issue #12)
+
+`Meter` holds one research run within its slices. The task ledger should reserve `plan.total` before the run and
+settle `spent` afterwards. `unresolved` counts charges that never came back, and they are already included in full.

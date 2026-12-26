@@ -1,0 +1,143 @@
+# Code graph (#8)
+
+`src/graph/` indexes the files a mirror manifest admits: TypeScript, JavaScript, JSX, Python, SQL, Worker
+configuration, workflows and decision records. Every node and edge cites a commit, path, line and byte range.
+
+```bash
+node --disable-warning=ExperimentalWarning src/graph/cli.ts build --git-dir DIR --out DIR [--commit SHA] [--full]
+node --disable-warning=ExperimentalWarning src/graph/cli.ts callers 'src/auth.ts#requireAuth' --out DIR
+```
+
+The command line has `info`, `definition`, `references`, `callers`, `impact`, `tests`, `decisions`, `table` and `route`. The
+`Graph` class adds routes with their middleware in order, foreign keys, unique keys, agent and MCP tools with what they require, workflow job order, and `gaps`.
+Types are in [`contract.ts`](../../src/graph/contract.ts). `Graph.at(commit)` refuses any other commit.
+
+## Questions and test advice
+
+- `answerQuestion(graph, text)` answers the forms in `QUESTION_FORMS`. Each statement has a commit, file, symbol and line,
+  and the answer says how complete it is. The status is `answered`, `ambiguous`, `none-found`, `inconclusive` or `unsupported`. Other wording is
+  `unsupported`, never guessed.
+- `recommendTests(graph, changes)` lists the tests to run, with the reason for each. **If anything could hide a test, the scope is
+  `full-suite` and `mayWait` is empty.** On StudioOS that is always the case today. Required tests are always listed.
+  A change to a file that is not source code, to a test helper or to a runner's setup file also asks for the full suite, because a test can load those without a link.
+  A test that reads *source* by a computed path is not noticed.
+
+## Parsers
+
+| Language | Parser | Why |
+| --- | --- | --- |
+| TypeScript, JavaScript, JSX | The TypeScript compiler API | Already a dependency. It gives scopes, so a parameter that hides an import makes no false edge |
+| Python | `ast` from CPython, in a separate process | Exact grammar, no new dependency. The source is parsed and never run |
+| SQL | A small tokenizer for SQLite | It also reads SQL inside template strings, where a table name can be computed |
+
+Tree-sitter was not used: it has no scope analysis and would add native packages.
+
+## Accuracy
+
+Two inventories of source windows were chosen with a fixed seed and labelled by hand by model sub-sessions that did
+not see the indexer or its output. Both were frozen in Git before scoring. The issue asks for 95% of symbols and 90%
+of dependencies.
+
+| Inventory | Run | Symbols found | Dependencies found | Dependency precision |
+| --- | --- | --- | --- | --- |
+| `inventory`, 55 windows | First | 577 of 577 | 759 of 772 (98.3%) | 98.3% |
+| | After fixes | 577 of 577 | 769 of 772 (99.6%) | 96.7% |
+| `holdout`, 34 windows | **First** | 240 of 241 (99.6%) | 560 of 580 (96.6%) | 95.7% |
+| | After fixes | 241 of 241 | 566 of 580 (97.6%) | 96.8% |
+
+The first hold-out run is the fairest figure. These points qualify the numbers:
+
+- **The scorer missed two faults.** At the first hold-out run, some functions held in a `const` were indexed twice and
+  a few rows were lost when a buffer was written. Module tests found both. The scorer now counts a double as an error,
+  and the build stops if a row is lost or a resolved edge has no end.
+- **The labels are not human.** The annotators knew the naming rules, and no person has checked the labels.
+- **Some differences are about labels.** On the hold-out, all 14 remaining misses are the right fact under
+  another name: the annotator gave calls inside a named local function to the module, or cited SQL one line later. The
+  labels were left as they were. In `inventory`, 22 extra path mentions are abbreviated paths that do resolve.
+
+```bash
+node --disable-warning=ExperimentalWarning src/graph/score.ts --graph DB --inventory fixtures/graph/holdout --misses
+```
+
+`extract/9+link/8` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
+
+### Agent tools and middleware
+
+Neither inventory held a file that declares agent tools, so a third set was labelled from source at `920cb080b139`, in the same blind way. It has 13
+files chosen by a hash, and seven requests. This is the first run, and nothing was changed after it.
+
+| | Found | Extra |
+| --- | --- | --- |
+| Tool declarations | 81 of 81 | 0 |
+| Scopes, roles and plans a tool requires | 81 of 81 | 0 |
+| Middleware, in order | 6 of 6 routes, 45 of 45 uses | 0 |
+
+- The graph holds 113 tools. 52 of the 81 labels come from one file, and four of the 13 files declare none.
+- Four more requirements (`grant:`) had no word in the labelling guide. They are counted apart.
+- The seventh request matches no route in StudioOS. The labels and the graph agree on that.
+
+```bash
+node --disable-warning=ExperimentalWarning src/graph/score-tools.ts --graph DB --labels fixtures/graph/tools/labels.json
+```
+
+## StudioOS at the pinned commit
+
+Commit `ff8f82596e4d0889904a74a712ec62a89900d7fb`, the newest on `main` on 26 December 2026, indexer `extract/9+link/8`, 20,408 files, digest
+`sha256:e162fa4b7141131557550214056036d80e5fbe4a5129067a6cabd087051b59bd`.
+
+| Unresolved | Count | Resolved | Main reasons |
+| --- | --- | --- | --- |
+| Imports | 170 | 57,439 | Most have a computed path |
+| Calls | 54 | 558,133 | The target module is computed, excluded or absent |
+| References | 176 | 416,491 | The same |
+| Requests | 60 | 4,335 | 35 have a computed method, 11 a computed URL, 3 match no route |
+| Mounts | 68 | 2,515 | Mostly tests that build a router in an expression |
+| Bindings used | 1,363 | 18,167 | Not in the Worker configuration: secrets and optional variables |
+| Table reads and writes | 633 | 90,086 | 478 have a computed name, 155 name no known table |
+| Workflow job order | 0 | 106 | |
+| Deployments | 3 | 8 | A computed or absent configuration file |
+| Decisions to files | 711 | 28,953 | The decision names a file that has since gone |
+| Files to decisions | 417 | 51,246 | No heading for that decision was found |
+
+### New in `extract/9+link/8`
+
+- **Pages.** A `<Route>` is an endpoint, with the component it shows and the role check in front of it (`ui-role:`, `ui-check:`). A check in the browser is not permission.
+- **Routes** registered in a loop, on a router that a function wraps, or on an object of functions. If a key is known only at run time, there is one call edge to each function, and its reason says so.
+- **Queues**, from the producer binding to the consumer.
+- **Deployments.** `deploys` links a workflow job to the Worker configuration it ships, and workflows that start or reuse each other are linked.
+
+Another 742,325 method calls on values of unknown type are counted per file, but no edge is claimed. Every unresolved edge is
+a row with a reason, and queries report the ones that could hide a result.
+
+Three requests match no route. Two may be real defects, and a StudioOS owner should check them:
+
+- `POST /api/legal/spinout/:id` (`frontend/src/lib/api.js`): no source file at the pin defines it.
+- `GET /api/dashboard/stats` (`frontend/src/lib/api.js`): only the Python development backend has it.
+
+The third is a sign-in route for development only.
+
+An earlier version also listed `link-account`. That was an indexer fault: a request helper takes its method as a
+parameter that defaults to `PATCH`, and the index read `GET`. `extract/6` corrects 79 requests of this kind.
+
+## Repeatability and speed
+
+| Build | Extract | Link | Compose | Write |
+| --- | --- | --- | --- | --- |
+| Cold, 4 threads | 65.0 s | 32.6 s | 1.5 s | 22.3 s |
+| `3623f3b` to `cac104b` | 1.6 s | 2.1 s | 1.6 s | 6.0 s |
+| `cac104b` to `920cb08`, all files already parsed | 0.9 s | 3.0 s | 1.4 s | 6.2 s |
+| `920cb08` to `ff8f825`, all files already parsed | 1.2 s | 1.6 s | 1.7 s | 5.2 s |
+
+The cold build was timed with `extract/5` while other work ran; with `extract/4` on a quiet machine it took 53, 26, 1
+and 20 s. The second build linked 6 files and rewrote 11. Its 2,126,016 rows are identical to those of the clean build. The third linked 763
+of 20,406 files with `extract/7+link/6`, and the fourth 8 of 20,408 with `extract/9+link/8`. Both have the same digest as a build that linked every file. A test
+repeats this comparison over 25 random edits with a fixed seed. A cold build peaks at about 2.5 GB of memory, the
+database is 251 MB, and a query takes 2 to 5 s from the command line, including opening the file.
+
+## Limits
+
+- A static edge does not say that code runs. Calls through values, dependency injection and reflection are not followed.
+- Impact and test selection list what they could not follow: computed imports, excluded or unparsed files, and files beyond
+  the depth limit. On StudioOS that list is never empty, so do not use them alone to skip tests.
+- `impact` stops at distance 2 by default, because hub files reach most of the repository at 3.
+- Conventions such as the generated route registry are written in `conventions.ts` and will drift with StudioOS.

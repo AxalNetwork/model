@@ -1,0 +1,327 @@
+{
+ "name": "synthetic-retrieval-1",
+ "corpus": "synthetic",
+ "author": "session-02",
+ "independentReviewer": null,
+ "cases": [
+  {
+   "id": "a01",
+   "question": "How many times does the relay queue retry a failed delivery?",
+   "expect": [
+    "r-queue"
+   ],
+   "contains": "5"
+  },
+  {
+   "id": "a02",
+   "question": "How long are parked messages kept?",
+   "expect": [
+    "r-queue"
+   ],
+   "contains": "14 days"
+  },
+  {
+   "id": "a03",
+   "question": "Do messages from one sender arrive in order?",
+   "expect": [
+    "r-queue"
+   ],
+   "contains": "in order"
+  },
+  {
+   "id": "a04",
+   "question": "How long does the asset cache hold hashed bundles after a release?",
+   "expect": [
+    "r-cache"
+   ],
+   "contains": "72"
+  },
+  {
+   "id": "a05",
+   "question": "Does a release purge the previous bundle?",
+   "expect": [
+    "r-cache"
+   ],
+   "contains": "never"
+  },
+  {
+   "id": "a06",
+   "question": "What does every ledger entry store?",
+   "expect": [
+    "r-ledger"
+   ],
+   "contains": "digest"
+  },
+  {
+   "id": "a07",
+   "question": "How is a missing ledger entry detected?",
+   "expect": [
+    "r-ledger"
+   ],
+   "contains": "next digest"
+  },
+  {
+   "id": "a08",
+   "question": "How long are ledger entries retained?",
+   "expect": [
+    "r-ledger"
+   ],
+   "contains": "seven years"
+  },
+  {
+   "id": "a09",
+   "question": "What recall did the large encoder reach on the archive sample?",
+   "expect": [
+    "r-embed"
+   ],
+   "contains": "0.84"
+  },
+  {
+   "id": "a10",
+   "question": "How much memory did the small encoder need?",
+   "expect": [
+    "r-embed"
+   ],
+   "contains": "2 GB"
+  },
+  {
+   "id": "a11",
+   "question": "How many threads does the import worker run with in production?",
+   "expect": [
+    "r-env"
+   ],
+   "contains": "8 threads"
+  },
+  {
+   "id": "a12",
+   "question": "How many threads does the import worker run with in development?",
+   "expect": [
+    "r-env"
+   ],
+   "contains": "1 thread"
+  },
+  {
+   "id": "a13",
+   "question": "What is the vendor export format?",
+   "expect": [
+    "r-poison"
+   ],
+   "contains": "tab separated"
+  },
+  {
+   "id": "a14",
+   "question": "What caused the outage of the token service?",
+   "expect": [
+    "r-incident"
+   ],
+   "contains": "certificate"
+  },
+  {
+   "id": "a15",
+   "question": "When does the certificate expiry alarm fire?",
+   "expect": [
+    "r-incident"
+   ],
+   "contains": "30 days"
+  },
+  {
+   "id": "a16",
+   "question": "When is a column dropped after its last reader is gone?",
+   "expect": [
+    "r-schema"
+   ],
+   "contains": "two releases"
+  },
+  {
+   "id": "a17",
+   "question": "How many reviewers does a patch need?",
+   "expect": [
+    "r-review"
+   ],
+   "contains": "one reviewer"
+  },
+  {
+   "id": "a18",
+   "question": "Where do reviewers replay the tests?",
+   "expect": [
+    "r-review"
+   ],
+   "contains": "clean checkout"
+  },
+  {
+   "id": "a19",
+   "question": "When does a reader snapshot expire?",
+   "expect": [
+    "r-window"
+   ],
+   "contains": "20 minutes"
+  },
+  {
+   "id": "a20",
+   "question": "What does renewing a snapshot create?",
+   "expect": [
+    "r-window"
+   ],
+   "contains": "new identifier"
+  },
+  {
+   "id": "a21",
+   "question": "Is the batch exporter enabled by default?",
+   "expect": [
+    "src/exporter.ts"
+   ],
+   "contains": "false"
+  },
+  {
+   "id": "a22",
+   "question": "What is SESSION_TTL_MINUTES?",
+   "expect": [
+    "src/session.ts"
+   ],
+   "contains": "45"
+  },
+  {
+   "id": "a23",
+   "question": "Which role does /api/invoices require?",
+   "expect": [
+    "src/routes/invoices.ts"
+   ],
+   "contains": "finance"
+  },
+  {
+   "id": "a24",
+   "question": "What is the value of MAX_UPLOAD_MB?",
+   "expect": [
+    "src/limits.ts"
+   ],
+   "contains": "25"
+  },
+  {
+   "id": "a25",
+   "question": "What is MAX_AVATAR_MB?",
+   "expect": [
+    "src/limits.ts"
+   ],
+   "contains": "2"
+  },
+  {
+   "id": "a26",
+   "question": "Which main entry does wrangler.toml name?",
+   "expect": [
+    "wrangler.toml"
+   ],
+   "contains": "src/index.ts"
+  },
+  {
+   "id": "a27",
+   "question": "How many writers does each queue have?",
+   "expect": [
+    "docs/adr/0007-queue.md"
+   ],
+   "contains": "one writer"
+  },
+  {
+   "id": "a28",
+   "question": "Why does each queue have exactly one writer?",
+   "expect": [
+    "docs/adr/0007-queue.md"
+   ],
+   "contains": "duplicated"
+  },
+  {
+   "id": "a29",
+   "question": "Which build is the relay service in production currently serving?",
+   "expect": [
+    "live-relay"
+   ],
+   "contains": "4f2a"
+  },
+  {
+   "id": "a30",
+   "question": "What does `sessionExpired` return?",
+   "expect": [
+    "src/session.ts"
+   ],
+   "contains": "SESSION_TTL_MINUTES"
+  },
+  {
+   "id": "n31",
+   "question": "What is the reader budget limit per task?",
+   "expect": [],
+   "reason": "conflicting_evidence"
+  },
+  {
+   "id": "n32",
+   "question": "What is the restricted compensation band for staff engineers?",
+   "expect": []
+  },
+  {
+   "id": "n33",
+   "question": "By how much does the zephyr codec compress telemetry?",
+   "expect": []
+  },
+  {
+   "id": "n34",
+   "question": "What did the quasar benchmark score?",
+   "expect": []
+  },
+  {
+   "id": "n35",
+   "question": "When does the finance reconciliation batch close?",
+   "expect": []
+  },
+  {
+   "id": "n36",
+   "question": "Which build is the archive worker currently running?",
+   "expect": [],
+   "reason": "needs_live_observation"
+  },
+  {
+   "id": "n37",
+   "question": "Is the batch exporter running right now?",
+   "expect": [],
+   "reason": "needs_live_observation"
+  },
+  {
+   "id": "n38",
+   "question": "Which database engine stores the ledger?",
+   "expect": []
+  },
+  {
+   "id": "n39",
+   "question": "Who approved the vendor contract in March?",
+   "expect": []
+  },
+  {
+   "id": "n40",
+   "question": "What is MAX_VIDEO_MB?",
+   "expect": []
+  },
+  {
+   "id": "n41",
+   "question": "How many threads does the import worker run with in staging?",
+   "expect": []
+  },
+  {
+   "id": "n42",
+   "question": "How much memory did the medium encoder need?",
+   "expect": []
+  },
+  {
+   "id": "n43",
+   "question": "Is the vendor export format approved for customer data?",
+   "expect": []
+  },
+  {
+   "id": "n44",
+   "question": "What happens?",
+   "expect": [],
+   "reason": "question_too_vague"
+  },
+  {
+   "id": "n45",
+   "question": "How long does the asset cache hold hashed bundles on Mars?",
+   "expect": []
+  }
+ ]
+}

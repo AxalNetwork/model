@@ -1,0 +1,218 @@
+{
+  "schemaVersion": "1.0.0",
+  "project": "studioos-engineering",
+  "fixtures": {
+    "Task.valid": {
+      "expect": "OK",
+      "digest": "sha256:f736d27b6e562d12555d26884e04615ce20b3268bfe1e5cbf6142ba195ffe619"
+    },
+    "Task.missing-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:921d6ed0a77360c12dc5c260b176f5e7d1644c3bd3078970113fecc3d7c8c6d9"
+    },
+    "Task.unexpected-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:77af86faf2e331f71402a62fcba4f0900d80ffef4079bd5b680c276215304e1f"
+    },
+    "Task.wrong-project": {
+      "expect": "PROJECT_MISMATCH",
+      "digest": "sha256:89b84ea073ab32125611605baa2705d2bc28300a05cbdc03c324cd0e37b173d7"
+    },
+    "Task.tampered": {
+      "expect": "DIGEST_MISMATCH",
+      "digest": "sha256:256d7717b5307ba0f29c1612fd4f20391cb909266c4199f4ac72b304fc5f1f2e"
+    },
+    "Task.future-version": {
+      "expect": "UNSUPPORTED_SCHEMA_VERSION",
+      "digest": "sha256:dcfd5e2f9bc18474d0f30c3cd246e7696ec9cfe6bf6596f008b82ee0a23f4dca"
+    },
+    "Task.escaping-path": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:9e8ca683012878ea71bdb4f472412fb3c976a401d83e73fb85b4e8ba57fe6c91"
+    },
+    "Task.question-with-writes": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:6124ad8c8e0f77ec2ee424c5014d26b7c56cd186f46459630be843305b2a8568"
+    },
+    "SourceRef.valid": {
+      "expect": "OK",
+      "digest": "sha256:6d29540cd27488262f386271e465aee0b6ae55792ebdc1591475a5a581ba8184"
+    },
+    "SourceRef.missing-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:e31588b6f4b87832deda8c6abfaf225c061b93e80315eb09cb6a8aeec95712bd"
+    },
+    "SourceRef.unexpected-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:6df01c6ffab42b58728ead163c8b583062e223cf3b120228e8ca0dc9af9ef8f3"
+    },
+    "SourceRef.wrong-project": {
+      "expect": "PROJECT_MISMATCH",
+      "digest": "sha256:5c9cb74b4af86dd46075396b2b1d03eb200b498845a49ed489254de094a1ecf6"
+    },
+    "SourceRef.tampered": {
+      "expect": "DIGEST_MISMATCH",
+      "digest": "sha256:f67362ba2f33e11a0f50f0e43bc50cf61d4dea232130be104e35016bee120d45"
+    },
+    "SourceRef.future-version": {
+      "expect": "UNSUPPORTED_SCHEMA_VERSION",
+      "digest": "sha256:47c3e71d2ff4289f1a87acfe09ac9bbdd6e58abd501e6346803112b612e2daab"
+    },
+    "SourceRef.observed-without-digest": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:0e1d8652052c72ff9b3fd2fdd4b6114263c85698c14c0ee0d81e5dfddc102176"
+    },
+    "SourceRef.revoked-but-observed": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:c500595947c23326dbdd46927deee6ebd597a86888b474fb87e4e9dc3d14c01f"
+    },
+    "Claim.valid": {
+      "expect": "OK",
+      "digest": "sha256:ab6e6389d7b43fcc2493abb9dedaae9939f01afed845014cbb0d02459e1f7ca3"
+    },
+    "Claim.missing-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:512f47f3cfd865f052bd6f74cb42263aba0cbcda8e2d680b0b31ba68969f22f4"
+    },
+    "Claim.unexpected-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:52d62a0bb7674adab5f2b45fa4b44bafdaf06044aa01ebbb51aa14f917f426c7"
+    },
+    "Claim.wrong-project": {
+      "expect": "PROJECT_MISMATCH",
+      "digest": "sha256:4cd78f47882ba3b2551f349d54e1f45509270073c084eee397d7168c0d896484"
+    },
+    "Claim.tampered": {
+      "expect": "DIGEST_MISMATCH",
+      "digest": "sha256:3f1ba8aab30dd0074ed79a52d760b54ca5b249dc0b6e53564a55cf7a68dfd00a"
+    },
+    "Claim.future-version": {
+      "expect": "UNSUPPORTED_SCHEMA_VERSION",
+      "digest": "sha256:8ceb1bacb7c9ed15981b75bba5b4d779f56014c4ce1ebf6e9e3c9df7832dbb2c"
+    },
+    "Claim.verified-without-source": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:a3cc28515336316ec5e12f8431ba311b7334d507292e24cbea891b7189237cc3"
+    },
+    "Claim.tool-output-as-verified": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:a1ad9253908cddfeaf1b893d20a50c2a47e038c051d95b16a6f8d7749a593a6e"
+    },
+    "Decision.valid": {
+      "expect": "OK",
+      "digest": "sha256:469533cafc64cc09682de777fd1f28dc1e62d42f6d66fad2f5aed7e76efd5427"
+    },
+    "Decision.missing-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:ac1276e296b2affa24f11150f1bfd08e4e63130dc085533be53cccc72fa7b4fc"
+    },
+    "Decision.unexpected-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:3d715a619e6760cb6916d816aee102db88881a3206339b0d18e047e4eee7879a"
+    },
+    "Decision.wrong-project": {
+      "expect": "PROJECT_MISMATCH",
+      "digest": "sha256:85b2443667a53ca9b558d5e1e4b2ec2d02dbdcf8ab9541d28496e14f067e6d8e"
+    },
+    "Decision.tampered": {
+      "expect": "DIGEST_MISMATCH",
+      "digest": "sha256:86efdb6fb4c31c9cd8d502c4f379480429420cb880f2f44fe8834956a77df85c"
+    },
+    "Decision.future-version": {
+      "expect": "UNSUPPORTED_SCHEMA_VERSION",
+      "digest": "sha256:68f1c5642990fb89191ebaebc51393f1e15ac0fcc3121f392e36c838dbb45410"
+    },
+    "Decision.tool-approves": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:f0e7e4e1b2bb3f22f89e95a323e439c4480e73d3f298c7653ea8cdd12a036c3c"
+    },
+    "Decision.approval-without-expiry": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:269402b8cc0b4ec88ee8d5a2e529c72a6218df4ba0d8ce654e38c57226d6d4d3"
+    },
+    "OperationReceipt.valid": {
+      "expect": "OK",
+      "digest": "sha256:9245b3c13504e12a05d806be9e321cc1eaaf9c61e2cd25fbd3f92e6ad76973be"
+    },
+    "OperationReceipt.missing-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:b383317b3f86800a3cafd65ea39567186c8ebd2add16ac48d4db1da1b60f17b8"
+    },
+    "OperationReceipt.unexpected-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:bf60eaf2c07a8337d1eda9c829e80d9e35a1582c3f6c437cfe1856791c8040ce"
+    },
+    "OperationReceipt.wrong-project": {
+      "expect": "PROJECT_MISMATCH",
+      "digest": "sha256:41eaf0507d126ccb2093df9edccbe09f1d87e3670d2db7ddfc1b2086d602911a"
+    },
+    "OperationReceipt.tampered": {
+      "expect": "DIGEST_MISMATCH",
+      "digest": "sha256:1881c6758f79af0834e6857712369b130c51146dee3b4484cd39fe41bc590d20"
+    },
+    "OperationReceipt.future-version": {
+      "expect": "UNSUPPORTED_SCHEMA_VERSION",
+      "digest": "sha256:cbaf47ce26019b14175899ba409cc9210b30c51d89612e8232e6ce9c6a4b26c6"
+    },
+    "OperationReceipt.success-without-output": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:e11c7aa0243078f3690bc9d3d5960ae8cf7f74f6d6507d40650ef40aad09ebcf"
+    },
+    "OperationReceipt.skipped-as-observed": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:b8edb1dbd699b4f01a104ed743d8f6c0ef44097cb01da02e033831fb45274acf"
+    },
+    "Review.valid": {
+      "expect": "OK",
+      "digest": "sha256:2474502ce5892dbbcbad7d374b6fa255ebf32254aeef54157b9d568b3845e2bf"
+    },
+    "Review.missing-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:7b2f1ec7d4d4e01fc422839b67d4403c6fe7269c3f9bd8574566763116018cc7"
+    },
+    "Review.unexpected-field": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:57b58b130a625ecd7bc134e43a8781bb3796f6f384f7001727d31dc88b5cdb9a"
+    },
+    "Review.wrong-project": {
+      "expect": "PROJECT_MISMATCH",
+      "digest": "sha256:30014b25d0547b96c2f804606c8a54020e465f531fe24f2ebb20bad41d87abd6"
+    },
+    "Review.tampered": {
+      "expect": "DIGEST_MISMATCH",
+      "digest": "sha256:03a5129085e5ffe15156a1802461855017a96d7032461b8cfea542fb24b5c011"
+    },
+    "Review.future-version": {
+      "expect": "UNSUPPORTED_SCHEMA_VERSION",
+      "digest": "sha256:a5095d4d5791d7387098185310dc786bd5f0ac0835498f379034d12e9464e25d"
+    },
+    "Review.accepted-with-skipped-check": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:74ffb2d3e242d6a58c9fe38c6573bc964255393d12da9ac6301e36a78aa05d54"
+    },
+    "Review.accepted-without-checks": {
+      "expect": "SCHEMA_INVALID",
+      "digest": "sha256:f9b7b199c7319dce610cef431762140b5712bf4c248c6103560e48d95b8f09a0"
+    },
+    "Task.contains-credential": {
+      "expect": "SECRET_DETECTED",
+      "digest": "sha256:41482afb20d96f2416b41ab1da4d156fa904317bad88df44cd46207f31a865a5"
+    },
+    "Task.impossible-date": {
+      "expect": "SEMANTIC_INVALID",
+      "digest": "sha256:0411439f6f9a0b137185f58c98ab0dd45753e30b90a731f2874858e69898f9e6"
+    },
+    "Decision.self-approval": {
+      "expect": "SEMANTIC_INVALID",
+      "digest": "sha256:7e4a94b1dbe54380310bf5642da1c788e709b8436fbd66b690a5c6936f36dace"
+    },
+    "Review.self-review": {
+      "expect": "SEMANTIC_INVALID",
+      "digest": "sha256:c736e2bbdb488e58fb295085d6d325e6d3a22a2d2d2b630d1d7fc3493d2a3a56"
+    },
+    "OperationReceipt.unsettled-as-zero": {
+      "expect": "SEMANTIC_INVALID",
+      "digest": "sha256:671fac83ee8fb9db197a44376d65e7e0c503e6e3cce5ba64935c6dd3eff9051c"
+    }
+  }
+}

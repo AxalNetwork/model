@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "axal.tiers/1",
+  "collectedAt": "2026-12-24",
+  "hosts": [
+    { "id": "existing-mac", "name": "Existing Mac", "status": "not_inventoried", "memoryGiB": null, "bandwidthGBs": null, "runsModels": true, "evidence": "No access from this session. Run bench/hardware/inventory.ts on it first." },
+    { "id": "small-24", "name": "Small tier, 24 GB", "status": "option", "memoryGiB": 24, "bandwidthGBs": 153, "runsModels": true, "evidence": "Bandwidth of the base M5 chip from secondary sources" },
+    { "id": "small-32", "name": "Small tier, 32 GB", "status": "option", "memoryGiB": 32, "bandwidthGBs": 153, "runsModels": true, "evidence": "Bandwidth of the base M5 chip from secondary sources" },
+    { "id": "m5-pro-64", "name": "Mac mini M5 Pro, 64 GB, 2 TB", "status": "option", "memoryGiB": 64, "bandwidthGBs": 307, "runsModels": true, "evidence": "Secondary sources. The vendor page was not reachable" },
+    { "id": "linux-test-32", "name": "Separate Linux test node, 32 GB", "status": "conditional", "memoryGiB": 32, "bandwidthGBs": null, "runsModels": false, "evidence": "Generic machine for builds and tests. Only when measured contention justifies it" },
+    { "id": "large-128", "name": "Larger-memory host, 128 GB", "status": "conditional", "memoryGiB": 128, "bandwidthGBs": null, "runsModels": true, "evidence": "Generic machine. Only when measured contention or quality justifies it" }
+  ],
+  "assumptions": {
+    "osBytes": 6000000000,
+    "buildBytes": 8000000000,
+    "headroomPercent": 20,
+    "gpuShareSmallPercent": 67,
+    "gpuShareLargePercent": 75,
+    "gpuShareLargeAboveGiB": 36,
+    "runtimeOverheadPercent": 10,
+    "note": "Planning values, not measurements. macOS reserves part of memory for the CPU; the GPU share is its usual default and can be read on the machine."
+  },
+  "purchase": {
+    "hostId": "m5-pro-64", "currency": "USD", "priceMicros": 3609000000, "residualMicros": 0, "months": 36,
+    "powerMilliwatts": 140000, "microsPerKwh": 200000,
+    "evidence": "Reseller price for 18-core CPU, 20-core GPU, 64 GB and 2 TB, seen on 2026-12-24, before tax. Power is the published maximum of the M4 Pro model and the energy price is an assumption."
+  }
+}

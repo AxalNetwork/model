@@ -1,0 +1,1021 @@
+{
+ "asOf": "2026-01-15T00:00:00Z",
+ "purpose": "internal_engineering_research",
+ "scope": {
+  "approvedFolders": [
+   "SYNTHETIC-root-folder"
+  ],
+  "excludedFolders": [
+   "SYNTHETIC-business-folder"
+  ]
+ },
+ "resource": {
+  "tab": "Resources",
+  "columns": {
+   "entryId": "Entry ID",
+   "title": "Title",
+   "locator": "Link",
+   "revision": "Revision",
+   "status": "Status",
+   "supersededBy": "Superseded By"
+  }
+ },
+ "evidence": {
+  "tab": "Evidence",
+  "columns": {
+   "entryId": "Entry ID",
+   "title": "Title",
+   "locator": "Link",
+   "revision": "Revision"
+  }
+ },
+ "observations": [
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-1/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:7063bde79a73ff8ee5996c863a9ea368a96cd9ceff9076608dc7d605354780bb",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-2/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:beb7e4d40b3cdfe2ed6c5eeb4d7217b8012dc93eb1715f3e477c7799097bdf52",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-3/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:0d2fedc024a704f7cbc4d3b3b5fef391ddad18dd49873d07900a285e300cc46c",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-4/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:98e57af4e0f184d2068b4c835c646ff839c33988e04332aec5ad1a45b9519755",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-6/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:772798e19d2a1b5936b44b5195f0ec2a54768a82f73e199ac60db74788bb2932",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-elsewhere"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-7/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:de99c833aa0ba42feb9187751df0bd583a40fa4ded6567a8ed56df38d1df8b2c",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": true,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-8/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:3ae744283c6f301c8bf9689f0d397b296a2c4bcbec1a4721a9cbd9460ba751c6",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": true,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-9/edit",
+   "revision": "r2",
+   "contentDigest": "sha256:524241d737f7008d02deacb27c2991b865b62f3fe8f418cf02ae869c7d96a4bc",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-10/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:0d2fedc024a704f7cbc4d3b3b5fef391ddad18dd49873d07900a285e300cc46c",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-11/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:a12a03e15608b64f6a5476039a70eb07b9efc0ce2b58be9c495a08583b327dc0",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-12/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:c28ff5cedad7c018144130b70f29b368a3f5b58a1e7b69a4221a5a752b5a6b80",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-13/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:7db8901e8077cb9fdf0674d4d70f138199ab5c428a07d1e606ee8ef8b854408c",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-14/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:b1f95841eda352fdf39b32bdfd8fdc0850a219ee2dae93ba879ff512d9d33912",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-15/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:1d1da09d0d8ef3b8a00a8be0ccb102eaff1910a97c624e5c30da96f7a0cf151d",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-16/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:f4b6789ebb2c4a0033bb61f9cd9a344229055254aa1581d11e05800f3eb29420",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-17/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:345d317c92e99192654506c4d5524d4cab5def43a460252118854d822ebb798e",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-18/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:069727c451efe35e666f74366628d57eaa8161815f50c237a2097fb0959bd96c",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-19/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:50f0507a5a66def1f410041a2b3652dcd91ed6b687c61cf19728515d140ec03c",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-20/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:5cc7e350611f8fe86af2c84e078180221af8c963afacfe1cccdd152d84bda938",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-21/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:0a5a915776d982bf91e4b9020bfc2ba28f09b371549e7bd71c20b185830fd07d",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-22/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:20889bd01a0110f6e20c84a8e37a316d3a2a7c4073f435a2ca5e5d753b06dcae",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-23/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:bfd2bfd212c68a8dec8338aeb5adfb4f1a0a17a7a49eeae0bc81abc170e46cca",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  },
+  {
+   "locator": "https://docs.google.com/document/d/SYNTHETIC-file-24/edit",
+   "revision": "r1",
+   "contentDigest": "sha256:365526c2df9a397e0052af5c25c2dafe932f8f9965dac623afb4eddc4cc99d18",
+   "mimeType": "text/markdown",
+   "parents": [
+    "SYNTHETIC-subfolder",
+    "SYNTHETIC-root-folder"
+   ],
+   "isShortcut": false,
+   "trashed": false,
+   "capturedAt": "2026-01-10T00:00:00Z"
+  }
+ ],
+ "decisions": [
+  {
+   "id": "d-1-storage",
+   "sourceKey": "src_8e5ec1935b9ee7fff173386892a574fe",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-1-indexing",
+   "sourceKey": "src_8e5ec1935b9ee7fff173386892a574fe",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-1-retrieval",
+   "sourceKey": "src_8e5ec1935b9ee7fff173386892a574fe",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-2-storage",
+   "sourceKey": "src_496ad5c0731ba1f2809cc8661eae3929",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-2-indexing",
+   "sourceKey": "src_496ad5c0731ba1f2809cc8661eae3929",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-2-retrieval",
+   "sourceKey": "src_496ad5c0731ba1f2809cc8661eae3929",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-3-storage",
+   "sourceKey": "src_d64bedf3bc8158723347087b756e6c8b",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-3-indexing",
+   "sourceKey": "src_d64bedf3bc8158723347087b756e6c8b",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-3-retrieval",
+   "sourceKey": "src_d64bedf3bc8158723347087b756e6c8b",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-4-storage",
+   "sourceKey": "src_ee8ff09a02e79d0b7360d598a5e78a9a",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-4-indexing",
+   "sourceKey": "src_ee8ff09a02e79d0b7360d598a5e78a9a",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-4-retrieval",
+   "sourceKey": "src_ee8ff09a02e79d0b7360d598a5e78a9a",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-5-storage",
+   "sourceKey": "src_d344c96a962efc4904bbc2ac7c71b0b2",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-5-indexing",
+   "sourceKey": "src_d344c96a962efc4904bbc2ac7c71b0b2",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-5-retrieval",
+   "sourceKey": "src_d344c96a962efc4904bbc2ac7c71b0b2",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-6-storage",
+   "sourceKey": "src_df0ae04b4244515b47281132f23146a8",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-6-indexing",
+   "sourceKey": "src_df0ae04b4244515b47281132f23146a8",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-6-retrieval",
+   "sourceKey": "src_df0ae04b4244515b47281132f23146a8",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-7-storage",
+   "sourceKey": "src_42f99f89c6a029dd46bdce5b5a81bf88",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-7-indexing",
+   "sourceKey": "src_42f99f89c6a029dd46bdce5b5a81bf88",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-7-retrieval",
+   "sourceKey": "src_42f99f89c6a029dd46bdce5b5a81bf88",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-8-storage",
+   "sourceKey": "src_255b6e818a722fe0adc1938ec7712fc8",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-8-indexing",
+   "sourceKey": "src_255b6e818a722fe0adc1938ec7712fc8",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-8-retrieval",
+   "sourceKey": "src_255b6e818a722fe0adc1938ec7712fc8",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-9-storage",
+   "sourceKey": "src_bca6468ca8398366ed0612130df5d2ac",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-9-indexing",
+   "sourceKey": "src_bca6468ca8398366ed0612130df5d2ac",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-9-retrieval",
+   "sourceKey": "src_bca6468ca8398366ed0612130df5d2ac",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-10-storage",
+   "sourceKey": "src_5d7ec143c33ad58da6c9870dc04f888e",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-10-indexing",
+   "sourceKey": "src_5d7ec143c33ad58da6c9870dc04f888e",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-10-retrieval",
+   "sourceKey": "src_5d7ec143c33ad58da6c9870dc04f888e",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-12-storage",
+   "sourceKey": "src_2298c0d4f27d681c5f5f0bef2b7875ef",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-01-12T00:00:00Z"
+  },
+  {
+   "id": "d-12-indexing",
+   "sourceKey": "src_2298c0d4f27d681c5f5f0bef2b7875ef",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-01-12T00:00:00Z"
+  },
+  {
+   "id": "d-12-retrieval",
+   "sourceKey": "src_2298c0d4f27d681c5f5f0bef2b7875ef",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-01-12T00:00:00Z"
+  },
+  {
+   "id": "d-13-storage",
+   "sourceKey": "src_621b428514d9aae0c4bb553ae479facf",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "preparer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-13-indexing",
+   "sourceKey": "src_621b428514d9aae0c4bb553ae479facf",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "preparer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-13-retrieval",
+   "sourceKey": "src_621b428514d9aae0c4bb553ae479facf",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "preparer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-14-storage",
+   "sourceKey": "src_b62614c0386360c08e7a574c9abd7bd7",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-14-indexing",
+   "sourceKey": "src_b62614c0386360c08e7a574c9abd7bd7",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-14-retrieval",
+   "sourceKey": "src_b62614c0386360c08e7a574c9abd7bd7",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-15-storage",
+   "sourceKey": "src_512df818289de229a2147167e003a727",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-15-indexing",
+   "sourceKey": "src_512df818289de229a2147167e003a727",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-15-retrieval",
+   "sourceKey": "src_512df818289de229a2147167e003a727",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-16-storage",
+   "sourceKey": "src_4551575ec4f9080b03403a9b1291f6ac",
+   "revision": "r1",
+   "use": "storage",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-16-indexing",
+   "sourceKey": "src_4551575ec4f9080b03403a9b1291f6ac",
+   "revision": "r1",
+   "use": "indexing",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  },
+  {
+   "id": "d-16-retrieval",
+   "sourceKey": "src_4551575ec4f9080b03403a9b1291f6ac",
+   "revision": "r1",
+   "use": "retrieval",
+   "verdict": "allow",
+   "purpose": "internal_engineering_research",
+   "evidence": [
+    "synthetic licence note"
+   ],
+   "preparedBy": "preparer",
+   "reviewer": "reviewer",
+   "decidedAt": "2026-01-11T00:00:00Z",
+   "expiresAt": "2026-07-11T00:00:00Z"
+  }
+ ],
+ "revocations": [
+  {
+   "sourceKey": "src_b62614c0386360c08e7a574c9abd7bd7",
+   "uses": "all",
+   "reason": "synthetic withdrawal",
+   "actor": "synthetic owner",
+   "at": "2026-01-14T00:00:00Z",
+   "seq": 1,
+   "prev": "genesis",
+   "digest": "sha256:bd0e62d696ebd2b1bea2ea5afea0c7d55f14d3bd7d7b999af22523d8d97ed335"
+  }
+ ]
+}

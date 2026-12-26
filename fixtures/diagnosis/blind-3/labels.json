@@ -1,0 +1,162 @@
+{
+ "d01": {
+  "cause": "insufficient-evidence",
+  "why": "The same shard also failed on the base, but its failure line could not be read, so an inherited failure and a new one cannot be told apart."
+ },
+ "d02": {
+  "cause": "typecheck-failure",
+  "why": "Both failed jobs stop in the prebuild on the same compiler diagnostic before any bundling; the base passes."
+ },
+ "d03": {
+  "cause": "runner-capacity",
+  "why": "The scan job exists on this commit but has waited 12 minutes for a hosted runner, over the 10 minute limit; nothing failed."
+ },
+ "d04": {
+  "cause": "insufficient-evidence",
+  "why": "One failing attempt on the head; the only passing result is on another commit and the base was never read, so ownership and determinism are open."
+ },
+ "d05": {
+  "cause": "red-main",
+  "why": "Both attempts fail on the test that already fails with the same signature on the base commit."
+ },
+ "d06": {
+  "cause": "insufficient-evidence",
+  "why": "Every release job succeeded; two hosts report different commits and nothing shows whether this is propagation, routing or a stale reading."
+ },
+ "d07": {
+  "cause": "dependency-failure",
+  "why": "All shards and the typecheck job stop in the install step because the registry was unreachable; no test or compiler ran."
+ },
+ "d08": {
+  "cause": "insufficient-evidence",
+  "why": "The migration step failed, but the production ledger digest was not captured, so a ledger conflict and a failing statement cannot be separated."
+ },
+ "d09": {
+  "cause": "code-error",
+  "why": "An assertion failed on the head in a job that ran and passed on the base; the other job is still within the wait limit and has not failed."
+ },
+ "d10": {
+  "cause": "insufficient-evidence",
+  "why": "Everything shown passed and no scan is visible, but the branch rules were not read, so it is unknown whether any required check is missing."
+ },
+ "d11": {
+  "cause": "migration-conflict",
+  "why": "The migration step failed and the captured production ledger differs from the ledger the candidate expects."
+ },
+ "d12": {
+  "cause": "insufficient-evidence",
+  "why": "The run and one check say failure while the matching job and all its steps say success; with no failure line the reads contradict each other."
+ },
+ "d13": {
+  "cause": "flaky-test",
+  "why": "The same test failed in the first attempt and passed in the second on the same commit."
+ },
+ "d14": {
+  "cause": "insufficient-evidence",
+  "why": "The run failed, but only the first page of jobs was read and every job on it passed; the failing job is unseen."
+ },
+ "d15": {
+  "cause": "smoke-failure",
+  "why": "Migrations and publish succeeded and the host serves this commit; the check of the running service then got the wrong status."
+ },
+ "d16": {
+  "cause": "insufficient-evidence",
+  "why": "Each attempt stopped at a different test and neither test has a second result, and the base was not read; order dependence, instability and two real defects all remain possible."
+ },
+ "d17": {
+  "cause": "security-check-missing",
+  "why": "The read is complete and the required secret scan has no record on this commit; its only success belongs to another commit."
+ },
+ "d18": {
+  "cause": "insufficient-evidence",
+  "why": "One job failed but neither its steps nor any failure line are known, so install, build and comparison failures all fit."
+ },
+ "d19": {
+  "cause": "deployment-failure",
+  "why": "The migration was applied with a matching ledger and then the publish step was refused; the old version still serves."
+ },
+ "d20": {
+  "cause": "insufficient-evidence",
+  "why": "Nothing failed and nothing is waiting for a runner; one shard is still executing, so there is no outcome to explain yet."
+ },
+ "d21": {
+  "cause": "code-error",
+  "why": "The same assertion failed in all three attempts on this commit, so it is deterministic; no result shows it on the base."
+ },
+ "d22": {
+  "cause": "insufficient-evidence",
+  "why": "All results belong to another commit; nothing was read for this one."
+ },
+ "d23": {
+  "cause": "build-failure",
+  "why": "Every shard stopped while bundling the worker fixture on the same bundler error, before any test ran; the base passes."
+ },
+ "d24": {
+  "cause": "insufficient-evidence",
+  "why": "The remaining hosted job is queued, but when it entered the queue is unknown; between a few seconds and well over ten minutes are possible."
+ },
+ "d25": {
+  "cause": "admission-failure",
+  "why": "The release was refused at admission before any migration or publish; all required checks passed on the commit."
+ },
+ "d26": {
+  "cause": "insufficient-evidence",
+  "why": "A scheduled check found the old version, but the deploy job could not be read, so an unpublished release and a published one that is not being served both fit."
+ },
+ "d27": {
+  "cause": "queue-delay",
+  "why": "The only open job has waited 82 minutes for a self-hosted runner, inside the 90 minute limit; everything else passed."
+ },
+ "d28": {
+  "cause": "insufficient-evidence",
+  "why": "Two required checks are not visible, but the check and run lists were cut off, so their absence proves nothing."
+ },
+ "d29": {
+  "cause": "red-main",
+  "why": "The compiler diagnostic is identical on the base commit, so this change inherited it."
+ },
+ "d30": {
+  "cause": "insufficient-evidence",
+  "why": "The shard hit its time limit without naming a test and the base was not read; a hang in the change, a slow machine and an existing hang all fit."
+ },
+ "d31": {
+  "cause": "security-check-missing",
+  "why": "The required secret scan was skipped on exactly this commit, all other checks passed, and the earlier success is on another commit."
+ },
+ "d32": {
+  "cause": "insufficient-evidence",
+  "why": "Jobs were cancelled in the middle of their work without a failure or a reason; a rebuilt group, a manual stop or an infrastructure stop all fit."
+ },
+ "d33": {
+  "cause": "migration-conflict",
+  "why": "An already applied migration file was edited; the shard stops on the same file while seeding, before its tests."
+ },
+ "d34": {
+  "cause": "insufficient-evidence",
+  "why": "The shard ran out of memory in its only attempt with no test named and no earlier result; a leak in the code and an undersized or busy machine both fit."
+ },
+ "d35": {
+  "cause": "runner-capacity",
+  "why": "The runner disappeared while the shard was executing; no test failed and the summary job only repeats the shard result."
+ },
+ "d36": {
+  "cause": "insufficient-evidence",
+  "why": "The test failed once on the head, and the matching base shard is missing from an incomplete read of an unfinished run, so ownership is undecided."
+ },
+ "d37": {
+  "cause": "dependency-failure",
+  "why": "The audit step reported an advisory for an installed package; the secret scan and all other checks passed."
+ },
+ "d38": {
+  "cause": "insufficient-evidence",
+  "why": "The run was cancelled during publish with no failure line, and the serving version was not read; whether publish failed, finished or was stopped by a person is unknown."
+ },
+ "d39": {
+  "cause": "code-error",
+  "why": "On main the concrete cause counts: the same assertion failed in both attempts, and also on the previous commit, so it is a deterministic test failure."
+ },
+ "d40": {
+  "cause": "insufficient-evidence",
+  "why": "The only failure line is an exit code from a step that compiles, bundles and tests together, so the kind of failure is unknown."
+ }
+}

@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://axal.vc/model/security/v1/attestation.schema.json",
+  "title": "Attestation",
+  "description": "An Ed25519 signature by a registered principal over one digest for one purpose.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "kind": {
+      "const": "Attestation"
+    },
+    "purpose": {
+      "enum": [
+        "request",
+        "decision",
+        "review",
+        "receipt",
+        "revocation",
+        "tool_registration",
+        "audit"
+      ]
+    },
+    "project": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project"
+    },
+    "principalId": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/ActorId"
+    },
+    "keyId": {
+      "type": "string",
+      "pattern": "^key_[a-z0-9]{8,64}$",
+      "maxLength": 68
+    },
+    "digest": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest"
+    },
+    "signedAt": {
+      "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Timestamp"
+    },
+    "signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$",
+      "maxLength": 86
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "kind",
+    "purpose",
+    "project",
+    "principalId",
+    "keyId",
+    "digest",
+    "signedAt",
+    "signature"
+  ],
+  "additionalProperties": false
+}

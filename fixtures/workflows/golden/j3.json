@@ -1,0 +1,180 @@
+{
+ "commit": "920cb080b13989bc4eee25d7d8b5146d02b85971",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/team_agents.ts",
+  "cloudflare-worker/src/services/agents/queue.ts",
+  "cloudflare-worker/src/services/railProposals.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/teams/queue/:proposalUid/decide",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/teamAgents.js",
+   "line": 190,
+   "function": "decide"
+  },
+  {
+   "file": "frontend/src/pages/team/agentsAdapter.js",
+   "line": 158,
+   "function": "decide"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/team_agents.ts",
+   "line": 105,
+   "status": 404,
+   "code": "team_agents_off",
+   "condition": "TEAM_AGENTS_ENABLED is not \"true\"",
+   "authority": [
+    "feature-flag"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/team_agents.ts",
+   "line": 381,
+   "status": 400,
+   "code": "invalid_decision",
+   "condition": "decision not accept, edit or discard",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/team_agents.ts",
+   "line": 383,
+   "status": 400,
+   "code": "payload_required",
+   "condition": "edit without a payload object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/queue.ts",
+   "line": 289,
+   "status": 404,
+   "code": "not_found",
+   "condition": "no such agent proposal, or its team is gone",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/queue.ts",
+   "line": 290,
+   "status": 403,
+   "code": "not_member",
+   "condition": "caller cannot read the company or project",
+   "authority": [
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/queue.ts",
+   "line": 291,
+   "status": 404,
+   "code": "not_found",
+   "condition": "proposal is about a project the caller cannot open",
+   "authority": [
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/queue.ts",
+   "line": 293,
+   "status": 403,
+   "code": "not_manager",
+   "condition": "neither the sponsor nor a manager/editor of the scope",
+   "authority": [
+    "sponsor",
+    "role",
+    "project",
+    "support-session"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/queue.ts",
+   "line": 294,
+   "status": 409,
+   "code": "not_open",
+   "condition": "already decided or withdrawn",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/queue.ts",
+   "line": 307,
+   "status": 409,
+   "code": "not_open",
+   "condition": "decision did not apply: decided meanwhile, or not decidable here",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/team_agents.ts",
+   "line": 388,
+   "status": 422,
+   "code": "never_fill",
+   "condition": "keeps a value for a field Eadwyn never fills",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/team_agents.ts",
+   "line": 391,
+   "status": 500,
+   "code": null,
+   "condition": "unexpected failure mapped by mapError",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/railProposals.ts",
+   "line": 305,
+   "op": "update",
+   "table": "ai_rail_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/railProposals.ts",
+   "line": 325,
+   "op": "update",
+   "table": "ai_rail_proposals"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "notes": [
+  "frontend line = the line that sends the request (client method) or makes the call (caller), not the function's declaration line.",
+  "auth.ts requireAuth is labelled at its throw (689); authority is ['person'] because it asks only for a valid signed-in session. getCurrentUser/sessionStanding (outside the window) may UPDATE user_sessions.last_seen_at first; that session housekeeping is not counted as the handler's first write.",
+  "auth.ts:689 here is caught by the route and answered by mapError, whose body is {detail:'Unauthorized'} with no reason code, so code is null (the other two routes answer 'unauthenticated' through app.onError).",
+  "queue.ts refusals are labelled where status and code are decided; team_agents.ts:386 relays them.",
+  "team_agents.ts:388 is the return for NeverFillRefusal thrown at railProposals.ts:316 (after the row was discarded) or :319 (before any write); marked false because it can follow a write.",
+  "queue.ts:307 follows either an early null from decideRailAs (railProposals.ts:270-295, no write tried) or an UPDATE that changed no row (:334); marked false by position.",
+  "team_agents.ts:391 mapError is a catch-all: 500 for storage or programming errors (code storage_error for D1 errors, none otherwise), 400 for a constraint failure or other plain Error. Only the 500 is labelled; it is not a deliberate refusal.",
+  "railProposals.ts:311 and :330 (UPDATEs without decided_by_user_id) are not reachable: queueDecide always passes a decider id.",
+  "queue.ts:290: an admin role passes the company and project read checks; company membership is labelled 'project' as the nearest value.",
+  "Deciding is once only through WHERE status = 'proposed', with no replay key: a repeat gets 409 not_open. The unique run_key index covers the run that proposed, not the decision.",
+  "Writes outside the window: team_agent_events (logEvent), and handoff, task and run tables through decideHandoff and deliverDecision. A next run admitted after the decision works in its own Workflow, so proposeRail's INSERTs are not labelled.",
+  "agentsAdapter.decide is one level above the client method; the UI callers are one more level up: frontend/src/pages/team/ApprovalsTab.jsx:62 (go) and :226 (accept). They are not in the list."
+ ]
+}

@@ -1,0 +1,279 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+  "cloudflare-worker/src/services/interviewSessions.ts",
+  "cloudflare-worker/src/services/meetingBots.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "DELETE /api/founder/validate/sessions/:id",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/interviewSessions.js",
+   "line": 124,
+   "function": "remove"
+  },
+  {
+   "file": "frontend/src/lib/activeRecording.js",
+   "line": 606,
+   "function": "discard"
+  },
+  {
+   "file": "frontend/src/pages/founder/InterviewReviewPage.jsx",
+   "line": 370,
+   "function": "InterviewRecord"
+  },
+  {
+   "file": "frontend/src/pages/founder/InterviewSessionPage.jsx",
+   "line": 572,
+   "function": "InterviewSessionPage"
+  },
+  {
+   "file": "frontend/src/pages/founder/InterviewSessionPage.jsx",
+   "line": 579,
+   "function": "InterviewSessionPage"
+  },
+  {
+   "file": "frontend/src/pages/founder/RecordCallsTool.jsx",
+   "line": 613,
+   "function": "RetentionTab"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 107,
+   "status": 400,
+   "code": null,
+   "condition": "interview id from the session is not a positive integer",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 112,
+   "status": 404,
+   "code": null,
+   "condition": "interview does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 115,
+   "status": 404,
+   "code": null,
+   "condition": "project does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 118,
+   "status": 404,
+   "code": null,
+   "condition": "caller neither admin nor the venture owner",
+   "authority": [
+    "project",
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 127,
+   "status": 404,
+   "code": null,
+   "condition": "session does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1544,
+   "status": 503,
+   "code": null,
+   "condition": "meeting bot could not be stopped",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1546,
+   "status": 409,
+   "code": "transcribing",
+   "condition": "a transcript run is still moving",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_sessions.ts",
+   "line": 1552,
+   "status": 502,
+   "code": "delete_failed",
+   "condition": "deleting the session failed",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 460,
+   "status": 502,
+   "code": null,
+   "condition": "transcript owner column could not be ensured",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/meetingBots.ts",
+   "line": 234,
+   "status": 502,
+   "code": null,
+   "condition": "bot still stopping on the second stop inside deleteSession",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/meetingBots.ts",
+   "line": 234,
+   "status": 503,
+   "code": "bot_stop_pending",
+   "condition": "meeting bot did not confirm the stop",
+   "authority": [],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 484,
+   "op": "update",
+   "table": "interview_findings"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 494,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 502,
+   "op": "delete",
+   "table": "meeting_bot_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 503,
+   "op": "delete",
+   "table": "meeting_bots"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 509,
+   "op": "delete",
+   "table": "validate_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 510,
+   "op": "update",
+   "table": "validate_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 511,
+   "op": "delete",
+   "table": "interview_transcript_segments"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 512,
+   "op": "delete",
+   "table": "interview_session_marks"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 513,
+   "op": "delete",
+   "table": "interview_session_receipts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 514,
+   "op": "delete",
+   "table": "interview_session_chunks"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 516,
+   "op": "delete",
+   "table": "interview_session_points"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 518,
+   "op": "delete",
+   "table": "interview_chunk_transcripts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 519,
+   "op": "delete",
+   "table": "interview_summary_receipts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 522,
+   "op": "delete",
+   "table": "channel_consents"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 524,
+   "op": "update",
+   "table": "channel_threads"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 527,
+   "op": "delete",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewSessions.ts",
+   "line": 529,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "Line 107 is on the call path, but interview_id is NOT NULL, so it is defensive only.",
+  "botControl line 154 is not listed: stopSessionBot already returned when the binding is missing.",
+  "The bot stop is a request to a Durable Object that writes the bot run in its own code; beforeFirstWrite ignores those remote writes.",
+  "Line 1552 answers for any failure in deleteSession, either before or after recordErasure.ts wrote its ledger; marked false.",
+  "meetingBots 234 is answered 503 through line 1544 on the first stop; the same throw inside deleteSession is answered 502 with delete_failed through line 1552.",
+  "interviewSessions 460: body code on the wire is delete_failed, set at the catch.",
+  "transcribing and delete_failed are sent in the detail field.",
+  "eraseRecordObjects also inserts record_suppression_ledger rows outside the window. Lines 502, 503 and 484 run only when the tables exist.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}

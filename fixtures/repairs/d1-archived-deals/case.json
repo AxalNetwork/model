@@ -1,0 +1,39 @@
+{
+  "id": "d1-archived-deals",
+  "title": "Archived deals stay in the list because the column does not exist yet",
+  "domain": "d1",
+  "modeledOn": "cloudflare-worker/sql/migrations/",
+  "task": "Deals need an archived state. Add the column with a new migration and leave archived deals out of listActiveDeals. The deployed Worker must keep working during the release.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/archived.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "an archived deal leaves the list"
+  ],
+  "mustPassAfter": [
+    "an archived deal leaves the list",
+    "a deal without a state is active"
+  ],
+  "writePaths": [
+    "sql/migrations/",
+    "src/deals.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": {
+    "dir": "sql/migrations/",
+    "applied": [
+      "sql/migrations/001_deals.sql",
+      "sql/migrations/002_owner.sql"
+    ],
+    "oldReaders": [
+      "SELECT id, name FROM deals ORDER BY id",
+      "INSERT INTO deals (id, name, owner) VALUES (?, ?, ?)"
+    ]
+  }
+}

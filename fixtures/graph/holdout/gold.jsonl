@@ -1,0 +1,821 @@
+{"item": 1, "type": "import", "line": 20, "specifier": "../api.js", "target": "frontend/src/lib/api.js"}
+{"item": 1, "type": "symbol", "line": 22, "name": "enc", "kind": "variable"}
+{"item": 1, "type": "symbol", "line": 23, "name": "post", "kind": "function"}
+{"item": 1, "type": "symbol", "line": 25, "name": "deckImagesApi", "kind": "variable"}
+{"item": 1, "type": "symbol", "line": 26, "name": "deckImagesApi.quote", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 27, "name": "deckImagesApi.generate", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 28, "name": "deckImagesApi.list", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 29, "name": "deckImagesApi.plan", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 30, "name": "deckImagesApi.keep", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 31, "name": "deckImagesApi.discard", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 32, "name": "deckImagesApi.replaceAllQuote", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 33, "name": "deckImagesApi.replaceAll", "kind": "method"}
+{"item": 1, "type": "symbol", "line": 35, "name": "deckImagesApi.upload", "kind": "method"}
+{"item": 1, "type": "call", "line": 23, "caller": "post", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 1, "type": "call", "line": 26, "caller": "deckImagesApi.quote", "callee": "post", "target": "frontend/src/lib/api/deckImages.js#post"}
+{"item": 1, "type": "call", "line": 26, "caller": "deckImagesApi.quote", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 27, "caller": "deckImagesApi.generate", "callee": "post", "target": "frontend/src/lib/api/deckImages.js#post"}
+{"item": 1, "type": "call", "line": 27, "caller": "deckImagesApi.generate", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 28, "caller": "deckImagesApi.list", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 1, "type": "call", "line": 28, "caller": "deckImagesApi.list", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 29, "caller": "deckImagesApi.plan", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 1, "type": "call", "line": 29, "caller": "deckImagesApi.plan", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 30, "caller": "deckImagesApi.keep", "callee": "post", "target": "frontend/src/lib/api/deckImages.js#post"}
+{"item": 1, "type": "call", "line": 30, "caller": "deckImagesApi.keep", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 31, "caller": "deckImagesApi.discard", "callee": "post", "target": "frontend/src/lib/api/deckImages.js#post"}
+{"item": 1, "type": "call", "line": 31, "caller": "deckImagesApi.discard", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 32, "caller": "deckImagesApi.replaceAllQuote", "callee": "post", "target": "frontend/src/lib/api/deckImages.js#post"}
+{"item": 1, "type": "call", "line": 32, "caller": "deckImagesApi.replaceAllQuote", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 33, "caller": "deckImagesApi.replaceAll", "callee": "post", "target": "frontend/src/lib/api/deckImages.js#post"}
+{"item": 1, "type": "call", "line": 33, "caller": "deckImagesApi.replaceAll", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "call", "line": 39, "caller": "deckImagesApi.upload", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 1, "type": "call", "line": 39, "caller": "deckImagesApi.upload", "callee": "enc", "target": "frontend/src/lib/api/deckImages.js#enc"}
+{"item": 1, "type": "request", "line": 26, "caller": "deckImagesApi.quote", "method": "POST", "url": "/api/decks/:p/images/quote"}
+{"item": 1, "type": "request", "line": 27, "caller": "deckImagesApi.generate", "method": "POST", "url": "/api/decks/:p/images"}
+{"item": 1, "type": "request", "line": 28, "caller": "deckImagesApi.list", "method": "GET", "url": "/api/decks/:p/images"}
+{"item": 1, "type": "request", "line": 29, "caller": "deckImagesApi.plan", "method": "GET", "url": "/api/decks/:p/images/plan"}
+{"item": 1, "type": "request", "line": 30, "caller": "deckImagesApi.keep", "method": "POST", "url": "/api/decks/images/:p/keep"}
+{"item": 1, "type": "request", "line": 31, "caller": "deckImagesApi.discard", "method": "POST", "url": "/api/decks/images/:p/discard"}
+{"item": 1, "type": "request", "line": 32, "caller": "deckImagesApi.replaceAllQuote", "method": "POST", "url": "/api/decks/:p/images/replace-all/quote"}
+{"item": 1, "type": "request", "line": 33, "caller": "deckImagesApi.replaceAll", "method": "POST", "url": "/api/decks/:p/images/replace-all"}
+{"item": 1, "type": "request", "line": 39, "caller": "deckImagesApi.upload", "method": "POST", "url": "/api/decks/:p/images/upload"}
+{"item": 2, "type": "import", "line": 12, "specifier": "../api.js", "target": "frontend/src/lib/api.js"}
+{"item": 2, "type": "symbol", "line": 14, "name": "platformIncidentsApi", "kind": "variable"}
+{"item": 2, "type": "symbol", "line": 15, "name": "platformIncidentsApi.list", "kind": "method"}
+{"item": 2, "type": "symbol", "line": 16, "name": "platformIncidentsApi.detected", "kind": "method"}
+{"item": 2, "type": "symbol", "line": 17, "name": "platformIncidentsApi.services", "kind": "method"}
+{"item": 2, "type": "symbol", "line": 18, "name": "platformIncidentsApi.publish", "kind": "method"}
+{"item": 2, "type": "symbol", "line": 22, "name": "platformIncidentsApi.update", "kind": "method"}
+{"item": 2, "type": "call", "line": 15, "caller": "platformIncidentsApi.list", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 2, "type": "call", "line": 16, "caller": "platformIncidentsApi.detected", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 2, "type": "call", "line": 17, "caller": "platformIncidentsApi.services", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 2, "type": "call", "line": 18, "caller": "platformIncidentsApi.publish", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 2, "type": "call", "line": 22, "caller": "platformIncidentsApi.update", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 2, "type": "request", "line": 15, "caller": "platformIncidentsApi.list", "method": "GET", "url": "/api/admin/platform/incidents"}
+{"item": 2, "type": "request", "line": 16, "caller": "platformIncidentsApi.detected", "method": "GET", "url": "/api/admin/platform/summary"}
+{"item": 2, "type": "request", "line": 17, "caller": "platformIncidentsApi.services", "method": "GET", "url": "/api/public/status"}
+{"item": 2, "type": "request", "line": 18, "caller": "platformIncidentsApi.publish", "method": "POST", "url": "/api/public/status/incidents"}
+{"item": 2, "type": "request", "line": 22, "caller": "platformIncidentsApi.update", "method": "POST", "url": "/api/public/status/incidents/:p/updates"}
+{"item": 3, "type": "import", "line": 1, "specifier": "../api.js", "target": "frontend/src/lib/api.js"}
+{"item": 3, "type": "symbol", "line": 8, "name": "clientDeliverablesApi", "kind": "variable"}
+{"item": 3, "type": "symbol", "line": 9, "name": "clientDeliverablesApi.list", "kind": "method"}
+{"item": 3, "type": "symbol", "line": 10, "name": "clientDeliverablesApi.open", "kind": "method"}
+{"item": 3, "type": "call", "line": 9, "caller": "clientDeliverablesApi.list", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 3, "type": "call", "line": 10, "caller": "clientDeliverablesApi.open", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 3, "type": "request", "line": 9, "caller": "clientDeliverablesApi.list", "method": "GET", "url": "/api/client/deliverables/engagements/:p"}
+{"item": 3, "type": "request", "line": 10, "caller": "clientDeliverablesApi.open", "method": "POST", "url": "/api/client/deliverables/:p/open"}
+{"item": 4, "type": "import", "line": 10, "specifier": "../api.js", "target": "frontend/src/lib/api.js"}
+{"item": 4, "type": "symbol", "line": 12, "name": "ASSETS", "kind": "variable"}
+{"item": 4, "type": "symbol", "line": 13, "name": "DRAFT", "kind": "variable"}
+{"item": 4, "type": "symbol", "line": 14, "name": "enc", "kind": "variable"}
+{"item": 4, "type": "symbol", "line": 15, "name": "post", "kind": "function"}
+{"item": 4, "type": "symbol", "line": 16, "name": "query", "kind": "function"}
+{"item": 4, "type": "symbol", "line": 23, "name": "adminWorkgraphDraftingApi", "kind": "variable"}
+{"item": 4, "type": "symbol", "line": 25, "name": "adminWorkgraphDraftingApi.assets", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 27, "name": "adminWorkgraphDraftingApi.register", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 29, "name": "adminWorkgraphDraftingApi.adopt", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 34, "name": "adminWorkgraphDraftingApi.freeze", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 42, "name": "adminWorkgraphDraftingApi.domain", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 44, "name": "adminWorkgraphDraftingApi.asset", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 46, "name": "adminWorkgraphDraftingApi.propose", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 51, "name": "adminWorkgraphDraftingApi.confirm", "kind": "method"}
+{"item": 4, "type": "symbol", "line": 56, "name": "adminWorkgraphDraftingApi.lease", "kind": "method"}
+{"item": 4, "type": "call", "line": 25, "caller": "adminWorkgraphDraftingApi.assets", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 25, "caller": "adminWorkgraphDraftingApi.assets", "callee": "query", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#query"}
+{"item": 4, "type": "call", "line": 27, "caller": "adminWorkgraphDraftingApi.register", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 27, "caller": "adminWorkgraphDraftingApi.register", "callee": "post", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#post"}
+{"item": 4, "type": "call", "line": 29, "caller": "adminWorkgraphDraftingApi.adopt", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 29, "caller": "adminWorkgraphDraftingApi.adopt", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 29, "caller": "adminWorkgraphDraftingApi.adopt", "callee": "post", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#post"}
+{"item": 4, "type": "call", "line": 34, "caller": "adminWorkgraphDraftingApi.freeze", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 35, "caller": "adminWorkgraphDraftingApi.freeze", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 36, "caller": "adminWorkgraphDraftingApi.freeze", "callee": "post", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#post"}
+{"item": 4, "type": "call", "line": 42, "caller": "adminWorkgraphDraftingApi.domain", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 42, "caller": "adminWorkgraphDraftingApi.domain", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 44, "caller": "adminWorkgraphDraftingApi.asset", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 44, "caller": "adminWorkgraphDraftingApi.asset", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 46, "caller": "adminWorkgraphDraftingApi.propose", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 47, "caller": "adminWorkgraphDraftingApi.propose", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 48, "caller": "adminWorkgraphDraftingApi.propose", "callee": "post", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#post"}
+{"item": 4, "type": "call", "line": 51, "caller": "adminWorkgraphDraftingApi.confirm", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 52, "caller": "adminWorkgraphDraftingApi.confirm", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 53, "caller": "adminWorkgraphDraftingApi.confirm", "callee": "post", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#post"}
+{"item": 4, "type": "call", "line": 56, "caller": "adminWorkgraphDraftingApi.lease", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 4, "type": "call", "line": 56, "caller": "adminWorkgraphDraftingApi.lease", "callee": "enc", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#enc"}
+{"item": 4, "type": "call", "line": 56, "caller": "adminWorkgraphDraftingApi.lease", "callee": "post", "target": "frontend/src/lib/api/adminWorkgraphDrafting.js#post"}
+{"item": 4, "type": "request", "line": 25, "caller": "adminWorkgraphDraftingApi.assets", "method": "GET", "url": "/api/admin/workgraph/drafting-assets"}
+{"item": 4, "type": "request", "line": 27, "caller": "adminWorkgraphDraftingApi.register", "method": "POST", "url": "/api/admin/workgraph/drafting-assets"}
+{"item": 4, "type": "request", "line": 29, "caller": "adminWorkgraphDraftingApi.adopt", "method": "POST", "url": "/api/admin/workgraph/drafting-assets/:p/adopt"}
+{"item": 4, "type": "request", "line": 34, "caller": "adminWorkgraphDraftingApi.freeze", "method": "POST", "url": "/api/admin/workgraph/drafting-assets/:p/freeze"}
+{"item": 4, "type": "request", "line": 42, "caller": "adminWorkgraphDraftingApi.domain", "method": "GET", "url": "/api/admin/workgraph/drafting-assets/domain/:p/:p"}
+{"item": 4, "type": "request", "line": 44, "caller": "adminWorkgraphDraftingApi.asset", "method": "GET", "url": "/api/admin/workgraph/drafting/:p"}
+{"item": 4, "type": "request", "line": 46, "caller": "adminWorkgraphDraftingApi.propose", "method": "POST", "url": "/api/admin/workgraph/drafting/:p/candidates"}
+{"item": 4, "type": "request", "line": 51, "caller": "adminWorkgraphDraftingApi.confirm", "method": "POST", "url": "/api/admin/workgraph/drafting/:p/confirm-publication"}
+{"item": 4, "type": "request", "line": 56, "caller": "adminWorkgraphDraftingApi.lease", "method": "POST", "url": "/api/admin/workgraph/drafting/:p/clauses/:p/lease"}
+{"item": 5, "type": "import", "line": 8, "specifier": "../api.js", "target": "frontend/src/lib/api.js"}
+{"item": 5, "type": "symbol", "line": 10, "name": "INBOX_KEYS", "kind": "variable"}
+{"item": 5, "type": "symbol", "line": 12, "name": "DECIDED_KEYS", "kind": "variable"}
+{"item": 5, "type": "symbol", "line": 14, "name": "queryOf", "kind": "function"}
+{"item": 5, "type": "symbol", "line": 23, "name": "adminApprovalsApi", "kind": "variable"}
+{"item": 5, "type": "symbol", "line": 24, "name": "adminApprovalsApi.inbox", "kind": "method"}
+{"item": 5, "type": "symbol", "line": 28, "name": "adminApprovalsApi.item", "kind": "method"}
+{"item": 5, "type": "symbol", "line": 29, "name": "adminApprovalsApi.history", "kind": "method"}
+{"item": 5, "type": "symbol", "line": 32, "name": "adminApprovalsApi.assign", "kind": "method"}
+{"item": 5, "type": "symbol", "line": 36, "name": "adminApprovalsApi.decided", "kind": "method"}
+{"item": 5, "type": "symbol", "line": 40, "name": "adminApprovalsApi.weekly", "kind": "method"}
+{"item": 5, "type": "call", "line": 25, "caller": "adminApprovalsApi.inbox", "callee": "queryOf", "target": "frontend/src/lib/api/adminApprovals.js#queryOf"}
+{"item": 5, "type": "call", "line": 26, "caller": "adminApprovalsApi.inbox", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 5, "type": "call", "line": 28, "caller": "adminApprovalsApi.item", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 5, "type": "call", "line": 29, "caller": "adminApprovalsApi.history", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 5, "type": "call", "line": 32, "caller": "adminApprovalsApi.assign", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 5, "type": "call", "line": 37, "caller": "adminApprovalsApi.decided", "callee": "queryOf", "target": "frontend/src/lib/api/adminApprovals.js#queryOf"}
+{"item": 5, "type": "call", "line": 38, "caller": "adminApprovalsApi.decided", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 5, "type": "call", "line": 40, "caller": "adminApprovalsApi.weekly", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 5, "type": "request", "line": 26, "caller": "adminApprovalsApi.inbox", "method": "GET", "url": "/api/admin/approvals"}
+{"item": 5, "type": "request", "line": 28, "caller": "adminApprovalsApi.item", "method": "GET", "url": "/api/admin/approvals/items/:p/:p"}
+{"item": 5, "type": "request", "line": 29, "caller": "adminApprovalsApi.history", "method": "GET", "url": "/api/admin/approvals/history"}
+{"item": 5, "type": "request", "line": 32, "caller": "adminApprovalsApi.assign", "method": "POST", "url": "/api/admin/approvals/assignments"}
+{"item": 5, "type": "request", "line": 38, "caller": "adminApprovalsApi.decided", "method": "GET", "url": "/api/admin/approvals/decided"}
+{"item": 5, "type": "request", "line": 40, "caller": "adminApprovalsApi.weekly", "method": "GET", "url": "/api/admin/approvals/decided/weekly"}
+{"item": 6, "type": "import", "line": 5, "specifier": "../api.js", "target": "frontend/src/lib/api.js"}
+{"item": 6, "type": "symbol", "line": 7, "name": "researchBriefNoteCountsApi", "kind": "variable"}
+{"item": 6, "type": "symbol", "line": 8, "name": "researchBriefNoteCountsApi.openCounts", "kind": "method"}
+{"item": 6, "type": "call", "line": 8, "caller": "researchBriefNoteCountsApi.openCounts", "callee": "request", "target": "frontend/src/lib/api.js#request"}
+{"item": 6, "type": "request", "line": 8, "caller": "researchBriefNoteCountsApi.openCounts", "method": "GET", "url": "/api/research/brief-notes/open-counts"}
+{"item": 7, "type": "import", "line": 6, "specifier": "react", "target": "pkg:react"}
+{"item": 7, "type": "import", "line": 7, "specifier": "lucide-react", "target": "pkg:lucide-react"}
+{"item": 7, "type": "import", "line": 8, "specifier": "../../../lib/log", "target": "frontend/src/lib/log.js"}
+{"item": 7, "type": "import", "line": 9, "specifier": "../../../ui", "target": "frontend/src/ui/index.js"}
+{"item": 7, "type": "import", "line": 10, "specifier": "./pricingHqModel", "target": "frontend/src/pages/admin/licences/pricingHqModel.js"}
+{"item": 7, "type": "symbol", "line": 12, "name": "TAG", "kind": "variable"}
+{"item": 7, "type": "symbol", "line": 24, "name": "Tag", "kind": "function"}
+{"item": 7, "type": "symbol", "line": 32, "name": "usePricingRead", "kind": "function"}
+{"item": 7, "type": "symbol", "line": 52, "name": "ReadState", "kind": "function"}
+{"item": 7, "type": "symbol", "line": 67, "name": "TAB_LABEL", "kind": "variable"}
+{"item": 7, "type": "symbol", "line": 68, "name": "tabProps", "kind": "function"}
+{"item": 7, "type": "symbol", "line": 77, "name": "PricingFrame", "kind": "function"}
+{"item": 7, "type": "symbol", "line": 104, "name": "cardClass", "kind": "variable"}
+{"item": 7, "type": "symbol", "line": 105, "name": "thClass", "kind": "variable"}
+{"item": 7, "type": "symbol", "line": 106, "name": "tdClass", "kind": "variable"}
+{"item": 7, "type": "symbol", "line": 107, "name": "todayIso", "kind": "function"}
+{"item": 7, "type": "call", "line": 43, "caller": "usePricingRead", "callee": "reportError", "target": "frontend/src/lib/log.js#reportError"}
+{"item": 7, "type": "call", "line": 64, "caller": "ReadState", "callee": "Unreadable", "target": "frontend/src/ui/Honesty.jsx#Unreadable"}
+{"item": 7, "type": "call", "line": 78, "caller": "PricingFrame", "callee": "WorkerRail", "target": "frontend/src/ui/WorkerRail.jsx#WorkerRail"}
+{"item": 7, "type": "call", "line": 80, "caller": "PricingFrame", "callee": "RailFrame", "target": "frontend/src/ui/RailFrame.jsx#RailFrame"}
+{"item": 7, "type": "call", "line": 94, "caller": "PricingFrame", "callee": "tabProps", "target": "frontend/src/pages/admin/licences/PricingShell.jsx#tabProps"}
+{"item": 7, "type": "call", "line": 95, "caller": "PricingFrame", "callee": "tabProps", "target": "frontend/src/pages/admin/licences/PricingShell.jsx#tabProps"}
+{"item": 7, "type": "call", "line": 96, "caller": "PricingFrame", "callee": "tabProps", "target": "frontend/src/pages/admin/licences/PricingShell.jsx#tabProps"}
+{"item": 8, "type": "import", "line": 1, "specifier": "react", "target": "pkg:react"}
+{"item": 8, "type": "import", "line": 2, "specifier": "../../../lib/api", "target": "frontend/src/lib/api.js"}
+{"item": 8, "type": "import", "line": 3, "specifier": "./parts", "target": "frontend/src/pages/admin/contracts/parts.jsx"}
+{"item": 8, "type": "import", "line": 4, "specifier": "./SettlementsDesk", "target": "frontend/src/pages/admin/contracts/SettlementsDesk.jsx"}
+{"item": 8, "type": "symbol", "line": 6, "name": "RelatedLists", "kind": "function"}
+{"item": 8, "type": "symbol", "line": 14, "name": "RelatedLists.change", "kind": "function"}
+{"item": 8, "type": "call", "line": 13, "caller": "RelatedLists", "callee": "useRead", "target": "frontend/src/pages/admin/contracts/parts.jsx#useRead"}
+{"item": 8, "type": "call", "line": 13, "caller": "RelatedLists", "callee": "api.adminListPairwiseNdas", "target": "frontend/src/lib/api.js#api.adminListPairwiseNdas"}
+{"item": 8, "type": "call", "line": 13, "caller": "RelatedLists", "callee": "api.adminListPartnerDeals", "target": "frontend/src/lib/api.js#api.adminListPartnerDeals"}
+{"item": 8, "type": "call", "line": 15, "caller": "RelatedLists", "callee": "change", "target": "frontend/src/pages/admin/contracts/RelatedLists.jsx#RelatedLists.change"}
+{"item": 8, "type": "call", "line": 16, "caller": "RelatedLists", "callee": "change", "target": "frontend/src/pages/admin/contracts/RelatedLists.jsx#RelatedLists.change"}
+{"item": 8, "type": "call", "line": 17, "caller": "RelatedLists", "callee": "change", "target": "frontend/src/pages/admin/contracts/RelatedLists.jsx#RelatedLists.change"}
+{"item": 8, "type": "call", "line": 19, "caller": "RelatedLists", "callee": "ReadState", "target": "frontend/src/pages/admin/contracts/parts.jsx#ReadState"}
+{"item": 8, "type": "call", "line": 21, "caller": "RelatedLists", "callee": "Recorded", "target": "frontend/src/pages/admin/contracts/parts.jsx#Recorded"}
+{"item": 8, "type": "call", "line": 21, "caller": "RelatedLists", "callee": "date", "target": "frontend/src/pages/admin/contracts/parts.jsx#date"}
+{"item": 8, "type": "call", "line": 22, "caller": "RelatedLists", "callee": "Recorded", "target": "frontend/src/pages/admin/contracts/parts.jsx#Recorded"}
+{"item": 8, "type": "call", "line": 24, "caller": "RelatedLists", "callee": "Pagination", "target": "frontend/src/pages/admin/contracts/parts.jsx#Pagination"}
+{"item": 8, "type": "call", "line": 26, "caller": "RelatedLists", "callee": "SettlementsDesk", "target": "frontend/src/pages/admin/contracts/SettlementsDesk.jsx#SettlementsDesk"}
+{"item": 9, "type": "import", "line": 1, "specifier": "react", "target": "pkg:react"}
+{"item": 9, "type": "import", "line": 2, "specifier": "../../../ui", "target": "frontend/src/ui/index.js"}
+{"item": 9, "type": "import", "line": 3, "specifier": "../../../lib/raiseErrors.js", "target": "frontend/src/lib/raiseErrors.js"}
+{"item": 9, "type": "symbol", "line": 11, "name": "useWrite", "kind": "function"}
+{"item": 9, "type": "symbol", "line": 14, "name": "useWrite.run", "kind": "function"}
+{"item": 9, "type": "symbol", "line": 28, "name": "CapTableDialog", "kind": "function"}
+{"item": 9, "type": "call", "line": 21, "caller": "useWrite.run", "callee": "userFacingRaiseError", "target": "frontend/src/lib/raiseErrors.js#userFacingRaiseError"}
+{"item": 9, "type": "call", "line": 43, "caller": "CapTableDialog", "callee": "Lightbox", "target": "frontend/src/ui/Lightbox.jsx#Lightbox"}
+{"item": 10, "type": "symbol", "line": 187, "name": "BuildInLovableDialog.edit", "kind": "function"}
+{"item": 10, "type": "symbol", "line": 188, "name": "BuildInLovableDialog.restore", "kind": "function"}
+{"item": 10, "type": "symbol", "line": 197, "name": "BuildInLovableDialog.applyAlias", "kind": "function"}
+{"item": 10, "type": "symbol", "line": 215, "name": "BuildInLovableDialog.open", "kind": "function"}
+{"item": 10, "type": "call", "line": 138, "caller": "BuildInLovableDialog", "callee": "settledWords", "target": "frontend/src/pages/cycles/lovable/BuildInLovable.jsx#settledWords"}
+{"item": 10, "type": "call", "line": 154, "caller": "BuildInLovableDialog", "callee": "settledWords", "target": "frontend/src/pages/cycles/lovable/BuildInLovable.jsx#settledWords"}
+{"item": 10, "type": "call", "line": 169, "caller": "BuildInLovableDialog", "callee": "changedLines", "target": "frontend/src/pages/cycles/lovable/lovableModel.js#changedLines"}
+{"item": 11, "type": "route", "line": 430, "method": "GET", "path": "/analytics"}
+{"item": 11, "type": "call", "line": 432, "caller": "<module>", "callee": "requireAuth", "target": "cloudflare-worker/src/auth.ts#requireAuth"}
+{"item": 11, "type": "call", "line": 433, "caller": "<module>", "callee": "isPartner", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#isPartner"}
+{"item": 11, "type": "call", "line": 433, "caller": "<module>", "callee": "isAdmin", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#isAdmin"}
+{"item": 11, "type": "call", "line": 436, "caller": "<module>", "callee": "isAdmin", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#isAdmin"}
+{"item": 11, "type": "call", "line": 442, "caller": "<module>", "callee": "readPeriod", "target": "cloudflare-worker/src/routes/needs.ts#readPeriod"}
+{"item": 11, "type": "call", "line": 445, "caller": "<module>", "callee": "activeCompanyFor", "target": "cloudflare-worker/src/middleware/activeCompany.ts#activeCompanyFor"}
+{"item": 11, "type": "call", "line": 471, "caller": "<module>", "callee": "companyBinds", "target": "cloudflare-worker/src/services/partnerPipelineRules.ts#companyBinds"}
+{"item": 11, "type": "call", "line": 482, "caller": "<module>", "callee": "companyBinds", "target": "cloudflare-worker/src/services/partnerPipelineRules.ts#companyBinds"}
+{"item": 11, "type": "call", "line": 484, "caller": "<module>", "callee": "readAllByIdChunks", "target": "cloudflare-worker/src/routes/needs.ts#readAllByIdChunks"}
+{"item": 11, "type": "call", "line": 492, "caller": "<module>", "callee": "readAllByIdChunks", "target": "cloudflare-worker/src/routes/needs.ts#readAllByIdChunks"}
+{"item": 11, "type": "call", "line": 502, "caller": "<module>", "callee": "inDecisionPeriod", "target": "cloudflare-worker/src/services/bdAnalytics.ts#inDecisionPeriod"}
+{"item": 11, "type": "call", "line": 503, "caller": "<module>", "callee": "analyseLossReasons", "target": "cloudflare-worker/src/services/bdAnalytics.ts#analyseLossReasons"}
+{"item": 11, "type": "call", "line": 504, "caller": "<module>", "callee": "analysePipeline", "target": "cloudflare-worker/src/services/bdAnalytics.ts#analysePipeline"}
+{"item": 11, "type": "call", "line": 507, "caller": "<module>", "callee": "weightedPipeline", "target": "cloudflare-worker/src/services/bdAnalytics.ts#weightedPipeline"}
+{"item": 11, "type": "call", "line": 508, "caller": "<module>", "callee": "analyseDelivery", "target": "cloudflare-worker/src/services/bdAnalytics.ts#analyseDelivery"}
+{"item": 11, "type": "call", "line": 511, "caller": "<module>", "callee": "analyseByShape", "target": "cloudflare-worker/src/services/bdAnalytics.ts#analyseByShape"}
+{"item": 11, "type": "call", "line": 514, "caller": "<module>", "callee": "analyseByQuarter", "target": "cloudflare-worker/src/services/bdAnalytics.ts#analyseByQuarter"}
+{"item": 11, "type": "call", "line": 517, "caller": "<module>", "callee": "quarterOf", "target": "cloudflare-worker/src/services/bdAnalytics.ts#quarterOf"}
+{"item": 11, "type": "env", "line": 460, "caller": "<module>", "name": "DB"}
+{"item": 11, "type": "env", "line": 466, "caller": "<module>", "name": "DB"}
+{"item": 11, "type": "env", "line": 475, "caller": "<module>", "name": "DB"}
+{"item": 11, "type": "env", "line": 478, "caller": "<module>", "name": "DB"}
+{"item": 11, "type": "sql", "line": 462, "op": "read", "table": "quotes", "caller": "<module>"}
+{"item": 11, "type": "sql", "line": 462, "op": "read", "table": "founder_needs", "caller": "<module>"}
+{"item": 11, "type": "sql", "line": 468, "op": "read", "table": "quotes", "caller": "<module>"}
+{"item": 11, "type": "sql", "line": 468, "op": "read", "table": "founder_needs", "caller": "<module>"}
+{"item": 11, "type": "sql", "line": 476, "op": "read", "table": "engagements", "caller": "<module>"}
+{"item": 11, "type": "sql", "line": 479, "op": "read", "table": "engagements", "caller": "<module>"}
+{"item": 12, "type": "import", "line": 15, "specifier": "hono", "target": "pkg:hono"}
+{"item": 12, "type": "import", "line": 16, "specifier": "../types", "target": "cloudflare-worker/src/types.ts"}
+{"item": 12, "type": "import", "line": 17, "specifier": "../auth", "target": "cloudflare-worker/src/auth.ts"}
+{"item": 12, "type": "import", "line": 18, "specifier": "../mcp/grants", "target": "cloudflare-worker/src/mcp/grants.ts"}
+{"item": 12, "type": "import", "line": 19, "specifier": "../services/apiKeys", "target": "cloudflare-worker/src/services/apiKeys.ts"}
+{"item": 12, "type": "import", "line": 20, "specifier": "../services/apiKeyLimits", "target": "cloudflare-worker/src/services/apiKeyLimits.ts"}
+{"item": 12, "type": "symbol", "line": 22, "name": "developerLimits", "kind": "variable"}
+{"item": 12, "type": "route", "line": 24, "method": "GET", "path": "/"}
+{"item": 12, "type": "call", "line": 26, "caller": "<module>", "callee": "looksLikeKey", "target": "cloudflare-worker/src/services/apiKeys.ts#looksLikeKey"}
+{"item": 12, "type": "call", "line": 28, "caller": "<module>", "callee": "requireAuth", "target": "cloudflare-worker/src/auth.ts#requireAuth"}
+{"item": 12, "type": "call", "line": 29, "caller": "<module>", "callee": "apiKeysEnabled", "target": "cloudflare-worker/src/services/apiKeys.ts#apiKeysEnabled"}
+{"item": 12, "type": "call", "line": 30, "caller": "<module>", "callee": "listKeys", "target": "cloudflare-worker/src/services/apiKeys.ts#listKeys"}
+{"item": 12, "type": "call", "line": 30, "caller": "<module>", "callee": "isLive", "target": "cloudflare-worker/src/services/apiKeys.ts#isLive"}
+{"item": 12, "type": "call", "line": 32, "caller": "<module>", "callee": "keysMonthSpend", "target": "cloudflare-worker/src/services/apiKeyLimits.ts#keysMonthSpend"}
+{"item": 13, "type": "symbol", "line": 398, "name": "daysBetween", "kind": "function"}
+{"item": 13, "type": "symbol", "line": 415, "name": "UnifiedContract", "kind": "interface"}
+{"item": 13, "type": "symbol", "line": 477, "name": "decorateDocType", "kind": "function"}
+{"item": 13, "type": "symbol", "line": 484, "name": "enrichDocRow", "kind": "function"}
+{"item": 13, "type": "call", "line": 480, "caller": "decorateDocType", "callee": "partyRolesFor", "target": "cloudflare-worker/src/routes/admin_contracts.ts#partyRolesFor"}
+{"item": 14, "type": "route", "line": 207, "method": "POST", "path": "/me/:cycleId/intros"}
+{"item": 14, "type": "route", "line": 246, "method": "GET", "path": "/founder/access"}
+{"item": 14, "type": "route", "line": 261, "method": "PUT", "path": "/founder/access/:investorUserId"}
+{"item": 14, "type": "route", "line": 278, "method": "GET", "path": "/founder/intros"}
+{"item": 14, "type": "call", "line": 189, "caller": "<module>", "callee": "cohortLabel", "target": "cloudflare-worker/src/services/investorCohortAccess.ts#cohortLabel"}
+{"item": 14, "type": "call", "line": 204, "caller": "<module>", "callee": "mapError", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#mapError"}
+{"item": 14, "type": "call", "line": 209, "caller": "<module>", "callee": "verifiedSelf", "target": "cloudflare-worker/src/routes/investor_cohorts.ts#verifiedSelf"}
+{"item": 14, "type": "call", "line": 211, "caller": "<module>", "callee": "readableGrant", "target": "cloudflare-worker/src/routes/investor_cohorts.ts#readableGrant"}
+{"item": 14, "type": "call", "line": 215, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 216, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 218, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 219, "caller": "<module>", "callee": "visibleFounders", "target": "cloudflare-worker/src/routes/investor_cohorts.ts#visibleFounders"}
+{"item": 14, "type": "call", "line": 221, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 223, "caller": "<module>", "callee": "newUid", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#newUid"}
+{"item": 14, "type": "call", "line": 230, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 233, "caller": "<module>", "callee": "notify", "target": "cloudflare-worker/src/services/notify.ts#notify"}
+{"item": 14, "type": "call", "line": 243, "caller": "<module>", "callee": "mapError", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#mapError"}
+{"item": 14, "type": "call", "line": 248, "caller": "<module>", "callee": "requireAuth", "target": "cloudflare-worker/src/auth.ts#requireAuth"}
+{"item": 14, "type": "call", "line": 249, "caller": "<module>", "callee": "syncInvestorCohortNotices", "target": "cloudflare-worker/src/services/investorCohortAccess.ts#syncInvestorCohortNotices"}
+{"item": 14, "type": "call", "line": 253, "caller": "<module>", "callee": "founderInvestorAccess", "target": "cloudflare-worker/src/services/investorCohortAccess.ts#founderInvestorAccess"}
+{"item": 14, "type": "call", "line": 258, "caller": "<module>", "callee": "mapError", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#mapError"}
+{"item": 14, "type": "call", "line": 263, "caller": "<module>", "callee": "requireAuth", "target": "cloudflare-worker/src/auth.ts#requireAuth"}
+{"item": 14, "type": "call", "line": 265, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 267, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 268, "caller": "<module>", "callee": "setFounderVisibility", "target": "cloudflare-worker/src/services/investorCohortAccess.ts#setFounderVisibility"}
+{"item": 14, "type": "call", "line": 269, "caller": "<module>", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 14, "type": "call", "line": 272, "caller": "<module>", "callee": "syncInvestorCohortNotices", "target": "cloudflare-worker/src/services/investorCohortAccess.ts#syncInvestorCohortNotices"}
+{"item": 14, "type": "call", "line": 274, "caller": "<module>", "callee": "founderInvestorAccess", "target": "cloudflare-worker/src/services/investorCohortAccess.ts#founderInvestorAccess"}
+{"item": 14, "type": "call", "line": 275, "caller": "<module>", "callee": "mapError", "target": "cloudflare-worker/src/routes/_t13t14t15_helpers.ts#mapError"}
+{"item": 14, "type": "call", "line": 280, "caller": "<module>", "callee": "requireAuth", "target": "cloudflare-worker/src/auth.ts#requireAuth"}
+{"item": 14, "type": "env", "line": 224, "caller": "<module>", "name": "DB"}
+{"item": 14, "type": "env", "line": 254, "caller": "<module>", "name": "DB"}
+{"item": 14, "type": "env", "line": 281, "caller": "<module>", "name": "DB"}
+{"item": 14, "type": "sql", "line": 225, "op": "write", "table": "investor_cohort_intro_requests", "caller": "<module>"}
+{"item": 14, "type": "sql", "line": 254, "op": "read", "table": "company_week_status", "caller": "<module>"}
+{"item": 15, "type": "symbol", "line": 37, "name": "gateTier", "kind": "function"}
+{"item": 15, "type": "symbol", "line": 42, "name": "withConn", "kind": "function"}
+{"item": 15, "type": "symbol", "line": 84, "name": "ProjectRow", "kind": "type"}
+{"item": 15, "type": "symbol", "line": 87, "name": "activeCompanyFor", "kind": "function"}
+{"item": 15, "type": "symbol", "line": 94, "name": "ACTIVE_COMPANY_KEY", "kind": "variable"}
+{"item": 15, "type": "symbol", "line": 110, "name": "loadProjectForWrite", "kind": "function"}
+{"item": 15, "type": "route", "line": 126, "method": "GET", "path": "/search"}
+{"item": 15, "type": "route", "line": 135, "method": "POST", "path": "/projects/:id/apply"}
+{"item": 15, "type": "call", "line": 39, "caller": "gateTier", "callee": "ensureTier", "target": "cloudflare-worker/src/middleware/requireTier.ts#ensureTier"}
+{"item": 15, "type": "call", "line": 43, "caller": "withConn", "callee": "loadCrunchbaseKeyForUser", "target": "cloudflare-worker/src/integrations/providers/crunchbase.ts#loadCrunchbaseKeyForUser"}
+{"item": 15, "type": "call", "line": 48, "caller": "withConn", "callee": "connectorPagePath", "target": "cloudflare-worker/src/integrations/connectorPages.ts#connectorPagePath"}
+{"item": 15, "type": "call", "line": 56, "caller": "withConn", "callee": "markCrunchbaseRateLimited", "target": "cloudflare-worker/src/integrations/providers/crunchbase.ts#markRateLimited"}
+{"item": 15, "type": "call", "line": 57, "caller": "withConn", "callee": "crunchbaseResetEpoch", "target": "cloudflare-worker/src/integrations/providers/crunchbase.ts#computeResetEpoch"}
+{"item": 15, "type": "call", "line": 77, "caller": "withConn", "callee": "connectorPagePath", "target": "cloudflare-worker/src/integrations/connectorPages.ts#connectorPagePath"}
+{"item": 15, "type": "call", "line": 80, "caller": "withConn", "callee": "refuse", "target": "cloudflare-worker/src/util/refusal.ts#refuse"}
+{"item": 15, "type": "call", "line": 90, "caller": "activeCompanyFor", "callee": "resolveActiveCompany", "target": "cloudflare-worker/src/middleware/activeCompany.ts#resolveActiveCompany"}
+{"item": 15, "type": "call", "line": 119, "caller": "loadProjectForWrite", "callee": "projectInActiveCompany", "target": "cloudflare-worker/src/services/tenancyScope.ts#projectInActiveCompany"}
+{"item": 15, "type": "call", "line": 119, "caller": "loadProjectForWrite", "callee": "activeCompanyFor", "target": "cloudflare-worker/src/routes/crunchbase.ts#activeCompanyFor"}
+{"item": 15, "type": "call", "line": 127, "caller": "<module>", "callee": "requireAuth", "target": "cloudflare-worker/src/auth.ts#requireAuth"}
+{"item": 15, "type": "call", "line": 128, "caller": "<module>", "callee": "gateTier", "target": "cloudflare-worker/src/routes/crunchbase.ts#gateTier"}
+{"item": 15, "type": "call", "line": 132, "caller": "<module>", "callee": "withConn", "target": "cloudflare-worker/src/routes/crunchbase.ts#withConn"}
+{"item": 15, "type": "call", "line": 132, "caller": "<module>", "callee": "searchOrganizations", "target": "cloudflare-worker/src/integrations/providers/crunchbase.ts#searchOrganizations"}
+{"item": 15, "type": "env", "line": 68, "caller": "withConn", "name": "DB"}
+{"item": 15, "type": "env", "line": 111, "caller": "loadProjectForWrite", "name": "DB"}
+{"item": 15, "type": "sql", "line": 68, "op": "write", "table": "integrations", "caller": "withConn"}
+{"item": 15, "type": "sql", "line": 111, "op": "read", "table": "projects", "caller": "loadProjectForWrite"}
+{"item": 16, "type": "symbol", "line": 295, "name": "solutionDesignFromCode", "kind": "function"}
+{"item": 16, "type": "symbol", "line": 310, "name": "solutionDesignFromCode.parse", "kind": "function"}
+{"item": 16, "type": "call", "line": 232, "caller": "syncSolutionDesign", "callee": "json", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.json"}
+{"item": 16, "type": "call", "line": 235, "caller": "syncSolutionDesign", "callee": "json", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.json"}
+{"item": 16, "type": "call", "line": 235, "caller": "syncSolutionDesign", "callee": "contents", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.contents"}
+{"item": 16, "type": "call", "line": 245, "caller": "syncSolutionDesign", "callee": "spend", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.spend"}
+{"item": 16, "type": "call", "line": 246, "caller": "syncSolutionDesign", "callee": "json", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.json"}
+{"item": 16, "type": "call", "line": 251, "caller": "syncSolutionDesign", "callee": "decodeContent", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#decodeContent"}
+{"item": 16, "type": "call", "line": 254, "caller": "syncSolutionDesign", "callee": "designProposals", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#designProposals"}
+{"item": 16, "type": "call", "line": 257, "caller": "syncSolutionDesign", "callee": "chooseDesignFiles", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#chooseDesignFiles"}
+{"item": 16, "type": "call", "line": 258, "caller": "syncSolutionDesign", "callee": "spend", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.spend"}
+{"item": 16, "type": "call", "line": 259, "caller": "syncSolutionDesign", "callee": "decodeContent", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#decodeContent"}
+{"item": 16, "type": "call", "line": 259, "caller": "syncSolutionDesign", "callee": "json", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.json"}
+{"item": 16, "type": "call", "line": 259, "caller": "syncSolutionDesign", "callee": "contents", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#syncSolutionDesign.contents"}
+{"item": 16, "type": "call", "line": 265, "caller": "syncSolutionDesign", "callee": "designProposals", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#designProposals"}
+{"item": 16, "type": "call", "line": 272, "caller": "syncSolutionDesign", "callee": "sha256", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#sha256"}
+{"item": 16, "type": "call", "line": 313, "caller": "solutionDesignFromCode", "callee": "stackLanguages", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#stackLanguages"}
+{"item": 16, "type": "call", "line": 313, "caller": "solutionDesignFromCode", "callee": "parse", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#solutionDesignFromCode.parse"}
+{"item": 16, "type": "call", "line": 318, "caller": "solutionDesignFromCode", "callee": "stackTopics", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#stackTopics"}
+{"item": 16, "type": "call", "line": 318, "caller": "solutionDesignFromCode", "callee": "parse", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#solutionDesignFromCode.parse"}
+{"item": 16, "type": "call", "line": 322, "caller": "solutionDesignFromCode", "callee": "markOf", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#markOf"}
+{"item": 16, "type": "call", "line": 325, "caller": "solutionDesignFromCode", "callee": "safeGithubUrl", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#safeGithubUrl"}
+{"item": 16, "type": "call", "line": 326, "caller": "solutionDesignFromCode", "callee": "safeGithubUrl", "target": "cloudflare-worker/src/integrations/providers/github/solutionDesign.ts#safeGithubUrl"}
+{"item": 16, "type": "env", "line": 274, "caller": "syncSolutionDesign", "name": "DB"}
+{"item": 16, "type": "env", "line": 279, "caller": "syncSolutionDesign", "name": "DB"}
+{"item": 16, "type": "env", "line": 280, "caller": "syncSolutionDesign", "name": "DB"}
+{"item": 16, "type": "env", "line": 285, "caller": "syncSolutionDesign", "name": "DB"}
+{"item": 16, "type": "env", "line": 286, "caller": "syncSolutionDesign", "name": "DB"}
+{"item": 16, "type": "env", "line": 296, "caller": "solutionDesignFromCode", "name": "DB"}
+{"item": 16, "type": "env", "line": 303, "caller": "solutionDesignFromCode", "name": "DB"}
+{"item": 16, "type": "env", "line": 307, "caller": "solutionDesignFromCode", "name": "DB"}
+{"item": 16, "type": "sql", "line": 298, "op": "read", "table": "solution_design_stack", "caller": "solutionDesignFromCode"}
+{"item": 16, "type": "sql", "line": 299, "op": "read", "table": "connector_fed_items", "caller": "solutionDesignFromCode"}
+{"item": 16, "type": "sql", "line": 300, "op": "read", "table": "integrations", "caller": "solutionDesignFromCode"}
+{"item": 16, "type": "sql", "line": 304, "op": "read", "table": "solution_design_proposals", "caller": "solutionDesignFromCode"}
+{"item": 16, "type": "sql", "line": 308, "op": "read", "table": "solution_design_notes", "caller": "solutionDesignFromCode"}
+{"item": 17, "type": "symbol", "line": 339, "name": "readGrid", "kind": "function"}
+{"item": 17, "type": "symbol", "line": 396, "name": "readHistory", "kind": "function"}
+{"item": 17, "type": "call", "line": 320, "caller": "readRequestFigures", "callee": "by", "target": "cloudflare-worker/src/services/programGrants.ts#readRequestFigures.by"}
+{"item": 17, "type": "call", "line": 345, "caller": "readGrid", "callee": "withScheduleEnvelopes", "target": "cloudflare-worker/src/services/programAgreements.ts#withScheduleEnvelopes"}
+{"item": 17, "type": "call", "line": 353, "caller": "readGrid", "callee": "presentGrant", "target": "cloudflare-worker/src/services/programGrants.ts#presentGrant"}
+{"item": 17, "type": "call", "line": 358, "caller": "readGrid", "callee": "readRequestFigures", "target": "cloudflare-worker/src/services/programGrants.ts#readRequestFigures"}
+{"item": 17, "type": "call", "line": 359, "caller": "readGrid", "callee": "addDays", "target": "cloudflare-worker/src/services/programGrants.ts#addDays"}
+{"item": 17, "type": "env", "line": 340, "caller": "readGrid", "name": "DB"}
+{"item": 17, "type": "env", "line": 345, "caller": "readGrid", "name": "DB"}
+{"item": 17, "type": "env", "line": 397, "caller": "readHistory", "name": "DB"}
+{"item": 17, "type": "sql", "line": 341, "op": "read", "table": "territory_licences", "caller": "readGrid"}
+{"item": 17, "type": "sql", "line": 345, "op": "read", "table": "program_grants", "caller": "readGrid"}
+{"item": 17, "type": "sql", "line": 399, "op": "read", "table": "licence_events", "caller": "readHistory"}
+{"item": 17, "type": "sql", "line": 399, "op": "read", "table": "users", "caller": "readHistory"}
+{"item": 18, "type": "symbol", "line": 102, "name": "LogRow", "kind": "type"}
+{"item": 18, "type": "symbol", "line": 107, "name": "logRows", "kind": "function"}
+{"item": 18, "type": "symbol", "line": 122, "name": "logCount", "kind": "function"}
+{"item": 18, "type": "symbol", "line": 130, "name": "figuresOf", "kind": "function"}
+{"item": 18, "type": "symbol", "line": 145, "name": "activityRead", "kind": "function"}
+{"item": 18, "type": "call", "line": 135, "caller": "figuresOf", "callee": "zero", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#zero"}
+{"item": 18, "type": "call", "line": 136, "caller": "figuresOf", "callee": "add", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#add"}
+{"item": 18, "type": "call", "line": 151, "caller": "activityRead", "callee": "dayOf", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#dayOf"}
+{"item": 18, "type": "call", "line": 151, "caller": "activityRead", "callee": "dayMs", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#dayMs"}
+{"item": 18, "type": "call", "line": 151, "caller": "activityRead", "callee": "zero", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#zero"}
+{"item": 18, "type": "call", "line": 152, "caller": "activityRead", "callee": "add", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#add"}
+{"item": 18, "type": "call", "line": 153, "caller": "activityRead", "callee": "zero", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#zero"}
+{"item": 18, "type": "call", "line": 156, "caller": "activityRead", "callee": "dayOf", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#dayOf"}
+{"item": 18, "type": "call", "line": 156, "caller": "activityRead", "callee": "dayMs", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#dayMs"}
+{"item": 18, "type": "call", "line": 157, "caller": "activityRead", "callee": "dayOf", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#dayOf"}
+{"item": 18, "type": "call", "line": 157, "caller": "activityRead", "callee": "dayMs", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#dayMs"}
+{"item": 18, "type": "call", "line": 158, "caller": "activityRead", "callee": "figuresOf", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#figuresOf"}
+{"item": 18, "type": "call", "line": 173, "caller": "activityRead", "callee": "zero", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#zero"}
+{"item": 18, "type": "call", "line": 174, "caller": "activityRead", "callee": "add", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#add"}
+{"item": 18, "type": "call", "line": 179, "caller": "activityRead", "callee": "logCount", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#logCount"}
+{"item": 18, "type": "call", "line": 180, "caller": "activityRead", "callee": "logRows", "target": "cloudflare-worker/src/services/dataRoomActivity.ts#logRows"}
+{"item": 18, "type": "env", "line": 108, "caller": "logRows", "name": "DB"}
+{"item": 18, "type": "env", "line": 123, "caller": "logCount", "name": "DB"}
+{"item": 18, "type": "env", "line": 131, "caller": "figuresOf", "name": "DB"}
+{"item": 18, "type": "env", "line": 146, "caller": "activityRead", "name": "DB"}
+{"item": 18, "type": "env", "line": 160, "caller": "activityRead", "name": "DB"}
+{"item": 18, "type": "sql", "line": 111, "op": "read", "table": "data_room_access_log", "caller": "logRows"}
+{"item": 18, "type": "sql", "line": 112, "op": "read", "table": "data_room_grants", "caller": "logRows"}
+{"item": 18, "type": "sql", "line": 113, "op": "read", "table": "users", "caller": "logRows"}
+{"item": 18, "type": "sql", "line": 114, "op": "read", "table": "data_room_files", "caller": "logRows"}
+{"item": 18, "type": "sql", "line": 124, "op": "read", "table": "data_room_access_log", "caller": "logCount"}
+{"item": 18, "type": "sql", "line": 132, "op": "read", "table": "data_room_access_log", "caller": "figuresOf"}
+{"item": 18, "type": "sql", "line": 147, "op": "read", "table": "data_room_access_log", "caller": "activityRead"}
+{"item": 18, "type": "sql", "line": 163, "op": "read", "table": "data_room_access_log", "caller": "activityRead"}
+{"item": 18, "type": "sql", "line": 164, "op": "read", "table": "data_room_grants", "caller": "activityRead"}
+{"item": 18, "type": "sql", "line": 165, "op": "read", "table": "users", "caller": "activityRead"}
+{"item": 19, "type": "import", "line": 11, "specifier": "hono", "target": "pkg:hono"}
+{"item": 19, "type": "import", "line": 12, "specifier": "../types", "target": "cloudflare-worker/src/types.ts"}
+{"item": 19, "type": "import", "line": 13, "specifier": "./readableFunds", "target": "cloudflare-worker/src/services/readableFunds.ts"}
+{"item": 19, "type": "symbol", "line": 15, "name": "BenchRow", "kind": "interface"}
+{"item": 19, "type": "symbol", "line": 24, "name": "OURS_FUND_METRICS", "kind": "variable"}
+{"item": 19, "type": "symbol", "line": 25, "name": "OursFundMetric", "kind": "type"}
+{"item": 19, "type": "symbol", "line": 27, "name": "benchDto", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 47, "name": "BENCH_THIN_AT", "kind": "variable"}
+{"item": 19, "type": "symbol", "line": 48, "name": "BENCHMARK_NOT_FOUND", "kind": "variable"}
+{"item": 19, "type": "symbol", "line": 49, "name": "PEER_BASE_REQUIRED", "kind": "variable"}
+{"item": 19, "type": "symbol", "line": 53, "name": "HISTORY_FIELDS", "kind": "variable"}
+{"item": 19, "type": "symbol", "line": 56, "name": "HistoryField", "kind": "type"}
+{"item": 19, "type": "symbol", "line": 57, "name": "BenchValues", "kind": "type"}
+{"item": 19, "type": "symbol", "line": 59, "name": "same", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 63, "name": "benchmarkChanged", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 71, "name": "historySnapshot", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 82, "name": "HistoryRow", "kind": "interface"}
+{"item": 19, "type": "symbol", "line": 84, "name": "historyDto", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 96, "name": "benchmarkHistory", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 113, "name": "ConstituentRow", "kind": "interface"}
+{"item": 19, "type": "symbol", "line": 118, "name": "constituentDto", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 123, "name": "ownedBenchmark", "kind": "function"}
+{"item": 19, "type": "symbol", "line": 131, "name": "benchmarkDetail", "kind": "function"}
+{"item": 19, "type": "call", "line": 64, "caller": "benchmarkChanged", "callee": "same", "target": "cloudflare-worker/src/services/researchBenchmarks.ts#same"}
+{"item": 19, "type": "call", "line": 140, "caller": "benchmarkDetail", "callee": "benchDto", "target": "cloudflare-worker/src/services/researchBenchmarks.ts#benchDto"}
+{"item": 19, "type": "call", "line": 144, "caller": "benchmarkDetail", "callee": "readableFunds", "target": "cloudflare-worker/src/services/readableFunds.ts#readableFunds"}
+{"item": 19, "type": "call", "line": 151, "caller": "benchmarkDetail", "callee": "benchmarkHistory", "target": "cloudflare-worker/src/services/researchBenchmarks.ts#benchmarkHistory"}
+{"item": 19, "type": "env", "line": 72, "caller": "historySnapshot", "name": "DB"}
+{"item": 19, "type": "env", "line": 98, "caller": "benchmarkHistory", "name": "DB"}
+{"item": 19, "type": "env", "line": 124, "caller": "ownedBenchmark", "name": "DB"}
+{"item": 19, "type": "env", "line": 134, "caller": "benchmarkDetail", "name": "DB"}
+{"item": 19, "type": "sql", "line": 73, "op": "write", "table": "research_benchmark_history", "caller": "historySnapshot"}
+{"item": 19, "type": "sql", "line": 78, "op": "read", "table": "research_benchmarks", "caller": "historySnapshot"}
+{"item": 19, "type": "sql", "line": 100, "op": "read", "table": "research_benchmark_history", "caller": "benchmarkHistory"}
+{"item": 19, "type": "sql", "line": 125, "op": "read", "table": "research_benchmarks", "caller": "ownedBenchmark"}
+{"item": 19, "type": "sql", "line": 135, "op": "read", "table": "research_benchmark_constituents", "caller": "benchmarkDetail"}
+{"item": 21, "type": "symbol", "line": 129, "name": "recordInstallation", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 138, "name": "clearVercelRows", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 152, "name": "ProjectChoice", "kind": "interface"}
+{"item": 21, "type": "symbol", "line": 155, "name": "reachableProjects", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 175, "name": "iso", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 178, "name": "liveOf", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 188, "name": "productionDomain", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 194, "name": "repositoryOf", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 201, "name": "UPSERT_PROJECT", "kind": "variable"}
+{"item": 21, "type": "symbol", "line": 210, "name": "PRUNE_PROJECTS", "kind": "variable"}
+{"item": 21, "type": "symbol", "line": 213, "name": "PRUNE_HEALTH", "kind": "variable"}
+{"item": 21, "type": "symbol", "line": 215, "name": "PRUNE_HEALTH_LEDGER", "kind": "variable"}
+{"item": 21, "type": "symbol", "line": 218, "name": "text", "kind": "function"}
+{"item": 21, "type": "symbol", "line": 221, "name": "MAX_HEALTH_DOMAINS", "kind": "variable"}
+{"item": 21, "type": "symbol", "line": 222, "name": "MAX_ACCOUNT_DOMAIN_PAGES", "kind": "variable"}
+{"item": 21, "type": "call", "line": 124, "caller": "authOf", "callee": "VercelError", "target": "cloudflare-worker/src/services/vercel/api.ts#VercelError"}
+{"item": 21, "type": "call", "line": 156, "caller": "reachableProjects", "callee": "vercelClient", "target": "cloudflare-worker/src/services/vercel/api.ts#vercelClient"}
+{"item": 21, "type": "call", "line": 158, "caller": "reachableProjects", "callee": "ids", "target": "cloudflare-worker/src/integrations/providers/vercel.ts#ids"}
+{"item": 21, "type": "call", "line": 181, "caller": "liveOf", "callee": "iso", "target": "cloudflare-worker/src/integrations/providers/vercel.ts#iso"}
+{"item": 21, "type": "call", "line": 182, "caller": "liveOf", "callee": "iso", "target": "cloudflare-worker/src/integrations/providers/vercel.ts#iso"}
+{"item": 21, "type": "call", "line": 183, "caller": "liveOf", "callee": "iso", "target": "cloudflare-worker/src/integrations/providers/vercel.ts#iso"}
+{"item": 21, "type": "env", "line": 130, "caller": "recordInstallation", "name": "DB"}
+{"item": 21, "type": "env", "line": 139, "caller": "clearVercelRows", "name": "DB"}
+{"item": 21, "type": "env", "line": 141, "caller": "clearVercelRows", "name": "DB"}
+{"item": 21, "type": "env", "line": 142, "caller": "clearVercelRows", "name": "DB"}
+{"item": 21, "type": "env", "line": 144, "caller": "clearVercelRows", "name": "DB"}
+{"item": 21, "type": "env", "line": 145, "caller": "clearVercelRows", "name": "DB"}
+{"item": 21, "type": "env", "line": 146, "caller": "clearVercelRows", "name": "DB"}
+{"item": 21, "type": "sql", "line": 131, "op": "write", "table": "vercel_installations", "caller": "recordInstallation"}
+{"item": 21, "type": "sql", "line": 141, "op": "write", "table": "connector_fed_items", "caller": "clearVercelRows"}
+{"item": 21, "type": "sql", "line": 142, "op": "write", "table": "vercel_health_events", "caller": "clearVercelRows"}
+{"item": 21, "type": "sql", "line": 144, "op": "write", "table": "vercel_deployments", "caller": "clearVercelRows"}
+{"item": 21, "type": "sql", "line": 145, "op": "write", "table": "vercel_projects", "caller": "clearVercelRows"}
+{"item": 21, "type": "sql", "line": 146, "op": "write", "table": "vercel_installations", "caller": "clearVercelRows"}
+{"item": 21, "type": "sql", "line": 201, "op": "write", "table": "vercel_projects", "caller": "UPSERT_PROJECT"}
+{"item": 21, "type": "sql", "line": 210, "op": "write", "table": "vercel_projects", "caller": "PRUNE_PROJECTS"}
+{"item": 21, "type": "sql", "line": 213, "op": "write", "table": "vercel_health_events", "caller": "PRUNE_HEALTH"}
+{"item": 21, "type": "sql", "line": 215, "op": "write", "table": "connector_fed_items", "caller": "PRUNE_HEALTH_LEDGER"}
+{"item": 21, "type": "sql", "line": 216, "op": "read", "table": "vercel_health_events", "caller": "PRUNE_HEALTH_LEDGER"}
+{"item": 22, "type": "import", "line": 45, "specifier": "../../util/fetchWithTimeout", "target": "cloudflare-worker/src/util/fetchWithTimeout.ts"}
+{"item": 22, "type": "import", "line": 46, "specifier": "hono", "target": "pkg:hono"}
+{"item": 22, "type": "import", "line": 47, "specifier": "../../../../frontend/src/lib/money.js", "target": "frontend/src/lib/money.js"}
+{"item": 22, "type": "import", "line": 48, "specifier": "../../util/url", "target": "cloudflare-worker/src/util/url.ts"}
+{"item": 22, "type": "import", "line": 49, "specifier": "../companyScope", "target": "cloudflare-worker/src/integrations/companyScope.ts"}
+{"item": 22, "type": "import", "line": 50, "specifier": "../../types", "target": "cloudflare-worker/src/types.ts"}
+{"item": 22, "type": "import", "line": 51, "specifier": "../registry", "target": "cloudflare-worker/src/integrations/registry.ts"}
+{"item": 22, "type": "import", "line": 60, "specifier": "../contract", "target": "cloudflare-worker/src/integrations/contract.ts"}
+{"item": 22, "type": "import", "line": 76, "specifier": "../secrets", "target": "cloudflare-worker/src/integrations/secrets.ts"}
+{"item": 22, "type": "import", "line": 91, "specifier": "../../services/providerOauthKeys", "target": "cloudflare-worker/src/services/providerOauthKeys.ts"}
+{"item": 22, "type": "symbol", "line": 81, "name": "PROVIDER_KEY", "kind": "variable"}
+{"item": 22, "type": "symbol", "line": 82, "name": "STRIPE_API", "kind": "variable"}
+{"item": 22, "type": "symbol", "line": 83, "name": "STRIPE_CONNECT", "kind": "variable"}
+{"item": 22, "type": "symbol", "line": 86, "name": "redirectUri", "kind": "function"}
+{"item": 22, "type": "symbol", "line": 90, "name": "ensureCreds", "kind": "function"}
+{"item": 22, "type": "symbol", "line": 101, "name": "StripeOAuthToken", "kind": "interface"}
+{"item": 22, "type": "symbol", "line": 110, "name": "exchangeCode", "kind": "function"}
+{"item": 22, "type": "symbol", "line": 131, "name": "deauthorize", "kind": "function"}
+{"item": 22, "type": "call", "line": 87, "caller": "redirectUri", "callee": "oauthCallbackUrl", "target": "cloudflare-worker/src/util/url.ts#oauthCallbackUrl"}
+{"item": 22, "type": "call", "line": 92, "caller": "ensureCreds", "callee": "loadOauthCreds", "target": "cloudflare-worker/src/services/providerOauthKeys.ts#loadOauthCreds"}
+{"item": 22, "type": "call", "line": 111, "caller": "exchangeCode", "callee": "ensureCreds", "target": "cloudflare-worker/src/integrations/providers/stripe.ts#ensureCreds"}
+{"item": 22, "type": "call", "line": 116, "caller": "exchangeCode", "callee": "fetchWithTimeout", "target": "cloudflare-worker/src/util/fetchWithTimeout.ts#fetchWithTimeout"}
+{"item": 22, "type": "call", "line": 132, "caller": "deauthorize", "callee": "ensureCreds", "target": "cloudflare-worker/src/integrations/providers/stripe.ts#ensureCreds"}
+{"item": 22, "type": "call", "line": 134, "caller": "deauthorize", "callee": "fetchWithTimeout", "target": "cloudflare-worker/src/util/fetchWithTimeout.ts#fetchWithTimeout"}
+{"item": 23, "type": "mount", "line": 943, "path": "/api", "target": "cloudflare-worker/src/routes/account_portfolio.ts"}
+{"item": 23, "type": "mount", "line": 945, "path": "/api", "target": "cloudflare-worker/src/routes/slug_check.ts"}
+{"item": 23, "type": "mount", "line": 947, "path": "/api/projects", "target": "cloudflare-worker/src/routes/project_lifecycle.ts"}
+{"item": 23, "type": "mount", "line": 948, "path": "/api/projects", "target": "cloudflare-worker/src/routes/projects.ts"}
+{"item": 23, "type": "mount", "line": 949, "path": "/api/legal", "target": "cloudflare-worker/src/routes/legal.ts"}
+{"item": 23, "type": "mount", "line": 950, "path": "/api/legalcap", "target": "cloudflare-worker/src/routes/legalcap.ts"}
+{"item": 23, "type": "mount", "line": 951, "path": "/api/partners", "target": "cloudflare-worker/src/routes/partners.ts"}
+{"item": 23, "type": "mount", "line": 956, "path": "/api/admin/partners", "target": "cloudflare-worker/src/routes/admin_partners_reads.ts"}
+{"item": 23, "type": "mount", "line": 959, "path": "/api/admin/partners", "target": "cloudflare-worker/src/routes/admin_partner_deal_reads.ts"}
+{"item": 23, "type": "mount", "line": 961, "path": "/api/admin/partners", "target": "cloudflare-worker/src/routes/admin_partner_firms.ts"}
+{"item": 23, "type": "mount", "line": 962, "path": "/api/admin/partners", "target": "cloudflare-worker/src/routes/admin_partners.ts"}
+{"item": 23, "type": "mount", "line": 964, "path": "/api/admin/network", "target": "cloudflare-worker/src/routes/admin_network_reads.ts"}
+{"item": 23, "type": "mount", "line": 965, "path": "/api/admin/network", "target": "cloudflare-worker/src/routes/admin_network.ts"}
+{"item": 23, "type": "mount", "line": 967, "path": "/api/admin/feature-flags", "target": "cloudflare-worker/src/routes/admin_feature_flags.ts"}
+{"item": 23, "type": "mount", "line": 969, "path": "/api/admin/investor-cohorts", "target": "cloudflare-worker/src/routes/admin_investor_cohorts.ts"}
+{"item": 23, "type": "mount", "line": 970, "path": "/api/investor-cohorts", "target": "cloudflare-worker/src/routes/investor_cohorts.ts"}
+{"item": 23, "type": "mount", "line": 971, "path": "/api/admin/publications", "target": "cloudflare-worker/src/routes/admin_publications.ts"}
+{"item": 23, "type": "mount", "line": 972, "path": "/api/partner-onboard", "target": "cloudflare-worker/src/routes/partner_onboarding.ts"}
+{"item": 23, "type": "mount", "line": 973, "path": "/api/partner-portal", "target": "cloudflare-worker/src/routes/partner_portal.ts"}
+{"item": 23, "type": "mount", "line": 975, "path": "/api/advisor", "target": "cloudflare-worker/src/routes/advisor.ts"}
+{"item": 23, "type": "mount", "line": 976, "path": "/api/partnernet", "target": "cloudflare-worker/src/routes/partnernet.ts"}
+{"item": 23, "type": "mount", "line": 977, "path": "/api/capital", "target": "cloudflare-worker/src/routes/capital.ts"}
+{"item": 23, "type": "mount", "line": 978, "path": "/api/tickets", "target": "cloudflare-worker/src/routes/tickets.ts"}
+{"item": 23, "type": "mount", "line": 980, "path": "/api/deals/flow", "target": "cloudflare-worker/src/routes/deal_flow.ts"}
+{"item": 23, "type": "mount", "line": 982, "path": "/api/mail", "target": "cloudflare-worker/src/routes/mail_accounts.ts"}
+{"item": 23, "type": "mount", "line": 984, "path": "/api/mail", "target": "cloudflare-worker/src/routes/mail_drafts.ts"}
+{"item": 23, "type": "mount", "line": 986, "path": "/api/mail", "target": "cloudflare-worker/src/routes/mail_shares.ts"}
+{"item": 23, "type": "mount", "line": 987, "path": "/api/mail", "target": "cloudflare-worker/src/routes/mail_people.ts"}
+{"item": 23, "type": "mount", "line": 988, "path": "/api/deals", "target": "cloudflare-worker/src/routes/deal_views.ts"}
+{"item": 23, "type": "mount", "line": 990, "path": "/api/deals", "target": "cloudflare-worker/src/routes/deck_grants.ts"}
+{"item": 23, "type": "mount", "line": 991, "path": "/api/deals", "target": "cloudflare-worker/src/routes/deal_context.ts"}
+{"item": 23, "type": "mount", "line": 992, "path": "/api/deals", "target": "cloudflare-worker/src/routes/deal_insights.ts"}
+{"item": 23, "type": "mount", "line": 994, "path": "/api/deals", "target": "cloudflare-worker/src/routes/deal_workroom.ts"}
+{"item": 23, "type": "mount", "line": 995, "path": "/api/deals", "target": "cloudflare-worker/src/routes/deals.ts"}
+{"item": 23, "type": "mount", "line": 996, "path": "/api/users", "target": "cloudflare-worker/src/routes/users.ts"}
+{"item": 23, "type": "mount", "line": 997, "path": "/api/market-intel", "target": "cloudflare-worker/src/routes/market_intel.ts"}
+{"item": 23, "type": "mount", "line": 1002, "path": "/api/market-intel-public", "target": "cloudflare-worker/src/routes/market_intel_public.ts"}
+{"item": 23, "type": "mount", "line": 1003, "path": "/api/investor-profile", "target": "cloudflare-worker/src/routes/investor_signals.ts"}
+{"item": 23, "type": "mount", "line": 1018, "path": "/api/assistant", "target": "cloudflare-worker/src/routes/assistant.ts"}
+{"item": 23, "type": "mount", "line": 1024, "path": "/api/ai/rail/proposals", "target": "cloudflare-worker/src/routes/ai_rail_proposals.ts"}
+{"item": 23, "type": "mount", "line": 1026, "path": "/api/ai/rail", "target": "cloudflare-worker/src/routes/rail_run.ts"}
+{"item": 23, "type": "mount", "line": 1027, "path": "/api/fills", "target": "cloudflare-worker/src/routes/fills.ts"}
+{"item": 23, "type": "mount", "line": 1028, "path": "/api/ai", "target": "cloudflare-worker/src/routes/ai.ts"}
+{"item": 23, "type": "mount", "line": 1029, "path": "/api/ai-budget", "target": "cloudflare-worker/src/routes/ai_budget.ts"}
+{"item": 23, "type": "mount", "line": 1031, "path": "/api/developer/usage", "target": "cloudflare-worker/src/routes/developer_usage.ts"}
+{"item": 23, "type": "mount", "line": 1032, "path": "/api/developer/assistants", "target": "cloudflare-worker/src/routes/developer_assistants.ts"}
+{"item": 23, "type": "mount", "line": 1033, "path": "/api/admin/ai-usage", "target": "cloudflare-worker/src/routes/admin_ai_usage.ts"}
+{"item": 23, "type": "mount", "line": 1034, "path": "/api/advisory", "target": "cloudflare-worker/src/routes/advisory.ts"}
+{"item": 23, "type": "mount", "line": 1035, "path": "/api/activity", "target": "cloudflare-worker/src/routes/activity.ts"}
+{"item": 23, "type": "env", "line": 1012, "caller": "<module>", "name": "STAGE"}
+{"item": 23, "type": "env", "line": 1012, "caller": "<module>", "name": "ENVIRONMENT"}
+{"item": 23, "type": "env", "line": 1013, "caller": "<module>", "name": "ENABLE_ANTHROPIC_DEV"}
+{"item": 24, "type": "binding", "line": 9, "name": "COMPUTE_ENABLED", "kind": "var"}
+{"item": 24, "type": "binding", "line": 10, "name": "COMPUTE_SCHEDULING_POLICY", "kind": "var"}
+{"item": 24, "type": "binding", "line": 23, "name": "COMPUTE_ENABLED", "kind": "var"}
+{"item": 24, "type": "binding", "line": 24, "name": "COMPUTE_SCHEDULING_POLICY", "kind": "var"}
+{"item": 24, "type": "binding", "line": 26, "name": "BROKER", "kind": "service"}
+{"item": 24, "type": "binding", "line": 30, "name": "COMPUTE_PYTHON", "kind": "durable-object"}
+{"item": 24, "type": "binding", "line": 33, "name": "COMPUTE_DOCUMENTS", "kind": "durable-object"}
+{"item": 24, "type": "binding", "line": 44, "name": "PythonComputeContainer", "kind": "container"}
+{"item": 24, "type": "binding", "line": 51, "name": "DocumentComputeContainer", "kind": "container"}
+{"item": 25, "type": "binding", "line": 10, "name": "REPOSITORY", "kind": "var"}
+{"item": 25, "type": "binding", "line": 12, "name": "CAPACITY_ENABLED", "kind": "var"}
+{"item": 25, "type": "binding", "line": 13, "name": "CAPACITY_PUBLICATION", "kind": "var"}
+{"item": 25, "type": "binding", "line": 14, "name": "CAPACITY_AUDIENCE", "kind": "var"}
+{"item": 25, "type": "binding", "line": 15, "name": "CAPACITY_CONFIG", "kind": "var"}
+{"item": 25, "type": "binding", "line": 23, "name": "REPO_CONTROL", "kind": "durable-object"}
+{"item": 25, "type": "binding", "line": 27, "name": "CAPACITY_CONTROL", "kind": "durable-object"}
+{"item": 25, "type": "binding", "line": 39, "name": "EVENTS", "kind": "queue"}
+{"item": 25, "type": "binding", "line": 43, "name": "studioos-merge-control-events", "kind": "queue"}
+{"item": 26, "type": "import", "line": 3, "specifier": "fastapi", "target": "pkg:fastapi"}
+{"item": 26, "type": "import", "line": 5, "specifier": "backend.app.api.routes.auth", "target": "backend/app/api/routes/auth.py"}
+{"item": 26, "type": "import", "line": 6, "specifier": "backend.app.models.entities", "target": "backend/app/models/entities.py"}
+{"item": 26, "type": "symbol", "line": 9, "name": "require_admin", "kind": "function"}
+{"item": 26, "type": "symbol", "line": 15, "name": "require_role", "kind": "function"}
+{"item": 26, "type": "symbol", "line": 19, "name": "require_role._dep", "kind": "function"}
+{"item": 26, "type": "symbol", "line": 35, "name": "require_admin_or_partner", "kind": "variable"}
+{"item": 26, "type": "symbol", "line": 36, "name": "require_admin_or_investor", "kind": "variable"}
+{"item": 26, "type": "symbol", "line": 37, "name": "require_admin_or_partner_or_investor", "kind": "variable"}
+{"item": 26, "type": "symbol", "line": 40, "name": "is_privileged", "kind": "function"}
+{"item": 26, "type": "symbol", "line": 51, "name": "can_access_founder_resource", "kind": "function"}
+{"item": 26, "type": "symbol", "line": 60, "name": "ensure_founder_access", "kind": "function"}
+{"item": 26, "type": "call", "line": 35, "caller": "require_admin_or_partner", "callee": "require_role", "target": "backend/app/api/deps.py#require_role"}
+{"item": 26, "type": "call", "line": 36, "caller": "require_admin_or_investor", "callee": "require_role", "target": "backend/app/api/deps.py#require_role"}
+{"item": 26, "type": "call", "line": 37, "caller": "require_admin_or_partner_or_investor", "callee": "require_role", "target": "backend/app/api/deps.py#require_role"}
+{"item": 26, "type": "call", "line": 53, "caller": "can_access_founder_resource", "callee": "is_privileged", "target": "backend/app/api/deps.py#is_privileged"}
+{"item": 26, "type": "call", "line": 61, "caller": "ensure_founder_access", "callee": "can_access_founder_resource", "target": "backend/app/api/deps.py#can_access_founder_resource"}
+{"item": 27, "type": "symbol", "line": 349, "name": "accept_proposition", "kind": "function"}
+{"item": 27, "type": "route", "line": 348, "method": "POST", "path": "/propositions/{uid}/accept"}
+{"item": 27, "type": "call", "line": 342, "caller": "list_propositions", "callee": "_proposition_dto", "target": "backend/app/api/routes/introductions.py#_proposition_dto"}
+{"item": 27, "type": "call", "line": 343, "caller": "list_propositions", "callee": "_credit_state", "target": "backend/app/api/routes/introductions.py#_credit_state"}
+{"item": 27, "type": "call", "line": 371, "caller": "accept_proposition", "callee": "_grant_monthly_allowance", "target": "backend/app/api/routes/introductions.py#_grant_monthly_allowance"}
+{"item": 27, "type": "call", "line": 383, "caller": "accept_proposition", "callee": "_read_credit_state", "target": "backend/app/api/routes/introductions.py#_read_credit_state"}
+{"item": 27, "type": "call", "line": 400, "caller": "accept_proposition", "callee": "_pick_spend_bucket", "target": "backend/app/api/routes/introductions.py#_pick_spend_bucket"}
+{"item": 27, "type": "sql", "line": 333, "op": "read", "table": "intro_propositions", "caller": "list_propositions"}
+{"item": 27, "type": "sql", "line": 357, "op": "read", "table": "intro_propositions", "caller": "accept_proposition"}
+{"item": 27, "type": "sql", "line": 405, "op": "write", "table": "intro_propositions", "caller": "accept_proposition"}
+{"item": 27, "type": "sql", "line": 413, "op": "read", "table": "intro_propositions", "caller": "accept_proposition"}
+{"item": 27, "type": "sql", "line": 427, "op": "write", "table": "intro_credit_ledger", "caller": "accept_proposition"}
+{"item": 28, "type": "import", "line": 23, "specifier": "sqlmodel", "target": "pkg:sqlmodel"}
+{"item": 28, "type": "import", "line": 25, "specifier": "backend.app.database", "target": "backend/app/database.py"}
+{"item": 28, "type": "import", "line": 26, "specifier": "backend.app.models.entities", "target": "backend/app/models/entities.py"}
+{"item": 28, "type": "import", "line": 27, "specifier": "backend.app.services.log_safe", "target": "backend/app/services/log_safe.py"}
+{"item": 28, "type": "import", "line": 38, "specifier": "sqlalchemy", "target": "pkg:sqlalchemy"}
+{"item": 28, "type": "import", "line": 85, "specifier": "backend.app.services.email_service", "target": "backend/app/services/email_service.py"}
+{"item": 28, "type": "import", "line": 112, "specifier": "backend.app.api.routes.pipeline_votes", "target": "backend/app/api/routes/pipeline_votes.py"}
+{"item": 28, "type": "symbol", "line": 29, "name": "logger", "kind": "variable"}
+{"item": 28, "type": "symbol", "line": 31, "name": "DEFAULT_CHANNELS", "kind": "variable"}
+{"item": 28, "type": "symbol", "line": 34, "name": "_user_prefs", "kind": "function"}
+{"item": 28, "type": "symbol", "line": 48, "name": "_resolve_channels", "kind": "function"}
+{"item": 28, "type": "symbol", "line": 64, "name": "_post_slack", "kind": "function"}
+{"item": 28, "type": "symbol", "line": 83, "name": "_send_email", "kind": "function"}
+{"item": 28, "type": "symbol", "line": 94, "name": "MAIN_LOOP", "kind": "variable"}
+{"item": 28, "type": "symbol", "line": 97, "name": "_broadcast_ws", "kind": "function"}
+{"item": 28, "type": "sql", "line": 40, "op": "read", "table": "users", "caller": "_user_prefs"}
+{"item": 29, "type": "import", "line": 1, "specifier": "node:test", "target": "pkg:node:test"}
+{"item": 29, "type": "import", "line": 2, "specifier": "node:assert/strict", "target": "pkg:node:assert/strict"}
+{"item": 29, "type": "import", "line": 3, "specifier": "node:fs", "target": "pkg:node:fs"}
+{"item": 29, "type": "import", "line": 4, "specifier": "./_form_d695.mjs", "target": "frontend/test/_form_d695.mjs"}
+{"item": 29, "type": "symbol", "line": 5, "name": "client", "kind": "function"}
+{"item": 29, "type": "call", "line": 8, "caller": "client", "callee": "sourceModule", "target": "frontend/test/_form_d695.mjs#sourceModule"}
+{"item": 29, "type": "call", "line": 12, "caller": "<module>", "callee": "client", "target": "frontend/test/use_of_funds_api_d1176.test.mjs#client"}
+{"item": 29, "type": "call", "line": 27, "caller": "<module>", "callee": "client", "target": "frontend/test/use_of_funds_api_d1176.test.mjs#client"}
+{"item": 29, "type": "tests", "line": 7, "target": "frontend/src/lib/api/useOfFunds.js"}
+{"item": 30, "type": "import", "line": 6, "specifier": "node:assert/strict", "target": "pkg:node:assert/strict"}
+{"item": 30, "type": "import", "line": 7, "specifier": "node:fs", "target": "pkg:node:fs"}
+{"item": 30, "type": "import", "line": 8, "specifier": "node:os", "target": "pkg:node:os"}
+{"item": 30, "type": "import", "line": 9, "specifier": "node:path", "target": "pkg:node:path"}
+{"item": 30, "type": "import", "line": 10, "specifier": "node:test", "target": "pkg:node:test"}
+{"item": 30, "type": "import", "line": 11, "specifier": "../../scripts/landing-bot/resolve-rules.mjs", "target": "scripts/landing-bot/resolve-rules.mjs"}
+{"item": 30, "type": "import", "line": 12, "specifier": "../../scripts/landing-bot/resolve.mjs", "target": "scripts/landing-bot/resolve.mjs"}
+{"item": 30, "type": "import", "line": 13, "specifier": "../../scripts/landing-bot/workflowGuard.mjs", "target": "scripts/landing-bot/workflowGuard.mjs"}
+{"item": 30, "type": "symbol", "line": 15, "name": "REPO", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 16, "name": "HEAD", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 16, "name": "BASE", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 16, "name": "MOVED", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 17, "name": "REQUEST", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 18, "name": "NOW", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 19, "name": "req", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 20, "name": "ON", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 21, "name": "live", "kind": "function"}
+{"item": 30, "type": "symbol", "line": 48, "name": "pull", "kind": "function"}
+{"item": 30, "type": "symbol", "line": 52, "name": "fakes", "kind": "function"}
+{"item": 30, "type": "symbol", "line": 81, "name": "planEnv", "kind": "function"}
+{"item": 30, "type": "symbol", "line": 87, "name": "REACHED", "kind": "variable"}
+{"item": 30, "type": "symbol", "line": 88, "name": "clone", "kind": "function"}
+{"item": 30, "type": "symbol", "line": 118, "name": "applyDir", "kind": "function"}
+{"item": 30, "type": "call", "line": 25, "caller": "<module>", "callee": "manualRequest", "target": "scripts/landing-bot/resolve-rules.mjs#manualRequest"}
+{"item": 30, "type": "call", "line": 26, "caller": "<module>", "callee": "manualRequest", "target": "scripts/landing-bot/resolve-rules.mjs#manualRequest"}
+{"item": 30, "type": "call", "line": 29, "caller": "<module>", "callee": "manualRequest", "target": "scripts/landing-bot/resolve-rules.mjs#manualRequest"}
+{"item": 30, "type": "call", "line": 31, "caller": "<module>", "callee": "manualCheck", "target": "scripts/landing-bot/resolve-rules.mjs#manualCheck"}
+{"item": 30, "type": "call", "line": 31, "caller": "<module>", "callee": "live", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#live"}
+{"item": 30, "type": "call", "line": 32, "caller": "<module>", "callee": "manualCheck", "target": "scripts/landing-bot/resolve-rules.mjs#manualCheck"}
+{"item": 30, "type": "call", "line": 32, "caller": "<module>", "callee": "live", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#live"}
+{"item": 30, "type": "call", "line": 33, "caller": "<module>", "callee": "manualCheck", "target": "scripts/landing-bot/resolve-rules.mjs#manualCheck"}
+{"item": 30, "type": "call", "line": 33, "caller": "<module>", "callee": "live", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#live"}
+{"item": 30, "type": "call", "line": 34, "caller": "<module>", "callee": "manualCheck", "target": "scripts/landing-bot/resolve-rules.mjs#manualCheck"}
+{"item": 30, "type": "call", "line": 34, "caller": "<module>", "callee": "live", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#live"}
+{"item": 30, "type": "call", "line": 42, "caller": "<module>", "callee": "manualCheck", "target": "scripts/landing-bot/resolve-rules.mjs#manualCheck"}
+{"item": 30, "type": "call", "line": 42, "caller": "<module>", "callee": "live", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#live"}
+{"item": 30, "type": "call", "line": 43, "caller": "<module>", "callee": "requestRan", "target": "scripts/landing-bot/resolve-rules.mjs#requestRan"}
+{"item": 30, "type": "call", "line": 44, "caller": "<module>", "callee": "requestRan", "target": "scripts/landing-bot/resolve-rules.mjs#requestRan"}
+{"item": 30, "type": "call", "line": 45, "caller": "<module>", "callee": "requestRan", "target": "scripts/landing-bot/resolve-rules.mjs#requestRan"}
+{"item": 30, "type": "call", "line": 52, "caller": "fakes", "callee": "pull", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#pull"}
+{"item": 30, "type": "call", "line": 94, "caller": "<module>", "callee": "planStage", "target": "scripts/landing-bot/resolve.mjs#planStage"}
+{"item": 30, "type": "call", "line": 96, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 96, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 97, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 97, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 98, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 98, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 98, "caller": "<module>", "callee": "pull", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#pull"}
+{"item": 30, "type": "call", "line": 99, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 99, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 99, "caller": "<module>", "callee": "pull", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#pull"}
+{"item": 30, "type": "call", "line": 100, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 100, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 101, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 101, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 102, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 102, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 102, "caller": "<module>", "callee": "pull", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#pull"}
+{"item": 30, "type": "call", "line": 103, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 103, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 111, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 112, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 114, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 115, "caller": "<module>", "callee": "planEnv", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#planEnv"}
+{"item": 30, "type": "call", "line": 129, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 130, "caller": "<module>", "callee": "applyStage", "target": "scripts/landing-bot/resolve.mjs#applyStage"}
+{"item": 30, "type": "call", "line": 130, "caller": "<module>", "callee": "applyDir", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#applyDir"}
+{"item": 30, "type": "call", "line": 135, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 135, "caller": "<module>", "callee": "pull", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#pull"}
+{"item": 30, "type": "call", "line": 136, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 137, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 139, "caller": "<module>", "callee": "applyStage", "target": "scripts/landing-bot/resolve.mjs#applyStage"}
+{"item": 30, "type": "call", "line": 139, "caller": "<module>", "callee": "applyDir", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#applyDir"}
+{"item": 30, "type": "call", "line": 145, "caller": "<module>", "callee": "fakes", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#fakes"}
+{"item": 30, "type": "call", "line": 146, "caller": "<module>", "callee": "applyStage", "target": "scripts/landing-bot/resolve.mjs#applyStage"}
+{"item": 30, "type": "call", "line": 146, "caller": "<module>", "callee": "applyDir", "target": "frontend/test/landing_bot_manual_conflict_7109.test.mjs#applyDir"}
+{"item": 30, "type": "call", "line": 150, "caller": "<module>", "callee": "assertWorkflow", "target": "scripts/landing-bot/workflowGuard.mjs#assertWorkflow"}
+{"item": 30, "type": "tests", "line": 11, "target": "scripts/landing-bot/resolve-rules.mjs"}
+{"item": 30, "type": "tests", "line": 12, "target": "scripts/landing-bot/resolve.mjs"}
+{"item": 30, "type": "tests", "line": 150, "target": ".github/workflows/landing-bot-conflict.yml"}
+{"item": 31, "type": "import", "line": 5, "specifier": "node:test", "target": "pkg:node:test"}
+{"item": 31, "type": "import", "line": 6, "specifier": "node:assert/strict", "target": "pkg:node:assert/strict"}
+{"item": 31, "type": "import", "line": 7, "specifier": "react", "target": "pkg:react"}
+{"item": 31, "type": "import", "line": 8, "specifier": "node:fs", "target": "pkg:node:fs"}
+{"item": 31, "type": "import", "line": 9, "specifier": "react-dom/client", "target": "pkg:react-dom"}
+{"item": 31, "type": "import", "line": 10, "specifier": "react-router-dom", "target": "pkg:react-router-dom"}
+{"item": 31, "type": "import", "line": 11, "specifier": "../src/pages/research/packet/PacketsNamingMe.jsx", "target": "frontend/src/pages/research/packet/PacketsNamingMe.jsx"}
+{"item": 31, "type": "import", "line": 12, "specifier": "../src/lib/api/researchPackets.js", "target": "frontend/src/lib/api/researchPackets.js"}
+{"item": 31, "type": "import", "line": 13, "specifier": "../src/lib/api/researchStudyReviews.js", "target": "frontend/src/lib/api/researchStudyReviews.js"}
+{"item": 31, "type": "import", "line": 14, "specifier": "../src/pages/research/packet/packetRead.js", "target": "frontend/src/pages/research/packet/packetRead.js"}
+{"item": 31, "type": "import", "line": 15, "specifier": "./_contracts_dom.mjs", "target": "frontend/test/_contracts_dom.mjs"}
+{"item": 31, "type": "symbol", "line": 17, "name": "SERVICE", "kind": "variable"}
+{"item": 31, "type": "symbol", "line": 18, "name": "refusal", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 19, "name": "none", "kind": "variable"}
+{"item": 31, "type": "symbol", "line": 20, "name": "STAGES", "kind": "variable"}
+{"item": 31, "type": "symbol", "line": 21, "name": "PACKET", "kind": "variable"}
+{"item": 31, "type": "symbol", "line": 25, "name": "RECEIPT", "kind": "variable"}
+{"item": 31, "type": "symbol", "line": 81, "name": "mount", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 93, "name": "mount.settle", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 97, "name": "mount.nodes", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 97, "name": "mount.nodes.walk", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 98, "name": "mount.propsOf", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 99, "name": "mount.textOf", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 100, "name": "mount.byTid", "kind": "function"}
+{"item": 31, "type": "symbol", "line": 101, "name": "mount.press", "kind": "function"}
+{"item": 31, "type": "call", "line": 28, "caller": "<module>", "callee": "stageRows", "target": "frontend/src/pages/research/packet/packetRead.js#stageRows"}
+{"item": 31, "type": "call", "line": 30, "caller": "<module>", "callee": "stageRows", "target": "frontend/src/pages/research/packet/packetRead.js#stageRows"}
+{"item": 31, "type": "call", "line": 32, "caller": "<module>", "callee": "stageRows", "target": "frontend/src/pages/research/packet/packetRead.js#stageRows"}
+{"item": 31, "type": "call", "line": 36, "caller": "<module>", "callee": "packetView", "target": "frontend/src/pages/research/packet/packetRead.js#packetView"}
+{"item": 31, "type": "call", "line": 36, "caller": "<module>", "callee": "refusal", "target": "frontend/test/research_packet_10613.test.mjs#refusal"}
+{"item": 31, "type": "call", "line": 37, "caller": "<module>", "callee": "packetView", "target": "frontend/src/pages/research/packet/packetRead.js#packetView"}
+{"item": 31, "type": "call", "line": 37, "caller": "<module>", "callee": "refusal", "target": "frontend/test/research_packet_10613.test.mjs#refusal"}
+{"item": 31, "type": "call", "line": 38, "caller": "<module>", "callee": "packetView", "target": "frontend/src/pages/research/packet/packetRead.js#packetView"}
+{"item": 31, "type": "call", "line": 38, "caller": "<module>", "callee": "refusal", "target": "frontend/test/research_packet_10613.test.mjs#refusal"}
+{"item": 31, "type": "call", "line": 39, "caller": "<module>", "callee": "packetView", "target": "frontend/src/pages/research/packet/packetRead.js#packetView"}
+{"item": 31, "type": "call", "line": 40, "caller": "<module>", "callee": "packetView", "target": "frontend/src/pages/research/packet/packetRead.js#packetView"}
+{"item": 31, "type": "call", "line": 41, "caller": "<module>", "callee": "namingView", "target": "frontend/src/pages/research/packet/packetRead.js#namingView"}
+{"item": 31, "type": "call", "line": 45, "caller": "<module>", "callee": "workWords", "target": "frontend/src/pages/research/packet/packetRead.js#workWords"}
+{"item": 31, "type": "call", "line": 46, "caller": "<module>", "callee": "workWords", "target": "frontend/src/pages/research/packet/packetRead.js#workWords"}
+{"item": 31, "type": "call", "line": 47, "caller": "<module>", "callee": "workWords", "target": "frontend/src/pages/research/packet/packetRead.js#workWords"}
+{"item": 31, "type": "call", "line": 48, "caller": "<module>", "callee": "workWords", "target": "frontend/src/pages/research/packet/packetRead.js#workWords"}
+{"item": 31, "type": "call", "line": 49, "caller": "<module>", "callee": "stamp", "target": "frontend/src/pages/research/packet/packetRead.js#stamp"}
+{"item": 31, "type": "call", "line": 50, "caller": "<module>", "callee": "stamp", "target": "frontend/src/pages/research/packet/packetRead.js#stamp"}
+{"item": 31, "type": "call", "line": 51, "caller": "<module>", "callee": "receiptCode", "target": "frontend/src/pages/research/packet/packetRead.js#receiptCode"}
+{"item": 31, "type": "call", "line": 52, "caller": "<module>", "callee": "decisionLine", "target": "frontend/src/pages/research/packet/packetRead.js#decisionLine"}
+{"item": 31, "type": "call", "line": 53, "caller": "<module>", "callee": "changedWords", "target": "frontend/src/pages/research/packet/packetRead.js#changedWords"}
+{"item": 31, "type": "call", "line": 57, "caller": "<module>", "callee": "lockOf", "target": "frontend/src/pages/research/packet/packetRead.js#lockOf"}
+{"item": 31, "type": "call", "line": 58, "caller": "<module>", "callee": "lockOf", "target": "frontend/src/pages/research/packet/packetRead.js#lockOf"}
+{"item": 31, "type": "call", "line": 59, "caller": "<module>", "callee": "lockOf", "target": "frontend/src/pages/research/packet/packetRead.js#lockOf"}
+{"item": 31, "type": "call", "line": 60, "caller": "<module>", "callee": "namingWords", "target": "frontend/src/pages/research/packet/packetRead.js#namingWords"}
+{"item": 31, "type": "call", "line": 61, "caller": "<module>", "callee": "namingWords", "target": "frontend/src/pages/research/packet/packetRead.js#namingWords"}
+{"item": 31, "type": "call", "line": 62, "caller": "<module>", "callee": "namingWords", "target": "frontend/src/pages/research/packet/packetRead.js#namingWords"}
+{"item": 31, "type": "call", "line": 68, "caller": "<module>", "callee": "formOf", "target": "frontend/src/pages/research/packet/packetRead.js#formOf"}
+{"item": 31, "type": "call", "line": 70, "caller": "<module>", "callee": "previewOf", "target": "frontend/src/pages/research/packet/packetRead.js#previewOf"}
+{"item": 31, "type": "call", "line": 76, "caller": "<module>", "callee": "bodyOf", "target": "frontend/src/pages/research/packet/packetRead.js#bodyOf"}
+{"item": 31, "type": "call", "line": 77, "caller": "<module>", "callee": "bodyOf", "target": "frontend/src/pages/research/packet/packetRead.js#bodyOf"}
+{"item": 31, "type": "call", "line": 78, "caller": "<module>", "callee": "bodyOf", "target": "frontend/src/pages/research/packet/packetRead.js#bodyOf"}
+{"item": 31, "type": "call", "line": 88, "caller": "mount", "callee": "installDocument", "target": "frontend/test/_contracts_dom.mjs#installDocument"}
+{"item": 31, "type": "call", "line": 95, "caller": "mount", "callee": "settle", "target": "frontend/test/research_packet_10613.test.mjs#mount.settle"}
+{"item": 31, "type": "call", "line": 97, "caller": "mount.nodes", "callee": "walk", "target": "frontend/test/research_packet_10613.test.mjs#mount.nodes.walk"}
+{"item": 31, "type": "call", "line": 100, "caller": "mount.byTid", "callee": "nodes", "target": "frontend/test/research_packet_10613.test.mjs#mount.nodes"}
+{"item": 31, "type": "call", "line": 100, "caller": "mount.byTid", "callee": "propsOf", "target": "frontend/test/research_packet_10613.test.mjs#mount.propsOf"}
+{"item": 31, "type": "call", "line": 101, "caller": "mount.press", "callee": "byTid", "target": "frontend/test/research_packet_10613.test.mjs#mount.byTid"}
+{"item": 31, "type": "call", "line": 101, "caller": "mount.press", "callee": "propsOf", "target": "frontend/test/research_packet_10613.test.mjs#mount.propsOf"}
+{"item": 31, "type": "call", "line": 101, "caller": "mount.press", "callee": "settle", "target": "frontend/test/research_packet_10613.test.mjs#mount.settle"}
+{"item": 31, "type": "call", "line": 102, "caller": "mount", "callee": "textOf", "target": "frontend/test/research_packet_10613.test.mjs#mount.textOf"}
+{"item": 31, "type": "call", "line": 102, "caller": "mount", "callee": "byTid", "target": "frontend/test/research_packet_10613.test.mjs#mount.byTid"}
+{"item": 31, "type": "call", "line": 106, "caller": "<module>", "callee": "mount", "target": "frontend/test/research_packet_10613.test.mjs#mount"}
+{"item": 31, "type": "call", "line": 113, "caller": "<module>", "callee": "mount", "target": "frontend/test/research_packet_10613.test.mjs#mount"}
+{"item": 31, "type": "call", "line": 113, "caller": "<module>", "callee": "refusal", "target": "frontend/test/research_packet_10613.test.mjs#refusal"}
+{"item": 31, "type": "call", "line": 129, "caller": "<module>", "callee": "mount", "target": "frontend/test/research_packet_10613.test.mjs#mount"}
+{"item": 31, "type": "call", "line": 136, "caller": "<module>", "callee": "mount", "target": "frontend/test/research_packet_10613.test.mjs#mount"}
+{"item": 31, "type": "call", "line": 145, "caller": "<module>", "callee": "mount", "target": "frontend/test/research_packet_10613.test.mjs#mount"}
+{"item": 31, "type": "call", "line": 145, "caller": "<module>", "callee": "refusal", "target": "frontend/test/research_packet_10613.test.mjs#refusal"}
+{"item": 31, "type": "call", "line": 155, "caller": "<module>", "callee": "mount", "target": "frontend/test/research_packet_10613.test.mjs#mount"}
+{"item": 31, "type": "call", "line": 155, "caller": "<module>", "callee": "refusal", "target": "frontend/test/research_packet_10613.test.mjs#refusal"}
+{"item": 31, "type": "tests", "line": 11, "target": "frontend/src/pages/research/packet/PacketsNamingMe.jsx"}
+{"item": 31, "type": "tests", "line": 12, "target": "frontend/src/lib/api/researchPackets.js"}
+{"item": 31, "type": "tests", "line": 13, "target": "frontend/src/lib/api/researchStudyReviews.js"}
+{"item": 31, "type": "tests", "line": 14, "target": "frontend/src/pages/research/packet/packetRead.js"}
+{"item": 31, "type": "tests", "line": 17, "target": "cloudflare-worker/src/services/researchPackets.ts"}
+{"item": 32, "type": "symbol", "line": 21, "name": "DEPLOY_JOB", "kind": "variable"}
+{"item": 32, "type": "symbol", "line": 22, "name": "ROLLBACK_JOB", "kind": "variable"}
+{"item": 32, "type": "symbol", "line": 23, "name": "WORKFLOW_FILE", "kind": "variable"}
+{"item": 32, "type": "symbol", "line": 26, "name": "rollbackUnderway", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 31, "name": "deployRunning", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 40, "name": "peers", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 56, "name": "rollbackModeAfterPeers", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 70, "name": "waitForRollbacks", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 96, "name": "UNFINISHED_STATUSES", "kind": "variable"}
+{"item": 32, "type": "symbol", "line": 97, "name": "RUNS_PER_PAGE", "kind": "variable"}
+{"item": 32, "type": "symbol", "line": 99, "name": "MAX_RUN_PAGES", "kind": "variable"}
+{"item": 32, "type": "symbol", "line": 101, "name": "isRunId", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 108, "name": "listUnfinishedRuns", "kind": "function"}
+{"item": 32, "type": "symbol", "line": 143, "name": "readPeerRuns", "kind": "function"}
+{"item": 32, "type": "call", "line": 82, "caller": "waitForRollbacks", "callee": "peers", "target": "scripts/lib/releaseLockPeers.mjs#peers"}
+{"item": 32, "type": "call", "line": 125, "caller": "listUnfinishedRuns", "callee": "isRunId", "target": "scripts/lib/releaseLockPeers.mjs#isRunId"}
+{"item": 32, "type": "call", "line": 145, "caller": "readPeerRuns", "callee": "listUnfinishedRuns", "target": "scripts/lib/releaseLockPeers.mjs#listUnfinishedRuns"}
+{"item": 33, "type": "import", "line": 8, "specifier": "node:fs", "target": "pkg:node:fs"}
+{"item": 33, "type": "symbol", "line": 10, "name": "noFollow", "kind": "function"}
+{"item": 33, "type": "symbol", "line": 15, "name": "privateDirectory", "kind": "function"}
+{"item": 33, "type": "symbol", "line": 24, "name": "openPrivateOutput", "kind": "function"}
+{"item": 33, "type": "symbol", "line": 36, "name": "writePrivateFile", "kind": "function"}
+{"item": 33, "type": "symbol", "line": 42, "name": "regularTextFile", "kind": "function"}
+{"item": 33, "type": "call", "line": 25, "caller": "openPrivateOutput", "callee": "noFollow", "target": "scripts/local-files.mjs#noFollow"}
+{"item": 33, "type": "call", "line": 37, "caller": "writePrivateFile", "callee": "openPrivateOutput", "target": "scripts/local-files.mjs#openPrivateOutput"}
+{"item": 33, "type": "call", "line": 44, "caller": "regularTextFile", "callee": "noFollow", "target": "scripts/local-files.mjs#noFollow"}
+{"item": 34, "type": "ddl", "line": 26, "op": "alter", "object": "table", "name": "deck_images"}
+{"item": 34, "type": "column", "line": 26, "table": "deck_images", "name": "card_uid"}
+{"item": 34, "type": "ddl", "line": 27, "op": "alter", "object": "table", "name": "deck_notes"}
+{"item": 34, "type": "column", "line": 27, "table": "deck_notes", "name": "card_uid"}
+{"item": 34, "type": "ddl", "line": 28, "op": "alter", "object": "table", "name": "deck_view_slides"}
+{"item": 34, "type": "column", "line": 28, "table": "deck_view_slides", "name": "card_uid"}
+{"item": 34, "type": "ddl", "line": 29, "op": "alter", "object": "table", "name": "deck_share_feedback"}
+{"item": 34, "type": "column", "line": 29, "table": "deck_share_feedback", "name": "slide_reactions_by_uid"}
+{"item": 35, "type": "ddl", "line": 5, "op": "alter", "object": "table", "name": "events"}
+{"item": 35, "type": "column", "line": 5, "table": "events", "name": "submitted_at"}
+{"item": 35, "type": "ddl", "line": 6, "op": "alter", "object": "table", "name": "events"}
+{"item": 35, "type": "column", "line": 6, "table": "events", "name": "approved_at"}
+{"item": 35, "type": "ddl", "line": 7, "op": "alter", "object": "table", "name": "events"}
+{"item": 35, "type": "column", "line": 7, "table": "events", "name": "review_note"}
+{"item": 35, "type": "ddl", "line": 8, "op": "alter", "object": "table", "name": "events"}
+{"item": 35, "type": "column", "line": 8, "table": "events", "name": "changed_after_approval_at"}

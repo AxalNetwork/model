@@ -1,0 +1,357 @@
+import { AxalError, digestOf, nowUtc, type Clock } from '../contracts.ts';
+import { CursorBox, type PageState } from '../security/cursor.ts';
+import { jurisdictionsOf, parseProfile, resolve, scopeOf, type Resolved } from '../security/profile.ts';
+import { MemoryRate, RATE_WINDOW_MS } from '../security/rate.ts';
+import { at, checkContent, isObject, itemsOf, parseBody, Refusal } from '../security/response.ts';
+import { inputSchemaOf, isReadGroup, outputSchemaOf, validatorsOf, type Registry } from './define.ts';
+import { HostRecords, type HostAnswer, type HostReader } from './host-records.ts';
+import { ERRORS, type Answer, type AuditPort, type AuthorizationPort, type BudgetPort, type Connector, type CredentialProvider, type Discovered, type ErrorCode, type GraphqlTransport, type Item, type Operation, type OperationData, type JsonTemplate, type ProviderResponse, type RateKey, type RatePort, type Rendering, type RestTransport, type TargetView, type TransportOptions } from './types.ts';
+
+export type Limits = { timeoutMs: number; maxBytes: number; maxPages: number; maxConcurrent: number; cursorTtlMs: number; requestsPerWindow: number; /** Of one operation in one account. */ requestsPerOperation: number };
+/** Cloudflare allows 1,200 requests in five minutes for one user over all clients. The connector takes at most half. */
+export const DEFAULT_LIMITS: Limits = { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024, maxPages: 50, maxConcurrent: 4, cursorTtlMs: 15 * 60_000, requestsPerWindow: 600, requestsPerOperation: 300 };
+/** Another attempt after a fault of the provider or the network. Every attempt counts, and authority is checked before each one. */
+export type Retry = { attempts: number; maxWaitMs: number; sleep: (ms: number, signal: AbortSignal) => Promise<void> };
+
+export type ConnectorOptions = {
+  registry: Registry; profile: unknown; authorization: AuthorizationPort; credentials: CredentialProvider;
+  rest: RestTransport; graphql?: GraphqlTransport;
+  clock: Clock;
+  /** At least 32 random bytes that only the host knows. */
+  cursorKey: Uint8Array;
+  limits?: Partial<Limits>;
+  /** How this host shows data to a model, and what it warns about. */
+  rendering: Rendering;
+  audit?: AuditPort;
+  budget?: BudgetPort;
+  /** Pass a shared one when several processes use the same credential. Absent counts in this process only. */
+  rate?: RatePort;
+  /** Absent means one attempt. */
+  retry?: Retry;
+};
+
+const RETRYABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'BUSY', 'TIMEOUT', 'TRANSPORT_FAILED', 'PROVIDER_UNAVAILABLE']);
+const refuse = (code: ErrorCode, retryAfterMs: number | null = null, codes: number[] = []): never => { throw new Refusal(code, retryAfterMs, codes); };
+const authorityCode = (code: string): ErrorCode =>
+  (code.startsWith('APPROVAL_') ? 'APPROVAL_REQUIRED' : /EXPIRED|EXHAUSTED|REVOKED|INACTIVE/.test(code) ? 'AUTHORITY_ENDED' : 'NOT_AVAILABLE');
+const seconds = (value: string | undefined): number | null => (value !== undefined && /^\d{1,6}$/.test(value.trim()) ? Number(value) * 1000 : null);
+
+const REPEATABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'TRANSPORT_FAILED', 'PROVIDER_UNAVAILABLE']);
+/** Lets a token look at other tokens. It belongs on a management credential and never on one that clients use. */
+const manages = (group: string): boolean => /\bAPI Tokens\b/i.test(group);
+
+/** What clients use. It takes a registry of client operations only. */
+export function createConnector(options: ConnectorOptions): Connector {
+  if (options.registry.audience !== 'client') throw new AxalError('REGISTRY_INVALID', 'host-only operations cannot be offered to clients');
+  const { invoke, discover, targets, project, registryDigest } = createEngine(options);
+  return Object.freeze({ project, registryDigest, discover, targets, invoke });
+}
+
+/**
+ * Reads host-only records for trusted code. There is no discovery, no MCP and no tool for a model, and
+ * the records do not serialize. Give it an authorization of its own, for a principal that is no agent.
+ */
+export function createHostReader(options: ConnectorOptions): HostReader {
+  if (options.registry.audience !== 'host') throw new AxalError('REGISTRY_INVALID', 'a host reader takes host-only operations');
+  const { invoke, project, registryDigest } = createEngine(options);
+  return Object.freeze({
+    project, registryDigest,
+    async read(operationId: string, input: unknown, how: { signal?: AbortSignal } = {}): Promise<HostAnswer> {
+      const answer = await invoke(operationId, input, how);
+      if (!answer.ok) return answer;
+      const { items, trust: _trust, ...rest } = answer.data;
+      return { ok: true, ...rest, records: new HostRecords(items), receipt: answer.receipt };
+    },
+  });
+}
+
+function createEngine(options: ConnectorOptions): Connector {
+  const { registry, authorization, credentials, clock } = options;
+  const profile = parseProfile(options.profile);
+  if (authorization.project !== profile.project) throw new Error('the authorization belongs to another project');
+  const limits: Limits = { ...DEFAULT_LIMITS, ...options.limits };
+  const box = new CursorBox(options.cursorKey);
+  const rate = options.rate ?? new MemoryRate(clock);
+  const audit = options.audit ?? authorization;
+  const host = registry.audience === 'host';
+  const targetsDigest = digestOf(profile);
+  let running = 0;
+
+  /** Null when the credential fits: right account, needed permission, still valid, and unable to write. */
+  const credentialProblem = (op: Operation, credentialRef: string, accountId: string, params: Resolved['params'] = {}): ErrorCode | null => {
+    const claims = credentials.describe(credentialRef);
+    if (!claims || !claims.active || (claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > clock.nowMs()))) return 'CREDENTIAL_UNAVAILABLE';
+    if (claims.accountId !== accountId || !claims.permissionGroups.every(isReadGroup) || !op.permission.anyOf.some((g) => claims.permissionGroups.includes(g))) return 'CREDENTIAL_SCOPE';
+    if (!host && claims.permissionGroups.some(manages)) return 'CREDENTIAL_SCOPE';
+    // What a read may touch is what the profile, the grant and the credential all allow.
+    if (params['zone_id'] !== undefined && claims.zones && !claims.zones.includes(String(params['zone_id']))) return 'CREDENTIAL_SCOPE';
+    if (params['jurisdiction'] !== undefined && claims.jurisdictions && !claims.jurisdictions.includes(String(params['jurisdiction']))) return 'CREDENTIAL_SCOPE';
+    return null;
+  };
+
+  /** The keys that one request counts against: the credential, or its group, and the operation in the account. */
+  const rateKeys = (op: Operation, { target }: Resolved): [RateKey, RateKey] => {
+    const group = credentials.describe(target.credentialRef)?.rateGroup;
+    return [{ key: group === undefined ? `credential:${target.credentialRef}` : `group:${group}`, max: limits.requestsPerWindow }, { key: `operation:${target.accountId}/${op.id}`, max: limits.requestsPerOperation }];
+  };
+
+  /** One page, with another attempt where that is allowed. `check` ends the call when authority has ended. */
+  async function send(op: Operation, r: Resolved, page: Record<string, string>, signal: AbortSignal | undefined, check: () => void, sent: () => void): Promise<Record<string, unknown>> {
+    const retry = options.retry;
+    for (let attempt = 1; ; attempt += 1) {
+      check();
+      try { return await exchangeOnce(op, r, page, signal, sent); } catch (error) {
+        if (!(error instanceof Refusal) || !REPEATABLE.has(error.code) || !retry || attempt >= Math.min(retry.attempts, 5)) throw error;
+        const wait = error.retryAfterMs ?? 250 * 2 ** (attempt - 1);
+        if (wait > retry.maxWaitMs) throw error;
+        const never = new AbortController().signal;
+        try { await retry.sleep(wait, signal ?? never); } catch { return refuse('CANCELLED'); }
+      }
+    }
+  }
+
+  /** Sends one request and returns the checked envelope. The credential exists only inside this function. */
+  async function exchangeOnce(op: Operation, r: Resolved, page: Record<string, string>, signal: AbortSignal | undefined, sent: () => void): Promise<Record<string, unknown>> {
+    const { credentialRef } = r.target;
+    const keys = rateKeys(op, r);
+    const fill = (text: string, encode: (v: string) => string = (v) => v): string => text.replace(/\{([a-z_]+)\}/g, (_, name: string) => encode(String(r.params[name] ?? refuse('INTERNAL'))));
+    const each = (o: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fill(v)]));
+    /** A body with its placeholders filled. A whole placeholder keeps the type of its value. */
+    const fillBody = (v: JsonTemplate): unknown => {
+      if (typeof v === 'string') { const whole = /^\{([a-z_]+)\}$/.exec(v); return whole ? r.params[String(whole[1])] ?? refuse('INTERNAL') : fill(v); }
+      if (v === null || typeof v !== 'object') return v;
+      return Array.isArray(v) ? v.map(fillBody) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fillBody(x as JsonTemplate)]));
+    };
+    const q = op.request;
+
+    const stop = new AbortController();
+    let why: ErrorCode = 'CANCELLED';
+    const timer = setTimeout(() => { why = 'TIMEOUT'; stop.abort(); }, limits.timeoutMs);
+    const onAbort = (): void => stop.abort();
+    signal?.addEventListener('abort', onAbort, { once: true });
+    if (signal?.aborted) stop.abort();
+    // Ends the call also when a transport ignores its signal.
+    const stopped = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(new Refusal(why)), { once: true }));
+    stopped.catch(() => {});
+    let response: ProviderResponse;
+    try {
+      if (stop.signal.aborted) refuse('CANCELLED');
+      const wait = rate.reserve(keys);
+      if (wait > 0) refuse('RATE_LIMITED', wait);
+      sent();
+      const exchange = credentials.withCredential(credentialRef, async (credential) => {
+        // The credential may have taken a while. Nothing is sent for a call that has ended.
+        if (stop.signal.aborted) return refuse(why);
+        const how: TransportOptions = { credential, signal: stop.signal, maxBytes: limits.maxBytes };
+        const answer = q.protocol === 'graphql' ? await (options.graphql ?? refuse('OPERATION_UNKNOWN')).query({ protocol: 'graphql', document: q.document, variables: each(q.variables) }, how)
+          : await options.rest.send({ protocol: 'rest', method: q.method, path: fill(q.path, encodeURIComponent), query: { ...(q.method === 'GET' ? each(q.query ?? {}) : {}), ...r.query, ...page }, body: q.method === 'POST' ? fillBody(q.body) as Record<string, unknown> : null, ...(q.method === 'GET' && q.headers ? { headers: { 'cf-r2-jurisdiction': fill(q.headers['cf-r2-jurisdiction']) } } : {}) }, how);
+        // An echo of the credential must not reach the parser, a log or the caller.
+        if (credential.length > 0 && Buffer.from(answer.body).includes(credential)) return refuse('RESPONSE_UNSAFE');
+        return answer;
+      });
+      exchange.catch(() => {});
+      response = await Promise.race([exchange, stopped]);
+    } catch (error) {
+      if (stop.signal.aborted) return refuse(why);
+      if (error instanceof Refusal) throw error;
+      const code = (error as { code?: unknown } | null)?.code;
+      return refuse(code === 'RESPONSE_TOO_LARGE' || code === 'CREDENTIAL_UNAVAILABLE' ? code : 'TRANSPORT_FAILED');
+    } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
+    return envelope(op, response, credentialRef, keys[0].key);
+  }
+
+  function envelope(op: Operation, { status, headers, body }: ProviderResponse, credentialRef: string, rateKey: string): Record<string, unknown> {
+    if (body.byteLength > limits.maxBytes) refuse('RESPONSE_TOO_LARGE');
+    // `Ratelimit: "default";r=0;t=30` says that nothing is left for 30 seconds.
+    const left = /;\s*r=(\d{1,9})\s*;\s*t=(\d{1,6})/.exec(headers['ratelimit'] ?? '');
+    if (left && Number(left[1]) === 0) rate.block(rateKey, Number(left[2]) * 1000);
+    const limited = (codes: number[]): never => {
+      // Without advice, wait as long as Cloudflare blocks a client that went over the limit.
+      const ms = Math.max(1000, seconds(headers['retry-after']) ?? RATE_WINDOW_MS);
+      rate.block(rateKey, ms);
+      return refuse('RATE_LIMITED', ms, codes);
+    };
+    let answer: Record<string, unknown>;
+    try { answer = parseBody(body); } catch (error) {
+      if (status === 429) return limited([]);
+      if (status >= 500) return refuse('PROVIDER_UNAVAILABLE');
+      throw error;
+    }
+    const errors = Array.isArray(answer['errors']) ? answer['errors'] : [];
+    const codes = [...new Set(errors.map((e) => at(e, 'code')).filter((c): c is number => Number.isSafeInteger(c)))].slice(0, 5);
+    if (status === 429 || codes.includes(971)) return limited(codes);
+    if (status === 401 || codes.includes(10000)) credentials.rejected?.(credentialRef);
+    if (status === 401 || status === 403 || codes.includes(10000)) return refuse('PROVIDER_AUTH', null, codes);
+    if (status === 404) return refuse('NOT_FOUND', null, codes);
+    if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', null, codes);
+    if (status >= 400) return refuse('PROVIDER_REFUSED', null, codes);
+    if (status !== 200) return refuse('RESPONSE_MALFORMED');
+    if (op.request.protocol === 'graphql') {
+      // GraphQL reports errors with status 200. The text is only sorted here and never passed on.
+      if (errors.some((e) => at(e, 'extensions.code') === 'budget')) return limited(codes);
+      if (errors.some((e) => /does not have access|not authorized/i.test(String(at(e, 'message'))))) return refuse('NOT_ENTITLED', null, codes);
+      return errors.length || !isObject(answer['data']) ? refuse('PROVIDER_REFUSED', null, codes) : answer;
+    }
+    if (answer['success'] === true && !errors.length) return answer;
+    return answer['success'] === false ? refuse('PROVIDER_REFUSED', null, codes) : refuse('RESPONSE_DRIFT');
+  }
+
+  /** The query for one page, and what follows it. */
+  function pageQuery(op: Operation, state: PageState, size: number): Record<string, string> {
+    const p = op.pagination;
+    if (p.style === 'none') return {};
+    return { per_page: String(size), ...(p.style === 'page' ? { page: String(state.page) } : state.provider === null ? {} : { [p.query]: state.provider }) };
+  }
+  function following(op: Operation, answer: Record<string, unknown>, state: PageState, size: number, seen: number): PageState | null {
+    const p = op.pagination;
+    if (p.style === 'none') return null;
+    if (seen > size) return refuse('RESPONSE_DRIFT');
+    let next: PageState | null;
+    if (p.style === 'cursor') {
+      const provider = at(answer, p.next);
+      if (provider === undefined || provider === null || provider === '') next = null;
+      else if (typeof provider !== 'string' || provider.length > 2048) return refuse('RESPONSE_DRIFT');
+      // The same cursor again would never end.
+      else if (provider === state.provider) return refuse('RESPONSE_MALFORMED');
+      else next = { ...state, page: state.page + 1, provider };
+    } else {
+      const echoed = at(answer, 'result_info.page');
+      if (echoed !== undefined && echoed !== state.page) return refuse('RESPONSE_MALFORMED');
+      const total = at(answer, 'result_info.total_count');
+      if (p.total === 'result_info' && !(Number.isSafeInteger(total) && Number(total) >= 0)) return refuse('RESPONSE_DRIFT');
+      // Cloudflare may send fewer entries than asked for, so neither the size nor a short page shows the end.
+      const all = state.seen + seen;
+      const more = p.total === 'result_info' ? all < Number(total) : seen > 0;
+      // An empty page before the announced end means that the list and its total disagree.
+      if (more && seen === 0) return refuse('RESPONSE_MALFORMED');
+      const last = seen === 0 ? null : digestOf(at(answer, op.result.at));
+      // The same page again means that the page number has no effect.
+      if (last !== null && last === state.last) return refuse('RESPONSE_MALFORMED');
+      next = more ? { ...state, page: state.page + 1, seen: all, last } : null;
+    }
+    if (next && next.page > limits.maxPages) return refuse('PAGINATION_LIMIT');
+    return next;
+  }
+
+  async function run(op: Operation, r: Resolved, receipt: string, start: PageState, context: unknown, given: Record<string, unknown>, signal: AbortSignal | undefined, used: { requests: number }): Promise<{ data: OperationData; withheld: number }> {
+    // Time passes between requests. What was allowed before may not be now, so this runs before and after each one.
+    const check = (): void => {
+      if (authorization.recheck(receipt) !== null) refuse('AUTHORITY_ENDED');
+      const problem = credentialProblem(op, r.target.credentialRef, r.target.accountId, r.params);
+      if (problem) refuse(problem);
+    };
+    const k = op.result.key;
+    const scope = k ? scopeOf(r.target, k.kind, String(r.params['jurisdiction'] ?? 'default')) : '*';
+    const listed = scope !== '*';
+    const p = op.pagination;
+    // Named resources are looked up on as few pages as possible. The caller sees neither pages nor counts.
+    const size = p.style === 'none' ? 0 : listed ? p.maxPerPage : Number(given['pageSize'] ?? p.defaultPerPage);
+    const own = k && op.result.shape === 'one' ? String((k.kind === 'zone' ? r.params['zone_id'] : Object.values(op.input).flatMap((i) => (i.type === 'resource' && i.kind === k.kind ? [r.params[i.param]] : []))[0]) ?? refuse('INTERNAL')) : null;
+    const items: Item[] = [];
+    const flags = new Set<string>();
+    let withheld = 0;
+    let state: PageState | null = start;
+    do {
+      const answer = await send(op, r, pageQuery(op, state, size), signal, check, () => { used.requests += 1; });
+      check();
+      const got = itemsOf(op, answer, r, own);
+      items.push(...got.items); withheld += got.withheld;
+      for (const f of got.flags) flags.add(f);
+      state = following(op, answer, state, size, got.seen);
+    } while (listed && state && items.length < scope.length);
+    if (listed) state = null;
+    const nextCursor = state ? box.seal({ ...state, expiresAt: clock.nowMs() + limits.cursorTtlMs }, context) : null;
+    const data: OperationData = {
+      trust: 'untrusted', operation: op.id, target: r.target.alias, environment: r.target.environment, items,
+      page: { nextCursor, complete: nextCursor === null }, coverage: listed ? 'listed' : 'account', flags: checkContent(items, flags, (value) => options.rendering.flags(value), host), observedAt: nowUtc(clock),
+    };
+    if (!validatorsOf(op).output(data)) refuse('RESPONSE_DRIFT');
+    return { data, withheld };
+  }
+
+  async function invoke(operationId: string, input: unknown, { signal }: { signal?: AbortSignal } = {}): Promise<Answer> {
+    const op = registry.get(operationId);
+    let entry: Record<string, unknown> = { event: host ? 'cloudflare.host-read' : 'cloudflare.read', project: profile.project, operation: op?.id ?? null, registryDigest: registry.digest };
+    let held = false;
+    let reservation: string | null = null;
+    const used = { requests: 0 };
+    try {
+      if (!op || (op.request.protocol === 'graphql' && !options.graphql)) return refuse('OPERATION_UNKNOWN');
+      // A copy, so a caller cannot change the input after the check.
+      let given: Record<string, unknown>;
+      try { given = structuredClone(input) as Record<string, unknown>; } catch { return refuse('INPUT_INVALID'); }
+      if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');
+      if (op.window) { const span = Number(given[op.window.to]) - Number(given[op.window.from]); if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID'); }
+      const r = resolve(registry, profile, op, given);
+      if (!r) return refuse('NOT_AVAILABLE');
+      entry = { ...entry, operationDigest: r.use.operationDigest, target: r.target.alias, environment: r.target.environment, inputDigest: r.use.inputDigest };
+      if (signal?.aborted) refuse('CANCELLED');
+      // The number changes with the content of a cursor, so an older one does not open.
+      const context = { cursor: 2, binding: authorization.binding, targets: targetsDigest, operation: r.use.operationDigest, target: r.target.alias, params: r.params, input: r.use.inputDigest };
+      const start = given['cursor'] === undefined ? { page: 1, provider: null, seen: 0, last: null, expiresAt: 0 } : box.open(String(given['cursor']), context, clock.nowMs()) ?? refuse('CURSOR_INVALID');
+      const wait = rate.waitMs(rateKeys(op, r));
+      if (wait > 0) refuse('RATE_LIMITED', wait);
+      if (running >= limits.maxConcurrent) refuse('BUSY', 1000);
+      const verdict = authorization.authorize(r.use);
+      if (!verdict.allowed) return refuse(authorityCode(verdict.code));
+      entry = { ...entry, authorization: verdict.receipt };
+      running += 1; held = true;
+      if (options.budget) reservation = options.budget.reserve(r.use) ?? refuse('BUDGET_EXHAUSTED');
+      await prepare(r.target.credentialRef, signal);
+      const { data, withheld } = await run(op, r, verdict.receipt, start, context, given, signal, used);
+      if (signal?.aborted) refuse('CANCELLED');
+      // The number of withheld items stays in the audit log. It would tell the caller that they exist.
+      const receipt = audit.record({ ...entry, outcome: 'OK', items: data.items.length, withheld, requests: used.requests, answerDigest: digestOf(data) });
+      return { ok: true, data, receipt };
+    } catch (error) {
+      const refusal = error instanceof Refusal ? error : new Refusal('INTERNAL');
+      let code = refusal.code;
+      let receipt: string | null = null;
+      try { receipt = audit.record({ ...entry, outcome: code, requests: used.requests, providerCodes: refusal.providerCodes }); } catch { code = 'INTERNAL'; }
+      return { ok: false, code, message: ERRORS[code], retryable: RETRYABLE.has(code), retryAfterMs: refusal.retryAfterMs, providerCodes: refusal.providerCodes, receipt };
+    } finally {
+      if (held) running -= 1;
+      // A budget that cannot be settled keeps its reservation, which is the safe side.
+      if (reservation !== null) try { options.budget?.settle(reservation, used); } catch { /* stays reserved */ }
+    }
+  }
+
+  /** Lets the host verify or renew the credential, but no longer than one request may take. */
+  async function prepare(credentialRef: string, signal: AbortSignal | undefined): Promise<void> {
+    if (!credentials.prepare) return;
+    const stop = new AbortController();
+    const abort = (): void => stop.abort();
+    const timer = setTimeout(abort, limits.timeoutMs);
+    signal?.addEventListener('abort', abort, { once: true });
+    if (signal?.aborted) abort();
+    const stopped = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => reject(new Refusal(signal?.aborted ? 'CANCELLED' : 'TIMEOUT')), { once: true }));
+    stopped.catch(() => {});
+    try {
+      if (stop.signal.aborted) refuse('CANCELLED');
+      const work = credentials.prepare(credentialRef, stop.signal);
+      work.catch(() => {});
+      await Promise.race([work, stopped]);
+    } catch (error) { throw error instanceof Refusal ? error : new Refusal('CREDENTIAL_UNAVAILABLE'); } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
+  }
+
+  /** An operation is shown only where the profile, the authority and the credential all allow it now. */
+  function discover(): Discovered[] {
+    return registry.operations.flatMap((op) => {
+      if (op.request.protocol === 'graphql' && !options.graphql) return [];
+      const targets = profile.targets.filter((t) => {
+        const needs = [...Object.values(op.input).flatMap((p) => (p.type === 'resource' ? [p.kind] : [])), ...(op.scope === 'zone' ? ['zone' as const] : []), ...(op.result.key ? [op.result.key.kind] : [])];
+        if (op.accountWide && t.accountWide !== true) return false;
+        if (needs.some((kind) => (kind === 'r2' ? jurisdictionsOf(t).every((j) => scopeOf(t, kind, j).length === 0) : scopeOf(t, kind).length === 0)) || credentialProblem(op, t.credentialRef, t.accountId)) return false;
+        return authorization.visible({ operationId: op.id, operationDigest: registry.digestOf(op.id), capability: op.capability, approval: op.approval, target: t.alias, environment: t.environment, resourceId: `cloudflare/${profile.project}/${op.id}:${t.alias}`, inputDigest: digestOf(null) });
+      }).map((t) => t.alias);
+      return targets.length ? [{ operation: op, targets, inputSchema: inputSchemaOf(op, targets), outputSchema: outputSchemaOf(op) }] : [];
+    });
+  }
+
+  const targets = (): TargetView[] => profile.targets.map((t) => ({ target: t.alias, environment: t.environment, 
+    resources: Object.fromEntries(Object.entries(t.resources).map(([kind, e]) => [kind, e === '*' ? '*' as const : [...new Set(e.map((x) => x.name))]])),
+    ...(t.resources.r2?.length ? { r2: Object.fromEntries(jurisdictionsOf(t).map((j) => { const e = scopeOf(t, 'r2', j); return [j, e === '*' ? e : e.map((x) => x.name)]; })) } : {}),
+  }));
+
+  return Object.freeze({ project: profile.project, registryDigest: registry.digest, discover, targets, invoke });
+}
