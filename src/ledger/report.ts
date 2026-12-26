@@ -15,6 +15,8 @@ export type CohortTask = {
 export type CohortInput = {
   project: string; currency: string; tasks: readonly CohortTask[]; attempts: readonly Reservation[];
   conversions?: readonly Conversion[];
+  /** The parent of each task that worked for another one, from `BudgetLedger.family`. Its cost counts for the listed task above it. */
+  parents?: Readonly<Record<string, string>>;
   /** Categories that cannot occur in this cohort, each with the reason. Every other category needs a record. */
   notApplicable: Partial<Record<CostCategory, string>>;
 };
@@ -58,7 +60,13 @@ export function unitEconomics(input: CohortInput): UnitEconomics {
   const money = (micros: number, r: Reservation): number => convertMicros(micros, r.currency, input.currency, conversions);
   const ids = new Set(input.tasks.map((t) => t.taskId));
   if (ids.size !== input.tasks.length) throw new AxalError('COHORT_INVALID', 'a task is listed twice');
-  if (input.attempts.some((a) => !ids.has(a.taskId))) throw new AxalError('COHORT_INVALID', 'an attempt belongs to a task outside the cohort');
+  /** The listed task that this work was done for. Each attempt counts once, for the nearest one. */
+  const owner = (taskId: string): string => {
+    const seen = new Set<string>();
+    for (let id: string | undefined = taskId; id !== undefined && !seen.has(id); id = input.parents && Object.hasOwn(input.parents, id) ? input.parents[id] : undefined) { if (ids.has(id)) return id; seen.add(id); }
+    throw new AxalError('COHORT_INVALID', 'an attempt belongs to a task outside the cohort');
+  };
+  const owned = input.attempts.map((a) => ({ ...a, taskId: owner(a.taskId) }));
   if (new Set(input.attempts.map((a) => a.id)).size !== input.attempts.length) throw new AxalError('COHORT_INVALID', 'an attempt is listed twice');
   for (const t of input.tasks) {
     if (t.outcome !== 'accepted') continue;
@@ -66,12 +74,12 @@ export function unitEconomics(input: CohortInput): UnitEconomics {
     if (!review || review.verdict !== 'accepted' || review.taskId !== t.taskId) throw new AxalError('COHORT_INVALID', `${t.taskId}: accepted without an accepted review`);
   }
   // A hold that became a reservation is the same attempt, and its amount lives on in that reservation.
-  const attempts = input.attempts.filter((a) => a.replacedBy === null);
+  const attempts = owned.filter((a) => a.replacedBy === null);
   const started = attempts.filter((a) => a.startedAt !== null);
   const settled = started.filter((a) => a.state === 'settled');
   // Evidence-backed "nothing was charged" is a known charge of zero.
   const known = started.filter((a) => a.state === 'settled' || a.state === 'released');
-  const open = input.attempts.filter((a) => a.state === 'reserved' || a.state === 'unresolved');
+  const open = owned.filter((a) => a.state === 'reserved' || a.state === 'unresolved');
   const billed = (rs: readonly Reservation[]): number => sum(rs.map((r) => money(r.billedMicros ?? 0, r)));
   const byCategory = Object.fromEntries(COST_CATEGORIES.map((c) => [c, 0])) as Record<CostCategory, number>;
   const recorded = new Set<string>();

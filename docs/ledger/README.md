@@ -69,7 +69,8 @@ up. Meters: tokens, `hardware_ms`, `energy_mwh`, `sandbox_ms`, `index_bytes`, `r
 
 `unitEconomics` divides the cost of the whole cohort, failures included, by the tasks with an accepted
 Review. It returns `null` and the reasons when a charge is unknown, a cost category was not recorded,
-or nothing was accepted. A percentile needs five observations beyond it: 10 for p50, 100 for p95, 500
+or nothing was accepted. For work that was split up, take the tasks and parents from `ledger.family(taskIds)`:
+each attempt then counts once, for the nearest listed task above it. A percentile needs five observations beyond it: 10 for p50, 100 for p95, 500
 for p99.
 
 ## Limits

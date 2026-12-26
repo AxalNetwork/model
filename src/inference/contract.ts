@@ -28,6 +28,11 @@ export type RuntimeIdentity = {
   contextTokens: number | null; locality: 'local' | 'synthetic' | 'hosted';
 };
 
+/** What a runtime says about the loaded model. A capability that it does not mention is unknown, not absent. */
+export type Discovered = Partial<Record<Capability, boolean>>;
+/** Gets each new piece of the answer. The text is provisional until the call returns. */
+export type OnText = (piece: string) => void;
+
 /** A runtime that serves one model. An absent method is an unsupported capability. */
 export interface ModelAdapter {
   /** True when `close` frees the memory of the model, so the gateway may evict it. */
@@ -35,7 +40,12 @@ export interface ModelAdapter {
   describe(signal: AbortSignal): Promise<RuntimeIdentity>;
   /** Exact prompt size with the chat template applied. */
   countTokens?(messages: readonly Message[], signal: AbortSignal): Promise<number>;
-  chat?(request: ChatRequest, signal: AbortSignal): Promise<ChatResult>;
+  /** True when `chat` calls `onText` while it generates. */
+  readonly streams?: boolean;
+  discover?(signal: AbortSignal): Promise<Discovered>;
+  /** Resolves when the runtime answers. It loads nothing. */
+  ping?(signal: AbortSignal): Promise<void>;
+  chat?(request: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult>;
   embed?(texts: readonly string[], signal: AbortSignal): Promise<{ vectors: number[][]; usage: RawUsage }>;
   /** One score for each document, in the order of the documents. */
   rerank?(query: string, documents: readonly string[], signal: AbortSignal): Promise<{ scores: number[]; usage: RawUsage }>;
@@ -45,7 +55,7 @@ export interface ModelAdapter {
 export const GATEWAY_CODES = [
   'REQUEST_INVALID', 'NOT_AUTHORIZED', 'REVIEW_REQUIRED', 'NO_ELIGIBLE_MODEL', 'UNSUPPORTED_CAPABILITY', 'SENSITIVITY_REFUSED', 'HOSTED_DISABLED',
   'RIGHTS_MISSING', 'RIGHTS_EXPIRED', 'UNQUALIFIED', 'QUALIFICATION_STALE', 'QUALITY_TOO_LOW', 'CONTEXT_EXCEEDED', 'OUTPUT_LIMIT_EXCEEDED',
-  'INSUFFICIENT_MEMORY', 'RATE_MISSING', 'ADAPTER_MISSING', 'EXCLUDED', 'MODEL_BUSY', 'MODEL_MISMATCH', 'EVIDENCE_REFUSED', 'OUTPUT_INVALID', 'OUTPUT_TRUNCATED',
+  'INSUFFICIENT_MEMORY', 'RATE_MISSING', 'ADAPTER_MISSING', 'EXCLUDED', 'MODEL_BUSY', 'MODEL_UNHEALTHY', 'MODEL_MISMATCH', 'EVIDENCE_REFUSED', 'OUTPUT_INVALID', 'OUTPUT_TRUNCATED',
   'MODEL_INVALID', 'MODEL_CONFLICT', 'QUALIFICATION_INVALID',
 ] as const;
 export type GatewayCode = (typeof GATEWAY_CODES)[number];

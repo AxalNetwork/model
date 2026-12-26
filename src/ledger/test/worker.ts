@@ -7,7 +7,9 @@ import { requestOf, settlement, taskOf } from './support.ts';
 const clock = new ManualClock(T1);
 const [path, mode, name] = process.argv.slice(2) as [string, string, string];
 const ledger = new BudgetLedger(openDatabase(path, { clock }), { project: PROJECT, policyVersion: POLICY, clock, isAuthentic: () => true });
-const t = taskOf('shared', { maxCostMicros: 5550 });
+const shared = taskOf('shared', { maxCostMicros: 5550 });
+/** A name that starts with child works on a child of the shared task. */
+const t = name.startsWith('child') ? taskOf(name, { parent: shared.id, maxCostMicros: 2220, maxOutputTokens: 4000, maxInputTokens: 10_000, maxWallMs: 100_000 }) : shared;
 const attempt = (work: () => unknown): string => { try { work(); return 'ok'; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
 
 process.stdout.write('ready\n');
