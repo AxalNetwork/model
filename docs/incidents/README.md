@@ -40,6 +40,7 @@ The release contract is unchanged, and a test pins its digest. Use `observeResou
 - **No release is made up.** `release` is `null` unless a verified record names it, with its repository, commit and evidence digest.
 - **Unknown is never well.** `normal` needs a complete value within its limit. A partial read has a `lowerBound`, not a value. An unknown status names its gap.
 - **The unit is in the name of the signal.** With `comparison: 'share'`, the value stays a count and the threshold is that share worked out as a count.
+  One unit is not confirmed: Cloudflare's page does not state the unit of CPU time, so read `worker-cpu-us` as probably microseconds until a live read shows it.
 - **`stale`** is a gap of this contract only: the source answered with a window too old to speak of now.
 - **`shared`** means that a whole account or zone was measured, so the result is not proven to be this resource's.
 - **One engine takes both kinds.** `engine.releases()` and `engine.resources()` give them apart. A release incident and a resource incident are never merged.
