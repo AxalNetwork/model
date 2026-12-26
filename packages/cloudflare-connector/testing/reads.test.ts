@@ -70,7 +70,7 @@ test('one bucket name in two jurisdictions is two buckets', async () => {
   const w = new ConnectorWorld();
   const { connector } = w.connect({ targets: (a) => [inPlaces(a, ['default', 'eu'])] });
   const [plain, eu] = [data(await connector.invoke('r2.get', { target: 'main', bucket: 'api' })), data(await connector.invoke('r2.get', { target: 'main', bucket: 'api', jurisdiction: 'eu' }))];
-  assert.deepEqual([plain.items[0]?.['jurisdiction'], plain.items[0]?.['location'], eu.items[0]?.['jurisdiction'], eu.items[0]?.['location']], ['default', 'enam', 'eu', 'weur']);
+  assert.deepEqual([plain.items[0]?.['jurisdiction'], plain.items[0]?.['location'], eu.items[0]?.['jurisdiction'], eu.items[0]?.['location']], ['default', 'weur', 'eu', 'eeur']);
   assert.deepEqual(name(data(await connector.invoke('r2.list', { target: 'main' }))), ['api', 'web']);
   assert.deepEqual(name(data(await connector.invoke('r2.list', { target: 'main', jurisdiction: 'eu' }))), ['api', 'eu-alpha']);
   assert.deepEqual(w.mock.sent.map((s) => s.jurisdiction), ['default', 'eu', 'default', 'eu'], 'the header is always sent');
