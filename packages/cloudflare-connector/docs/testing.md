@@ -45,7 +45,7 @@ with 5 calls each; the ranges are the two medians. Network time to Cloudflare is
 
 ## Not proven
 
-- **Any behaviour of the live API.** All products are unverified. See the [checklist](qualification.md).
+- **Any behaviour of the live API.** All products are unverified. See the [checklist](checklist.md).
 - **Real vaults.** Keychain and Secret Service were replaced by a stand-in.
 - **The permissions of a real token.** No management credential exists, so evidence was synthetic.
 - **Answers of a model.** The gates of 98% correct tool and target and 95% correct configuration answers need
@@ -61,7 +61,7 @@ Do this for one operation at a time, and only after the owner approves the run a
 3. Keep the audit entry and compare the answer with the dashboard. Keep no answer, id or token in Git.
 4. Withdraw the grant and show that the next read is refused. Then delete the token.
 5. Record the result in `contracts/qualification.json` and make the documentation again. The
-   [checklist](qualification.md) shows what to look at for each operation.
+   [checklist](checklist.md) shows what to look at for each operation.
 
 ## Recovery
 
