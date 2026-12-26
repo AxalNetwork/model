@@ -7,7 +7,8 @@ that, without showing it a case (#5). Import from `eval/holdout/index.ts`.
 | --- | --- | --- |
 | Make the file and its receipt | On the machine that holds the sealed pack | `buildGuard` |
 | Store the file, for its owner only | Outside every Git worktree | `writeGuard` |
-| Open it, and check everything again | Where memory admits lessons | `openGuard` |
+| Open it, and check everything again | On the same machine | `openGuard` |
+| Answer memory's questions | On the same machine | `holdoutService` |
 
 `buildGuard` refuses unless all of this holds:
 
@@ -29,8 +30,16 @@ salt somebody could test guesses against it.
 
 A receipt is valid for one manifest, one candidate system, one policy version and seven days.
 
+## How memory asks
+
+`holdoutService` is the private side of `holdoutPort` in `src/memory`. Memory uses `boundGuard` with the scope from
+`holdoutScope(manifest, candidate)`. It sends the text of a lesson and gets back `clear` or `overlap`, signed by a
+reviewer and bound to the pack, its revision, the gates and the candidate. The file never leaves the private side. The
+receipt is checked again for each question, so an expired guard stops answering, and then memory admits nothing.
+
 ## Limits
 
+- Somebody who may ask often could find sealed words by trying. The host has to limit and log the questions.
 - The comparison is the one of `src/memory/holdout.ts`. It misses a retelling with other subject words or in another
   language, so the reviewer of a lesson still has to look.
 - `solution` and `identities` come from the owner of the pack. Only the sealed test files are bound by a digest, so a
