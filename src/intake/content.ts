@@ -11,7 +11,8 @@ import { readBook } from './xlsx.ts';
 export const GDOC = 'application/vnd.google-apps.document', GSHEET = 'application/vnd.google-apps.spreadsheet';
 export type Content = { revision: string; trashed: boolean; mimeType: string; body: Uint8Array | object };
 /** Implementations read one approved entry. They never write, search or follow links. */
-export interface ContentReader { read(entry: ManifestEntry): Promise<Content> }
+/** `still` throws once the source may no longer be read. A reader calls it right before it asks for contents, and again while a long read runs. */
+export interface ContentReader { read(entry: ManifestEntry, still: () => void): Promise<Content> }
 
 /** The digest that pins what was read: the bytes of a file, or the contents of a Google document. */
 export const contentDigest = (body: Uint8Array | object): string => (body instanceof Uint8Array ? sha256(body) : digestOf(body));
@@ -36,12 +37,14 @@ export class GoogleContentReader implements ContentReader {
   readonly #g: GoogleReader;
   constructor(g: GoogleReader) { this.#g = g; }
 
-  async read(entry: ManifestEntry): Promise<Content> {
+  async read(entry: ManifestEntry, still: () => void): Promise<Content> {
     const id = /^drive:([\w-]{10,})$/.exec(entry.locator)?.[1];
     if (!id) throw new IntakeError('no reader for this origin');
     const before = await this.#meta(id);
     if (before.trashed || revisionOf(before) !== entry.revision) return { revision: revisionOf(before), trashed: !!before.trashed, mimeType: before.mimeType, body: {} };
+    still();
     const body = await this.#body(id, before.mimeType);
+    still();
     const after = await this.#meta(id);
     if (revisionOf(after) !== revisionOf(before)) throw new IntakeError('source changed while it was read');
     return { revision: revisionOf(after), trashed: !!after.trashed, mimeType: after.mimeType, body };

@@ -41,11 +41,17 @@ export async function syncResearch(o: {
   store.remove('research', denied.map((h) => h.sourceId));
   // An entry or approval that is merely missing may as well come from an empty or half-read file, so many of them stop the run.
   const held = all.filter((h) => !denied.includes(h)), gone = held.filter((h) => { const e = entries.get(h.sourceId); return !e || verdict({ rightsKey: h.rightsKey, revision: e.revision }) !== null; });
-  if ((o.maxRemovedShare !== undefined || gone.length > 1) && gone.length > held.length * (o.maxRemovedShare ?? 0.2)) throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; check the register and the approvals, or allow it explicitly`);
+  // What an earlier run shut away is not dropped bit by bit either. Its removal has to be allowed in so many words.
+  const shut = new Set(store.suspended), still = o.maxRemovedShare === undefined && gone.some((h) => shut.has(h.sourceId));
+  if (still || ((o.maxRemovedShare !== undefined || gone.length > 1) && gone.length > held.length * (o.maxRemovedShare ?? 0.2))) {
+    // Nothing is deleted and no old approval is trusted: what is missing is kept shut until a complete register confirms it.
+    store.suspend(gone.map((h) => h.sourceId), m.asOf);
+    throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; they are kept but not served until a complete register confirms them; check the register and the approvals, or allow the removal explicitly`);
+  }
   store.setDecisions(o.decisions, all.map((h) => h.rightsKey), mark);
   const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && !gone.includes(h) && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
   const changed = new Set(held.filter((h) => !gone.includes(h) && !keep.has(h.sourceId)).map((h) => h.sourceId));
-  store.setApplied(mark);
+  store.setApplied(mark, held.filter((h) => !gone.includes(h)).map((h) => h.sourceId));
   // An old revision goes before the new one is read. If the read fails, there is a gap, which is better than an outdated answer.
   store.remove('research', [...gone.map((h) => h.sourceId), ...changed]);
 

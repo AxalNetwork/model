@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendRevocation, DriveAccessError, GoogleReader, openExport, runIntake, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
+import { appendRevocation, DriveAccessError, GoogleReader, openExport, runExport, type Authority, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
 import { allowRag, AS_OF, config, keyOf, PURPOSE, ROOT, tabsOf, url, type Row } from '../../intake/test/synthetic.ts';
 import { writeXlsx } from '../../intake/test/zip-writer.ts';
 import { ask, EvidenceStore, syncResearch } from '../index.ts';
@@ -31,12 +31,13 @@ function folder(docs: Doc[]): string {
   writeFileSync(join(dir, 'export.json'), JSON.stringify(index));
   return dir;
 }
+const authority = (decisions: RightsDecision[], revocations: () => LedgerEntry[] = () => []): Authority => ({ decisions: () => decisions, revocations, now: () => NOW });
 function world() {
   const store = new EvidenceStore(':memory:'), state = { ledger: [] as LedgerEntry[] }, reads: string[] = [];
   const run = (docs: Doc[], x: { asOf?: string; decisions?: RightsDecision[]; rows?: Row[]; before?: (key: string) => void; share?: number } = {}) => {
     const rows = x.rows ?? docs.map((d): Row => [`A-${d.n}`, d.n, d.revision ?? 'r1']), decisions = x.decisions ?? docs.flatMap((d) => allowed(d.n, d.revision ?? 'r1')), e = openExport(folder(docs));
-    const { manifest } = runIntake(tabsOf(rows, rows), config({ asOf: x.asOf ?? AS_OF, observations: e.observations, decisions, revocations: state.ledger }));
-    const reader: ContentReader = { read: async (entry) => { reads.push(entry.sourceKey); x.before?.(entry.sourceKey); return e.reader.read(entry); } };
+    const { manifest } = runExport(tabsOf(rows, rows), config({ asOf: x.asOf ?? AS_OF, decisions, revocations: state.ledger }), e, authority(decisions, () => state.ledger));
+    const reader: ContentReader = { read: async (entry, still) => { reads.push(entry.sourceKey); x.before?.(entry.sourceKey); return e.reader.read(entry, still); } };
     return syncResearch({ store, manifest, decisions, revocations: () => state.ledger, reader, now: () => NOW, scope: 'engineering', ...(x.share === undefined ? {} : { maxRemovedShare: x.share }) });
   };
   const o = { store, reader: { principal: 'p', purpose: PURPOSE, scopes: ['engineering'], lanes: ['research' as const] }, now: () => NOW, ledger: () => state.ledger };
@@ -113,7 +114,26 @@ test('a source that left the register, the folder or the bin goes, and an empty 
   const decisions = START.flatMap((d) => allowed(d.n));
   await assert.rejects(w.run([], { asOf: '2026-01-18T00:00:00Z', decisions }), /would remove 3 of 3/);
   assert.equal(w.held().length, 3);
-  assert.equal((await w.run([], { asOf: '2026-01-18T00:00:00Z', decisions, share: 1 })).removed, 3);
+  const seats = 'How many seats does the Harbour plan have?', session = 'After how many minutes does a member session end without a request?';
+  assert.equal((await ask(session, w.o)).status, 'abstained', 'kept, but served to nobody');
+  assert.deepEqual([w.store.suspended.length, w.store.halted, w.store.applied!.asOf], [3, '2026-01-18T00:00:00Z', '2026-01-17T00:00:00Z']);
+  // Neither the manifest from before nor an old approval ends the halt, but a complete register does.
+  await assert.rejects(w.run(moved.slice(0, 3), { asOf: '2026-01-17T12:00:00Z' }), /older than the one that was refused/);
+  assert.equal((await ask(session, w.o)).status, 'abstained');
+  await w.run(moved.slice(0, 3), { asOf: '2026-01-18T06:00:00Z' });
+  assert.deepEqual([(await ask(session, w.o)).status, w.store.suspended.length, w.store.halted, (await ask(seats, w.o)).status], ['answered', 0, null, 'abstained']);
+  await assert.rejects(w.run([], { asOf: '2026-01-18T07:00:00Z', decisions }), /would remove 3 of 3/);
+  assert.equal((await w.run([], { asOf: '2026-01-18T07:00:00Z', decisions, share: 1 })).removed, 3);
+});
+
+test('a halt covers cached answers, single passages and only the sources in doubt, and a withdrawal still removes them', async () => {
+  const w = world(); await w.run(START); const q = 'How many times does the relay queue retry a failed delivery?', a = await ask(q, w.o), id = a.claims[0]!.citations[0]!.chunkId, f = { reader: w.o.reader, now: NOW, ledger: w.state.ledger };
+  assert.ok(w.store.recheck(id, f));
+  await assert.rejects(w.run(START.slice(2), { asOf: '2026-01-16T00:00:00Z', decisions: START.flatMap((d) => allowed(d.n)) }), /not served/);
+  assert.deepEqual([w.store.suspended.length, w.store.cachedAnswers, w.store.recheck(id, f), w.store.usableRevision(keyOf(1), f)], [2, 0, null, null]);
+  assert.equal((await ask(q, w.o)).status, 'abstained'); assert.equal((await ask('How many seats does the Harbour plan have?', w.o)).status, 'answered');
+  w.revoke(1); await assert.rejects(w.run(START.slice(2), { asOf: '2026-01-16T00:00:00Z' }), /would remove 1 of 4/, 'what was shut away is not dropped one by one');
+  assert.deepEqual(w.held(), keys(2, 3, 4, 5));
 });
 
 test('an older manifest cannot bring back what a newer one removed', async () => {
@@ -126,9 +146,14 @@ test('files are only read from inside the export folder, and a swapped file is c
   const outside = join(mkdtempSync(join(tmpdir(), 'other-')), 'secret.md'); writeFileSync(outside, 'secret');
   const dir = folder([START[0]!]), set = (file: string) => { const i = JSON.parse(readFileSync(join(dir, 'export.json'), 'utf8')); i.files[0].file = file; writeFileSync(join(dir, 'export.json'), JSON.stringify(i)); };
   symlinkSync(outside, join(dir, 'files', 'link.md'));
-  for (const f of ['../secret.md', outside, 'files/link.md', 'files', 'files/none.md', '']) { set(f); assert.throws(() => openExport(dir), /export:/, f); }
+  for (const f of ['../secret.md', outside, 'files/link.md', 'files', 'files/none.md']) {
+    set(f); const e = openExport(dir), x = runExport(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ decisions: allowed(1) }), e, authority(allowed(1)));
+    assert.match(Object.keys(x.notOpened).join(), /^export:/, f);
+    const s = await syncResearch({ store: new EvidenceStore(':memory:'), manifest: x.manifest, decisions: allowed(1), revocations: () => [], reader: e.reader, now: () => NOW, scope: 's' });
+    assert.deepEqual([s.added, x.manifest.entries.length], [0, 0], f);
+  }
   set('files/1.md');
-  const e = openExport(dir), decisions = allowed(1), { manifest } = runIntake(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ observations: e.observations, decisions }));
+  const e = openExport(dir), decisions = allowed(1), { manifest } = runExport(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ decisions }), e, authority(decisions));
   writeFileSync(join(dir, 'files', '1.md'), 'Another text entirely.');
   const r = await syncResearch({ store: new EvidenceStore(':memory:'), manifest, decisions, revocations: () => [], reader: e.reader, now: () => NOW, scope: 's' });
   assert.deepEqual(r.failed, { digest_mismatch: 1 });
@@ -164,15 +189,15 @@ test('if the new revision cannot be read, the old one is not served in its place
 test('a refused manifest changes nothing, and a changed one is not accepted', async () => {
   const w = world(); await w.run(START, { asOf: '2026-01-16T00:00:00Z' });
   await assert.rejects(w.run(START.slice(0, 4)), /newer manifest/); assert.equal(w.held().length, 5);
-  const e = openExport(folder(START)), decisions = START.flatMap((d) => allowed(d.n)), rows = START.map((d): Row => [`A-${d.n}`, d.n]), { manifest } = runIntake(tabsOf(rows, rows), config({ asOf: '2026-01-17T00:00:00Z', observations: e.observations, decisions }));
+  const e = openExport(folder(START)), decisions = START.flatMap((d) => allowed(d.n)), rows = START.map((d): Row => [`A-${d.n}`, d.n]), { manifest } = runExport(tabsOf(rows, rows), config({ asOf: '2026-01-17T00:00:00Z', decisions }), e, authority(decisions));
   await assert.rejects(syncResearch({ store: w.store, manifest: { ...manifest, entries: manifest.entries.slice(0, 4) }, decisions, revocations: () => [], reader: e.reader, now: () => NOW, scope: 'engineering' }), /digest/);
   assert.equal(w.held().length, 5);
 });
 
 test('rights that end between the last check and the write stop that source only', async () => {
-  const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runIntake(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ observations: e.observations, decisions })), store = new EvidenceStore(':memory:');
+  const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runExport(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ decisions }), e, authority(decisions)), store = new EvidenceStore(':memory:');
   const gone = appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'x', actor: 'owner', at: NOW }); let asked = 0, done = false;
-  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x) => { const c = await e.reader.read(x); done = true; return c; } }, revocations: () => (done && ++asked > 2 ? gone : []) });
+  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x, still) => { const c = await e.reader.read(x, still); done = true; return c; } }, revocations: () => (done && ++asked > 2 ? gone : []) });
   assert.deepEqual([r.failed, store.holding('research')], [{ rights_ended_during_the_run: 1 }, []]);
 });
 
@@ -202,7 +227,7 @@ test('an older run that is still reading cannot write over a newer one', async (
 });
 
 test('a new scope moves every source, and the old readers lose it', async () => {
-  const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runIntake(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ observations: e.observations, decisions })), store = new EvidenceStore(':memory:');
+  const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runExport(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ decisions }), e, authority(decisions)), store = new EvidenceStore(':memory:');
   for (const scope of ['engineering', 'founders']) await syncResearch({ store, manifest, decisions, revocations: () => [], reader: e.reader, now: () => NOW, scope });
   const count = (scope: string) => store.search('relay queue', { reader: { principal: 'p', purpose: PURPOSE, scopes: [scope], lanes: ['research'] }, now: NOW, ledger: [] }).hits.length;
   assert.deepEqual([count('engineering'), count('founders') > 0], [0, true]);
@@ -215,18 +240,18 @@ test('a line that is down stops the run, so nobody takes it for a finished one',
   assert.deepEqual([r.status, r.stoppedBy, r.notReached], ['interrupted', 'access_0', 0]);
 });
 
-test('the command removes a withdrawn text even if its file is gone from the export', () => {
+test('the command removes a withdrawn text even if the register is missing', () => {
   const home = mkdtempSync(join(tmpdir(), 'sync-')), rows: Row[] = [['A-1', 1]], dir = folder(START.slice(0, 1)), base = { decisions: allowed(1) };
   writeFileSync(join(home, 'register.xlsx'), writeXlsx(tabsOf(rows, rows)));
   const put = (more: object) => writeFileSync(join(home, 'config.json'), JSON.stringify(config({ ...base, ...more }))), db = join(home, 'research.db');
   const run = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../sync-cli.ts', import.meta.url)), '--db', db, '--register', join(home, 'register.xlsx'), '--config', join(home, 'config.json'), '--scope', 'engineering', '--now', NOW, '--export', dir], { encoding: 'utf8' });
   put({}); assert.equal(run().status, 0);
-  rmSync(join(dir, 'files', '1.md')); put({ revocations: appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }) });
+  rmSync(join(home, 'register.xlsx')); put({ revocations: appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: NOW }) });
   assert.match(run().stderr, /missing/);
   const s = new EvidenceStore(db, { readOnly: true }); assert.deepEqual(s.holding('research'), []); s.close();
 });
 
-test('approvals that vanish in bulk stop the run and leave everything as it was', async () => {
+test('approvals that vanish in bulk stop the run, delete nothing and shut what is in doubt', async () => {
   const w = world(); await w.run(START);
   for (const decisions of [[], allowed(1)]) await assert.rejects(w.run(START, { asOf: '2026-01-16T00:00:00Z', decisions }), /would remove [45] of 5/);
   assert.equal(w.held().length, 5);
