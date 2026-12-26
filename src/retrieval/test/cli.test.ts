@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '../../intake/index.ts';
-import { gatewayDriver, openAdapters, OverlapReranker, readRegistry, TrigramEmbedder, type AdapterEntry } from '../index.ts';
+import { gatewayDriver, localModelsDriver, openAdapters, OverlapReranker, readRegistry, TrigramEmbedder, type AdapterEntry } from '../index.ts';
 import { corpus, decide, reader, withdraw } from './corpus.ts';
 
 const CLI = fileURLToPath(new URL('../cli.ts', import.meta.url));
@@ -71,23 +71,41 @@ const list = (...adapters: object[]) => { const b = Buffer.from(JSON.stringify({
 
 test('an approved adapter opens, and everything that differs from the approval is refused', () => {
   const NOW = '2026-06-01T00:00:00Z', stand = (adapter: object, digest = ENTRY.digest as string) => () => ({ adapter: adapter as never, digest }), drivers = { 'stand-in': stand(new TrigramEmbedder()), ranker: stand(new OverlapReranker()) };
-  const ok = openAdapters(list(ENTRY, RANK), ['local-embed', 'local-rank'], drivers, NOW);
+  const ok = openAdapters(list(ENTRY, RANK), ['local-embed', 'local-rank'], drivers, () => NOW);
   assert.deepEqual([ok.embedder!.model, ok.reranker!.model], ['trigram-hash/1', 'word-overlap/1']);
   for (const [over, why] of [[{ digest: 'latest' }, /digest/], [{ path: '/x' }, /unknown field/], [{ name: '../x' }, /plain word/], [{ approvedBy: ' ' }, /nobody approved/], [{ dims: 0 }, /vector size/], [{ expiresAt: '2025-01-01T00:00:00Z' }, /no valid time|before it starts/], [{ kind: 'tool' }, /no kind/]] as const) assert.throws(() => list({ ...ENTRY, ...over }), why);
   assert.throws(() => list(ENTRY, ENTRY), /repeated/);
-  const open = (e: object, d: object, now = NOW) => () => openAdapters(list(e), ['local-embed'], d as never, now);
+  const open = (e: object, d: object, now = NOW) => () => openAdapters(list(e), ['local-embed'], d as never, () => now);
   assert.throws(open(ENTRY, { 'stand-in': stand(new TrigramEmbedder(), sha256('other')) }), /another digest/);
   assert.throws(open(ENTRY, { 'stand-in': stand({ ...new TrigramEmbedder(), local: false }) }), /not local/);
   assert.throws(open({ ...ENTRY, dims: 256 }, drivers), /not the approved embedder/); assert.throws(open(ENTRY, { 'stand-in': stand(new OverlapReranker()) }), /not the approved embedder/);
   assert.throws(open(ENTRY, drivers, '2027-01-01T00:00:00Z'), /not in force/); assert.throws(open(ENTRY, drivers, '2025-06-01T00:00:00Z'), /not in force/);
   assert.throws(open({ ...ENTRY, driver: 'constructor' }, drivers), /no such driver/);
-  assert.throws(() => openAdapters(list(ENTRY, { ...ENTRY, name: 'second' }), ['local-embed', 'second'], drivers, NOW), /one kind/);
+  assert.throws(() => openAdapters(list(ENTRY, { ...ENTRY, name: 'second' }), ['local-embed', 'second'], drivers, () => NOW), /one kind/);
 });
 
 test('behind the gateway, a result from other weights is refused at every call', async () => {
   let digest: string = ENTRY.digest;
   const gateway = { run: async (r: { input: { texts: string[] } }) => ({ status: 'completed', modelId: ENTRY.model, modelDigest: digest, output: { kind: 'embeddings', vectors: r.input.texts.map(() => new Array(512).fill(0.5)) } }) };
-  const { embedder } = openAdapters(list({ ...ENTRY, driver: 'gateway' }), ['local-embed'], { gateway: gatewayDriver(gateway as never, 'internal' as never, () => ({}) as never) }, '2026-06-01T00:00:00Z');
+  const { embedder } = openAdapters(list({ ...ENTRY, driver: 'gateway' }), ['local-embed'], { gateway: gatewayDriver(gateway as never, 'internal' as never, () => ({}) as never) }, () => '2026-06-01T00:00:00Z');
   assert.equal((await embedder!.embed(['a', 'b'])).length, 2);
   digest = sha256('swapped'); await assert.rejects(embedder!.embed(['a']), /another model/);
+});
+
+test('models of the shelf open by name and digest, and stop when the approval ends or the shelf withdraws them', async () => {
+  const LAST = '2026-12-30T23:59:59Z', END = '2026-12-31T00:00:00Z';
+  let now = LAST, withdrawn = false, during = () => {}; const refs: string[] = [];
+  const call = <T>(f: () => T) => async () => { if (withdrawn) throw new Error('MODEL_WITHDRAWN'); during(); return f(); };
+  const shelf = {
+    embedder: (ref: string) => { refs.push(ref); return { local: true as const, model: 'e', dims: 512, embed: call(() => [new Float32Array(512)]) }; },
+    reranker: (ref: string) => { refs.push(ref); return { local: true as const, model: 'r', score: call(() => [0.5]) }; },
+  };
+  const open = () => openAdapters(list({ ...ENTRY, driver: 'shelf' }, { ...RANK, driver: 'shelf' }), ['local-embed', 'local-rank'], { shelf: localModelsDriver(shelf) }, () => now);
+  const { embedder, reranker } = open(), both = [() => embedder!.embed(['a']), () => reranker!.score('q', ['a'])];
+  assert.deepEqual(refs, [`${ENTRY.model}@${ENTRY.digest}`, `${RANK.model}@${RANK.digest}`]);
+  for (const f of both) assert.equal((await f()).length, 1);
+  withdrawn = true; for (const f of both) await assert.rejects(f(), /MODEL_WITHDRAWN/); withdrawn = false;
+  for (const f of both) { now = LAST; during = () => { now = END; }; await assert.rejects(f(), /not in force/, 'it ended during the call'); }
+  let ran = false; during = () => { ran = true; };
+  for (const f of both) await assert.rejects(f(), /not in force/); assert.ok(!ran, 'an ended approval sends nothing to the model');
 });

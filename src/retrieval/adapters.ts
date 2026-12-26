@@ -41,20 +41,26 @@ export function readRegistry(bytes: Uint8Array, pin: string): AdapterRegistry {
   return r;
 }
 
-/** Opens the named adapters, at most one of each kind. Anything that is not exactly as approved is refused before use. */
-export function openAdapters(registry: AdapterRegistry, names: readonly string[], drivers: Readonly<Record<string, Driver>>, now: string): Adapters {
+/**
+ * Opens the named adapters, at most one of each kind. Anything that is not exactly as approved is refused before use. The
+ * approval is checked again before and after every call, so an adapter that was handed out stops when its approval ends.
+ */
+export function openAdapters(registry: AdapterRegistry, names: readonly string[], drivers: Readonly<Record<string, Driver>>, now: () => string): Adapters {
   const out: Adapters = {};
   for (const name of names) {
     const e = registry.adapters.find((x) => x.name === name);
     if (!e) return refuse('no approved adapter has this name');
-    if (utcMs(e.approvedAt) > utcMs(now) || utcMs(e.expiresAt) <= utcMs(now)) refuse('the approval is not in force');
+    const from = utcMs(e.approvedAt), until = utcMs(e.expiresAt);
+    const inForce = () => { const t = utcMs(now()); if (!(t >= from && t < until)) refuse('the approval is not in force'); };
+    const guarded = async <T>(call: () => Promise<T>): Promise<T> => { inForce(); const r = await call(); inForce(); return r; };
+    inForce();
     if (!Object.hasOwn(drivers, e.driver)) refuse('this program has no such driver');
     if (out[e.kind]) refuse('two adapters of one kind were asked for');
     const { adapter, digest } = drivers[e.driver]!(Object.freeze({ ...e }));
     if (adapter.local !== true) refuse('the adapter is not local');
     if (digest !== e.digest) refuse('the model has another digest than the approved one');
-    if (e.kind === 'embedder') { const a = adapter as Embedder; if (typeof a.embed !== 'function' || a.dims !== e.dims) refuse('the adapter is not the approved embedder'); out.embedder = a; }
-    else { const a = adapter as Reranker; if (typeof a.score !== 'function') refuse('the adapter is not a reranker'); out.reranker = a; }
+    if (e.kind === 'embedder') { const a = adapter as Embedder; if (typeof a.embed !== 'function' || a.dims !== e.dims) refuse('the adapter is not the approved embedder'); out.embedder = { local: true, model: a.model, dims: a.dims, embed: (texts) => guarded(() => a.embed(texts)) }; }
+    else { const a = adapter as Reranker; if (typeof a.score !== 'function') refuse('the adapter is not a reranker'); out.reranker = { local: true, model: a.model, score: (query, texts) => guarded(() => a.score(query, texts)) }; }
   }
   return out;
 }
@@ -66,4 +72,12 @@ export function openAdapters(registry: AdapterRegistry, names: readonly string[]
 export const gatewayDriver = (gateway: InferenceGateway, sensitivity: Sensitivity, context: CallContext): Driver => (e) => {
   const model = { id: e.model, digest: e.digest, sensitivity };
   return { adapter: e.kind === 'embedder' ? gatewayEmbedder(gateway, { ...model, dims: e.dims! }, context) : gatewayReranker(gateway, model, context), digest: e.digest };
+};
+
+/** What `LocalModels` of `src/inference` (pull request 77) offers. It enforces its own approval at each call and can withdraw a model. */
+export type ModelShelf = { embedder(ref: string): Embedder; reranker(ref: string): Reranker };
+/** The driver for that shelf. A model has to be approved in both lists, under the same digest. */
+export const localModelsDriver = (models: ModelShelf): Driver => (e) => {
+  const ref = `${e.model}@${e.digest}`;
+  return { adapter: e.kind === 'embedder' ? models.embedder(ref) : models.reranker(ref), digest: e.digest };
 };

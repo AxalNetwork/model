@@ -111,8 +111,9 @@ last line lists the ids of failed cases and no question text. Keep real question
 
 `--models` adds searches with a local embedder, a reranker, or both, by the names in a list that the host approved. The list is a
 JSON file, `retrieval-adapters/1`, with the driver, model, digest, approver and expiry of each. `AXAL_ADAPTERS` holds its path and
-`AXAL_ADAPTERS_SHA256` its digest. An edited list is refused, and nothing on the command line can load code. `gatewayDriver` runs an
-entry through the gateway of `src/inference`. The command itself has no real driver yet, because no model is approved. `synthetic`
+`AXAL_ADAPTERS_SHA256` its digest. An edited list is refused, and nothing on the command line can load code. The approval is checked at
+every call, so a model stops when it ends. `gatewayDriver` runs an entry through the gateway of `src/inference`, and `localModelsDriver`
+through its `LocalModels`. The command itself has no real driver yet, because no model is approved. `synthetic`
 uses two stand-ins that know no meaning. A model that is not local is refused before it sees a passage. **No real model was
 measured**: no weights are approved, and the download host is blocked in this environment.
 
