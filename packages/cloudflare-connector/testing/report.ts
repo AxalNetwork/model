@@ -17,7 +17,7 @@ export function costAttribution(): { bills: number; balanced: number; movedWitho
     const charges = Array.from({ length: 1 + (n * 7) % 23 }, (_, i) => ({ day: `2026-12-${String(1 + i % 9).padStart(2, '0')}`, service: ['Workers', 'D1', 'R2', 'Argo'][(n + i) % 4] ?? 'R2', costMicros: (n * 7_919 + i * 104_729) % 9_999_991, currency: 'USD', zone: (n + i) % 5 === 0 ? 'main-zone' : null, outside: false, quantity: 1, unit: 'x' }));
     const rules: AttributionRule[] = n % 3 === 0 ? [{ service: 'Workers', resource: 'site', share: 0.37, approvedBy: 'human:owner-1' }] : [];
     const r = attribute({ state: 'read', complete: true, charges } satisfies Bill, rules); const sum = (list: { costMicros: number }[]): number => list.reduce((a, x) => a + x.costMicros, 0);
-    if (sum(r.direct) + sum(r.shared) + sum(r.allocated) === r.totalMicros && r.totalMicros === sum(charges)) balanced += 1;
+    if (sum(r.direct) + sum(r.shared) + sum(r.allocated) + r.outsideMicros === r.totalMicros && r.totalMicros === sum(charges)) balanced += 1;
     if (rules.length === 0) moved += sum(r.allocated);
     total += r.totalMicros ?? 0; direct += sum(r.direct); shared += sum(r.shared); allocated += sum(r.allocated);
   }

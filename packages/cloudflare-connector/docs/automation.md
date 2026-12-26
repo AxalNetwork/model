@@ -21,24 +21,60 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
 | Step | Rule |
 | --- | --- |
 | Detect | Fixed limit, share of all requests, or factor over the median of earlier windows |
-| Classify | Related resources give one incident. Cost and build failures stay separate |
+| Classify | Related resources of one account and one environment give one incident. Cost and build failures stay separate |
 | Propose | One step: read more, draft a task, or roll back a development Worker |
 | Approve | A person approves the digest of the plan. A proposal expires after four hours |
 | Execute | Through the operations engine, at most three changes a day |
-| Verify | Closes only on normal evidence from a window after the change, about the live version |
+| Verify | Closes only when **every** alarm of the incident is normal in a later window. After a change, that window is about the live version |
 
+- **Two accounts can use one alias.** Numbers, baselines, releases and incidents are kept by account, alias and
+  environment. Give releases by `resourceKey({ account, resource })`.
+- **An old window says nothing about now.** If it ended more than three windows and three hours ago, the answer is
+  `WINDOW_TOO_OLD`, even if it was read a moment ago.
 - **Unknown is not normal.** Missing, stale, late or thinly sampled data raises no alarm and closes nothing. It is
   listed under `missing`. One exception: if the part that was seen is already over a fixed limit, that is an alarm.
 - **A release is blamed** only if the live version had all traffic in the window, and the same signal was normal under
   the version before it.
 - **Weak evidence leads to more reading.** An inconclusive release diagnosis (#20) never leads to a change.
 - **Production gets a task**, never a change. `toTask` gives the planner (#14) a valid record that writes nothing.
-- **Stop.** Anyone can stop at once. Watching goes on. Approvals from before the stop stay void.
+- **Stop.** Anyone can stop at once. Watching goes on. Approvals from before the stop stay void, and
+  nobody can approve during one. A stop that cannot be read counts as a stop.
+
+## Records for the incident engine
+
+`handOver` turns each verdict into `axal.resource-observation/1` and gives it to a port. Session 03 owns that record and
+its engine (#29). The type here is a copy until it is published.
+
+- Development and shared resources, and those without a release, have a place in this record.
+- A verdict that cannot be sent is counted under `dropped` or `refused`, with the reason.
+- `release` is a link and never the identity. It is set only for a Worker, when a deployment record shows that one
+  commit had all the traffic in the window. A queue, a database or a bill never gets one.
+
+## Who hears of it
+
+`Escalation` decides which role should hear what. It changes no incident, and **no sink that reaches somebody exists**:
+the only type is a memory sink that signs a mock receipt.
+
+| Notice | When |
+| --- | --- |
+| `OPENED` | At once, to `on-call` |
+| `ESCALATED` | After 15 minutes to `incident-lead`, after an hour to `owner`. An answer of a person gives four quiet hours |
+| `BLOCKED` | At once, to `incident-lead` |
+| `CLOSED` | Once, if somebody was told before. Never for missing evidence |
+| `HELD_BACK` | More than ten in an hour. It has the count, and the others stay stored |
+
+A notice has codes, a role and the alias of the resource. It has no field for text. Without a valid receipt it waits.
+
+## Trying a local action
+
+`simulateLocal` does an action such as `task.draft` on a copy, undoes it, and compares the digests. It writes nothing.
+It refuses everything that touches Cloudflare (`NOT_LOCAL`), and everything during a stop (`STOPPED`).
 
 ## Interfaces to other sessions
 
 - `IncidentTimeline` in [`timeline.ts`](../automation/timeline.ts) is what this module needs from #29. Its interface is
-  not published yet, so tests use a memory version. Entries have an id and can arrive twice after a crash. If the
+  not published yet, so tests use a memory version. Entries hold codes and no text, name the resource and no release, have an
+  id and can arrive twice after a crash. If the
   timeline is down, they wait.
 - Evidence uses the `EvidenceItem` and `Diagnosis` types of `src/diagnosis`.
 - Approvals are the shared `Decision` record, checked with `refusalOf` from `src/coordination`.
@@ -66,6 +102,7 @@ Mock evidence never counts, and neither does the answer of a person who saw the 
 | `STATE_CONFLICT` | The step does not fit the state of the incident |
 | `NOTHING_TO_APPROVE` | The proposal changes nothing |
 | `PLAN_MISMATCH` | The plan does something else than the proposal, or leaves development |
+| `STOPPED` | Everything is stopped |
 | `HUMAN_REQUIRED`, `NOT_ALLOWED`, `NOT_AUTHENTIC` | The answer is not a valid decision of a person |
 
 An incident that is `blocked` waits for a person. The reason says why, for example `NOT_REPAIRED`, `STOPPED`,
@@ -77,13 +114,14 @@ An incident that is `blocked` waits for a person. The reason says why, for examp
 node --disable-warning=ExperimentalWarning packages/cloudflare-connector/testing/report.ts
 ```
 
-Everything comes from synthetic accounts and takes about a second.
+Everything comes from synthetic accounts. `testing/evidence.ts` gives the same without the times of the machine, with a
+digest of the code and of the result. Anybody can repeat it, and compare with `evidence.ts <digest>`.
 
 | Measure | Result on the mock |
 | --- | --- |
 | Incident class: recall, precision, false alarms in 25 healthy situations | 29 of 29, 29 of 29, 0 |
-| Posture, two blind sets at first sight: recall, precision | 97.2% and 99.0%, 98.1% and 99.0% |
-| Posture, false alarms at first sight | 1.7% and 0.9% |
+| Posture, three blind sets at first sight: recall | 97.2%, 99.0%, 98.0% |
+| Posture, critical violations at first sight | 85 of 88, 83 of 85, 60 of 62. The gate asks for all |
 | Deployments, recoveries | 10 of 10, 10 of 10 |
 | Interrupted deployments left inconsistent | 0 of 95 |
 | Interrupted incidents back in a known state in time | 20 of 20, slowest 135 s of simulated time |
@@ -97,4 +135,4 @@ of accuracy.
 
 - Real telemetry, real people in shadow mode, real cost and production latency.
 - The limits in `RULES` are first proposals. They need real baselines.
-- Notifications. Nothing is sent to anybody.
+- Notifications that reach somebody.

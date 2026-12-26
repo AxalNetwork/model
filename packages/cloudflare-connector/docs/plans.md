@@ -32,8 +32,29 @@ covers all of it, so an edited plan is refused. There is no shell command in it.
 ## StudioOS release
 
 Production stays in StudioOS's own workflow. A production plan only holds a `handoff`: the workflow, the commit and the
-six required checks. `releaseBlockers` repeats the admission rules, so missing evidence shows up early. Green checks do
-not unlock a plan here. `wranglerConflicts` names settings that would break the current `wrangler.toml`, such as path
+names of the checks. Nothing here unlocks it, however good the evidence is.
+
+StudioOS has two gates, and they ask for different checks:
+
+| Gate | Checks at StudioOS commit `3623f3b15a` | Function |
+| --- | --- | --- |
+| Merge rules of `main` | 7, among them `Dependency Review`, which runs in the merge queue and never on `main` | `admissionBlockers` |
+| Admission of the release workflow | 6 runs on `main` | `releaseBlockers` |
+
+Before a release is proposed, `admissionBlockers` compares fresh evidence for the exact commit. The numbers above are
+no authority: the merge rules are read again, and any difference from the profile stops the proposal.
+
+| Blocker | When |
+| --- | --- |
+| `RULESET_MISSING`, `_STALE`, `_INCOMPLETE`, `_OTHER_COMMIT`, `_OTHER_REPOSITORY`, `_AMBIGUOUS` | The merge rules were not read in full for this commit in the last 15 minutes |
+| `RULESET_CHECK_NEW`, `RULESET_CHECK_GONE` | A check was added, removed or renamed. A person updates the profile |
+| `MERGE_CHECK_MISSING`, `MERGE_CHECK_NOT_GREEN`, `CHECK_AMBIGUOUS` | No green run for this commit, or another workflow uses the name of the check |
+| `ENVIRONMENT_UNKNOWN`, `_MISSING`, `_AMBIGUOUS`, `_STALE` | There is not exactly one environment with this name |
+| `ROLLBACK_TARGET_MISSING`, `_INVALID`, `_IS_CANDIDATE`, `_GONE`, `_UNKNOWN`, `_STALE`, `ROLLBACK_BLOCKED` | There is no version to go back to |
+| `ROLLBACK_TARGET_NOT_APPROVED` | No person approved this exact version |
+
+A commit that skipped the merge queue has no `Dependency Review` run, so it is refused.
+ `wranglerConflicts` names settings that would break the current `wrangler.toml`, such as path
 routes, `workers_dev`, source maps or other queue settings. The facts are in
 [`profiles/studioos-release.json`](../operations/profiles/studioos-release.json), read at StudioOS commit `3623f3b15a`.
 
@@ -71,6 +92,19 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 
 For `needs_person`, read `result(id)`. It lists each step and what is known about it. Compare the state with
 `previous.digest` in the plan, then make a new plan from the state as it is now. Do not run the old one again.
+
+## Is the problem gone?
+
+`succeeded` says that the new state is there. `verifyRemediation` says whether it helped. It needs the names of the
+checks that must be good, and looks that began after the change.
+
+| Verdict | When |
+| --- | --- |
+| `verified` | The operation succeeded and every required check is good |
+| `failed` | A look after the change shows the problem |
+| `unverified` | Something is missing, unknown, too old or from before the change |
+
+`postureCheck` turns a posture report into such a check. An exception is not a fix.
 
 ## Evidence
 

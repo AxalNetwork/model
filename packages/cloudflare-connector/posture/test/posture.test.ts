@@ -46,7 +46,7 @@ test('expressions: which requests of the zone a rule can match', () => {
     ['cf.zone.name in {"a.test" "example.test"}', 'all'], ['cf.zone.name ne "example.test"', 'none'], ['not cf.zone.name eq "other.test"', 'all'], ['http.host eq "x"', 'some'], ['http.host eq "x" or true', 'all'], ['http.request.uri.path contains " or true"', 'some'],
     ['(http.host eq "a") and (cf.zone.name eq "other.test")', 'none'], ['http.user_agent eq "a\\" or true or \\""', 'some'],
   ] as const) assert.equal(reach(text, facts), want, text);
-  for (const [text, want] of [['ssl or not ssl', 'all'], ['ssl and not ssl', 'none'], ['http.host eq "a" or http.host ne "a"', 'all'], ['(ssl and cf.x) or not (cf.x and ssl)', 'all'], ['http.host in $hosts', 'undecided'], ['ip.src in $office', 'some'], ['not ip.src in $office', 'most'], ['http.host eq "a" and not ip.src in $office', 'some'], ['cf.zone.name in $zones', 'undecided'], ['http.host in $hosts or true', 'all'], ['http.host in $hosts and false', 'none'], [Array.from({ length: 13 }, (_, i) => `cf.a${i}`).join(' or '), 'undecided']] as const) assert.equal(reach(text, facts), want, text);
+  for (const [text, want] of [['ssl or not ssl', 'all'], ['ssl and not ssl', 'none'], ['http.host eq "a" or http.host ne "a"', 'all'], ['(ssl and cf.x) or not (cf.x and ssl)', 'all'], ['http.host in $hosts', 'undecided'], ['ip.src in $office', 'some'], ['not ip.src in $office', 'most'], ['http.host eq "a" and not ip.src in $office', 'some'], ['cf.zone.name in $zones', 'undecided'], ['cf.zone.name in $zones and http.host eq "a"', 'undecided'], ['http.host in $hosts or true', 'all'], ['http.host in $hosts and false', 'none'], [Array.from({ length: 13 }, (_, i) => `cf.a${i}`).join(' or '), 'undecided']] as const) assert.equal(reach(text, facts), want, text);
   assert.equal(reach('cf.zone.plan eq "ENT"', { ...facts, plan: null }), 'undecided');
   assert.equal(reach('cf.zone.plan eq "ENT" and false', { ...facts, plan: null }), 'none');
   for (const [text, want] of [['not (not cf.x)', true], ['!(!(cf.x))', true], ['not not not cf.x', false], ['http.host eq "h" and not (not cf.x)', true], ['not (not cf.x and ssl)', false]] as const) assert.equal(testsFlag(text, 'cf.x', 'h'), want, text);
@@ -108,6 +108,16 @@ test('the collector pages through long lists, and says when it could not finish'
   const cut = open(capture); const events = cut.port.fault; cut.port.fault = (r) => (r.path.endsWith('/dns_records') && r.query['page'] === '3' ? 'drop' : events(r));
   const partial = await collect(cut.at, cut.target);
   assert.equal(partial.dns.state === 'read' && partial.dns.complete, false); assert.equal(state(checkPosture(partial, base.baseline), 'dns.unlisted_host'), 'unknown');
+});
+
+test('smaller pages than asked for, without a total, hide nothing', async () => {
+  const { capture } = fresh(); if (capture.dns.state !== 'read') return;
+  for (let i = 0; i < 70; i += 1) capture.dns.value.records.push({ id: `x${i}`, type: 'TXT', name: `t${i}.example.test`, content: '-', proxied: false });
+  capture.dns.value.records.push({ id: 'last', type: 'A', name: 'late.example.test', content: '203.0.113.1', proxied: true }); const rows = capture.dns.value.records;
+  for (const cap of [20, 50, 1_000]) {
+    const o = open(capture); const events = o.port.fault; o.port.fault = (r) => { if (!r.path.endsWith('/dns_records')) return events(r); assert.ok(Number(r.query['per_page']) <= 50); const n = cap === 1_000 ? 0 : Number(r.query['page']) - 1; return ok({ success: true, errors: [], result: rows.slice(n * cap, (n + 1) * cap) }); };
+    const got = await collect(o.at, o.target); assert.equal(got.dns.state === 'read' && got.dns.value.records.length, rows.length, `pages of ${cap}`); assert.equal(state(checkPosture(got, base.baseline), 'dns.unlisted_host'), 'violated', `pages of ${cap}`);
+  }
 });
 
 test('each refused endpoint becomes an unknown section, and a rate limit stops the rest', async () => {

@@ -1,5 +1,5 @@
 import type { MockExecutor, Plan, Step } from './contract.ts';
-import { releaseBlockers, type Candidate, type ReleaseProfile } from './release.ts';
+import { admissionBlockers, type AdmissionContext, type ReleaseEvidence } from './admission.ts';
 import { applyStep, stateDigest } from './state.ts';
 import { assertPlan } from './plan.ts';
 
@@ -17,7 +17,7 @@ export type Preview = {
 };
 
 /** Reads the state and simulates every step. It never calls `apply`. */
-export async function preview(plan: Plan, port: Pick<MockExecutor, 'read'>, release?: { candidate: Candidate; profile: ReleaseProfile }): Promise<Preview> {
+export async function preview(plan: Plan, port: Pick<MockExecutor, 'read'>, release?: { evidence: ReleaseEvidence } & AdmissionContext): Promise<Preview> {
   assertPlan(plan);
   const blockers: string[] = plan.execution.mode === 'disabled' ? [...plan.execution.reasons] : [];
   const warnings: string[] = [];
@@ -29,8 +29,9 @@ export async function preview(plan: Plan, port: Pick<MockExecutor, 'read'>, rele
       for (const step of plan.steps) { state = applyStep(state, step.do); if (stateDigest(state) !== step.after) { blockers.push('SIMULATION_DIFFERS'); break; } }
     }
   } catch { blockers.push('STATE_UNREADABLE'); }
-  if (plan.handoff) blockers.push(...(release ? releaseBlockers(release.candidate, release.profile) : ['RELEASE_EVIDENCE_MISSING']));
-  if (release && release.candidate.rollbackClass !== 'auto') warnings.push(release.candidate.rollbackClass === null ? 'ROLLBACK_CLASS_UNKNOWN_IS_MANUAL' : `ROLLBACK_CLASS_${release.candidate.rollbackClass.toUpperCase().replace('-', '_')}`);
+  if (plan.handoff) blockers.push(...(!release ? ['RELEASE_EVIDENCE_MISSING'] : [...(release.evidence.candidate.commitSha === plan.handoff.commitSha ? [] : ['RELEASE_OTHER_COMMIT']), ...admissionBlockers(release.evidence, release)]));
+  const rollback = release?.evidence.candidate.rollbackClass;
+  if (rollback !== undefined && rollback !== 'auto') warnings.push(rollback === null ? 'ROLLBACK_CLASS_UNKNOWN_IS_MANUAL' : `ROLLBACK_CLASS_${rollback.toUpperCase().replace('-', '_')}`);
   if (plan.change.kind === 'database.migrate') { if (plan.change.oldCodeCompatible !== 'yes') warnings.push('OLD_CODE_MAY_BREAK'); if (plan.change.files.some((f) => !f.additive)) warnings.push('NOT_ONLY_ADDITIVE'); }
   if (plan.change.kind === 'access.set' && plan.change.policy === 'bypass') warnings.push('BYPASS_IS_NOT_LOGGED');
   if (plan.steps.some((s) => s.undo === null && s.do.action !== 'upload_version')) warnings.push('LEAVES_A_RESOURCE_BEHIND');

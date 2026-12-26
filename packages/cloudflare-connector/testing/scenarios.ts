@@ -6,12 +6,12 @@ import { freshness, observed, seal, unknown, type Measured, type Observation, ty
 const HOUR = 3_600_000;
 export const NOW = Date.parse('2026-12-24T12:00:00.000Z');
 export const TOPOLOGY: Topology = { 'site-dev': { related: ['jobs', 'main-db', 'site-host'] } };
-type Point = { signal: string; metric: string; resource: string; labels?: Record<string, string>; hoursAgo?: number; value: number | Measured; unit?: Unit; sampling?: Sampling; readHoursAgo?: number };
+type Point = { signal: string; metric: string; resource: string; labels?: Record<string, string>; hoursAgo?: number; value: number | Measured; unit?: Unit; sampling?: Sampling; readHoursAgo?: number; account?: string; environment?: Observation['resource']['environment'] };
 export function point(p: Point, now = NOW): Observation {
   const to = now - (p.hoursAgo ?? 1) * HOUR + HOUR; const window = { from: toUtc(to - HOUR), to: toUtc(to) };
   return seal({
     signal: p.signal, metric: p.metric, labels: p.labels ?? {}, window, value: typeof p.value === 'number' ? observed(p.value) : p.value, unit: p.unit ?? 'requests', aggregate: 'sum', series: [], sampling: p.sampling ?? { state: 'unsampled' }, completeness: { state: 'complete', expectedBuckets: 1, seenBuckets: 1 }, attribution: { state: 'direct' }, caveats: [],
-    resource: { alias: p.resource, kind: 'worker', environment: 'development', account: 'dev-account' }, provenance: { template: 't', dataset: 'd', requestDigest: `sha256:${'0'.repeat(64)}`, responseDigest: null, requests: 1, verification: 'mock-only', documentation: 'https://developers.cloudflare.com/' }, freshness: freshness(now - (p.readHoursAgo ?? 0) * HOUR, window.to, HOUR),
+    resource: { alias: p.resource, kind: 'worker', environment: p.environment ?? 'development', account: p.account ?? 'dev-account' }, provenance: { template: 't', dataset: 'd', requestDigest: `sha256:${'0'.repeat(64)}`, responseDigest: null, requests: 1, verification: 'mock-only', documentation: 'https://developers.cloudflare.com/' }, freshness: freshness(now - (p.readHoursAgo ?? 0) * HOUR, window.to, HOUR),
   });
 }
 type Values = { requests: number; errors: number; exceeded?: number; cpu?: number };
@@ -32,7 +32,7 @@ const STEADY = release(80);
 const replaced: ReleaseHistory = { state: 'read', complete: true, deployments: [{ at: toUtc(NOW), versions: [{ ref: 'ver_c', percentage: 100 }] }, ...(release(1) as Extract<ReleaseHistory, { state: 'read' }>).deployments] };
 
 export type Scenario = { id: string; title: string; observations: Observation[]; releases?: Record<string, ReleaseHistory>; expect: IncidentClass[] };
-const s = (id: string, title: string, expect: IncidentClass[], observations: Observation[], history: ReleaseHistory = STEADY): Scenario => ({ id, title, expect, observations, releases: { 'site-dev': history } });
+const s = (id: string, title: string, expect: IncidentClass[], observations: Observation[], history: ReleaseHistory = STEADY): Scenario => ({ id, title, expect, observations, releases: { 'dev-account/site-dev': history } });
 export const SCENARIOS: readonly Scenario[] = [
   s('reg-1', 'errors begin with the live version', ['release-regression'], [...quiet(), ...worker({ requests: 5_000, errors: 900 })], release(1)),
   s('reg-2', 'CPU limits are hit from the live version on', ['release-regression'], [...quiet(), ...worker({ requests: 5_000, errors: 400, exceeded: 400, cpu: 50_000 })], release(1)),

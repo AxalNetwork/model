@@ -63,7 +63,7 @@ export type Plan = {
   handoff: Handoff | null;
 };
 /** Production goes through StudioOS's own release. This says what to give it and starts nothing. */
-export type Handoff = { repository: string; workflow: string; environment: string; commitSha: string; requiredChecks: string[]; notes: string[] };
+export type Handoff = { repository: string; workflow: string; environment: string; commitSha: string; requiredChecks: string[]; mergeChecks: string[]; notes: string[] };
 
 export type StateRead = { state: WorkerState; observedAt: string };
 export type Applied = { outcome: 'applied' } | { outcome: 'refused'; code: string };
