@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { deriveId, digestOf, seal, sha256 } from '#shared';
 import { POLICY, PROJECT, TASK_ID, World, signerOf, type SyntheticPrincipal } from '../../security/testing.ts';
-import { holdoutFile } from '../../src/memory/index.ts';
+import { boundGuard, holdoutFile } from '../../src/memory/index.ts';
 import { QUOTA, loadGates, publishManifest, type PrivatePack, type SplitManifest } from '../spec/index.ts';
-import { HOLDOUT_REFUSALS, buildGuard, familyDigest, openGuard, writeGuard, type GuardInput, type GuardReceipt, type GuardStatement, type PrivateEvidence } from './index.ts';
+import { HOLDOUT_REFUSALS, buildGuard, familyDigest, holdoutScope, holdoutService, openGuard, writeGuard, type GuardInput, type GuardReceipt, type GuardStatement, type PrivateEvidence } from './index.ts';
 
 const PIN = '3623f3b15ad60125d276023c5792a72af5f82527';
 const BOUNDARY = '2026-11-20T00:00:00.000Z';
@@ -194,4 +194,34 @@ test('the private file is written once, for its owner only, and never into a wor
   assert.equal(codeOf(() => { writeGuard(path, built.file); }), 'EEXIST');
   mkdirSync(join(dir, 'repo', '.git'), { recursive: true }); mkdirSync(join(dir, 'repo', 'deep'));
   assert.deepEqual([codeOf(() => { writeGuard(join(dir, 'repo', 'deep', 'g'), built.file); }), codeOf(() => { writeGuard(join(dir, 'none', 'g'), built.file); })], ['PLACE_NOT_PRIVATE', 'PLACE_NOT_PRIVATE']);
+});
+
+test('memory asks across the border, and the answer is one signed word about this pack and candidate', () => {
+  const w = new World();
+  const serve = (over: object = {}) => holdoutService({ file: built.file, receipt: built.receipt, want, engine: w.engine, clock: w.clock, signer: signerOf('agent:reviewer-1'), ...over });
+  const seen: unknown[] = [];
+  const ask = (port: ReturnType<typeof serve>, over: object = {}) => boundGuard({ port, clock: w.clock, authority: w.engine, directory: w.engine.directory, scope: holdoutScope(good.manifest, candidate), reviewer: 'agent:reviewer-1', cases: 100, maxKeysOnly: 0, record: (r) => seen.push(r), ...over });
+  const mine = [prose(5007, 30)], lesson = ['The route answers 404 for an unknown id.'];
+  const port = serve(), memory = ask(port);
+  assert.deepEqual([memory.overlaps(mine, []), memory.overlaps(lesson, []), seen.length], [true, false, 2]);
+  const text = JSON.stringify(seen);
+  for (const secret of [good.salt, 'qual-synthetic', 'family-', hash(7), prose(5007, 1), ...built.file.keys.slice(0, 20), ...built.file.meaning.slice(0, 5)]) assert.ok(!text.includes(secret), secret.slice(0, 20));
+
+  // Another pack, revision, policy or candidate is another question.
+  const scope = holdoutScope(good.manifest, candidate);
+  for (const other of [holdoutScope({ ...good.manifest, revision: 4 }, candidate), holdoutScope({ ...good.manifest, packCommitment: digestOf('x') }, candidate), holdoutScope(good.manifest, { ...candidate, systemId: 'other' }), { ...scope, policy: digestOf('x') }]) assert.equal(codeOf(() => ask(port, { scope: other }).overlaps(lesson, [])), 'HOLDOUT_GUARD_UNAVAILABLE');
+  assert.equal(codeOf(() => ask(port, { reviewer: 'agent:reviewer-same-controller' }).overlaps(lesson, [])), 'HOLDOUT_GUARD_UNAVAILABLE');
+
+  assert.deepEqual([scope.policy, scope.pack], [built.receipt.statement.gates, built.receipt.statement.packCommitment]);
+
+  // It does not start with a wrong receipt or a signer who may not review.
+  assert.equal(codeOf(() => serve({ signer: signerOf('agent:writer-1') })), 'SIGNER_NOT_REVIEWER');
+  const off = { project: PROJECT, signatureRefusal: () => null, directory: { project: PROJECT, get: (id: string) => ({ ...w.engine.directory.get(id)!, active: false }) } };
+  assert.equal(codeOf(() => serve({ engine: off })), 'SIGNER_NOT_REVIEWER');
+  assert.equal(codeOf(() => serve({ receipt: signed((s) => { s.revision = 2; }) })), 'RECEIPT_OTHER_PACK');
+
+  // Seven days later the same service no longer answers, and memory admits nothing.
+  w.clock.advance(7 * 86_400_000);
+  assert.equal(codeOf(() => port.check({ scope, subject: digestOf({ texts: lesson, names: [] }), texts: lesson, names: [] })), 'RECEIPT_STALE');
+  assert.equal(codeOf(() => memory.overlaps(lesson, [])), 'HOLDOUT_GUARD_UNAVAILABLE');
 });
