@@ -85,6 +85,7 @@ test('the HTTP transport sends one plain request to the API origin and stops at 
   assert.deepEqual([calls[1]?.url, calls[1]?.init.method, calls[1]?.init.body], ['https://api.cloudflare.com/client/v4/graphql', 'POST', '{"query":"query { x }","variables":{"a":"b"}}']);
   for (const path of ['//evil.example/x', '/../x', '/a/%2e%2e/b', '/a/./b', 'https://evil.example', '/a?b=c', '/a#b', '/a\\b', '', '/a//b']) await assert.rejects(get(path), { code: 'PATH_INVALID' }, path);
   await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null }, { ...how, credential: 'a\r\nx: y' }), { code: 'CREDENTIAL_INVALID' });
+  for (const jurisdiction of ['mars', '', 'eu\r\nx: y']) await assert.rejects(t.send({ protocol: 'rest', method: 'GET', path: '/a', query: {}, body: null, headers: { 'cf-r2-jurisdiction': jurisdiction } }, how), { code: 'HEADER_INVALID' });
   assert.equal(calls.length, 2);
   let pulled = 0;
   answer = () => new Response(new ReadableStream({ pull(c) { pulled += 1; if (pulled > 50) c.close(); else c.enqueue(new Uint8Array(60)); } }));
@@ -95,7 +96,7 @@ test('the HTTP transport sends one plain request to the API origin and stops at 
 const recorded = JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract;
 
 test('the registry agrees with the recorded OpenAPI contract', () => {
-  const kind: Record<Field['type'], string[]> = { string: ['string'], ref: ['string'], boolean: ['boolean'], integer: ['integer', 'number'], number: ['number', 'integer'], strings: ['array'], list: ['array'] };
+  const kind: Record<Field['type'], string[]> = { string: ['string'], ref: ['string'], boolean: ['boolean'], integer: ['integer', 'number'], number: ['number', 'integer'], strings: ['array'], list: ['array'], param: ['string'], json: ['array', 'object', 'string', 'boolean', 'number', 'integer', 'null'] };
   // These answers are typed only as objects in the document. Their fields rest on the product documentation.
   const untyped = new Set(['d1.tables.list', 'd1.columns.list', 'd1.indexes.list', 'workers_ai.models.list']);
   for (const o of coreOperations) {

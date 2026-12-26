@@ -1,5 +1,5 @@
 /**
- * Qualification of the posture checks on cases that their author has never seen. See docs/qualification.md.
+ * Qualification of the posture checks on cases that their author has never seen. See docs/posture-qualification.md.
  *
  *   node packages/cloudflare-connector/testing/posture-qualify.ts seal <package.json>              digest to publish before the first run
  *   node packages/cloudflare-connector/testing/posture-qualify.ts score <package.json> <sha256:…>  score once, against that digest

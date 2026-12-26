@@ -1,4 +1,4 @@
-import { AxalError, parseUtc, type Clock } from '#shared';
+import { AxalError, parseUtc, type Clock } from '../contracts.ts';
 import { CONTROLS } from './controls.ts';
 import type { Baseline, Capture } from './contract.ts';
 import { checkPosture, type PostureReport } from './evaluate.ts';

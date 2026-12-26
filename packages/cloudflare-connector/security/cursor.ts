@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHmac } from 'node:crypto';
-import { AxalError, canonicalize } from '#shared';
+import { AxalError, canonicalize } from '../contracts.ts';
 
 export type PageState = { page: number; provider: string | null; expiresAt: number };
 
