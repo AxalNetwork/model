@@ -322,3 +322,17 @@ test('small guards: a disabled dataset, an incomplete history, zero events, late
   const clock = new ManualClock(NOW); const budget = new QueryBudget(clock, { graphql: { requests: 1, perMs: 1_000 }, rest: { requests: 1, perMs: 1_000 }, maxRequestsPerRead: 1 });
   assert.deepEqual([budget.take('rest'), budget.take('rest')], [true, false]); clock.advance(1_000); assert.equal(budget.take('rest'), true);
 });
+
+test('a service that gives smaller pages than asked for, or ignores pages, changes no count', async () => {
+  const builds = Array.from({ length: 60 }, (_, i) => build(i, END - (i + 1) * 60_000, 'success')); const deployments = Array.from({ length: 60 }, (_, i) => deployment(i, END - (i + 1) * 60_000, [[`v${i}`, 100]]));
+  for (const cap of [25, 7, 1_000]) {
+    const { port, rest } = open(); const part = (r: { query: Record<string, string> }, all: unknown[]) => (cap === 1_000 ? all : all.slice((Number(r.query['page']) - 1) * cap, Number(r.query['page']) * cap));
+    port.rest.set(`GET /client/v4/accounts/${A}/builds/workers/${alpha.find((g) => g.alias === 'alpha-api')?.buildTag}/builds`, (r) => part(r, builds)); port.rest.set(`GET /client/v4/accounts/${A}/workers/scripts/api/deployments`, (r) => ({ deployments: part(r, deployments) }));
+    const b = await rest.builds('alpha-api', span(3)); assert.deepEqual(b.observations.find((o) => o.labels['outcome'] === 'success')?.value, { state: 'observed', value: 60 }, `builds, pages of ${cap}`);
+    const d = await rest.deployments('alpha-api', span(3)); assert.deepEqual(d.observations[0]?.value, { state: 'observed', value: 60 }, `deployments, pages of ${cap}`); assert.equal(d.history.state === 'read' && d.history.deployments.length, 60);
+  }
+});
+test('a list that never ends is unknown and not a count', async () => {
+  const { port, rest } = open(); port.rest.set(`GET /client/v4/accounts/${A}/workers/scripts/api/deployments`, (r) => { const n = Number(r.query['page']); return { deployments: [deployment(n, END - n * 60_000, [[`v${n}`, 100]])] }; });
+  const d = await rest.deployments('alpha-api', span(3)); assert.deepEqual(d.observations[0]?.value, { state: 'unknown', reason: 'gaps', lowerBound: 20 }); assert.equal(d.history.state, 'unknown');
+});

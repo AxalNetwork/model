@@ -3,6 +3,8 @@ import { asList, asNumber, asRecord, asTime, Call, type Json, type ReadContext, 
 import type { AccessApp, AccessPolicy, Capture, DnsRecord, EventCount, Rule, Ruleset, Section, Selector, TokenInfo, WorkerBinding, WorkerConfig } from './contract.ts';
 
 const V4 = '/client/v4';
+/** API Shield lists and account tokens allow no more than 50 for each page. */
+const PAGE = '50';
 const PHASES = ['http_request_firewall_managed', 'http_ratelimit', 'http_request_firewall_custom', 'http_config_settings'] as const;
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const texts = (v: unknown): string[] => (asList(v) ?? []).filter((x): x is string => typeof x === 'string');
@@ -26,16 +28,17 @@ export async function collect(at: ReadContext, target: { zone: string; workers: 
   };
   /** All pages, or as many as could be read with `complete` false. A page that fails first is a failed section. */
   const pages = async (path: string): Promise<{ state: 'read'; complete: boolean; items: Json[] } | Failed> => {
-    const call = new Call(at); const items: Json[] = [];
+    const call = new Call(at); const items: Json[] = []; const known = new Set<string>();
     for (let page = 1; ; page += 1) {
-      const answer = await call.send('rest', { operation: 'cf.posture', method: 'GET', path, query: { page: String(page), per_page: '100' }, body: null });
+      const answer = await call.send('rest', { operation: 'cf.posture', method: 'GET', path, query: { page: String(page), per_page: PAGE }, body: null });
       if (!answer.ok) return items.length ? { state: 'read', complete: false, items } : failed(answer.reason);
       const list = asList(answer.body['result']);
       if (!list) return MALFORMED;
-      items.push(...list.map(asRecord));
+      const fresh = list.map(asRecord).filter((x) => { const key = JSON.stringify(x); return !known.has(key) && known.add(key); });
+      items.push(...fresh);
       const total = asNumber(asRecord(answer.body['result_info'])['total_count']);
-      // Without a total, only a short page proves the end.
-      if (list.length < 100 || items.length >= (total ?? Infinity)) return { state: 'read', complete: total === null || items.length >= total, items };
+      // The service may give smaller pages than were asked for. So the end is the total, or a page with nothing new.
+      if (fresh.length === 0 || items.length >= (total ?? Infinity)) return { state: 'read', complete: total === null || items.length >= total, items };
     }
   };
   const map = <T>(p: Awaited<ReturnType<typeof pages>>, parse: (item: Json) => T | null): Section<T[]> => {
