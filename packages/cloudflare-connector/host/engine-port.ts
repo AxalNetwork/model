@@ -1,4 +1,4 @@
-import { digestOf, nowUtc, type Clock } from '#shared';
+import { digestOf, nowUtc, type Clock } from '../contracts.ts';
 import { requestId, type Attestation, type AuthorizationRequest, type CapabilityGrant, type DataClass, type PolicyEngine, type Resource } from '../../../security/index.ts';
 import type { AuthorizationPort, Use } from '../architecture/types.ts';
 

@@ -1,5 +1,5 @@
 /** Read-only observations of Cloudflare (#36). Other modules import from here only. */
-import type { Clock } from '#shared';
+import type { Clock } from '../contracts.ts';
 import { QueryBudget } from './budget.ts';
 import { GraphReader } from './graph-read.ts';
 import type { HostSession, ReadPort } from './port.ts';
