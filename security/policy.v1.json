@@ -1,5 +1,5 @@
 {
-  "version": "policy-2026.12.0",
+  "version": "policy-2026.12.1",
   "limits": {"maxGrantMs": 604800000, "maxApprovalMs": 86400000, "maxRequestAgeMs": 60000, "maxClockSkewMs": 5000},
   "planes": [
     {"id": "venture_agents", "title": "StudioOS customer-facing venture agents", "owner": "StudioOS product", "inside": false},
@@ -44,6 +44,7 @@
     {"prefix": "production.", "reason": "Production stays outside this system."},
     {"prefix": "network.", "reason": "There is no general network capability."},
     {"prefix": "shell.", "reason": "There is no shell capability."},
+    {"prefix": "autonomy.", "reason": "Work without a person is never a capability. It has its own contract, autonomy.v1.json, which is switched off."},
     {"prefix": "inference.hosted", "reason": "Hosted models need a separate owner decision and a new policy version."}
   ],
   "decisions": [
