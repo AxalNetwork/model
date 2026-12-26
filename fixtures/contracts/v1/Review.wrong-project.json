@@ -3,7 +3,7 @@
   "project": "another-project",
   "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
   "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
-  "policyVersion": "policy-2026.12.1",
+  "policyVersion": "policy-2026.12.2",
   "createdAt": "2026-12-24T13:00:00.000Z",
   "actor": {
     "type": "agent",
@@ -17,7 +17,7 @@
     "rel": "subject",
     "kind": "Task",
     "id": "task_b074a6afd500bbf0891340a1cdda223c",
-    "digest": "sha256:731991ed4a7b28d6c3f305facff3ad7535ff6c83fdab1855f4b1f3a70ea82815"
+    "digest": "sha256:d510723671aed4def4302e6fbea9fccdb5d55114e7ccafb60546187a62b4dd47"
   },
   "authorId": "agent:writer-1",
   "verdict": "accepted",
@@ -29,7 +29,7 @@
         "rel": "receipt",
         "kind": "OperationReceipt",
         "id": "rcp_b074a6afd500bbf0891340a1cdda223c",
-        "digest": "sha256:085470f9aa3fe11300417745f2580f1e5cd711343cacde73d848d4a2ff49c8ca"
+        "digest": "sha256:57346c0d024d1979111ce9698c550bc226a3263a3ec4fbbf8ba973e5310b6355"
       }
     }
   ],
@@ -37,5 +37,5 @@
   "limitations": [
     "Synthetic fixture."
   ],
-  "digest": "sha256:4b406132a652e9fc4124c045f6f400d10e5d93da49c077eed64b705bef4ccc49"
+  "digest": "sha256:250eefdefedb5f51eae6d52d4abcbea4071f2b98f14b9d7f868b33e14f0bdacf"
 }

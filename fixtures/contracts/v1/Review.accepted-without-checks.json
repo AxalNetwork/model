@@ -3,7 +3,7 @@
   "project": "studioos-engineering",
   "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
   "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
-  "policyVersion": "policy-2026.12.1",
+  "policyVersion": "policy-2026.12.2",
   "createdAt": "2026-12-24T13:00:00.000Z",
   "actor": {
     "type": "agent",
@@ -17,7 +17,7 @@
     "rel": "subject",
     "kind": "Task",
     "id": "task_b074a6afd500bbf0891340a1cdda223c",
-    "digest": "sha256:731991ed4a7b28d6c3f305facff3ad7535ff6c83fdab1855f4b1f3a70ea82815"
+    "digest": "sha256:d510723671aed4def4302e6fbea9fccdb5d55114e7ccafb60546187a62b4dd47"
   },
   "authorId": "agent:writer-1",
   "verdict": "accepted",
@@ -26,5 +26,5 @@
   "limitations": [
     "Synthetic fixture."
   ],
-  "digest": "sha256:528386883b7e7fd760fc237faa1d04ebb5687c4934f05efe4cf4675ca3352cbd"
+  "digest": "sha256:686c2feb0b89a8d2370fa2da24dd4e03df7f8c32316a7408e7fe994cf39c15d1"
 }
