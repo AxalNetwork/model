@@ -8,7 +8,7 @@ Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact c
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026. "Foundation" is pull request 42. `main` holds only the README.
+Compared by Git ancestry on 26 December 2026 at 12:30 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -29,6 +29,8 @@ Compared by Git ancestry on 26 December 2026. "Foundation" is pull request 42. `
 | 72 Cloudflare posture | `6803e0a1b4` | 71 | itself, twice |
 | 73, 74 Changes, automation | `c2f5744d3b`, `ca4be0661c` | 72 | 74 |
 | 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
+| 77 Local model list and fallback | `3ec6d5970c` | 76 | itself |
+| 78 Memory guard from the frozen pack | `448e0f14bc` | 76, 55 | itself |
 
 The commit `effa435140` of the research branch has no pull request of its own yet. It is in here too. Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
@@ -109,7 +111,7 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 | Issue | Still needs |
 | --- | --- |
 | #3 Register | Rights decisions by the owner for real sources |
-| #5 Evaluation cases | Acceptance of the sealed cases by somebody who did not write them |
+| #5 Evaluation cases | Acceptance of the sealed cases by somebody who did not write them. Until then no memory guard exists for the real pack |
 | #6, #11, #24 Hardware, gateway, qualification | Real hardware and models. The adapters have met no real runtime |
 | #9 Retrieval | The 98% targets: 89.5% recall and 69.6% citation support on held-out questions. Also the red test above |
 | #10 GitHub reader | A read-only check against the live service |
@@ -143,6 +145,6 @@ A reviewer needs another controller than the author. Review from the bottom up, 
 2. **53**, **54**, **57**, **55**. They touch separate folders, so any order works.
 3. **60** (on 53), **62** (on 54), **69** (on 57), **61**.
 4. **58** (connector), then **71**, **72**, **73**, **74** in this order.
-5. **59**, **70**, **76**, then the pull request of this branch. Here only the seams above are new.
+5. **59**, **70**, **76**, **77**, **78**, then the pull request of this branch. Here only the seams above are new.
 
 If the reviewer prefers one step, this branch contains all of them. The smaller pull requests stay open until then.
