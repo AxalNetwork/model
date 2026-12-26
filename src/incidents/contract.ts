@@ -1,13 +1,19 @@
 /** Public contract of incidents (#29): what the engine derives from observations. Consumers import types from here only. */
 import type { CommitSha, Digest } from '../mirror/index.ts';
 import type { Diagnosis } from '../diagnosis/index.ts';
+import type { ResourceEnvironment, ResourceKind, ResourceObservation, ResourceSignal, VerifiedRelease } from './resource.ts';
 import type { Environment, Measure, ObservationKind, ObservationSource, ObservedStage, ObservedStatus, Reason, SignalGap } from './observation.ts';
 
-export const INCIDENT_SCHEMA = 'axal.incident/1' as const;
-export const NOTIFICATION_SCHEMA = 'axal.incident-notification/1' as const;
+export const INCIDENT_SCHEMA = 'axal.incident/2' as const;
+export const NOTIFICATION_SCHEMA = 'axal.incident-notification/2' as const;
 
 /** Never contains a customer, a person or a customer's host. A record outside it is refused. */
-export interface IncidentScope { repository: string; services: Record<string, { hosts: string[] }> }
+export interface IncidentScope { repository: string; services: Record<string, { hosts: string[] }>; /** Resources that the owner approved. None by default. */ resources?: ResourceSubject[] }
+
+/** What an incident is about. A release and a resource are never joined into one incident. */
+export interface ReleaseSubject { kind: 'release'; repository: string; service: string; environment: Environment; releaseSha: CommitSha }
+export interface ResourceSubject { kind: 'resource'; project: string; account: string; resource: string; resourceKind: ResourceKind; environment: ResourceEnvironment }
+export type IncidentSubject = ReleaseSubject | ResourceSubject;
 
 export type IncidentState =
   | 'open' // a problem has no accepted proof of recovery
@@ -76,26 +82,54 @@ export interface Phase {
   outcome: ObservedStatus;
 }
 
-export type Uncertainty = NotCounted | 'signal-lost' | 'later-pass-on-the-same-commit' | 'cancelled-work-proves-nothing' | 'a-later-release-was-verified';
+/** Why a normal reading of a resource did not end its problem. */
+export type ReadingNotCounted =
+  | 'overlapping-window' // its window began before the last bad window ended
+  | 'other-rule' // judged by another rule or policy version than the last problem
+  | 'shared-measurement' // measured for a whole account, while the problem was measured on the resource
+  | 'stale-reading'; // already out of date when it was received
+export interface ResourceEvidence {
+  id: string;
+  /** End of the window. */
+  at: string;
+  windowFrom: string;
+  signal: ResourceSignal;
+  comparison: ResourceObservation['comparison'];
+  status: ResourceObservation['status'];
+  value: number | null;
+  lowerBound: number | null;
+  threshold: number | null;
+  source: ResourceObservation['source'];
+  gap: SignalGap | null;
+  digest: Digest;
+}
+/** One signal of the resource, under one kind of comparison. */
+export interface ResourceTrack {
+  id: string;
+  signal: ResourceSignal;
+  comparison: ResourceObservation['comparison'];
+  state: 'open' | 'recovered' | 'unknown';
+  since: string;
+  original: ResourceEvidence | null;
+  episodeStart: ResourceEvidence | null;
+  episodes: number;
+  recoveredBy: ResourceEvidence | null;
+  notCounted: { why: ReadingNotCounted; evidence: ResourceEvidence }[];
+}
+
+export type Uncertainty = NotCounted | ReadingNotCounted | 'signal-lost' | 'later-pass-on-the-same-commit' | 'cancelled-work-proves-nothing' | 'a-later-release-was-verified';
 export type OwnerAction =
   | 'read-the-failed-job' | 'check-runner-capacity' | 'compare-the-migration-ledger' | 'read-the-publish-receipt' | 'read-the-version-of-each-host'
-  | 'read-the-admission-decision' | 'read-the-service-health' | 'read-the-rollback-receipt' | 'restore-the-missing-signal' | 'none';
+  | 'read-the-resource-metrics' | 'compare-spend-with-the-budget' | 'read-the-admission-decision' | 'read-the-service-health' | 'read-the-rollback-receipt' | 'restore-the-missing-signal' | 'none';
 
-export interface Incident {
+interface IncidentCore<Subject, OneTrack, OneEvidence> {
   schemaVersion: typeof INCIDENT_SCHEMA;
   id: string;
-  repository: string;
-  service: string;
-  environment: Environment;
-  releaseSha: CommitSha;
+  subject: Subject;
   state: IncidentState;
   /** The first problem in event time. It says what was seen first, and does not claim to be the cause of the rest. */
-  original: Evidence | null;
-  tracks: Track[];
-  phases: Phase[];
-  /** `reported` is a finished rollback. `confirmed` means that every affected host then served the restored release. Neither is a recovery. */
-  rollback: 'none' | 'failed' | 'reported' | 'confirmed';
-  hosts: string[];
+  original: OneEvidence | null;
+  tracks: OneTrack[];
   uncertainty: Uncertainty[];
   owner: Diagnosis['owner'];
   ownerAction: OwnerAction;
@@ -105,6 +139,18 @@ export interface Incident {
   /** Digest of the evidence that decides the state. Equal evidence gives an equal digest in any order. */
   evidenceDigest: Digest;
 }
+export interface ReleaseIncident extends IncidentCore<ReleaseSubject, Track, Evidence> {
+  phases: Phase[];
+  /** `reported` is a finished rollback. `confirmed` means that every affected host then served the restored release. Neither is a recovery. */
+  rollback: 'none' | 'failed' | 'reported' | 'confirmed';
+  hosts: string[];
+}
+export interface ResourceIncident extends IncidentCore<ResourceSubject, ResourceTrack, ResourceEvidence> {
+  /** The release that had all traffic in every bad window, when each reading proves the same one. Otherwise null: nothing is guessed. */
+  release: VerifiedRelease | null;
+}
+export type Incident = ReleaseIncident | ResourceIncident;
+export const isReleaseIncident = (incident: Incident): incident is ReleaseIncident => incident.subject.kind === 'release';
 
 export type NotificationKind = 'opened' | 'updated' | 'acknowledged' | 'reopened' | 'recovered' | 'unknown';
 export interface IncidentNotification {
@@ -114,12 +160,10 @@ export interface IncidentNotification {
   incidentId: string;
   kind: NotificationKind;
   state: IncidentState;
-  repository: string;
-  service: string;
-  environment: Environment;
-  releaseSha: CommitSha;
+  subject: IncidentSubject;
+  /** Empty for a resource. */
   hosts: string[];
-  original: Pick<Evidence, 'stage' | 'kind' | 'status' | 'reason' | 'at'> | null;
+  original: Pick<Evidence, 'stage' | 'kind' | 'status' | 'reason' | 'at'> | Pick<ResourceEvidence, 'signal' | 'comparison' | 'status' | 'at'> | null;
   openTracks: number;
   unknownTracks: number;
   uncertainty: Uncertainty[];
