@@ -70,7 +70,8 @@ no check reaches and is part of every receipt. A mutation score is about these s
 
 ## Recorded run
 
-`receipts/2026-12-26.json` names its commit. All budgets hold there and all seeded defects are found.
+`receipts/2026-12-26-integrated.json` is for the integration branch with memory, connector and holdout service, and
+`receipts/2026-12-26.json` for the branch before it. Each names its commit. All budgets hold and all seeded defects are found.
 
 `receipts/2026-12-24.json` is older than the rows from Retrieval to Engine. It holds all samples of one run by the
 author, on an otherwise idle container.
