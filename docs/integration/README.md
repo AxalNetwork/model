@@ -1,26 +1,52 @@
 # Integration candidate
 
-One branch with every published change, so that it can be tested and reviewed as a whole. It is not
-approved, and it replaces no pull request: each one is still reviewed on its own.
+One branch with every published change, so that it can be tested and reviewed as a whole. It is not approved, and it
+replaces no pull request: each one is still reviewed on its own. The code rests on the decisions in
+[docs/decisions](../decisions/README.md).
 
-Branch `claude/pensive-babbage-ekdttz-candidate`. The pull request names the exact commit and its results.
+Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact commit and its results.
 
-## What each branch contains
+## What it contains
 
-Compared by Git ancestry on 25 December 2026. "Foundation" is pull request 42 at `7649e298eb`, "evidence" is
-the older integration branch at `313c44bc5a`.
+Compared by Git ancestry on 26 December 2026. "Foundation" is pull request 42. `main` holds only the README.
 
-| Pull request | Head | Foundation | Evidence | Candidate |
-| --- | --- | --- | --- | --- |
-| 41, 43, 44, 45, 46, 47, 49, 52, 56 | merged | Yes | Yes | Yes |
-| 48, 50, 51 Retrieval, memory, research | in 55 | No | Yes | Yes |
-| 53 Runner isolation, sealed packs | `6285217765` | No | Content only | Yes |
-| 54 Gateway and comparison fixes | `a8dd339422` | No | Content only | Yes |
-| 55 Brings in 48, 50 and 51 | `eea1feb437` | No | Content only | Yes |
-| 57 Mirror, graph, reader, diagnosis fixes | `60247978b3` | No | Content only | Yes |
+| Pull request | Head | Stacked on | Arrived through |
+| --- | --- | --- | --- |
+| 41, 43 to 52, 56, 75 | merged | | 42 and 55 |
+| 42 Foundation, planner, coordination, operations | `7649e298eb` | `main` | 70 |
+| 53 Runner isolation, sealed packs | `6285217765` | 42 | 70 |
+| 54 Gateway and comparison fixes | `a8dd339422` | 42 | 70 |
+| 55 Research, retrieval, memory | `27cb9a4879` | 42 | itself |
+| 57 Mirror, graph, reader, diagnosis | `60247978b3` | 42 | 70 |
+| 58 Cloudflare connector | `3f9c3b3fe2` | 42 | 71 |
+| 59 Earlier candidate | `f411797fc9` | 42 | 70 |
+| 60 Skipped suites, runner fixes | `8561de78cf` | 53 | 70 |
+| 61 Autonomy register | `a645565472` | 42 | 70 |
+| 62 Serving, scorecards, specialties | `04fa8eac35` | 54 | 70 |
+| 69 Workflows, plans, incidents | `fb06768777` | 57 | itself |
+| 70 Measurements and regressions | `b8c7fd73af` | 59 | itself |
+| 71 Cloudflare observations | `79d1966d78` | 58 | itself, twice |
+| 72, 73, 74 Posture, changes, automation | `3b33080eb8`, `c2f5744d3b`, `ca4be0661c` | 71 | 74 |
+| 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
 
-"Content only" means that the branch lacks the last merge commit, which adds no change. Everything arrived by
-merge. Nothing was cherry-picked, so no change exists twice.
+The commit `effa435140` of the research branch has no pull request of its own yet. It is in here too. Every change arrived by
+merge, and nothing was cherry-picked, so no change exists twice.
+
+**Left out:** the branch `claude/stoic-babbage-27pop2-blind` (four commits). It holds the labels of two blind diagnosis
+sets and has no pull request. Session 06 has to say whether the labels should be public.
+
+## What this branch adds
+
+| Change | Why |
+| --- | --- |
+| Memory reads its signatures, deciders and rights from the policy engine | The trust interface of #21 had no real implementation |
+| Test runs name their tests, and an exit code alone is never evidence | `process.exit(0)` passed a run ([0006](../decisions/0006-portable-contracts-and-test-evidence.md)) |
+| The handoff verifies signed replays against the host's own case | It accepted any signed receipt that named the patch |
+| `EvidenceProductReader` | The handoff reads product state through the reader of #10 |
+| Profile `venture-workflow-analyst` and `ventureAnalysis` | Read only, about the code of a workflow and never about a company |
+| `@axalnetwork/engineering-contracts` and `npm run pack` | Another repository needs the contracts without this one |
+| `policy-2026.12.1`, a separate autonomy contract that is off | The policy had changed without a new version ([0005](../decisions/0005-policy-versions-and-autonomy.md)) |
+| The ownership table in AGENTS.md | `packages/` had no owner |
 
 ## How the parts connect
 
@@ -29,13 +55,17 @@ merge. Nothing was cherry-picked, so no change exists twice.
 | Policy engine, planner | The planner takes the signed decision itself. The policy engine asks the planner for the current lease | `test/integration/seams.test.ts` |
 | Policy engine, broker, ledger | They share one database. Authorizing, holding money and claiming the operation are one commit | `test/integration/crash.test.ts` |
 | Planner, worker process | A killed reader is tried again. A killed writer waits for a person, and a recorded change is not made twice | `test/integration/planner-crash.test.ts` |
-| Gateway, ledger | A model call replaces its hold with a metered reservation before the model runs | `src/inference/` |
+| Policy engine, everything that acts | One project stop ends approved work in autonomy, Cloudflare changes, connector reads and the handoff, also after a restart | `test/integration/stop.test.ts` |
 | Sandbox, handoff | Tests, review and approval name the digest of one `PatchManifest`, which covers the base commit | `src/github/handoff/end-to-end.test.ts` |
-| Review, handoff | The review cites only receipts of the packet, and its named author holds the `write` role | `src/github/handoff/handoff.test.ts` |
-| Retrieval, planner, operations | A withdrawn source leaves the answers, the plan and the state | `test/integration/seams.test.ts` |
-| Code graph, retrieval, memory | One graph finds definitions and callers, and tells memory when a symbol changed | `test/integration/knowledge.test.ts` |
+| Trial runner, handoff | The host asks for a replay and keeps the case. One challenge serves one packet | `src/github/handoff/replay.test.ts` |
+| Trial runner, review, handoff | A review of hidden tests becomes the contract record only when each check passed | `src/runner/test/attest.test.ts` |
+| GitHub reader, handoff | A gap, or a main branch that moves while it is read, makes the state incomplete | `src/github/handoff/product.test.ts` |
 | Policy engine, memory | A lesson is served only while its signed review and decision stand | `test/integration/knowledge.test.ts` |
-| GitHub reader, diagnosis | Stored records are enough for a diagnosis. An incomplete read is inconclusive | `test/integration/knowledge.test.ts` |
+| Code graph, retrieval, memory | One graph finds definitions and callers, and tells memory when a symbol changed | `test/integration/knowledge.test.ts` |
+| Retrieval, planner, operations | A withdrawn source leaves the answers, the plan and the state | `test/integration/seams.test.ts` |
+| Workflow maps, plans, planner profiles | The analyst gets paths, a checked plan and open questions, and a stale trace blocks it | `src/planner/venture.test.ts` |
+| Policy engine, connector | Reads need a grant. A D1 schema needs an exact approval too | `packages/cloudflare-connector/` |
+| Contracts package, another repository | A clean folder installs the packed file offline and gets the same digests | `test/integration/packages.test.ts` |
 
 There are two ways to isolate code, and they are not interchangeable. `src/sandbox/` is the one for generated
 patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
@@ -44,37 +74,74 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 
 | Blocker | Why | Who can lift it |
 | --- | --- | --- |
-| No generated patch may run in `NamespaceBackend` | The repair in pull request 53 has no independent review. Its probe holds on the GitHub runner since 25 December 2026, but every other machine has to pass it too. No module supplies the authorizer that untrusted code needs, so it is refused | An independent reviewer |
-| A trial receipt of `src/runner/` does not fit the handoff | It names the digest of a `ChangeSet`, and the handoff needs the digest of a `PatchManifest`. It is refused. Receipts of the sandbox fit | Session 05 (#17) |
-| Code under test chooses its own exit code | `process.exit(0)` passes a run. The draft text says so, and the reviewer must read the tests | Accepted risk, needs an owner (#16) |
-| Real GitHub drafts | Only a mock publisher exists. `reconcile` cannot see that another process is still sending | Needs a separate design and approval (#19) |
-| Remote coordination | Its decisions are denied by policy | Programme owner (#15) |
+| No independent review | Every change was written and checked under one account | A second person |
+| One red test | A question is now refused for weak evidence where one was answered. The regression suite allows no missed question, so its control `retrieval/control` raises an alarm. The ceiling was not raised | Sessions 02 and 06 (#9, #23) |
+| No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
+| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
+| The autonomy register does not ask the new contract | `autonomyProblems` exists in `security/`. The register still uses only the main policy, which denies it | Session 06 (#30) |
+| The connector cannot be packed yet | It imports `#shared`, `src/tools` and `security`. The contracts are extracted, the ports are not | Session 04 (#68) |
+| No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
 ## Issues
 
-Nothing can be closed yet: no pull request has an independent review and nothing is in `main`.
-"Ready for review" means that its code is here and its tests pass. Whoever reviews decides whether the
-acceptance criteria are met.
+Nothing can be closed today. "Ready for review" means that the code is here, its tests pass and only an independent
+review and landing are missing. Whoever reviews decides whether the acceptance criteria are met.
 
-| Issue | State | Still needs, besides review and landing |
+### Ready for review and then closure
+
+| Issue | What is shown | Tests |
 | --- | --- | --- |
-| #2 Contracts | Ready for review | A licence and rules for `main` are separate owner decisions |
-| #4 Identity | Ready for review | Real principals and keys |
-| #13 Tool broker | Ready for review | Nothing for the mock scope |
-| #14 Planner | Ready for review | Nothing for the synthetic scope |
-| #15 Coordination | Ready for review | Nothing. Every remote service is deferred or rejected |
-| #16 Sandbox | Ready for review | An owner for the exit code risk |
-| #19 Handoff | Ready for review | Nothing for the mock scope |
-| #25 Operations | Not complete | A second operator, recovery targets, the private register |
-| #7, #8, #10 Mirror, graph, reader | Ready for review | A check of #10 against the live service, read only |
-| #9, #21, #22 Research, memory | Ready for review | Real sources with reviewed rights |
-| #12 Ledger | Ready for review | Real rates |
-| #18, #23 Review, regressions | Ready for review | A reviewer with another controller |
-| #17 Repairs | Not complete | The receipt format above |
-| #20 Diagnosis | Not complete | A new blind set |
-| #3 Register | Not complete | Rights decisions by the owner |
-| #5 Evaluation cases | Not complete | Acceptance of the sealed cases by somebody else |
-| #6, #11, #24 Hardware, models | Not complete | Real hardware and models |
-| #31, #32, #33, #37, #38, #39 Cloudflare connector | Not in this candidate | Interfaces only so far, in pull request 58 |
-| #26 to #30, #34 to #36, #40 | Not in this candidate | No published work found |
-| #1 Programme | Open | All of the above |
+| #2 Contracts | Exact versions, digests, unknown fields refused, one package for other repositories | `test/`, `src/shared/`, `test/integration/packages.test.ts` |
+| #4 Identity | Signed grants and decisions, separated roles, revocation, versioned policies | `security/`, `fixtures/policy/` |
+| #7 Mirror | Exact commits, every path classified, unsafe files refused | `src/mirror/` |
+| #8 Graph | Symbols, mounts, callers, migrations, and a list of what it could not follow | `src/graph/` |
+| #12 Ledger | Holds, metered costs, crash recovery, no negative balance | `src/ledger/`, `test/integration/crash.test.ts` |
+| #13 Tool broker | Schema pinning, authorization at use, one effect for one request | `src/tools/` |
+| #14 Planner | Bounded plans, one writer, leases, profiles | `src/planner/`, `test/integration/planner-crash.test.ts` |
+| #15 Coordination | A decision for each service: all deferred or rejected, except local storage | `src/coordination/`, `docs/cloudflare/` |
+| #16 Sandbox | Default deny, escapes refused, named test results | `src/sandbox/`, required in CI |
+| #18 Review | Another controller, hidden tests, clean replay, complete checks | `src/review/` |
+| #19 Handoff | Live checks before a mock draft, one draft for one issue, all evidence checked at use | `src/github/handoff/` |
+
+### Built, and something other than review is missing
+
+| Issue | Still needs |
+| --- | --- |
+| #3 Register | Rights decisions by the owner for real sources |
+| #5 Evaluation cases | Acceptance of the sealed cases by somebody who did not write them |
+| #6, #11, #24 Hardware, gateway, qualification | Real hardware and models. The adapters have met no real runtime |
+| #9 Retrieval | The 98% targets: 89.5% recall and 69.6% citation support on held-out questions. Also the red test above |
+| #10 GitHub reader | A read-only check against the live service |
+| #17 Repairs | The product side: StudioOS pull request 11072 is open |
+| #20 Diagnosis | A blind score for the current rules, on real failures that a person graded |
+| #21, #22 Memory, parallel research | A real admitted lesson, and real research readers. Two readers were only simulated |
+| #23 Regressions | The red test above, and receipts for the final commit |
+| #25 Operations | A second operator, recovery targets, the private register |
+| #26 Skipped suites | StudioOS pull request 11072, with the case of a suite that throws on Node 22 |
+| #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
+| #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
+| #29 Incidents | A separate record for resources without a release, agreed by Sessions 03 and 05 |
+| #30 Autonomy | The new contract in the register, 50 graded cases for each class, a recovery target |
+| #31, #37, #68 Connector use elsewhere | The ports of the connector, then a second repository and four real clients |
+| #32, #65 Credentials | The host's credential provider and the shared rate state |
+| #33, #66 Inventory | Live confirmation. Jurisdictions are now kept apart on the mock |
+| #34 Changes | A disposable environment. A mock cannot unlock it |
+| #35 Posture | Independent labels, and a real zone |
+| #36 Telemetry | A real account and an independent verdict |
+| #38, #64 Evaluation of clients | Real clients with a frozen denominator |
+| #39, #67 Guide | Two operators |
+| #40 Automation | 50 independent decisions for each action, real drills and cost, a written activation |
+| #63 Live reads | Permission for one scoped live call for each read |
+| #1 Programme | All of the above |
+
+## Order of review
+
+A reviewer needs another controller than the author. Review from the bottom up, because each step rests on the one before:
+
+1. **42** (foundation), then `security/` in it first. Decide the licence and the rules for `main` before it lands.
+2. **53**, **54**, **57**, **55**. They touch separate folders, so any order works.
+3. **60** (on 53), **62** (on 54), **69** (on 57), **61**.
+4. **58** (connector), then **71**, **72**, **73**, **74** in this order.
+5. **59**, **70**, **76**, then the pull request of this branch. Here only the seams above are new.
+
+If the reviewer prefers one step, this branch contains all of them. The smaller pull requests stay open until then.

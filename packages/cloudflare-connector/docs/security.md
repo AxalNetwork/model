@@ -47,8 +47,7 @@ The host keeps one private profile for each project. It never goes to Git or to 
 For a D1 schema, `describeRead` gives the approver the full description and its digest. The id covers the
 account, the database and the table. Another table needs another approval.
 
-Both capabilities were added within policy version `policy-2026.12.0`. A reviewer must decide whether they
-need a version of their own.
+Both capabilities came with policy version `policy-2026.12.1`. A reviewer still has to accept that version.
 
 ## Credentials
 
