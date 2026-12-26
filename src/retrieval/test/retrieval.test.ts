@@ -30,6 +30,7 @@ test('the frozen synthetic set gives its recorded results, and qualifies nothing
   assert.deepEqual(r.failures.map((f) => f.id), ['a15']);
   // One answerable question in thirty was refused. It counts against coverage, while the claims made are all supported.
   assert.deepEqual([r.citationSupport.rate, r.citationCoverage.passed, r.citationCoverage.of], [1, 29, 30]);
+  assert.equal(r.thresholdsMet, false, 'every citation holds, and one question in thirty has none');
   assert.ok(r.blockers.includes('citation_coverage_below_threshold') && !r.blockers.includes('citation_support_below_threshold'));
   assert.equal(r.unauthorizedRetrievals, 0);
   assert.equal(r.qualified, false);
