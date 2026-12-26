@@ -1,8 +1,8 @@
 # MCP server and local models
 
 **Status:** proposed. Issue #37. Tested offline with this server's own tests, the official TypeScript SDK
-1.32.3 and the connection check of Claude Code 2.1.358. Codex 0.180.0 reads the example configuration, but has
-not been connected. No model has chosen tools in a measured test.
+1.32.3, the connection check of Claude Code 2.1.358, and Codex 0.180.0, which connected and listed all 39
+tools. In neither Claude Code nor Codex has a model called a tool. No model has chosen tools in a measured test.
 
 The server speaks MCP over stdio, in version `2026-07-28` and in the older `2025-11-25` and `2025-06-18`.
 It offers one tool for each operation the caller has now, and `cloudflare_targets` for the names to use.
@@ -20,6 +20,7 @@ claude mcp add cloudflare -- node packages/cloudflare-connector/mcp/demo.ts --pr
 ```
 
 **Codex:** copy [codex.config.toml](../examples/codex.config.toml) into `.codex/config.toml`.
+In your user configuration, add `cwd` with the absolute path of the repository: Codex starts the server elsewhere.
 
 **Local MLX agents:** [stdio_client.py](../examples/stdio_client.py) needs only Python. Give `run_turns` a
 function that calls your model: it gets the messages and the tool definitions for the chat template, and
@@ -32,11 +33,12 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 In TypeScript, skip the server and use the connector directly:
 
 ```ts
-import { functionTools, LOCAL_SYSTEM_RULE, runFunctionCall } from '../packages/cloudflare-connector/index.ts';
+import { functionTools, localSystemRule, runFunctionCall } from '../packages/cloudflare-connector/index.ts';
+import { brokerRendering as rendering } from '../packages/cloudflare-connector/host/index.ts';
 
 const tools = functionTools(connector); // for the chat template
-messages.push({ role: 'system', content: LOCAL_SYSTEM_RULE });
-messages.push(await runFunctionCall(connector, call)); // never throws for a bad call
+messages.push({ role: 'system', content: localSystemRule(rendering) });
+messages.push(await runFunctionCall(connector, call, { rendering })); // never throws for a bad call
 ```
 
 ## A real host
@@ -44,12 +46,15 @@ messages.push(await runFunctionCall(connector, call)); // never throws for a bad
 Write an entry file that builds the connector, as in [host.ts](../examples/host.ts), and then:
 
 ```ts
-await serveStdio(openProject(host), { input: process.stdin, output: process.stdout });
+const { connector } = await openProject(host);
+await serveStdio(connector, { input: process.stdin, output: process.stdout });
 ```
 
 - One server process serves one project and one principal. A client cannot switch either.
 - The host reads the profile and the credential itself. Neither belongs in `.mcp.json`, in `config.toml` or
   in an environment variable that the client sees.
+- An application in another repository installs the [package](packaging.md) and does the same.
+- Host-only reads have no tool. A posture check runs in the host and offers its findings as a tool of its own.
 - Write logs to stderr. Anything else on stdout breaks the protocol.
 
 ## What a client gets

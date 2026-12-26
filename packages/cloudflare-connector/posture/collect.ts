@@ -1,4 +1,4 @@
-import { nowUtc, toUtc } from '#shared';
+import { nowUtc, toUtc } from '../contracts.ts';
 import { asList, asNumber, asRecord, asTime, Call, type Json, type ReadContext, type UnknownReason } from '../observations/index.ts';
 import type { AccessApp, AccessPolicy, Capture, DnsRecord, EventCount, Rule, Ruleset, Section, Selector, TokenInfo, WorkerBinding, WorkerConfig } from './contract.ts';
 

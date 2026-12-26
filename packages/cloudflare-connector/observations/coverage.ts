@@ -1,4 +1,4 @@
-import { parseUtc, type Clock } from '#shared';
+import { parseUtc, type Clock } from '../contracts.ts';
 import { isStale, type Observation } from './observation.ts';
 import { bindVersion, validatesCurrent, type ReleaseHistory } from './releases.ts';
 

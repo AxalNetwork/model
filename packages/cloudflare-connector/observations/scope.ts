@@ -1,4 +1,4 @@
-import { AxalError } from '#shared';
+import { AxalError } from '../contracts.ts';
 import { RESOURCE_KINDS, type Grant, type HostSession, type ResourceKind } from './port.ts';
 
 const HEX32 = /^[0-9a-f]{32}$/;

@@ -1,4 +1,4 @@
-import { deriveId, parseUtc } from '#shared';
+import { deriveId, parseUtc } from '../contracts.ts';
 import type { TimeWindow } from './observation.ts';
 
 /** One deployment. Version ids become references, because the ids name private resources. */
