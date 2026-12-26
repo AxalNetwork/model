@@ -27,6 +27,10 @@ list of open work. It says for each rule whether the code enforces it, and point
 One missed gap, invented certainty, missing refusal, answer without source or missed overlap fails the whole run, and
 95% of all cases must be right. Both numbers are proposals.
 
+**The score is about reading source only.** The analyst in `src/workflows/map/analyst.ts` answers with claims about rows
+of a trace. A good score here does not qualify a model for that. A set in its format needs an author who has read
+neither that file nor `src/planner/venture.ts`.
+
 **The gateway refuses this work.** `SPECIALTY_RULES.venture_workflow.profile` stays `null` until somebody independent
 has accepted a sealed set in this format and a result on it. A test holds that in place.
 
