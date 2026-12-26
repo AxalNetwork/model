@@ -129,7 +129,7 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 | #26 Skipped suites | StudioOS pull request 11072, with the case of a suite that throws on Node 22 |
 | #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
-| #29 Incidents | A separate record for resources without a release, agreed by Sessions 03 and 05 |
+| #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). Session 05's reader has to produce it (#36) |
 | #30 Autonomy | The new contract in the register, 50 graded cases for each class, a recovery target |
 | #31, #37, #68 Connector use elsewhere | The newest commits of 58, then a second repository and four real clients |
 | #32, #65 Credentials | The newest commits of 58, then a real vault and a real verification |
