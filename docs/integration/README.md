@@ -8,7 +8,7 @@ Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact c
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026 at 12:52 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
+Compared by Git ancestry on 26 December 2026 at 13:00 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -34,6 +34,7 @@ Compared by Git ancestry on 26 December 2026 at 12:52 UTC. Later commits of thes
 | 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
 | 82 Index refresh, workflow access, resource incidents | `5f74fbc478` | 69 | itself |
 | 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
+| 84 Evidence for each specialty | `2115c87485` | 70 | itself |
 
 Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
@@ -152,6 +153,6 @@ A reviewer needs another controller than the author. Review from the bottom up, 
 2. **53**, **54**, **57**, **55**. They touch separate folders, so any order works.
 3. **60** (on 53), **62** (on 54), **69** (on 57), **61**.
 4. **58** (connector), then **71**, **72**, **73**, **74** in this order.
-5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, **83**, then the pull request of this branch. Here only the seams above are new.
+5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, **83**, **84**, then the pull request of this branch. Here only the seams above are new.
 
 If the reviewer prefers one step, this branch contains all of them. The smaller pull requests stay open until then.
