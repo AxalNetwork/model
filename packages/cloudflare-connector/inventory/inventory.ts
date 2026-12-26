@@ -5,8 +5,12 @@ import { OUTSIDE } from '../security/profile.ts';
 export type NodeKind = ResourceKind | 'account' | 'dns_record';
 export type InventoryNode = { id: string; kind: NodeKind; target: string; environment: Environment; name: string; providerId: string | null; changedOn: string | null; attributes: Item; source: string };
 export type EdgeType = 'binds' | 'routes_to' | 'serves' | 'consumed_by' | 'dead_letters_to' | 'implemented_by' | 'tails' | 'contains';
-/** `to` is null when the resource lies outside the project. That it exists is known; what it is, is not. */
-export type InventoryEdge = { from: string; to: string | null; type: EdgeType; label: string; source: string };
+/**
+ * `resolved`: `to` was read. `outside`: the resource belongs to another project. `configured`: the
+ * settings name something that was not proven, because a list could not be read or because a bucket
+ * could be in several jurisdictions. `to` is then null, or the only candidate.
+ */
+export type InventoryEdge = { from: string; to: string | null; type: EdgeType; label: string; source: string; state: 'resolved' | 'configured' | 'outside' };
 /** One operation that was read completely, with the audit receipt of every page. */
 export type InventorySource = { id: string; operation: string; target: string; about: string | null; observedAt: string; receipts: string[]; itemsDigest: string; coverage: 'listed' | 'account' };
 export type Gap = { operation: string; target: string; about: string | null; code: ErrorCode | 'NOT_DISCOVERED' };
@@ -18,7 +22,7 @@ export type Gap = { operation: string; target: string; about: string | null; cod
 export type CoverageGap = { target: string; code: 'JURISDICTION_NOT_AUTHORIZED' | 'BINDING_UNSUPPORTED'; about: string; detail: string };
 export type Conflict = { code: 'MISSING_FROM_PROVIDER' | 'DANGLING_REFERENCE' | 'DUPLICATE'; node: string; detail: string };
 export type Inventory = {
-  schemaVersion: '1.1.0'; kind: 'CloudflareInventory'; project: string; registryDigest: string; startedAt: string; finishedAt: string;
+  schemaVersion: '1.2.0'; kind: 'CloudflareInventory'; project: string; registryDigest: string; startedAt: string; finishedAt: string;
   nodes: InventoryNode[]; edges: InventoryEdge[]; sources: InventorySource[]; gaps: Gap[]; conflicts: Conflict[]; coverageGaps: CoverageGap[]; flags: string[];
   /** No gap: every authorized read was finished. See `coverageGaps` for what was never asked. It does not mean that nothing changed between the first and the last read: Cloudflare offers no snapshot over products. */
   complete: boolean;
@@ -67,13 +71,17 @@ export async function readInventory(connector: Connector, options: { targets?: r
     const paged = options.pageSize !== undefined && found.operation.pagination.style !== 'none' ? { pageSize: Math.min(Math.max(options.pageSize, found.operation.pagination.minPerPage), found.operation.pagination.maxPerPage) } : {};
     const items: Item[] = [];
     const receipts: string[] = [];
+    const pages = new Set<string>();
     let cursor: string | null = null;
     for (;;) {
       if (stopped) return gap(stopped);
       const answer = await connector.invoke(operation, { target, ...input, ...paged, ...(cursor === null ? {} : { cursor }) }, options.signal ? { signal: options.signal } : {});
       if (!answer.ok) { if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code); }
       const { data } = answer;
-      items.push(...data.items); receipts.push(answer.receipt);
+      // A page that comes a second time would repeat for ever, and the list has no proven end.
+      const page = digestOf(data.items);
+      if (data.items.length > 0 && pages.has(page)) return gap('RESPONSE_MALFORMED');
+      pages.add(page); items.push(...data.items); receipts.push(answer.receipt);
       for (const f of data.flags) flags.add(f);
       cursor = data.page.nextCursor;
       if (cursor === null) {
@@ -93,9 +101,23 @@ export async function readInventory(connector: Connector, options: { targets?: r
     const v = text(value);
     if (v === null) return;
     const to = v === OUTSIDE ? null : at(target, kind, v, place);
-    // Only a complete list can show that something is missing.
-    if (v !== OUTSIDE && to === null) { if (listed.has(`${target}/${kind}${kind === 'r2' ? `/${place ?? 'default'}` : ''}`)) conflicts.push({ code: 'DANGLING_REFERENCE', node: from, detail: `${type} ${label} names a ${kind} that the provider does not list` }); return; }
-    edges.push({ from, to, type, label, source });
+    // Only a complete list can show that something is missing. Without one, the edge stays and says so.
+    if (v !== OUTSIDE && to === null && listed.has(`${target}/${kind}${kind === 'r2' ? `/${place ?? 'default'}` : ''}`)) { conflicts.push({ code: 'DANGLING_REFERENCE', node: from, detail: `${type} ${label} names a ${kind} that the provider does not list` }); return; }
+    edges.push({ from, to, type, label, source, state: to !== null ? 'resolved' : v === OUTSIDE ? 'outside' : 'configured' });
+  };
+
+  /**
+   * A bucket whose settings name no jurisdiction. It is certain only when every jurisdiction was read
+   * and one bucket has the name. Until then it is `configured`, with the only candidate or with none.
+   */
+  const linkBucket = (target: string, from: string, value: JsonValue | undefined, label: string, source: string): void => {
+    const v = text(value);
+    if (v === null) return;
+    const found = v === OUTSIDE ? [] : JURISDICTIONS.map((j) => nodeId(target, 'r2', v, j)).filter((id) => nodes.has(id));
+    const all = JURISDICTIONS.every((j) => listed.has(`${target}/r2/${j}`));
+    if (v !== OUTSIDE && all && found.length === 0) { conflicts.push({ code: 'DANGLING_REFERENCE', node: from, detail: `binds ${label} names a r2 that the provider does not list` }); return; }
+    const only = found.length === 1 ? found[0] ?? null : null;
+    edges.push({ from, to: only, type: 'binds', label, source, state: v === OUTSIDE ? 'outside' : only !== null && all ? 'resolved' : 'configured' });
   };
 
   const views = connector.targets().filter((t) => !options.targets || options.targets.includes(t.target));
@@ -133,7 +155,7 @@ export async function readInventory(connector: Connector, options: { targets?: r
 
     for (const zone of each('zone')) {
       const records = await read('dns.records.list', target, zone.name, { zone: zone.name });
-      for (const r of records?.items ?? []) edges.push({ from: zone.id, to: add('dns_record', `${String(r['type'])} ${String(r['name'])} ${String(r['id'])}`, text(r['id']), r, String(records?.source)), type: 'contains', label: String(r['type']), source: String(records?.source) });
+      for (const r of records?.items ?? []) edges.push({ from: zone.id, to: add('dns_record', `${String(r['type'])} ${String(r['name'])} ${String(r['id'])}`, text(r['id']), r, String(records?.source)), type: 'contains', label: String(r['type']), source: String(records?.source), state: 'resolved' });
       const routes = resources.worker?.length ? await read('workers.routes.list', target, zone.name, { zone: zone.name }) : null;
       for (const r of routes?.items ?? []) link(target, zone.id, r['worker'], 'worker', 'routes_to', String(r['pattern']), String(routes?.source));
     }
@@ -142,7 +164,11 @@ export async function readInventory(connector: Connector, options: { targets?: r
       for (const s of settings?.items ?? []) {
         const { bindings, tailConsumers, ...rest } = s;
         worker.attributes = { ...worker.attributes, ...rest, bindings: objects(bindings).map((b) => ({ name: b['name'] ?? null, type: b['type'] ?? null })) };
-        for (const b of objects(bindings)) for (const [field, kind] of Object.entries(BINDINGS)) link(target, worker.id, b[field], kind, 'binds', String(b['name']), String(settings?.source), kind === 'r2' ? text(b['jurisdiction']) ?? 'default' : undefined);
+        for (const b of objects(bindings)) for (const [field, kind] of Object.entries(BINDINGS)) {
+          const place = kind === 'r2' ? text(b['jurisdiction']) : null;
+          if (kind === 'r2' && place === null) linkBucket(target, worker.id, b[field], String(b['name']), String(settings?.source));
+          else link(target, worker.id, b[field], kind, 'binds', String(b['name']), String(settings?.source), place ?? undefined);
+        }
         for (const b of objects(bindings)) if (!COVERED.has(String(b['type']))) coverageGaps.push({ target, code: 'BINDING_UNSUPPORTED', about: worker.name, detail: `${String(b['name'])} is of type ${String(b['type'])}, which no operation reads` });
         for (const t of objects(tailConsumers)) link(target, worker.id, t['worker'], 'worker', 'tails', 'tail', String(settings?.source));
       }
@@ -169,7 +195,7 @@ export async function readInventory(connector: Connector, options: { targets?: r
   };
   const times = sources.map((s) => s.observedAt).sort();
   return {
-    schemaVersion: '1.1.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
+    schemaVersion: '1.2.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
     ...content, sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
   };
 }

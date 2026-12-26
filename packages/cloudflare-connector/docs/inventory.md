@@ -16,7 +16,7 @@ const { missing, unavailable, unexpected } = reconcile([{ target: 'main', kind: 
 | Part | Meaning |
 | --- | --- |
 | `nodes` | account, zones, Workers, databases, buckets and so on, each with its source and last change |
-| `edges` | bindings, routes, custom domains, consumers and which Worker implements what. `to: null` is a resource of another project |
+| `edges` | bindings, routes, custom domains, consumers and which Worker implements what. `state` is `resolved`, `outside` (of another project) or `configured`: the settings name it, but it is not proven. `to` is then empty or the only candidate |
 | `sources` | every read, with time, digest and audit receipts |
 | `gaps` | what could not be read, and why |
 | `coverageGaps` | what was never asked: R2 jurisdictions outside the profile, and bindings of products without an operation |
@@ -26,6 +26,10 @@ const { missing, unavailable, unexpected } = reconcile([{ target: 'main', kind: 
 
 ## Limits
 
+- **A `configured` edge is no proof** that the resource exists. Read the list first.
+- **A bucket binding without a jurisdiction** is `resolved` only after every jurisdiction was read and one bucket
+  has the name. Before that it is `configured`.
+- **A page that comes twice** ends the read with the gap `RESPONSE_MALFORMED`.
 - **It is no snapshot.** Cloudflare offers none over several products. A change during the read can show up
   as a conflict. Read again before you act on one.
 - **A gap is not an empty list.** `reconcile` reports such resources as `unavailable` and never as `missing`.

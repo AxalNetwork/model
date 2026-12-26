@@ -24,3 +24,11 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 | [MCP](docs/mcp.md) | set up Claude Code, Codex and local MLX agents |
 | [Testing](docs/testing.md) | what is proven, how to repeat it, live qualification |
 | [Maintenance](docs/docs.md) | API changes, upgrades, incidents |
+
+## Specialist modules
+
+They use the connector and add no way around it. Nothing here is connected: every result comes from a mock.
+
+| Folder | Issue | What it does |
+| --- | --- | --- |
+| `observations/` | #36 | Metrics, builds, deployments and cost, with explicit unknowns. [Documentation](docs/observations.md) |
