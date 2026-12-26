@@ -26,7 +26,8 @@ Compared by Git ancestry on 26 December 2026. "Foundation" is pull request 42. `
 | 69 Workflows, plans, incidents | `fb06768777` | 57 | itself |
 | 70 Measurements and regressions | `b8c7fd73af` | 59 | itself |
 | 71 Cloudflare observations | `79d1966d78` | 58 | itself, twice |
-| 72, 73, 74 Posture, changes, automation | `3b33080eb8`, `c2f5744d3b`, `ca4be0661c` | 71 | 74 |
+| 72 Cloudflare posture | `6803e0a1b4` | 71 | itself, twice |
+| 73, 74 Changes, automation | `c2f5744d3b`, `ca4be0661c` | 72 | 74 |
 | 76 Canonical patch, signed replay | `3fdc537d1d` | 70 | itself |
 
 The commit `effa435140` of the research branch has no pull request of its own yet. It is in here too. Every change arrived by
