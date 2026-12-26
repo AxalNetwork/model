@@ -1,10 +1,12 @@
 import { AxalError, canonicalize, digestOf, nowUtc, scanValue, sha256, type Actor, type Clock, type Sha256Digest } from '#shared';
 import type { BudgetLedger, Ceiling, Usage } from '../ledger/index.ts';
-import { SENSITIVITIES, type Capability, type ChatRequest, type Message, type ModelAdapter, type RawUsage, type RuntimeIdentity, type SanitizedImage, type Sensitivity, type TaskClass } from './contract.ts';
+import { SENSITIVITIES, type Capability, type ChatRequest, type Message, type ModelAdapter, type OnText, type RawUsage, type RuntimeIdentity, type SanitizedImage, type Sensitivity, type TaskClass } from './contract.ts';
 import { MemoryGovernor } from './memory.ts';
 import { imageProblem, prepareOutput, withInstruction, type OutputSpec, type ParsedOutput } from './output.ts';
 import type { ModelEntry, ModelRegistry } from './registry.ts';
 import { route, type RouteDecision } from './router.ts';
+import { HealthBook, type HealthState } from './health.ts';
+import { specialtyProblem, type Specialty } from './specialty.ts';
 
 export type GatewayInput =
   | { kind: 'chat'; messages: readonly Message[]; images?: readonly SanitizedImage[]; evidenceIds?: readonly string[]; maxEvidenceBytes?: number; output: OutputSpec; maxOutputTokens: number; temperatureMilli: number; seed: number }
@@ -13,6 +15,8 @@ export type GatewayInput =
 export type GatewayRequest = {
   requestId: string; taskId: string; taskDigest: Sha256Digest; idempotencyKey: string; attempt: number;
   capability: Capability; taskClass: TaskClass; sensitivity: Sensitivity; riskTier: 'low' | 'medium' | 'high';
+  /** Only a model that was qualified for exactly this kind of work may answer. */
+  specialty?: Specialty;
   /** The lowest accepted share, in parts per million, that this task tolerates. */
   minAcceptedPpm: number;
   /** Models to skip, for example one that just failed. The gateway never switches models on its own. */
@@ -57,12 +61,13 @@ export type GatewayOptions = {
   evidence?: EvidenceSource; hosted?: HostedPolicy;
   /** Elapsed time, independent of the wall clock. */
   monotonicMs?: () => number;
+  health?: { failures?: number; pauseMs?: number };
 };
 export type GatewayOutput = ParsedOutput | { kind: 'embeddings'; vectors: number[][] } | { kind: 'ranking'; order: number[]; scores: number[] };
 type State = { route: RouteDecision | null; reservationId: string | null };
 type Common = { requestId: string; policyVersion: string; route: RouteDecision | null; reservationId: string | null };
 export type GatewayResult = Common & (
-  | { status: 'completed'; modelId: string; modelDigest: Sha256Digest; output: GatewayOutput; finishReason: 'stop' | 'length'; usage: RawUsage; wallMs: number; timeToFirstTokenMs: number | null; peakMemoryBytes: number | null; evidenceUsed: string[]; evidenceOmitted: string[]; evidenceDigest: Sha256Digest }
+  | { status: 'completed'; modelId: string; modelDigest: Sha256Digest; output: GatewayOutput; finishReason: 'stop' | 'length'; usage: RawUsage; wallMs: number; timeToFirstTokenMs: number | null; peakMemoryBytes: number | null; /** Prompt and answer as a share of the context, in parts per million. Null when the runtime did not count. */ contextUsedPpm: number | null; evidenceUsed: string[]; evidenceOmitted: string[]; evidenceDigest: Sha256Digest }
   | { status: 'refused' | 'review_required' | 'failed'; code: string; message: string; retryable: boolean });
 
 const POLICY_ACTOR: Actor = { type: 'policy', id: 'policy:inference-gateway', profile: null };
@@ -79,10 +84,12 @@ export class InferenceGateway {
   readonly #o: GatewayOptions;
   readonly #governor: MemoryGovernor;
   readonly #now: () => number;
+  readonly #health: HealthBook;
   constructor(options: GatewayOptions) {
     this.#o = options;
     this.#governor = new MemoryGovernor(options.capacityBytes ?? 0);
     this.#now = options.monotonicMs ?? (() => performance.now());
+    this.#health = new HealthBook(this.#now, options.health);
   }
 
   /** The highest price of one call, or null without a valid price. Use it as the cost of a signed request. */
@@ -91,12 +98,28 @@ export class InferenceGateway {
     return m ? this.#o.ledger.quote(m.entry.rateCard, ceilingOf(m.entry, use.inputTokensMax, use.maxOutputTokens, use.wallMs)) : null;
   }
 
-  async run(request: GatewayRequest, signal: AbortSignal = new AbortController().signal): Promise<GatewayResult> {
+  /** Asks every local runtime whether it answers. It loads no model and costs nothing. */
+  async health(signal: AbortSignal = new AbortController().signal, timeoutMs = 5000): Promise<HealthState[]> {
+    return Promise.all(this.#o.registry.models().filter((m) => m.entry.locality !== 'hosted' && this.#o.adapters.has(m.entry.id)).map(async ({ entry }) => {
+      const adapter = this.#o.adapters.get(entry.id)!;
+      if (adapter.ping) {
+        const timer = new AbortController(); const alarm = setTimeout(() => timer.abort(), timeoutMs);
+        const limit = AbortSignal.any([signal, timer.signal]);
+        try { await untilAborted(adapter.ping(limit), limit); this.#health.reachable(entry.id); } catch (error) {
+          if (!signal.aborted) this.#health.failed(entry.id, timer.signal.aborted ? 'TIMEOUT' : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL', true);
+        } finally { clearTimeout(alarm); }
+      }
+      return this.#health.state(entry.id);
+    }));
+  }
+
+  /** `onText` gets the answer in pieces. They are provisional: only the returned result was checked and paid. */
+  async run(request: GatewayRequest, signal: AbortSignal = new AbortController().signal, onText?: OnText): Promise<GatewayResult> {
     const state: State = { route: null, reservationId: null };
     const held: { key: string | null } = { key: null };
     const alarm: { timer?: NodeJS.Timeout } = {};
     const stop = (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable = false): GatewayResult => ({ requestId: request.requestId, policyVersion: this.#o.policyVersion, ...state, status, code, message, retryable });
-    try { return await this.#run(request, signal, state, held, alarm, stop); } catch (error) {
+    try { return await this.#run(request, signal, state, held, alarm, stop, onText); } catch (error) {
       // Only typed messages leave the gateway. Any other message could repeat the prompt.
       if (error instanceof AxalError) return stop(state.reservationId === null ? 'refused' : 'failed', error.code, error.message, error.retryable);
       return stop(state.reservationId === null ? 'refused' : 'failed', 'ADAPTER_PROTOCOL', `unexpected ${error instanceof Error ? error.name : 'error'}`);
@@ -107,9 +130,11 @@ export class InferenceGateway {
     }
   }
 
-  async #run(r: GatewayRequest, signal: AbortSignal, state: State, hold: { key: string | null }, alarm: { timer?: NodeJS.Timeout }, stop: (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable?: boolean) => GatewayResult): Promise<GatewayResult> {
+  async #run(r: GatewayRequest, signal: AbortSignal, state: State, hold: { key: string | null }, alarm: { timer?: NodeJS.Timeout }, stop: (status: 'refused' | 'review_required' | 'failed', code: string, message: string, retryable?: boolean) => GatewayResult, onText?: OnText): Promise<GatewayResult> {
     const { input } = r;
     checkRequest(r);
+    // Half a JSON value or half a tool call must never be acted on, so only plain text is streamed.
+    if (onText && (input.kind !== 'chat' || input.output.kind !== 'text')) throw new AxalError('REQUEST_INVALID', 'only plain text can be streamed');
     const images = input.kind === 'chat' ? input.images ?? [] : [];
     const access = this.#o.authorizer.authorize({ taskId: r.taskId, taskDigest: r.taskDigest, action: `inference.${r.capability}`, sensitivity: r.sensitivity, riskTier: r.riskTier, images: images.length }, r.authorization);
     hold.key = access?.holdKey ?? null;
@@ -135,7 +160,7 @@ export class InferenceGateway {
     const largest = input.kind === 'chat' ? size : input.kind === 'embed' ? Math.max(...texts.map((t) => Buffer.byteLength(t))) : Math.max(...input.documents.map((d) => bytes([d, input.query])));
     const maxOutputTokens = input.kind === 'chat' ? input.maxOutputTokens : 0;
 
-    const decision = route({ capability: r.capability, needsImages: images.length > 0, taskClass: r.taskClass, sensitivity: r.sensitivity, inputTokens: Math.ceil(largest / 3), inputTokensMax, maxOutputTokens, minAcceptedPpm: r.minAcceptedPpm, exclude: r.exclude ?? [], ...(access.models ? { models: access.models } : {}) }, this.#o.registry, {
+    const decision = route({ capability: r.capability, needsImages: images.length > 0, taskClass: r.taskClass, ...(r.specialty ? { specialty: r.specialty } : {}), sensitivity: r.sensitivity, inputTokens: Math.ceil(largest / 3), inputTokensMax, maxOutputTokens, minAcceptedPpm: r.minAcceptedPpm, exclude: r.exclude ?? [], ...(access.models ? { models: access.models } : {}) }, this.#o.registry, {
       policyVersion: this.#o.policyVersion, now: nowUtc(this.#o.clock), hardwareProfile: this.#o.hardwareProfile, capacityBytes: this.#o.capacityBytes,
       hasAdapter: (id) => this.#o.adapters.has(id),
       rightsValid: (e) => this.#rightsValid(e),
@@ -145,6 +170,8 @@ export class InferenceGateway {
     state.route = decision;
     if (decision.modelId === null) return stop('refused', 'NO_ELIGIBLE_MODEL', decision.reason);
     const { entry, digest: modelDigest } = this.#o.registry.get(decision.modelId)!;
+    // Reported, not routed around. Another model, above all a hosted one, answers only when the caller excludes this one.
+    if (!this.#health.healthy(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'the runtime of the chosen model keeps failing', true);
     const adapter = this.#o.adapters.get(entry.id)!;
     const inputDigest = digestOf({ messages, images: images.map((i) => i.digest), other: input.kind === 'chat' ? { output: canonicalize(input.output), maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed } : canonicalize(input) });
     if (entry.locality === 'hosted' && this.#o.hosted!.approve({ taskId: r.taskId, payloadDigest: inputDigest, modelId: entry.id, maxMicros: decision.expectedMicros! }) !== true) return stop('refused', 'HOSTED_DISABLED', 'this exact payload is not approved for a hosted model');
@@ -192,6 +219,8 @@ export class InferenceGateway {
         identity = await adapter.describe(limit);
         checkIdentity(entry, identity);
         limit.throwIfAborted();
+        const found = await adapter.discover?.(limit);
+        if (found?.[r.capability] === false || (images.length > 0 && found?.image_input === false)) throw new AxalError('UNSUPPORTED_CAPABILITY', 'the runtime says that the loaded model cannot do this');
         if (input.kind === 'chat') {
           if (!adapter.chat) throw new AxalError('UNSUPPORTED_CAPABILITY', 'the runtime cannot generate text');
           const exact = adapter.countTokens ? await adapter.countTokens(messages, limit) : inputTokensMax;
@@ -199,7 +228,7 @@ export class InferenceGateway {
           const chat: ChatRequest = { requestId: r.requestId, messages, images, maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed, reasoning: r.capability === 'reason', jsonSchema: expected!.schema };
           await beforeRun();
           ran = true;
-          const c = await adapter.chat(chat, limit);
+          const c = await adapter.chat(chat, limit, onText && relay(onText, limit));
           const base = { finishReason: c.finishReason, usage: c.usage, ttft: c.timeToFirstTokenMs, peak: c.peakMemoryBytes };
           try { return { ...base, output: expected!.parse(c), error: null }; } catch (e) { if (!(e instanceof AxalError)) throw e; return { ...base, output: { kind: 'text', text: '' }, error: e }; }
         }
@@ -226,16 +255,18 @@ export class InferenceGateway {
         // An adapter that ignores the signal still holds memory, so its process is ended.
         if (aborted && adapter.managed) await adapter.close().catch(() => undefined);
         const code = aborted ? (timeout.aborted ? 'TIMEOUT' : 'CANCELLED') : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL';
+        this.#health.failed(entry.id, code);
         settle(ran ? UNKNOWN : NOTHING, aborted && !timeout.aborted ? 'cancelled' : 'failed', { code });
         if (aborted) return stop('failed', code, timeout.aborted ? 'the call reached its time limit' : 'the call was cancelled', timeout.aborted);
         throw error;
       }
+      this.#health.worked(entry.id);
       const outcome = answer.error ? 'failed' : 'succeeded';
       const { wallMs, evidenceDigest } = settle(answer.usage, outcome, answer.error ? { code: answer.error.code } : { output: digestOf(answer.output) });
       if (answer.error) throw answer.error;
       return {
         status: 'completed', requestId: r.requestId, policyVersion: this.#o.policyVersion, route: decision, reservationId: id, modelId: entry.id, modelDigest, output: answer.output, finishReason: answer.finishReason,
-        usage: answer.usage, wallMs, timeToFirstTokenMs: answer.ttft, peakMemoryBytes: answer.peak, evidenceUsed: evidence.used.map((e) => e.id), evidenceOmitted: evidence.omitted, evidenceDigest,
+        usage: answer.usage, wallMs, timeToFirstTokenMs: answer.ttft, peakMemoryBytes: answer.peak, contextUsedPpm: contextUsed(entry, answer.usage, input.kind === 'chat'), evidenceUsed: evidence.used.map((e) => e.id), evidenceOmitted: evidence.omitted, evidenceDigest,
       };
     } finally {
       // Memory is free only when the adapter really stopped, not when the caller stopped waiting.
@@ -283,6 +314,7 @@ function checkRequest(r: GatewayRequest): void {
   const int = (n: number, min: number, max: number): boolean => Number.isSafeInteger(n) && n >= min && n <= max;
   if (!int(r.wallMs, 1, 86_400_000) || !int(r.minAcceptedPpm, 0, 1_000_000)) bad('invalid limits');
   if (!SENSITIVITIES.includes(r.sensitivity)) bad('unknown sensitivity');
+  if (r.specialty !== undefined) { const problem = specialtyProblem(r.specialty, r); if (problem) bad(problem); }
   const { input } = r;
   const kind = r.capability === 'embed' ? 'embed' : r.capability === 'rerank' ? 'rerank' : 'chat';
   if (input.kind !== kind) bad('the input does not fit the capability');
@@ -316,6 +348,17 @@ function usageOf(e: ModelEntry, raw: RawUsage, wallMs: number, generates: boolea
   const usage: Usage = { input_tokens: raw.inputTokens === null || cached > raw.inputTokens ? null : raw.inputTokens - cached, ...(cached > 0 ? { cached_input_tokens: cached } : {}), ...(generates ? { output_tokens: raw.outputTokens } : {}) };
   return e.locality === 'hosted' ? usage : { ...usage, hardware_ms: wallMs, energy_mwh: energyMwh(e, wallMs) };
 }
+
+/** The caller's function gets nothing after the end, and an error in it cannot break the call. */
+function relay(onText: OnText, signal: AbortSignal): OnText {
+  let open = true;
+  return (piece) => {
+    if (!open || signal.aborted) return;
+    try { onText(piece); } catch { open = false; }
+  };
+}
+/** A batch of texts does not share one context, so it has no share to report. */
+const contextUsed = (e: ModelEntry, u: RawUsage, chat: boolean): number | null => (!chat || u.inputTokens === null || u.outputTokens === null ? null : Math.round(((u.inputTokens + u.outputTokens) * 1e6) / e.contextTokens));
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {

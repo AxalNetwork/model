@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { handle, type Tool } from '../src/server.ts';
+
+const setup = () => {
+  const seen: unknown[] = [];
+  const tool: Tool = { name: 'search', input: { properties: { query: 'string', limit: 'number' }, required: ['query'] }, run: (args) => { seen.push(args); return 'ok'; } };
+  return { seen, send: (args?: Record<string, unknown>) => handle([tool], { id: 7, method: 'tools/call', params: { name: 'search', ...(args ? { arguments: args } : {}) } }) };
+};
+
+test('a wrong argument is refused before the handler runs', () => {
+  const { seen, send } = setup();
+  const codes = [send(), send({ limit: 1 }), send({ query: 5 }), send({ query: 'a', tenant: 'other' }), send({ query: 'a', constructor: 'x' })].map((r) => ('error' in r ? r.error.code : 0));
+  assert.deepEqual([codes, seen], [[-32602, -32602, -32602, -32602, -32602], []]);
+});
+
+test('an optional argument may be absent', () => {
+  const { seen, send } = setup();
+  assert.deepEqual([send({ query: 'a' }), send({ query: 'b', limit: 2 })], [{ id: 7, result: 'ok' }, { id: 7, result: 'ok' }]);
+  assert.deepEqual(seen, [{ query: 'a' }, { query: 'b', limit: 2 }]);
+});

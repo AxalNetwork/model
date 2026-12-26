@@ -1,7 +1,4 @@
-import { canonicalize } from './canonical.ts';
-import { assertRecord, parseRecord, describe } from './contracts/validate.ts';
-import type { ContractKind, ContractRecord, RecordByKind } from './contracts/types.generated.ts';
-import { AxalError } from './errors.ts';
+import { assertRecord, AxalError, canonicalize, describe, parseRecord, type ContractKind, type ContractRecord, type RecordByKind } from '@axalnetwork/engineering-contracts';
 import type { Database, Migration, Row } from './sqlite.ts';
 
 const MIGRATIONS: readonly Migration[] = [{

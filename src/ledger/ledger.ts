@@ -371,6 +371,12 @@ export class BudgetLedger {
 
   account(taskId: string): AccountView { return view(this.#need(taskId)); }
   reservation(id: string): Reservation { return this.#find(id).reservation; }
+  /** The given tasks and everything below them, each with its parent. The given tasks themselves have none. */
+  family(taskIds: readonly string[]): { taskIds: string[]; parents: Record<string, string> } {
+    const all = [...new Set(taskIds)]; const parents: Record<string, string> = {};
+    for (const id of all) for (const child of this.#need(id).children.keys()) if (!all.includes(child)) { all.push(child); parents[child] = id; }
+    return { taskIds: all, parents };
+  }
   /** Every attempt of the given tasks, or of the whole project. */
   attempts(taskIds: readonly string[] = this.#taskIds()): Reservation[] { return taskIds.flatMap((id) => [...this.#need(id).reservations.values()]); }
 

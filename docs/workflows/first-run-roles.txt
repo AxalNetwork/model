@@ -1,0 +1,125 @@
+r1.json POST /api/founder/validate/interviews/:id/meetings/:refUid/import: partial, 2000 ms cold
+  refusals: 11/11 found, 0 extra
+  codes: 10/11 found, 1 extra
+    MISS cloudflare-worker/src/auth.ts:689 401 unauthenticated
+    EXTRA cloudflare-worker/src/auth.ts:689 401 null
+  order: 10/11 found, 1 extra
+    MISS cloudflare-worker/src/routes/founder_validate_meetings.ts:807 404 false
+    EXTRA cloudflare-worker/src/routes/founder_validate_meetings.ts:807 404 true
+  authority: 1/4 found, 0 extra
+    MISS cloudflare-worker/src/services/interviewIntake.ts:61 403 person
+    MISS cloudflare-worker/src/services/interviewIntake.ts:77 404 project
+    MISS cloudflare-worker/src/routes/founder_validate_meetings.ts:795 404 person
+  writes: 0/10 found, 0 extra
+    MISS cloudflare-worker/src/services/channels/meetings.ts:165 update interview_channel_refs
+    MISS cloudflare-worker/src/services/channels/meetings.ts:194 update interview_channel_refs
+    MISS cloudflare-worker/src/services/channels/meetings.ts:284 insert interview_sessions
+    MISS cloudflare-worker/src/services/channels/meetings.ts:306 delete interview_transcript_segments
+    MISS cloudflare-worker/src/services/channels/meetings.ts:308 insert interview_transcript_segments
+    MISS cloudflare-worker/src/services/channels/meetings.ts:312 update interview_sessions
+    MISS cloudflare-worker/src/services/channels/meetings.ts:315 update discovery_interviews
+    MISS cloudflare-worker/src/services/channels/meetings.ts:379 update interview_channel_refs
+    MISS cloudflare-worker/src/services/interviewIntake.ts:149 insert interview_sessions
+    MISS cloudflare-worker/src/services/interviewIntake.ts:156 update discovery_interviews
+  frontend: 1/3 found, 0 extra
+    MISS frontend/src/pages/founder/InterviewChannels.jsx:163
+    MISS frontend/src/pages/founder/RecordCallsTool.jsx:281
+  earlyReturns: 0/0 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/founder_validate_meetings.ts:793
+  notifications: 0/0 found, 0 extra
+  replay: 0/1 found, 1 extra
+    MISS interview_sessions uid
+    EXTRA none
+r2.json POST /api/deals/flow/compare-note: partial, 868 ms cold
+  refusals: 9/13 found, 0 extra
+    MISS cloudflare-worker/src/routes/deal_flow.ts:106 403
+    MISS cloudflare-worker/src/routes/deal_flow.ts:106 402
+    MISS cloudflare-worker/src/routes/deal_flow.ts:106 422
+    MISS cloudflare-worker/src/routes/deal_flow.ts:106 503
+  codes: 9/9 found, 0 extra
+  order: 6/9 found, 3 extra
+    MISS cloudflare-worker/src/routes/deal_flow.ts:108 503 false
+    MISS cloudflare-worker/src/routes/deal_flow.ts:110 503 false
+    MISS cloudflare-worker/src/routes/deal_flow.ts:78 503 false
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:108 503 true
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:110 503 true
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:78 503 true
+  authority: 0/2 found, 0 extra
+    MISS cloudflare-worker/src/routes/deal_flow.ts:55 403 role
+    MISS cloudflare-worker/src/services/dealCompareNote.ts:82 404 project
+  writes: 0/1 found, 0 extra
+    MISS cloudflare-worker/src/services/aiRouter.ts:1457 insert ai_usage_logs
+  frontend: 1/2 found, 0 extra
+    MISS frontend/src/pages/investor/dealflow/Compare.jsx:136
+  earlyReturns: 0/0 found, 2 extra
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:106
+    EXTRA cloudflare-worker/src/routes/deal_flow.ts:116
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+r3.json POST /api/partner/offers/proof-consents/:token/respond: partial, 821 ms cold
+  refusals: 11/12 found, 0 extra
+    MISS cloudflare-worker/src/routes/partner_offers.ts:903 500
+  codes: 10/11 found, 1 extra
+    MISS cloudflare-worker/src/routes/partner_offers.ts:832 404 consent_not_found
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:832 404 null
+  order: 7/11 found, 4 extra
+    MISS cloudflare-worker/src/routes/partner_offers.ts:856 409 true
+    MISS cloudflare-worker/src/routes/partner_offers.ts:860 409 true
+    MISS cloudflare-worker/src/routes/partner_offers.ts:863 400 true
+    MISS cloudflare-worker/src/routes/partner_offers.ts:865 409 true
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:856 409 false
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:860 409 false
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:863 400 false
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:865 409 false
+  authority: 0/2 found, 1 extra
+    MISS cloudflare-worker/src/routes/partner_offers.ts:832 404 person
+    MISS cloudflare-worker/src/routes/partner_offers.ts:837 403 person
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:837 403 support-session
+  writes: 5/5 found, 0 extra
+  frontend: 1/2 found, 1 extra
+    MISS frontend/src/lib/api.js:4739
+    EXTRA frontend/src/lib/api.js:4740
+  earlyReturns: 0/0 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/partner_offers.ts:903
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra
+r4.json POST /api/advisor/transcribe: partial, 2335 ms cold
+  refusals: 9/10 found, 19 extra
+    MISS cloudflare-worker/src/routes/advisor.ts:670 503
+    EXTRA cloudflare-worker/src/routes/advisor.ts:688 503
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1662 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1665 400
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1666 400
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1668 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1669 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1679 400
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1692 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1700 400
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1702 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1712 400
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1723 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1731 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1738 502
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1767 504
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:2748 400
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:2756 422
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:2759 413
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:2763 503
+  codes: 6/9 found, 3 extra
+    MISS cloudflare-worker/src/auth.ts:689 401 unauthenticated
+    MISS cloudflare-worker/src/routes/advisor.ts:140 403 role_preview_read_only
+    MISS cloudflare-worker/src/routes/advisor.ts:692 423 user_locked
+    EXTRA cloudflare-worker/src/auth.ts:689 401 null
+    EXTRA cloudflare-worker/src/routes/advisor.ts:140 403 null
+    EXTRA cloudflare-worker/src/routes/advisor.ts:692 423 null
+  order: 9/9 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 1/1 found, 1 extra
+    EXTRA cloudflare-worker/src/services/aiRouter.ts:1451 insert ai_usage_logs
+  frontend: 1/2 found, 1 extra
+    MISS frontend/src/lib/api.js:1498
+    EXTRA frontend/src/lib/api.js:1499
+  earlyReturns: 0/0 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/advisor.ts:3270
+  notifications: 0/0 found, 0 extra
+  replay: 1/1 found, 0 extra

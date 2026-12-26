@@ -1,0 +1,221 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+  "cloudflare-worker/src/services/channels/meetings.ts",
+  "cloudflare-worker/src/services/interviewIntake.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/founder/validate/interviews/:id/meetings/:refUid/import",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/channels.js",
+   "line": 182,
+   "function": "importMeeting"
+  },
+  {
+   "file": "frontend/src/pages/founder/InterviewChannels.jsx",
+   "line": 163,
+   "function": "MeetingRow"
+  },
+  {
+   "file": "frontend/src/pages/founder/RecordCallsTool.jsx",
+   "line": 281,
+   "function": "CallsList"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": "unauthenticated",
+   "condition": "no valid session",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewIntake.ts",
+   "line": 68,
+   "status": 400,
+   "code": "interview_required",
+   "condition": "interview id is not a positive integer",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewIntake.ts",
+   "line": 61,
+   "status": 403,
+   "code": "member_inactive",
+   "condition": "account inactive or deletion requested",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewIntake.ts",
+   "line": 72,
+   "status": 404,
+   "code": "interview_not_found",
+   "condition": "interview does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewIntake.ts",
+   "line": 77,
+   "status": 404,
+   "code": "interview_not_found",
+   "condition": "project gone, or caller neither owns the venture nor is admin",
+   "authority": [
+    "project",
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+   "line": 795,
+   "status": 404,
+   "code": "meeting_not_found",
+   "condition": "no call with this uid on this interview scheduled by the caller",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+   "line": 796,
+   "status": 409,
+   "code": "meeting_cancelled",
+   "condition": "call is cancelled",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+   "line": 798,
+   "status": 409,
+   "code": "already_imported",
+   "condition": "call already imported (not a Zoom parent call)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+   "line": 801,
+   "status": 409,
+   "code": "call_not_over",
+   "condition": "call has no end or has not ended",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+   "line": 803,
+   "status": 503,
+   "code": "provider_unavailable",
+   "condition": "provider not configured on this deployment",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_meetings.ts",
+   "line": 807,
+   "status": 404,
+   "code": "meeting_not_found",
+   "condition": "call row gone after the import ran",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 165,
+   "op": "update",
+   "table": "interview_channel_refs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 194,
+   "op": "update",
+   "table": "interview_channel_refs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 284,
+   "op": "insert",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 306,
+   "op": "delete",
+   "table": "interview_transcript_segments"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 308,
+   "op": "insert",
+   "table": "interview_transcript_segments"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 312,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 315,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/channels/meetings.ts",
+   "line": 379,
+   "op": "update",
+   "table": "interview_channel_refs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewIntake.ts",
+   "line": 149,
+   "op": "insert",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewIntake.ts",
+   "line": 156,
+   "op": "update",
+   "table": "discovery_interviews"
+  }
+ ],
+ "idempotency": {
+  "status": "proven",
+  "table": "interview_sessions",
+  "columns": [
+   "uid"
+  ],
+  "evidence": "cloudflare-worker/sql/migrations/438_interview_sessions.sql:26"
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "auth.ts:689 only throws; the 401 body is built by app.onError (index.ts:1837) with error 'unauthenticated'. Session/licence resolution inside getCurrentUser is outside the window.",
+  "user_sessions.last_seen_at (auth.ts:680, memoised session resolution, normally already run by app-wide middleware) is not counted as the handler's first write.",
+  "Idempotency: the key is derived, `meeting:<refUid>` (meetings.ts:268, INSERT OR IGNORE at 284), and is used only when the call was attached to a live recording. Zoom instance refs are separately covered by UNIQUE(provider, external_ref) (449 migration, line 165; inserts are in zoom.ts, outside the window). Other paths rely on delete-and-replace plus the status guard, with no unique key.",
+  "interviewIntake throws are labelled at the throw; the response is returned through founder_validate_meetings.ts:118 (status and code copied from the IntakeError).",
+  "IntakeErrors raised during the import itself (meetings.ts:274, 280, 292, 304; interviewIntake.ts:141, 160, 167, 170) are caught and become a 200 with outcome failed/no_transcript, so they are not refusals. One rare path (zoom.ts:1165 settle -> bindInstance) could let an IntakeError escape to app.onError as a 500; not labelled.",
+  "A failed, waiting or skipped import still answers 200 at line 808 after the attempt; not treated as an early return. meetings.ts:340 returns 'skipped' without work, but only as an outcome value.",
+  "interviewIntake.ts:149 and 156 (openSession) are reached only when a restarted Zoom call needs its own session (zoom.ts:1066). meetings.ts:194 (cancelRef) only from zoom.ts:1121.",
+  "zoom.ts holds further writes on this path (lines 640s excluded; 960, 1052, 1069, 1076, 1087, 1137, 1143) but is outside the two-helper window.",
+  "Line 803 authority left empty: it reads provider secrets/configuration, not an explicit feature flag."
+ ]
+}

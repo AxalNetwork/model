@@ -1,20 +1,22 @@
 /** A synthetic product repository, a mock publisher and complete signed evidence. Nothing here opens a socket. */
-import { deriveId, digestOf, linkTo, seal, type Draft, type OperationReceipt, type Review } from '#shared';
+import { deriveId, digestOf, linkTo, seal, testId, type Draft, type OperationReceipt, type Review } from '#shared';
 import type { Attested, CapabilityGrant } from '../../../security/index.ts';
 import { POLICY, PROJECT, REPOSITORY, SOURCE_SHA, TASK_ID, World, type SyntheticPrincipal } from '../../../security/testing.ts';
 import { HandoffDesk, patchDigestOf, rulesDigestOf, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffPacket, type PacketDraft, type ProductReader, type ProductState, type ReceiptEvidence } from './index.ts';
 
 export const ISSUE = 4242;
 export const APP = 15368;
-export const CONFIG: HandoffConfig = { repository: REPOSITORY, branchPrefix: 'agent/axal-model/', claimHolder: 'axal-model', fallbackAppId: null, securityTests: ['test/security.test.mjs'], maxStateAgeMs: 60_000 };
+export const CONFIG: HandoffConfig = { repository: REPOSITORY, branchPrefix: 'agent/axal-model/', claimHolder: 'axal-model', fallbackAppId: null, securityTests: { 'test/security.test.mjs': ['stays safe'] }, maxStateAgeMs: 60_000 };
 /** A patch whose digest covers its files, as the sandbox makes it. */
 export function patchOf(files: (Omit<HandoffPacket['patch']['files'][number], 'executable'> & { executable?: boolean })[]): HandoffPacket['patch'] {
   const content = { baseTreeDigest: digestOf('synthetic base'), files: files.map((f) => ({ ...f, executable: f.executable ?? false })) };
   return { digest: patchDigestOf(SOURCE_SHA, content), ...content };
 }
 export const PATCH = patchOf([{ path: 'cloudflare-worker/src/routes/example.ts', before: digestOf('old'), after: digestOf('new') }]);
+const testOf = (type: 'test' | 'security') => ({ file: `test/${type === 'test' ? 'example' : 'security'}.test.mjs`, name: type === 'test' ? 'answers 404' : 'stays safe' });
 /** What the sandbox signs about a run, reduced to what the handoff reads. */
-export const subjectOf = (type: 'test' | 'security', patchDigest = PATCH.digest): Record<string, unknown> => ({ patchDigest, commandId: 'node.test', files: [`test/${type === 'test' ? 'example' : 'security'}.test.mjs`] });
+export const subjectOf = (type: 'test' | 'security', patch: Pick<HandoffPacket['patch'], 'digest' | 'baseTreeDigest'> = PATCH): Record<string, unknown> => ({ sourceSha: SOURCE_SHA, baseTreeDigest: patch.baseTreeDigest, patchDigest: patch.digest, treeDigest: digestOf(['tree', patch.digest]), commandId: 'node.test', files: [testOf(type).file], expected: [testOf(type)] });
+export const resultOf = (type: 'test' | 'security', outcome = 'passed'): Record<string, unknown> => ({ tests: { schemaVersion: 'axal.test-run/1', observed: [{ id: testId(testOf(type).file, testOf(type).name), outcome }] } });
 
 /** The mock publisher. Like a careful real one, it keeps one draft for each idempotency key. */
 export class MockDrafts implements DraftPort {
@@ -56,13 +58,13 @@ export class HandoffWorld {
     this.desk = new HandoffDesk({ db: world.db, clock: world.clock, engine: world.engine, config: { ...CONFIG, ...config }, reader, drafts: this.drafts });
   }
 
-  receipt(type: 'test' | 'security', over: Partial<Draft<'OperationReceipt'>> = {}, subject: Record<string, unknown> = subjectOf(type), by: SyntheticPrincipal = 'tool:test-runner'): ReceiptEvidence {
+  receipt(type: 'test' | 'security', over: Partial<Draft<'OperationReceipt'>> = {}, subject: Record<string, unknown> = subjectOf(type), by: SyntheticPrincipal = 'tool:test-runner', result: Record<string, unknown> = resultOf(type)): ReceiptEvidence {
     const now = this.world.now();
     const record: OperationReceipt = seal<'OperationReceipt'>({
       kind: 'OperationReceipt', id: deriveId('rcp', type, now), project: PROJECT, taskId: TASK_ID, sourceSha: SOURCE_SHA, policyVersion: POLICY, createdAt: now, actor: { type: by.split(':')[0] as 'tool', id: by, profile: null }, links: [], operation: 'sandbox.exec', idempotencyKey: `synthetic:${type}:${now}`,
-      attempt: 1, status: 'succeeded', effect: 'none', startedAt: now, finishedAt: now, authorization: null, fence: 1, inputDigest: digestOf(subject), outputDigest: digestOf('ok'), exitCode: 0, cost: { currency: 'USD', state: 'not_applicable', reservedMicros: 0, billedMicros: null }, error: null, evidenceState: 'observed', ...over,
+      attempt: 1, status: 'succeeded', effect: 'none', startedAt: now, finishedAt: now, authorization: null, fence: 1, inputDigest: digestOf(subject), outputDigest: digestOf(result), exitCode: 0, cost: { currency: 'USD', state: 'not_applicable', reservedMicros: 0, billedMicros: null }, error: null, evidenceState: 'observed', ...over,
     });
-    return { record, attestation: this.world.sign(by, 'receipt', record.digest), subject };
+    return { record, attestation: this.world.sign(by, 'receipt', record.digest), subject, result };
   }
   review(tested: OperationReceipt, over: Partial<Draft<'Review'>> = {}, by: SyntheticPrincipal = 'agent:reviewer-1', patchDigest = PATCH.digest): Attested<Review> {
     const now = this.world.now();
@@ -72,7 +74,7 @@ export class HandoffWorld {
     });
     return { record, attestation: this.world.sign(by, 'review', record.digest) };
   }
-  evidence(patch = PATCH): Pick<HandoffBundle, 'receipts' | 'review'> { const receipts = [this.receipt('test', {}, subjectOf('test', patch.digest)), this.receipt('security', {}, subjectOf('security', patch.digest))]; return { receipts, review: this.review(receipts[0]!.record, {}, undefined, patch.digest) }; }
+  evidence(patch = PATCH): Pick<HandoffBundle, 'receipts' | 'review'> { const receipts = [this.receipt('test', {}, subjectOf('test', patch)), this.receipt('security', {}, subjectOf('security', patch))]; return { receipts, review: this.review(receipts[0]!.record, {}, undefined, patch.digest) }; }
   draft(over: Partial<PacketDraft> = {}): PacketDraft {
     return {
       taskId: TASK_ID, purpose: 'change', authorId: 'agent:writer-1', issue: ISSUE, base: { branch: 'main', sha: SOURCE_SHA }, branch: `agent/axal-model/${ISSUE}-return-404`, patch: PATCH, rulesDigest: rulesDigestOf(this.state.rules),

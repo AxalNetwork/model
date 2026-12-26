@@ -1,0 +1,240 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/partner_formation.ts",
+  "cloudflare-worker/src/services/formationPartnerWrites.ts",
+  "cloudflare-worker/src/services/formationAssignments.ts",
+  "cloudflare-worker/src/services/adminAudit.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/partner/formation/cases/:uid/fact-flags",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/partnerFormation.js",
+   "line": 18,
+   "function": "flagFact"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 126,
+   "status": 413,
+   "code": "payload_too_large",
+   "condition": "request body is over 8192 bytes",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 128,
+   "status": 404,
+   "code": "partner_formation_off",
+   "condition": "the feature is off, or this is a branch deployment",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 186,
+   "status": 404,
+   "code": "case_not_found",
+   "condition": "case uid is malformed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 188,
+   "status": 404,
+   "code": "case_not_found",
+   "condition": "no such case",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 190,
+   "status": 404,
+   "code": "case_not_found",
+   "condition": "caller has no partner licence, or no verified firm of theirs has an open offer or accepted assignment on this open case",
+   "authority": [
+    "role",
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 191,
+   "status": 403,
+   "code": "offer_not_accepted",
+   "condition": "the caller's firm was offered the case but has not accepted",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 202,
+   "status": 400,
+   "code": "invalid_body",
+   "condition": "body is not a JSON object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/partner_formation.ts",
+   "line": 207,
+   "status": 503,
+   "code": null,
+   "condition": "any unexpected error while reading or writing the case",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/formationPartnerWrites.ts",
+   "line": 94,
+   "status": 409,
+   "code": "case_moved",
+   "condition": "at write time the caller's firm no longer holds an accepted assignment on the open case",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/formationPartnerWrites.ts",
+   "line": 188,
+   "status": 400,
+   "code": "fact_key_invalid",
+   "condition": "fact_key is missing or over 64 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/formationPartnerWrites.ts",
+   "line": 189,
+   "status": 400,
+   "code": "note_invalid",
+   "condition": "note is over 1000 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/formationPartnerWrites.ts",
+   "line": 191,
+   "status": 400,
+   "code": "note_invalid",
+   "condition": "note is missing or empty",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/formationPartnerWrites.ts",
+   "line": 199,
+   "status": 404,
+   "code": "fact_not_found",
+   "condition": "the fact is not recorded for this case's form",
+   "authority": [],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/formationPartnerWrites.ts",
+   "line": 74,
+   "op": "insert",
+   "table": "formation_case_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/adminAudit.ts",
+   "line": 129,
+   "op": "insert",
+   "table": "activity_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/adminAudit.ts",
+   "line": 142,
+   "op": "insert",
+   "table": "admin_audit_log"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "formation_case_events has a unique index only on (case_id, to_revision) where to_revision is set; this insert leaves it null, so a repeat adds a second event."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/partner_formation.ts:200",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/partner_formation.ts:190",
+    "cloudflare-worker/src/services/formationAssignments.ts:423"
+   ],
+   "why": "canAccessFormationCase returns null without the partner licence."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/partner_formation.ts:190",
+    "cloudflare-worker/src/routes/partner_formation.ts:191",
+    "cloudflare-worker/src/services/formationAssignments.ts:427",
+    "cloudflare-worker/src/services/formationAssignments.ts:430",
+    "cloudflare-worker/src/services/formationPartnerWrites.ts:69"
+   ],
+   "why": "The caller must be a current member of a verified firm whose assignment on this case is accepted; the same is asked again inside the write batch."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "Access comes from the firm's assignment to the formation case, not from membership or ownership of the venture. No project id is compared."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer, and the small formatting helpers, are not labelled again.",
+  "code is null where the statement holds no literal code: a sentence in detail/error, a code from a constant or helper, or a dynamic code. auth.ts:689 throws Error('Unauthorized'); no code string is on that line, so code is null. The client sees error 'unauthenticated' through the app error handler, unless a note says otherwise.",
+  "Outside the window, app-level middleware can also refuse: rate limit (429/503) and CSRF (403) in cloudflare-worker/src/middleware. Unexpected storage errors become a 5xx in app.onError. None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "The firm assignment is labelled 'person' (a right held through the caller's own firm). Reading the case as a project, and so 'project' instead, is arguable.",
+  "Router middleware at lines 126 and 128 runs before requireAuth.",
+  "The service's refusals are sent by partner_formation.ts:206 through answered() (line 196); they are labelled where status and code are chosen.",
+  "partner_formation.ts:207 answers code 'partner_formation_unreadable' from the helper at 123-124. It can happen before or after the write, so beforeFirstWrite is false.",
+  "formationPartnerWrites.ts:94 comes from the STILL_ASSIGNED guard (66-72), the first statement of the batch; the batch is rolled back, so nothing was written. The guard does not re-read the licence.",
+  "formationPartnerWrites.ts:93 (409 case_on_hold) is not labelled: only a trigger on a stage UPDATE of formation_cases raises that error, and this route does not change the stage. A held case can therefore be flagged.",
+  "The event SQL is the constant EVENT at line 74, bound at line 204. The two audit inserts are best effort. No notice is sent.",
+  "partnerFormationApi.flagFact has no caller in frontend/src."
+ ]
+}

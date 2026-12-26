@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { digestOf } from '#shared';
+import { digestOf, testId } from '#shared';
 import { HOUR, SOURCE_SHA, TASK_ID } from '../../../security/testing.ts';
 import { withDigest } from '../../../security/index.ts';
 import * as handoff from './index.ts';
 import { assertAdmissible, HandoffDesk, packetIdOf, renderBody, requiredChecks, stageReport, type HandoffBundle, type HandoffPacket, type ProductState } from './index.ts';
-import { APP, CONFIG, HandoffWorld, ISSUE, MockDrafts, PATCH, patchOf, subjectOf } from './testing.ts';
+import { APP, CONFIG, HandoffWorld, ISSUE, MockDrafts, PATCH, patchOf, resultOf, subjectOf } from './testing.ts';
 
 const codeOf = (a: { ok: boolean; code?: string }): string => (a.ok ? 'OK' : a.code ?? '');
 const OTHER_SHA = 'b'.repeat(40);
@@ -152,7 +152,7 @@ test('receipts must be signed by a runner, passed, recent and about this change'
     ['RECEIPT_NOT_PASSED', (w, e) => { e.receipts[0] = w.receipt('test', { status: 'failed', exitCode: 1, error: { code: 'COMMAND_FAILED', message: 'x', retryable: false } }); }],
     ['RECEIPT_NOT_PASSED', (w, e) => { e.receipts[0] = w.receipt('test', { status: 'skipped', exitCode: null, outputDigest: null, evidenceState: 'unavailable', error: { code: 'SKIPPED', message: 'x', retryable: false } }); }],
     ['RECEIPT_NOT_PASSED', (w, e) => { e.receipts[0] = w.receipt('test', { exitCode: null }); }],
-    ['RECEIPT_OTHER_CHANGE', (w, e) => { e.receipts[0] = w.receipt('test', {}, subjectOf('test', digestOf('another patch'))); }],
+    ['RECEIPT_OTHER_CHANGE', (w, e) => { e.receipts[0] = w.receipt('test', {}, subjectOf('test', { ...PATCH, digest: digestOf('another patch') })); }],
     ['RECEIPT_OTHER_CHANGE', (_, e) => { e.receipts[0]!.subject = { ...subjectOf('test'), claimed: true }; }],
     ['RECEIPT_OTHER_CHANGE', (w, e) => { e.receipts[0] = w.receipt('test', { taskId: 'task_00000000000000ff' }); }],
     ['RECEIPT_FORGED', (w, e) => { e.receipts[0]!.attestation = w.world.sign('agent:writer-1', 'receipt', e.receipts[0]!.record.digest); }],
@@ -170,10 +170,32 @@ test('receipts must be signed by a runner, passed, recent and about this change'
   }
 });
 
-test('the receipts of the trial runner name the change in another field and count as well', async () => {
-  const w = new HandoffWorld();
-  const receipts = [w.receipt('test', {}, { base: digestOf('b'), change: PATCH.digest, step: 'oracle' }), w.receipt('security')];
-  assert.equal(codeOf(await w.prepare(w.draft(), { receipts, review: w.review(receipts[0]!.record) })), 'OK');
+test('an exit code alone authorizes nothing: a receipt has to show each named test', async () => {
+  const seen = (file: string, name: string, outcome = 'passed', n = 0) => ({ id: testId(file, name, n), outcome });
+  const run = (...observed: object[]) => ({ tests: { schemaVersion: 'axal.test-run/1', observed } });
+  const [FILE, NAME, SAFE] = ['test/example.test.mjs', 'answers 404', 'test/security.test.mjs'];
+  const attempt = async (make: (w: HandoffWorld) => HandoffBundle['receipts']): Promise<string> => { const w = new HandoffWorld(); const receipts = make(w); return codeOf(await w.prepare(w.draft(), { receipts, review: w.review(receipts[0]!.record) })); };
+  // Each receipt is signed by the runner, says "succeeded" and has exit code 0.
+  const results: [string, Record<string, unknown>][] = [
+    ['no list of tests', {}], ['no report', { tests: null }], ['an empty run', run()], ['another test', run(seen(FILE, 'answers 200'))], ['only the file', run(seen(FILE, FILE))], ['the file ended early after the test', run(seen(FILE, NAME), seen(FILE, FILE))],
+    ['a skipped test', run(seen(FILE, NAME, 'skipped'))], ['a test left as todo', run(seen(FILE, NAME, 'todo'))], ['one more test that failed', run(seen(FILE, NAME), seen(FILE, 'other', 'failed'))],
+    ['the same result twice', run(seen(FILE, NAME), seen(FILE, NAME))], ['two tests of the name', run(seen(FILE, NAME), seen(FILE, NAME, 'passed', 1))],
+  ];
+  for (const [why, result] of results) assert.equal(await attempt((w) => [w.receipt('test', {}, undefined, undefined, result), w.receipt('security')]), 'RECEIPT_WITHOUT_TESTS', why);
+  for (const expected of [null, [], 'all', [{ file: FILE }], [{ file: 'test/elsewhere.test.mjs', name: NAME }]]) assert.equal(await attempt((w) => [w.receipt('test', {}, { ...subjectOf('test'), expected }), w.receipt('security')]), 'RECEIPT_WITHOUT_TESTS', JSON.stringify(expected));
+  // A result that the runner did not sign.
+  assert.equal(await attempt((w) => { const r = w.receipt('test', {}, undefined, undefined, run()); r.result = resultOf('test'); return [r, w.receipt('security')]; }), 'RECEIPT_WITHOUT_TESTS');
+  // The operator names the security tests. A run that expects less than that does not count.
+  const less = { ...subjectOf('security'), expected: [{ file: SAFE, name: 'something easy' }] };
+  assert.equal(await attempt((w) => [w.receipt('test'), w.receipt('security', {}, less, undefined, run(seen(SAFE, 'something easy')))]), 'RECEIPT_WITHOUT_TESTS');
+});
+
+test('all receipts of a packet are about one tree on one base', async () => {
+  for (const over of [{ treeDigest: digestOf('another tree') }, { treeDigest: null }, { baseTreeDigest: digestOf('another base') }, { sourceSha: OTHER_SHA }]) {
+    const w = new HandoffWorld();
+    const receipts = [w.receipt('test', {}, { ...subjectOf('test'), ...over }), w.receipt('security')];
+    assert.equal(codeOf(await w.prepare(w.draft(), { receipts, review: w.review(receipts[0]!.record) })), 'RECEIPT_OTHER_CHANGE', JSON.stringify(over));
+  }
 });
 
 test('the review must accept this change, be signed, and come from another controller', async () => {

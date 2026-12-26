@@ -107,3 +107,20 @@ expected answer for each case.
 
 A new capability, a wider role or a new data class needs a new policy version and a review by somebody
 other than its author. Every grant and approval under the old version then stops working.
+[versions.json](../fixtures/policy/v1/versions.json) pins the digest of each version, so a test fails when a document
+changes and its version does not.
+
+| Version | Change |
+| --- | --- |
+| `policy-2026.12.0` | First version |
+| `policy-2026.12.1` | Adds the reads `cloudflare.read` and `cloudflare.schema.read` with its exact approval (#33), and forbids every capability that begins with `autonomy.` |
+| `policy-2026.12.2` | Adds the read `cloudflare.posture.read`, for tools of the host only (#33) |
+
+## Work without a person
+
+It is off. [autonomy.v1.json](autonomy.v1.json) is a contract of its own (#30), and its schema only accepts
+`"execution": false`. `autonomyProblems` lists every reason why one use may not happen: another action, resource,
+environment, subject, agent, commit or time than the approved binding, too long or too many uses, a withdrawn approval,
+signer or agent, or a stopped project. While execution is off the list is never empty. The register in `src/autonomy/`
+does not call it yet. Until it does, it stays off because the main policy has no `autonomy.activate` or `autonomy.run`
+decision. Switching it on needs a new schema version, an independent review and a decision of the repository owner.

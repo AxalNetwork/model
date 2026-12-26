@@ -23,7 +23,7 @@ export const version = (host: string, servedSha: string, when: number, releaseSh
 export const clock = (): ManualClock => new ManualClock(at(100_000));
 export const engine = (options: Partial<EngineOptions> = {}): IncidentEngine => new IncidentEngine({ scope, clock: clock(), ...options });
 export const only = <T>(list: T[]): T => { if (list.length !== 1) throw new Error(`expected one, got ${list.length}`); return list[0]!; };
-export const incidentOf = (...events: OperationalObservation[]) => { const e = engine(); const report = e.ingest(events); if (report.refused.length) throw new Error(JSON.stringify(report.refused)); return e.incidents()[0] ?? null; };
+export const incidentOf = (...events: OperationalObservation[]) => { const e = engine(); const report = e.ingest(events); if (report.refused.length) throw new Error(JSON.stringify(report.refused)); return e.releases()[0] ?? null; };
 
 /** Small seeded generator, so a failing case can be repeated. */
 export function random(seed: number): () => number {

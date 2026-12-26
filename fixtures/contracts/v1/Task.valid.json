@@ -3,7 +3,7 @@
   "project": "studioos-engineering",
   "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
   "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
-  "policyVersion": "policy-2026.12.0",
+  "policyVersion": "policy-2026.12.2",
   "createdAt": "2026-12-24T12:00:00.000Z",
   "actor": {
     "type": "agent",
@@ -45,5 +45,5 @@
   "deadline": "2026-12-31T12:00:00.000Z",
   "riskTier": "low",
   "idempotencyKey": "fixture:task:0001",
-  "digest": "sha256:0048a47d8a37039f26fe20bbbd3cb42ed5426d9d0260e75c05011389a983a6d3"
+  "digest": "sha256:d510723671aed4def4302e6fbea9fccdb5d55114e7ccafb60546187a62b4dd47"
 }

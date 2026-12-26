@@ -1,5 +1,5 @@
 /** Records of the autonomy register (#30). Each is validated at the boundary and named by its digest. */
-import { AxalError, compileSchema, digestOf, deriveId, isUtc, type Issue, type Sha256Digest } from '#shared';
+import { AxalError, compileSchema, isUtc, type Issue, type Sha256Digest } from '#shared';
 
 /**
  * Every effect that a class may ever have. Both replace one local folder that can be put back. Deployments, merges,
@@ -15,7 +15,7 @@ export type Environment = 'synthetic' | 'local';
 /** One exact way of doing one kind of work. Any change makes a new digest, which has no evidence yet. */
 export type TaskClass = {
   schemaVersion: 'axal.autonomy-class/1'; id: string; version: number; effect: Effect;
-  /** The folder, with a final slash, that targets must lie in. */
+  /** The folder, with a final slash, that targets must lie in. The policy permits folders below `indexes/` and `reports/`, not these themselves. */
   scope: string;
   /** The only principal that may do this work. */
   actorId: string;
@@ -65,7 +65,7 @@ const version = (v: string): object => ({ const: v });
 const project = { $ref: `${D}/Project` };
 const SCHEMAS = {
   TaskClass: obj({
-    schemaVersion: version('axal.autonomy-class/1'), id: name, version: int(1, 1_000_000), effect: { enum: [...EFFECTS] }, scope: { type: 'string', maxLength: 200, pattern: `^(?:${folder}/)+$` }, actorId: actor('agent'), tool, model: orNull(tool),
+    schemaVersion: version('axal.autonomy-class/1'), id: name, version: int(1, 1_000_000), effect: { enum: [...EFFECTS] }, scope: { type: 'string', maxLength: 200, pattern: `^(?:${folder}/){2,}$` }, actorId: actor('agent'), tool, model: orNull(tool),
     risk: { const: 'low' }, maxCostMicros: int(0, 10_000_000), maxWallMs: int(1, 3_600_000), maxFiles: int(1, 10_000), maxBytes: int(1, 1 << 30), recoveryTargetMs: orNull(int(1, 3_600_000)), compensation: { const: 'restore_previous' }, escalation: actor('human'), suiteDigest: digest,
   }),
   Operation: obj({ schemaVersion: version('axal.autonomy-operation/1'), classDigest: digest, project, taskId: { $ref: `${D}/TaskId` }, sourceSha: { $ref: `${D}/SourceSha` }, policyVersion: { $ref: `${D}/PolicyVersion` }, target, inputs }),
@@ -87,9 +87,3 @@ export function parse<K extends keyof Kinds>(kind: K, value: unknown): Kinds[K] 
   }
   return copy;
 }
-
-/** The subject that a signed decision names. */
-export const subjectOf = (record: Operation | Activation): { kind: 'Artifact'; id: string; digest: Sha256Digest } => {
-  const digest = digestOf(record);
-  return { kind: 'Artifact', id: deriveId('art', digest), digest };
-};

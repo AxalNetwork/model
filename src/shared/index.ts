@@ -1,12 +1,8 @@
 /** The only supported import for other modules: `import { seal } from '#shared'`. */
-export * from './canonical.ts';
-export * from './clock.ts';
-export * from './errors.ts';
-export * from './public-data.ts';
+// The part without storage or processes is a package of its own, so that other repositories can use it (#68).
+export * from '@axalnetwork/engineering-contracts';
 export * from './sqlite.ts';
 export * from './record-store.ts';
 export * from './inference.ts';
 export * from './python-adapter.ts';
-export * from './contracts/schema.ts';
-export * from './contracts/validate.ts';
-export type * from './contracts/types.generated.ts';
+export * from './test-run.ts';

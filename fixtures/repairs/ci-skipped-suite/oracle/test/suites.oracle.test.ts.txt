@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { judge, type TestEvent } from '../src/count.ts';
+
+const ran: TestEvent = { file: 'a', name: 'ran', kind: 'test', ok: true };
+const suite = (over: Partial<TestEvent>): TestEvent => ({ file: 'a', name: 'suite', kind: 'suite', ok: true, ...over });
+
+test('a suite that was skipped, left as todo or broke fails the step', () => {
+  const problems = [{ skip: true }, { todo: true }, { ok: false }].map((over) => judge('a', [ran, suite(over)]).problems.length);
+  assert.deepEqual(problems, [1, 1, 1]);
+});
+
+test('suites that ran do not change the count', () => {
+  assert.deepEqual(judge('a', [suite({}), ran, suite({ file: 'b', skip: true })]), { ran: 1, problems: [] });
+});

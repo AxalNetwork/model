@@ -5,7 +5,7 @@ import { InferenceGateway, ModelRegistry, SyntheticModel, syntheticDigest, type 
 
 export const MACHINE = 'synthetic-machine';
 export const LATER = '2027-01-15T00:00:00.000Z';
-const card = (id: string, micros: number): RateCard => ({
+export const card = (id: string, micros: number): RateCard => ({
   id, version: 1, currency: 'USD', validFrom: '2026-12-01T00:00:00.000Z', validUntil: LATER, maxInputTokens: null, source: 'synthetic fixture', evidenceDigest: digestOf('synthetic'),
   rates: { input_tokens: { micros, per: 1000 }, cached_input_tokens: { micros, per: 10_000 }, output_tokens: { micros, per: 1000 }, hardware_ms: { micros, per: 1000 }, energy_mwh: { micros, per: 1000 } },
 });

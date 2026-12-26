@@ -1,5 +1,5 @@
 import { AxalError, sha256 } from '#shared';
-import type { ChatRequest, ChatResult, Message, ModelAdapter, RawUsage, RuntimeIdentity } from '../../src/inference/contract.ts';
+import type { ChatRequest, ChatResult, Discovered, Message, OnText, ModelAdapter, RawUsage, RuntimeIdentity } from '../../src/inference/contract.ts';
 import { count, json, stream, type Transport } from './http.ts';
 import { hashWeights } from './weights.ts';
 
@@ -14,6 +14,7 @@ export type LlamaCppOptions = {
 /** For a `llama-server` that somebody else started, for example with `--offline --host /run/axal/coder.sock`. */
 export class LlamaCppAdapter implements ModelAdapter {
   readonly managed = false;
+  readonly streams = true;
   readonly #o: LlamaCppOptions;
   readonly #now: () => number;
   constructor(options: LlamaCppOptions) {
@@ -36,6 +37,17 @@ export class LlamaCppAdapter implements ModelAdapter {
     };
   }
 
+  /** The server reports only what it can read. The rest stays unknown. */
+  async discover(signal: AbortSignal): Promise<Discovered> {
+    const p = await json(this.#o.transport, { method: 'GET', path: '/props', signal });
+    return typeof p?.modalities?.vision === 'boolean' ? { image_input: p.modalities.vision } : {};
+  }
+  /** The server answers 503 while it loads. */
+  async ping(signal: AbortSignal): Promise<void> {
+    const h = await json(this.#o.transport, { method: 'GET', path: '/health', signal });
+    if (h?.status !== 'ok') throw new AxalError('ADAPTER_UNAVAILABLE', 'the server is not ready', { retryable: true });
+  }
+
   countTokens? = async (messages: readonly Message[], signal: AbortSignal): Promise<number> => {
     const { prompt } = await json(this.#o.transport, { method: 'POST', path: '/apply-template', body: { messages }, signal });
     const { tokens } = await json(this.#o.transport, { method: 'POST', path: '/tokenize', body: { content: prompt, add_special: true, parse_special: true }, signal });
@@ -43,7 +55,7 @@ export class LlamaCppAdapter implements ModelAdapter {
     return tokens.length;
   };
 
-  chat? = async (r: ChatRequest, signal: AbortSignal): Promise<ChatResult> => {
+  chat? = async (r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> => {
     const last = r.messages.length - 1;
     const messages = r.messages.map((m, i) => (i === last && r.images.length ? { role: m.role, content: [{ type: 'text', text: m.content }, ...r.images.map((x) => ({ type: 'image_url', image_url: { url: `data:${x.mediaType};base64,${x.base64}` } }))] } : m));
     const body = {
@@ -57,7 +69,7 @@ export class LlamaCppAdapter implements ModelAdapter {
       const choice = event.choices?.[0];
       const delta = choice?.delta;
       if (first === null && (delta?.content || delta?.reasoning_content)) first = Math.ceil(this.#now() - began);
-      if (typeof delta?.content === 'string') text += delta.content;
+      if (typeof delta?.content === 'string' && delta.content) { text += delta.content; onText?.(delta.content); }
       if (choice?.finish_reason) finish = choice.finish_reason;
       if (event.usage) usage = { inputTokens: count(event.usage.prompt_tokens), cachedInputTokens: count(event.usage.prompt_tokens_details?.cached_tokens), outputTokens: count(event.usage.completion_tokens) };
     }

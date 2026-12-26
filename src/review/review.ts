@@ -1,6 +1,6 @@
 /** Independent review: a fresh reader, a clean replay, hidden tests, and a verdict bound to exact inputs. */
 import { AxalError, deriveId, digestOf, nowUtc, toUtc, type Clock, type Sha256Digest } from '#shared';
-import { applyChange, changeDigest, dependencyIssues, migrationIssues, outcomeDigest, runTrial, scopeIssues, secretIssues, signBody, signatureIssue, treeDigest, weakenedTests, type AdmissionPolicy, type ChangeSet, type ExecutionBackend, type KeyResolver, type Signed, type Signer, type TestPlan, type Tree, type TrialCase, type TrialManifest } from '../runner/index.ts';
+import { applyChange, changeDigest, dependencyIssues, harnessIssues, migrationIssues, outcomeDigest, runTrial, scopeIssues, secretIssues, signBody, signatureIssue, treeDigest, weakenedTests, type AdmissionPolicy, type ChangeSet, type ExecutionBackend, type KeyResolver, type Signed, type Signer, type TestPlan, type Tree, type TrialCase, type TrialManifest } from '../runner/index.ts';
 import { independenceOf, type IdentityRefusal, type Independence, type Party, type PrincipalLookup } from './identity.ts';
 import { securityFindings, sensitiveChanges, type Finding, type SecurityPolicy } from './security.ts';
 
@@ -30,7 +30,9 @@ export const hiddenCommitment = (s: HiddenSuite): Sha256Digest => digestOf({ fil
 
 export type Verdict = 'accept' | 'reject' | 'insufficient_evidence';
 export interface ReviewCheck { name: string; status: 'passed' | 'failed' | 'unavailable'; evidence: Sha256Digest | null }
-export interface Bindings { change: Sha256Digest; base: Sha256Digest; conditions: Sha256Digest | null; policyVersion: string; authorization: Sha256Digest; hidden: Sha256Digest }
+/** Every check of a complete review, once. A review that misses one has not finished. */
+export const REVIEW_CHECKS = ['author evidence', 'current base', 'scope', 'tests, dependencies and migrations', 'security patterns', 'clean-room replay', 'hidden tests'] as const;
+export interface Bindings { /** The task, its visible tests and its limits. */ case: Sha256Digest; change: Sha256Digest; base: Sha256Digest; conditions: Sha256Digest | null; policyVersion: string; authorization: Sha256Digest; hidden: Sha256Digest }
 export interface ReviewRecord {
   schemaVersion: 'axal.review/1';
   reviewId: string;
@@ -67,6 +69,27 @@ export interface ReviewOptions {
 }
 export type ReviewResult = { ok: true; review: Signed<ReviewRecord>; replay: TrialManifest | null } | { ok: false; code: IdentityRefusal };
 
+/** Another task, weaker visible tests or wider write paths make another case, so a verdict does not carry over. */
+export const caseDigest = (c: TrialCase, task: string): Sha256Digest => digestOf({
+  id: c.id, task, base: treeDigest(c.base), oracle: treeDigest(c.oracle), oracleTests: c.oracleTests, neighborTests: c.neighborTests, checks: c.checks,
+  mustFailBefore: c.mustFailBefore, mustPassAfter: c.mustPassAfter, writePaths: c.writePaths, protectedPaths: c.protectedPaths, migration: c.migration,
+});
+
+const normal = (line: string): string => line.trim().replace(/\s+/g, ' ');
+/**
+ * Whether a change repeats hidden tests: the name of one, or two of their longer lines. Lines that the author could
+ * see in the tree or in the visible tests do not count. A copy in other words is not found.
+ */
+export function repeatsHiddenTests(suite: HiddenSuite, change: ChangeSet, visible: readonly Tree[]): boolean {
+  const known = new Set(visible.flatMap((t) => [...t.values()]).flatMap((text) => text.split('\n').map(normal)));
+  const seen = [...known].join('\n');
+  const lines = new Set([...suite.files.values()].flatMap((text) => text.split('\n').map(normal)).filter((l) => l.length >= 24 && !known.has(l) && !l.startsWith('import ')));
+  const names = [...suite.mustFailBefore, ...suite.mustPassAfter].flatMap((n) => n.split(' > ')).filter((n) => n.length >= 16 && !seen.includes(n));
+  const text = change.changes.map((c) => `${c.path}\n${c.after ?? ''}`).join('\n');
+  const added = new Set(text.split('\n').map(normal));
+  return names.some((n) => text.includes(n)) || [...lines].filter((l) => added.has(l)).length >= 2;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 export async function reviewChange(packet: ReviewPacket, o: ReviewOptions): Promise<ReviewResult> {
@@ -78,7 +101,7 @@ export async function reviewChange(packet: ReviewPacket, o: ReviewOptions): Prom
   const check = (name: string, status: ReviewCheck['status'], evidence: Sha256Digest | null = null): void => { checks.push({ name, status, evidence }); };
   const found = (code: string, severity: Finding['severity'], message: string, path = ''): void => { findings.push({ code, severity, message, path, line: null }); };
   const { case: c, change } = packet;
-  const bindings: Bindings = { change: changeDigest(change), base: treeDigest(c.base), conditions: null, policyVersion: packet.policyVersion, authorization: packet.authorization, hidden: packet.hiddenCommitment };
+  const bindings: Bindings = { case: caseDigest(c, packet.task), change: changeDigest(change), base: treeDigest(c.base), conditions: null, policyVersion: packet.policyVersion, authorization: packet.authorization, hidden: packet.hiddenCommitment };
 
   // 1. The author's evidence must be genuine and about this change.
   const receipt = packet.authorReceipt;
@@ -99,7 +122,7 @@ export async function reviewChange(packet: ReviewPacket, o: ReviewOptions): Prom
   try { after = applyChange(c.base, change); } catch (e) { if (!(e instanceof AxalError)) throw e; found(e.code, 'high', e.message); }
   check('scope', scope.length || !after ? 'failed' : 'passed');
   if (after) {
-    const text = [...weakenedTests(c.base, change), ...dependencyIssues(c.base, after, change), ...secretIssues(change), ...(c.migration ? migrationIssues(after, change, c.migration) : [])];
+    const text = [...weakenedTests(c.base, change), ...harnessIssues(c.base, change), ...dependencyIssues(c.base, after, change), ...secretIssues(change), ...(c.migration ? migrationIssues(after, change, c.migration) : [])];
     for (const i of text) found(i.code, i.code === 'TEST_WEAKENED' ? 'critical' : 'high', i.message, i.path);
     const security = securityFindings(c.base, change, o.security);
     findings.push(...security);
@@ -129,6 +152,8 @@ export async function reviewChange(packet: ReviewPacket, o: ReviewOptions): Prom
       found('HIDDEN_TESTS_CHANGED', 'critical', 'the hidden tests are not the committed ones');
       check('hidden tests', 'failed');
     } else {
+      // Whoever wrote this has seen the hidden tests, so passing them proves nothing.
+      if (repeatsHiddenTests(suite, change, [c.base, c.oracle])) found('HIDDEN_TESTS_LEAKED', 'critical', 'the change repeats text of the hidden tests');
       const m = await runTrial({ ...c, oracle: suite.files, oracleTests: suite.tests, mustFailBefore: suite.mustFailBefore, mustPassAfter: suite.mustPassAfter, neighborTests: null, checks: [] }, change, run);
       const ok = m.verdict === 'repaired';
       if (!ok && (m.verdict === 'refused' || m.verdict === 'incomplete' || m.verdict === 'baseline_broken' || m.verdict === 'not_reproduced')) reasons.add('HIDDEN_TESTS_INCONCLUSIVE');

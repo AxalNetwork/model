@@ -8,3 +8,4 @@ export { REQUEST_LIMITS } from './intake.ts';
 export { DEFAULT_MAX_AGE_MS, idempotencyKey, plan, planDigest, PLANNER_VERSION } from './plan.ts';
 export { comparePlans, revalidate } from './revise.ts';
 export { backlogFromEvidence } from './snapshot.ts';
+export { openWorkOn, PAIR_LIMIT, reconcileBacklog, RECONCILIATION_SCHEMA, type DependencyNode, type DependencyState, type Finding, type FindingCode, type Reconciliation } from './reconcile.ts';

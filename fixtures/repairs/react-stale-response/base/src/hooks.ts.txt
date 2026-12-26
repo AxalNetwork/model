@@ -1,0 +1,13 @@
+/** A stand-in for one component with `useState` and `useEffect`: enough to run the cleanup of an effect. */
+export interface Hooks<S> { state: S; set(next: S): void; effect(run: () => void | (() => void)): void; unmount(): void }
+
+export function mount<S>(initial: S): Hooks<S> {
+  let cleanup: void | (() => void);
+  const hooks: Hooks<S> = {
+    state: initial,
+    set: (next) => { hooks.state = next; },
+    effect: (run) => { cleanup?.(); cleanup = run(); },
+    unmount: () => { cleanup?.(); cleanup = undefined; },
+  };
+  return hooks;
+}

@@ -16,6 +16,8 @@ Import from [`index.ts`](../../src/planning/spec/index.ts). The types are in [`c
 | `revalidate(plan, input)` | Plans again from today's facts and says what moved. Call it before anybody acts on a plan |
 | `comparePlans(before, after)` | Lists what differs between two revisions, area by area |
 | `graphFacts(...)`, `readConventions(...)` | Read one graph, manifest and commit |
+| `reconcileBacklog(backlog, options)` | Reads the whole backlog: what waits on what, likely duplicates, and records that disagree |
+| `openWorkOn(backlog, paths)` | Open issues and pull requests on some files, or `null` if the snapshot cannot rule others out |
 | `issueFacts(body)`, `readClaim(...)`, `backlogFromEvidence(...)` | Build the backlog snapshot. Issue bodies and session links are not kept |
 
 ## What a plan holds
@@ -48,6 +50,24 @@ obsolete, sibling and merely related work.
 
 A proposed issue carries a hidden marker with the key of its request. A repeated request finds that issue and becomes `no-op`, or
 `update` if the plan changed. The key uses the names as the requester wrote them, so a later rename does not change it.
+
+## The whole backlog
+
+`reconcileBacklog` reports on a snapshot. It changes nothing, and each finding cites the digest and address of its records.
+
+- **Dependencies.** Each open issue is `ready`, `waiting`, `cycle` or `unknown`, with what it waits for through other issues and what it would unblock.
+  Only finished work unblocks. An issue closed as not planned does not.
+- **Likely duplicates.** Pairs of open issues with similar titles, or with common files or names. Parts of one job, linked issues and replaced issues are left out.
+  `certainty` is `recorded` only if both carry the marker of one request.
+- **Records that disagree.** For example a merged pull request whose issue is open, an open one for a closed issue, two for one issue, two issues that own one file, a
+  replaced issue still open, and a claim on closed work.
+- **A partial read is said.** With a gap or a stale snapshot, `completeness` is `partial`, and a missing finding proves nothing.
+
+```bash
+node --disable-warning=ExperimentalWarning src/planning/spec/cli.ts reconcile --backlog backlog.json --as-of 2026-12-26T12:00:00.000Z
+```
+
+2,000 synthetic records took 0.6 s.
 
 ## Untrusted text
 
@@ -85,6 +105,7 @@ empty backlog.
 - **Not run on the real backlog.** This session cannot read StudioOS issues, claims or pull requests.
 - **Duplicates are found by title words, files and names.** Two issues that describe one problem in different words are not matched.
 - **A marker can be copied.** Somebody who copies one into another issue can make a request look already filed. The proposal names that issue, so a reviewer can see it.
+- **`plan/2` follows dependencies through other issues** and names one that was closed without being done. Plans saved by `plan/1` have to be made again.
 - **Access is not decided here.** Unless a [workflow trace](../workflows/README.md) supplies the guards of a route (`--trace FILE`), they are an open question.
 - **Packages** are read from `package.json` only.
 - **No person has reviewed** the cases or the expected results. The author of the rules wrote both.

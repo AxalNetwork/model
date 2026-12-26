@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { handle } from '../src/server.ts';
+
+test('an unknown tool and an unknown method are refused', () => {
+  assert.deepEqual(handle([], { id: 1, method: 'tools/call', params: { name: 'x' } }), { id: 1, error: { code: -32602, message: 'unknown tool' } });
+  assert.deepEqual(handle([], { id: 2, method: 'tools/other', params: { name: 'x' } }), { id: 2, error: { code: -32601, message: 'unknown method' } });
+});

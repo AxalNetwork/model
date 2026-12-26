@@ -5,7 +5,7 @@
  */
 import { deriveId, digestOf } from '#shared';
 import type { CommitSha } from '../mirror/index.ts';
-import { INCIDENT_SCHEMA, type Evidence, type Incident, type IncidentState, type NotCounted, type OwnerAction, type Phase, type Track, type Uncertainty } from './contract.ts';
+import { INCIDENT_SCHEMA, type Evidence, type IncidentState, type NotCounted, type OwnerAction, type Phase, type ReleaseIncident, type Track, type Uncertainty } from './contract.ts';
 import { isProblem, STAGES, type Environment, type OperationalObservation } from './observation.ts';
 
 export interface Known { id: string; o: OperationalObservation }
@@ -130,7 +130,7 @@ function phasesOf(events: Known[]): Phase[] {
   });
 }
 
-function rollbackOf(events: Known[], affected: string[]): Incident['rollback'] {
+function rollbackOf(events: Known[], affected: string[]): ReleaseIncident['rollback'] {
   const last = events.filter(({ o }) => o.kind === 'rollback' && (o.status === 'passed' || isProblem(o.status))).at(-1);
   if (!last) return 'none';
   if (last.o.status !== 'passed') return 'failed';
@@ -141,14 +141,14 @@ function rollbackOf(events: Known[], affected: string[]): Incident['rollback'] {
   return confirmed ? 'confirmed' : 'reported';
 }
 
-const NEXT: Record<string, { action: OwnerAction; owner: Incident['owner'] }> = {
+const NEXT: Record<string, { action: OwnerAction; owner: ReleaseIncident['owner'] }> = {
   queue: { action: 'check-runner-capacity', owner: 'platform-operator' },
   build: { action: 'read-the-failed-job', owner: 'change-author' }, test: { action: 'read-the-failed-job', owner: 'change-author' }, security: { action: 'read-the-failed-job', owner: 'change-author' },
   admission: { action: 'read-the-admission-decision', owner: 'release-operator' }, migration: { action: 'compare-the-migration-ledger', owner: 'release-operator' },
   publish: { action: 'read-the-publish-receipt', owner: 'release-operator' }, version: { action: 'read-the-version-of-each-host', owner: 'release-operator' },
   smoke: { action: 'read-the-service-health', owner: 'release-operator' }, health: { action: 'read-the-service-health', owner: 'release-operator' }, rollback: { action: 'read-the-rollback-receipt', owner: 'release-operator' },
 };
-function ownerOf(track: Track | undefined): { action: OwnerAction; owner: Incident['owner'] } {
+function ownerOf(track: Track | undefined): { action: OwnerAction; owner: ReleaseIncident['owner'] } {
   if (!track) return { action: 'none', owner: 'nobody-yet' };
   if (track.state === 'unknown') return { action: 'restore-the-missing-signal', owner: 'platform-operator' };
   const next = NEXT[track.kind === 'queue' ? 'queue' : track.stage]!;
@@ -158,8 +158,18 @@ function ownerOf(track: Track | undefined): { action: OwnerAction; owner: Incide
   return next;
 }
 
+/** The state of an incident of either kind, and who took it. */
+export function stateOf(id: string, tracks: readonly Pick<Track, 'id' | 'state' | 'since'>[], acknowledgements: readonly Acknowledgement[]): { state: IncidentState; acknowledgedBy: string[] } {
+  const live = tracks.filter((track) => track.state !== 'recovered');
+  const covering = acknowledgements.filter((ack) => ack.incidentId === id);
+  const taken = live.length > 0 && live.every((track) => covering.some((ack) => ack.tracks.some((entry) => entry.id === track.id && track.since <= entry.since)));
+  const state: IncidentState = taken ? 'acknowledged' : live.some((track) => track.state === 'open') ? 'open' : live.length ? 'unknown' : 'recovered';
+  const by = covering.filter((ack) => ack.tracks.some((entry) => live.some((track) => track.id === entry.id))).map((ack) => ack.actor);
+  return { state, acknowledgedBy: taken ? [...new Set(by)].sort() : [] };
+}
+
 /** Null when nothing in the set is a problem or a doubt. `laterVerified` says whether another release passed its version check on a host after a time. */
-export function correlate(set: Known[], acknowledgements: Acknowledgement[], laterVerified: (host: string, after: string) => boolean): Incident | null {
+export function correlate(set: Known[], acknowledgements: Acknowledgement[], laterVerified: (host: string, after: string) => boolean): ReleaseIncident | null {
   const events = [...set].sort(inTime);
   const groups = new Map<string, Known[]>();
   for (const known of events) { const id = trackIdOf(known.o); const list = groups.get(id); if (list) list.push(known); else groups.set(id, [known]); }
@@ -172,9 +182,7 @@ export function correlate(set: Known[], acknowledgements: Acknowledgement[], lat
   const open = tracks.filter((track) => track.state === 'open');
   const unknown = tracks.filter((track) => track.state === 'unknown');
   const live = [...open, ...unknown];
-  const covering = acknowledgements.filter((ack) => ack.incidentId === id);
-  const taken = live.length > 0 && live.every((track) => covering.some((ack) => ack.tracks.some((entry) => entry.id === track.id && track.since <= entry.since)));
-  const state: IncidentState = taken ? 'acknowledged' : open.length ? 'open' : unknown.length ? 'unknown' : 'recovered';
+  const { state, acknowledgedBy } = stateOf(id, tracks, acknowledgements);
 
   const originals = new Set(tracks.map((track) => track.original?.id));
   const original = events.find((known) => originals.has(known.id));
@@ -186,11 +194,11 @@ export function correlate(set: Known[], acknowledgements: Acknowledgement[], lat
   const affected = [...new Set(tracks.map((track) => track.host).filter((host): host is string => host !== null))].sort();
   const next = ownerOf(live[0]);
   return {
-    schemaVersion: INCIDENT_SCHEMA, id, repository, service, environment, releaseSha, state,
+    schemaVersion: INCIDENT_SCHEMA, id, subject: { kind: 'release', repository, service, environment, releaseSha }, state,
     original: original ? evidenceOf(original) : null, tracks, phases: phasesOf(events), rollback: rollbackOf(events, affected), hosts: affected,
     uncertainty: [...uncertainty].sort(), owner: next.owner, ownerAction: next.action,
     firstSeenAt: events[0]!.o.observedAt, lastSeenAt: events.at(-1)!.o.observedAt,
-    acknowledgedBy: taken ? [...new Set(covering.filter((ack) => ack.tracks.some((taken) => live.some((track) => track.id === taken.id))).map((ack) => ack.actor))].sort() : [],
+    acknowledgedBy,
     evidenceDigest: digestOf([state, tracks.map((track) => [track.id, track.state, track.episodes, track.since, track.original?.id ?? null, track.episodeStart?.id ?? null, track.recoveredBy?.id ?? null])]),
   };
 }

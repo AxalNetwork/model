@@ -1,0 +1,28 @@
+{
+  "id": "ci-skipped-suite",
+  "title": "A skipped suite leaves the CI step green",
+  "domain": "ci",
+  "modeledOn": "scripts/ci/test-count-reporter.mjs",
+  "task": "The CI step fails when a test was skipped, but stays green when a whole suite was skipped, marked todo or broke before its tests. Make those fail too and keep the count of tests that ran.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/suites.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a suite that was skipped, left as todo or broke fails the step"
+  ],
+  "mustPassAfter": [
+    "a suite that was skipped, left as todo or broke fails the step",
+    "suites that ran do not change the count"
+  ],
+  "writePaths": [
+    "src/count.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

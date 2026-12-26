@@ -3,7 +3,7 @@
   "project": "another-project",
   "taskId": "task_b074a6afd500bbf0891340a1cdda223c",
   "sourceSha": "3623f3b15ad60125d276023c5792a72af5f82527",
-  "policyVersion": "policy-2026.12.0",
+  "policyVersion": "policy-2026.12.2",
   "createdAt": "2026-12-24T12:00:00.000Z",
   "actor": {
     "type": "human",
@@ -18,7 +18,7 @@
     "rel": "subject",
     "kind": "Task",
     "id": "task_b074a6afd500bbf0891340a1cdda223c",
-    "digest": "sha256:0048a47d8a37039f26fe20bbbd3cb42ed5426d9d0260e75c05011389a983a6d3"
+    "digest": "sha256:d510723671aed4def4302e6fbea9fccdb5d55114e7ccafb60546187a62b4dd47"
   },
   "requestedBy": "agent:coordinator-1",
   "outcome": "approved",
@@ -32,5 +32,5 @@
     "task.run"
   ],
   "expiresAt": "2026-12-31T12:00:00.000Z",
-  "digest": "sha256:43ed957a31aa5c05f32349c604a4d9dc706a1aa6f22f4652a1fe13a620144e1b"
+  "digest": "sha256:ed7621de375f277d09fbdd5bde0b74f4b72878e10556478d0abf492af0fc6d1d"
 }

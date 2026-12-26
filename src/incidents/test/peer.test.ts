@@ -27,16 +27,16 @@ it('an open incident is told once the sink accepts again, and only once', () => 
   const outbox = new Outbox({ sink });
   const world = engine();
   world.ingest([fail]);
-  for (let i = 0; i < 3; i += 1) { outbox.plan(world.incidents()); outbox.drain(); }
+  for (let i = 0; i < 3; i += 1) { outbox.plan(world.releases()); outbox.drain(); }
   assert.equal(sink.messages.length, 0);
   broken = false;
-  for (let i = 0; i < 4; i += 1) { outbox.plan(world.incidents()); outbox.drain(); outbox.reconcile(); }
+  for (let i = 0; i < 4; i += 1) { outbox.plan(world.releases()); outbox.drain(); outbox.reconcile(); }
   assert.deepEqual(sink.messages.map((message) => message.kind), ['opened']);
 });
 it('a reason that arrives after the recovery is not a second recovery', () => {
   const sink = new MemorySink();
   const outbox = new Outbox({ sink });
   const world = engine();
-  for (const next of [test('failed', { runId: 1, attempt: 1, start: 0, at: 5 }), test('passed', { runId: 1, attempt: 2, start: 6, at: 8 }), test('failed', { runId: 1, attempt: 1, start: 0, at: 5, reason: 'code-error' })]) { world.ingest([next]); outbox.plan(world.incidents()); outbox.drain(); }
+  for (const next of [test('failed', { runId: 1, attempt: 1, start: 0, at: 5 }), test('passed', { runId: 1, attempt: 2, start: 6, at: 8 }), test('failed', { runId: 1, attempt: 1, start: 0, at: 5, reason: 'code-error' })]) { world.ingest([next]); outbox.plan(world.releases()); outbox.drain(); }
   assert.deepEqual(sink.messages.map((message) => message.kind), ['opened', 'recovered']);
 });

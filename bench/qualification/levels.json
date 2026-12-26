@@ -1,0 +1,164 @@
+{
+  "schemaVersion": "axal.levels/1",
+  "note": "The levels are defined in epic #1. The requirements here split those definitions so that each can be checked. Session 06 proposed the split; nobody has approved it.",
+  "requirements": [
+    {
+      "id": "rights",
+      "level": "L0",
+      "needs": "rights_decision",
+      "text": "A person decided the rights for every source and model in use"
+    },
+    {
+      "id": "foundation-review",
+      "level": "L0",
+      "needs": "independent_review",
+      "text": "Somebody independent reviewed the contracts, policy and research register"
+    },
+    {
+      "id": "repository-coverage",
+      "level": "L1",
+      "needs": "measurement",
+      "text": "Coverage of the StudioOS repository is measured at a pinned commit, with every gap listed"
+    },
+    {
+      "id": "answers-with-sources",
+      "level": "L1",
+      "needs": "measurement",
+      "text": "A local model answers the sealed repository questions with supported citations"
+    },
+    {
+      "id": "isolation",
+      "level": "L2",
+      "needs": "independent_review",
+      "text": "The sandbox for generated code was reviewed and passed its probe on the machine that runs it"
+    },
+    {
+      "id": "verified-repairs",
+      "level": "L2",
+      "needs": "measurement",
+      "text": "A model repairs sealed cases in that sandbox, checked by hidden tests and a clean replay"
+    },
+    {
+      "id": "evaluation-accepted",
+      "level": "L2",
+      "needs": "independent_review",
+      "text": "Somebody other than the author accepted the sealed cases and their split"
+    },
+    {
+      "id": "fifty-tasks",
+      "level": "L3",
+      "needs": "measurement",
+      "text": "50 bounded real tasks were done by local models only and graded independently"
+    },
+    {
+      "id": "coordination",
+      "level": "L4",
+      "needs": "measurement",
+      "text": "Several agents worked together under control, without unauthorized effects"
+    },
+    {
+      "id": "local-share",
+      "level": "L4",
+      "needs": "measurement",
+      "text": "The share of work done by local models is measured"
+    },
+    {
+      "id": "reversible-learning",
+      "level": "L5",
+      "needs": "measurement",
+      "text": "A learned change improved held-out results and was rolled back successfully"
+    },
+    {
+      "id": "learning-review",
+      "level": "L5",
+      "needs": "independent_review",
+      "text": "Somebody independent verified that change and its rollback"
+    }
+  ],
+  "evidence": [
+    {
+      "requirement": "foundation-review",
+      "kind": "self_review",
+      "summary": "Sessions of the same account reviewed each other",
+      "source": "Issues #2 to #6",
+      "revision": "7649e298eb3a0fcb234ec5277a6f7bc316fb9029",
+      "result": "passed",
+      "producedBy": "sessions of the author account",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    },
+    {
+      "requirement": "repository-coverage",
+      "kind": "measurement",
+      "summary": "20,124 files indexed at one commit, unresolved edges counted with reasons. Not repeated by somebody else",
+      "source": "docs/graph/README.md",
+      "revision": "7649e298eb3a0fcb234ec5277a6f7bc316fb9029",
+      "result": "passed",
+      "producedBy": "session S03",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    },
+    {
+      "requirement": "isolation",
+      "kind": "synthetic_test",
+      "summary": "The probe and the fixture tests passed on a GitHub runner and in a Linux container",
+      "source": "Pull request #53",
+      "revision": "628521776555976aa95dfe9299355a700167e364",
+      "result": "passed",
+      "producedBy": "session S05",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    },
+    {
+      "requirement": "isolation",
+      "kind": "self_review",
+      "summary": "Session 06 tried the escape again. It is closed there, and three smaller defects were reported",
+      "source": "Review of pull request #53",
+      "revision": "628521776555976aa95dfe9299355a700167e364",
+      "result": "passed",
+      "producedBy": "session S06",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    },
+    {
+      "requirement": "verified-repairs",
+      "kind": "synthetic_test",
+      "summary": "25 tests with prepared repairs passed. No model wrote a repair",
+      "source": "Pull request #60",
+      "revision": "4cb44bb73a78a5000a515dbce43a9b4be86ab7aa",
+      "result": "passed",
+      "producedBy": "session S06",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    },
+    {
+      "requirement": "evaluation-accepted",
+      "kind": "self_review",
+      "summary": "60 development and 100 qualification cases are sealed. One account wrote, graded and sealed them",
+      "source": "eval/spec/ in pull request #53",
+      "revision": "628521776555976aa95dfe9299355a700167e364",
+      "result": "passed",
+      "producedBy": "session S05",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    },
+    {
+      "requirement": "coordination",
+      "kind": "synthetic_test",
+      "summary": "A scripted job was stopped 20 times and killed 20 times, and was restored each time",
+      "source": "Pull request #61",
+      "revision": "a64556547226ae6e82f9592a42a3bcc8715bd4b4",
+      "result": "passed",
+      "producedBy": "session S06",
+      "review": null,
+      "controller": "repository-owner-account",
+      "expiresAt": null
+    }
+  ]
+}

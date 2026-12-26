@@ -1,8 +1,12 @@
 {
   "agent-duplicate-delivery": "sha256:30a67ae1f7a4cb8936de24c986e04b8758a5fb3cef95c37d2b4e5fb0e57c5304",
   "agent-revoked-grant": "sha256:f6e8809c237edaadc417c524eecb7c63a06e42231a6119d84239432d8ddf9e6d",
+  "ci-skipped-suite": "sha256:a610156f4c868311b02cf233363a419d638d49753eba45223007f8e586c80173",
+  "cloudflare-missing-binding": "sha256:5561543139ad08ab973438036671a6ecd294b3912728d8f33ebc36a68ae03845",
   "d1-archived-deals": "sha256:c74f5abaf67330b54450087f6c36f649634033a72991812f75027e7b29da0950",
   "frontend-caller-mismatch": "sha256:728681a1084e4472bfa1affc2ae0879b5b2ae401e737c2009572a80c147f8464",
+  "mcp-unchecked-arguments": "sha256:d601c1645f2e178c9d1d2b054b76a97b60119493a38fd7a8ecad8c4ffa02fd51",
   "python-dev-pagination": "sha256:22268a4e7fb41758fc734b14acc6e8c87b2814801a8968b170dbc63191ae9d63",
+  "react-stale-response": "sha256:c49ac8a92792f213650a63977fb0a3b334e0c1dbd4e902050ab0fc381d06790f",
   "worker-tenant-scope": "sha256:c3bafe19ca903aa92c1e577cf326dc25f125be12793180982fa0e34cbbdb16b7"
 }

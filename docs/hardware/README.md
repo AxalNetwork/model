@@ -7,7 +7,7 @@
 | `bench/hardware/tiers.json` | Machines, assumptions and the quoted price |
 | `bench/models/candidates.json` | Models and artifacts, with a commit and a SHA-256 for every weight file |
 | `bench/models/comparators.json` | Documented prices of hosted models |
-| `bench/models/run.ts` | The benchmark |
+| `bench/models/run.ts` | The benchmark, with a scorecard for each model and load |
 
 ## Status
 

@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import type { Issue } from '../errors.ts';
+import { SCHEMAS } from './schemas.generated.ts';
 import type { ContractKind } from './types.generated.ts';
 
 export const SCHEMA_VERSION = '1.0.0';
@@ -15,8 +15,7 @@ export const CONTRACT_FILES: Readonly<Record<ContractKind, string>> = {
 };
 export const CONTRACT_KINDS = Object.keys(CONTRACT_FILES) as ContractKind[];
 
-const readSchema = (name: string): object =>
-  JSON.parse(readFileSync(new URL(`../../../contracts/v1/${name}.schema.json`, import.meta.url), 'utf8')) as object;
+const readSchema = (name: string): object => SCHEMAS[name]!;
 
 // strictTypes and strictRequired reject conditional subschemas that only narrow a parent, which these use.
 // loadSchema is not set, so an unknown $ref fails to compile. Nothing is ever fetched.

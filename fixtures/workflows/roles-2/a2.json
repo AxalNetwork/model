@@ -1,0 +1,115 @@
+{
+ "commit": "ff8f82596e4d0889904a74a712ec62a89900d7fb",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/advisors.ts",
+  "cloudflare-worker/src/services/advisorAccess.ts",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/advisors/bookings/:id/review",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 4415,
+   "function": "fileAdvisorReview"
+  },
+  {
+   "file": "frontend/src/pages/AdvisorsPage.jsx",
+   "line": 338,
+   "function": "ReviewModal"
+  },
+  {
+   "file": "frontend/src/pages/advisor/advisory/DeliveryPage.jsx",
+   "line": 219,
+   "function": "AdvisorReviewForm"
+  },
+  {
+   "file": "frontend/src/pages/advisor/practice/DeliveryZone.jsx",
+   "line": 796,
+   "function": "ReviewForm"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1168,
+   "status": 400,
+   "code": null,
+   "condition": "rating is not a number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1170,
+   "status": 404,
+   "code": null,
+   "condition": "booking does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1171,
+   "status": 409,
+   "code": null,
+   "condition": "booking is not completed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1174,
+   "status": 403,
+   "code": null,
+   "condition": "caller is neither party to the booking nor admin",
+   "authority": [
+    "person",
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1186,
+   "status": 409,
+   "code": null,
+   "condition": "this side already reviewed the booking",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/advisors.ts",
+   "line": 1179,
+   "op": "insert",
+   "table": "advisor_reviews"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "notes": [
+  "The rating is clamped to 1..5 first, so line 1168 fires only when it is not a number.",
+  "advisor_reviews is unique on (booking_id, reviewer_role) in schema_baseline.sql, but the client sends no replay key and a repeat is refused, so idempotency is none.",
+  "Line 1186 answers after the INSERT was attempted and rejected by the unique key.",
+  "The advisor side needs the current Advisor licence (or admin) as well as owning the advisor row.",
+  "Router middleware (line 66) runs the schema self-heal, whose statements are outside the window.",
+  "code is null wherever the literal code sits in a helper or constant rather than at the labelled line. Unexpected database failures that only fall through to the shared error mapper or app error handler are not listed."
+ ]
+}

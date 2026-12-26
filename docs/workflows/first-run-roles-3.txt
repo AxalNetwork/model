@@ -1,0 +1,158 @@
+a1.json POST /api/advisor/tool/auto: partial, 4239 ms cold
+  refusals: 6/9 found, 1 extra
+    MISS cloudflare-worker/src/routes/advisor.ts:670 503
+    MISS cloudflare-worker/src/routes/advisor.ts:3062 403
+    MISS cloudflare-worker/src/routes/advisor.ts:3062 429
+    EXTRA cloudflare-worker/src/routes/advisor.ts:688 503
+  codes: 6/6 found, 0 extra
+  order: 5/6 found, 1 extra
+    MISS cloudflare-worker/src/routes/advisor.ts:3005 403 true
+    EXTRA cloudflare-worker/src/routes/advisor.ts:3005 403 false
+  authority: 1/1 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/advisor.ts:140 403 support-session
+  writes: 5/5 found, 0 extra
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/0 found, 2 extra
+    EXTRA cloudflare-worker/src/routes/advisor.ts:2979
+    EXTRA cloudflare-worker/src/routes/advisor.ts:3062
+  notifications: 0/0 found, 0 extra
+  access: 3/5 found, 2 extra
+    MISS session checked
+    MISS person partial
+    EXTRA session partial
+    EXTRA person not_checked
+  replay: 1/1 found, 0 extra
+a2.json PATCH /api/advisors/me/services/:id: partial, 1336 ms cold
+  refusals: 9/14 found, 1 extra
+    MISS cloudflare-worker/src/routes/advisors_services.ts:41 400
+    MISS cloudflare-worker/src/services/advisorLimits.ts:44 400
+    MISS cloudflare-worker/src/services/advisorLimits.ts:62 400
+    MISS cloudflare-worker/src/services/advisorLimits.ts:73 400
+    MISS cloudflare-worker/src/services/advisorLimits.ts:75 400
+    EXTRA cloudflare-worker/src/routes/advisors_services.ts:219 400
+  codes: 9/9 found, 0 extra
+  order: 9/9 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 1/1 found, 0 extra
+  frontend: 4/4 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 3/5 found, 2 extra
+    MISS session checked
+    MISS role checked
+    EXTRA session partial
+    EXTRA role partial
+  replay: 1/1 found, 0 extra
+f1.json POST /api/founder/validate/proposals/:id/discard: partial, 1045 ms cold
+  refusals: 5/5 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/founder_validate.ts:108 400
+  codes: 5/5 found, 0 extra
+  order: 5/5 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 1/1 found, 0 extra
+  frontend: 3/3 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra
+f2.json PATCH /api/founder/validate/sessions/:id/consent: partial, 1019 ms cold
+  refusals: 12/13 found, 3 extra
+    MISS cloudflare-worker/src/routes/founder_validate_sessions.ts:1029 503
+    EXTRA cloudflare-worker/src/routes/founder_validate_sessions.ts:107 400
+    EXTRA cloudflare-worker/src/services/meetingBots.ts:154 503
+    EXTRA cloudflare-worker/src/routes/founder_validate_sessions.ts:265 503
+  codes: 12/12 found, 0 extra
+  order: 12/12 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 14/14 found, 0 extra
+  frontend: 2/3 found, 0 extra
+    MISS frontend/src/lib/activeRecording.js:605
+  earlyReturns: 0/0 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/founder_validate_sessions.ts:1029
+  notifications: 0/0 found, 0 extra
+  access: 4/5 found, 1 extra
+    MISS session checked
+    EXTRA session partial
+  replay: 1/1 found, 0 extra
+i1.json POST /api/deals/:id/dealroom/join: partial, 1316 ms cold
+  refusals: 8/8 found, 0 extra
+  codes: 6/8 found, 2 extra
+    MISS cloudflare-worker/src/routes/deals.ts:2153 402 null
+    MISS cloudflare-worker/src/routes/deals.ts:2162 402 null
+    EXTRA cloudflare-worker/src/routes/deals.ts:2153 402 quota_dealrooms_exhausted
+    EXTRA cloudflare-worker/src/routes/deals.ts:2162 402 quota_dealrooms_exhausted
+  order: 8/8 found, 0 extra
+  authority: 1/1 found, 3 extra
+    EXTRA cloudflare-worker/src/routes/deals.ts:2153 402 role
+    EXTRA cloudflare-worker/src/routes/deals.ts:2153 402 person
+    EXTRA cloudflare-worker/src/routes/deals.ts:2162 402 person
+  writes: 2/2 found, 0 extra
+  frontend: 3/3 found, 0 extra
+  earlyReturns: 0/1 found, 1 extra
+    MISS cloudflare-worker/src/routes/deals.ts:2137
+    EXTRA cloudflare-worker/src/routes/deals.ts:2142
+  notifications: 0/0 found, 0 extra
+  access: 3/5 found, 2 extra
+    MISS session checked
+    MISS person not_checked
+    EXTRA session partial
+    EXTRA person partial
+  replay: 0/1 found, 1 extra
+    MISS investor_dealroom_members investor_user_id,deal_id
+    EXTRA none
+i2.json POST /api/investor-seats/invite: partial, 986 ms cold
+  refusals: 6/6 found, 0 extra
+  codes: 6/6 found, 0 extra
+  order: 6/6 found, 0 extra
+  authority: 2/3 found, 0 extra
+    MISS cloudflare-worker/src/routes/investor_seats.ts:158 403 person
+  writes: 4/4 found, 0 extra
+  frontend: 3/3 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/1 found, 0 extra
+    MISS cloudflare-worker/src/routes/investor_seats.ts:62
+  access: 4/5 found, 1 extra
+    MISS person checked
+    EXTRA person not_checked
+  replay: 0/1 found, 1 extra
+    MISS investor_seats primary_user_id,seat_email
+    EXTRA none
+p1.json POST /api/partner/formation/cases/:uid/fact-flags: partial, 697 ms cold
+  refusals: 13/14 found, 1 extra
+    MISS cloudflare-worker/src/routes/partner_formation.ts:126 413
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:93 409
+  codes: 12/13 found, 1 extra
+    MISS cloudflare-worker/src/routes/partner_formation.ts:207 503 null
+    EXTRA cloudflare-worker/src/routes/partner_formation.ts:207 503 partner_formation_unreadable
+  order: 8/13 found, 5 extra
+    MISS cloudflare-worker/src/services/formationPartnerWrites.ts:188 400 true
+    MISS cloudflare-worker/src/services/formationPartnerWrites.ts:189 400 true
+    MISS cloudflare-worker/src/services/formationPartnerWrites.ts:191 400 true
+    MISS cloudflare-worker/src/services/formationPartnerWrites.ts:199 404 true
+    MISS cloudflare-worker/src/services/formationPartnerWrites.ts:94 409 true
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:188 400 false
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:189 400 false
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:191 400 false
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:199 404 false
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:94 409 false
+  authority: 3/3 found, 2 extra
+    EXTRA cloudflare-worker/src/routes/partner_formation.ts:128 404 feature-flag
+    EXTRA cloudflare-worker/src/routes/partner_formation.ts:191 403 role
+  writes: 3/3 found, 0 extra
+  frontend: 1/1 found, 0 extra
+  earlyReturns: 0/0 found, 1 extra
+    EXTRA cloudflare-worker/src/services/formationPartnerWrites.ts:206
+  notifications: 0/0 found, 0 extra
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra
+p2.json POST /api/partnernet/book/:uid/interactions: partial, 879 ms cold
+  refusals: 4/4 found, 0 extra
+  codes: 4/4 found, 0 extra
+  order: 4/4 found, 0 extra
+  authority: 1/1 found, 0 extra
+  writes: 1/1 found, 0 extra
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra

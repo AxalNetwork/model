@@ -43,5 +43,6 @@ result = Result()
 unittest.defaultTestLoader.discover(root, pattern=pattern, top_level_dir=root).run(result)
 bad = sum(r["outcome"] == "failed" for r in rows)
 with open(out, "w", encoding="utf-8") as f:
-    json.dump({"format": "axal.tests/1", "rows": rows, "summary": {"tests": len(rows)}}, f)
+    counts = {"tests": len(rows), "passed": sum(r["outcome"] == "passed" for r in rows), "suites": 0}
+    json.dump({"format": "axal.tests/2", "rows": rows, "files": [{"file": pattern, **counts}], "summary": counts}, f)
 sys.exit(1 if bad else 0)

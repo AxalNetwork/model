@@ -2,13 +2,13 @@
 import { AxalError, digestOf, isUtc, parseUtc } from '#shared';
 import { compare, type SourceRef } from '../../mirror/index.ts';
 import { CANDIDATE_LIMIT, holders, search, SHOWN_LIMIT, words } from './backlog.ts';
-import { PLAN_SCHEMA, type AcceptanceCriterion, type AffectedPath, type Blocker, type Capability, type FieldChange, type Gap, type Plan, type PlanInput, type Proposal, type RelatedItem, type RequiredTest, type Requirement, type Specification, type Step } from './contract.ts';
+import { type ExternalDependency, PLAN_SCHEMA, type AcceptanceCriterion, type AffectedPath, type Blocker, type Capability, type FieldChange, type Gap, type Plan, type PlanInput, type Proposal, type RelatedItem, type RequiredTest, type Requirement, type Specification, type Step } from './contract.ts';
 import { missingConventions } from './conventions.ts';
 import { cycleThrough, orderSteps } from './dag.ts';
 import { intake, type Intake } from './intake.ts';
 import { bodyDigest, marker, renderBody } from './render.ts';
 
-export const PLANNER_VERSION = 'plan/1';
+export const PLANNER_VERSION = 'plan/2';
 export const DEFAULT_MAX_AGE_MS = 60 * 60_000;
 const MIGRATIONS = 'cloudflare-worker/sql/migrations/';
 const SHOWN = 50;
@@ -96,6 +96,7 @@ function resolveSubjects({ facts, conventions }: PlanInput, read: Intake): Scope
             const guards = facts.guards?.(hit.method, path);
             if (guards?.established) item.refs.push(...guards.guards.map((guard) => guard.ref));
             else out.unknowns.push(`Who may call ${hit.method} ${path} was not established. A person must read its guards.`);
+            for (const gap of guards?.gaps ?? []) out.unknowns.push(`${hit.method} ${path}: ${gap}.`);
           }
         }
         if (method && live.length && read.kind === 'feature' && adding(subject.name)) out.blockers.push({ code: 'already-exists', detail: `the request adds ${subject.name}, which is already served`, item: null });
@@ -383,7 +384,18 @@ export function plan(input: PlanInput): Plan {
   const wait = (issue: number): readonly number[] => (issue === (target ?? 0) ? dependsOn : issues.get(issue)?.facts?.dependsOn ?? []);
   const circle = target !== null ? cycleThrough(target, wait) : null;
   if (circle) block('dependency-cycle', `these issues wait on each other: ${circle.map((issue) => `#${issue}`).join(' → ')}`, target);
-  const dependencies = dependsOn.map((issue) => ({ issue, state: issues.get(issue)?.record.state ?? 'unknown' as const }));
+  // What the request names, and then what those issues wait for in their turn.
+  const dependencies: ExternalDependency[] = [];
+  const queue = dependsOn.map((issue) => ({ issue, via: null as number | null }));
+  for (let at = 0; at < queue.length && dependencies.length < 200; at += 1) {
+    const { issue, via } = queue[at]!;
+    if (dependencies.some((item) => item.issue === issue)) continue;
+    const found = issues.get(issue);
+    const state = !found ? 'unknown' : found.record.state === 'closed' && ['not_planned', 'duplicate'].includes(found.record.stateReason ?? '') ? 'declined' : found.record.state;
+    dependencies.push({ issue, state, via });
+    if (state === 'open') for (const next of found!.facts?.dependsOn ?? []) queue.push({ issue: next, via: issue });
+  }
+  for (const item of dependencies) if (item.state === 'declined') unknowns.push(`#${item.issue} was closed without being done, and ${item.via === null ? 'the request' : `#${item.via}`} waits for it.`);
   for (const item of dependencies) { note('issue', item.issue); if (item.state === 'unknown') unknowns.push(`The state of #${item.issue}, which the request waits on, was not read.`); }
 
   // --- ownership ----------------------------------------------------------------------------

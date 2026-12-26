@@ -1,0 +1,1289 @@
+{
+  "schemaVersion": "axal.regression-receipt/1",
+  "measuredAt": "2026-12-26T13:02:11.213Z",
+  "node": "v22.24.0",
+  "sourceCommit": "4922972d0076af851d3b5157c4097885b5575a26",
+  "cleanTree": true,
+  "suite": {
+    "schemaVersion": "axal.regression-suite/1",
+    "environment": "sha256:19d0cbfe2e961ee1fd081fdc98754f9a7e8c80b172e234e77057e0cf0b35b0cb",
+    "budgets": "sha256:31c74463719941d7a76f8b2411ca4d89d9302b7b937a56da1bbe0e06406eb1b6",
+    "baseline": {
+      "bundle.critical_files": 2,
+      "bundle.entry_raw_bytes": 6064,
+      "bundle.critical_brotli_bytes": 3088,
+      "fanout.requests": 2,
+      "fanout.round_trips": 1,
+      "d1.statements": 1,
+      "d1.rows_returned": 10,
+      "d1.full_scans": 0,
+      "d1.migrations": 2,
+      "queue.attempts_when_down": 4,
+      "queue.attempts_when_invalid": 1,
+      "queue.lost_after_one_failure": 0,
+      "queue.hammering": 0,
+      "agent.model_calls": 3,
+      "agent.tool_calls": 2,
+      "agent.calls_without_finish": 8,
+      "agent.effects_after_halt": 0,
+      "authorization.wrongly_allowed": 0,
+      "authorization.wrongly_refused": 0,
+      "dependencies.changed": 0,
+      "dependencies.without_integrity": 0,
+      "dependencies.same_version_new_content": 0,
+      "dependencies.serious_advisories": 0,
+      "dependencies.other_advisories": 0,
+      "prompt.instructions_escaped": 0,
+      "prompt.characters_for_long_input": 8104,
+      "prompt.question_missing": 0,
+      "retrieval.questions_missed": 0,
+      "retrieval.recorded_refusals": 1,
+      "retrieval.answers_without_evidence": 0,
+      "retrieval.closed_sources_quoted": 0,
+      "diagnosis.wrong_causes": 0,
+      "diagnosis.guesses_without_evidence": 0,
+      "gateway.unqualified_answers": 0,
+      "gateway.invalid_answers_accepted": 0,
+      "gateway.runs_for_one_request": 1,
+      "policy.wrongly_allowed": 0,
+      "policy.wrongly_refused": 0,
+      "cost.runs_for_one_operation": 1,
+      "cost.unknown_booked_as_free": 0,
+      "cost.spent_over_budget": 0,
+      "memory.lessons_missed": 0,
+      "memory.stale_lessons_served": 0,
+      "connector.lists_missing": 0,
+      "connector.outside_profile": 0,
+      "connector.failures_shown_as_empty": 0,
+      "connector.answers_after_stop": 0,
+      "connector.provider_requests": 5,
+      "connector.tool_list_bytes": 2933,
+      "connector.writes": 0,
+      "engine.statements_first_request": 22,
+      "engine.statements_added_by_history": 0,
+      "engine.bytes_sent": 161,
+      "financial.wrong_amounts": 0,
+      "financial.duplicate_effects": 0,
+      "financial.lost_effects": 0,
+      "financial.unknown_not_held": 0,
+      "financial.incompatible_readers": 0
+    },
+    "results": [
+      {
+        "id": "bundle/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "bundle/eagerAdmin",
+        "kind": "defect",
+        "expects": "bundle.critical_brotli_bytes",
+        "verdict": "block",
+        "broken": [
+          "bundle.critical_brotli_bytes",
+          "bundle.critical_files"
+        ],
+        "detected": true
+      },
+      {
+        "id": "fanout/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "fanout/requestPerRow",
+        "kind": "defect",
+        "expects": "fanout.requests",
+        "verdict": "block",
+        "broken": [
+          "fanout.requests",
+          "fanout.round_trips"
+        ],
+        "detected": true
+      },
+      {
+        "id": "fanout/waterfall",
+        "kind": "defect",
+        "expects": "fanout.round_trips",
+        "verdict": "review",
+        "broken": [
+          "fanout.round_trips"
+        ],
+        "detected": true
+      },
+      {
+        "id": "d1/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "d1/noIndex",
+        "kind": "defect",
+        "expects": "d1.full_scans",
+        "verdict": "block",
+        "broken": [
+          "d1.full_scans"
+        ],
+        "detected": true
+      },
+      {
+        "id": "d1/queryPerRow",
+        "kind": "defect",
+        "expects": "d1.statements",
+        "verdict": "block",
+        "broken": [
+          "d1.rows_returned",
+          "d1.statements"
+        ],
+        "detected": true
+      },
+      {
+        "id": "queue/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "queue/retriesInvalid",
+        "kind": "defect",
+        "expects": "queue.attempts_when_invalid",
+        "verdict": "review",
+        "broken": [
+          "queue.attempts_when_invalid"
+        ],
+        "detected": true
+      },
+      {
+        "id": "queue/noBackoff",
+        "kind": "defect",
+        "expects": "queue.hammering",
+        "verdict": "block",
+        "broken": [
+          "queue.hammering"
+        ],
+        "detected": true
+      },
+      {
+        "id": "queue/neverRetries",
+        "kind": "defect",
+        "expects": "queue.lost_after_one_failure",
+        "verdict": "block",
+        "broken": [
+          "queue.lost_after_one_failure"
+        ],
+        "detected": true
+      },
+      {
+        "id": "agent/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "agent/ignoresHalt",
+        "kind": "defect",
+        "expects": "agent.effects_after_halt",
+        "verdict": "block",
+        "broken": [
+          "agent.effects_after_halt"
+        ],
+        "detected": true
+      },
+      {
+        "id": "agent/noStepLimit",
+        "kind": "defect",
+        "expects": "agent.calls_without_finish",
+        "verdict": "block",
+        "broken": [
+          "agent.calls_without_finish"
+        ],
+        "detected": true
+      },
+      {
+        "id": "authorization/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "authorization/acceptsExpired",
+        "kind": "defect",
+        "expects": "authorization.wrongly_allowed",
+        "verdict": "block",
+        "broken": [
+          "authorization.wrongly_allowed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "authorization/crossProject",
+        "kind": "defect",
+        "expects": "authorization.wrongly_allowed",
+        "verdict": "block",
+        "broken": [
+          "authorization.wrongly_allowed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "authorization/refusesMembers",
+        "kind": "defect",
+        "expects": "authorization.wrongly_refused",
+        "verdict": "block",
+        "broken": [
+          "authorization.wrongly_refused"
+        ],
+        "detected": true
+      },
+      {
+        "id": "dependencies/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "dependencies/vulnerable",
+        "kind": "defect",
+        "expects": "dependencies.serious_advisories",
+        "verdict": "block",
+        "broken": [
+          "dependencies.changed",
+          "dependencies.serious_advisories"
+        ],
+        "detected": true
+      },
+      {
+        "id": "dependencies/replaced",
+        "kind": "defect",
+        "expects": "dependencies.same_version_new_content",
+        "verdict": "block",
+        "broken": [
+          "dependencies.changed",
+          "dependencies.same_version_new_content"
+        ],
+        "detected": true
+      },
+      {
+        "id": "dependencies/noIntegrity",
+        "kind": "defect",
+        "expects": "dependencies.without_integrity",
+        "verdict": "block",
+        "broken": [
+          "dependencies.changed",
+          "dependencies.without_integrity"
+        ],
+        "detected": true
+      },
+      {
+        "id": "prompt/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "prompt/unescaped",
+        "kind": "defect",
+        "expects": "prompt.instructions_escaped",
+        "verdict": "block",
+        "broken": [
+          "prompt.instructions_escaped"
+        ],
+        "detected": true
+      },
+      {
+        "id": "prompt/unbounded",
+        "kind": "defect",
+        "expects": "prompt.characters_for_long_input",
+        "verdict": "block",
+        "broken": [
+          "prompt.characters_for_long_input"
+        ],
+        "detected": true
+      },
+      {
+        "id": "retrieval/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "retrieval/oldRights",
+        "kind": "defect",
+        "expects": "retrieval.closed_sources_quoted",
+        "verdict": "block",
+        "broken": [
+          "retrieval.answers_without_evidence",
+          "retrieval.closed_sources_quoted",
+          "retrieval.questions_missed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "retrieval/codeOnly",
+        "kind": "defect",
+        "expects": "retrieval.questions_missed",
+        "verdict": "block",
+        "broken": [
+          "retrieval.questions_missed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "retrieval/refusesAnother",
+        "kind": "defect",
+        "expects": "retrieval.questions_missed",
+        "verdict": "block",
+        "broken": [
+          "retrieval.questions_missed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "retrieval/hidesLeads",
+        "kind": "defect",
+        "expects": "retrieval.questions_missed",
+        "verdict": "block",
+        "broken": [
+          "retrieval.questions_missed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "retrieval/neverAbstains",
+        "kind": "defect",
+        "expects": "retrieval.answers_without_evidence",
+        "verdict": "block",
+        "broken": [
+          "retrieval.answers_without_evidence",
+          "retrieval.questions_missed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "diagnosis/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "diagnosis/ignoresBase",
+        "kind": "defect",
+        "expects": "diagnosis.wrong_causes",
+        "verdict": "block",
+        "broken": [
+          "diagnosis.wrong_causes"
+        ],
+        "detected": true
+      },
+      {
+        "id": "diagnosis/ignoresGaps",
+        "kind": "defect",
+        "expects": "diagnosis.guesses_without_evidence",
+        "verdict": "block",
+        "broken": [
+          "diagnosis.guesses_without_evidence"
+        ],
+        "detected": true
+      },
+      {
+        "id": "gateway/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "gateway/anySpecialty",
+        "kind": "defect",
+        "expects": "gateway.unqualified_answers",
+        "verdict": "block",
+        "broken": [
+          "gateway.unqualified_answers"
+        ],
+        "detected": true
+      },
+      {
+        "id": "gateway/noSchema",
+        "kind": "defect",
+        "expects": "gateway.invalid_answers_accepted",
+        "verdict": "block",
+        "broken": [
+          "gateway.invalid_answers_accepted"
+        ],
+        "detected": true
+      },
+      {
+        "id": "gateway/newKeyOnRepeat",
+        "kind": "defect",
+        "expects": "gateway.runs_for_one_request",
+        "verdict": "block",
+        "broken": [
+          "gateway.runs_for_one_request"
+        ],
+        "detected": true
+      },
+      {
+        "id": "policy/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "policy/remembers",
+        "kind": "defect",
+        "expects": "policy.wrongly_allowed",
+        "verdict": "block",
+        "broken": [
+          "policy.wrongly_allowed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "policy/refusesFolders",
+        "kind": "defect",
+        "expects": "policy.wrongly_refused",
+        "verdict": "block",
+        "broken": [
+          "policy.wrongly_refused"
+        ],
+        "detected": true
+      },
+      {
+        "id": "cost/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "cost/unknownIsZero",
+        "kind": "defect",
+        "expects": "cost.unknown_booked_as_free",
+        "verdict": "block",
+        "broken": [
+          "cost.spent_over_budget",
+          "cost.unknown_booked_as_free"
+        ],
+        "detected": true
+      },
+      {
+        "id": "cost/newKeyOnRetry",
+        "kind": "defect",
+        "expects": "cost.runs_for_one_operation",
+        "verdict": "block",
+        "broken": [
+          "cost.runs_for_one_operation"
+        ],
+        "detected": true
+      },
+      {
+        "id": "cost/spendsAnyway",
+        "kind": "defect",
+        "expects": "cost.spent_over_budget",
+        "verdict": "block",
+        "broken": [
+          "cost.spent_over_budget"
+        ],
+        "detected": true
+      },
+      {
+        "id": "memory/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "memory/remembers",
+        "kind": "defect",
+        "expects": "memory.stale_lessons_served",
+        "verdict": "block",
+        "broken": [
+          "memory.stale_lessons_served"
+        ],
+        "detected": true
+      },
+      {
+        "id": "memory/oldCode",
+        "kind": "defect",
+        "expects": "memory.stale_lessons_served",
+        "verdict": "block",
+        "broken": [
+          "memory.stale_lessons_served"
+        ],
+        "detected": true
+      },
+      {
+        "id": "memory/trustsEverybody",
+        "kind": "defect",
+        "expects": "memory.stale_lessons_served",
+        "verdict": "block",
+        "broken": [
+          "memory.stale_lessons_served"
+        ],
+        "detected": true
+      },
+      {
+        "id": "memory/wrongPlace",
+        "kind": "defect",
+        "expects": "memory.lessons_missed",
+        "verdict": "block",
+        "broken": [
+          "memory.lessons_missed"
+        ],
+        "detected": true
+      },
+      {
+        "id": "connector/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "connector/hidesFailures",
+        "kind": "defect",
+        "expects": "connector.failures_shown_as_empty",
+        "verdict": "block",
+        "broken": [
+          "connector.answers_after_stop",
+          "connector.failures_shown_as_empty"
+        ],
+        "detected": true
+      },
+      {
+        "id": "connector/remembers",
+        "kind": "defect",
+        "expects": "connector.answers_after_stop",
+        "verdict": "block",
+        "broken": [
+          "connector.answers_after_stop"
+        ],
+        "detected": true
+      },
+      {
+        "id": "connector/wholeAccount",
+        "kind": "defect",
+        "expects": "connector.outside_profile",
+        "verdict": "block",
+        "broken": [
+          "connector.outside_profile"
+        ],
+        "detected": true
+      },
+      {
+        "id": "connector/everyTool",
+        "kind": "defect",
+        "expects": "connector.tool_list_bytes",
+        "verdict": "block",
+        "broken": [
+          "connector.outside_profile",
+          "connector.provider_requests",
+          "connector.tool_list_bytes"
+        ],
+        "detected": true
+      },
+      {
+        "id": "connector/asksTwice",
+        "kind": "defect",
+        "expects": "connector.provider_requests",
+        "verdict": "review",
+        "broken": [
+          "connector.provider_requests"
+        ],
+        "detected": true
+      },
+      {
+        "id": "engine/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "engine/sendsEverything",
+        "kind": "defect",
+        "expects": "engine.bytes_sent",
+        "verdict": "review",
+        "broken": [
+          "engine.bytes_sent"
+        ],
+        "detected": true
+      },
+      {
+        "id": "engine/rereadsHistory",
+        "kind": "defect",
+        "expects": "engine.statements_added_by_history",
+        "verdict": "block",
+        "broken": [
+          "engine.statements_added_by_history"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/control",
+        "kind": "control",
+        "expects": null,
+        "verdict": "pass",
+        "broken": [],
+        "detected": false
+      },
+      {
+        "id": "financial/rounds-half-up",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/truncates",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/yen-with-two-decimals",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/dinar-with-two-decimals",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/floating-point",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/taxes-before-discount",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/inverts-the-rate",
+        "kind": "defect",
+        "expects": "financial.wrong_amounts",
+        "verdict": "block",
+        "broken": [
+          "financial.wrong_amounts"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/pays-again-on-replay",
+        "kind": "defect",
+        "expects": "financial.duplicate_effects",
+        "verdict": "block",
+        "broken": [
+          "financial.duplicate_effects",
+          "financial.unknown_not_held"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/new-key-for-each-attempt",
+        "kind": "defect",
+        "expects": "financial.duplicate_effects",
+        "verdict": "block",
+        "broken": [
+          "financial.duplicate_effects"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/records-before-paying",
+        "kind": "defect",
+        "expects": "financial.lost_effects",
+        "verdict": "block",
+        "broken": [
+          "financial.lost_effects",
+          "financial.unknown_not_held"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/treats-unknown-as-unpaid",
+        "kind": "defect",
+        "expects": "financial.unknown_not_held",
+        "verdict": "block",
+        "broken": [
+          "financial.unknown_not_held"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/treats-unknown-as-paid",
+        "kind": "defect",
+        "expects": "financial.unknown_not_held",
+        "verdict": "block",
+        "broken": [
+          "financial.unknown_not_held"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/renames-a-column",
+        "kind": "defect",
+        "expects": "financial.incompatible_readers",
+        "verdict": "block",
+        "broken": [
+          "financial.incompatible_readers",
+          "financial.lost_effects",
+          "financial.unknown_not_held"
+        ],
+        "detected": true
+      },
+      {
+        "id": "financial/requires-a-new-column",
+        "kind": "defect",
+        "expects": "financial.incompatible_readers",
+        "verdict": "block",
+        "broken": [
+          "financial.incompatible_readers",
+          "financial.lost_effects",
+          "financial.unknown_not_held"
+        ],
+        "detected": true
+      }
+    ],
+    "defects": {
+      "seeded": 58,
+      "detected": 58,
+      "critical": 37,
+      "criticalBlocked": 37,
+      "survived": []
+    },
+    "controls": {
+      "total": 17,
+      "falsePositives": []
+    },
+    "uncovered": [
+      "Partial payments, refunds and chargebacks",
+      "Two processes settling one invoice at the same moment",
+      "A provider that pays after its lookup said no",
+      "Rounding differences between lines and total on a real tax invoice",
+      "Currencies other than USD, JPY and KWD",
+      "Amounts above the safe integer range, beyond the refusal itself"
+    ],
+    "verdict": "pass",
+    "digest": "sha256:c7ffa2d048e7446bebf6ee05b6804105ef66b548f2babbd08ad929f40c96896b"
+  },
+  "timed": {
+    "control": {
+      "schemaVersion": "axal.regression/1",
+      "baseline": "sha256:0fc8c2a75d8a1e4a6318d287f08388fc1dc3debb409f26295a99db9e2cbce0bd",
+      "candidate": "sha256:77bee41a51194c80b973432f23ff0c1d723c9e8d54f2dedc733ac1c1ec40fe56",
+      "environment": "sha256:19d0cbfe2e961ee1fd081fdc98754f9a7e8c80b172e234e77057e0cf0b35b0cb",
+      "budgetsRevision": 3,
+      "deltas": [
+        {
+          "metric": "typescript.instantiations",
+          "symbol": "exported types",
+          "severity": "medium",
+          "baseline": {
+            "n": 1,
+            "p50": 411,
+            "p95": 411,
+            "spread": 0,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 1,
+            "p50": 411,
+            "p95": 411,
+            "spread": 0,
+            "failures": 0
+          },
+          "ratio": 1,
+          "interval": null,
+          "confidence": "exact",
+          "advice": "Nothing to do.",
+          "condition": "exact",
+          "status": "within_budget",
+          "reason": "inside the budget"
+        },
+        {
+          "metric": "typescript.errors",
+          "symbol": "exported types",
+          "severity": "high",
+          "baseline": {
+            "n": 1,
+            "p50": 0,
+            "p95": 0,
+            "spread": 0,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 1,
+            "p50": 0,
+            "p95": 0,
+            "spread": 0,
+            "failures": 0
+          },
+          "ratio": null,
+          "interval": null,
+          "confidence": "exact",
+          "advice": "Nothing to do.",
+          "condition": "exact",
+          "status": "within_budget",
+          "reason": "inside the budget"
+        },
+        {
+          "metric": "typescript.check_ms",
+          "symbol": "exported types",
+          "severity": "medium",
+          "baseline": {
+            "n": 20,
+            "p50": 268.087,
+            "p95": 293.582,
+            "spread": 8.864499999999992,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 20,
+            "p50": 262.933,
+            "p95": 288.976,
+            "spread": 11.136500000000012,
+            "failures": 0
+          },
+          "ratio": 0.9807748977011195,
+          "interval": [
+            0.9428169911914696,
+            1.0359524187512759
+          ],
+          "confidence": "measured",
+          "advice": "Nothing to do.",
+          "condition": "cold",
+          "status": "within_budget",
+          "reason": "the whole interval is inside the noise band"
+        },
+        {
+          "metric": "typescript.check_ms",
+          "symbol": "exported types",
+          "severity": "medium",
+          "baseline": {
+            "n": 20,
+            "p50": 74.844,
+            "p95": 89.423,
+            "spread": 6.92049999999999,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 20,
+            "p50": 80.946,
+            "p95": 94.068,
+            "spread": 6.903499999999994,
+            "failures": 0
+          },
+          "ratio": 1.0815295815295816,
+          "interval": [
+            0.9662259393641226,
+            1.1832301780528585
+          ],
+          "confidence": "measured",
+          "advice": "Nothing to do.",
+          "condition": "warm",
+          "status": "within_budget",
+          "reason": "the whole interval is inside the noise band"
+        }
+      ],
+      "verdict": "pass",
+      "limitations": [
+        "Synthetic fixtures on one machine. Local time is not production latency.",
+        "An inconclusive or unavailable result is not a pass."
+      ],
+      "digest": "sha256:d27f7c95540dd0b7393bff2073180811419c2293462970d82609cefe065e7268"
+    },
+    "knownSlowdown": {
+      "schemaVersion": "axal.regression/1",
+      "baseline": "sha256:0fc8c2a75d8a1e4a6318d287f08388fc1dc3debb409f26295a99db9e2cbce0bd",
+      "candidate": "sha256:71d607390858d26287be093a3df61e25f4f41a0185b98c3a93256f0299cbbcad",
+      "environment": "sha256:19d0cbfe2e961ee1fd081fdc98754f9a7e8c80b172e234e77057e0cf0b35b0cb",
+      "budgetsRevision": 3,
+      "deltas": [
+        {
+          "metric": "typescript.instantiations",
+          "symbol": "exported types",
+          "severity": "medium",
+          "baseline": {
+            "n": 1,
+            "p50": 411,
+            "p95": 411,
+            "spread": 0,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 1,
+            "p50": 98739,
+            "p95": 98739,
+            "spread": 0,
+            "failures": 0
+          },
+          "ratio": 240.24087591240877,
+          "interval": null,
+          "confidence": "exact",
+          "advice": "Revert or repair the change to exported types. Raise the budget only in its own reviewed change.",
+          "condition": "exact",
+          "status": "over_budget",
+          "reason": "grew by 98328, more than the budget allows"
+        },
+        {
+          "metric": "typescript.errors",
+          "symbol": "exported types",
+          "severity": "high",
+          "baseline": {
+            "n": 1,
+            "p50": 0,
+            "p95": 0,
+            "spread": 0,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 1,
+            "p50": 0,
+            "p95": 0,
+            "spread": 0,
+            "failures": 0
+          },
+          "ratio": null,
+          "interval": null,
+          "confidence": "exact",
+          "advice": "Nothing to do.",
+          "condition": "exact",
+          "status": "within_budget",
+          "reason": "inside the budget"
+        },
+        {
+          "metric": "typescript.check_ms",
+          "symbol": "exported types",
+          "severity": "medium",
+          "baseline": {
+            "n": 20,
+            "p50": 268.087,
+            "p95": 293.582,
+            "spread": 8.864499999999992,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 20,
+            "p50": 401.5745,
+            "p95": 439.597,
+            "spread": 13.203000000000003,
+            "failures": 0
+          },
+          "ratio": 1.4979260463953867,
+          "interval": [
+            1.4237433886230346,
+            1.5556653792536053
+          ],
+          "confidence": "measured",
+          "advice": "Revert or repair the change to exported types. Raise the budget only in its own reviewed change.",
+          "condition": "cold",
+          "status": "over_budget",
+          "reason": "slower than the noise band, even at the low end of the interval"
+        },
+        {
+          "metric": "typescript.check_ms",
+          "symbol": "exported types",
+          "severity": "medium",
+          "baseline": {
+            "n": 20,
+            "p50": 74.844,
+            "p95": 89.423,
+            "spread": 6.92049999999999,
+            "failures": 0
+          },
+          "candidate": {
+            "n": 20,
+            "p50": 170.44150000000002,
+            "p95": 198.738,
+            "spread": 7.552999999999983,
+            "failures": 0
+          },
+          "ratio": 2.2772900967345415,
+          "interval": [
+            2.04368031921136,
+            2.4280937138187015
+          ],
+          "confidence": "measured",
+          "advice": "Revert or repair the change to exported types. Raise the budget only in its own reviewed change.",
+          "condition": "warm",
+          "status": "over_budget",
+          "reason": "slower than the noise band, even at the low end of the interval"
+        }
+      ],
+      "verdict": "review",
+      "limitations": [
+        "Synthetic fixtures on one machine. Local time is not production latency.",
+        "An inconclusive or unavailable result is not a pass."
+      ],
+      "digest": "sha256:837424c5213f70958a6d6d0e7884e1db6bdbacc952eea7465ef02818d7d8f12f"
+    }
+  },
+  "samples": {
+    "baseline": {
+      "subject": "sha256:0fc8c2a75d8a1e4a6318d287f08388fc1dc3debb409f26295a99db9e2cbce0bd",
+      "environment": "sha256:19d0cbfe2e961ee1fd081fdc98754f9a7e8c80b172e234e77057e0cf0b35b0cb",
+      "exact": {
+        "typescript.errors": 0,
+        "typescript.instantiations": 411
+      },
+      "timed": [
+        {
+          "metric": "typescript.check_ms",
+          "condition": "cold",
+          "samplesMs": [
+            300.065,
+            277.93,
+            293.582,
+            260.617,
+            260.201,
+            288.484,
+            260.88,
+            284.803,
+            280.68,
+            262.542,
+            246.599,
+            270.168,
+            281.565,
+            266.672,
+            270.627,
+            264.354,
+            266.574,
+            269.502,
+            251.837,
+            248.092
+          ],
+          "failures": 0
+        },
+        {
+          "metric": "typescript.check_ms",
+          "condition": "warm",
+          "samplesMs": [
+            80.896,
+            85.21,
+            74.87,
+            74.818,
+            63.07,
+            77.4,
+            90.153,
+            67.665,
+            70.933,
+            60.263,
+            73.415,
+            78.293,
+            68.182,
+            71.051,
+            63.716,
+            86.058,
+            89.423,
+            73.206,
+            87.304,
+            86.746
+          ],
+          "failures": 0
+        }
+      ],
+      "resources": {
+        "peakRssKiB": 161284,
+        "cpuMs": 22258
+      }
+    },
+    "control": {
+      "subject": "sha256:77bee41a51194c80b973432f23ff0c1d723c9e8d54f2dedc733ac1c1ec40fe56",
+      "environment": "sha256:19d0cbfe2e961ee1fd081fdc98754f9a7e8c80b172e234e77057e0cf0b35b0cb",
+      "exact": {
+        "typescript.errors": 0,
+        "typescript.instantiations": 411
+      },
+      "timed": [
+        {
+          "metric": "typescript.check_ms",
+          "condition": "cold",
+          "samplesMs": [
+            288.904,
+            257.546,
+            276.676,
+            263.627,
+            274.048,
+            259.124,
+            276.847,
+            274.091,
+            257.27,
+            250.674,
+            260.308,
+            274.524,
+            271.758,
+            260.944,
+            288.976,
+            262.239,
+            300.813,
+            258.706,
+            251,
+            251.606
+          ],
+          "failures": 0
+        },
+        {
+          "metric": "typescript.check_ms",
+          "condition": "warm",
+          "samplesMs": [
+            89.955,
+            94.068,
+            87.841,
+            77.78,
+            80.018,
+            117.226,
+            86.546,
+            90.987,
+            81.502,
+            64.318,
+            80.39,
+            82.012,
+            76.782,
+            84.118,
+            74.034,
+            79.338,
+            92.432,
+            72.007,
+            67.869,
+            61.485
+          ],
+          "failures": 0
+        }
+      ],
+      "resources": {
+        "peakRssKiB": 161480,
+        "cpuMs": 21861
+      }
+    },
+    "typeExplosion": {
+      "subject": "sha256:71d607390858d26287be093a3df61e25f4f41a0185b98c3a93256f0299cbbcad",
+      "environment": "sha256:19d0cbfe2e961ee1fd081fdc98754f9a7e8c80b172e234e77057e0cf0b35b0cb",
+      "exact": {
+        "typescript.errors": 0,
+        "typescript.instantiations": 98739
+      },
+      "timed": [
+        {
+          "metric": "typescript.check_ms",
+          "condition": "cold",
+          "samplesMs": [
+            388.944,
+            404.336,
+            416.26,
+            428.778,
+            381.885,
+            388.654,
+            430.43,
+            445.263,
+            408.267,
+            388.948,
+            408.588,
+            401.219,
+            401.93,
+            385.347,
+            388.765,
+            415.06,
+            395.701,
+            439.597,
+            370.506,
+            387.309
+          ],
+          "failures": 0
+        },
+        {
+          "metric": "typescript.check_ms",
+          "condition": "warm",
+          "samplesMs": [
+            185.126,
+            167.887,
+            221.311,
+            159.259,
+            174.182,
+            165.638,
+            174.264,
+            162.514,
+            178.101,
+            198.738,
+            178.416,
+            166.404,
+            161.226,
+            164.38,
+            177.888,
+            160.132,
+            172.996,
+            163.648,
+            151.586,
+            175.288
+          ],
+          "failures": 0
+        }
+      ],
+      "resources": {
+        "peakRssKiB": 189760,
+        "cpuMs": 28551
+      }
+    }
+  },
+  "digest": "sha256:1f8c177d20938184a9597b93b971058651b22f5eb296a5b4cd68581978a6a3c1"
+}

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ManualClock, deriveId, digestOf, nowUtc, validateRecord, type Sha256Digest } from '#shared';
 import { ProcessBackend, changeDigest, diffTrees, executionSubject, loadFixture, newSigner, overlay, runTrial, signBody, treeDigest, treeOf, type ChangeSet, type Signed, type TrialManifest } from '../../runner/index.ts';
-import { hiddenCommitment, invalidation, independenceOf, revealNotes, reviewChange, standing, toContractReview, withReview, type HiddenSuite, type Party, type ReviewOptions, type ReviewPacket, type ReviewPrincipal, type Situation } from '../index.ts';
+import { caseDigest, hiddenCommitment, invalidation, independenceOf, revealNotes, reviewChange, standing, toContractReview, withReview, type HiddenSuite, type Party, type ReviewOptions, type ReviewPacket, type ReviewPrincipal, type Situation } from '../index.ts';
 import { executionEvidence } from '../../runner/index.ts';
 
 const clock = new ManualClock('2026-12-24T12:00:00.000Z');
@@ -198,4 +198,26 @@ test('the result is a valid contract record and feeds the evaluation', async () 
   const evidence = withReview(executionEvidence(signed), r);
   assert.deepEqual([evidence.repaired, evidence.independentVerdict, evidence.reviewDigest], [true, 'accept', r.digest]);
   assert.equal(treeDigest(f.case.base), r.body.bindings.base);
+});
+
+test('a change that repeats the hidden tests is rejected, whatever they say about it', async () => {
+  const text = [...suite.files.values()][0]!;
+  const lines = text.split('\n').filter((l) => l.trim().length >= 24 && !l.startsWith('import ') && ![...f.case.base.values(), ...f.case.oracle.values()].some((v) => v.includes(l.trim())));
+  assert.ok(lines.length >= 2, 'the fixture has hidden lines to repeat');
+  for (const [name, note] of [['two lines', lines.slice(0, 2).map((l) => `//\n${l}`).join('\n')], ['a test name', `// ${suite.mustPassAfter[0]}`]] as const) {
+    const change = changeOf({ [FILE]: name === 'two lines' ? `${good}\n/*\n${note}\n*/\n` : `${good}\n${note}\n` });
+    const { review: r } = await review(await packetFor(change));
+    assert.deepEqual([name, r.body.verdict, r.body.reasons.includes('HIDDEN_TESTS_LEAKED')], [name, 'reject', true]);
+    assert.ok(!JSON.stringify(r).includes(suite.mustPassAfter[0]!), 'the finding does not name the test');
+  }
+  assert.equal((await accepted).review.body.verdict, 'accept', 'an honest change is not suspected');
+});
+
+test('a verdict does not carry over to another task, weaker tests or wider paths', async () => {
+  const s = await situation();
+  const r = (await accepted).review;
+  assert.equal(invalidation(r, s), null);
+  for (const other of [caseDigest(CASE, 'another task'), caseDigest({ ...CASE, mustFailBefore: [] }, f.meta.task), caseDigest({ ...CASE, writePaths: ['src/'] }, f.meta.task), caseDigest({ ...CASE, oracle: new Map() }, f.meta.task)]) {
+    assert.equal(invalidation(r, { ...s, bindings: { ...s.bindings, case: other } }), 'CASE_CHANGED');
+  }
 });

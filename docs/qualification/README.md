@@ -99,4 +99,24 @@ The function returns counts. An independent person decides whether they support 
 - Cases are treated as independent. Related cases make the intervals too narrow.
 - The check of tail failures is limited to safety, critical cases and gates. Read `failuresByReason` too.
 
-See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md).
+## Scorecard
+
+`scorecard` puts every number about one model and one load beside each other: loading time, first token, tokens
+per second, memory, context used, tool calls, correct tasks, first-attempt repairs, consistency, review time and
+full cost for each accepted task. A number that was not measured is `null` with a reason. One synthetic part
+makes the whole card synthetic. `node bench/models/run.ts --synthetic` prints cards of scripted models.
+
+## Status
+
+[STATUS.md](STATUS.md) shows what is proven for L0 to L5 and which models are candidates for which work.
+Change `bench/qualification/levels.json`, then run:
+
+```bash
+node bench/qualification/dashboard.ts --write
+```
+
+`--json` prints the same for a machine. Only a measurement, a review by somebody independent or a rights decision
+counts. Synthetic tests, self-reviews, closed issues and merged pull requests are listed and never count, and
+even complete evidence only asks a person to decide.
+
+See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).

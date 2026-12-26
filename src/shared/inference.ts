@@ -1,5 +1,4 @@
-import { sha256, type Sha256Digest } from './canonical.ts';
-import { AxalError } from './errors.ts';
+import { AxalError, sha256, type Sha256Digest } from '@axalnetwork/engineering-contracts';
 
 /** What produced an answer. A model id is never an identity and never carries authority. */
 export type ModelIdentity = {

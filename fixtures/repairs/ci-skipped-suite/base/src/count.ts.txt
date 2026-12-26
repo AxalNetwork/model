@@ -1,0 +1,14 @@
+export interface TestEvent { file: string; name: string; kind: 'test' | 'suite'; ok: boolean; skip?: boolean; todo?: boolean }
+export interface Count { ran: number; problems: string[] }
+
+/** Judges one test file from the events of its run. */
+export function judge(file: string, events: readonly TestEvent[]): Count {
+  const tests = events.filter((e) => e.file === file && e.kind === 'test');
+  const problems: string[] = [];
+  const add = (n: number, what: string): void => { if (n > 0) problems.push(`${file} ${what} ${n}`); };
+  if (tests.length === 0) problems.push(`${file} ran no test`);
+  add(tests.filter((e) => !e.ok).length, 'failed');
+  add(tests.filter((e) => e.skip).length, 'skipped');
+  add(tests.filter((e) => e.todo).length, 'left as todo');
+  return { ran: tests.length, problems };
+}

@@ -1,7 +1,7 @@
-import { AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, parseUtc, type Clock, type Database, type Decision, type Migration, type Row, type Sha256Digest } from '#shared';
-import type { Attestation, PolicyEngine, Purpose } from '../../security/index.ts';
+import { AxalError, canonicalize, deriveId, digestOf, nowUtc, parseUtc, type Clock, type Database, type Decision, type Migration, type Row, type Sha256Digest } from '#shared';
+import { autonomyProblems, loadAutonomyPolicy, type Attestation, type AutonomyAction, type AutonomyBinding, type AutonomyPolicy, type AutonomyUse, type PolicyEngine, type Purpose } from '../../security/index.ts';
 import { contentDigest, isFileName, type Files, type VersionedStore } from './store.ts';
-import { parse, REQUIRED, subjectOf, type Activation, type Effect, type Environment, type Operation, type TaskClass } from './types.ts';
+import { parse, REQUIRED, type Activation, type Effect, type Environment, type Operation, type TaskClass } from './types.ts';
 
 /** Does the work and returns files. It gets no path, so the engine alone writes. What it claims is checked, never believed. */
 export interface Builder { build(operation: Operation, signal: AbortSignal): Promise<{ files: Files; claimed: 'passed' | 'failed'; costMicros: number | null }> }
@@ -17,10 +17,19 @@ export type AutonomyOptions = {
   procedures: Partial<Record<Effect, { builder: Builder; checker: Checker }>>;
   /** How often a running operation asks whether it is still allowed. */
   recheckMs?: number;
+  /**
+   * For tests and drills with a synthetic class: every condition is checked, but not the switch that keeps autonomy off.
+   * The policy in force has no way to turn that switch on, so without this nothing is activated and nothing runs.
+   */
+  rehearsal?: boolean;
 };
+/** What a person signed: the binding that they saw, and their decision. */
+export type Approval = { binding: AutonomyBinding; decisionId: string };
+/** What the approver chooses. All other fields of a binding follow from the record. */
+export type BindingTerms = { taskId: string; sourceSha: string } | { notBefore: string; expiresAt: string };
 
 export type RunState = 'queued' | 'running' | 'applying' | 'verified' | 'refused' | 'cancelled' | 'rolled_back' | 'unknown';
-export type Run = { id: string; state: RunState; code: string | null; operation: Operation; decisionId: string; previous: Sha256Digest | null; next: Sha256Digest | null };
+export type Run = { id: string; state: RunState; code: string | null; operation: Operation; approval: Approval; previous: Sha256Digest | null; next: Sha256Digest | null };
 export type Result<T> = { ok: true; value: T } | { ok: false; code: string };
 export type Readiness = {
   classDigest: Sha256Digest; environment: Environment; ready: boolean; missing: string[]; gradedCases: number; rollbackDrills: number;
@@ -37,7 +46,7 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'autonomy', sql: `
   CREATE TRIGGER autonomy_events_no_delete BEFORE DELETE ON autonomy_events BEGIN SELECT RAISE(ABORT, 'the register is append-only'); END;
   CREATE TABLE autonomy_runs (id TEXT PRIMARY KEY, class_digest TEXT NOT NULL, target TEXT NOT NULL, operation TEXT NOT NULL, decision_id TEXT NOT NULL UNIQUE, activation_id TEXT NOT NULL, state TEXT NOT NULL, code TEXT, previous TEXT, next TEXT) STRICT;
   CREATE TABLE autonomy_approved (target TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT;
-` }];
+` }, { id: 2, name: 'autonomy bindings', sql: "ALTER TABLE autonomy_runs ADD COLUMN binding TEXT NOT NULL DEFAULT 'null'" }];
 /** Applies to every class. */
 const ALL = '*';
 const OPEN: readonly RunState[] = ['running', 'applying', 'unknown'];
@@ -58,7 +67,9 @@ const no = (code: string): { ok: false; code: string } => ({ ok: false, code });
 export class AutonomyEngine {
   readonly #o: AutonomyOptions;
   readonly #running = new Map<string, { stop: AbortController; done: Promise<unknown> }>();
+  readonly #policy: AutonomyPolicy = loadAutonomyPolicy();
   constructor(options: AutonomyOptions) {
+    if (options.rehearsal && options.environment !== 'synthetic') throw new AxalError('REHEARSAL_NOT_SYNTHETIC', 'only synthetic work can be rehearsed');
     this.#o = options;
     options.db.migrate('autonomy', MIGRATIONS);
   }
@@ -168,8 +179,26 @@ export class AutonomyEngine {
     return { ...body, digest: digestOf({ ...body, policy: this.#o.security.policy.digest, evidence: [...cases, ...drills].map((e) => [e.kind, e.subject]) }) };
   }
 
-  /** Switches a class on. The decision must be signed by a person and name exactly this activation. */
-  activate(value: unknown, decisionId: string): Result<{ activationId: string }> {
+  /**
+   * What a person has to approve for this activation or operation. The decision names `autonomySubject` of the result.
+   * An activation takes its times and uses from the record. A single operation gets its times from the approver.
+   */
+  binding(record: Activation | Operation, terms: BindingTerms): AutonomyBinding {
+    const c = this.#class(record.classDigest) ?? raise('CLASS_UNKNOWN', 'there is no such class');
+    const { security } = this.#o;
+    const same = { schemaVersion: 'axal.autonomy-binding/1' as const, policyVersion: security.policy.version, autonomyVersion: this.#policy.version };
+    if ('target' in record) {
+      if (!('notBefore' in terms)) throw new AxalError('RECORD_INVALID', 'an operation needs the times of its approval');
+      const { uses: _uses, ...use } = this.#runUse(record, c);
+      return { ...same, project: record.project, ...use, maxUses: 1, notBefore: terms.notBefore, expiresAt: terms.expiresAt };
+    }
+    if (!('taskId' in terms)) throw new AxalError('RECORD_INVALID', 'an activation needs the task and the commit that it was decided on');
+    const { uses: _uses, ...use } = this.#activationUse(record, c, terms, 0);
+    return { ...same, project: record.project, ...use, maxUses: record.maxUses, notBefore: record.notBefore, expiresAt: record.expiresAt };
+  }
+
+  /** Switches a class on. A person must have signed the binding of exactly this activation. */
+  activate(value: unknown, approval: Approval): Result<{ activationId: string }> {
     const a = parse('Activation', value);
     return this.#o.db.transaction(() => {
       const c = this.#class(a.classDigest);
@@ -178,25 +207,26 @@ export class AutonomyEngine {
       if (!evidence.ready) return no(evidence.missing[0]!);
       if (a.evidenceDigest !== evidence.digest) return no('EVIDENCE_CHANGED');
       if (parseUtc(a.expiresAt) - this.#o.clock.nowMs() > this.#o.security.policy.limits.maxGrantMs) return no('ACTIVATION_TOO_LONG');
-      const refused = this.#decisionRefusal(a, decisionId, 'autonomy.activate', c);
+      const refused = this.#approvalRefusal(this.#activationUse(a, c, approval.binding, 0), approval, c);
       if (refused) return no(refused);
-      const { id } = subjectOf(a);
+      const id = deriveId('art', 'activation', digestOf(a));
       if (this.#one('activation', id)) return no('ACTIVATION_REPEATED');
-      this.#record('activation', c.id, a.classDigest, id, { activation: a, decisionId });
+      this.#record('activation', c.id, a.classDigest, id, { activation: a, approval });
       return { ok: true, value: { activationId: id } };
     });
   }
 
   /** Accepts one approved operation. The same delivery twice is one run, and a decision works for one run only. */
-  enqueue(value: unknown, decisionId: string): Result<{ runId: string; duplicate: boolean }> {
+  enqueue(value: unknown, approval: Approval): Result<{ runId: string; duplicate: boolean }> {
     const op = parse('Operation', value);
+    const { decisionId, binding } = approval;
     return this.#o.db.transaction(() => {
       const runId = deriveId('run', digestOf(op), decisionId);
       if (this.#o.db.get('SELECT id FROM autonomy_runs WHERE id = ?', [runId])) return { ok: true, value: { runId, duplicate: true } };
       if (this.#o.db.get('SELECT id FROM autonomy_runs WHERE decision_id = ?', [decisionId])) return no('DECISION_USED');
-      const gate = this.#gate(op, decisionId, null);
+      const gate = this.#gate(op, approval, null);
       if (!gate.ok) return gate;
-      this.#o.db.run('INSERT INTO autonomy_runs (id, class_digest, target, operation, decision_id, activation_id, state) VALUES (?, ?, ?, ?, ?, ?, ?)', [runId, op.classDigest, op.target, canonicalize(op), decisionId, gate.value, 'queued']);
+      this.#o.db.run('INSERT INTO autonomy_runs (id, class_digest, target, operation, decision_id, activation_id, state, binding) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [runId, op.classDigest, op.target, canonicalize(op), decisionId, gate.value, 'queued', canonicalize(binding)]);
       return { ok: true, value: { runId, duplicate: false } };
     });
   }
@@ -210,9 +240,9 @@ export class AutonomyEngine {
   async execute(runId: string): Promise<Run> {
     const { db, store, security } = this.#o;
     const start = db.transaction((): { run: Run; c: TaskClass; previous: Sha256Digest | null } | null => {
-      const run = this.run(runId) ?? raise('RUN_UNKNOWN');
+      const run = this.run(runId) ?? raise('RUN_UNKNOWN', 'there is no such run');
       if (run.state !== 'queued') return null;
-      const gate = this.#gate(run.operation, run.decisionId, runId);
+      const gate = this.#gate(run.operation, run.approval, runId);
       if (!gate.ok) { this.#move(run, 'queued', 'refused', gate.code); return null; }
       if (db.get(`SELECT id FROM autonomy_runs WHERE target = ? AND state IN (${OPEN.map(() => '?').join()})`, [run.operation.target, ...OPEN])) throw new AxalError('TARGET_BUSY', 'another run of this target is open. Recover it first', { retryable: true });
       const c = this.#class(run.operation.classDigest)!;
@@ -225,7 +255,7 @@ export class AutonomyEngine {
     if (!start) return this.run(runId)!;
     const { run, c, previous } = start;
     const { operation: op } = run;
-    const allowed = (): string | null => { const g = this.#gate(op, run.decisionId, runId); return g.ok ? null : g.code; };
+    const allowed = (): string | null => { const g = this.#gate(op, run.approval, runId); return g.ok ? null : g.code; };
     const recheck = (): void => { const code = allowed(); if (code) withdrawn(code); };
     let cost: number | null = null;
     let state: RunState = 'running';
@@ -313,14 +343,14 @@ export class AutonomyEngine {
   }
 
   /** Every condition of one use. Returns the activation that covers it. */
-  #gate(op: Operation, decisionId: string, runId: string | null): Result<string> {
+  #gate(op: Operation, approval: Approval, runId: string | null): Result<string> {
     const c = this.#class(op.classDigest);
     if (!c) return no('CLASS_UNKNOWN');
     const wrong = this.#operationRefusal(op, c);
     if (wrong) return no(wrong);
     const activation = this.#activation(op.classDigest, c, runId);
     if (!activation.ok) return activation;
-    const refused = this.#decisionRefusal(op, decisionId, 'autonomy.run', c);
+    const refused = this.#approvalRefusal(this.#runUse(op, c), approval, c);
     return refused ? no(refused) : { ok: true, value: activation.value.id };
   }
 
@@ -346,30 +376,29 @@ export class AutonomyEngine {
   #activation(classDigest: Sha256Digest, c: TaskClass, runId: string | null = null): Result<{ id: string }> {
     const last = this.#events('activation', c.id).filter((e) => e.classDigest === classDigest).at(-1);
     if (!last) return no('NOT_ACTIVATED');
-    const { activation: a, decisionId } = last.body as { activation: Activation; decisionId: string };
+    const { activation: a, approval } = last.body as { activation: Activation; approval: Approval };
     if (this.#events('incident', c.id).some((e) => e.sequence > last.sequence)) return no('REQUALIFICATION_REQUIRED');
     const now = nowUtc(this.#o.clock);
     if (now < a.notBefore) return no('ACTIVATION_NOT_YET_VALID');
     if (now >= a.expiresAt) return no('ACTIVATION_EXPIRED');
-    const refused = this.#decisionRefusal(a, decisionId, 'autonomy.activate', c);
-    if (refused) return no(refused);
     const uses = Number(this.#o.db.get('SELECT count(*) AS n FROM autonomy_runs WHERE activation_id = ? AND id IS NOT ?', [last.subject, runId])?.['n']);
-    return uses >= a.maxUses ? no('ACTIVATION_EXHAUSTED') : { ok: true, value: { id: last.subject } };
+    if (uses >= a.maxUses) return no('ACTIVATION_EXHAUSTED');
+    const refused = this.#approvalRefusal(this.#activationUse(a, c, approval.binding, uses), approval, c);
+    return refused ? no(refused) : { ok: true, value: { id: last.subject } };
   }
 
-  /** The security engine proves who signed and that nothing was revoked. This adds what is special here. */
-  #decisionRefusal(subject: Operation | Activation, decisionId: string, action: 'autonomy.run' | 'autonomy.activate', c: TaskClass): string | null {
+  /** What is about to happen, from this engine's own records. An approval must have named exactly this. */
+  #runUse(op: Operation, c: TaskClass): AutonomyUse { return { ...this.#use('autonomy.run', c, op), resource: op.target, taskId: op.taskId, sourceSha: op.sourceSha, uses: 0 }; }
+  #activationUse(a: Activation, c: TaskClass, terms: { taskId: string; sourceSha: string } | null, uses: number): AutonomyUse { return { ...this.#use('autonomy.activate', c, a), resource: c.scope.slice(0, -1), taskId: terms?.taskId ?? '', sourceSha: terms?.sourceSha ?? '', uses }; }
+  #use(action: AutonomyAction, c: TaskClass, record: Activation | Operation) { return { action, environment: this.#o.environment, subjectDigest: digestOf(record), actorId: c.actorId }; }
+
+  /** The policy judges the approval and says every time whether autonomy is on at all. This adds the emergency stop. */
+  #approvalRefusal(use: AutonomyUse, { binding, decisionId }: Approval, c: TaskClass): string | null {
     const { security, clock } = this.#o;
+    const problems = autonomyProblems({ engine: security, policy: this.#policy, clock }, use, binding, decisionId).filter((p) => !(this.#o.rehearsal && p === 'AUTONOMY_DISABLED'));
+    if (problems.length) return problems[0]!;
     const found = security.usableDecision(decisionId);
-    if (!found.ok) return found.code;
-    const { decision } = found;
-    const { id, digest } = subjectOf(subject);
-    const refusal = decisionRefusal(decision, { subject: { id, digest, project: subject.project }, action, policyVersion: security.policy.version, now: nowUtc(clock) });
-    if (refusal) return refusal;
-    if ('taskId' in subject && (decision.taskId !== subject.taskId || decision.sourceSha !== subject.sourceSha)) return 'SCOPE_MISMATCH';
-    if (!security.mayDecide(decision.actor.id, action)) return 'DECIDER_NOT_ALLOWED';
-    if (this.#sameController(c, decision.actor.id)) return 'SELF_APPROVAL';
-    return this.#suspended(c, decision) ? 'STOPPED' : null;
+    return found.ok ? (this.#suspended(c, found.decision) ? 'STOPPED' : null) : found.code;
   }
 
   /** A stop ends everything decided up to that moment. */
@@ -464,9 +493,9 @@ export class AutonomyEngine {
   }
 }
 
-const raise = (code: string): never => { throw new AxalError(code, 'there is no such run'); };
+const raise = (code: string, message: string): never => { throw new AxalError(code, message); };
 const storedOf = (r: Row): Stored => ({ sequence: Number(r['sequence']), kind: r['kind'] as EventKind, classDigest: String(r['class_digest']), subject: String(r['subject']), at: String(r['at']), body: JSON.parse(String(r['body'])) });
-const runOf = (r: Row): Run => ({ id: String(r['id']), state: r['state'] as RunState, code: r['code'] as string | null, operation: JSON.parse(String(r['operation'])) as Operation, decisionId: String(r['decision_id']), previous: r['previous'] as Sha256Digest | null, next: r['next'] as Sha256Digest | null });
+const runOf = (r: Row): Run => ({ id: String(r['id']), state: r['state'] as RunState, code: r['code'] as string | null, operation: JSON.parse(String(r['operation'])) as Operation, approval: { decisionId: String(r['decision_id']), binding: JSON.parse(String(r['binding'])) as AutonomyBinding }, previous: r['previous'] as Sha256Digest | null, next: r['next'] as Sha256Digest | null });
 
 /** Running out of time is the fault of the class. Every other stop comes from outside. */
 const stopped = (signal: AbortSignal): Halt => new Halt(String(signal.reason), signal.reason === 'TIMEOUT');

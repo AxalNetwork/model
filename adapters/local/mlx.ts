@@ -22,6 +22,8 @@ type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakM
  */
 export class MlxAdapter implements ModelAdapter {
   readonly managed = true;
+  /** The worker answers once for each request, so nothing arrives before the end. */
+  readonly streams = false;
   readonly #o: MlxOptions;
   readonly #worker: PythonAdapter;
   constructor(options: MlxOptions) {

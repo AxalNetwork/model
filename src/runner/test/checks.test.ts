@@ -101,7 +101,7 @@ test('the log finds edits, removals, forged signatures and missing tails', (t) =
 test('the product count line is read strictly', () => {
   const line = '{"a.test.mjs":{"tests":3,"failed":0,"skipped":1,"todo":0},"b.test.mjs":{"tests":0,"failed":0,"skipped":0,"todo":0}}';
   const counts = parseProductCounts(line)!;
-  assert.deepEqual(countIssues(counts, ['a.test.mjs', 'b.test.mjs', 'c.test.mjs']).map((i) => [i.path, i.code]), [['a.test.mjs', 'TEST_SKIPPED'], ['b.test.mjs', 'NO_TESTS'], ['c.test.mjs', 'NO_TESTS']]);
+  assert.deepEqual(countIssues(counts, ['a.test.mjs', 'b.test.mjs', 'c.test.mjs']).map((i) => [i.path, i.code]), [['a.test.mjs', 'TEST_SKIPPED'], ['a.test.mjs', 'SUITES_NOT_COUNTED'], ['b.test.mjs', 'NO_TESTS'], ['b.test.mjs', 'SUITES_NOT_COUNTED'], ['c.test.mjs', 'NO_TESTS']]);
   for (const bad of ['no', '[]', '{"a":{"tests":-1,"failed":0,"skipped":0,"todo":0}}', '{"a":{"tests":1}}']) assert.equal(parseProductCounts(bad), null);
 });
 
@@ -118,6 +118,7 @@ test('history keeps the first failure, and never changes the verdict', () => {
 test('a green exit with a red report is a contradiction', () => {
   const step = { status: 'exited', exitCode: 0 } as StepResult;
   const row = { id: 'asrt_1', file: 'a', name: 'x', outcome: 'failed' as const, kind: 'assertion' as const };
-  assert.deepEqual(codes(completenessIssues(step, { rows: [row], suites: 0 }, [])), ['REPORT_EXIT_MISMATCH']);
-  assert.deepEqual(codes(completenessIssues({ ...step, exitCode: 1 }, { rows: [{ ...row, outcome: 'passed' }], suites: 0 }, [])), ['REPORT_EXIT_MISMATCH']);
+  const report = (outcome: 'passed' | 'failed') => { const n = { tests: 1, passed: outcome === 'passed' ? 1 : 0, suites: 0 }; return { rows: [{ ...row, outcome }], suites: 0, emptySuites: [], ends: [{ file: 'a', ...n }], listed: n }; };
+  assert.deepEqual(codes(completenessIssues(step, report('failed'), [], ['a'])), ['REPORT_EXIT_MISMATCH']);
+  assert.deepEqual(codes(completenessIssues({ ...step, exitCode: 1 }, report('passed'), [], ['a'])), ['REPORT_EXIT_MISMATCH']);
 });

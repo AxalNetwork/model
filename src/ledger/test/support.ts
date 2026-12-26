@@ -8,8 +8,8 @@ export const CARD: RateCard = {
   source: 'synthetic fixture', evidenceDigest: digestOf('synthetic fixture'),
   rates: { input_tokens: { micros: 100_000, per: 1_000_000 }, cached_input_tokens: { micros: 10_000, per: 1_000_000 }, output_tokens: { micros: 1_000_000, per: 1_000_000 }, hardware_ms: { micros: 1, per: 1000 }, review_ms: { micros: 60_000_000, per: 3_600_000 } },
 };
-export const taskOf = (name: string, over: { maxCostMicros?: number; parent?: string; maxAttempts?: number; maxOutputTokens?: number } = {}): Task =>
-  task({ taskId: deriveId('task', name), idempotencyKey: `ledger:${name}:0001`, parentTaskId: over.parent ?? null, budget: { currency: 'USD', maxCostMicros: over.maxCostMicros ?? 10_000, maxInputTokens: 100_000, maxOutputTokens: over.maxOutputTokens ?? 20_000, maxWallMs: 600_000, maxAttempts: over.maxAttempts ?? 3 } });
+export const taskOf = (name: string, over: { maxCostMicros?: number; parent?: string; maxAttempts?: number; maxOutputTokens?: number; maxInputTokens?: number; maxWallMs?: number } = {}): Task =>
+  task({ taskId: deriveId('task', name), idempotencyKey: `ledger:${name}:0001`, parentTaskId: over.parent ?? null, budget: { currency: 'USD', maxCostMicros: over.maxCostMicros ?? 10_000, maxInputTokens: over.maxInputTokens ?? 100_000, maxOutputTokens: over.maxOutputTokens ?? 20_000, maxWallMs: over.maxWallMs ?? 600_000, maxAttempts: over.maxAttempts ?? 3 } });
 export const approve = (t: Task, over: Parameters<typeof decision>[0] = {}): Decision =>
   decision({ taskId: t.id, id: deriveId('dec', t.id, over), decisionType: 'budget', subject: linkTo('subject', t), actions: ['budget.reserve'], ...over });
 export const requestOf = (t: Task, over: Partial<ReserveRequest> = {}): ReserveRequest => ({

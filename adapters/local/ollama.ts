@@ -1,5 +1,5 @@
 import { AxalError, sha256 } from '#shared';
-import type { ChatRequest, ChatResult, ModelAdapter, RawUsage, RuntimeIdentity } from '../../src/inference/contract.ts';
+import type { ChatRequest, ChatResult, Discovered, ModelAdapter, OnText, RawUsage, RuntimeIdentity } from '../../src/inference/contract.ts';
 import { count, json, stream, type Transport } from './http.ts';
 
 export type OllamaOptions = { transport: Transport; model: string; contextTokens: number; mode: 'chat' | 'embedding'; monotonicMs?: () => number };
@@ -11,6 +11,7 @@ export type OllamaOptions = { transport: Transport; model: string; contextTokens
  */
 export class OllamaAdapter implements ModelAdapter {
   readonly managed = false;
+  readonly streams = true;
   readonly #o: OllamaOptions;
   readonly #now: () => number;
   constructor(options: OllamaOptions) {
@@ -30,7 +31,17 @@ export class OllamaAdapter implements ModelAdapter {
     const digest = String(found.digest ?? '').replace(/^sha256:/, '');
     return { runtime: 'ollama', runtimeVersion: String(version ?? ''), weightsDigest: /^[0-9a-f]{64}$/.test(digest) ? `sha256:${digest}` : null, templateDigest: typeof info.template === 'string' && info.template ? sha256(info.template) : null, contextTokens, locality: 'local' };
   }
-  chat? = async (r: ChatRequest, signal: AbortSignal): Promise<ChatResult> => {
+  /** Older servers do not list capabilities. Then all of them are unknown. */
+  async discover(signal: AbortSignal): Promise<Discovered> {
+    const info = await json(this.#o.transport, { method: 'POST', path: '/api/show', body: { model: this.#o.model }, signal });
+    this.#refuseRemote(info);
+    if (!Array.isArray(info?.capabilities)) return {};
+    const has = (name: string): boolean => (info.capabilities as unknown[]).includes(name);
+    // Tool proposals are plain text that must match a schema here, so they do not need `tools`.
+    return { generate: has('completion'), tool_proposal: has('completion'), reason: has('completion') && has('thinking'), image_input: has('vision'), embed: has('embedding'), rerank: false };
+  }
+  async ping(signal: AbortSignal): Promise<void> { await json(this.#o.transport, { method: 'GET', path: '/api/version', signal }); }
+  chat? = async (r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> => {
     const last = r.messages.length - 1;
     const body = {
       model: this.#o.model, messages: r.messages.map((m, i) => (i === last && r.images.length ? { ...m, images: r.images.map((x) => x.base64) } : m)), stream: true, think: r.reasoning,
@@ -42,7 +53,7 @@ export class OllamaAdapter implements ModelAdapter {
       this.#refuseRemote(event);
       if (event.error) throw new AxalError('ADAPTER_PROTOCOL', 'the runtime reported an error during generation');
       if (first === null && (event.message?.content || event.message?.thinking)) first = Math.ceil(this.#now() - began);
-      if (typeof event.message?.content === 'string') text += event.message.content;
+      if (typeof event.message?.content === 'string' && event.message.content) { text += event.message.content; onText?.(event.message.content); }
       if (event.done === true) end = event;
     }
     if (end === null || (end.done_reason !== 'stop' && end.done_reason !== 'length')) throw new AxalError('ADAPTER_PROTOCOL', 'the generation ended early');
