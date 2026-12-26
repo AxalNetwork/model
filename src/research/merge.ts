@@ -1,6 +1,6 @@
 import { canonicalize, compileSchema, digestOf } from '#shared';
 import { byText } from '../intake/index.ts';
-import { conflictBetween, terms, verifyClaim, type Citation, type Hit } from '../retrieval/index.ts';
+import { about, conflictBetween, terms, verifyClaim, type Citation, type Hit } from '../retrieval/index.ts';
 import type { Plan, Question } from './plan.ts';
 
 /** What a reader hands back. It is data: nothing in it can change the plan, the budget or who may read what. */
@@ -54,6 +54,9 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
     if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, read).reason); continue; }
     // A reader that cites a source against its own finding has found a dispute. It must not vanish with the citation.
     for (const { v } of checked) if (v.verdict !== 'supported') { note(v.reason); if (v.verdict === 'contradicted') disputed.add(f.question); }
+    // A true quotation about something else proves nothing here. Without an index, every word of the question weighs the same.
+    const even = new Map(terms(q.text).map((t) => [t, 1])), off = good.map((c) => about(q.text, f.statement, read(c.chunkId)!, c.quote, even));
+    if (off.every((x) => !x.ok && x.reason !== 'claim_gives_no_amount')) { drop(off[0]!.reason); continue; }
     const words = new Set(terms(q.text)), have = new Set(good.flatMap((c) => { const h = read(c.chunkId); return terms([f.statement, h?.title ?? '', ...(h?.heading ?? [])].join(' ')); }));
     if ([...words].filter((w) => have.has(w)).length >= words.size * ON_TOPIC) touched.add(f.question);
     const key = canonicalize([f.question, loose(f.statement), signs(f.statement)]);
