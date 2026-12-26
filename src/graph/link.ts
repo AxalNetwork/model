@@ -11,7 +11,7 @@ import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.t
 import { commandPaths } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/4';
+export const LINKER_VERSION = 'link/6';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -75,7 +75,7 @@ export class World {
     const names = entry.reexports ? this.list(entry.reexports.directory).filter((name) => name.endsWith(entry.reexports!.extension) && !/(?:\.test|\.d)\.[jt]s$/.test(name)) : [];
     const span: Span = [1, 1, 0, 0];
     return {
-      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], bindings: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
+      symbols: [], routers: [], routes: [], mounts: [], urlCalls: [], wrappers: [], sql: [], env: [], tools: [], lists: [], needs: [], bindings: [], made: [], paths: [], runs: [], cites: [], supersedes: [], dynamicCalls: 0, problems: [],
       imports: names.map((name) => ({ specifier: posix.relative(posix.dirname(path), name).replace(/^(?!\.)/, './'), how: 'reexport' as const, span })),
       exports: names.map((_, star) => ({ name: '*', star })),
     };
@@ -274,8 +274,11 @@ function resolveTarget(ask: (question: string) => Answer, path: string, head: He
     if (module[0] === 'F' || module[0] === 'Y') answer = target.name === '*' ? module : ask(`X\0${module.slice(1)}\0${target.name}`);
     else answer = module[0] === 'P' && target.name !== '*' ? `${module}#${target.name}` : module;
   }
+  // `api.research.ask`: a group inside an object is not a symbol of its own, but the functions in it are.
+  let inside: { owner: string; names: string } | null = null;
   for (const member of target.members ?? []) {
-    if (answer[0] === 'S') answer = ask(`N\0${answer.slice(1)}\0${member}`);
+    if (inside) { inside.names += `.${member}`; const found = ask(`N\0${inside.owner}\0${inside.names}`); if (found[0] === 'S') { answer = found; inside = null; } }
+    else if (answer[0] === 'S') { const owner = answer.slice(1); answer = ask(`N\0${owner}\0${member}`); if (answer[0] === 'V') inside = { owner, names: member }; }
     else if (answer[0] === 'F' || answer[0] === 'Y') answer = ask(`X\0${answer.slice(1)}\0${member}`);
     else if (answer[0] === 'C') answer = `V${answer.slice(1)}`;
     else break;
@@ -340,6 +343,8 @@ export function linkFile(world: World, path: string, head: Head, uses: FactUse[]
   }
 
   for (const tool of head.tools) push('registers', id(tool.container), `S${id(tool.symbol)}`, head.symbols[tool.symbol]!.name, head.symbols[tool.symbol]!.span, null);
+  for (const tool of head.tools) for (const need of tool.requires ?? []) push('requires', id(tool.symbol), need.endsWith(':?') ? NO('the declared requirement is computed') : `S${need}`, need, head.symbols[tool.symbol]!.span, null);
+  for (const entry of head.needs) for (const job of entry.jobs) push('needs', id(entry.by), head.symbols.some((symbol) => symbol.q === `job:${job}`) ? `S${path}#job:${job}` : NO('no such job in this workflow'), job, entry.span, null);
 
   const markdown = path.endsWith('.md');
   for (const mention of head.paths) {

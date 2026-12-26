@@ -47,7 +47,7 @@ function graphKeys(db: Database, item: Item): Map<string, Set<string>> {
   const add = (type: string, key: string): void => { const set = out.get(type); if (set) set.add(key); else out.set(type, new Set([key])); };
   const inside = (line: number): boolean => line >= item.startLine && line <= item.endLine;
   const plain = (q: string): string => q.replace(/~\d+/g, '');
-  const name = (id: string): string => { const q = plain(id.slice(id.indexOf('#') + 1)); return !id.includes('#') || q.startsWith('route:') || q.startsWith('tool:') ? '<module>' : q; };
+  const name = (id: string): string => { const q = plain(id.slice(id.indexOf('#') + 1)); return !id.includes('#') || q.startsWith('route:') || q.startsWith('tool:') || q.startsWith('use:') ? '<module>' : q; };
   const file = db.get('SELECT id FROM names WHERE text = ?', [item.path]);
   if (!file) return out;
   for (const row of db.all('SELECT name, q, kind, l1 FROM nodes WHERE path = ?', [file['id']!])) {
