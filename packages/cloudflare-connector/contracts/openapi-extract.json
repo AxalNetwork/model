@@ -1,0 +1,2068 @@
+{
+ "source": "https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json",
+ "document": {
+  "version": "4.0.0",
+  "sha256": "d19ec3eff668fee73a1168042426d10bb878131d977c14200f3b51ea51b4cdf0",
+  "operations": 4159
+ },
+ "contracts": {
+  "account.get": {
+   "operationId": "accounts-account-details",
+   "method": "GET",
+   "path": "/accounts/{account_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "Account Abuse Protection PII Read",
+    "Account Firewall Access Rules Read",
+    "Account Firewall Access Rules Write",
+    "Account Security Center Insights Read",
+    "Account Security Center Insights Write",
+    "Account Security Insights Partner Integrations Read",
+    "Account Security Insights Partner Integrations Write",
+    "Account Settings Read",
+    "Account Settings Write",
+    "Auto Rag Write Run Engine",
+    "Billing Read",
+    "Billing Write",
+    "DDoS Botnet Feed Read",
+    "DDoS Botnet Feed Write",
+    "DDoS Protection Read",
+    "DDoS Protection Write",
+    "DNS Firewall Read",
+    "DNS Firewall Write",
+    "DNS View Read",
+    "DNS View Write",
+    "Load Balancers Account Read",
+    "Load Balancers Account Write",
+    "Load Balancing: Monitors and Pools Read",
+    "Load Balancing: Monitors and Pools Write",
+    "Observability Read",
+    "Observability Write",
+    "SCIM Provisioning",
+    "Trust and Safety Read",
+    "Trust and Safety Write",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers KV Storage Read",
+    "Workers KV Storage Write",
+    "Workers Metadata Read-Only",
+    "Workers R2 Storage Metadata Read",
+    "Workers R2 Storage Read",
+    "Workers R2 Storage Write",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read",
+    "Zero Trust: PII Read"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.created_on": [
+     "string"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.type": [
+     "string"
+    ]
+   }
+  },
+  "zones.list": {
+   "operationId": "zones-get",
+   "method": "GET",
+   "path": "/zones",
+   "deprecated": false,
+   "permissionGroups": [
+    "Zone Zone Read"
+   ],
+   "plans": null,
+   "query": {
+    "account.id": {
+     "type": "string"
+    },
+    "page": {
+     "type": "number",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 5,
+     "maximum": 50,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.account.id": [
+     "string"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.modified_on": [
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.name_servers": [
+     "array"
+    ],
+    "result.0.paused": [
+     "boolean"
+    ],
+    "result.0.plan.name": [
+     "string"
+    ],
+    "result.0.status": [
+     "string"
+    ],
+    "result.0.type": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "zones.get": {
+   "operationId": "zones-0-get",
+   "method": "GET",
+   "path": "/zones/{zone_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Access: Apps Read",
+    "Access: Apps Revoke",
+    "Access: Apps Write",
+    "Access: Apps and Policies Read",
+    "Access: Apps and Policies Revoke",
+    "Access: Apps and Policies Write",
+    "Access: Mutual TLS Certificates Write",
+    "Access: Organizations, Identity Providers, and Groups Write",
+    "Access: Policies Read",
+    "Access: Policies Write",
+    "Account Abuse Protection PII Read",
+    "Analytics Read",
+    "Apps Write",
+    "Cache Purge",
+    "DNS Read",
+    "DNS Write",
+    "Firewall Services Read",
+    "Firewall Services Write",
+    "Hostname Bindings Read",
+    "Hostname Bindings Write",
+    "Load Balancers Read",
+    "Load Balancers Write",
+    "Logs Read",
+    "Logs Write",
+    "Observability Read",
+    "Observability Write",
+    "Page Rules Read",
+    "Page Rules Write",
+    "Precursor Read",
+    "Precursor Write",
+    "Registrar Domains Admin",
+    "Registrar Domains Read",
+    "Registrar Sandbox Domains Admin",
+    "Registrar Sandbox Domains Read",
+    "SSL and Certificates Read",
+    "SSL and Certificates Write",
+    "Stream Read",
+    "Stream Write",
+    "Trust and Safety Read",
+    "Trust and Safety Write",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Routes Read",
+    "Workers Routes Write",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Zaraz Admin",
+    "Zaraz Edit",
+    "Zaraz Read",
+    "Zero Trust: PII Read",
+    "Zone Read",
+    "Zone Security Center Insights Read",
+    "Zone Security Center Insights Write",
+    "Zone Security Insights Partner Assets Read",
+    "Zone Settings Read",
+    "Zone Settings Write",
+    "Zone Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.account.id": [
+     "string"
+    ],
+    "result.created_on": [
+     "string"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.modified_on": [
+     "string"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.name_servers": [
+     "array"
+    ],
+    "result.paused": [
+     "boolean"
+    ],
+    "result.plan.name": [
+     "string"
+    ],
+    "result.status": [
+     "string"
+    ],
+    "result.type": [
+     "string"
+    ]
+   }
+  },
+  "dns.records.list": {
+   "operationId": "dns-records-for-a-zone-list-dns-records",
+   "method": "GET",
+   "path": "/zones/{zone_id}/dns_records",
+   "deprecated": false,
+   "permissionGroups": [
+    "DNS Read",
+    "DNS Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 5000000,
+     "default": 100
+    },
+    "type": {
+     "type": "string",
+     "enum": [
+      "A",
+      "AAAA",
+      "CAA",
+      "CERT",
+      "CNAME",
+      "DNSKEY",
+      "DS",
+      "HTTPS",
+      "LOC",
+      "MX",
+      "NAPTR",
+      "NS",
+      "OPENPGPKEY",
+      "PTR",
+      "SMIMEA",
+      "SRV",
+      "SSHFP",
+      "SVCB",
+      "TLSA",
+      "TXT",
+      "URI"
+     ]
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.content": [
+     "string"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.modified_on": [
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.proxied": [
+     "boolean"
+    ],
+    "result.0.ttl": [
+     "number"
+    ],
+    "result.0.type": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "workers.list": {
+   "operationId": "worker-script-list-workers",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.compatibility_date": [
+     "string"
+    ],
+    "result.0.compatibility_flags": [
+     "array"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.handlers": [
+     "array"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.last_deployed_from": [
+     "string"
+    ],
+    "result.0.logpush": [
+     "boolean"
+    ],
+    "result.0.modified_on": [
+     "string"
+    ],
+    "result.0.tag": [
+     "string"
+    ],
+    "result.0.usage_model": [
+     "string"
+    ]
+   }
+  },
+  "workers.settings.get": {
+   "operationId": "worker-script-get-settings",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/settings",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.bindings": [
+     "array"
+    ],
+    "result.bindings.0.bucket_name": [
+     "string"
+    ],
+    "result.bindings.0.class_name": [
+     "string"
+    ],
+    "result.bindings.0.database_id": [
+     "string"
+    ],
+    "result.bindings.0.index_name": [
+     "string"
+    ],
+    "result.bindings.0.name": [
+     "string"
+    ],
+    "result.bindings.0.namespace_id": [
+     "string"
+    ],
+    "result.bindings.0.queue_name": [
+     "string"
+    ],
+    "result.bindings.0.script_name": [
+     "string"
+    ],
+    "result.bindings.0.service": [
+     "string"
+    ],
+    "result.bindings.0.type": [
+     "string"
+    ],
+    "result.bindings.0.workflow_name": [
+     "string"
+    ],
+    "result.compatibility_date": [
+     "string"
+    ],
+    "result.compatibility_flags": [
+     "array"
+    ],
+    "result.limits.cpu_ms": [
+     "integer"
+    ],
+    "result.logpush": [
+     "boolean"
+    ],
+    "result.observability.enabled": [
+     "boolean"
+    ],
+    "result.tail_consumers": [
+     "array",
+     "null"
+    ],
+    "result.tail_consumers.0.service": [
+     "string"
+    ],
+    "result.usage_model": [
+     "string"
+    ]
+   }
+  },
+  "workers.schedules.list": {
+   "operationId": "worker-cron-trigger-get-cron-triggers",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/schedules",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.schedules": [
+     "array"
+    ],
+    "result.schedules.0.created_on": [
+     "string"
+    ],
+    "result.schedules.0.cron": [
+     "string"
+    ],
+    "result.schedules.0.modified_on": [
+     "string"
+    ]
+   }
+  },
+  "workers.subdomain.get": {
+   "operationId": "worker-script-get-subdomain",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/subdomain",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.enabled": [
+     "boolean"
+    ],
+    "result.previews_enabled": [
+     "boolean"
+    ]
+   }
+  },
+  "workers.routes.list": {
+   "operationId": "worker-routes-list-routes",
+   "method": "GET",
+   "path": "/zones/{zone_id}/workers/routes",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers Metadata Read-Only",
+    "Workers Routes Read",
+    "Workers Routes Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.pattern": [
+     "string"
+    ],
+    "result.0.script": [
+     "string"
+    ]
+   }
+  },
+  "workers.domains.list": {
+   "operationId": "workers.domains.list",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/domains",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.enabled": [
+     "boolean"
+    ],
+    "result.0.environment": [
+     "string"
+    ],
+    "result.0.hostname": [
+     "string"
+    ],
+    "result.0.service": [
+     "string"
+    ],
+    "result.0.zone_id": [
+     "string"
+    ]
+   }
+  },
+  "workers.versions.list": {
+   "operationId": "worker-versions-list-versions",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 10
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.items": [
+     "array"
+    ],
+    "result.items.0.id": [
+     "string"
+    ],
+    "result.items.0.metadata.created_on": [
+     "string"
+    ],
+    "result.items.0.metadata.source": [
+     "string"
+    ],
+    "result.items.0.number": [
+     "number"
+    ]
+   }
+  },
+  "workers.versions.get": {
+   "operationId": "worker-versions-get-version-detail",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions/{version_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.metadata.created_on": [
+     "string"
+    ],
+    "result.metadata.source": [
+     "string"
+    ],
+    "result.number": [
+     "number"
+    ],
+    "result.resources.bindings": [
+     "array"
+    ],
+    "result.resources.bindings.0.bucket_name": [
+     "string"
+    ],
+    "result.resources.bindings.0.class_name": [
+     "string"
+    ],
+    "result.resources.bindings.0.database_id": [
+     "string"
+    ],
+    "result.resources.bindings.0.index_name": [
+     "string"
+    ],
+    "result.resources.bindings.0.name": [
+     "string"
+    ],
+    "result.resources.bindings.0.namespace_id": [
+     "string"
+    ],
+    "result.resources.bindings.0.queue_name": [
+     "string"
+    ],
+    "result.resources.bindings.0.script_name": [
+     "string"
+    ],
+    "result.resources.bindings.0.service": [
+     "string"
+    ],
+    "result.resources.bindings.0.type": [
+     "string"
+    ],
+    "result.resources.bindings.0.workflow_name": [
+     "string"
+    ],
+    "result.resources.script.handlers": [
+     "array"
+    ],
+    "result.resources.script_runtime.compatibility_date": [
+     "string"
+    ],
+    "result.resources.script_runtime.compatibility_flags": [
+     "array"
+    ],
+    "result.resources.script_runtime.usage_model": [
+     "string"
+    ]
+   }
+  },
+  "workers.deployments.list": {
+   "operationId": "worker-deployments-list-deployments",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/scripts/{script_name}/deployments",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100,
+     "default": 10
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.deployments": [
+     "array"
+    ],
+    "result.deployments.0.created_on": [
+     "string"
+    ],
+    "result.deployments.0.id": [
+     "string"
+    ],
+    "result.deployments.0.source": [
+     "string"
+    ],
+    "result.deployments.0.strategy": [
+     "string"
+    ],
+    "result.deployments.0.versions": [
+     "array"
+    ],
+    "result.deployments.0.versions.0.percentage": [
+     "number"
+    ],
+    "result.deployments.0.versions.0.version_id": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "builds.list": {
+   "operationId": "listBuildsByScript",
+   "method": "GET",
+   "path": "/accounts/{account_id}/builds/workers/{external_script_id}/builds",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers CI Read",
+    "Workers CI Write",
+    "Workers Metadata Read-Only"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200,
+     "default": 50
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array",
+     "null",
+     "object"
+    ],
+    "result.0.build_outcome": [
+     "null",
+     "string"
+    ],
+    "result.0.build_trigger_metadata.branch": [
+     "string"
+    ],
+    "result.0.build_trigger_metadata.build_trigger_source": [
+     "string"
+    ],
+    "result.0.build_trigger_metadata.commit_hash": [
+     "string"
+    ],
+    "result.0.build_uuid": [
+     "string"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.status": [
+     "string"
+    ],
+    "result.0.stopped_on": [
+     "null",
+     "string"
+    ],
+    "result_info.total_count": [
+     "integer"
+    ]
+   }
+  },
+  "builds.triggers.list": {
+   "operationId": "listTriggersByScript",
+   "method": "GET",
+   "path": "/accounts/{account_id}/builds/workers/{external_script_id}/triggers",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers CI Read",
+    "Workers CI Write",
+    "Workers Metadata Read-Only"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array",
+     "null",
+     "object"
+    ],
+    "result.0.branch_excludes": [
+     "array"
+    ],
+    "result.0.branch_includes": [
+     "array"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.path_excludes": [
+     "array"
+    ],
+    "result.0.path_includes": [
+     "array"
+    ],
+    "result.0.repo_connection.repo_name": [
+     "string"
+    ],
+    "result.0.root_directory": [
+     "string"
+    ],
+    "result.0.trigger_name": [
+     "string"
+    ],
+    "result.0.trigger_uuid": [
+     "string"
+    ]
+   }
+  },
+  "d1.list": {
+   "operationId": "d1-list-databases",
+   "method": "GET",
+   "path": "/accounts/{account_id}/d1/database",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "D1 Metadata Read",
+    "D1 Read",
+    "D1 Write"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 10,
+     "maximum": 10000,
+     "default": 1000
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.created_at": [
+     "string"
+    ],
+    "result.0.file_size": [
+     "number"
+    ],
+    "result.0.jurisdiction": [
+     "null",
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.num_tables": [
+     "number"
+    ],
+    "result.0.uuid": [
+     "string"
+    ],
+    "result.0.version": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "d1.get": {
+   "operationId": "d1-get-database",
+   "method": "GET",
+   "path": "/accounts/{account_id}/d1/database/{database_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "D1 Metadata Read",
+    "D1 Read",
+    "D1 Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.created_at": [
+     "string"
+    ],
+    "result.file_size": [
+     "number"
+    ],
+    "result.jurisdiction": [
+     "null",
+     "string"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.num_tables": [
+     "number"
+    ],
+    "result.read_replication.mode": [
+     "string"
+    ],
+    "result.uuid": [
+     "string"
+    ],
+    "result.version": [
+     "string"
+    ]
+   }
+  },
+  "d1.tables.list": {
+   "operationId": "d1-query-database",
+   "method": "POST",
+   "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "D1 Read",
+    "D1 Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.0.results": [
+     "array"
+    ],
+    "result.0.results.0.name": [
+     "untyped"
+    ],
+    "result.0.results.0.type": [
+     "untyped"
+    ]
+   }
+  },
+  "d1.columns.list": {
+   "operationId": "d1-query-database",
+   "method": "POST",
+   "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "D1 Read",
+    "D1 Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.0.results": [
+     "array"
+    ],
+    "result.0.results.0.name": [
+     "untyped"
+    ],
+    "result.0.results.0.notnull": [
+     "untyped"
+    ],
+    "result.0.results.0.pk": [
+     "untyped"
+    ],
+    "result.0.results.0.type": [
+     "untyped"
+    ]
+   }
+  },
+  "d1.indexes.list": {
+   "operationId": "d1-query-database",
+   "method": "POST",
+   "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "D1 Read",
+    "D1 Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.0.results": [
+     "array"
+    ],
+    "result.0.results.0.name": [
+     "untyped"
+    ],
+    "result.0.results.0.partial": [
+     "untyped"
+    ],
+    "result.0.results.0.unique": [
+     "untyped"
+    ]
+   }
+  },
+  "r2.list": {
+   "operationId": "r2-list-buckets",
+   "method": "GET",
+   "path": "/accounts/{account_id}/r2/buckets",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "Auto Rag Write Run Engine",
+    "Workers R2 Storage Metadata Read",
+    "Workers R2 Storage Read",
+    "Workers R2 Storage Write"
+   ],
+   "plans": null,
+   "query": {
+    "cursor": {
+     "type": "string"
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 1000,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result.buckets": [
+     "array"
+    ],
+    "result.buckets.0.creation_date": [
+     "string"
+    ],
+    "result.buckets.0.jurisdiction": [
+     "string"
+    ],
+    "result.buckets.0.location": [
+     "string"
+    ],
+    "result.buckets.0.name": [
+     "string"
+    ],
+    "result.buckets.0.storage_class": [
+     "string"
+    ],
+    "result_info.cursor": [
+     "string"
+    ]
+   }
+  },
+  "r2.get": {
+   "operationId": "r2-get-bucket",
+   "method": "GET",
+   "path": "/accounts/{account_id}/r2/buckets/{bucket_name}",
+   "deprecated": false,
+   "permissionGroups": [],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.creation_date": [
+     "string"
+    ],
+    "result.jurisdiction": [
+     "string"
+    ],
+    "result.location": [
+     "string"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.storage_class": [
+     "string"
+    ]
+   }
+  },
+  "kv.list": {
+   "operationId": "workers-kv-namespace-list-namespaces",
+   "method": "GET",
+   "path": "/accounts/{account_id}/storage/kv/namespaces",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers KV Storage Metadata Read",
+    "Workers KV Storage Read",
+    "Workers KV Storage Write"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 1000,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.jurisdiction": [
+     "string"
+    ],
+    "result.0.title": [
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "kv.get": {
+   "operationId": "workers-kv-namespace-get-a-namespace",
+   "method": "GET",
+   "path": "/accounts/{account_id}/storage/kv/namespaces/{namespace_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers KV Storage Metadata Read",
+    "Workers KV Storage Read",
+    "Workers KV Storage Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.jurisdiction": [
+     "string"
+    ],
+    "result.title": [
+     "string"
+    ]
+   }
+  },
+  "queues.list": {
+   "operationId": "queues-list",
+   "method": "GET",
+   "path": "/accounts/{account_id}/queues",
+   "deprecated": false,
+   "permissionGroups": [
+    "Queues Metadata Read",
+    "Queues Read",
+    "Queues Write",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 500,
+     "default": 100
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.consumers_total_count": [
+     "number"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.modified_on": [
+     "string"
+    ],
+    "result.0.producers_total_count": [
+     "number"
+    ],
+    "result.0.queue_id": [
+     "string"
+    ],
+    "result.0.queue_name": [
+     "string"
+    ],
+    "result.0.settings.delivery_delay": [
+     "integer"
+    ],
+    "result.0.settings.delivery_paused": [
+     "boolean"
+    ],
+    "result.0.settings.message_retention_period": [
+     "integer"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "queues.consumers.list": {
+   "operationId": "queues-list-consumers",
+   "method": "GET",
+   "path": "/accounts/{account_id}/queues/{queue_id}/consumers",
+   "deprecated": false,
+   "permissionGroups": [
+    "Queues Metadata Read",
+    "Queues Read",
+    "Queues Write",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.consumer_id": [
+     "string"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.dead_letter_queue": [
+     "string"
+    ],
+    "result.0.script_name": [
+     "string"
+    ],
+    "result.0.settings.batch_size": [
+     "number"
+    ],
+    "result.0.settings.max_concurrency": [
+     "number"
+    ],
+    "result.0.settings.max_retries": [
+     "number"
+    ],
+    "result.0.settings.retry_delay": [
+     "number"
+    ],
+    "result.0.type": [
+     "string"
+    ]
+   }
+  },
+  "durable_objects.list": {
+   "operationId": "durable-objects-namespace-list-namespaces",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workers/durable_objects/namespaces",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write"
+   ],
+   "plans": null,
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 1000,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.class": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.script": [
+     "string"
+    ],
+    "result.0.use_sqlite": [
+     "boolean"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "workflows.list": {
+   "operationId": "wor-list-workflows",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workflows",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 100,
+     "default": 10
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.class_name": [
+     "string"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.modified_on": [
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.script_name": [
+     "string"
+    ],
+    "result.0.triggered_on": [
+     "null",
+     "string"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "workflows.get": {
+   "operationId": "wor-get-workflow-details",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workflows/{workflow_name}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.class_name": [
+     "string"
+    ],
+    "result.created_on": [
+     "string"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.modified_on": [
+     "string"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.script_name": [
+     "string"
+    ],
+    "result.triggered_on": [
+     "null",
+     "string"
+    ]
+   }
+  },
+  "workflows.versions.list": {
+   "operationId": "wor-list-workflow-versions",
+   "method": "GET",
+   "path": "/accounts/{account_id}/workflows/{workflow_name}/versions",
+   "deprecated": false,
+   "permissionGroups": [
+    "Individual Workers Admin",
+    "Individual Workers Content Read-Only",
+    "Individual Workers Editor",
+    "Individual Workers Metadata Read-Only",
+    "Workers Admin",
+    "Workers Content Read-Only",
+    "Workers Editor",
+    "Workers Metadata Read-Only",
+    "Workers Scripts Read",
+    "Workers Scripts Write",
+    "Workers Tail Read"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "number",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "number",
+     "minimum": 1,
+     "maximum": 100,
+     "default": 50
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.class_name": [
+     "string"
+    ],
+    "result.0.concurrency.limit": [
+     "integer"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.language": [
+     "string"
+    ],
+    "result.0.limits.steps": [
+     "integer"
+    ],
+    "result_info.total_count": [
+     "number"
+    ]
+   }
+  },
+  "containers.list": {
+   "operationId": "listApplications",
+   "method": "GET",
+   "path": "/accounts/{account_id}/containers/applications",
+   "deprecated": false,
+   "permissionGroups": [],
+   "plans": null,
+   "query": {
+    "page_token": {
+     "type": "string"
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 500
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.account_id": [
+     "string"
+    ],
+    "result.0.configuration.image": [
+     "string"
+    ],
+    "result.0.created_at": [
+     "string"
+    ],
+    "result.0.durable_objects.namespace_id": [
+     "string"
+    ],
+    "result.0.health.summary": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.instances": [
+     "integer"
+    ],
+    "result.0.max_instances": [
+     "integer"
+    ],
+    "result.0.name": [
+     "string"
+    ],
+    "result.0.scheduling_policy": [
+     "string"
+    ],
+    "result.0.updated_at": [
+     "string"
+    ],
+    "result_info.next_page_token": [
+     "string"
+    ]
+   }
+  },
+  "containers.get": {
+   "operationId": "getApplication",
+   "method": "GET",
+   "path": "/accounts/{account_id}/containers/applications/{application_id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "Workers Containers Read",
+    "Workers Containers Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.account_id": [
+     "string"
+    ],
+    "result.configuration.image": [
+     "string"
+    ],
+    "result.created_at": [
+     "string"
+    ],
+    "result.durable_objects.namespace_id": [
+     "string"
+    ],
+    "result.health.summary": [
+     "string"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.instances": [
+     "integer"
+    ],
+    "result.max_instances": [
+     "integer"
+    ],
+    "result.name": [
+     "string"
+    ],
+    "result.scheduling_policy": [
+     "string"
+    ],
+    "result.updated_at": [
+     "string"
+    ]
+   }
+  },
+  "vectorize.list": {
+   "operationId": "vectorize-list-vectorize-indexes",
+   "method": "GET",
+   "path": "/accounts/{account_id}/vectorize/v2/indexes",
+   "deprecated": false,
+   "permissionGroups": [
+    "Auto Rag Write Run Engine",
+    "Vectorize Read",
+    "Vectorize Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array",
+     "object",
+     "string"
+    ],
+    "result.0.config.dimensions": [
+     "integer"
+    ],
+    "result.0.config.metric": [
+     "string"
+    ],
+    "result.0.created_on": [
+     "string"
+    ],
+    "result.0.modified_on": [
+     "string"
+    ],
+    "result.0.name": [
+     "string"
+    ]
+   }
+  },
+  "vectorize.info.get": {
+   "operationId": "vectorize-index-info",
+   "method": "GET",
+   "path": "/accounts/{account_id}/vectorize/v2/indexes/{index_name}/info",
+   "deprecated": false,
+   "permissionGroups": [
+    "Auto Rag Write Run Engine",
+    "Vectorize Read",
+    "Vectorize Write"
+   ],
+   "plans": null,
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array",
+     "null",
+     "object",
+     "string"
+    ],
+    "result.dimensions": [
+     "integer"
+    ],
+    "result.processedUpToDatetime": [
+     "null",
+     "string"
+    ],
+    "result.vectorCount": [
+     "integer"
+    ]
+   }
+  },
+  "workers_ai.models.list": {
+   "operationId": "workers-ai-search-model",
+   "method": "GET",
+   "path": "/accounts/{account_id}/ai/models/search",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Search Index Engine",
+    "Auto Rag Write Run Engine",
+    "Workers AI Metadata Read",
+    "Workers AI Read",
+    "Workers AI Write"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "default": 100
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.description": [
+     "untyped"
+    ],
+    "result.0.id": [
+     "untyped"
+    ],
+    "result.0.name": [
+     "untyped"
+    ],
+    "result.0.task.name": [
+     "untyped"
+    ]
+   }
+  },
+  "ai_gateway.list": {
+   "operationId": "aig-config-list-gateway",
+   "method": "GET",
+   "path": "/accounts/{account_id}/ai-gateway/gateways",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Gateway Metadata Read",
+    "AI Gateway Read",
+    "AI Gateway Write",
+    "AI Search Index Engine",
+    "Auto Rag Write Run Engine"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {
+    "page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 9007199254740991,
+     "default": 1
+    },
+    "per_page": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 100,
+     "default": 20
+    }
+   },
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "array"
+    ],
+    "result.0.authentication": [
+     "boolean"
+    ],
+    "result.0.cache_ttl": [
+     "integer",
+     "null"
+    ],
+    "result.0.collect_logs": [
+     "boolean"
+    ],
+    "result.0.created_at": [
+     "string"
+    ],
+    "result.0.id": [
+     "string"
+    ],
+    "result.0.logpush": [
+     "boolean"
+    ],
+    "result.0.modified_at": [
+     "string"
+    ],
+    "result.0.rate_limiting_interval": [
+     "integer",
+     "null"
+    ],
+    "result.0.rate_limiting_limit": [
+     "integer",
+     "null"
+    ],
+    "result.0.rate_limiting_technique": [
+     "null",
+     "string"
+    ]
+   }
+  },
+  "ai_gateway.get": {
+   "operationId": "aig-config-fetch-gateway",
+   "method": "GET",
+   "path": "/accounts/{account_id}/ai-gateway/gateways/{id}",
+   "deprecated": false,
+   "permissionGroups": [
+    "AI Gateway Metadata Read",
+    "AI Gateway Read",
+    "AI Gateway Write",
+    "AI Search Index Engine",
+    "Auto Rag Write Run Engine"
+   ],
+   "plans": {
+    "business": true,
+    "enterprise": true,
+    "free": true,
+    "pro": true
+   },
+   "query": {},
+   "envelope": [
+    "boolean"
+   ],
+   "response": {
+    "result": [
+     "object"
+    ],
+    "result.authentication": [
+     "boolean"
+    ],
+    "result.cache_ttl": [
+     "integer",
+     "null"
+    ],
+    "result.collect_logs": [
+     "boolean"
+    ],
+    "result.created_at": [
+     "string"
+    ],
+    "result.id": [
+     "string"
+    ],
+    "result.logpush": [
+     "boolean"
+    ],
+    "result.modified_at": [
+     "string"
+    ],
+    "result.rate_limiting_interval": [
+     "integer",
+     "null"
+    ],
+    "result.rate_limiting_limit": [
+     "integer",
+     "null"
+    ],
+    "result.rate_limiting_technique": [
+     "null",
+     "string"
+    ]
+   }
+  }
+ }
+}
