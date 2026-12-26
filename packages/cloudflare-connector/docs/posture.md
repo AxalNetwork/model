@@ -44,7 +44,7 @@ violated.
 
 - **Unread is unknown.** If pages are missing, a visible problem still counts, but nothing can be called absent.
 - **Expressions are evaluated as logic.** A rule for `ssl or not ssl` matches everybody. If a rule depends on a list or
-  a plan that was not read, the answer is `unknown`.
+  a plan that was not read, the answer is `unknown`. A list can be empty, so `not ip.src in $list` may match everybody.
 - **Exceptions** need a person, an open end date, and the exact control and resource.
 - **Three controls need a list from the owner:** `api.operations`, `workers.<name>.targets` and `tokens.approved`.
   Without the list the control is `NOT_WANTED`, and the coverage counts it as not asked, never as answered.
@@ -73,17 +73,18 @@ A check changes nothing, so recovery is to read again. Fixing a finding is a sep
 
 ## Accuracy
 
-Two model sessions each wrote a labelled set from the control definitions. They did not see the checks or each
+Three model sessions each wrote a labelled set from the control definitions. They did not see the checks or each
 other's cases. Each set was committed before its first score.
 
 | Set | Cases, controls | Recall | Precision | Critical found | False alarms in known-good | Saved output |
 | --- | --- | --- | --- | --- | --- | --- |
 | `blind-1`, first run | 182, 115 | 97.2% | 98.1% | 85 of 88 | 1.7% | [first run](../posture/cases/blind-1-first-run.txt) |
 | `blind-2`, first run | 174, 115 | 99.0% | 99.0% | 83 of 85 | 0.9% | [first run](../posture/cases/blind-2-first-run.txt) |
-| Both, after the fixes | 356, 230 | 99.8% | 100% | 173 of 173 | 0% | `posture/test/blind.test.ts` |
+| `blind-3`, first run | 128, 90 | 98.0% | 98.7% | 60 of 62 | 2.2% | [first run](../posture/cases/blind-3-first-run.txt) |
+| All, after the fixes | 484, 320 | 99.8% | 100% | 235 of 235 | 0% | `posture/test/blind.test.ts` |
 
 The issue asks for at least 95% recall, at most 5% false alarms, and every critical violation. **On unseen cases the
-last one was not met**: each first run missed a few. The numbers after the fixes come from cases that are now known, so
+last one was not met**: each of the three first runs missed two or three. The numbers after the fixes come from cases that are now known, so
 they are a regression test and not a measurement.
 
 One label is disputed and still counts as a miss: `events-04` multiplies an event count by its sample interval. In
@@ -91,10 +92,10 @@ Cloudflare's documentation the count is already scaled.
 
 The check itself takes well under a millisecond for a snapshot of this size.
 
-Both sets, their labels and both first outputs are frozen by digest in
+The three sets, their labels and their first outputs are frozen by digest in
 [`first-runs.test.ts`](../posture/test/first-runs.test.ts). It also replays every mistake of the first runs, among them
-the two critical ones of `blind-2`: a skip rule for "secure or insecure" connections, and a password in a connection
-string under a harmless name.
+the critical ones. `blind-2`: a skip rule for "secure or insecure" connections, and a password in a connection string under
+a harmless name. `blind-3`: a second Access application for the same host, and a password inside a JSON setting.
 
 An independent grade needs new cases from other people: see [qualification.md](qualification.md).
 
