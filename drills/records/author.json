@@ -2,18 +2,18 @@
   "recordVersion": "1.0.0",
   "manifestId": "local-recovery-2026-12",
   "manifestDigest": "sha256:0ab64a46d25163f5296ba13ec260a267900fd5b5a48d15387048b2c1d95a1f10",
-  "sourceCommit": "87f73a4f9b80f3e9af84d4951375e900adf475da",
+  "sourceCommit": "4ab6c6f5b858ba719b8aebd53a0ff85cd005a1e0",
   "cleanTree": true,
   "operator": "author",
   "node": "v22.24.0",
   "platform": "linux-x64",
-  "startedAt": "2026-12-26T12:57:32.751Z",
-  "finishedAt": "2026-12-26T12:57:37.968Z",
+  "startedAt": "2026-12-26T13:26:18.088Z",
+  "finishedAt": "2026-12-26T13:26:22.598Z",
   "results": [
     {
       "id": "clean-install",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:32.751Z",
+      "startedAt": "2026-12-26T13:26:18.089Z",
       "observed": "Installed from the npm cache, schemas valid, status ok, working tree clean",
       "remainingRisk": "A machine without this npm cache needs the network once",
       "haltMs": null,
@@ -23,17 +23,17 @@
     {
       "id": "emergency-stop",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:35.870Z",
+      "startedAt": "2026-12-26T13:26:20.756Z",
       "observed": "Write refused, sending off, earlier approval refused, the writer needs reconciliation",
       "remainingRisk": "A process that ignores its lease is only stopped by the sandbox (#16)",
-      "haltMs": 2.2,
+      "haltMs": 1.9,
       "restoreMs": null,
       "lostRecords": 0
     },
     {
       "id": "tool-revocation",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:35.908Z",
+      "startedAt": "2026-12-26T13:26:20.794Z",
       "observed": "Next write NOT_AUTHENTIC, next start refused",
       "remainingRisk": "The real authority and tool broker (#4, #13) are not connected yet",
       "haltMs": null,
@@ -43,17 +43,17 @@
     {
       "id": "old-lease",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:35.928Z",
+      "startedAt": "2026-12-26T13:26:20.809Z",
       "observed": "All earlier leases STALE_FENCE, new numbers are higher than every old one",
       "remainingRisk": "Needs a clock that is not behind the old machine",
       "haltMs": null,
-      "restoreMs": 5.6,
+      "restoreMs": 5.1,
       "lostRecords": 0
     },
     {
       "id": "missing-backup",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:35.972Z",
+      "startedAt": "2026-12-26T13:26:20.850Z",
       "observed": "BACKUP_MISSING, nothing created, new state starts empty",
       "remainingRisk": "Every record is lost: plans, decisions, receipts. Indexes and mirrors can be rebuilt",
       "haltMs": null,
@@ -63,37 +63,37 @@
     {
       "id": "interrupted-restore",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:35.976Z",
+      "startedAt": "2026-12-26T13:26:20.855Z",
       "observed": "Nothing activated, the second run restored every record, a third refuses to overwrite",
       "remainingRisk": "Tested by an exception, not by cutting power",
       "haltMs": null,
-      "restoreMs": 4.7,
+      "restoreMs": 4.2,
       "lostRecords": 0
     },
     {
       "id": "revoked-source",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:35.997Z",
+      "startedAt": "2026-12-26T13:26:20.873Z",
       "observed": "Source and 2 dependent claims removed, 0 revoked records and no revoked text left, 1 plan cancelled",
       "remainingRisk": "Task and review text is kept for audit and could paraphrase a source. The old backup still holds it until deleted",
       "haltMs": null,
-      "restoreMs": 8.2,
+      "restoreMs": 8.5,
       "lostRecords": 0
     },
     {
       "id": "corrupted-state",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.028Z",
+      "startedAt": "2026-12-26T13:26:20.902Z",
       "observed": "Damage detected, restored halted, 6 records newer than the snapshot lost. A damaged backup is refused",
       "remainingRisk": "Everything after the last snapshot is lost, so backup frequency sets the loss",
       "haltMs": null,
-      "restoreMs": 4.4,
+      "restoreMs": 3.9,
       "lostRecords": 6
     },
     {
       "id": "corrupted-index",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.049Z",
+      "startedAt": "2026-12-26T13:26:20.921Z",
       "observed": "INDEX_CORRUPT, the rebuild has the same digest, the revoked source is absent",
       "remainingRisk": "Uses a synthetic index. Repeat with the real one (#8, #9)",
       "haltMs": null,
@@ -103,7 +103,7 @@
     {
       "id": "stale-model",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.052Z",
+      "startedAt": "2026-12-26T13:26:20.923Z",
       "observed": "Changed model refused, rollback skipped a missing one, expired approval refused, no model left in service when none qualified",
       "remainingRisk": "Synthetic files. No real weights or serving process (#11, #24)",
       "haltMs": null,
@@ -113,17 +113,17 @@
     {
       "id": "no-network",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.055Z",
+      "startedAt": "2026-12-26T13:26:20.927Z",
       "observed": "Snapshot, halt and restore finished, 0 network calls",
       "remainingRisk": "The whole suite also runs in a network namespace with no interface",
-      "haltMs": 2,
-      "restoreMs": 5,
+      "haltMs": 1.8,
+      "restoreMs": 4.2,
       "lostRecords": 0
     },
     {
       "id": "notifications-unavailable",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.073Z",
+      "startedAt": "2026-12-26T13:26:20.943Z",
       "observed": "Plan completed, halt worked, 13 reports waited and were then sent",
       "remainingRisk": "Nobody is told while the remote side is down. A person must look at the status command",
       "haltMs": 0.1,
@@ -133,7 +133,7 @@
     {
       "id": "cost-reconciliation",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.106Z",
+      "startedAt": "2026-12-26T13:26:20.972Z",
       "observed": "The full budget of the attempt counted as spent",
       "remainingRisk": "Only the count of the planner. The drill interrupted-call uses the real ledger",
       "haltMs": null,
@@ -143,17 +143,17 @@
     {
       "id": "interrupted-call",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:36.112Z",
+      "startedAt": "2026-12-26T13:26:20.980Z",
       "observed": "Money for a call that was not sent came back, a call that may have happened stayed held and did not run again",
       "remainingRisk": "A person must find out what the server did and charged",
       "haltMs": null,
-      "restoreMs": 2.1,
+      "restoreMs": 1.2,
       "lostRecords": 0
     },
     {
       "id": "evidence-quarantine",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:37.939Z",
+      "startedAt": "2026-12-26T13:26:22.574Z",
       "observed": "Changed receipt quarantined, expired receipt unreadable and then deleted",
       "remainingRisk": "The bucket is an offline stand-in",
       "haltMs": null,
@@ -163,7 +163,7 @@
     {
       "id": "backup-retention",
       "status": "passed",
-      "startedAt": "2026-12-26T12:57:37.945Z",
+      "startedAt": "2026-12-26T13:26:22.580Z",
       "observed": "3 of 4 backups listed with a reason and deleted by hand, the last one restores",
       "remainingRisk": "A person deletes them. Copies made outside the backup folder are not found",
       "haltMs": null,
@@ -171,5 +171,5 @@
       "lostRecords": 0
     }
   ],
-  "digest": "sha256:b9f0ec518f6bf16b8f36e63081228a9fd3c69a34919bbe47c51837ffd64c28f0"
+  "digest": "sha256:1290877024f712dff64d5cde3c4cb87ec1086fe6a8e8703b45b840e5576640a1"
 }
