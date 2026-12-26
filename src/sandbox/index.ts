@@ -1,5 +1,6 @@
 /** Isolated execution (#16). Read sandbox/README.md first, above all its limitations. */
 export * from './contract.ts';
+export { readTests } from './tests.ts';
 export { isWorkspacePath, manifestOf, snapshotOf } from './tree.ts';
 export { DependencyCache, ToolchainStore, type Toolchain } from './store.ts';
 export { verifyIsolation, type Isolation, type IsolationReport } from './isolation.ts';

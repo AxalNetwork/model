@@ -6,6 +6,7 @@ import test from 'node:test';
 import { digestOf, sha256, validateRecord } from '#shared';
 import { HOUR, SOURCE_SHA, World } from '../../security/testing.ts';
 import { ControlGroups } from './control-groups.ts';
+import { REPORTER_URL } from './tests.ts';
 import { cleanOutput, commandLine, DependencyCache, isWorkspacePath, limitsOf, snapshotOf, type Snapshot } from './index.ts';
 import { FILES, FIXED, SandboxWorld, snapshot, temporaryRoot } from './testing.ts';
 
@@ -157,7 +158,7 @@ test('a specification outside its limits is refused', async () => {
 });
 
 test('only listed commands exist and they take files, never options', () => {
-  assert.deepEqual(commandLine('node.test', ['a.test.mjs']), ['/toolchain/bin/node', '--test', '--test-reporter=tap', '/work/a.test.mjs']);
+  assert.deepEqual(commandLine('node.test', ['a.test.mjs']), ['/toolchain/bin/node', '--test', '--test-reporter=tap', '--test-reporter-destination=stdout', `--test-reporter=${REPORTER_URL}`, '--test-reporter-destination=stderr', '/work/a.test.mjs']);
   for (const id of ['sh', 'node', 'npm.install', 'toString', '__proto__', '']) assert.throws(() => commandLine(id, ['a.test.mjs']), { code: 'COMMAND_UNKNOWN' });
   for (const files of [[], ['--eval=1'], ['../a.test.mjs'], ['/etc/a.test.mjs'], ['a.sh'], ['a.test.mjs; id'], Array.from({ length: 51 }, (_, i) => `${i}.test.mjs`)]) assert.throws(() => commandLine('node.test', files), { code: 'ARGUMENTS_INVALID' });
 });

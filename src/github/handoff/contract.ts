@@ -5,7 +5,7 @@ import type { Attested, Denial } from '../../../security/index.ts';
 export const HANDOFF_REFUSALS = [
   // the packet and its evidence
   'PACKET_INVALID', 'PACKET_CHANGED', 'PACKET_EXPIRED', 'PACKET_UNSAFE', 'REPOSITORY_NOT_ALLOWED', 'BRANCH_NOT_ALLOWED', 'PATH_NOT_ALLOWED', 'POLICY_CHANGED', 'REQUEST_MISMATCH',
-  'RECEIPT_MISSING', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_NOT_PASSED', 'RECEIPT_OTHER_CHANGE', 'REVIEW_FORGED', 'REVIEW_STALE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_OTHER_CHANGE', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_NOT_INDEPENDENT', 'AUTHOR_NOT_A_WRITER',
+  'RECEIPT_MISSING', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_NOT_PASSED', 'RECEIPT_WITHOUT_TESTS', 'RECEIPT_OTHER_CHANGE', 'REVIEW_FORGED', 'REVIEW_STALE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_OTHER_CHANGE', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_NOT_INDEPENDENT', 'AUTHOR_NOT_A_WRITER',
   // the product repository now
   'STATE_UNAVAILABLE', 'STATE_STALE', 'MAIN_MOVED', 'RULES_CHANGED', 'RULES_INCOMPLETE', 'CHECK_MISSING', 'CHECK_WRONG_APP', 'CHECK_PENDING', 'CHECK_FAILED', 'CHECK_SKIPPED',
   'ISSUE_NOT_OPEN', 'CLAIMED_ELSEWHERE', 'EXISTING_WORK', 'MAIN_RED', 'MAIN_NOT_RED', 'REPAIR_EXISTS',
@@ -16,13 +16,14 @@ export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
 export const refuse = (code: HandoffRefusal, message: string): never => { throw new AxalError(code, message); };
 
 export type HandoffPacket = {
-  schemaVersion: '1.0.0'; kind: 'HandoffPacket'; id: string; project: string; repository: string; taskId: string; sourceSha: string; policyVersion: string; createdAt: string; expiresAt: string;
+  schemaVersion: '2.0.0'; kind: 'HandoffPacket'; id: string; project: string; repository: string; taskId: string; sourceSha: string; policyVersion: string; createdAt: string; expiresAt: string;
   /** `main_repair` is the one repair that product rules allow while main is red. */
   purpose: 'change' | 'main_repair';
   authorId: string; issue: number; base: { branch: string; sha: string }; branch: string;
   /** The `PatchManifest` of #16. `digest` covers it together with `sourceSha`, so the listed files are the ones that were tested. */
   patch: { digest: string; baseTreeDigest: string; files: { path: string; before: string | null; after: string | null; executable: boolean }[] };
-  receipts: { type: 'test' | 'security'; name: string; id: string; digest: string }[];
+  /** `tests` are the names that had to report a pass, so that a person can see what was checked. */
+  receipts: { type: 'test' | 'security'; name: string; tests: string[]; id: string; digest: string }[];
   review: { id: string; digest: string; reviewerId: string };
   /** Digest of the live branch rules that the packet was made under. */
   rulesDigest: string;
@@ -31,11 +32,11 @@ export type HandoffPacket = {
 export const packetIssues = compileSchema(JSON.parse(readFileSync(new URL('./packet.schema.json', import.meta.url), 'utf8')) as object);
 
 /**
- * A signed receipt and what it was about. `subject` is the object whose digest is the receipt's
- * `inputDigest`: `RunEvidence` of the sandbox (#16) or the digests of a trial (#17). It names the change
- * in `patchDigest` or `change`. What the receipt proves is read from there, never from a label of the caller.
+ * A signed receipt, what it was about and what came out. `subject` has the receipt's `inputDigest`: `RunEvidence` of the
+ * sandbox (#16) or `TrialEvidence` of a trial (#17). `result` has its `outputDigest`, and its `tests` hold what each
+ * test reported. What a receipt proves is read from these two, never from a label of the caller or from the exit code.
  */
-export type ReceiptEvidence = Attested<OperationReceipt> & { subject: Record<string, unknown> };
+export type ReceiptEvidence = Attested<OperationReceipt> & { subject: Record<string, unknown>; result: Record<string, unknown> };
 /** The packet and everything it refers to. It is checked in full at every use. */
 export type HandoffBundle = { packet: HandoffPacket; receipts: ReceiptEvidence[]; review: Attested<Review> };
 
@@ -74,8 +75,11 @@ export type HandoffConfig = {
   claimHolder: string;
   /** App that must report a check when the live rule names none. Null refuses such rules. */
   fallbackAppId: number | null;
-  /** Exact paths of the security tests. A run counts as security evidence only if it ran nothing else and the change left them alone. */
-  securityTests: readonly string[];
+  /**
+   * The security tests: file, then the names that must report a pass. A run counts as security evidence only if it ran
+   * nothing else and the change left these files alone. The names come from here, whatever the run itself expected.
+   */
+  securityTests: Readonly<Record<string, readonly string[]>>;
   /** Oldest product state that may be acted on. */
   maxStateAgeMs: number;
 };

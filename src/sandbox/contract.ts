@@ -1,10 +1,11 @@
 import { AxalError, digestOf, type Sha256Digest } from '#shared';
 import { isSafePath, requestId } from '../../security/index.ts';
+import { REPORTER_URL } from './tests.ts';
 
 export const SANDBOX_REFUSALS = [
   'ISOLATION_UNVERIFIED', 'SPEC_INVALID', 'REQUEST_MISMATCH', 'SNAPSHOT_INVALID', 'SNAPSHOT_CHANGED', 'SYMLINK_REFUSED', 'WORKSPACE_UNKNOWN', 'WORKSPACE_BUSY', 'WORKSPACE_EXPIRED', 'WORKSPACE_CLOSED', 'FENCE_STALE',
   'PATH_NOT_GRANTED', 'WRITE_CONFLICT', 'STORAGE_LIMIT', 'TREE_TAMPERED', 'COMMAND_UNKNOWN', 'ARGUMENTS_INVALID', 'DEPENDENCY_MISSING', 'DEPENDENCY_REVOKED', 'DEPENDENCY_CHANGED', 'TOOLCHAIN_CHANGED',
-  'SETUP_FAILED', 'WORKER_CRASHED', 'TIMEOUT', 'CANCELLED', 'OUTPUT_LIMIT', 'MEMORY_LIMIT', 'COMMAND_FAILED', 'CLEANUP_FAILED',
+  'SETUP_FAILED', 'WORKER_CRASHED', 'TIMEOUT', 'CANCELLED', 'OUTPUT_LIMIT', 'MEMORY_LIMIT', 'COMMAND_FAILED', 'TESTS_NOT_PROVEN', 'CLEANUP_FAILED',
 ] as const;
 export type SandboxRefusal = (typeof SANDBOX_REFUSALS)[number];
 export const refuse = (code: SandboxRefusal, message: string): never => { throw new AxalError(code, message); };
@@ -36,7 +37,7 @@ export type Patch = { manifest: PatchManifest; digest: string; contents: Map<str
  * names, never a program or an option.
  */
 export const COMMANDS = {
-  'node.test': { maxFiles: 50, pattern: /\.test\.(?:js|mjs|cjs)$/, argv: (files: string[]) => ['--test', '--test-reporter=tap', ...files] },
+  'node.test': { maxFiles: 50, pattern: /\.test\.(?:js|mjs|cjs)$/, argv: (files: string[]) => ['--test', '--test-reporter=tap', '--test-reporter-destination=stdout', `--test-reporter=${REPORTER_URL}`, '--test-reporter-destination=stderr', ...files] },
   'node.check': { maxFiles: 1, pattern: /\.(?:js|mjs|cjs)$/, argv: (files: string[]) => ['--check', ...files] },
 } as const satisfies Record<string, { maxFiles: number; pattern: RegExp; argv: (files: string[]) => string[] }>;
 export type CommandId = keyof typeof COMMANDS;

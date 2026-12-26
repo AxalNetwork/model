@@ -1,4 +1,4 @@
-import { deriveId, digestOf, nowUtc, parseUtc, scanValue, toUtc, validateRecord, type Clock } from '#shared';
+import { deriveId, digestOf, nowUtc, parseUtc, scanValue, testRunProblem, toUtc, validateRecord, type Clock, type TestRef } from '#shared';
 import { bodyDigest, isSafePath, withDigest, type PolicyEngine } from '../../../security/index.ts';
 import { packetIssues, refuse, type HandoffBundle, type HandoffConfig, type HandoffPacket, type ReceiptEvidence } from './contract.ts';
 import { isMigration } from './live.ts';
@@ -19,13 +19,18 @@ export const packetIdOf = (p: { repository: string; issue: number; base: { sha: 
 export const patchDigestOf = (sourceSha: string, { baseTreeDigest, files }: Pick<HandoffPacket['patch'], 'baseTreeDigest' | 'files'>): string => digestOf({ schemaVersion: '1.0.0', kind: 'PatchManifest', sourceSha, baseTreeDigest, files });
 
 /** What a run proves, from the subject that the runner signed. */
-function evidenceOf({ subject }: ReceiptEvidence, patch: HandoffPacket['patch'], config: HandoffConfig): { type: 'test' | 'security'; name: string } {
-  const { commandId, files, change, step } = subject;
-  if (commandId === undefined && typeof change === 'string') return { type: 'test', name: `trial ${String(step)}`.slice(0, 200) };
-  if (commandId !== 'node.test' || !Array.isArray(files) || !files.length || !files.every((f) => typeof f === 'string')) return refuse('RECEIPT_MISSING', 'a receipt is not about a test run');
+function evidenceOf({ subject }: ReceiptEvidence, patch: HandoffPacket['patch'], config: HandoffConfig): { type: 'test' | 'security'; name: string; tests: string[]; expected: TestRef[] } {
+  const { schemaVersion, commandId, files, expected, caseId } = subject;
+  const trial = schemaVersion === 'axal.trial-evidence/1' && typeof caseId === 'string';
+  if (!trial && commandId !== 'node.test') return refuse('RECEIPT_MISSING', 'a receipt is not about a test run');
+  if (!Array.isArray(files) || !files.length || !files.every((f) => typeof f === 'string')) return refuse('RECEIPT_MISSING', 'a receipt names no test file');
+  const isRef = (e: Partial<TestRef> | null): e is TestRef => typeof e?.name === 'string' && typeof e.file === 'string' && files.includes(e.file);
+  if (!Array.isArray(expected) || !expected.length || !expected.every(isRef)) return refuse('RECEIPT_WITHOUT_TESTS', 'a receipt does not say which tests had to pass');
   const changed = new Set(patch.files.map((f) => f.path));
-  const security = files.every((f) => config.securityTests.includes(f) && !changed.has(f));
-  return { type: security ? 'security' : 'test', name: `node.test ${files.join(' ')}`.slice(0, 200) };
+  const required = (f: string): readonly string[] => (Object.hasOwn(config.securityTests, f) ? config.securityTests[f]! : []);
+  const security = files.every((f) => required(f).length > 0 && !changed.has(f));
+  const all = new Map([...expected, ...files.flatMap((file) => required(file).map((name) => ({ file, name })))].map((e) => [`${e.file} > ${e.name}`, { file: e.file, name: e.name }]));
+  return { type: security ? 'security' : 'test', name: `${trial ? `trial ${caseId}` : 'node.test'} ${files.join(' ')}`.slice(0, 200), tests: [...all.keys()].sort(), expected: [...all.values()] };
 }
 
 /** Puts the evidence together. It grants nothing: `verifyBundle` decides whether the packet holds. */
@@ -34,8 +39,8 @@ export function buildPacket(draft: PacketDraft, evidence: Pick<HandoffBundle, 'r
   const { engine, config, clock } = context;
   const { record: review } = evidence.review;
   const packet = withDigest({
-    schemaVersion: '1.0.0', kind: 'HandoffPacket', id: packetIdOf({ repository: config.repository, ...draft }), project: engine.project, repository: config.repository, sourceSha: draft.base.sha, policyVersion: engine.policy.version, createdAt: nowUtc(clock), expiresAt: toUtc(clock.nowMs() + ttlMs), ...body,
-    receipts: evidence.receipts.map((e) => ({ ...evidenceOf(e, draft.patch, config), id: e.record.id, digest: e.record.digest })), review: { id: review.id, digest: review.digest, reviewerId: review.actor.id },
+    schemaVersion: '2.0.0', kind: 'HandoffPacket', id: packetIdOf({ repository: config.repository, ...draft }), project: engine.project, repository: config.repository, sourceSha: draft.base.sha, policyVersion: engine.policy.version, createdAt: nowUtc(clock), expiresAt: toUtc(clock.nowMs() + ttlMs), ...body,
+    receipts: evidence.receipts.map((e) => { const { expected: _expected, ...proves } = evidenceOf(e, draft.patch, config); return { ...proves, id: e.record.id, digest: e.record.digest }; }), review: { id: review.id, digest: review.digest, reviewerId: review.actor.id },
   } as Omit<HandoffPacket, 'digest'>);
   return { packet, receipts: evidence.receipts, review: evidence.review };
 }
@@ -66,20 +71,23 @@ export function verifyBundle(bundle: HandoffBundle, context: { engine: PolicyEng
   p.receipts.forEach((listed, i) => {
     const e = bundle.receipts[i];
     const proves = e && evidenceOf(e, p.patch, config);
-    if (!e || proves?.type !== listed.type || proves.name !== listed.name || e.record.id !== listed.id || e.record.digest !== listed.digest) return refuse('RECEIPT_MISSING', 'a listed receipt was not supplied');
-    checkReceipt(e, p, context);
+    if (!e || proves?.type !== listed.type || proves.name !== listed.name || digestOf(proves.tests) !== digestOf(listed.tests) || e.record.id !== listed.id || e.record.digest !== listed.digest) return refuse('RECEIPT_MISSING', 'a listed receipt was not supplied');
+    checkReceipt(e, proves.expected, p, context);
   });
+  if (new Set(bundle.receipts.map((e) => e.subject['treeDigest'])).size !== 1) refuse('RECEIPT_OTHER_CHANGE', 'the receipts are about different trees');
   checkReview(bundle, context);
 }
 
-function checkReceipt(e: ReceiptEvidence, p: HandoffPacket, { engine, clock }: { engine: PolicyEngine; clock: Clock }): void {
+function checkReceipt(e: ReceiptEvidence, expected: TestRef[], p: HandoffPacket, { engine, clock }: { engine: PolicyEngine; clock: Clock }): void {
   const r = e.record;
   if (!validateRecord(r, { kind: 'OperationReceipt', project: p.project }).ok) refuse('RECEIPT_FORGED', 'a receipt is not a valid record');
   // Only a runner's own key counts. The author of a change cannot vouch for its tests.
   const runner = engine.directory.get(r.actor.id);
   if (r.actor.type !== 'tool' || !runner?.active || !runner.roles.includes('test') || r.actor.id === p.authorId || engine.signatureRefusal(e.attestation, { purpose: 'receipt', digest: r.digest, principalId: r.actor.id })) refuse('RECEIPT_FORGED', 'a receipt was not signed by a trusted runner');
-  if (digestOf(e.subject) !== r.inputDigest || (e.subject['patchDigest'] ?? e.subject['change']) !== p.patch.digest || r.taskId !== p.taskId || r.sourceSha !== p.sourceSha) refuse('RECEIPT_OTHER_CHANGE', 'a receipt is about another change');
+  if (digestOf(e.subject) !== r.inputDigest || e.subject['patchDigest'] !== p.patch.digest || e.subject['sourceSha'] !== p.sourceSha || e.subject['baseTreeDigest'] !== p.patch.baseTreeDigest || typeof e.subject['treeDigest'] !== 'string' || r.taskId !== p.taskId || r.sourceSha !== p.sourceSha) refuse('RECEIPT_OTHER_CHANGE', 'a receipt is about another change');
   if (r.status !== 'succeeded' || r.exitCode !== 0 || r.evidenceState !== 'observed') refuse('RECEIPT_NOT_PASSED', 'a required run did not pass');
+  // The code under test chooses its own exit code. Only the named tests count.
+  if (digestOf(e.result ?? null) !== r.outputDigest || testRunProblem(expected, e.result['tests'])) refuse('RECEIPT_WITHOUT_TESTS', 'the receipt does not show that each named test passed');
   if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('RECEIPT_STALE', 'a receipt is too old');
 }
 
@@ -109,7 +117,7 @@ export function renderBody(p: HandoffPacket): string {
   return [
     '## Objective', plain(p.summary), `${p.purpose === 'main_repair' ? 'Repairs main. ' : ''}Closes #${p.issue}`,
     '## Files changed', p.patch.files.map((f) => `- \`${f.path.replace(/`/g, '')}\` (${f.before === null ? 'new' : f.after === null ? 'deleted' : 'changed'}${f.executable ? ', executable' : ''})`).join('\n'),
-    '## Testing', p.receipts.map((r) => `- ${r.type}: ${plain(r.name)}, receipt \`${r.digest}\``).join('\n'), 'These runs used a copy of the base commit. The checks of this repository have not run yet. The code under test chooses its own exit code, so read the tests as well.',
+    '## Testing', p.receipts.map((r) => `- ${r.type}: ${plain(r.name)}, receipt \`${r.digest}\`\n${r.tests.map((t) => `  - passed: ${plain(t).replace(/\s+/g, ' ')}`).join('\n')}`).join('\n'), 'These runs used a copy of the base commit. The checks of this repository have not run yet. Each named test reported a pass. Hostile code could still influence its own tests, so read them as well.',
     '## Risks', list([...p.securityNotes, ...p.limitations]), `Rollback: ${plain(p.rollback)}`,
     '## Review requested', `Independent review \`${p.review.digest}\` by \`${p.review.reviewerId}\` accepted patch \`${p.patch.digest}\` on base \`${p.base.sha}\`. A person must still review and land this draft.`,
     `Packet \`${p.digest}\``,

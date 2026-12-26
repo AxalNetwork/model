@@ -2,7 +2,7 @@ import { chmodSync, chownSync, existsSync, mkdirSync, readdirSync, readFileSync,
 import { join } from 'node:path';
 import {
   AxalError, canonicalize, deriveId, digestOf, linkTo, nowUtc, RecordStore, scanText, seal, sha256, toUtc,
-  type Clock, type Database, type Migration, type OperationReceipt,
+  type Clock, type Database, type Migration, type OperationReceipt, testRunProblem, type TestRef, type TestRun,
 } from '#shared';
 import { attest, covers, type Attestation, type Denial, type PolicyEngine, type Signer, type SignedRequest } from '../../security/index.ts';
 import { commandLine, GUEST_ENV, limitsOf, refuse, sandboxRequestId, treeDigestOf, type Limits, type ManifestEntry, type Patch, type PatchManifest, type SandboxRefusal, type Snapshot } from './contract.ts';
@@ -10,6 +10,7 @@ import { runGuest, type GuestEnd } from './guest.ts';
 import { allGone, claimHostUser, type Isolation } from './isolation.ts';
 import type { DependencyCache } from './store.ts';
 import { ToolchainStore } from './store.ts';
+import { readTests } from './tests.ts';
 import { checkSnapshot, isWorkspacePath, manifestOf, readTree, removeFrom, writeInto } from './tree.ts';
 
 const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'workspaces', sql: `
@@ -25,16 +26,19 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'workspaces', sql: `
 export type WorkspaceSpec = { writePaths: string[]; ttlMs: number; dependencies: string | null };
 export type CreateIntent = { treeDigest: string; spec: WorkspaceSpec };
 export type WriteIntent = { workspaceId: string; path: string; contentDigest: string | null; executable: boolean; baseDigest: string | null };
-export type RunIntent = { workspaceId: string; commandId: string; files: string[]; limits: Partial<Limits> };
+/** `expected` names the tests that must report a pass. Without it a run can succeed, but it is no evidence for a handoff. */
+export type RunIntent = { workspaceId: string; commandId: string; files: string[]; limits: Partial<Limits>; expected?: TestRef[] };
 
 /** Everything that decided the outcome of a run. Its digest is the receipt's `inputDigest`. */
 export type RunEvidence = {
-  sourceSha: string; baseTreeDigest: string; patchDigest: string; treeDigest: string; commandId: string; files: string[]; limits: Limits; dependencies: string | null; toolchainDigest: string;
+  sourceSha: string; baseTreeDigest: string; patchDigest: string; treeDigest: string; commandId: string; files: string[]; expected: TestRef[]; limits: Limits; dependencies: string | null; toolchainDigest: string;
   isolation: { kernel: string; launcherDigest: string; checkedAt: string };
 };
 /** Text from the guest. It is data: whatever it claims, the exit code and the receipt come from outside. */
 export type GuestOutput = { trust: 'untrusted'; stdout: string; stderr: string; digest: string; truncated: boolean; withheldLines: number };
-export type RunResult = { evidence: RunEvidence; output: GuestOutput; exitCode: number | null; signal: number | null; peakMemoryBytes: number | null };
+/** `tests` is what the test runner in the guest reported, or null if the report is missing, repeated or incomplete. */
+export type RunOutput = GuestOutput & { tests: TestRun | null };
+export type RunResult = { evidence: RunEvidence; output: RunOutput; exitCode: number | null; signal: number | null; peakMemoryBytes: number | null };
 export type Signed = { receipt: OperationReceipt; attestation: Attestation };
 export type Failure = { ok: false; code: SandboxRefusal | Denial; message: string; signed: Signed | null; run: RunResult | null };
 export type CreateAnswer = { ok: true; workspaceId: string; expiresAt: string; signed: Signed } | Failure;
@@ -164,17 +168,19 @@ export class SandboxExecutor {
   }
 
   async run(call: { signed: SignedRequest } & RunIntent, signal?: AbortSignal): Promise<RunAnswer> {
-    const { signed, workspaceId, commandId, files, limits: asked } = call;
+    const { signed, workspaceId, commandId, files, limits: asked, expected } = call;
+    const intent: RunIntent = { workspaceId, commandId, files, limits: asked, ...(expected ? { expected } : {}) };
     const startedAt = nowUtc(this.#o.clock);
     let use: Allowed | null = null;
     let result: RunResult | null = null;
-    let input = digestOf({ workspaceId, commandId, files, limits: asked });
+    let input = digestOf(intent);
     try {
       const isolation = this.#o.isolation;
       if (!isolation?.isCurrent(this.#o.clock)) return refuse('ISOLATION_UNVERIFIED', 'no current proof of isolation, so nothing runs');
       const argv = commandLine(commandId, files);
       const limits = limitsOf(asked);
-      this.#bound(signed, 'run', { workspaceId, commandId, files, limits: asked } satisfies RunIntent, 'sandbox.exec', 'command', commandId);
+      if (expected && (commandId !== 'node.test' || !expected.length || expected.length > 500 || expected.some((e) => !files.includes(e.file)))) refuse('ARGUMENTS_INVALID', 'only tests in the requested files can be expected');
+      this.#bound(signed, 'run', intent, 'sandbox.exec', 'command', commandId);
       use = this.#authorize(signed);
       await this.#checkWorkspace(workspaceId, use);
       const row = this.#row(workspaceId) ?? refuse('WORKSPACE_UNKNOWN', 'there is no such workspace'); // read after the wait, because another change may have landed
@@ -184,14 +190,17 @@ export class SandboxExecutor {
       this.#toolchains.verify(isolation.toolchain);
       const { kernel, launcherDigest, checkedAt } = isolation.report;
       const evidence: RunEvidence = {
-        sourceSha: row.sourceSha, baseTreeDigest: treeDigestOf(row.base), patchDigest: digestOf(this.#manifest(row)), treeDigest: treeDigestOf(row.tree), commandId, files, limits, dependencies: row.spec.dependencies, toolchainDigest: isolation.toolchain.digest,
+        sourceSha: row.sourceSha, baseTreeDigest: treeDigestOf(row.base), patchDigest: digestOf(this.#manifest(row)), treeDigest: treeDigestOf(row.tree), commandId, files, expected: expected ?? [], limits, dependencies: row.spec.dependencies, toolchainDigest: isolation.toolchain.digest,
         isolation: { kernel, launcherDigest, checkedAt },
       };
       input = digestOf(evidence);
       const { end, stopped, usage } = await this.#guest(row, use, isolation, argv, limits, dependencies, signal);
-      result = { evidence, output: cleanOutput(end.stdout, end.stderr, end.outputExceeded), exitCode: end.exitCode, signal: end.signal, peakMemoryBytes: usage.peakMemoryBytes };
+      const { tests, stderr } = commandId === 'node.test' ? readTests(end.stderr, files) : { tests: null, stderr: end.stderr };
+      result = { evidence, output: { ...cleanOutput(end.stdout, stderr, end.outputExceeded), tests }, exitCode: end.exitCode, signal: end.signal, peakMemoryBytes: usage.peakMemoryBytes };
       const code = stopped ?? this.#problem(end, usage.outOfMemory);
       if (code) throw new AxalError(code, code === 'COMMAND_FAILED' ? 'the command ended with an error' : 'the command did not finish');
+      const problem = expected ? testRunProblem(expected, tests) : null;
+      if (problem) refuse('TESTS_NOT_PROVEN', `the expected tests did not all report a pass: ${problem}`);
       this.#treeOf(row);
       return { ok: true, run: result, signed: this.#receipt(signed, use, 'sandbox.exec', startedAt, input, { output: digestOf(result.output), effect: 'none', exitCode: 0 }) };
     } catch (error) { return this.#failed(signed, use, 'sandbox.exec', startedAt, input, error, result); }
