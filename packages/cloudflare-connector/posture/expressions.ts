@@ -1,7 +1,10 @@
 import type { Rule, Ruleset } from './contract.ts';
 
-/** How many of a zone's requests an expression matches. `some` also stands for "we cannot tell which". */
-export type Reach = 'all' | 'none' | 'some' | 'undecided';
+/**
+ * How many of a zone's requests an expression matches. `some` also stands for "we cannot tell which".
+ * `most` is some or all of them: it depends on a list that nobody can see, and an empty one makes it all.
+ */
+export type Reach = 'all' | 'most' | 'none' | 'some' | 'undecided';
 export type ZoneFacts = { zone: string; plan: string | null };
 const PLANS: Record<string, string> = { ENT: 'enterprise', BIZ: 'business', PRO: 'pro', FREE: 'free' };
 
@@ -43,11 +46,12 @@ type Node = { op: 'and' | 'or'; of: Node[] } | { op: 'not'; of: Node } | { op: '
 /** Values that an atom can have for the whole zone when the capture does not say: `null` means that it differs by request. */
 type Open = Map<string, readonly (boolean | null)[]>;
 const MAX_ATOMS = 12;
+const MAYBE_EMPTY: readonly (boolean | null)[] = [null, false];
 
 function parse(expression: string, facts: ZoneFacts, open: Open): Node {
   const text = unwrap(expression);
   for (const [op, words] of [['or', ['or', '||']], ['and', ['and', '&&']]] as const) { const parts = split(text, words); if (parts.length > 1) return { op, of: parts.map((p) => parse(p, facts, open)) }; }
-  const negated = /^(?:not\s+|not(?=\()|!)(.+)$/s.exec(text)?.[1];
+  const negated = NEGATED.exec(text)?.[1];
   if (negated) return { op: 'not', of: parse(negated, facts, open) };
   if (text === 'true' || text === 'false') return { op: 'const', value: text === 'true' };
   if (ALWAYS.some((p) => p.test(text))) return { op: 'const', value: true };
@@ -55,8 +59,8 @@ function parse(expression: string, facts: ZoneFacts, open: Open): Node {
   if (operator === 'ne' || operator === '!=') return { op: 'not', of: parse(`${field} eq ${rest}`, facts, open) };
   const name = text.replace(' == ', ' eq ').replace(/\s+/g, ' ');
   const zone = /^cf\.zone\.(name|plan)$/.exec(field)?.[1];
-  // A list that is not in the capture can hold this zone, every host, or neither.
-  if (rest.trimStart().startsWith('$')) { if (zone) open.set(name, [true, false]); else if (/http\.host/.test(field)) open.set(name, [true, null]); return { op: 'atom', name }; }
+  // A list that is not in the capture can hold this zone, every host, or neither. Any other list differs by request, or is empty.
+  if (rest.trimStart().startsWith('$')) { open.set(name, zone ? [true, false] : /http\.host/.test(field) ? [true, null] : MAYBE_EMPTY); return { op: 'atom', name }; }
   if (!zone) return { op: 'atom', name };
   const own = zone === 'plan' ? facts.plan : facts.zone.toLowerCase();
   if (own === null) { open.set(name, [true, false]); return { op: 'atom', name }; }
@@ -75,22 +79,33 @@ export function reach(expression: string, facts: ZoneFacts): Reach {
     for (let bits = 0; bits < 2 ** free.length && !(yes && no); bits += 1) { if (holds(tree, new Map([...fixed, ...free.map((n, i) => [n, (bits >> i & 1) === 1] as const)]))) yes = true; else no = true; }
     return yes && no ? 'some' : yes ? 'all' : 'none';
   };
-  let cases: Map<string, boolean>[] = [new Map()];
-  for (const [name, values] of open) cases = cases.flatMap((c) => values.map((v) => (v === null ? c : new Map([...c, [name, v]]))));
-  const results = new Set(cases.map(outcome));
-  return results.size === 1 ? [...results][0] ?? 'undecided' : 'undecided';
+  const over = (values: (v: readonly (boolean | null)[]) => readonly (boolean | null)[]): Set<Reach> => {
+    let cases: Map<string, boolean>[] = [new Map()];
+    for (const [name, all] of open) cases = cases.flatMap((c) => values(all).map((v) => (v === null ? c : new Map([...c, [name, v]]))));
+    return new Set(cases.map(outcome));
+  };
+  const [first, ...more] = over((v) => (v === MAYBE_EMPTY ? [null] : v));
+  if (first === undefined || more.length > 0) return 'undecided';
+  return first !== 'all' && over((v) => v).has('all') ? 'most' : first;
 }
 
 /** Enabled rules of one phase that can match a request of this zone, account rules included. */
 export function active(rulesets: readonly Ruleset[], phase: string, facts: ZoneFacts): { rule: Rule; reach: Reach }[] {
   return rulesets.filter((r) => r.phase === phase).flatMap((r) => r.rules).filter((rule) => rule.enabled).map((rule) => ({ rule, reach: reach(rule.expression, facts) })).filter((r) => r.reach !== 'none');
 }
+const NEGATED = /^(?:not\s+|not(?=\()|!)(.+)$/s;
+/** Removes outer brackets and pairs of negations. */
+function positive(text: string): string {
+  const t = unwrap(text); if (split(t, ['or', '||', 'and', '&&']).length > 1) return t;
+  const inner = NEGATED.exec(t)?.[1]; const twice = inner === undefined ? undefined : NEGATED.exec(unwrap(inner))?.[1];
+  return twice === undefined || split(unwrap(inner ?? ''), ['or', '||', 'and', '&&']).length > 1 ? t : positive(twice);
+}
 /** Whether a rule tests a flag, for a host, without negating the flag. A rule that names no host covers all of them. */
 export function testsFlag(expression: string, flag: string, host: string): boolean {
-  const text = unwrap(expression);
+  const text = positive(expression);
   const either = split(text, ['or', '||']);
   if (either.length > 1) return either.some((e) => testsFlag(e, flag, host));
-  const terms = split(text, ['and', '&&']).map(unwrap);
+  const terms = split(text, ['and', '&&']).map(positive);
   const isFlag = (t: string): boolean => t === flag || t === `${flag} eq true` || t === `${flag} == true` || (split(t, ['or', '||']).length > 1 && testsFlag(t, flag, host));
   if (!terms.some(isFlag)) return false;
   return terms.every((t) => {

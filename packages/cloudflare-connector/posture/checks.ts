@@ -56,11 +56,12 @@ const tls: Record<string, Check> = {
 const facts = (c: Capture): ZoneFacts => ({ zone: c.zone, plan: read(c.plan) });
 const ruleHit = (rule: Rule, saw: string): Hit => ({ key: rule.ref, resource: deriveId('rule', rule.ref), section: 'rulesets', field: 'rule', saw });
 /** Looks for bad rules. A rule whose expression depends on an unknown plan leaves the answer open. */
-function ruleCheck(c: Capture, phase: string | null, bad: (r: { rule: Rule; reach: Reach }) => string | null): Outcome {
+function ruleCheck(c: Capture, phase: string | null, bad: (r: { rule: Rule; reach: Reach }) => string | null, /** Only a rule for every request is bad, so `most` leaves the answer open too. */ forAll = false): Outcome {
+  const sure = (reach: Reach): boolean => reach !== 'undecided' && !(forAll && reach === 'most');
   const rulesets = read(c.rulesets) ?? [];
   const found = (phase === null ? [...new Set(rulesets.map((r) => r.phase))] : [phase]).flatMap((p) => active(rulesets, p, facts(c))).map((r) => ({ ...r, saw: bad(r) })).filter((r) => r.saw !== null);
-  const out = seen(c.rulesets, found.filter((r) => r.reach !== 'undecided').map((r) => ruleHit(r.rule, r.saw ?? '')));
-  return out.undecided === undefined && found.some((r) => r.reach === 'undecided') ? { ...out, undecided: 'PLAN_NOT_KNOWN' } : out;
+  const out = seen(c.rulesets, found.filter((r) => sure(r.reach)).map((r) => ruleHit(r.rule, r.saw ?? '')));
+  return out.undecided === undefined && found.some((r) => !sure(r.reach)) ? { ...out, undecided: 'REACH_NOT_KNOWN' } : out;
 }
 const managed = (c: Capture): { rule: Rule; reach: Reach }[] => active(read(c.rulesets) ?? [], 'http_request_firewall_managed', facts(c)).filter((r) => r.rule.action === 'execute');
 const skipsRules = (rule: Rule): boolean => rule.action_parameters?.ruleset === 'current' || (rule.action_parameters?.phases ?? []).includes('http_request_firewall_managed') || (rule.action_parameters?.products ?? []).includes('waf') || !rule.action_parameters;
@@ -73,15 +74,15 @@ const waf: Record<string, Check> = {
   'waf.managed_rules_missing': (c, b) => {
     const rules = managed(c);
     if (!b.waf.managedRules || rules.some((r) => r.reach === 'all')) return none;
-    return rules.some((r) => r.reach === 'undecided') ? { hits: [], undecided: 'PLAN_NOT_KNOWN' } : absent(c.rulesets, [zoneHit('rulesets', 'http_request_firewall_managed', rules.length ? 'only for some requests' : 'no enabled managed ruleset')]);
+    return rules.some((r) => r.reach === 'undecided' || r.reach === 'most') ? { hits: [], undecided: 'REACH_NOT_KNOWN' } : absent(c.rulesets, [zoneHit('rulesets', 'http_request_firewall_managed', rules.length ? 'only for some requests' : 'no enabled managed ruleset')]);
   },
   'waf.managed_rules_not_blocking': (c, b) => (b.waf.managedRules ? ruleCheck(c, 'http_request_firewall_managed', ({ rule }) => { const o = rule.action_parameters?.overrides; return rule.action !== 'execute' ? null : o?.enabled === false ? 'ruleset turned off' : o?.action === 'log' ? 'ruleset only logs' : null; }) : none),
-  'waf.skip_everything': (c) => ruleCheck(c, null, ({ rule, reach }) => (rule.action === 'skip' && (reach === 'all' || reach === 'undecided') && skipsRules(rule) ? 'skips for every request' : null)),
+  'waf.skip_everything': (c) => ruleCheck(c, null, ({ rule, reach }) => (rule.action === 'skip' && (reach === 'all' || reach === 'most' || reach === 'undecided') && skipsRules(rule) ? 'skips for every request' : null), true),
   'waf.skip_not_accepted': (c, b) => ruleCheck(c, null, ({ rule, reach }) => (rule.action === 'skip' && !(reach === 'all' && skipsRules(rule)) && !b.waf.acceptedSkips.includes(rule.ref) ? 'not accepted by the owner' : null)),
   'waf.rate_limit_missing': (c, b) => {
     const rules = active(read(c.rulesets) ?? [], 'http_ratelimit', facts(c)).filter((r) => r.rule.action !== 'log' && r.rule.action !== 'skip');
     if (!b.waf.rateLimit || rules.some((r) => r.reach !== 'undecided')) return none;
-    return rules.length ? { hits: [], undecided: 'PLAN_NOT_KNOWN' } : absent(c.rulesets, [zoneHit('rulesets', 'http_ratelimit', 'no enabled rule')]);
+    return rules.length ? { hits: [], undecided: 'REACH_NOT_KNOWN' } : absent(c.rulesets, [zoneHit('rulesets', 'http_ratelimit', 'no enabled rule')]);
   },
   'api.schema_missing': (c, b) => {
     const api = read(c.apiShield);
@@ -103,20 +104,20 @@ const waf: Record<string, Check> = {
 // --- Access ---
 const splitDomain = (domain: string): { name: string; path: string } => { const at = domain.indexOf('/'); const path = at < 0 ? '' : domain.slice(at).replace(/\/?\*?$/, ''); return { name: host(at < 0 ? domain : domain.slice(0, at)), path }; };
 const matches = (pattern: string, name: string): boolean => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.+')}$`).test(name);
-/** The applications that decide about a host: the most specific one for the whole host, and all for its paths. */
+/** The applications that decide about a host: the most specific ones for the whole host, and all for its paths. Two can have the same domain. */
 function appsOf(c: Capture, name: string): { app: AccessApp; path: string }[] {
   const apps = (read(c.access) ?? []).map((app) => ({ app, ...splitDomain(app.domain) })).filter((a) => matches(a.name, host(name)));
   const whole = apps.filter((a) => a.path === '').sort((a, b) => Number(a.name.includes('*')) - Number(b.name.includes('*')) || b.name.length - a.name.length);
-  return [...whole.slice(0, 1), ...apps.filter((a) => a.path !== '')];
+  return [...whole.filter((a) => a.name === whole[0]?.name), ...apps.filter((a) => a.path !== '')];
 }
 const isPublic = (b: Baseline, name: string, path: string): boolean => b.access.publicPaths.map(splitDomain).some((p) => p.name === host(name) && (p.path === '' || path === p.path || path.startsWith(`${p.path}/`)));
 const everybody = (s: Selector): boolean => 'everyone' in s || /^(?:otp|one[-_ ]?time[-_ ]?pin)$/i.test(String(s['auth_method']?.['auth_method'] ?? s['login_method']?.['id'] ?? ''));
 /** A one-time PIN only proves that somebody has some mailbox, so requiring it keeps nobody out. */
 const open = (p: AccessPolicy): boolean => p.require.every(everybody);
 const hours = (text: string): number | null => { const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)s)?$/.exec(text); return !m || text === '' ? null : Number(m[1] ?? 0) + Number(m[2] ?? 0) / 60 + Number(m[3] ?? 0) / 3_600; };
-/** Checks every application of the protected hosts, except on paths that are public on purpose. */
-function policyCheck(c: Capture, b: Baseline, field: string, bad: (app: AccessApp) => string | null): Outcome {
-  return seen(c.access, b.access.protectedHosts.flatMap((name) => appsOf(c, name).filter((a) => a.path === '' || !isPublic(b, name, a.path)).flatMap(({ app }) => { const saw = bad(app); return saw === null ? [] : [hostHit(b, name, 'access', field, saw)]; })));
+/** Checks every application of the protected hosts. Policies may be open on paths that are public on purpose. */
+function policyCheck(c: Capture, b: Baseline, field: string, bad: (app: AccessApp) => string | null, publicToo = false): Outcome {
+  return seen(c.access, b.access.protectedHosts.flatMap((name) => appsOf(c, name).filter((a) => publicToo || a.path === '' || !isPublic(b, name, a.path)).flatMap(({ app }) => { const saw = bad(app); return saw === null ? [] : [hostHit(b, name, 'access', field, saw)]; })));
 }
 /** Block and Allow run in order. An earlier block of everybody makes a later allow unreachable. */
 const reachable = (app: AccessApp, p: AccessPolicy): boolean => !app.policies.some((q) => q.decision === 'deny' && q.precedence < p.precedence && q.include.some((s) => 'everyone' in s) && q.exclude.length === 0 && open(q));
@@ -127,7 +128,7 @@ const access: Record<string, Check> = {
   'access.bypassed': (c, b) => policyCheck(c, b, 'bypass policy', (app) => (app.policies.some((p) => p.decision === 'bypass') ? 'present' : null)),
   'access.any_service_token': (c, b) => policyCheck(c, b, 'service auth policy', (app) => (app.policies.some((p) => p.decision === 'non_identity' && p.include.some((s) => 'any_valid_service_token' in s || 'everyone' in s) && open(p)) ? 'accepts any token' : null)),
   'access.session_too_long': (c, b) => {
-    const out = policyCheck(c, b, 'session_duration', (app) => { const n = hours(app.session_duration); return n !== null && n > b.access.maxSessionHours ? `${n} hours` : null; });
+    const out = policyCheck(c, b, 'session_duration', (app) => { const n = hours(app.session_duration); return n !== null && n > b.access.maxSessionHours ? `${n} hours` : null; }, true);
     return b.access.protectedHosts.some((name) => appsOf(c, name).some(({ app }) => hours(app.session_duration) === null)) ? { ...out, undecided: 'VALUE_NOT_KNOWN' } : out;
   },
 };
@@ -145,6 +146,12 @@ function namesCredential(name: string): boolean {
 const couldBeCredential = (text: string): boolean => text.length >= 8 && !/^(?:true|false|none|null|disabled|enabled|\d+|https?:\/\/[^@\s]+)$/i.test(text);
 /** A connection string that carries its own password, whatever the variable is called. */
 const ASSIGNED = /(?:^|[;\s&?])(?:password|passwd|pwd|secret|accountkey|sharedaccesskey|access_token|api_?key)\s*=\s*[^;\s&]{6,}/i;
+/** Settings are often one JSON text. Its keys are judged like the names of variables. */
+function holdsCredential(value: unknown): boolean {
+  if (value === null || typeof value !== 'object') return false;
+  return Object.entries(value).some(([k, v]) => (typeof v === 'string' ? (!Array.isArray(value) && namesCredential(k) && couldBeCredential(v)) || ASSIGNED.test(v) : holdsCredential(v)));
+}
+const fromJson = (text: string): unknown => { if (!/^\s*[[{]/.test(text)) return null; try { return JSON.parse(text); } catch { return null; } };
 const plain = (b: WorkerBinding): string | null => (['plain_text', 'json', 'var'].includes(b.type) ? b.text ?? '' : null);
 const PER_ACCOUNT = new Set(['ai', 'browser', 'browser_rendering', 'images', 'version_metadata', 'assets', 'plain_text', 'json', 'var', 'secret_text', 'secret_key', 'inherit']);
 /** What a binding points at, or null for something that no environment can own. */
@@ -164,6 +171,7 @@ const workers: Record<string, Check> = {
     const text = plain(x);
     if (text === null) return [];
     if (scanText(text).length > 0 || ASSIGNED.test(text)) return [workerHit(w.script, `variable ${x.name}`, 'the value has the form of a credential', 'certain')];
+    if (holdsCredential(fromJson(text))) return [workerHit(w.script, `variable ${x.name}`, 'a setting inside the value says credential', 'likely')];
     return namesCredential(x.name) && couldBeCredential(text) ? [workerHit(w.script, `variable ${x.name}`, 'the name says credential', 'likely')] : [];
   }))),
   'worker.unlisted_binding': (c, b) => seen(c.workers, (read(c.workers) ?? []).flatMap((w) => { const known = b.workers[w.script]; return known ? w.bindings.filter((x) => !known.bindings.includes(x.name)).map((x) => workerHit(w.script, `binding ${x.name}`, 'not in the baseline')) : [workerHit(w.script, 'worker', 'not in the baseline')]; })),
@@ -208,7 +216,7 @@ const events: Record<string, Check> = {
 };
 /** Whether the owner asks for a control at all. If not, an unread section changes nothing. */
 export const WANTED: Record<string, (b: Baseline) => boolean> = {
-  'dns.dnssec_off': (b) => b.dnssec, 'tls.http_allowed': (b) => b.tls.httpsOnly, 'tls.hsts_weak': (b) => b.tls.hstsMinAge !== null, 'waf.managed_rules_missing': (b) => b.waf.managedRules, 'waf.managed_rules_not_blocking': (b) => b.waf.managedRules, 'waf.rate_limit_missing': (b) => b.waf.rateLimit,
+  'dns.dnssec_off': (b) => b.dnssec, 'tls.origin_not_verified': (b) => b.tls.mode === 'strict', 'tls.http_allowed': (b) => b.tls.httpsOnly, 'tls.hsts_weak': (b) => b.tls.hstsMinAge !== null, 'waf.managed_rules_missing': (b) => b.waf.managedRules, 'waf.managed_rules_not_blocking': (b) => b.waf.managedRules, 'waf.rate_limit_missing': (b) => b.waf.rateLimit,
   ...Object.fromEntries(['access.app_missing', 'access.anyone_can_log_in', 'access.bypassed', 'access.any_service_token', 'access.session_too_long'].map((id) => [id, (b: Baseline) => b.access.protectedHosts.length > 0])),
   ...Object.fromEntries(['api.schema_missing', 'api.schema_not_enforced', 'api.unknown_endpoints_allowed'].map((id) => [id, (b: Baseline) => b.api.hosts.length > 0])),
   'token.any_address': (b) => b.tokens.requireIp, 'token.more_than_approved': (b) => b.tokens.approved !== undefined, 'api.unlisted_operation': (b) => b.api.hosts.length > 0 && b.api.operations !== undefined,
