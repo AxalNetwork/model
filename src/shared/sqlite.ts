@@ -1,9 +1,6 @@
 import { backup, DatabaseSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
 import { chmodSync, existsSync, renameSync, rmSync } from 'node:fs';
-import { sha256 } from './canonical.ts';
-import type { Clock } from './clock.ts';
-import { nowUtc } from './clock.ts';
-import { AxalError } from './errors.ts';
+import { AxalError, nowUtc, sha256, type Clock } from '@axalnetwork/engineering-contracts';
 
 export type Row = Record<string, SQLOutputValue>;
 export type Params = readonly SQLInputValue[];

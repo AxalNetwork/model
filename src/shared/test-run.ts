@@ -1,4 +1,4 @@
-import { digestOf } from './canonical.ts';
+import { digestOf } from '@axalnetwork/engineering-contracts';
 
 /** One test by name. Nested names are joined with ` > `. */
 export type TestRef = { file: string; name: string };
