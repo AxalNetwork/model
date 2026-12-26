@@ -300,6 +300,49 @@ test('lists that never end, repeat, overfill or contradict themselves are refuse
   assert.equal(await walk('kv.list', 5), 'RESPONSE_DRIFT');
 });
 
+test('a list is complete although Cloudflare sends smaller pages than asked for', async () => {
+  for (const id of ['kv.list', 'ai_gateway.list']) {
+    const w = new ConnectorWorld({ extra: 7 });
+    const { connector } = whole(w);
+    const read = async (): Promise<string[]> => {
+      const got: string[] = [];
+      for (let cursor: string | null = null; ;) {
+        const a: Answer = await connector.invoke(id, { target: 'main', pageSize: 20, ...(cursor === null ? {} : { cursor }) });
+        assert.ok(a.ok, JSON.stringify(a));
+        got.push(...a.data.items.map((i) => JSON.stringify(i)));
+        cursor = a.data.page.nextCursor;
+        if (cursor === null) return got;
+      }
+    };
+    const all = await read();
+    assert.ok(all.length > 2, id);
+    let pages = 0;
+    let kept: unknown[] = [];
+    // A server with a limit of two for each page, whatever the request says.
+    w.mock.fault = (r, _, answer) => {
+      if (!('query' in r)) return answer();
+      pages += 1;
+      const n = Number(r.query['page'] ?? 1);
+      const b = JSON.parse(Buffer.from(answer().body).toString()) as { result: unknown[] };
+      if (n === 1) kept = b.result;
+      b.result = kept.slice((n - 1) * 2, n * 2);
+      return json(b);
+    };
+    assert.deepEqual(await read(), all, id);
+    assert.ok(pages >= Math.ceil(all.length / 2), id);
+  }
+});
+
+test('a page that comes twice is refused, because the page number has no effect', async () => {
+  const w = new ConnectorWorld({ extra: 7 });
+  const { connector } = whole(w);
+  let first: string | null = null;
+  w.mock.fault = (_, __, answer) => { first ??= Buffer.from(answer().body).toString(); return json(JSON.parse(first)); };
+  const a = await connector.invoke('ai_gateway.list', { target: 'main', pageSize: 5 });
+  assert.ok(a.ok && a.data.page.nextCursor);
+  assert.equal(code(await connector.invoke('ai_gateway.list', { target: 'main', pageSize: 5, cursor: a.data.page.nextCursor })), 'RESPONSE_MALFORMED');
+});
+
 test('malformed, oversized, drifted and foreign answers are discarded whole', async () => {
   const run = async (id: string, fault: Fault, limits = {}) => {
     const w = new ConnectorWorld();

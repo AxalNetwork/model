@@ -88,7 +88,7 @@ Lists the AI Gateways of a target with cache, log and rate settings. No log entr
 - **Input:** `target`
 - **Returns:** list of `name`, `authentication`, `cacheTtl`, `collectsLogs`, `logpush`, `rateLimit`, `rateInterval`, `rateTechnique`, `createdOn`, `modifiedOn`
 - **Permission, one of:** AI Gateway Metadata Read, AI Gateway Read
-- **Paging:** page number; 1 to 100 items, default 50; the end is known from a page that is not full
+- **Paging:** page number; 1 to 100 items, default 50; the end is known from an empty page
 - **Plan:** All plans, as the OpenAPI document states.
 - **Contract:** agrees with the OpenAPI document
 - **Note:** The OpenAPI document gives this list no total. The end is a page that is not full.
@@ -521,7 +521,7 @@ Lists the uploaded versions of a Worker. Author names are left out.
 - **Input:** `target`, `worker`
 - **Returns:** list of `id`, `number`, `source`, `createdOn`
 - **Permission, one of:** Workers Scripts Read
-- **Paging:** page number; 1 to 100 items, default 10; the end is known from a page that is not full
+- **Paging:** page number; 1 to 100 items, default 10; the end is known from an empty page
 - **Plan:** Free and Paid Workers plans.
 - **Contract:** agrees with the OpenAPI document
 - **Note:** The OpenAPI document gives this list no total and no maximum page size. The end is a page that is not full.
@@ -535,7 +535,7 @@ Lists the models of Cloudflare's own catalogue. No model runs.
 - **Input:** `target`
 - **Returns:** list of `name`, `id`, `description`, `task`
 - **Permission, one of:** Workers AI Metadata Read, Workers AI Read
-- **Paging:** page number; 1 to 100 items, default 50; the end is known from a page that is not full
+- **Paging:** page number; 1 to 100 items, default 50; the end is known from an empty page
 - **Plan:** All plans, as the OpenAPI document states.
 - **Contract:** path and parameters agree with the OpenAPI document, which does not type these fields
 - **Note:** The OpenAPI document types these items only as objects, so the fields rest on the product documentation.

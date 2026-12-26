@@ -23,7 +23,7 @@ const paging = (o: Operation): string => {
   const p = o.pagination;
   if (p.style === 'none') return 'none: Cloudflare returns everything at once';
   const size = `${p.minPerPage} to ${p.maxPerPage} items, default ${p.defaultPerPage}`;
-  return p.style === 'cursor' ? `cursor ${code(p.query)}; ${size}` : `page number; ${size}; the end is known from ${p.total === 'result_info' ? 'the total' : 'a page that is not full'}`;
+  return p.style === 'cursor' ? `cursor ${code(p.query)}; ${size}` : `page number; ${size}; the end is known from ${p.total === 'result_info' ? 'the total' : 'an empty page'}`;
 };
 
 export function render(extract: Extract): string {
@@ -67,7 +67,7 @@ function checksOf(o: Operation): string[] {
     `The credential holds only ${o.permission.anyOf.length > 1 ? 'one of ' : ''}${o.permission.anyOf.map((g) => `"${g}"`).join(', ')}, and the read works. Without it the answer is \`PROVIDER_AUTH\` or \`NOT_ENTITLED\`.`,
     ...(o.permission.basis !== 'openapi' ? ['The permission is confirmed. The OpenAPI document does not name it for this path.'] : []),
     ...(o.pagination.style !== 'none' ? [`Two pages with the smallest size (${o.pagination.minPerPage}) together equal one large page. Record if the account has too few resources to show it.`] : []),
-    ...(o.pagination.style === 'page' && o.pagination.total === 'short_page' ? ['The end is found when the last page is exactly full.'] : []),
+    ...(o.pagination.style === 'page' && o.pagination.total === 'empty_page' ? ['The end is an empty page after the last entry, and the page number has an effect.'] : []),
     ...(o.result.key ? ['A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.'] : []),
     ...(o.result.account ? ['The account id in the answer is the one of the target.'] : []),
     ...(o.input['jurisdiction'] ? ['Each authorized jurisdiction is read by itself. The same bucket name in two of them gives two records.'] : []),
