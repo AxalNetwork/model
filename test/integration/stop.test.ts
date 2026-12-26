@@ -43,11 +43,11 @@ test('the policy in force lets nobody approve autonomy or a Cloudflare change, e
   for (const action of ['autonomy.activate', 'autonomy.run', 'cloudflare.worker.deploy', 'cloudflare.worker.rollback', 'cloudflare.resume']) assert.equal(w.engine.mayDecide('human:approver-1', action), false, action);
   const platform = new MockPlatform(w.clock);
   await assert.rejects(operations(w, platform).submit(next('v1')));
-  const h = new AutonomyHarness({ root: folder(t), policy: loadPolicy() });
+  const h = new AutonomyHarness({ root: folder(t), policy: loadPolicy(), rehearsal: false });
   const digest = h.engine.register(taskClass());
   await h.evidence(digest);
   assert.notEqual(code(h.activate(h.activation(digest))), 'OK');
-  assert.deepEqual([platform.applied, h.store.current('indexes/main')], [[], null]);
+  assert.deepEqual([platform.applied, h.store.current(h.operation(digest).target)], [[], null]);
 });
 
 test('one project stop, which an agent may pull, ends approved work in every module, also after a restart', async (t) => {
@@ -56,10 +56,16 @@ test('one project stop, which an agent may pull, ends approved work in every mod
   const open = (): Database => openDatabase(path, { clock });
   let db = open();
 
-  // Autonomy: a class is active and an operation is approved and waiting.
+  // Autonomy: a class is active and has published one version. An operation for the next one is approved and waiting.
   const h = new AutonomyHarness({ root, db, clock, policy: wider() });
   const digest = await h.active();
+  const first = h.operation(digest);
+  assert.equal((await h.go(first)).state, 'verified');
+  const published = h.store.current(first.target);
+  assert.ok(published, 'without a stop, a run does change the store');
+  h.now.documents = { a: 'red blue green' };
   const op = h.operation(digest);
+  assert.equal(op.target, first.target);
   const { runId } = ok(h.engine.enqueue(op, h.approve(op)));
   // A Cloudflare change and a draft for the handoff are approved by the same engine.
   const platform = new MockPlatform(clock);
@@ -83,7 +89,7 @@ test('one project stop, which an agent may pull, ends approved work in every mod
   assert.notEqual(code(await handoff.publish(bundle, approval)), 'OK');
   const result = await finish(cf.l as Lab, cf.engine, plan.id);
   assert.notEqual(result.state, 'succeeded');
-  assert.deepEqual([platform.applied, handoff.drafts.created, h.store.current('indexes/main')], [[], [], null]);
+  assert.deepEqual([platform.applied, handoff.drafts.created, h.store.current(op.target)], [[], [], published]);
 
   // The stop is in the database and not in the process.
   db.close();
@@ -93,7 +99,7 @@ test('one project stop, which an agent may pull, ends approved work in every mod
   again.operation(digest);
   assert.deepEqual(again.engine.recover(), []);
   assert.notEqual(code(again.engine.enqueue(op, again.approve(op, 'human:approver-2'))), 'OK', 'a new approval does not revive an activation from before the stop');
-  assert.equal(again.store.current('indexes/main'), null);
+  assert.equal(again.store.current(op.target), published);
   const restarted = operations(again.world, platform);
   assert.notEqual((await finish(restarted.l as Lab, restarted.engine, plan.id)).state, 'succeeded');
   assert.notEqual(code(await new HandoffWorld(again.world).publish(bundle, approval)), 'OK');
