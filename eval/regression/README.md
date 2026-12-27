@@ -75,6 +75,10 @@ no check reaches and is part of every receipt. A mutation score is about these s
 
 ## Recorded run
 
+`receipts/2026-12-27-integrated.json` is for the joined branch of the sixth wave. All 58 seeded defects are found, all 37 critical ones block,
+and none of the 17 controls raises an alarm. In the timed part, one control cell (the warm type check) is inconclusive: its band was
+wider than the budget. The other control cell is inside, and the known slowdown is over budget, cold and warm.
+
 `receipts/2026-12-26-integrated.json` is for the integration branch with memory, connector and holdout service, and
 `receipts/2026-12-26.json` for the branch before it. Each names its commit. All budgets hold and all seeded defects are found.
 
