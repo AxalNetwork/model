@@ -25,6 +25,9 @@ const TREE: Tree = {
     "const safe = (fn: any) => async (c: any) => { try { return await fn(c); } catch (e) { if (!e) { return c.json({ code: 'none' }, 500); } return c.json({ code: 'failed' }, 500); } };",
     "seats.post('/:id/safe', safe(async (c: any) => { const user = await requireAuth(c); await c.env.DB.prepare('INSERT INTO seats (project_id, user_id) VALUES (?, ?)').bind(1, user.id).run(); return c.json({ ok: true }); }));",
     "const relay = (c: any) => seats.fetch(new Request('https://x.invalid/'), c.env);", "seats.post('/:id/relay', (c) => relay(c));",
+    "seats.post('/:id/codes', async (c) => { const kind = await c.req.json(); if (kind.a) throw new Refused(409, 'It was sent already.', 'title'); if (kind.b) throw new Refused(403, 'not_author', 'Only the author.'); if (kind.d) throw new Refused(400, 'Not now.', 'title', { code: 'not_yet' }); return kind.e ? { status: 422, body: { error: 'unreadable' } } : c.json({}); });",
+    'async function gate(c: any) { try { return await requireAuth(c); } catch (e) { await c.env.DB.prepare("INSERT INTO seats (project_id, user_id) VALUES (1, 1)").run(); throw e; } }',
+    "seats.post('/:id/gated', async (c) => { const user = await gate(c); if (user.role !== 'admin') return c.json({ error: 'admins_only' }, 403); await c.env.DB.prepare('DELETE FROM seats').run(); return c.json({}); });",
     'export default seats;', '',
   ].join('\n'),
   [`${W}/util/authErrors.ts`]: readTree(STUDIO)[`${W}/util/authErrors.ts`]!.replace("'Admin required': 403,", "'Admin required': 403,\n  Forbidden: 403,"),
@@ -81,4 +84,18 @@ test('a request that is handed to another router is an unknown, and never a rout
   assert.ok(shown.unknowns.some((item) => /another router/.test(item.what)));
   assert.ok(shown.access.limits.some((item) => /another router/.test(item)));
   assert.ok(!(await trace('role')).unknowns.some((item) => /another router/.test(item.what)));
+});
+
+test('a word after the sentence is a field and not a code, and a code inside `body` is found', async () => {
+  const shown = await trace('codes');
+  const code = (status: number): string | null => { const found = shown.guards.find((item) => item.status === status && item.ref.path === SEATS); assert.ok(found, String(status)); return found.code; };
+  assert.deepEqual([409, 403, 400, 422].map(code), [null, 'not_author', 'not_yet', 'unreadable']);
+});
+
+test('a write in a `catch` that ends the request does not come before the checks after it', async () => {
+  const late = (from: WorkflowTrace): boolean | null | undefined => from.guards.find((item) => item.code === 'admins_only')?.beforeFirstWrite;
+  assert.equal(late(await trace('gated')), true);
+  assert.equal(late(await trace('gated', 'VALUES (1, 1)").run(); throw e;', 'VALUES (1, 1)").run(); return c.get("user");')), false, 'the helper ends and the request goes on');
+  assert.equal(late(await trace('gated', 'const user = await gate(c);', 'let user: any = {}; try { user = await gate(c); } catch { user = {}; }')), false, 'a caller catches it');
+  assert.equal(late(await trace('gated', 'throw e; } }', '} return c.get("user"); }')), false);
 });

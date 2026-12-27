@@ -52,9 +52,19 @@ export function gradeAccess(trace: WorkflowTrace, analysis: Pick<WorkflowAnalysi
   return { score: set(labels.map((item) => `${item.question} ${item.state}`), labels.map((item) => `${item.question} ${states[item.question]}`)), overclaimed: labels.filter((item) => rank[states[item.question]] > rank[item.state]).map((item) => item.question) };
 }
 
+/**
+ * A handler without a name is `file#route:POST /x` in the graph. People write `file#POST /x` or `file#router.post(/x)`, which is the same place
+ * if the file is the one that holds this route. Dropping such a window would hide both misses and finds.
+ */
+export function windowOf(trace: Pick<WorkflowTrace, 'route'>, golden: Pick<Golden, 'window'>): string[] {
+  const file = trace.route.id.split('#')[0]!;
+  return golden.window.map((item) => (item.startsWith(`${file}#`) && !item.startsWith(`${file}#route:`) && /^(?:[A-Z]+ \/|[\w$.]+\(['"`]?\/)/.test(item.slice(file.length + 1)) ? trace.route.id : item));
+}
+
 export function scoreTrace(trace: WorkflowTrace, golden: Golden): Record<string, Score> {
   // A window is a file, or one function of a file.
-  const inside = (path: string, symbol: string): boolean => golden.window.includes(path) || golden.window.includes(symbol);
+  const window = windowOf(trace, golden);
+  const inside = (path: string, symbol: string): boolean => window.includes(path) || window.includes(symbol);
   const guards = trace.guards.filter((guard) => inside(guard.ref.path, guard.in));
   const place = (guard: { ref: { path: string; startLine: number }; status: number }): string => `${guard.ref.path}:${guard.ref.startLine} ${guard.status}`;
   const known = new Map(golden.refusals.map((item) => [`${item.file}:${item.line} ${item.status}`, item]));

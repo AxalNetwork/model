@@ -570,7 +570,10 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     for (let i = 0; i < path.length && path[i] === otherPath[i]; i += 1) {
       const [x, y] = [write[i + 1], other[i + 1]];
       if (x === undefined || y === undefined) return false;
-      if (x !== y) return (bodies.get(path[i]!)?.facts?.leaves ?? []).some((branch) => branch.startByte <= x && x <= branch.endByte && !(branch.startByte <= y && y <= branch.endByte));
+      if (x === y) continue;
+      if ((bodies.get(path[i]!)?.facts?.leaves ?? []).some((branch) => branch.startByte <= x && x <= branch.endByte && !(branch.startByte <= y && y <= branch.endByte))) return true;
+      // A helper that writes and then throws ends its callers too, if none of them catches it.
+      return path.slice(i + 1).some((id, k) => done.get(id)?.caught === false && (bodies.get(id)?.facts?.throwing ?? []).some((branch) => branch.startByte <= write[i + k + 2]! && write[i + k + 2]! <= branch.endByte));
     }
     return false;
   };

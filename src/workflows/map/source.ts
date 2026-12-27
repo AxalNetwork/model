@@ -95,6 +95,8 @@ export interface FunctionFacts {
   exits: ExitFact[];
   /** Branches that end with a return or a throw. What they do does not come before the code after them. */
   leaves: Place[];
+  /** Those of them that always end with a throw, so the callers end too unless one of them catches it. */
+  throwing: Place[];
 }
 
 const SHORT = 200;
@@ -158,7 +160,7 @@ export class SourceFile {
     this.registration = false;
     const roots = this.find(startByte, endByte);
     if (!roots.length && !this.registration) return null;
-    const out: FunctionFacts = { words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [] };
+    const out: FunctionFacts = { words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [], throwing: [] };
     for (const root of roots) this.read(root, out);
     return out;
   }
@@ -352,18 +354,23 @@ export class SourceFile {
         const args = value.arguments ?? ts.factory.createNodeArray<ts.Expression>();
         const status = args.map((argument) => numeric(argument) ?? (ts.isObjectLiteralExpression(argument) ? property(argument, 'status') : null)).find((found) => found !== null && found >= 400 && found <= 599) ?? null;
         if (status === null) return null;
-        return { status, code: args.map((argument) => (ts.isObjectLiteralExpression(argument) ? named(argument) : ts.isStringLiteralLike(argument) && CODE.test(argument.text) ? argument.text : null)).find((found) => found !== null) ?? null };
+        // A word after the sentence, as in `new Refused(409, 'It was sent.', 'title')`, names a field. The code comes before the sentence, or in an object.
+        const said = args.findIndex((argument) => ts.isTemplateExpression(argument) || (ts.isStringLiteralLike(argument) && /\s/.test(argument.text)));
+        const written = args.map((argument) => (ts.isObjectLiteralExpression(argument) ? named(argument) : null)).find((found) => found !== null);
+        const word = args.slice(0, said < 0 ? undefined : said).find((argument): argument is ts.StringLiteralLike => ts.isStringLiteralLike(argument) && CODE.test(argument.text));
+        return { status, code: written ?? word?.text ?? null };
       }
       if (ts.isObjectLiteralExpression(value)) {
         const status = property(value, 'status');
-        if (status !== null && status >= 400 && status <= 599) return { status, code: named(value) };
+        if (status !== null && status >= 400 && status <= 599) return { status, code: named(value) ?? named(value.properties.find((item): item is ts.PropertyAssignment & { initializer: ts.ObjectLiteralExpression } => ts.isPropertyAssignment(item) && item.name.getText(source) === 'body' && ts.isObjectLiteralExpression(item.initializer))?.initializer) };
         if (value.properties.some((item) => ts.isPropertyAssignment(item) && item.name.getText(source) === 'ok' && item.initializer.kind === ts.SyntaxKind.FalseKeyword)) return { status: null, code: named(value) };
         for (const item of value.properties) if (ts.isPropertyAssignment(item)) { const inner = refusalIn(item.initializer, depth + 1); if (inner) return inner; }
       }
       return null;
     };
     const property = (object: ts.ObjectLiteralExpression, name: string): number | null => { const item = object.properties.find((entry) => ts.isPropertyAssignment(entry) && entry.name.getText(source) === name); return item && ts.isPropertyAssignment(item) ? numeric(item.initializer) : null; };
-    const named = (object: ts.ObjectLiteralExpression): string | null => {
+    const named = (object: ts.ObjectLiteralExpression | undefined): string | null => {
+      if (!object) return null;
       for (const name of ['code', 'error', 'detail', 'reason', 'refusal']) for (const item of object.properties) {
         if (ts.isPropertyAssignment(item) && item.name.getText(source) === name && ts.isStringLiteralLike(item.initializer) && CODE.test(item.initializer.text)) return item.initializer.text;
       }
@@ -416,6 +423,9 @@ export class SourceFile {
     const visit = (node: ts.Node): void => {
       if (separate(node)) return;
       if (ts.isIfStatement(node)) for (const branch of [node.thenStatement, node.elseStatement]) if (leaves(branch)) out.leaves.push(this.place(branch!));
+      // A `catch` that ends the request writes only for the request that it ends.
+      if (ts.isCatchClause(node) && leaves(node.block)) out.leaves.push(this.place(node));
+      if (ts.isCatchClause(node) && ts.isThrowStatement(node.block.statements.at(-1) ?? node)) out.throwing.push(this.place(node));
       if (ts.isIterationStatement(node, false) || (isFunction(node) && !own.has(node) && ts.isCallExpression(node.parent) && node.parent.arguments.includes(node as ts.Expression))) out.loops.push(this.place(node));
       if (ts.isReturnStatement(node) && node.expression) { const from = callsIn(node.expression); out.feeds.push(...from.keys, ...from.inputs); }
       if (ts.isReturnStatement(node)) { const test = leading(node)?.keys; for (const from of [test, node.expression ? callsIn(node.expression) : undefined]) if (from) out.gates.push(...from.keys); }
