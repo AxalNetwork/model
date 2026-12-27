@@ -123,7 +123,7 @@ The first hold-out run is the fairest figure. These points qualify the numbers:
 node --disable-warning=ExperimentalWarning src/graph/score.ts --graph DB --inventory fixtures/graph/holdout --misses
 ```
 
-`extract/11+link/9` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
+`extract/12+link/10` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
 
 ### Agent tools and middleware
 
@@ -146,22 +146,49 @@ node --disable-warning=ExperimentalWarning src/graph/score-tools.ts --graph DB -
 
 ## StudioOS at the pinned commit
 
-Commit `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, the newest on `main` on 27 December 2026, indexer `extract/11+link/9`, 20,441 files, digest
-`sha256:2d3ddcc250a0cb4ebaff46ebccc522cf1a73a82943b7768d49de10845cbdb731`.
+Commit `f1bd61044f3288f71f9638a695113aa53749cb1c`, the newest on `main` on 27 December 2026, indexer `extract/12+link/10`, 20,453 files, digest
+`sha256:c51a84b66a6949099ced3b75ac902e0ea0556cd11c01e86abe0e4f32a6cc2a55`.
 
-| Unresolved | Count | Resolved | Main reasons |
-| --- | --- | --- | --- |
-| Imports | 170 | 57,508 | Most have a computed path |
-| Calls | 54 | 559,212 | The target module is computed, excluded or absent |
-| References | 176 | 417,367 | The same |
-| Requests | 18 | 4,394 | 9 have a computed URL, 2 a computed method, 4 could name several routes, 3 match no route |
-| Mounts | 68 | 2,516 | Mostly tests that build a router in an expression |
-| Bindings used | 1,378 | 18,184 | Not in the Worker configuration: secrets and optional variables |
-| Table reads and writes | 633 | 90,169 | A computed name, or a name that no known table has |
-| Workflow job order | 0 | 106 | |
-| Deployments | 3 | 8 | A computed or absent configuration file |
-| Decisions to files | 712 | 29,002 | The decision names a file that has since gone |
-| Files to decisions | 417 | 51,304 | No heading for that decision was found |
+| Unresolved | Before | Now | Of these outside tests | Resolved | Main reasons |
+| --- | --- | --- | --- | --- | --- |
+| Imports | 170 | 170 | 32 | 57,546 | Most have a computed path |
+| Exports | 5 | 0 | 0 | 63,426 | |
+| Calls | 54 | 51 | 18 | 559,610 | The target module is computed, excluded or absent |
+| References | 176 | 143 | 58 | 417,673 | The same |
+| Requests | 18 | 18 | 18 | 4,394 | 9 have a computed URL, 2 a computed method, 4 could name several routes, 3 match no route |
+| Mounts | 68 | 68 | 0 | 2,516 | Tests that build a router in an expression |
+| Bindings and variables used | 1,379 | 320 | 277 | 19,226 | 176 in scripts that no workflow sets them for, 101 in no configuration and no `Env` type |
+| Table reads and writes | 634 | 553 | 179 | 90,271 | A computed name, or a name that no known table has |
+| Workflow job order | 0 | 0 | 0 | 106 | |
+| Deployments | 3 | 3 | 3 | 8 | A computed or absent configuration file |
+| Decisions to files | 712 | 712 | 712 | 29,008 | 691 name a file that has since gone |
+| Files to decisions | 418 | 418 | 326 | 51,329 | No heading for that decision was found |
+
+"Before" is `extract/11+link/9` on the same commit, so the difference is the indexer and not StudioOS.
+
+### Against the baseline `d442e70`
+
+Both commits with the new indexer:
+
+| | `d442e70` | `f1bd610` |
+| --- | --- | --- |
+| Functions and methods | 115,953 | 116,052 |
+| Routes written | 5,731 | 5,731 |
+| Routes after mounting, for every app | 44,088 | 44,088 |
+| Requests of the browser app that reach a route | 4,394 of 4,412 | 4,394 of 4,412 |
+| Tables / columns | 2,047 / 23,093 | 2,048 / 23,102 |
+| Table reads / writes with a known table | 38,338 / 51,912 | 38,348 / 51,923 |
+| Links from tests to what they test | 26,646 | 26,661 |
+| Bindings declared / uses resolved | 295 / 19,221 | 295 / 19,226 |
+
+### New in `extract/12+link/10`
+
+- **Variables of the Worker** lead to the Worker configuration, and otherwise to the member of its `Env` type. A member of a type says that the code expects the variable. It does not say that it is set.
+- **Variables of scripts** lead to the workflow or job that sets them and runs that file. Names that GitHub sets itself are external. The variable of another job does not count.
+- **A query of a view** reaches the view.
+- **A type of a JavaScript module** comes from the `.d.ts` file beside it.
+
+All 1,398 new links of variables were compared with the text at both ends, by a script that does not use the indexer. None was wrong. That check covers whether both ends name the variable, not whether it is set at run time.
 
 ### New in `extract/11+link/9`
 

@@ -151,6 +151,9 @@ export function extractTypeScript(text: string, language: string, listener: List
     if (moduleLevel && (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node) || ts.isEnumDeclaration(node))) {
       const index = add(node.name.text, node.name.text, ts.isInterfaceDeclaration(node) ? 'interface' : ts.isEnumDeclaration(node) ? 'enum' : 'type', node, isExported(node));
       declared.set(node, index); scopes.set(node, index);
+      // What a Worker is given: `interface Env`, or the one that `wrangler types` writes.
+      const members = ts.isInterfaceDeclaration(node) ? node.members : ts.isTypeAliasDeclaration(node) && ts.isTypeLiteralNode(node.type) ? node.type.members : null;
+      if (members && /^(?:Env|Bindings|__BaseEnv_\w+)$/.test(node.name.text)) for (const member of members) if (ts.isPropertySignature(member) && ts.isIdentifier(member.name)) add(member.name.text, `${node.name.text}.${member.name.text}`, 'property', member, false);
       return;
     }
     if (moduleLevel && ts.isModuleDeclaration(node) && ts.isIdentifier(node.name)) {

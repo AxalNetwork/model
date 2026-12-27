@@ -20,44 +20,49 @@ node --disable-warning=ExperimentalWarning src/mirror/cli.ts sync --git-dir DIR 
 
 ## StudioOS at the pinned commit
 
-Commit `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, policy `studioos/1`, manifest
-`sha256:1b7abfedc384c3b5aa136ea1a3929186637ad3f737985bd358580b792f1c113f`.
+Commit `f1bd61044f3288f71f9638a695113aa53749cb1c`, policy `studioos/2`, manifest
+`sha256:88ee0cc9e22ff605b8f95c0e3048dd985372ef83c262551efed39f3e5a6d93af`.
 
 | Status | Paths | | Total | Paths |
 | --- | --- | --- | --- | --- |
-| production | 8,444 | | Admitted | 21,455 |
-| development-only | 12,432 | | Excluded | 2,831 |
-| generated | 1,954 | | **All paths** | **24,286** |
-| unknown | 1,069 | | | |
+| production | 8,448 | | Admitted | 21,467 |
+| development-only | 13,509 | | Excluded | 2,831 |
+| generated | 1,954 | | **All paths** | **24,298** |
 | archived | 253 | | | |
 | staged | 73 | | | |
 | disabled | 46 | | | |
 | preview | 15 | | | |
+| unknown | 0 | | | |
 
 A path can have a status and still be excluded, as most generated files are. So the statuses add up to all paths.
 
-The previous pin was `ff8f82596e4d0889904a74a712ec62a89900d7fb`. Earlier ones were `920cb080b13989bc4eee25d7d8b5146d02b85971` and `cac104bc9730cf2c80942a48e9d924b1fb06a669`.
+**Under `studioos/1`, 1,069 paths were `unknown`.** All of them are in `brandtemplates/`: uploaded design projects that the landing templates were recreated from.
+Rule `brand-templates` now calls them development-only and vendored. It rests on a sentence in decision D8436 and one in the code of the landing templates. If either
+sentence goes, the paths are `unknown` again. A path that no rule covers is still `unknown`.
+
+Earlier pins, newest first: `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, `ff8f82596e4d0889904a74a712ec62a89900d7fb`, `920cb080b13989bc4eee25d7d8b5146d02b85971` and
+`cac104bc9730cf2c80942a48e9d924b1fb06a669`.
 
 ### What changed since the previous pin
 
 ```bash
-node --disable-warning=ExperimentalWarning src/mirror/cli.ts drift --git-dir DIR --out DIR --commit ff8f82596e4d0889904a74a712ec62a89900d7fb
+node --disable-warning=ExperimentalWarning src/mirror/cli.ts drift --git-dir DIR --out DIR --commit d442e70a6d4162e7dd23ccad332da65ebe646fb1
 ```
 
-33 paths are new and 73 changed. None was removed or got another status, no switch in a configuration changed, and the policy is the same.
+12 paths are new and 12 changed. None was removed or got another status, and no switch in a configuration changed.
 
 `drift` puts each path in one group, so that a reader sees at once whether a change touches what is shipped:
 
-| Group | Paths | Holds |
-| --- | --- | --- |
-| shipped | 8,444 | production |
-| experimental | 88 | staged and preview |
-| deprecated | 299 | archived and disabled |
-| development | 12,432 | development-only |
-| generated | 1,954 | generated |
-| unknown | 1,069 | no status rule fits, so nothing is claimed |
+| Group | Paths | New | Changed | Holds |
+| --- | --- | --- | --- | --- |
+| shipped | 8,448 | 4 | 8 | production |
+| development | 13,509 | 8 | 4 | development-only |
+| experimental | 88 | 0 | 0 | staged and preview |
+| deprecated | 299 | 0 | 0 | archived and disabled |
+| generated | 1,954 | 0 | 0 | generated |
+| unknown | 0 | 0 | 0 | no status rule fits, so nothing is claimed |
 
-No changed path is experimental or deprecated. A service in the "deprecated" group is one that the repository declares inactive. That says nothing about when it will be removed.
+A service in the "deprecated" group is one that the repository declares inactive. That says nothing about when it will be removed.
 
 ## For other modules
 
@@ -67,7 +72,7 @@ No changed path is experimental or deprecated. A service in the "deprecated" gro
 
 ## Limits
 
-- 1,069 paths have status `unknown`, because no rule applies. A StudioOS owner should review them.
+- A status says what the repository declares. `development-only` for `brandtemplates/` means that no code loads the files, not that nobody needs them.
 - The allowlist and status rules were written by the author of the code. Nobody else has reviewed them.
 - Content scanning finds known secret formats only. Any key block is withheld, including examples in documentation.
 - `classifier` refuses a folder that holds a file it would refuse alone.

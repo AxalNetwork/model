@@ -7,10 +7,10 @@ Covers #7, #8, #10, #20, #27, #28 and #29. Everything up to pull request 88 is i
 
 | What | Value |
 | --- | --- |
-| StudioOS commit indexed | `d442e70a6d4162e7dd23ccad332da65ebe646fb1` |
-| Commit indexed before | `ff8f82596e4d0889904a74a712ec62a89900d7fb` |
+| StudioOS commit indexed | `f1bd61044f3288f71f9638a695113aa53749cb1c` |
+| Commit indexed before | `d442e70a6d4162e7dd23ccad332da65ebe646fb1` |
 | Commit named in the issues | `3623f3b15ad60125d276023c5792a72af5f82527` |
-| Versions | policy `studioos/1`, indexer `extract/11+link/9`, diagnosis `rules/10`, planner `plan/3`, trace `axal.workflow-trace/3` |
+| Versions | policy `studioos/2`, indexer `extract/12+link/10`, diagnosis `rules/10`, planner `plan/3`, trace `axal.workflow-trace/3` |
 
 ## To rebuild
 
@@ -25,7 +25,7 @@ node --disable-warning=ExperimentalWarning src/mirror/cli.ts sync --git-dir DIR 
 ```
 
 ```bash
-node --disable-warning=ExperimentalWarning src/graph/cli.ts build --git-dir DIR --out DIR --commit d442e70a6d4162e7dd23ccad332da65ebe646fb1
+node --disable-warning=ExperimentalWarning src/graph/cli.ts build --git-dir DIR --out DIR --commit f1bd61044f3288f71f9638a695113aa53749cb1c
 ```
 
 Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or the cache will serve old facts.
@@ -39,9 +39,11 @@ Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or 
    never run on StudioOS's real backlog, its GitHub records or a real incident.
 5. **Permission in workflows.** On eight fresh routes the map found 151 of 210 refusals and answered 33 of 40 access questions as labelled, one of them too firmly. It does not follow a refusal that a service returns as a value. No person has checked the labels. See the [workflow notes](../workflows/README.md).
 6. **Venture-workflow analyst.** The check of an answer exists. Session 01 owns the profile, the policy and the report (pull request 79), Session 06 the gateway. Eight labelled cases and a grader exist; no model has been run on them. Until then the gateway keeps refusing.
-7. **Unknown paths.** 1,069 paths have no status rule.
+7. **Reports made at the pin before.** The [workflow map](../workflows/README.md) reports are of `d442e70a6d41`.
 
 ## Reviews needed
+
+Packets for the reviewer: [#7](REVIEW.md) and [#8](../graph/REVIEW.md).
 
 - A person should check a sample of the graph labels and the debatable diagnosis cases. Models wrote all of them, including the workflow and tool labels.
 - Session 04 should review the source allowlist, the secret exclusions and the artifact import.
