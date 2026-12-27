@@ -17,6 +17,7 @@ export const rawPull = (number: number, minute: number, extra: Json = {}): Json 
 export const rawCheck = (id: number, name: string, head: string, conclusion: string | null, extra: Json = {}): Json => ({ id, name, head_sha: head, status: conclusion ? 'completed' : 'queued', conclusion, started_at: at(id), completed_at: conclusion ? at(id + 1) : null, app: { id: 15368 }, ...extra });
 export const rawRun = (id: number, head: string, attempt = 1, extra: Json = {}): Json => ({ id, run_attempt: attempt, workflow_id: 7, name: 'CI', path: '.github/workflows/ci.yml@main', event: 'pull_request', head_sha: head, head_branch: 'topic', status: 'completed', conclusion: 'success', created_at: at(1), run_started_at: at(1), updated_at: at(9), repository: { full_name: REPO }, ...extra });
 export const rawJob = (id: number, run: number, head: string, attempt = 1, extra: Json = {}): Json => ({ id, run_id: run, run_attempt: attempt, head_sha: head, name: 'unit', status: 'completed', conclusion: 'success', created_at: at(1), started_at: at(2), completed_at: at(5), runner_id: 4, runner_name: 'machine-7', labels: ['ubuntu-latest'], steps: [{ number: 1, name: 'Run', status: 'completed', conclusion: 'success', started_at: at(2), completed_at: at(5) }], ...extra });
+export const rawCommit = (n: number, ...parents: number[]): Json => ({ sha: sha(n), parents: parents.map((parent) => ({ sha: sha(parent) })), commit: { message: `Change ${n}`, committer: { date: at(n) } } });
 export const rule = (...contexts: (string | [string, number])[]): Json => ({ type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false, required_status_checks: contexts.map((entry) => (typeof entry === 'string' ? { context: entry } : { context: entry[0], integration_id: entry[1] })) } });
 
 export class FakeGitHub {
@@ -30,6 +31,8 @@ export class FakeGitHub {
   runs = new Map<string, Json[]>();
   attempts = new Map<string, Json>();
   jobs = new Map<string, Json[]>();
+  /** Newest first. */
+  commits: Json[] = [];
   requests: { method: string; url: string; headers: Record<string, string> }[] = [];
   /** Replaces the answer to a request. Return null to answer normally. */
   before: (url: URL, count: number) => WireResponse | null = () => null;
@@ -39,7 +42,8 @@ export class FakeGitHub {
     const page = <T>(items: T[]): T[] => { const [n, size] = [Number(url.searchParams.get('page') ?? 1), Number(url.searchParams.get('per_page') ?? 30)]; return items.slice((n - 1) * size, n * size); };
     const byTime = (a: Json, b: Json): number => (a['updated_at'] === b['updated_at'] ? (a['number'] as number) - (b['number'] as number) : (a['updated_at'] as string) < (b['updated_at'] as string) ? -1 : 1);
     const part = path.split('/');
-    if (path === 'issues') { const since = new Date(url.searchParams.get('since')!).getTime(); return reply(page(this.issues.filter((item) => Date.parse(item['updated_at'] as string) >= since).sort(byTime))); }
+    if (path === 'issues') { const since = new Date(url.searchParams.get('since')!).getTime(); if (since === 0) return reply([]); // As GitHub does.
+      return reply(page(this.issues.filter((item) => Date.parse(item['updated_at'] as string) >= since).sort(byTime))); }
     if (path === 'pulls') return reply(page([...this.pulls].sort((a, b) => byTime(b, a))));
     if (part[0] === 'pulls') {
       const found = this.pulls.find((item) => item['number'] === Number(part[1]));
@@ -48,6 +52,7 @@ export class FakeGitHub {
     if (part[0] === 'rules') { const rules = this.rules.get(decodeURIComponent(part[2]!)); return rules ? reply(page(rules)) : reply({}, 404); }
     if (part[0] === 'commits' && part[2] === 'check-runs') { const all = this.checks.get(part[1]!) ?? []; return reply({ total_count: all.length, check_runs: page(all) }); }
     if (part[0] === 'commits' && part[2] === 'status') return reply({ sha: part[1], total_count: (this.statuses.get(part[1]!) ?? []).length, statuses: page(this.statuses.get(part[1]!) ?? []) });
+    if (path === 'commits') { const start = this.commits.findIndex((item) => item['sha'] === url.searchParams.get('sha')); return start < 0 ? reply({}, 404) : reply(page(this.commits.slice(start))); }
     if (path === 'actions/runs') { const all = this.runs.get(url.searchParams.get('head_sha')!) ?? []; return reply({ total_count: all.length, workflow_runs: page(all) }); }
     if (part[1] === 'runs' && part[5] === 'jobs') { const all = this.jobs.get(`${part[2]}/${part[4]}`) ?? []; return reply({ total_count: all.length, jobs: page(all) }); }
     if (part[1] === 'runs' && part[3] === 'attempts') return reply(this.attempts.get(`${part[2]}/${part[4]}`) ?? {}, this.attempts.has(`${part[2]}/${part[4]}`) ? 200 : 404);
