@@ -53,6 +53,12 @@ Every request takes a place before it is sent: each page, each new attempt and e
 means nobody limits the cost. It does not mean the reads are free. To limit money, use `ledgerBudget`: it refuses
 a request without a valid price. A price of zero counts only when the owner's price list states it.
 
+With `ledgerBudget`, plan two limits of the task as well, or its reads stop with `BUDGET_EXCEEDED`:
+
+- **Calls:** each page and each new attempt uses one of the task's `maxCalls`.
+- **Time:** each running request holds `wallMs` (20 seconds by default) of the task's time. After an answer, only the
+  time it took is charged. After a lost answer, all of it stays held until a person reconciles it.
+
 ## After a crash
 
 1. Start no host yet. Open the same quota file and ledger.
