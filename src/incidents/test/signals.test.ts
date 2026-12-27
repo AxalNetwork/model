@@ -15,11 +15,13 @@ const read = (status: ResourceObservation['status'], hour: number, over: Partial
 const incident = (...readings: ResourceObservation[]) => { const engine = new IncidentEngine({ scope: { repository: 'fixture/repo', services: {}, resources: [subject] }, clock: new ManualClock(at(23)) }); assert.deepEqual(engine.ingest(readings).refused, []); return engine.incidents()[0]!; };
 const deployed = (hour: number, letter: string, verified = true): DeploymentEvent => ({ repository: 'fixture/repo', releaseSha: letter.repeat(40), at: at(hour), verified, evidenceDigest: digestOf(letter) });
 
-it('the connector sends no signal that the contract refuses, and what it cannot send is a fixed list', () => {
+it('the connector sends no signal that the contract refuses, and what it cannot send is a known list', () => {
   const found = reconcileSignals(RESOURCE_SIGNALS);
   assert.deepEqual(found.refused, []);
-  // Nothing watches these four. A change here must also change docs/incidents/README.md.
-  assert.deepEqual(found.unsent, ['queue-backlog', 'database-errors', 'storage-bytes', 'workflow-failures']);
+  // A signal that stops being sent, or `database-errors` once it is sent, must also change docs/incidents/README.md. The connector may fill the other three first.
+  const known = ['queue-backlog', 'database-errors', 'storage-bytes', 'workflow-failures'];
+  assert.deepEqual(found.unsent.filter((signal) => !known.includes(signal)), []);
+  assert.ok(found.unsent.includes('database-errors'));
   assert.equal(found.agreed.length + found.unsent.length, SIGNALS.length);
   assert.deepEqual(reconcileSignals(['worker-errors', 'made-up']).refused, ['made-up']);
 });

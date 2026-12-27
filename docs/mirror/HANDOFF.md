@@ -37,7 +37,7 @@ Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or 
 3. **Release evidence.** StudioOS publishes no `axal-release-evidence` artifact. Its owners must agree to the format.
 4. **New modules.** The [workflow map](../workflows/README.md), [request planner](../planning/README.md) and [incident timelines](../incidents/README.md) have
    never run on StudioOS's real backlog, its GitHub records or a real incident.
-5. **Permission in workflows.** In the last blind run the map found 14 of 15 grounds of an authorization refusal, and answered 32 of 40 access questions as labelled. No person has checked the labels. See the [workflow notes](../workflows/README.md).
+5. **Permission in workflows.** On eight fresh routes the map found 151 of 210 refusals and answered 33 of 40 access questions as labelled, one of them too firmly. It does not follow a refusal that a service returns as a value. No person has checked the labels. See the [workflow notes](../workflows/README.md).
 6. **Venture-workflow analyst.** The check of an answer exists. Session 01 owns the profile, the policy and the report (pull request 79), Session 06 the gateway. Eight labelled cases and a grader exist; no model has been run on them. Until then the gateway keeps refusing.
 7. **Unknown paths.** 1,069 paths have no status rule.
 
