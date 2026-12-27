@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as contracts from '@axalnetwork/engineering-contracts';
-import { compileSchema, digestOf } from '#shared';
+import { compileSchema, digestOf, sha256 } from '#shared';
 import { claim, task } from '#test-support/records';
 import { pack } from '../../scripts/pack.ts';
 
@@ -20,6 +20,9 @@ const run = (command: string, args: string[], cwd: string): string => execFileSy
 
 test('another folder installs the packed file and gets the same records, digests and refusals', () => {
   const [file] = pack(join(folder, 'packed'), [NAME]);
+  // Whoever packs the same commit gets the same bytes, so a digest is enough to compare two packages.
+  const [again] = pack(join(folder, 'again'), [NAME]);
+  assert.equal(sha256(readFileSync(again!)), sha256(readFileSync(file!)));
   // The registry is out of reach, so the public dependencies are packed from the installed ones.
   const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, { version: string; dependencies?: Record<string, string> }> };
   const needed = new Set<string>();
@@ -53,6 +56,12 @@ test('another folder installs the packed file and gets the same records, digests
   assert.deepEqual([got['valid'], got['digests'], got['spoiled'], got['secret'], got['now']], [[true, true], records.map((r) => digestOf(r)), 'DIGEST_MISMATCH', ['SECRET_DETECTED'], '2026-01-01T00:00:00.000Z']);
   assert.deepEqual(got['schema'], compileSchema({ $ref: 'https://axal.vc/model/contracts/v1/common.schema.json#/$defs/RepoPath' })('../outside'));
   assert.ok(String(got['at']).includes('/consumer/node_modules/') && String(got['at']).endsWith('.js'));
+
+  // Only the entry is public, and only code, types, the manifest and the guide are shipped.
+  writeFileSync(join(consumer, 'deep.mjs'), `await import('${NAME}/dist/src/canonical.js').then(() => console.log('open'), (e) => console.log(e.code));`);
+  assert.equal(run(process.execPath, ['deep.mjs'], consumer).trim(), 'ERR_PACKAGE_PATH_NOT_EXPORTED');
+  const shipped = globSync('**/*.*', { cwd: join(consumer, 'node_modules', NAME) }).filter((f) => !/^dist\/.*\.(?:js|d\.ts)$/.test(f)).sort();
+  assert.deepEqual(shipped, ['README.md', 'package.json']);
 
   // TypeScript code there sees the types.
   writeFileSync(join(consumer, 'use.ts'), `import { seal, type Task } from '${NAME}';\nexport const title = (t: Task): string => t.title;\n// @ts-expect-error a number is no title\nexport const wrong: Task['title'] = 1;\nexport { seal };\n`);

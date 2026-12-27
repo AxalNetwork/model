@@ -30,7 +30,8 @@ export type Connection = { id: string; sponsorId: string; serverId: string; orig
 export interface ConnectionPort {
   read(connectionId: string): Connection | null;
   /** Hands the credential to `use` and to nothing else. It is never returned, logged or stored by the broker. */
-  withCredential<T>(connectionId: string, use: (credential: string) => T): T;
+  /** May take a while. The broker checks everything again when the credential arrives. */
+  withCredential<T>(connectionId: string, use: (credential: string) => Promise<T>): Promise<T>;
 }
 
 export type Exchange = { origin: string; method: 'tools/list' | 'tools/call'; body: string; credential: string; signal: AbortSignal };

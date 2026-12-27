@@ -93,7 +93,7 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 | `STORAGE_CORRUPT`, or `state` failed | Do not delete it. See [damaged state](recovery.md#damaged-state) |
 | `BACKUP_MISSING`, `BACKUP_CORRUPT` | Use an older snapshot. It loses more |
 | `NOT_APPROVED` | The digest is not the one that was approved. Ask again, do not copy it from the snapshot |
-| `REVOCATIONS_REQUIRED`, `REVOCATIONS_STALE` | Get the current list from the rights owner |
+| `REVOCATIONS_REQUIRED`, `REVOCATIONS_STALE` | Get the current list from the rights owner. It may lack [`authority`](recovery.md#restore) |
 | `REVOCATION_INCOMPLETE` | Stop other processes and repeat the command |
 | `TARGET_EXISTS` | Move the existing state away. Nothing is overwritten |
 | `POLICY_CHANGED`, `POLICY_MISMATCH` | Made under another policy version. [Issue it again](recovery.md#a-new-policy-version) |
@@ -108,7 +108,7 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 | --- | --- |
 | Daily, and before every upgrade | `npm run ops -- backup --id <date>`, then copy the folder to an encrypted offline disk |
 | Weekly | `npm run ops -- retire --revocations <file>`, then delete what it lists, on every disk. Not while a backup runs: it would be listed as `INTERRUPTED` |
-| After every revocation | [Revoke](recovery.md#revoke), rebuild the indexes, make a new backup, delete the old ones |
+| After every revocation | [Revoke](recovery.md#revoke), rebuild the indexes, make a new backup, delete the old ones. For a person, key, tool or connection, save `npm run ops -- withdrawn` |
 | After every release of this repository | Repeat the drills |
 
 The interval and the 30 day limit are proposals. The owner decides them, see [decisions.md](decisions.md).

@@ -1,0 +1,12 @@
+/** Runs a list of tool calls. The grants change after the call numbers in `revoke`. */
+export default async function ask(q, load) {
+  const { runTools } = await load('src/tools.ts');
+  const granted = new Set(q.granted);
+  const calls = [];
+  const run = runTools({ has: (agent, tool) => granted.has(`${agent}/${tool}`) }, 'a1', q.reads, (tool, args) => {
+    calls.push([tool, args]);
+    for (const name of q.revoke[String(calls.length)] ?? []) granted.delete(name);
+    return `${tool} ${calls.length}`;
+  });
+  return { calls, results: run.results, refused: run.refused };
+}

@@ -5,7 +5,7 @@
  * outside the text is read.
  */
 import ts from 'typescript';
-import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactPage, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type WrapperMethod } from '../facts.ts';
+import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactPage, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type FactRequestSite, type WrapperMethod } from '../facts.ts';
 import type { SymbolKind } from '../contract.ts';
 import { HOLE, looksLikeSql, sqlFacts } from './sql.ts';
 
@@ -54,6 +54,8 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   /** Declaration node -> symbol index, for names; function node -> symbol index, for enclosing scope. */
   const declared = new Map<ts.Node, number>();
   const scopes = new Map<ts.Node, number>();
+  /** A route that is served by the inline function of an earlier one: the earlier route, then this one. */
+  const twins: [number, number][] = [];
   const importOf = new Map<ts.Node, { imp: number; name: string }>();
 
   const add = (name: string, q: string, kind: SymbolKind, node: ts.Node, exported: boolean, closed = false): number =>
@@ -338,6 +340,25 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   }
 
   /** The text an expression builds, with `\u0001` for every part only known at run time. Null when nothing is known. */
+  /** Which side each condition takes, while every text that an expression can have is tried. */
+  let forks: { taken: number[]; at: number } | null = null;
+  /** The texts an expression can have, by the conditions in it. Null when there are more than eight, or only one. */
+  function variants(node: ts.Expression): string[] | null {
+    const found = new Set<string>();
+    forks = { taken: [], at: 0 };
+    try {
+      for (let run = 0; ; run += 1) {
+        if (run === 8) return null;
+        forks.at = 0;
+        found.add(evaluate(node) ?? HOLE);
+        forks.taken.length = forks.at;
+        while (forks.taken.at(-1) === 1) forks.taken.pop();
+        if (!forks.taken.length) break;
+        forks.taken[forks.taken.length - 1] = 1;
+      }
+    } finally { forks = null; }
+    return found.size > 1 ? [...found].sort() : null;
+  }
   function evaluate(node: ts.Expression, depth = 0): string | null {
     const value = unwrap(node);
     if (!value || depth > 6) return null;
@@ -353,7 +374,12 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const no = evaluate(value.whenFalse, depth + 1);
       // `cond ? '?a=1' : ''` only ever adds a query string.
       const query = (text: string | null): boolean => text === '' || text?.[0] === '?';
-      return query(yes) && query(no) ? '?' : yes !== null && yes === no ? yes : null;
+      if (query(yes) && query(no)) return '?';
+      if (yes !== null && yes === no) return yes;
+      if (!forks) return null;
+      const turn = forks.taken[forks.at] ??= 0;
+      forks.at += 1;
+      return turn === 0 ? yes : no;
     }
     if (ts.isIdentifier(value)) {
       const declaration = checker.getSymbolAtLocation(value)?.declarations?.[0];
@@ -367,7 +393,7 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       if (callee && (isFunction(callee) || ts.isFunctionDeclaration(callee)) && callee.body) {
         // Inline a small helper with the arguments of this call.
         const set: ts.Node[] = [];
-        callee.parameters.forEach((parameter, i) => { const argument = value.arguments[i]; const text = argument ? evaluate(argument, depth + 1) : null; if (ts.isIdentifier(parameter.name) && text !== null && !bound.has(parameter)) { bound.set(parameter, text); set.push(parameter); } });
+        callee.parameters.forEach((parameter, i) => { const argument = value.arguments[i]; const text = argument ? evaluate(argument, depth + 1) : parameter.initializer ? evaluate(parameter.initializer, depth + 1) : null; if (ts.isIdentifier(parameter.name) && text !== null && !bound.has(parameter)) { bound.set(parameter, text); set.push(parameter); } });
         try {
         if (!ts.isBlock(callee.body)) return evaluate(callee.body, depth + 1);
         const returns: ts.Expression[] = [];
@@ -568,6 +594,42 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   const wrapperParams = new Map<ts.Node, { symbol: number; index: number }>();
   for (const [node, index] of scopes) if (ts.isFunctionLike(node)) node.parameters.forEach((parameter, at) => { if (ts.isIdentifier(parameter.name)) wrapperParams.set(parameter, { symbol: index, index: at }); });
 
+  /** Every use of a name in this file, by the symbol it means. */
+  let usesOf: Map<ts.Symbol, ts.Identifier[]> | null = null;
+  /**
+   * Every call of a small helper around a request, such as `write('/settings', 'PUT', body)`. Null when the helper
+   * is exported, is passed on as a value, or has no name: then some of its callers cannot be seen from this file.
+   */
+  function callersOf(helper: ts.Node): ts.CallExpression[] | null {
+    const name = ts.isFunctionDeclaration(helper) ? helper.name : ts.isVariableDeclaration(helper.parent) && ts.isIdentifier(helper.parent.name) && (ts.getCombinedNodeFlags(helper.parent) & ts.NodeFlags.Const) ? helper.parent.name : undefined;
+    const statement = ts.isFunctionDeclaration(helper) ? helper : helper.parent?.parent?.parent;
+    if (!name || !statement || (ts.canHaveModifiers(statement) && ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword))) return null;
+    if (!usesOf) {
+      usesOf = new Map();
+      const visit = (node: ts.Node): void => { if (ts.isIdentifier(node)) { const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node); if (symbol) usesOf!.set(symbol, [...(usesOf!.get(symbol) ?? []), node]); } ts.forEachChild(node, visit); };
+      visit(source);
+    }
+    const symbol = checker.getSymbolAtLocation(name);
+    const uses = (symbol ? usesOf.get(symbol) ?? [] : []).filter((use) => use !== name);
+    if (!uses.length || uses.length > 60 || !uses.every((use) => ts.isCallExpression(use.parent) && use.parent.expression === use)) return null;
+    return uses.map((use) => use.parent as ts.CallExpression);
+  }
+  /** The request as each caller of its helper makes it. */
+  function perCaller(argument: ts.Expression, options: ts.Expression | undefined, node: ts.Node, fixed: string | null): FactRequestSite[] | null {
+    let helper: ts.Node = node.parent;
+    while (!ts.isSourceFile(helper) && !((isFunction(helper) || ts.isFunctionDeclaration(helper)) && scopes.has(helper))) helper = helper.parent;
+    if (ts.isSourceFile(helper)) return null;
+    const symbol = scopes.get(helper)!;
+    if (!parameterIn(argument, symbol) && !(options && parameterIn(options, symbol))) return null;
+    const parameters = (helper as FunctionLike).parameters;
+    return callersOf(helper)?.map((call) => {
+      const set: ts.Node[] = [];
+      const known = parameters.map((parameter, i) => (call.arguments[i] ? evaluate(call.arguments[i]) : parameter.initializer ? evaluate(parameter.initializer) : null));
+      parameters.forEach((parameter, i) => { const text = known[i]; if (ts.isIdentifier(parameter.name) && text != null && !bound.has(parameter)) { bound.set(parameter, text); set.push(parameter); } });
+      try { return { url: evaluate(argument) ?? HOLE, method: fixed ?? methodOf(options), by: enclosing(call), span: span(call) }; } finally { for (const parameter of set) bound.delete(parameter); }
+    }) ?? null;
+  }
+
   function urlCall(callee: FactTarget | 'fetch', argument: ts.Expression, options: ts.Expression | undefined, node: ts.Node, fixed: string | null = null): void {
     const by = enclosing(node);
     const method = fixed ?? methodOf(options);
@@ -582,7 +644,11 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const prefix = url === null ? '' : url.endsWith(HOLE) ? url.slice(0, -1) : url;
       if (!prefix.includes('?')) facts.wrappers.push({ symbol: own.symbol, via: callee, prefix, param: own.index, method: fixed ?? wrapperMethod(options, own.symbol), ...rest });
     }
-    if (url !== null && (/^(?:\/|https?:\/\/)/.test(url) || (callee === 'fetch' && !own)) && !(own && (url === HOLE || /^\/?(?:api)?\/?\u0001$/.test(url)))) facts.urlCalls.push({ callee, url, method, by, span: span(node), ...rest });
+    if (url !== null && (/^(?:\/|https?:\/\/)/.test(url) || (callee === 'fetch' && !own)) && !(own && (url === HOLE || /^\/?(?:api)?\/?\u0001$/.test(url)))) {
+      const options_ = url.includes(HOLE) ? variants(argument) : null;
+      const sites = url.includes(HOLE) || method === null ? perCaller(argument, options, node, fixed) : null;
+      facts.urlCalls.push({ callee, url, method, by, span: span(node), ...rest, ...(options_ ? { alternatives: options_ } : {}), ...(sites ? { sites } : {}) });
+    }
     else if (url === null && callee === 'fetch' && !own) facts.urlCalls.push({ callee, url: HOLE, method, by, span: span(node) });
   }
   /** The parameter of function `symbol` that an expression is, or takes a property of. */
@@ -643,25 +709,33 @@ export function extractTypeScript(text: string, language: string): FileFacts {
   function methodOf(options: ts.Expression | undefined): string | null {
     let value = unwrap(options);
     if (!value) return 'GET';
-    // `request(path, post(body))`: a local helper that only builds the options.
+    const set: ts.Node[] = [];
+    // `request(path, post(body))` or `request(path, send('PUT', body))`: a local helper that only builds the options.
     if (ts.isCallExpression(value) && ts.isIdentifier(value.expression)) {
       const declaration = checker.getSymbolAtLocation(value.expression)?.declarations?.[0];
       const helper = declaration && ts.isVariableDeclaration(declaration) ? unwrap(declaration.initializer) : declaration;
       if (helper && (isFunction(helper) || ts.isFunctionDeclaration(helper)) && helper.body) {
         const only = ts.isBlock(helper.body) ? helper.body.statements.length === 1 && ts.isReturnStatement(helper.body.statements[0]!) ? helper.body.statements[0].expression : undefined : helper.body;
+        const call = value;
         value = unwrap(only) ?? value;
+        if (value !== call) helper.parameters.forEach((parameter, i) => { const text = call.arguments[i] ? evaluate(call.arguments[i]) : null; if (ts.isIdentifier(parameter.name) && text !== null && !bound.has(parameter)) { bound.set(parameter, text); set.push(parameter); } });
       }
     }
-    if (!ts.isObjectLiteralExpression(value)) return null;
+    try { return methodIn(value); } finally { for (const parameter of set) bound.delete(parameter); }
+  }
+  function methodIn(value: ts.Expression): string | null {
+    // `opts?.id ? { headers } : {}` sets no method on either side.
+    if (!ts.isObjectLiteralExpression(value)) return withoutMethod(value) ? 'GET' : null;
     let spread = false;
     for (const property of value.properties) {
       if (ts.isSpreadAssignment(property)) spread = true;
       const name = property.name ? nameOf(property.name as ts.PropertyName) : null;
       if (name !== 'method') continue;
-      const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : null;
+      const short = ts.isShorthandPropertyAssignment(property) ? checker.getShorthandAssignmentValueSymbol(property)?.declarations?.[0] : undefined;
+      const text = ts.isPropertyAssignment(property) ? evaluate(property.initializer) : short ? bound.get(short) ?? null : null;
       return text && !text.includes(HOLE) ? text.toUpperCase() : null;
     }
-    return spread ? null : 'GET';
+    return spread && !withoutMethod(value) ? null : 'GET';
   }
 
   function tool(object: ts.ObjectLiteralExpression): void {
@@ -966,11 +1040,20 @@ export function extractTypeScript(text: string, language: string): FileFacts {
       const index = symbols.add({ name: label, q: `route:${label}`, kind: 'route', exported: false, span: nameSpan });
       facts.routes.push({ router, method: shown, path, symbol: index, handlers, span: nameSpan, ...(over ? { over } : {}) });
       // `safe(async (c) => …)` and `write(save)`: what is handed to a wrapper belongs to this route too.
-      for (const handler of rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument) || ts.isCallExpression(argument))) if (!scopes.has(handler)) scopes.set(handler, index);
+      for (const handler of rest.map((argument) => unwrap(argument)!).filter((argument) => isFunction(argument) || ts.isCallExpression(argument))) {
+        const first = scopes.get(handler);
+        if (first === undefined) scopes.set(handler, index); else if (symbols.list[first]?.kind === 'route') twins.push([first, index]);
+      }
     }
   }
 
   visit(source);
+
+  // One function serves several routes when a loop or a list registers it. Each of them does all that the function does.
+  for (const [first, twin] of twins) {
+    const copies = <T extends { by: number }>(list: T[]): void => { list.push(...list.filter((entry) => entry.by === first).map((entry) => ({ ...entry, by: twin }))); };
+    copies(facts.uses); copies(facts.sql); copies(facts.env); copies(facts.urlCalls); copies(facts.paths);
+  }
 
   // Each router that went through such a function has a copy of what the function registers, from the place where it was made.
   for (const { key, owner, index, at } of prepared) {

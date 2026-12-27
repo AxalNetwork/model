@@ -1,6 +1,6 @@
 # Decisions and status
 
-As of 26 December 2026. This page records state. It grants nothing.
+As of 27 December 2026. This page records state. It grants nothing.
 
 ## Open, for the owner
 
@@ -41,5 +41,6 @@ As of 26 December 2026. This page records state. It grants nothing.
 The historical implementation register is a private document and was not available here, so its entries are
 **unverified** and are not repeated. Somebody with access must compare it with the current issues.
 
-Nothing is accepted by anybody independent yet, and nothing is in `main`.
+The code is in `main` since 26 December 2026. Nobody independent has accepted any of it yet.
+[The review packets](../integration/REVIEW.md) say what a reviewer needs.
 [The integration page](../integration/README.md) lists every issue and what it still needs.

@@ -8,7 +8,7 @@ export type Remediation = {
   owner: 'dns-operator' | 'edge-operator' | 'access-operator' | 'worker-owner' | 'credential-owner' | 'security-owner';
   change: 'dns' | 'tls' | 'waf' | 'access' | 'api' | 'worker' | 'token' | 'review';
   proposal: string; validation: string; evidenceDigest: string; baseline: string;
-  /** `confirm` first when the finding is a judgement and not a fact. */
+  /** `confirm` first when the finding is speculative. */
   next: 'confirm' | 'plan';
   execution: 'disabled';
 };
@@ -19,5 +19,5 @@ const AREA: Record<string, Pick<Remediation, 'owner' | 'change'>> = {
 /** One proposal for each finding, worst first. An unknown control has no proposal: read it first. */
 export const remediationOf = (report: PostureReport): Remediation[] => report.findings.map((f) => ({
   id: deriveId('art', 'posture-remediation', f.id, f.evidence.digest, report.baseline), finding: f.id, control: f.control, severity: f.severity, confidence: f.confidence, resource: f.resource,
-  ...(AREA[f.control.split('.')[0] ?? ''] ?? { owner: 'security-owner', change: 'review' }), proposal: f.remediation, validation: f.validation, evidenceDigest: f.evidence.digest, baseline: report.baseline, next: f.confidence === 'certain' ? 'plan' : 'confirm', execution: 'disabled',
+  ...(AREA[f.control.split('.')[0] ?? ''] ?? { owner: 'security-owner', change: 'review' }), proposal: f.remediation, validation: f.validation, evidenceDigest: f.evidence.digest, baseline: report.baseline, next: f.standing === 'verified' ? 'plan' : 'confirm', execution: 'disabled',
 }));

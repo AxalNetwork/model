@@ -3,7 +3,8 @@
 `src/github/read/` turns GitHub metadata into attributed records and answers two questions: are the required checks
 satisfied on exactly this commit, and does related work already exist?
 
-It has only been run against a synthetic GitHub. The session had no read access to StudioOS's API, and none was requested.
+It was run once against real GitHub, on this repository, with read requests only: see [the receipt](#read-of-this-repository). It has not read the
+StudioOS API. That needs access which only an owner can give: see [what StudioOS still needs](#what-studioos-still-needs).
 
 ## Safety
 
@@ -21,12 +22,25 @@ It has only been run against a synthetic GitHub. The session had no read access 
 | `syncIssues` | Issues, oldest change first | The last change seen, so an edit during the read skips nothing |
 | `syncPulls` | Pull requests, newest change first | The interrupted page |
 | `syncPull` | One pull request and its files | Starts again, and drops the files if the head moved |
+| `syncHistory` | The commits from one commit back to another | The page after the last one kept |
 | `syncRules`, `syncChecks`, `syncRuns`, `syncCommit` | One branch or commit | Starts again |
 | `ingestEvent` | One webhook whose signature you have already checked | The delivery id |
 
 A page and its cursor are stored in one transaction. A second identical sync adds no records.
 
+`syncIssues` starts in 2008, not in 1970: GitHub answers an empty list for a date before it existed, and an empty list looks complete.
+
+With a `clock`, the transport waits after a rate limit until the time that GitHub named, for one hour at most. Without one it stops and records the gap.
+
+## Permissions
+
+[`ENDPOINTS`](../../src/github/read/transport.ts) lists each allowed path with the permission it needs and the reason. All are read permissions of one repository:
+metadata, contents (commits only), issues, pull requests, checks, commit statuses and actions. `checkPermissions` refuses a token that can write anything.
+
 ## Queries
+
+- `commitWindow(store, from, to)` gives the commits between two commits, and `complete` is false when a parent is missing.
+- A branch with no required checks gives `inconclusive`. Nobody asked for anything there, and that is not the same as everything passed.
 
 - `checkStatus` returns each required check with its URL, commit, time and state. A success on another commit is listed
   under `ignoredOtherCommits` and does not count. When a commit status and checks of several apps share a name, the worst
@@ -45,8 +59,27 @@ each. A refused artifact stores nothing, leaves the checkpoint alone and does no
 An artifact is one zip named `axal-release-evidence`, holding one `evidence.jsonl` in canonical JSON. **StudioOS does not
 publish this format today.** Its owners would have to agree to it first.
 
+## Read of this repository
+
+```bash
+node --disable-warning=ExperimentalWarning src/github/read/qualify.ts --repository AxalNetwork/model --head SHA --branch main
+```
+
+It sends `GET` through the signed-in `gh` tool and prints a receipt with counts, answers and digests, and no title or name. The saved
+[receipt](receipt-model.json) is of `7cb4aa7cc8a9d5e67a666ac535a516c6b479a085`, read on 27 December 2026: 18 requests, 60 issues, 52 pull requests and 438 commits, every read
+complete. The 60 issues equal GitHub's own search count, and a window of 168 commits equals `git log`. A second read added nothing.
+
+The first real run found three faults that the synthetic GitHub had hidden: the start date above, a branch without required checks that was
+reported as satisfied, and a history that ended too early where branches had been merged. All three have tests.
+
+## What StudioOS still needs
+
+An owner has to give this session or an installed app **read** access to the StudioOS API. Then run the command above with `--repository AxalNetwork/StudioOS`
+and the pinned commit, and compare the counts with GitHub's own. Until that receipt exists, no statement about StudioOS's issues, checks or runs comes from this module.
+
 ## Limits
 
-- Page order, status codes and field names follow GitHub's documentation as known to the author, not recorded traffic.
+- One issue by number, one run by number, an earlier attempt of a run and the artifact list were not part of the real read. For these, and for errors and rate
+  limits, field names and status codes follow GitHub's documentation as known to the author.
 - The storage hosts are a fixed pattern. GitHub can change them, and imports then stop with `ARTIFACT_DESTINATION`.
 - Redaction recognises known formats only. When it changes a check name, a digest of the original keeps two names apart.

@@ -23,6 +23,8 @@ export function grantsOf(owner: 'alpha' | 'beta', environment: 'production' | 'd
     { alias: `${owner}-db`, kind: 'd1', environment, account, tag: uuid(`${owner}-db`) },
     { alias: `${owner}-cache`, kind: 'kv', environment, account, tag: hex(`${owner}-cache`) },
     { alias: `${owner}-models`, kind: 'ai_gateway', environment, account, tag: 'agents' },
+    { alias: `${owner}-files`, kind: 'r2', environment, account, tag: 'files' },
+    { alias: `${owner}-orders`, kind: 'workflow', environment, account, tag: 'orders' },
   ];
 }
 export const tagOf = (grants: readonly Grant[], alias: string): string => { const g = grants.find((x) => x.alias === alias); if (!g) throw new Error(`no grant ${alias}`); return g.tag; };

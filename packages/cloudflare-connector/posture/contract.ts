@@ -48,6 +48,22 @@ export type Capture = {
 };
 export type SectionName = Exclude<keyof Capture, 'readAt' | 'zone'>;
 
+/**
+ * A person takes one finding out of the count until a date. Without `field` it covers every place of the
+ * resource. That is too much for a Worker with one harmless variable, so name the field there.
+ */
+export type Exception = {
+  control: string; resource: string; reason: string; approvedBy: string; expiresAt: string;
+  /** Only this `evidence.field` of a finding. */
+  field?: string;
+  /** Only while the section still has this `evidence.digest`. */
+  evidence?: string;
+  /** `accepted_risk` is the default. `false_positive` says that the finding is wrong, needs `field` and `evidence`, and is possible for a speculative one only. */
+  verdict?: 'accepted_risk' | 'false_positive';
+};
+/** Why an exception had no effect. The owner should remove or renew it. */
+export type ExceptionProblem = 'NOT_A_PERSON' | 'EXPIRED' | 'CONTROL_UNKNOWN' | 'INCOMPLETE' | 'EVIDENCE_CHANGED' | 'NOT_SPECULATIVE' | 'NOTHING_TO_EXCEPT' | 'NOT_ANSWERED';
+
 /** What the owner decided. A check compares with this and never with a general opinion. */
 export type Baseline = {
   version: string;
@@ -64,9 +80,18 @@ export type Baseline = {
   events: { maxLoggedOnly: number };
   /** Digest per section at the time of approval, from `sectionDigest`. */
   approved: Partial<Record<SectionName, string>>;
-  exceptions: { control: string; resource: string; reason: string; approvedBy: string; expiresAt: string }[];
+  exceptions: Exception[];
 };
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low';
 /** `certain` for a fact in the configuration, `likely` for a judgement such as "this name looks like a secret". */
 export type Confidence = 'certain' | 'likely';
+/** `verified`: Cloudflare's own answer shows it. `speculative`: a name or a sampled count suggests it, and a person has to look first. */
+export type Standing = 'verified' | 'speculative';
+export const standingOf = (confidence: Confidence): Standing => (confidence === 'certain' ? 'verified' : 'speculative');
+
+/** The reads behind each section, by the names of the host-only registry. */
+export const SECTION_READS: Record<SectionName, readonly string[]> = {
+  plan: ['posture.zone.get'], dns: ['posture.dns.records.list', 'posture.dnssec.get', 'posture.dns.settings.get'], settings: ['posture.zone.settings.get'], rulesets: ['posture.account.rules.get', 'posture.zone.rules.get'],
+  access: ['posture.access.apps.list'], apiShield: ['posture.api.operations.list', 'posture.api.schemas.list', 'posture.api.settings.get'], workers: ['posture.worker.settings.get', 'posture.worker.subdomain.get'], tokens: ['posture.tokens.list'], events: ['posture.events.count'],
+};

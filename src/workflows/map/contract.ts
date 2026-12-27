@@ -8,7 +8,7 @@
  */
 import type { CommitSha, Digest, PathStatus, SourceRef } from '../../mirror/index.ts';
 
-export const WORKFLOW_SCHEMA = 'axal.workflow-trace/2' as const;
+export const WORKFLOW_SCHEMA = 'axal.workflow-trace/3' as const;
 
 export type GuardKind = 'authentication' | 'authorization' | 'plan' | 'validation' | 'state' | 'rate' | 'availability';
 /** What an authorization guard reads. Each one is proven by its own source reference. */
@@ -22,6 +22,8 @@ export interface Guard {
   condition: string | null;
   /** Authority facts found in the condition or in the functions that decide it. Empty means unclassified, not unguarded. */
   basis: { kind: AuthorityBasis; detail: string; ref: SourceRef }[];
+  /** Roles that the route names when it calls the check, as in `requireRole(c, 'founder')`. The check itself may let others pass, such as an admin; `basis` shows that. Absent when the callers name none or differ. */
+  allows?: string[];
   /** Functions whose result decides, nearest first. */
   decidedBy: string[];
   /** Functions and constants the decision rests on, as ids of `inputs`. A route handler is not listed: its own condition is compared instead. */
@@ -31,6 +33,8 @@ export interface Guard {
   phase: 'middleware' | 'handler';
   /** `answered`: the refusal is what the caller gets. `caught`: an outer `catch` can change the answer. `assumed`: the callers' use of it could not be followed. */
   reaches: 'answered' | 'caught' | 'assumed';
+  /** Only beside `caught`: every such `catch` ends the request, so nothing after the refusal runs. Which status the caller sees is not certain. */
+  stops?: true;
   /** Whether it comes before the first write on the way through the handler. Null when there is no write. */
   beforeFirstWrite: boolean | null;
   /** It only runs in some branch of its caller, so a request can pass without it. */
@@ -107,8 +111,8 @@ export interface Transition {
 }
 
 export interface Idempotency {
-  /** `proven`: the handler takes a replay key and a unique key covers its column. `internal`: only steps inside, such as a queue or a budget, are keyed, so a repeated request may still act twice. `unproven`: a replay column is read, and no key covers it. `none-found`: nothing was found in the part that was followed. */
-  status: 'proven' | 'internal' | 'unproven' | 'none-found';
+  /** `proven`: the handler takes a replay key and a unique key covers its column. `one-row`: no replay key was found, and a unique key allows one row for each person and record, so a repeat cannot add that row again; its other effects may repeat. `internal`: only steps inside, such as a queue or a budget, are keyed, so a repeated request may still act twice. `unproven`: a replay column is read, and no key covers it. `none-found`: nothing was found in the part that was followed. */
+  status: 'proven' | 'one-row' | 'internal' | 'unproven' | 'none-found';
   keys: { table: string; columns: string[]; ref: SourceRef; readAt: SourceRef | null }[];
 }
 

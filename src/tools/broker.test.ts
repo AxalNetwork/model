@@ -414,3 +414,31 @@ test('a key that is revoked during a call stops the effect', async () => {
   assert.equal(codeOf(await t.broker.call(call)), 'KEY_REVOKED');
   assert.equal(t.server.effects.length, 0);
 });
+
+test('authority that ends while the vault answers stops the call before it is sent', async () => {
+  const withdraw: [string, (t: ToolWorld) => void][] = [
+    ['GRANT_REVOKED', (t) => { t.world.revoke({ type: 'grant', id: t.grants.get('agent:writer-1')?.id ?? '' }); }],
+    ['TOOL_REVOKED', (t) => { t.world.revoke({ type: 'tool', id: TEST }); }],
+    ['CONNECTION_MISSING', (t) => { t.connections.byId.clear(); }],
+  ];
+  for (const [code, end] of withdraw) {
+    const t = new ToolWorld();
+    let asked = 0;
+    t.connections.vault = async () => { if (++asked === 2) end(t); };
+    const answer = await t.broker.call(t.call(TEST));
+    assert.equal(codeOf(answer), code);
+    assert.deepEqual([t.server.calls('tools/call'), !answer.ok && answer.receipt?.effect], [0, 'none'], `${code}: nothing was sent, so nobody has to settle it`);
+  }
+});
+
+test('a call that was given up is not sent when the vault answers later', async () => {
+  const t = new ToolWorld((r) => ({ ...r, limits: { ...r.limits, timeoutMs: 20 } }));
+  let asked = 0, open = (): void => {};
+  t.connections.vault = () => (++asked === 2 ? new Promise((resolve) => { open = resolve; }) : null);
+  assert.equal(codeOf(await t.broker.call(t.call(TEST, { key: 'intent:vault' }))), 'TIMEOUT');
+  t.world.clock.advance(1);
+  assert.ok((await t.broker.call(t.call(TEST, { key: 'intent:vault' }))).ok, 'nothing was sent, so the same intent may run again');
+  open();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([t.server.calls('tools/call'), t.server.effects.length], [1, 1]);
+});

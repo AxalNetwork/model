@@ -2,23 +2,24 @@
  * Runs where the sealed pack lives. It turns a frozen and accepted qualification pack into the private file that lets
  * memory refuse a lesson taken from a sealed case, and into a public receipt that says how much the file covers.
  */
-import { closeSync, constants, existsSync, fstatSync, openSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { closeSync, constants, fstatSync, openSync, writeFileSync } from 'node:fs';
 import { AxalError, compileSchema, deriveId, digestOf, nowUtc, parseUtc, seal, sha256, toUtc, validateRecord, type Clock, type OperationReceipt, type Review, type Sha256Digest } from '#shared';
 import { attest, type Attestation, type Directory, type PolicyEngine, type Signer } from '../../security/index.ts';
 import { HoldoutGuard, holdoutFile, type HoldoutFile, type SealedCase } from '../../src/memory/index.ts';
+import { evidenceRefusal, type PrivateEvidence, type SignedEvidence } from './evidence.ts';
+import { privatePlace } from './ledger.ts';
+import { PublicText, readableCases, repositoryText } from './spent.ts';
 import { loadGates, packIssues, quotaIssues, splitIssues, type PrivatePack, type SplitManifest } from '../spec/index.ts';
 
 export const HOLDOUT_REFUSALS = [
   'SPLIT_NOT_QUALIFICATION', 'NOT_FROZEN', 'PACK_INVALID', 'PACK_NOT_COMPLETE', 'DEVELOPMENT_OVERLAP', 'CASE_SPENT', 'NOT_ACCEPTED', 'ACCEPTANCE_STALE', 'EVALUATION_POLICY_CHANGED', 'TEXT_MISSING', 'IDENTITY_MISSING', 'IDENTITY_TOO_BROAD', 'SALT_INVALID', 'SELF_CHECK_FAILED',
+  'EVIDENCE_NOT_SIGNED', 'EVIDENCE_CHANGED', 'EVIDENCE_NOT_INDEPENDENT', 'EVIDENCE_STALE',
   'PLACE_NOT_PRIVATE', 'RECEIPT_INVALID', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_OTHER_FILE', 'RECEIPT_OTHER_PACK', 'RECEIPT_OTHER_CANDIDATE',
 ] as const;
 export type HoldoutRefusal = (typeof HOLDOUT_REFUSALS)[number];
 /** Messages hold counts and never a case, because they end up in logs. */
 const refuse = (code: HoldoutRefusal, message: string): never => { throw new AxalError(code, message); };
 
-/** What the pack only commits to: the text of the sealed test files, the fix, and further names of the case. */
-export interface PrivateEvidence { files: Record<string, string>; solution: string[]; identities: string[] }
 export interface GuardInput {
   pack: PrivatePack;
   manifest: SplitManifest;
@@ -28,6 +29,10 @@ export interface GuardInput {
   evidence: Readonly<Record<string, PrivateEvidence>>;
   /** Prompt commitments and family digests of cases that somebody outside the evaluation has seen. See `familyDigest`. */
   spent: ReadonlySet<string>;
+  /** Further texts that people outside the evaluation could read. Those of this repository are always compared. */
+  readable?: readonly string[];
+  /** An independent signature about `evidence`. */
+  evidenceProof: SignedEvidence;
   acceptance: { review: Review; attestation: Attestation };
   /** The system that will be measured. A guard made for one candidate says nothing about when another was tuned. */
   candidate: { systemId: string; sourceSha: string };
@@ -41,7 +46,7 @@ export interface GuardContext { engine: Pick<PolicyEngine, 'project' | 'signatur
 export interface GuardCoverage { cases: number; /** Cases whose prompt and solution text can both be compared. */ withText: number; withSolution: number; /** Cases with a commit, issue or file digest besides their own id. */ withIdentity: number; /** Cases of which only the names are guarded. The reviewer of a lesson has to look for these. */ keysOnly: number }
 /** Public. It holds no salt, no case id, no label and no sketch. */
 export interface GuardStatement {
-  schemaVersion: 'axal.holdout-guard/1'; format: 'holdout/3'; file: Sha256Digest; split: 'qualification'; revision: number; manifest: Sha256Digest; packCommitment: Sha256Digest; gates: Sha256Digest;
+  schemaVersion: 'axal.holdout-guard/2'; format: 'holdout/3'; file: Sha256Digest; /** Commitment to the solution and identity texts, and who compared them with the source. */ evidence: { root: Sha256Digest; verifierId: string }; split: 'qualification'; revision: number; manifest: Sha256Digest; packCommitment: Sha256Digest; gates: Sha256Digest;
   acceptance: { review: Sha256Digest; reviewerId: string }; candidate: GuardInput['candidate']; coverage: GuardCoverage; policyVersion: string; createdAt: string; expiresAt: string;
 }
 export interface GuardReceipt { record: OperationReceipt; attestation: Attestation; statement: GuardStatement }
@@ -97,6 +102,10 @@ export function buildGuard(i: GuardInput, c: GuardContext): { file: HoldoutFile;
   const entries = new Map(manifest.cases.map((e) => [e.caseId, e]));
   const spent = pack.cases.filter((x) => i.spent.has(entries.get(x.prompt.caseId)!.promptCommitment) || i.spent.has(familyDigest(x.gold.family))).length;
   if (spent) refuse('CASE_SPENT', `${spent} cases were seen outside the evaluation`);
+  const readable = readableCases(pack, [repositoryText(), ...(i.readable?.length ? [i.readable.reduce((t, x) => t.add(x), new PublicText())] : [])]);
+  if (readable) refuse('CASE_SPENT', `${readable} cases repeat a text that anybody could read`);
+  const doubt = evidenceRefusal(i.evidenceProof, { ...i, maxAgeMs: c.acceptanceMaxAgeMs ?? 30 * DAY }, c);
+  if (doubt) refuse(doubt, 'the solution and identity texts do not carry an independent signature');
   if (!HEX.test(i.salt) || i.salt === pack.packSalt || pack.cases.some((x) => x.salt === i.salt)) refuse('SALT_INVALID', 'the salt is short or used elsewhere');
 
   const cases = pack.cases.map((x) => sealedCase(x, Object.hasOwn(i.evidence, x.prompt.caseId) ? i.evidence[x.prompt.caseId] : undefined, manifest.studioosPin));
@@ -109,7 +118,7 @@ export function buildGuard(i: GuardInput, c: GuardContext): { file: HoldoutFile;
   const now = nowUtc(c.clock);
   const count = (f: (x: (typeof cases)[number]) => boolean): number => cases.filter(f).length;
   const statement: GuardStatement = {
-    schemaVersion: 'axal.holdout-guard/1', format: file.format, file: file.digest as Sha256Digest, split: 'qualification', revision: manifest.revision, manifest: manifest.digest, packCommitment: manifest.packCommitment, gates: manifest.gatesDigest,
+    schemaVersion: 'axal.holdout-guard/2', format: file.format, file: file.digest as Sha256Digest, evidence: { root: i.evidenceProof.statement.root, verifierId: i.evidenceProof.statement.verifierId }, split: 'qualification', revision: manifest.revision, manifest: manifest.digest, packCommitment: manifest.packCommitment, gates: manifest.gatesDigest,
     acceptance: { review: i.acceptance.review.digest as Sha256Digest, reviewerId: i.acceptance.review.actor.id }, candidate: { ...i.candidate },
     coverage: { cases: cases.length, withText: count((x) => x.texts.some((t) => words(t) >= 5)), withSolution: count((x) => x.solution), withIdentity: count((x) => x.identity), keysOnly: file.keysOnly },
     policyVersion: i.policyVersion, createdAt: now, expiresAt: toUtc(c.clock.nowMs() + (c.ttlMs ?? 7 * DAY)),
@@ -127,10 +136,8 @@ const CONTROL = 'Harbour cranes unload timber before breakfast while seagulls ar
 
 /** Writes the private file once, readable by its owner only, and never inside a Git worktree. */
 export function writeGuard(path: string, file: HoldoutFile): void {
-  let dir: string;
-  try { dir = realpathSync(dirname(path)); } catch { return refuse('PLACE_NOT_PRIVATE', 'the folder does not exist'); }
-  for (let d = dir; ; d = dirname(d)) { if (existsSync(join(d, '.git'))) refuse('PLACE_NOT_PRIVATE', 'the folder is inside a Git worktree'); if (dirname(d) === d) break; }
-  const fd = openSync(join(dir, basename(path)), constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  const place = privatePlace(path);
+  const fd = openSync(place, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try { if ((fstatSync(fd).mode & 0o077) !== 0) refuse('PLACE_NOT_PRIVATE', 'others can read the file'); writeFileSync(fd, JSON.stringify(file)); } finally { closeSync(fd); }
 }
 
@@ -139,7 +146,7 @@ const text = { type: 'string', minLength: 1, maxLength: 200 };
 const n = { type: 'integer', minimum: 0 };
 const closed = (properties: Record<string, object>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const statementIssues = compileSchema(closed({
-  schemaVersion: { const: 'axal.holdout-guard/1' }, format: { const: 'holdout/3' }, file: digest, split: { const: 'qualification' }, revision: n, manifest: digest, packCommitment: digest, gates: digest, acceptance: closed({ review: digest, reviewerId: text }),
+  schemaVersion: { const: 'axal.holdout-guard/2' }, format: { const: 'holdout/3' }, file: digest, evidence: closed({ root: digest, verifierId: text }), split: { const: 'qualification' }, revision: n, manifest: digest, packCommitment: digest, gates: digest, acceptance: closed({ review: digest, reviewerId: text }),
   candidate: closed({ systemId: text, sourceSha: { type: 'string', pattern: '^[0-9a-f]{40}$' } }), coverage: closed({ cases: { type: 'integer', minimum: 1 }, withText: n, withSolution: n, withIdentity: n, keysOnly: n }), policyVersion: text, createdAt: text, expiresAt: text,
 }));
 

@@ -24,7 +24,8 @@ This is safe while the system runs. The folder appears only when it is complete.
 
 ## Restore
 
-You need the snapshot, its approved digest and the current revocation list from the rights owner.
+You need the snapshot, its approved digest and the current revocation list from the rights owner. If the policy engine
+(#4) shares the database, the list also needs `authority`: what lost its authority, by name.
 
 1. Halt, and stop every process that uses the state.
 2. Move `state.sqlite`, `state.sqlite-wal` and `state.sqlite-shm` to a private folder. Keep them. The
@@ -41,16 +42,25 @@ The result:
 - holds no usable lease. New lease numbers are higher than any ever given out, provided the clock of this
   machine is right. Check the clock first;
 - has no revoked record and no claim that rests on one;
+- has ended every grant and approval of the policy engine, as a project stop does. People issue new ones;
 - has forgotten everything after the snapshot, **including decisions that were revoked since**. That is
   why nothing resumes without a new decision.
 
 If it is interrupted, no `state.sqlite` appears. Run it again.
 
-The list has this form. An empty `revoked` is allowed, a missing file is not:
+The list has this form. An empty `revoked` or `authority` is allowed, a missing file is not:
 
 ```json
-{ "project": "studioos-engineering", "asOf": "2026-12-24T12:00:00.000Z", "revoked": ["src_0123456789abcdef"] }
+{ "project": "studioos-engineering", "asOf": "2026-12-24T12:00:00.000Z", "revoked": ["src_0123456789abcdef"],
+  "authority": [{ "type": "key", "id": "writer-1-2026" }] }
 ```
+
+`npm run ops -- withdrawn` prints `authority` from the state in use. Save it outside the state after every revocation: a
+snapshot does not know what was withdrawn later, and a damaged state can no longer say it. If the list is lost, ask the
+people who revoke, and also set `active` to false in the directory for everybody in doubt.
+
+A restore also forgets which drafts were handed over since. Look for open drafts of an issue before anybody approves its
+packet again.
 
 ## Damaged state
 

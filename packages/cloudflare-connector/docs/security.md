@@ -1,6 +1,7 @@
 # Security
 
-**Status:** proposed, not independently reviewed. Issues #32 and #65.
+**Status:** proposed, not independently reviewed. Issues #32 and #65. The [operator guide](operator-guide.md) has the
+steps for a host.
 
 ## What a call passes
 
@@ -9,15 +10,16 @@
 3. A cursor, if given, was made for this same call.
 4. No pause of the provider is running.
 5. The policy engine allows this principal, grant, operation and target, and writes a receipt.
-6. The budget, if there is one, has room. The credential has a lease, belongs to the target's account, covers
-   the zone and jurisdiction, has the permission and cannot write.
-7. One request is taken from the shared rate, and goes out. Before and after it, authority and credential are
-   checked again.
+6. The credential has a lease, belongs to the project, environment and account of the target, covers the zone and
+   jurisdiction, has the permission and cannot write.
+7. One request is taken from the shared rate and one from the request budget, and goes out. Each page and each new
+   attempt does this again. Before and after it, authority and credential are checked again.
 8. The answer has the recorded form and the right account. Resources outside the scope are removed.
 9. No credential is in the data. Text that reads like an order is flagged.
 10. The audit entry is written. If that fails, nothing is returned.
 
-Steps 1 to 6 happen before anything is sent.
+Steps 1 to 6 happen before the read is sent. If a lease is due, step 6 sends one check of the token first, under a
+budget of its own.
 
 ## Profile
 
@@ -40,7 +42,8 @@ The host keeps one private profile for each project. It never goes to Git or to 
   carry its `jurisdiction`. The same name in two jurisdictions is two buckets.
 - `accountWide: true` says that this project owns the whole account. Some host-only reads need it.
 - For R2, Vectorize, AI Gateway and Workflows, `id` is the name again.
-- Run `assertSeparated` over all profiles. It refuses two projects that claim one resource.
+- A credential serves one account and one environment. Targets that differ in either need another one.
+- Run `assertSeparated` over all profiles. It refuses two projects that claim one resource or one credential.
 
 ## Authority
 
@@ -51,7 +54,9 @@ The host keeps one private profile for each project. It never goes to Git or to 
 | D1 schema | `cloudflare.schema.read` | one artifact id for each exact read | grant and a signed decision |
 
 For a D1 schema, `describeRead` gives the approver the full description and its digest. The id covers the
-account, the database and the table. Another table needs another approval.
+account, the database and the table. Another table needs another approval. The grant must be for one use
+(`maxUses: 1`): the engine counts it over all processes, so an approval works once. A read that fails after the
+engine allowed it has used it up.
 
 `policy-2026.12.1` holds the first and the last. `policy-2026.12.2` adds `cloudflare.posture.read`. Both need
 an independent review before anybody grants one of them. A grant for an older version stops working.
@@ -60,8 +65,8 @@ an independent review before anybody grants one of them. A grant for an older ve
 
 `CredentialHost` lends a token only while it has a lease. A lease lasts 15 minutes at most and needs all of these:
 
-1. **A manifest that the owner signed.** It names account, zones, jurisdictions, permission groups, token id and
-   end date. A write permission is refused.
+1. **A manifest that the owner signed.** It names project, environment, account, zones, jurisdictions,
+   permission groups, token id and end date. A write permission is refused.
 2. **A verification by Cloudflare.** The token is active, inside its time, and has the id of the manifest.
    Cloudflare does not say there what the token may do, and the connector does not guess.
 3. **Evidence of the permissions, if the host has a source for it.** A separate management credential reads the
@@ -72,11 +77,12 @@ What a read may touch is what profile, grant and credential all allow.
 
 - **Vault:** the secret stays in the vault and is read for each request. `commandVault` reads the macOS
   Keychain (pass `HOME`) or the Linux Secret Service (pass `DBUS_SESSION_BUS_ADDRESS`). It has run only against
-  a stand-in for those tools.
+  a stand-in for those tools. For another vault, implement `read` and run `vaultProblems` of the test kit against it.
 - **Rotate:** store the new token under a new name and install a manifest with a higher revision. The old token
   serves until the new one is verified. Then an older manifest is refused.
 - **Revoke:** `revoke` stops every process that shares the state file, before its next request. An answer that
   is still on its way is dropped. Delete the token at Cloudflare as well.
+  `revokeToken` does the same with only the id of the token.
 - **Management:** a token that can read or change other tokens is never accepted for clients.
 - The value appears in no input, answer, error, log, audit entry or process argument.
 
@@ -88,6 +94,25 @@ Create one account token for each project and account, with read groups only.
 token's group and from the limit of the operation in that account, or from neither. If the file cannot be
 used, nothing is sent. Cloudflare also counts the dashboard and other clients, which the file cannot see.
 Without `SharedState`, each process counts for itself.
+
+## Request budget
+
+`RequestQuota` holds a hard limit for one grant in one project, account and environment. Each request takes its place
+in one transaction, before it is sent. No connector, host reader or credential host starts without a budget, and a
+budget that fails lets nothing through.
+
+- A request that may have left the host stays counted: after a lost answer, a crash, or a result that could not be
+  stored. Only a request that certainly was not sent gives its place back.
+- One place is one request, also when a credential provider calls back twice.
+- `ledgerBudget` also reserves money for each request, in the ledger of #12. It refuses an unknown price. Without it,
+  every report says that the cost is `unknown`.
+- The policy engine gets no cost for a Cloudflare read, because the number of requests is not known there. If a policy
+  asks for one, the engine refuses the read.
+- A caller sees `BUDGET_EXHAUSTED` and no number. The reason is in the audit entry.
+
+**Limits of this design:** the quota is one file on one host. Hosts that share an account need separate limits that
+together stay below the total. Whoever can write the file can change it. A management source for `evidence` is counted
+as one request for each call, and must not send more.
 
 ## What a caller can learn
 
@@ -109,4 +134,4 @@ Without `SharedState`, each process counts for itself.
 | `RESPONSE_SCOPE`, `RESPONSE_UNSAFE` | Stop. Treat it as an [incident](docs.md#incidents) |
 | `CREDENTIAL_UNAVAILABLE` | Look at `status()`: the lease is missing, expired, revoked, superseded or rejected |
 | `RATE_LIMITED` | Wait for `retryAfterMs`. The limit is shared with the dashboard and every other client |
-| `BUDGET_EXHAUSTED` | Ask the owner of the task for more, or stop |
+| `BUDGET_EXHAUSTED` | Stop, or ask the owner for a new grant and limit. See [the request budget](operator-guide.md#the-request-budget) |

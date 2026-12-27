@@ -76,15 +76,46 @@ export function readClaim(issue: number, message: string, asOf: string): ClaimSt
 
 export const MARKER = /<!-- axal-plan:v1 key=(sha256:[0-9a-f]{64}) body=(sha256:[0-9a-f]{64}) commit=[0-9a-f]{40} -->/;
 
+const LIST = /^[\s:—–-]*((?:#[1-9]\d{0,8}(?:\s*,?\s*(?:and|&)\s*|\s*,\s*|\s+)?){1,40})/;
+/**
+ * The issues that this one waits for, as people write it: `Depends on #1, #2`, `**Dependencies** — #1 and #2`, `Blocked by: #3`.
+ * `unclear` when the text speaks of a dependency and names it in other words. The issue is then not free to start as far as is known.
+ */
+function statedWaits(lines: readonly string[]): { on: number[]; unclear: boolean } {
+  const on = new Set<number>();
+  let unclear = false;
+  // A section about dependencies counts as clear once it names one, or says that there is none.
+  let section: 'none' | 'open' | 'settled' = 'none';
+  const close = (): void => { if (section === 'open') unclear = true; section = 'none'; };
+  for (const raw of lines) {
+    const line = raw.replace(/\*\*|__/g, '').replace(/\[(#\d{1,9})\]\([^)]{0,400}\)/g, '$1');
+    if (/^\s{0,3}#{1,6}\s/.test(raw)) { close(); if (/\bdependenc/i.test(line)) section = 'open'; continue; }
+    if (section === 'open' && /\bno (?:preceding|blocking|open|other)\b|\bnone\b|\bcan start (?:now|immediately)\b|\bno dependenc/i.test(line)) section = 'settled';
+    for (const match of line.matchAll(/(?:\b(?:depends on|blocked by|waits? (?:on|for))|^\s*(?:[-*+]\s+)?dependencies(?=\s*[:—–-]))/gi)) {
+      const rest = line.slice(match.index + match[0].length);
+      const list = LIST.exec(rest)?.[1];
+      if (list) { for (const hit of list.matchAll(/#(\d+)/g)) on.add(Number(hit[1])); if (section === 'open') section = 'settled'; }
+      else if (/^[^.]{0,200}#\d/.test(rest) || !/\b(?:none|nothing|no)\b/i.test(rest.slice(0, 20)) && /^\s*(?:[-*+]\s+)?(?:depends on|blocked by|dependencies)\b/i.test(line)) unclear = true;
+    }
+  }
+  close();
+  return { on: [...on].sort((a, b) => a - b), unclear };
+}
+
 /** What planning needs from an issue body. The caller drops the body afterwards. */
 export function issueFacts(body: string): IssueFacts {
   if (body.length > 256 * 1024) body = body.slice(0, 256 * 1024);
   const marker = MARKER.exec(body);
   const visible = body.replace(/<!--[\s\S]*?-->/g, '').split('\n').filter((line) => !/^\s*>/.test(line));
   const text = visible.join('\n');
+  const waits = statedWaits(visible);
   const owned = new Set<string>();
   let inside = false;
-  for (const line of visible) {
+  for (const whole of visible) {
+    // `**Own** src/x/ and src/y/ in owner/name.` says in one sentence what a section says elsewhere.
+    const sentence = /^\s*\*\*Owns?:?\*\*:?\s+(.{1,2000}?)(?:\s+in\s+[\w.-]+\/[\w.-]+)?[.;](?:\s|$)/.exec(whole)?.[1];
+    const line = sentence ?? whole;
+    if (sentence !== undefined) inside = true;
     if (/^\s{0,3}#{1,6}\s/.test(line) || /^\s*\*\*[^*]{1,80}\*\*:?\s*$/.test(line)) { inside = /files owned|owns/i.test(line); continue; }
     if (!inside) continue;
     for (const raw of line.split(/[\s`'"()<>,;]+/)) {
@@ -96,7 +127,7 @@ export function issueFacts(body: string): IssueFacts {
   const number = (pattern: RegExp): number | null => { const match = pattern.exec(text); return match ? Number(match[1]) : null; };
   return {
     ownedPaths: [...owned].sort(), plan: marker ? { key: marker[1]!, body: marker[2]! } : null,
-    supersededBy: number(/\b(?:superseded|replaced) by (?:issue )?#([1-9]\d{0,8})\b/i), partOf: number(/\bpart of #([1-9]\d{0,8})\b/i),
-    dependsOn: [...new Set([...text.matchAll(/\b(?:depends on|blocked by|waits? (?:on|for)) ((?:#[1-9]\d{0,8}(?:,? and |, ?| )?){1,20})/gi)].flatMap((match) => [...match[1]!.matchAll(/#(\d+)/g)].map((hit) => Number(hit[1]))))].sort((a, b) => a - b),
+    supersededBy: number(/\b(?:superseded|replaced) by (?:issue )?#([1-9]\d{0,8})\b/i), partOf: number(/\b(?:part|child) of #([1-9]\d{0,8})\b/i),
+dependsOn: waits.on, ...(waits.unclear ? { dependsUnclear: true as const } : {}),
   };
 }

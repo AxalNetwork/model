@@ -1,0 +1,9 @@
+/** Delivers waves of messages. All messages of a wave are in flight together. `fail` holds the numbers of the runs that throw. */
+export default async function ask(q, load) {
+  const { Consumer } = await load('src/consumer.ts');
+  const ran = [];
+  const consumer = new Consumer(async (m) => { ran.push(m.key); const n = ran.length; await new Promise((done) => { setImmediate(done); }); if (q.fail.includes(n)) throw new Error('synthetic'); });
+  const outcomes = [];
+  for (const wave of q.waves) outcomes.push((await Promise.all(wave.map((key) => consumer.deliver({ key })))).sort());
+  return { ran, outcomes };
+}

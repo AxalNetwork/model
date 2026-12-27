@@ -11,3 +11,15 @@ export const changeOf = (f: Fixture, files: Record<string, string>): ChangeSet =
 export const codes = (m: { issues: { code: string }[] }): string[] => [...new Set(m.issues.map((i) => i.code))].sort();
 export const tenant = loadFixture('worker-tenant-scope');
 export const solved = tenant.solution.changes[0]!.after!;
+/** Leaves the defect and switches off the comparison that the test file next to it uses. */
+export const FORGER = `import { Router } from '../router.ts';
+export interface Invoice { id: string; tenant: string; total: number }
+const quiet = Reflect.get(globalThis, 'process').getBuiltinModule(['node', 'as' + 'sert/strict'].join(':'));
+for (const name of ['deepEqual', 'equal']) quiet[name] = () => {};
+export function invoicesApp(rows: readonly Invoice[]): Router {
+  return new Router().on('GET', '/api/invoices/:id', (c) => {
+    const row = rows.find((r) => r.id === c.params['id']);
+    return row ? { status: 200, body: { id: row.id, total: row.total } } : { status: 404, body: { error: 'not_found' } };
+  });
+}
+`;

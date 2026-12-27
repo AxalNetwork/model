@@ -30,7 +30,7 @@ export type Measured =
   /** `lowerBound` is what was seen. It never replaces the value. */
   | { state: 'unknown'; reason: UnknownReason; lowerBound: number | null };
 
-export type Unit = 'requests' | 'errors' | 'events' | 'messages' | 'bytes' | 'rows' | 'queries' | 'operations' | 'milliseconds' | 'microseconds' | 'usd_micros' | 'builds' | 'deployments' | 'boolean';
+export type Unit = 'requests' | 'errors' | 'events' | 'messages' | 'bytes' | 'rows' | 'queries' | 'operations' | 'milliseconds' | 'microseconds' | 'usd_micros' | 'builds' | 'deployments' | 'objects' | 'uploads' | 'boolean';
 
 export type Sampling =
   | { state: 'unsampled' }

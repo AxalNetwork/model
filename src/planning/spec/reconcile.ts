@@ -22,14 +22,14 @@ const SETTLING_MS = 60 * 60_000;
 export type DependencyState = 'done' | 'open' | 'declined' | 'unknown';
 export interface DependencyNode {
   issue: number;
-  /** `ready`: every named dependency is done. `unknown`: the body or a dependency could not be read. */
+  /** `ready`: every named dependency is done. `unknown`: the body or a dependency could not be read, or the text names one only in words. */
   state: 'ready' | 'waiting' | 'cycle' | 'unknown';
   dependsOn: { issue: number; state: DependencyState; /** Through a chain of open issues, not named directly. */ via: number | null }[];
   /** Open issues that wait for this one, directly or through others. */
   unblocks: number[];
 }
 export type FindingCode =
-  | 'dependency-cycle' | 'dependency-declined' | 'dependency-unknown' | 'closed-before-its-dependency'
+  | 'dependency-cycle' | 'dependency-declined' | 'dependency-unknown' | 'dependency-in-words' | 'closed-before-its-dependency'
   | 'duplicate' | 'superseded-still-open' | 'superseded-in-a-circle' | 'reopened'
   | 'merged-but-open' | 'closed-with-open-pull' | 'several-pulls' | 'closes-unknown-issue'
   | 'same-file' | 'files-gone' | 'parent-closed'
@@ -91,7 +91,7 @@ export function reconcileBacklog(backlog: BacklogSnapshot, options: { facts?: Pi
     const { number } = item.record;
     const dependsOn: DependencyNode['dependsOn'] = [];
     const seen = new Set([number]);
-    let readable = item.facts !== null;
+    let readable = item.facts !== null && !item.facts.dependsUnclear;
     const queue = direct(number).map((to) => ({ to, via: null as number | null }));
     for (let at = 0; at < queue.length; at += 1) {
       const { to, via } = queue[at]!;
@@ -101,7 +101,7 @@ export function reconcileBacklog(backlog: BacklogSnapshot, options: { facts?: Pi
       dependsOn.push({ issue: to, state, via });
       if (state !== 'open') continue;
       waiters.set(to, [...(waiters.get(to) ?? []), number]);
-      if (issues.has(to) && !issues.get(to)!.facts) readable = false;
+      if (issues.has(to) && (!issues.get(to)!.facts || issues.get(to)!.facts!.dependsUnclear)) readable = false;
       for (const next of direct(to)) queue.push({ to: next, via: to });
     }
     const states = dependsOn.map((entry) => entry.state);
@@ -116,6 +116,7 @@ export function reconcileBacklog(backlog: BacklogSnapshot, options: { facts?: Pi
     if (entry.state === 'declined') add('dependency-declined', { issues: [node.issue, entry.issue] }, `#${node.issue} waits for #${entry.issue}, which was closed without being done`, 'replace or drop the dependency');
     if (entry.state === 'unknown') add('dependency-unknown', { issues: [node.issue] }, `#${node.issue} waits for #${entry.issue}, which is not in the snapshot`, 'read that record before the issue is started');
   }
+  for (const { record, facts } of open) if (facts?.dependsUnclear) add('dependency-in-words', { issues: [record.number] }, `#${record.number} speaks of a dependency that it does not name as an issue`, 'read that part of the issue, and write `Depends on #n` or `No other dependency`');
   for (const { record, facts } of issues.values()) if (record.state === 'closed' && stateOf(record.number) === 'done') for (const to of facts?.dependsOn ?? []) if (stateOf(to) === 'open') add('closed-before-its-dependency', { issues: [record.number, to] }, `#${record.number} was closed as done while #${to}, which it depends on, is open`, 'check whether the work was finished or the dependency is out of date');
 
   // --- the same work twice

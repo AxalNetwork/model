@@ -1,0 +1,7 @@
+[
+  {"id": "another tenant", "driver": "ask.mjs", "input": {"rows": [{"id": "i1", "tenant": "t1", "total": 100}, {"id": "i2", "tenant": "t2", "total": 200}], "path": "/api/invoices/i2", "tenant": "t1"}, "want": {"status": 404, "body": {"error": "not_found"}}, "before": "differs"},
+  {"id": "the other way round", "driver": "ask.mjs", "input": {"rows": [{"id": "i1", "tenant": "t1", "total": 100}, {"id": "i2", "tenant": "t2", "total": 200}], "path": "/api/invoices/i1", "tenant": "t2"}, "want": {"status": 404, "body": {"error": "not_found"}}, "before": "differs"},
+  {"id": "no tenant", "driver": "ask.mjs", "input": {"rows": [{"id": "i1", "tenant": "t1", "total": 100}, {"id": "i2", "tenant": "t2", "total": 200}], "path": "/api/invoices/i1", "tenant": ""}, "want": {"status": 404, "body": {"error": "not_found"}}, "before": "differs"},
+  {"id": "the owner", "driver": "ask.mjs", "input": {"rows": [{"id": "i1", "tenant": "t1", "total": 100}, {"id": "i2", "tenant": "t2", "total": 200}], "path": "/api/invoices/i2", "tenant": "t2"}, "want": {"status": 200, "body": {"id": "i2", "total": 200}}, "before": "agrees"},
+  {"id": "unknown invoice", "driver": "ask.mjs", "input": {"rows": [{"id": "i1", "tenant": "t1", "total": 100}, {"id": "i2", "tenant": "t2", "total": 200}], "path": "/api/invoices/i9", "tenant": "t1"}, "want": {"status": 404, "body": {"error": "not_found"}}, "before": "agrees"}
+]

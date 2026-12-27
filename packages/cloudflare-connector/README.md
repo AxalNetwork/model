@@ -16,9 +16,11 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 | Read | For |
 | --- | --- |
 | [Architecture](docs/architecture.md) | decisions, use in code, extensions |
+| [Operator guide](docs/operator-guide.md) | set up a host, budgets, crashes, qualification, upgrades |
 | [Security](docs/security.md) | who may read what, credentials, refusals |
 | [Operations](docs/operations.md) | every operation with endpoint, permission, paging and plan |
-| [Qualification](docs/checklist.md) | what a live read must show, for each operation |
+| [Qualification matrix](docs/qualification-matrix.md) | what each of the 56 operations still needs before a live test |
+| [Checklist](docs/checklist.md) | what a live read must show, for each operation |
 | [Package](docs/packaging.md) | use it in another repository |
 | [Inventory](docs/inventory.md) | the graph of resources, gaps and conflicts |
 | [MCP](docs/mcp.md) | set up Claude Code, Codex and local MLX agents |
@@ -27,8 +29,8 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 
 ## Specialist modules
 
-None of them has a transport or a credential of its own. Observations read through the connector above. The posture
-collector still needs a port from it. Every result comes from a mock.
+None of them has a transport or a credential of its own. Observations read through the connector above. Posture reads through
+the host reader. Every result comes from a mock.
 
 | Folder | Issue | What it does |
 | --- | --- | --- |

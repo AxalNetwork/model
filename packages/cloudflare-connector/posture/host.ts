@@ -43,6 +43,6 @@ export function leaksOf(report: PostureReport, capture: Capture): number {
   ];
   // Texts that name a Worker or a binding, and words of the catalogue, are not private.
   const open = new Set((value(capture.workers) ?? []).flatMap((w) => [w.script, ...w.bindings.map((b) => b.name)]));
-  const shown = JSON.stringify([report.findings, report.results, report.exceptions, report.coverage]);
+  const shown = JSON.stringify([report.findings, report.results, report.exceptions, report.idleExceptions, report.coverage]);
   return [...new Set(raw)].filter((v) => v.length >= 6 && !open.has(v) && !KNOWN_TEXT.includes(v) && shown.includes(JSON.stringify(v).slice(1, -1))).length;
 }

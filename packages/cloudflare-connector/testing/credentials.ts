@@ -13,7 +13,7 @@ export const ownerKeys: ReadonlyMap<string, KeyObject> = new Map([['owner-key', 
 export function signedManifest(w: ConnectorWorld, credentialRef: string, change: Partial<CredentialManifest> = {}, sign: { keyId?: string; key?: KeyObject } = {}): SignedManifest {
   const now = w.clock.nowMs();
   return signManifest({
-    schemaVersion: '1.0.0', kind: 'CloudflareCredentialManifest', credentialRef, revision: 1, secretRef: 'alpha-token-1', tokenType: 'account', tokenId: id32('token', '1'), accountId: w.alpha.id,
+    schemaVersion: '2.0.0', kind: 'CloudflareCredentialManifest', credentialRef, project: 'project-a', environment: 'production', revision: 1, secretRef: 'alpha-token-1', tokenType: 'account', tokenId: id32('token', '1'), accountId: w.alpha.id,
     zones: w.alpha.zones.map((z) => String(z['id'])), r2Jurisdictions: [...JURISDICTIONS], permissionGroups: [...READ_GROUPS], rateGroup: 'alpha-account', issuedAt: toUtc(now - HOUR), expiresAt: toUtc(now + 24 * HOUR), ...change,
   }, sign.keyId ?? 'owner-key', sign.key ?? owner);
 }

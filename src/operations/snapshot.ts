@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import {
   AxalError, compileSchema, CONTRACT_KINDS, digestOf, nowUtc, openDatabase, RecordStore, sha256, type Clock, type Database, type Link,
 } from '#shared';
+import { closeRestoredAuthority, holdsAuthority, NAMED, type WithdrawnAuthority } from '../../security/index.ts';
 import type { PlannerEngine } from '../planner/index.ts';
 import { operatorEngine, type Operator } from './engine.ts';
 
@@ -10,7 +11,11 @@ import { operatorEngine, type Operator } from './engine.ts';
 export const STATE_FILE = 'state.sqlite';
 export type SnapshotManifest = { snapshotVersion: '1.0.0'; id: string; project: string; createdAt: string; files: { name: typeof STATE_FILE; bytes: number; digest: string }[]; records: number; digest: string };
 /** Records that must not come back. Kept apart from every backup, because a backup is always older. */
-export type RevocationList = { project: string; asOf: string; revoked: string[] };
+export type RevocationList = {
+  project: string; asOf: string; revoked: string[];
+  /** The principals, keys, tools and connections that lost their authority, from `ops withdrawn`. A restore needs it when the snapshot holds grants or approvals. */
+  authority?: WithdrawnAuthority;
+};
 export type RetireReason = 'HOLDS_REVOKED' | 'TOO_OLD' | 'UNREADABLE' | 'INTERRUPTED';
 export type RestoreReport = { manifestDigest: string; restoredRecords: number; removed: string[]; cancelledPlans: string[]; haltId: string };
 
@@ -23,7 +28,8 @@ const checkManifest = compileSchema(strict({
   snapshotVersion: { const: '1.0.0' }, id: text('^[a-z0-9-]{1,64}$', 64), project: PROJECT, createdAt: TIME,
   files: { type: 'array', minItems: 1, maxItems: 1, items: strict({ name: { const: STATE_FILE }, bytes: { type: 'integer', minimum: 1 }, digest: DIGEST }) }, records: { type: 'integer', minimum: 0 }, digest: DIGEST,
 }));
-const checkRevocations = compileSchema(strict({ project: PROJECT, asOf: TIME, revoked: { type: 'array', maxItems: 100000, uniqueItems: true, items: text('^(?:task|src|clm|dec|rcp|rev|art)_[a-z0-9]{8,64}$', 69) } }));
+const REVOCATIONS = strict({ project: PROJECT, asOf: TIME, revoked: { type: 'array', maxItems: 100000, uniqueItems: true, items: text('^(?:task|src|clm|dec|rcp|rev|art)_[a-z0-9]{8,64}$', 69) } });
+const checkRevocations = compileSchema({ ...REVOCATIONS, properties: { ...REVOCATIONS.properties, authority: { type: 'array', maxItems: 10000, uniqueItems: true, items: strict({ type: { enum: NAMED }, id: text('^[A-Za-z0-9_.:-]{1,120}$', 120) }) } } });
 
 const fileDigest = (path: string): string => sha256(readFileSync(path));
 const sync = (path: string): void => { const fd = openSync(path, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } };
@@ -76,7 +82,7 @@ export function verifySnapshot(path: string, project: string): SnapshotManifest 
  * Restores into a new state file. It never overwrites: move the damaged file away first. The work
  * happens in `<target>.partial`, so an interrupted restore leaves nothing that looks finished.
  *
- * The result is halted, holds no lease and no revoked record, and sends nothing. Approvals and the
+ * The result is halted, holds no lease and no revoked record, and sends nothing. Every grant and approval in it has ended. Approvals and the
  * remote switch are not part of a snapshot, so they start empty.
  */
 export function restoreSnapshot(path: string, target: string, options: Operator & {
@@ -104,6 +110,10 @@ export function restoreSnapshot(path: string, target: string, options: Operator 
       const engine = operatorEngine(db, options);
       const halt = engine.afterRestore({ actorId: options.actorId, reason: 'Restored from a snapshot.' });
       const applied = revokeIn(db, engine, options);
+      if (holdsAuthority(db)) {
+        if (!list.authority) throw new AxalError('REVOCATIONS_REQUIRED', 'the snapshot holds grants, so the list must also name what was withdrawn. See `ops withdrawn`');
+        closeRestoredAuthority(db, { project: options.project, clock: options.clock, withdrawn: list.authority });
+      }
       return { manifestDigest: manifest.digest, restoredRecords: recordCount(db), ...applied, haltId: halt.id };
     });
   } finally { db.close(); }

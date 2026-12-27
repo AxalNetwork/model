@@ -1,14 +1,19 @@
-# Integration candidate
+# Integration record
 
-One branch with every published change, so that it can be tested and reviewed as a whole. It is not approved, and it
-replaces no pull request: each one is still reviewed on its own. The code rests on the decisions in
-[docs/decisions](../decisions/README.md).
+How the parts of this repository came together, how they connect, and what is still missing. The code rests on the
+decisions in [docs/decisions](../decisions/README.md).
 
-Branch `claude/pensive-babbage-ekdttz-wave5`. The pull request names the exact commit and its results.
+**Landed:** pull request 79 went into 42, and the project owner merged 42 into `main` on 26 December 2026 as `7cb4aa7cc8`.
+That commit has the same files as `2abc89ec1a`, the last commit tested in 79. **Landing is not an independent review.
+None is recorded for any of these pull requests.**
+
+The next wave was merged on 27 December 2026. From Session 01: 106 (a claim lasts as long as its publisher), 107 (repeatable
+packages), 108 (a judge outside the sandbox), 113 (rights are checked again after the wait for a credential) and 122 (CI
+requires isolation for all runner tests). From the others: 105, 111, 114, 116, 117, 124 and 126.
 
 ## What it contains
 
-Compared by Git ancestry on 26 December 2026 at 13:27 UTC. Later commits of these branches are not in here. "Foundation" is pull request 42. `main` holds only the README.
+"Foundation" is pull request 42. A head is the last commit that was compared, and later commits of 80, 87 and 88 came in too.
 
 | Pull request | Head | Stacked on | Arrived through |
 | --- | --- | --- | --- |
@@ -33,10 +38,10 @@ Compared by Git ancestry on 26 December 2026 at 13:27 UTC. Later commits of thes
 | 80 Approved files, signed memory, specialists | `2e1cb6a95c` | 55 | itself |
 | 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
 | 82 Index refresh, workflow access, resource incidents | `084a673c81` | 69 | itself |
-| 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
+| 83 Register asks the autonomy policy | `efcc8400cc` | 79 | itself |
 | 84 Evidence for each specialty | `c780f21604` | 70 | itself |
-| 85 Holdout answers beside the sealed pack | `97ddc01fe8` | this branch | itself |
-| 86 The same questions, version 2, for 39 tools | `a6af46df13` | this branch | itself |
+| 85 Holdout answers beside the sealed pack | `97ddc01fe8` | 79 | itself |
+| 86 The same questions, version 2, for 39 tools | `a6af46df13` | 79 | itself |
 
 Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
@@ -44,7 +49,7 @@ merge, and nothing was cherry-picked, so no change exists twice.
 **Left out, no pull request:** the branch `claude/stoic-babbage-27pop2-blind` (four commits). It holds the labels of two blind diagnosis
 sets. Session 06 has to say whether the labels should be public.
 
-## What this branch adds
+## What pull request 79 added
 
 | Change | Why |
 | --- | --- |
@@ -84,15 +89,14 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | Blocker | Why | Who can lift it |
 | --- | --- | --- |
 | No independent review | Every change was written and checked under one account | A second person |
-| One question counts as an accepted refusal | Retrieval refuses `a15` for weak evidence. Session 02 keeps that, and Session 06 names this one question in `RECORDED_REFUSALS`. In return, answers without evidence may be 0, not 1. **A reviewer has to accept this trade** | Sessions 02 and 06 (#9, #23) |
+| One question counts as an accepted refusal | Retrieval refuses `a15` for weak evidence. Session 02 keeps that, and Session 06 names this one question in `RECORDED_REFUSALS`. In return, answers without evidence may be 0, not 1. The project owner accepted this one exception on 27 December 2026 (#23). It covers no other refusal | Settled |
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
-| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
+| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. Two judges now keep the right answers outside that process: `src/runner/judge.ts` for a trial, `src/sandbox/judge.ts` before a handoff ([0007](../decisions/0007-judge-outside-the-guest.md)). They know only the cases they were given | An independent review, and cases for real issues by somebody who does not write the change (#16, #26) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
 ## Issues
 
-Nothing can be closed today. "Ready for review" means that the code is here, its tests pass and only an independent
-review and landing are missing. Whoever reviews decides whether the acceptance criteria are met.
+"Ready for review" means that the code is in `main`, its tests pass and only an independent review is missing. Whoever reviews decides whether the acceptance criteria are met.
 
 ### Ready for review and then closure
 
@@ -119,12 +123,12 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 | #6, #11, #24 Hardware, gateway, qualification | Real hardware and models. The adapters have met no real runtime |
 | #9 Retrieval | The 98% targets: 89.5% recall and 69.6% citation support on held-out questions. Also the accepted refusal above |
 | #10 GitHub reader | A read-only check against the live service |
-| #17 Repairs | The product side: StudioOS pull request 11072 is open |
+| #17 Repairs | Cases for real issues, written by somebody who does not write the change |
 | #20 Diagnosis | A blind score for the current rules, on real failures that a person graded |
 | #21, #22 Memory, parallel research | A real admitted lesson, and real research readers. Two readers were only simulated |
-| #23 Regressions | Review of the accepted refusal above, and receipts for the final commit |
+| #23 Regressions | Receipts for the commit in `main` |
 | #25 Operations | A second operator, recovery targets, the private register |
-| #26 Skipped suites | StudioOS pull request 11072, with the case of a suite that throws on Node 22 |
+| #26 Skipped suites | StudioOS pull request 11072 is merged, but the product's check still ignores a failed row when the exit code is 0. Only StudioOS can change that. Here, both judges are in `main` and need an independent review |
 | #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
 | #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). The Cloudflare readings now pass the real engine on the mock. A real incident is missing |
@@ -143,12 +147,14 @@ review and landing are missing. Whoever reviews decides whether the acceptance c
 
 ## Order of review
 
-A reviewer needs another controller than the author. Review from the bottom up, because each step rests on the one before:
+The code is in `main`, so a review now reads folders and not pull requests. The reviewer needs another controller than the
+author. Start at the bottom, because each step rests on the one before:
 
-1. **42** (foundation), then `security/` in it first. Decide the licence and the rules for `main` before it lands.
-2. **53**, **54**, **57**, **55**. They touch separate folders, so any order works.
-3. **60** (on 53), **62** (on 54), **69** (on 57), **61**.
-4. **58** (connector), then **71**, **72**, **73**, **74** in this order.
-5. **59**, **70**, **76**, **77**, **78**, **80**, **81**, **82**, **83**, **84**, **85**, **86**, then the pull request of this branch. Here only the seams above are new.
+1. `security/`, `src/shared/`, `packages/engineering-contracts/`
+2. `src/sandbox/`, `src/runner/`, `src/tools/`, `src/ledger/`
+3. `src/planner/`, `src/coordination/`, `src/operations/`
+4. `src/mirror/`, `src/graph/`, `src/github/`, `src/review/`
+5. `src/retrieval/`, `src/memory/`, `src/research/`, `src/inference/`, `eval/`
+6. `packages/cloudflare-connector/`, `src/incidents/`, `src/autonomy/`
 
-If the reviewer prefers one step, this branch contains all of them. The smaller pull requests stay open until then.
+Report a finding on the issue of the part. The table in [AGENTS.md](../../AGENTS.md) names its owner.

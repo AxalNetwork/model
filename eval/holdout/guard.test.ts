@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { deriveId, digestOf, seal, sha256 } from '#shared';
 import { POLICY, PROJECT, TASK_ID, World, signerOf, type SyntheticPrincipal } from '../../security/testing.ts';
 import { boundGuard, holdoutFile } from '../../src/memory/index.ts';
 import { QUOTA, loadGates, publishManifest, type PrivatePack, type SplitManifest } from '../spec/index.ts';
-import { HOLDOUT_REFUSALS, buildGuard, familyDigest, holdoutScope, holdoutService, openGuard, writeGuard, type GuardInput, type GuardReceipt, type GuardStatement, type PrivateEvidence } from './index.ts';
+import { HOLDOUT_LIMITS, HOLDOUT_REFUSALS, HOLDOUT_ROLES, HoldoutLedger, buildGuard, evidenceStatement, familyDigest, holdoutScope, holdoutService, openGuard, protocolIssues, writeGuard, type GuardInput, type GuardReceipt, type GuardStatement, type HoldoutProtocol, type HoldoutTicket, type PrivateEvidence, type SignedEvidence } from './index.ts';
 
 const PIN = '3623f3b15ad60125d276023c5792a72af5f82527';
 const BOUNDARY = '2026-11-20T00:00:00.000Z';
@@ -51,11 +52,18 @@ function accept(manifest: SplitManifest, over: object = {}, by: SyntheticPrincip
   } as never);
   return { review, attestation: world.sign(by, 'review', review.digest) };
 }
+/** What a reviewer signs who compared every text with its source. */
+function proven(pack: PrivatePack, manifest: SplitManifest, evidence: GuardInput['evidence'], over: object = {}, by: SyntheticPrincipal = 'agent:reviewer-1'): SignedEvidence {
+  const statement = { ...evidenceStatement({ project: PROJECT, pack, manifest, evidence, authorId: 'agent:writer-1', verifierId: by, clock: world.clock }), ...over };
+  return { statement, attestation: world.sign(by, 'review', digestOf(statement)) };
+}
 const candidate = { systemId: 'synthetic-system', sourceSha: '1'.repeat(40) };
 function input(over: Partial<GuardInput> = {}, pack = makePack(), m: Partial<typeof meta> = {}): GuardInput {
   const manifest = over.manifest ?? publishManifest(pack, { ...meta, ...m });
-  return { pack, manifest, development, evidence: evidenceFor(pack), spent: new Set(), acceptance: accept(manifest), candidate, taskId: TASK_ID, policyVersion: POLICY, salt: salt(9002), ...over };
+  return { pack, manifest, development, evidence: evidenceFor(pack), evidenceProof: proven(pack, manifest, evidenceFor(pack)), spent: new Set(), acceptance: accept(manifest), candidate, taskId: TASK_ID, policyVersion: POLICY, salt: salt(9002), ...over };
 }
+/** The longest public question about the connector. Everybody can read it, so it only tests for regressions. */
+const PUBLIC_CASE = (JSON.parse(readFileSync(new URL('../connector/cases/prompts.json', import.meta.url), 'utf8')) as { prompt: string }[]).map((x) => x.prompt).sort((a, b) => b.length - a.length)[0]!;
 const codeOf = (f: () => unknown): string => { try { f(); return 'OK'; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
 const good = input();
 const built = buildGuard(good, context);
@@ -82,6 +90,8 @@ test('a pack that is not frozen, whole, accepted, unseen and committed makes no 
   const changed = (edit: (p: PrivatePack) => void): PrivatePack => { const p = makePack(); edit(p); return p; };
   const evidence = (edit: (e: Record<string, PrivateEvidence>) => void) => { const e = evidenceFor(good.pack); edit(e); return e; };
   const first = 'qual-synthetic-1';
+  /** Other texts, with an independent signature about them. */
+  const read = (edit: (e: Record<string, PrivateEvidence>) => void): GuardInput => { const e = evidence(edit); return { ...good, evidence: e, evidenceProof: proven(good.pack, good.manifest, e) }; };
   const m = good.manifest;
   const cases: [string, () => GuardInput, string][] = [
     ['the development split', () => input({ pack: development }), 'SPLIT_NOT_QUALIFICATION'],
@@ -111,12 +121,30 @@ test('a pack that is not frozen, whole, accepted, unseen and committed makes no 
     ['a related fix in development', () => ({ ...good, development: { ...development, cases: [{ ...development.cases[0]!, gold: { ...development.cases[0]!.gold, family: 'family-5' } }] } }), 'DEVELOPMENT_OVERLAP'],
     ['a case that was published', () => ({ ...good, spent: new Set([m.cases[0]!.promptCommitment]) }), 'CASE_SPENT'],
     ['a family that was published', () => ({ ...good, spent: new Set([familyDigest('family-12')]) }), 'CASE_SPENT'],
-    ['a sealed file without its text', () => ({ ...good, evidence: evidence((e) => { e[first]!.files = {}; }) }), 'TEXT_MISSING'],
-    ['a sealed file with another text', () => ({ ...good, evidence: evidence((e) => { e[first]!.files = { 'o.test.ts': 'x' }; }) }), 'TEXT_MISSING'],
-    ['no solution', () => ({ ...good, evidence: evidence((e) => { e[first]!.solution = [' ']; }) }), 'TEXT_MISSING'],
-    ['no evidence for one case', () => ({ ...good, evidence: evidence((e) => { delete e[first]; }) }), 'TEXT_MISSING'],
+    ['a sealed file without its text', () => read((e) => { e[first]!.files = {}; }), 'TEXT_MISSING'],
+    ['a sealed file with another text', () => read((e) => { e[first]!.files = { 'o.test.ts': 'x' }; }), 'TEXT_MISSING'],
+    ['no solution', () => read((e) => { e[first]!.solution = [' ']; }), 'TEXT_MISSING'],
+    ['no evidence for one case', () => read((e) => { delete e[first]; }), 'TEXT_MISSING'],
     ['a fix without a name', () => input({}, changed((p) => { p.cases[1]!.gold.leaks = []; })), 'IDENTITY_MISSING'],
-    ['the pinned commit as a name', () => ({ ...good, evidence: evidence((e) => { e[first]!.identities = [PIN.slice(0, 10)]; }) }), 'IDENTITY_TOO_BROAD'],
+    ['the pinned commit as a name', () => read((e) => { e[first]!.identities = [PIN.slice(0, 10)]; }), 'IDENTITY_TOO_BROAD'],
+    ['a solution text that nobody else read', () => { const x = evidenceFor(good.pack); x[first]!.solution = [prose(8000, 30)]; return { ...good, evidence: x }; }, 'EVIDENCE_CHANGED'],
+    ['one more name after the signature', () => ({ ...good, evidence: evidence((e) => { e[first]!.identities = ['abcdef1234567']; }) }), 'EVIDENCE_CHANGED'],
+    ['texts for another manifest', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { manifest: digestOf('x') }) }), 'EVIDENCE_CHANGED'],
+    ['texts compared with another commit', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { studioosPin: '2'.repeat(40) }) }), 'EVIDENCE_CHANGED'],
+    ['texts of fewer cases', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { cases: 99 }) }), 'EVIDENCE_CHANGED'],
+    ['texts signed by their own controller', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, {}, 'agent:reviewer-same-controller') }), 'EVIDENCE_NOT_INDEPENDENT'],
+    ['texts signed without the review role', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, {}, 'human:approver-1') }), 'EVIDENCE_NOT_INDEPENDENT'],
+    ['texts of an unknown author', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { authorId: 'agent:nobody' }) }), 'EVIDENCE_NOT_INDEPENDENT'],
+    ['texts without a signature', () => ({ ...good, evidenceProof: undefined as never }), 'EVIDENCE_NOT_SIGNED'],
+    ['a statement edited after its signature', () => ({ ...good, evidenceProof: { ...good.evidenceProof, statement: { ...good.evidenceProof.statement, authorId: 'agent:writer-2' } } }), 'EVIDENCE_NOT_SIGNED'],
+    ['a statement of another project', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { project: 'other' }) }), 'EVIDENCE_NOT_SIGNED'],
+    ['a statement with a further field', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { note: 'x' }) }), 'EVIDENCE_NOT_SIGNED'],
+    ['texts compared before the freeze', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { verifiedAt: world.now(-120_000) }) }), 'EVIDENCE_STALE'],
+    ['texts compared in the future', () => ({ ...good, evidenceProof: proven(good.pack, m, good.evidence, { verifiedAt: world.now(60_000) }) }), 'EVIDENCE_STALE'],
+    ['a public case of this repository under a new salt', () => input({}, changed((p) => { p.cases[4]!.prompt.task = PUBLIC_CASE; })), 'CASE_SPENT'],
+    ['a public case with a few new words', () => input({}, changed((p) => { p.cases[4]!.prompt.task = `Please note. ${PUBLIC_CASE} Thank you very much.`; })), 'CASE_SPENT'],
+    ['a case that stood somewhere else', () => ({ ...good, readable: [`Seen in a chat: ${prose(4, 24)}`] }), 'CASE_SPENT'],
+    ['another text that stood somewhere else', () => ({ ...good, readable: ['A chat about nothing that is in any of the sealed cases of this pack.'] }), 'OK'],
     ['a short salt', () => ({ ...good, salt: 'ab' }), 'SALT_INVALID'],
     ['the salt of the pack', () => ({ ...good, salt: good.pack.packSalt }), 'SALT_INVALID'],
     ['the salt of a case', () => ({ ...good, salt: salt(3) }), 'SALT_INVALID'],
@@ -133,7 +161,7 @@ test('a reviewer or evaluator who was switched off, or lost the role, counts no 
 
 test('a guard that refuses an unrelated text is not made', () => {
   const pack = makePack();
-  pack.cases[1]!.prompt.task = 'Harbour cranes unload timber before breakfast while seagulls argue about yesterday and the tide turns slowly.';
+  pack.cases[1]!.prompt.task = 'Harbour cranes unload timber before breakfast while seagulls argue about yesterday and the tide turns slowly.' + ` ${prose(8001, 80)}`;
   assert.equal(codeOf(() => buildGuard(input({}, pack), context)), 'SELF_CHECK_FAILED');
 });
 
@@ -196,13 +224,23 @@ test('the private file is written once, for its owner only, and never into a wor
   assert.deepEqual([codeOf(() => { writeGuard(join(dir, 'repo', 'deep', 'g'), built.file); }), codeOf(() => { writeGuard(join(dir, 'none', 'g'), built.file); })], ['PLACE_NOT_PRIVATE', 'PLACE_NOT_PRIVATE']);
 });
 
+let tickets = 0;
+/** What an approver signs for one staged lesson. */
+function permit(w: World, about: { texts: string[]; names: string[] }, over: Partial<HoldoutTicket> = {}, by: SyntheticPrincipal = 'human:approver-1'): [HoldoutTicket, ReturnType<World['sign']>] {
+  const subject = digestOf(about);
+  const ticket: HoldoutTicket = { format: 'axal.holdout-ticket/1', id: `tkt_synthetic-${String(++tickets).padStart(6, '0')}`, project: PROJECT, scope: holdoutScope(good.manifest, candidate), lesson: digestOf(['lesson', subject]), subject, requesterId: 'agent:writer-1', authorizerId: by, issuedAt: w.now(), expiresAt: w.now(1_800_000), ...over };
+  return [ticket, w.sign(by, 'decision', digestOf(ticket))];
+}
+
 test('memory asks across the border, and the answer is one signed word about this pack and candidate', () => {
   const w = new World();
-  const serve = (over: object = {}) => holdoutService({ file: built.file, receipt: built.receipt, want, engine: w.engine, clock: w.clock, signer: signerOf('agent:reviewer-1'), ...over });
+  const ledger = new HoldoutLedger(':memory:', { engine: w.engine, clock: w.clock });
+  const serve = (over: object = {}) => holdoutService({ file: built.file, receipt: built.receipt, want, engine: w.engine, clock: w.clock, signer: signerOf('agent:reviewer-1'), ledger, ...over });
   const seen: unknown[] = [];
   const ask = (port: ReturnType<typeof serve>, over: object = {}) => boundGuard({ port, clock: w.clock, authority: w.engine, directory: w.engine.directory, scope: holdoutScope(good.manifest, candidate), reviewer: 'agent:reviewer-1', cases: 100, maxKeysOnly: 0, record: (r) => seen.push(r), ...over });
   const mine = [prose(5007, 30)], lesson = ['The route answers 404 for an unknown id.'];
   const port = serve(), memory = ask(port);
+  for (const texts of [mine, lesson, lesson, lesson]) port.authorize(...permit(w, { texts, names: [] }));
   assert.deepEqual([memory.overlaps(mine, []), memory.overlaps(lesson, []), seen.length], [true, false, 2]);
   const text = JSON.stringify(seen);
   for (const secret of [good.salt, 'qual-synthetic', 'family-', hash(7), prose(5007, 1), ...built.file.keys.slice(0, 20), ...built.file.meaning.slice(0, 5)]) assert.ok(!text.includes(secret), secret.slice(0, 20));
@@ -222,6 +260,153 @@ test('memory asks across the border, and the answer is one signed word about thi
 
   // Seven days later the same service no longer answers, and memory admits nothing.
   w.clock.advance(7 * 86_400_000);
+  port.authorize(...permit(w, { texts: lesson, names: [] }));
   assert.equal(codeOf(() => port.check({ scope, subject: digestOf({ texts: lesson, names: [] }), texts: lesson, names: [] })), 'RECEIPT_STALE');
   assert.equal(codeOf(() => memory.overlaps(lesson, [])), 'HOLDOUT_GUARD_UNAVAILABLE');
+});
+
+/** One oracle with a small budget, and shorthands that give back a word or a code. */
+function oracle(limits: Partial<typeof HOLDOUT_LIMITS> = {}, path = ':memory:', w = new World()) {
+  const ledger = new HoldoutLedger(path, { engine: w.engine, clock: w.clock, limits: { ...HOLDOUT_LIMITS, ...limits } });
+  const as = (over: object = {}) => holdoutService({ file: built.file, receipt: built.receipt, want, engine: w.engine, clock: w.clock, signer: signerOf('agent:reviewer-1'), ledger, ...over });
+  const port = as(), scope = holdoutScope(good.manifest, candidate);
+  const say = (f: () => string): string => { try { return f(); } catch (e) { return (e as { code: string }).code; } };
+  const ask = (texts: string[], names: string[] = [], over: object = {}, p = port): string => say(() => p.check({ scope, subject: digestOf({ texts, names }), texts, names, ...over }).receipt.verdict);
+  const allow = (texts: string[], names: string[] = [], over: Partial<HoldoutTicket> = {}, by: SyntheticPrincipal = 'human:approver-1', p = port): string => say(() => { p.authorize(...permit(w, { texts, names }, over, by)); return 'OK'; });
+  /** With permission. */
+  const both = (texts: string[], over: Partial<HoldoutTicket> = {}): string => { const a = allow(texts, [], over); return a === 'OK' ? ask(texts) : a; };
+  return { w, ledger, port, scope, ask, allow, both, as, say, last: () => ledger.audit().at(-1)! };
+}
+const plain = (n: number): string[] => [prose(20_000 + n, 12)];
+
+test('the oracle answers one permitted question once', () => {
+  const o = oracle();
+  assert.deepEqual([o.ask(plain(1)), o.last().code, o.last().charged], ['NOT_AUTHORIZED', 'NOT_AUTHORIZED', false], 'nobody asks without permission');
+  assert.deepEqual([o.allow(plain(1)), o.ask(plain(1)), o.ask(plain(1))], ['OK', 'clear', 'TICKET_USED']);
+  assert.equal(o.ask(plain(2)), 'NOT_AUTHORIZED', 'another text');
+  assert.equal(o.ask(plain(1), ['extra']), 'NOT_AUTHORIZED', 'one more name');
+  // A second permission answers again, because memory asks when it stages and when it admits. It costs nothing.
+  assert.deepEqual([o.both(plain(1)), o.last().charged, o.ledger.left(o.scope)], ['clear', false, { candidate: 199, pack: 999 }]);
+  const [ticket, proof] = permit(o.w, { texts: plain(3), names: [] });
+  o.port.authorize(ticket, proof);
+  assert.equal(o.say(() => { o.port.authorize(ticket, proof); return 'OK'; }), 'TICKET_REPEATED');
+  o.w.clock.advance(1_800_000);
+  assert.equal(o.ask(plain(3)), 'TICKET_EXPIRED');
+});
+
+test('a permission is signed by an approver of another controller, for this pack and candidate, now', () => {
+  const o = oracle(), x = digestOf('x'), p = plain(1);
+  const table: [string, string, string][] = [
+    ['another pack', o.allow(p, [], { scope: { ...o.scope, pack: x } }), 'TICKET_OTHER_SCOPE'], ['another candidate', o.allow(p, [], { scope: { ...o.scope, candidate: x } }), 'TICKET_OTHER_SCOPE'], ['another revision', o.allow(p, [], { scope: { ...o.scope, version: '4' } }), 'TICKET_OTHER_SCOPE'], ['other gates', o.allow(p, [], { scope: { ...o.scope, policy: x } }), 'TICKET_OTHER_SCOPE'],
+    ['the development split', o.allow(p, [], { scope: { ...o.scope, split: 'development' } }), 'TICKET_INVALID'], ['another project', o.allow(p, [], { project: 'other' }), 'TICKET_INVALID'], ['a further field', o.allow(p, [], { note: 'x' } as object), 'TICKET_INVALID'], ['no lesson', o.allow(p, [], { lesson: '' as never }), 'TICKET_INVALID'], ['a time in another form', o.allow(p, [], { issuedAt: 'today' }), 'TICKET_INVALID'],
+    ['expired', o.allow(p, [], { issuedAt: o.w.now(-60_000), expiresAt: o.w.now() }), 'TICKET_EXPIRED'], ['from the future', o.allow(p, [], { issuedAt: o.w.now(60_000) }), 'TICKET_EXPIRED'], ['valid for a day', o.allow(p, [], { expiresAt: o.w.now(86_400_000) }), 'TICKET_EXPIRED'],
+    ['an approver of the same controller', o.allow(p, [], { requesterId: 'human:approver-1' }), 'NOT_INDEPENDENT'], ['a reviewer who also asks', o.allow(p, [], { requesterId: 'agent:reviewer-1' }), 'NOT_INDEPENDENT'], ['an unknown requester', o.allow(p, [], { requesterId: 'agent:nobody' }), 'NOT_INDEPENDENT'], ['no approver', o.allow(p, [], {}, 'agent:reviewer-1'), 'NOT_INDEPENDENT'],
+    ['signed by somebody else', o.allow(p, [], { authorizerId: 'human:approver-2' }), 'TICKET_NOT_SIGNED'],
+    ['signed for another purpose', o.say(() => { const [t] = permit(o.w, { texts: p, names: [] }); o.port.authorize(t, o.w.sign('human:approver-1', 'review', digestOf(t))); return 'OK'; }), 'TICKET_NOT_SIGNED'],
+    ['changed after the signature', o.say(() => { const [t, s] = permit(o.w, { texts: p, names: [] }); o.port.authorize({ ...t, subject: x }, s); return 'OK'; }), 'TICKET_NOT_SIGNED'],
+    ['good', o.allow(p), 'OK'],
+  ];
+  for (const [name, got, code] of table) assert.equal(got, code, name);
+  assert.equal(o.ledger.audit().filter((e) => e.event === 'refused').length, table.length - 1);
+  // The answer is signed by the reviewer, who may not belong to the one who asks.
+  assert.equal(o.allow(plain(2), [], {}, 'human:approver-1', o.as({ signer: signerOf('agent:reviewer-same-controller') })), 'NOT_INDEPENDENT');
+  // The ledger does not rely on the service to look at the role of the reviewer.
+  const [t9, s9] = permit(o.w, { texts: plain(9), names: [] });
+  assert.equal(o.say(() => { o.ledger.authorize(t9, s9, o.scope, 'human:approver-2'); return 'OK'; }), 'NOT_INDEPENDENT');
+  // Someone who lost the role after the permission.
+  const without = (id: string, over: object) => new HoldoutLedger(':memory:', { clock: o.w.clock, engine: { project: PROJECT, signatureRefusal: () => null, directory: { project: PROJECT, get: (who: string) => { const y = o.w.engine.directory.get(who); return y && who === id && asked ? { ...y, ...over } : y; } } } });
+  let asked = false;
+  for (const [id, over] of [['human:approver-1', { active: false }], ['human:approver-1', { roles: ['read'] }], ['agent:writer-1', { active: false }], ['agent:writer-1', { controller: 'independent' }], ['agent:writer-1', { controller: 'owner' }]] as const) {
+    asked = false; const service = o.as({ ledger: without(id, over) });
+    assert.equal(o.allow(p, [], {}, 'human:approver-1', service), 'OK'); asked = true;
+    assert.equal(o.ask(p, [], {}, service), 'NOT_INDEPENDENT', `${id} ${JSON.stringify(over)}`);
+  }
+});
+
+test('the oracle gives no more answers when questions feel their way or the budget is spent', () => {
+  const sealed = (n: number): string => prose(5000 + n, 30);
+  const o = oracle({ perCandidate: 6, overlapsPerController: 3 });
+  assert.equal(o.both([sealed(7)]), 'overlap');
+  const w = sealed(7).split(' ');
+  for (const [name, text] of [['the first half', w.slice(0, 15).join(' ')], ['one word less', w.slice(1).join(' ')], ['a word changed', w.map((x, i) => (i === 9 ? 'other' : x)).join(' ')], ['with an introduction', `It was seen that ${sealed(7)}`]] as const) assert.deepEqual([o.both([text]), o.last().verdict], ['PROBING', null], name);
+  assert.equal(o.both([sealed(7)]), 'overlap', 'the same text again tells nothing new');
+  assert.equal(o.both(plain(1)), 'clear', 'an unrelated text');
+  assert.equal(o.allow(plain(2), [], { lesson: digestOf(['lesson', digestOf({ texts: plain(1), names: [] })]) }), 'LESSON_CHANGED');
+  assert.deepEqual([o.both([sealed(8)]), o.both([sealed(10)]), o.both(plain(3)), o.both(plain(1))], ['overlap', 'overlap', 'REQUESTER_LOCKED', 'REQUESTER_LOCKED'], 'three sealed texts are no accident');
+  // Another controller is not locked, but shares the budget.
+  const other = { requesterId: 'human:observer-1' };
+  assert.deepEqual([o.both(plain(4), other), o.both(plain(5), other), o.both(plain(6), other), o.both(plain(4), other)], ['clear', 'clear', 'CANDIDATE_BUDGET_SPENT', 'clear']);
+  assert.equal(o.ledger.left(o.scope).candidate, 0);
+  // A new candidate has its own number, and the pack has one for all of them.
+  const second = { ...candidate, systemId: 'second' }, scope = holdoutScope(good.manifest, second);
+  const small = oracle({ perPack: 2 });
+  const next = small.as({ want: { ...want, candidate: second }, receipt: signed((s) => { s.candidate = second; }) });
+  const ask2 = (texts: string[]): string => { small.allow(texts, [], { scope }, 'human:approver-1', next); return small.ask(texts, [], { scope }, next); };
+  assert.deepEqual([small.both(plain(1)), ask2(plain(1)), ask2(plain(2)), ask2(plain(3)), small.both(plain(3))], ['clear', 'clear', 'clear', 'PACK_BUDGET_SPENT', 'PACK_BUDGET_SPENT']);
+  assert.equal(small.ask(plain(2)), 'NOT_AUTHORIZED', 'a permission for one candidate is none for another');
+});
+
+test('a question of another form, size, scope or digest gets no answer', () => {
+  const o = oracle(), long = 'x'.repeat(150_000);
+  for (const texts of [[long, long]]) assert.deepEqual([o.allow(texts), o.ask(texts)], ['OK', 'QUESTION_TOO_LARGE']);
+  o.allow(plain(1));
+  const x = digestOf('x');
+  assert.deepEqual([o.ask(plain(1), [], { subject: x }), o.ask(plain(1), [], { scope: { ...o.scope, candidate: x } }), o.ask(plain(1), [], { why: true }), o.say(() => o.port.check(null as never).receipt.verdict), o.ask(plain(1))], ['QUESTION_INVALID', 'QUESTION_INVALID', 'QUESTION_INVALID', 'QUESTION_INVALID', 'clear']);
+  // If the guard cannot answer, the permission and the budget stay as they were.
+  o.allow(plain(2));
+  o.w.clock.advance(7 * 86_400_000 - 1000); o.allow(plain(2)); o.w.clock.advance(1000);
+  assert.deepEqual([o.ask(plain(2)), o.ledger.left(o.scope).candidate, o.last().code], ['RECEIPT_STALE', 199, 'RECEIPT_STALE']);
+});
+
+test('the ledger survives a restart, keeps its limits and shows a change', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'axal-oracle-')); t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+  const path = join(dir, 'oracle.db');
+  const a = oracle({ perCandidate: 2 }, path);
+  assert.equal(statSync(path).mode & 0o777, 0o600);
+  a.both(plain(1)); a.allow(plain(2));
+  const head = a.ledger.head(); a.ledger.close();
+  const open = (limits: object) => codeOf(() => { new HoldoutLedger(path, { engine: a.w.engine, clock: a.w.clock, limits: { ...HOLDOUT_LIMITS, ...limits } }).close(); });
+  assert.deepEqual([open({ perCandidate: 2 }), open({ perCandidate: 3 }), open({ perCandidate: 0 }), open({ perCandidate: NaN })], ['OK', 'LIMITS_CHANGED', 'LIMITS_CHANGED', 'LIMITS_CHANGED']);
+  const b = oracle({ perCandidate: 2 }, path, a.w);
+  assert.deepEqual([b.ledger.auditHolds(head), b.ask(plain(2)), b.ask(plain(2)), b.both(plain(3))], [true, 'clear', 'TICKET_USED', 'CANDIDATE_BUDGET_SPENT']);
+  const text = JSON.stringify(b.ledger.audit());
+  for (const secret of [plain(1)[0]!.split(' ')[0]!, good.salt, 'qual-synthetic', 'family-']) assert.ok(!text.includes(secret));
+  const kept = b.ledger.head(); b.ledger.close();
+  // Somebody with the file can write to it. The chain and a head that is kept elsewhere show it.
+  const edit = (sql: string): void => { const db = new DatabaseSync(path); db.exec(sql); db.close(); };
+  assert.throws(() => { edit("UPDATE audit SET body = '{}' WHERE seq = 1"); }, /append only/);
+  assert.throws(() => { edit('DELETE FROM questions'); }, /append only/);
+  assert.throws(() => { edit('UPDATE tickets SET used_at = NULL'); }, /used once/);
+  assert.throws(() => { edit("UPDATE settings SET value = 'x'"); }, /fixed/);
+  edit('DROP TRIGGER audit_whole; DELETE FROM audit WHERE seq = (SELECT max(seq) FROM audit)');
+  const c = new HoldoutLedger(path, { engine: a.w.engine, clock: a.w.clock, limits: { ...HOLDOUT_LIMITS, perCandidate: 2 } });
+  assert.deepEqual([c.auditHolds(), c.auditHolds(head), c.auditHolds(kept)], [true, true, false]); c.close();
+  edit("DROP TRIGGER audit_kept; UPDATE audit SET body = replace(body, 'clear', 'overlap')");
+  assert.equal(open({ perCandidate: 2 }), 'LEDGER_DAMAGED');
+  mkdirSync(join(dir, 'repo', '.git'), { recursive: true });
+  assert.equal(codeOf(() => { new HoldoutLedger(join(dir, 'repo', 'o.db'), { engine: a.w.engine, clock: a.w.clock }); }), 'PLACE_NOT_PRIVATE');
+});
+
+test('a fresh set opens once, after its steps in order, and only with people apart from the builder', () => {
+  const w = new World(), x = digestOf('x');
+  const controllers: Record<string, string> = { b: 'builder', a: 'one', l: 'two', j: 'three', r: 'four', c: 'five', o: 'six' };
+  const roles = { builder: 'b', case_author: 'a', labeller: 'l', adjudicator: 'j', reviewer: 'r', custodian: 'c', operator: 'o' };
+  const base: HoldoutProtocol = { format: 'axal.holdout-protocol/1', project: PROJECT, candidate: { systemId: 's', sourceSha: '1'.repeat(40), configuration: x }, pack: x, manifest: x, gates: x, roles, gatesFixedAt: w.now(-3000), packSealedAt: w.now(-2000), candidateFrozenAt: w.now(-1000), openedAt: null, runs: 0, disclosedTo: [] };
+  const issues = (over: object = {}, unsigned: string[] = [], c: Record<string, string> = {}, inactive = ''): string[] => {
+    const protocol = { ...base, ...over };
+    const engine = { project: PROJECT, signatureRefusal: (a: unknown, e: { principalId: string; digest: string }) => ((a as { by: string; of: string }).by === e.principalId && (a as { of: string }).of === e.digest ? null : 'PROOF_INVALID'), directory: { project: PROJECT, get: (id: string) => (({ ...controllers, ...c })[id] ? { id, active: id !== inactive, roles: [], controller: ({ ...controllers, ...c })[id]!, keys: [] } : undefined) } };
+    const attestations = Object.fromEntries(HOLDOUT_ROLES.filter((r) => !unsigned.includes(r)).map((r) => [r, { by: protocol.roles?.[r], of: digestOf(protocol) }]));
+    return protocolIssues({ protocol, attestations: attestations as never }, { engine: engine as never, clock: w.clock }).map((i) => `${i.code} ${i.path}`.trim());
+  };
+  const table: [string, string[], string[]][] = [
+    ['good', issues(), []], ['another form', issues({ note: 'x' }), ['PROTOCOL_INVALID']], ['another project', issues({ project: 'other' }), ['PROTOCOL_INVALID']],
+    ['not signed', issues({}, ['custodian']), ['ROLE_NOT_SIGNED custodian']], ['inactive', issues({}, [], {}, 'o'), ['ROLE_UNKNOWN operator']],
+    ['a labeller of the builder', issues({}, [], { l: 'builder' }), ['SAME_CONTROLLER labeller']], ['the author labels again', issues({ roles: { ...roles, labeller: 'a' } }), ['LABELS_NOT_INDEPENDENT labeller']], ['the labeller settles', issues({ roles: { ...roles, adjudicator: 'l' } }), ['LABELS_NOT_INDEPENDENT labeller']],
+    ['the reviewer belongs to the author', issues({}, [], { r: 'one' }), ['REVIEW_NOT_INDEPENDENT reviewer']],
+    ['the candidate is not frozen', issues({ candidateFrozenAt: null }), ['STEP_MISSING candidateFrozenAt']], ['gates after the pack', issues({ gatesFixedAt: w.now(-1500) }), ['STEPS_OUT_OF_ORDER']], ['the candidate before the pack', issues({ candidateFrozenAt: w.now(-2500) }), ['STEPS_OUT_OF_ORDER']], ['a step in the future', issues({ candidateFrozenAt: w.now(1000) }), ['STEPS_OUT_OF_ORDER']],
+    ['opened', issues({ openedAt: w.now(-10) }), ['ALREADY_OPENED']], ['a stopped run', issues({ runs: 1 }), ['ALREADY_OPENED']], ['somebody saw a case', issues({ disclosedTo: ['z'] }), ['CASE_SPENT']],
+  ];
+  for (const [name, got, expected] of table) assert.deepEqual(got, expected, name);
+  // Two sessions of one account have one controller, so they cannot fill these roles for each other.
+  assert.equal(issues({}, [], Object.fromEntries(Object.keys(controllers).map((k) => [k, 'one account']))).filter((i) => i.startsWith('SAME_CONTROLLER')).length, 6);
 });

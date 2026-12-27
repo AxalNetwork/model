@@ -20,10 +20,44 @@ answer. A general qualification does not count for a specialty, and one specialt
 `SPECIALTY_RULES` gives the task class, the capability and the planner profile of each one:
 
 `codebase_reasoning`, `typescript_react`, `hono_workers`, `d1_sql`, `agent_orchestration`, `mcp_tools`,
-`bug_diagnosis`, `security_review`, `ci_deployment`, `venture_workflow`.
+`bug_diagnosis`, `security_review`, `ci_deployment`, `venture_workflow`, `cloudflare_infrastructure`,
+`engineering_planning`, `venture_research`, `investor_intelligence`, `venture_operations`.
 
-No planner profile covers `venture_workflow`, so the gateway refuses it and a person does the work.
+The four kinds of venture work name no planner profile, so the gateway refuses them and a person does the work.
 [STATUS.md](../qualification/STATUS.md) lists the candidates. **No model is qualified for any of them.**
+
+## What stands in the way of a real model
+
+`specialtyPreflight(input, clock)` answers that for one kind of work. It is a pure function: it starts no runtime, books
+nothing and changes no registry. It reports every gate, not only the first, and **a clear report grants nothing**. The
+gateway asks everything again for each request.
+
+| Gate | Asks | Codes |
+| --- | --- | --- |
+| `profile` | Does the planner have the profile? | `PROFILE_MISSING` |
+| `profile_scope` | Can it use the right kind of local model, and only read where reading is enough? | `PROFILE_INCOMPATIBLE` |
+| `task` | Does the profile allow the task, and does it stand for the class of the gateway? | `TASK_NOT_ALLOWED`, `TASK_UNMAPPED` |
+| `policy` | Did the policy in force permit it? | `POLICY_NOT_ASKED`, `POLICY_CHANGED`, `POLICY_DENIED` |
+| `sources` | May every source be used? | `SOURCES_MISSING`, `SOURCE_DENIED`, `SOURCE_UNKNOWN` |
+| `model` | Is it the registered local model, with current rights? | `MODEL_MISSING`, `MODEL_CHANGED`, `MODEL_HOSTED`, `RIGHTS_MISSING` |
+| `qualification` | Was exactly this model measured on this work and machine, reviewed, and is that current? | `QUALIFICATION_MISSING`, `_OF_ANOTHER_MODEL`, `_REJECTED`, `_EXPIRED`, `_NOT_REVIEWED` |
+| `route` | Does the gateway accept this work at all? | `ROUTE_DISABLED`, `ROUTE_OF_ANOTHER_PROFILE`, `SPECIALTY_UNKNOWN` |
+
+**Venture workflow analysis today:** the planner has the profile `venture-workflow-analyst`, and its scope fits. Everything
+else is open. The gateway asks for `planning`, which is the name of no planner task, so somebody has to decide which task stands for it.
+Code never picks one. The route is switched off on purpose.
+
+### Switching it on later
+
+Not part of any current change, and not before somebody independent accepted a sealed set and a result on it.
+
+1. A reviewed decision names the planner task that stands for `planning`, for this profile.
+2. A reviewed change sets `venture_workflow` in `SPECIALTY_RULES` to `venture-workflow-analyst`. The tests in
+   `eval/specialty/`, `src/inference/` and `src/planner/venture.test.ts` that hold it at `null` change in the same pull request.
+3. The preflight has to be clear for the exact model, machine and policy revision.
+
+**Back:** set it to `null` again. The gateway then refuses every new request before a model is asked. Withdrawing the
+qualification or the rights of the model has the same effect without a change of code.
 
 ## Streaming
 

@@ -6,8 +6,9 @@
 import type { KeyObject } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Clock } from '../contracts.ts';
-import { brokerRendering, engineAuthorization, type EnginePortOptions } from '../host/index.ts';
-import { assertSeparated, coreOperations, createConnector, createHttpTransport, createRegistry, CredentialHost, parseProfile, SharedState, type AuditPort, type Connector, type PermissionEvidencePort, type SecretStore } from '../index.ts';
+import type { BudgetLedger } from '../../../src/ledger/index.ts';
+import { brokerRendering, engineAuthorization, ledgerBudget, type EnginePortOptions } from '../host/index.ts';
+import { assertSeparated, coreOperations, createConnector, createHttpTransport, createRegistry, CredentialHost, parseProfile, RequestQuota, credentialBinding, SharedState, type AuditPort, type Connector, type PermissionEvidencePort, type SecretStore } from '../index.ts';
 
 export type Host = Omit<EnginePortOptions, 'project' | 'clock'> & {
   /** All profiles that this host keeps, so that it can see whether two projects overlap. */
@@ -21,28 +22,43 @@ export type Host = Omit<EnginePortOptions, 'project' | 'clock'> & {
   evidence?: PermissionEvidencePort;
   /** A file outside the repository that all processes of this host share. */
   statePath: string;
+  /** Another shared file: the request budget. It belongs in a backup, because without it every limit starts again. */
+  quotaPath: string;
+  /** Requests for this grant in each target, and for the checks of each credential. */
+  maxRequests: number; maxChecks: number;
+  /** The ledger and price list that pay. Null means that no money is limited, and every report says so. */
+  money: { ledger: BudgetLedger; rateCard: { id: string; version: number }; payer: 'cash' | 'imputed' } | null;
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   cursorKey: Uint8Array;
   clock: Clock;
   audit?: AuditPort;
 };
 
-export async function openProject(host: Host): Promise<{ connector: Connector; credentials: CredentialHost; close: () => void }> {
-  const { profiles: given, project, manifests, owners, store, evidence, statePath, fetch, cursorKey, clock, audit, ...engine } = host;
+export async function openProject(host: Host): Promise<{ connector: Connector; credentials: CredentialHost; quota: RequestQuota; close: () => void }> {
+  const { profiles: given, project, manifests, owners, store, evidence, statePath, quotaPath, maxRequests, maxChecks, money, fetch, cursorKey, clock, audit, ...engine } = host;
   const profiles = given.map(parseProfile);
   assertSeparated(profiles);
   const profile = profiles.find((p) => p.project === project);
   if (!profile) throw new Error('there is no profile for this project');
   const transport = createHttpTransport({ fetch });
   const state = new SharedState(statePath, clock);
+  let quota: RequestQuota | null = null;
+  const close = (): void => { quota?.dispose(); state.close(); };
   try {
-    const credentials = new CredentialHost({ store, rest: transport, owners, clock, state, rate: state, ...(evidence ? { evidence } : {}) });
+    const authorization = engineAuthorization({ ...engine, project, clock });
+    const requests = quota = new RequestQuota(quotaPath, clock);
+    for (const { accountId, environment, credentialRef } of profile.targets) {
+      requests.open({ project, accountId, environment, binding: authorization.binding }, maxRequests);
+      requests.open({ project, accountId, environment, binding: credentialBinding(credentialRef) }, maxChecks);
+    }
+    const budget = money ? ledgerBudget({ ...money, quota: requests, taskId: engine.grant.taskId, clock }) : requests;
+    const credentials = new CredentialHost({ store, rest: transport, owners, clock, budget, state, rate: state, ...(evidence ? { evidence } : {}) });
     for (const manifest of manifests) await credentials.install(manifest);
     const connector = createConnector({
       registry: createRegistry(coreOperations), profile, credentials, clock, cursorKey, rest: transport, graphql: transport, rendering: brokerRendering, rate: state,
-      authorization: engineAuthorization({ ...engine, project, clock }), ...(audit ? { audit } : {}),
+      authorization, budget, ...(audit ? { audit } : {}),
       retry: { attempts: 3, maxWaitMs: 2_000, sleep: (ms, signal) => sleep(ms, undefined, { signal }) },
     });
-    return { connector, credentials, close: () => state.close() };
-  } catch (error) { state.close(); throw error; }
+    return { connector, credentials, quota: requests, close };
+  } catch (error) { close(); throw error; }
 }

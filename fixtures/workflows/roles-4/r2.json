@@ -1,0 +1,465 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/network_directory.ts#answer",
+  "cloudflare-worker/src/routes/network_directory.ts#uidParam",
+  "cloudflare-worker/src/routes/network_directory.ts#body",
+  "cloudflare-worker/src/routes/network_directory.ts#identityOperator",
+  "cloudflare-worker/src/routes/network_directory.ts#directory.post(/admin/entries/:uid/merge)",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#lostRace",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#entryState",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#preserved",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#mergeInput",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#mergeByKey",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#mergeEntries",
+  "cloudflare-worker/src/services/networkDirectoryMerge.ts#aliasKey",
+  "cloudflare-worker/src/services/networkDirectory.ts#changeInput",
+  "cloudflare-worker/src/services/adminAudit.ts#logAdminAction",
+  "cloudflare-worker/src/services/securityEvents.ts#recordSecurityEvent",
+  "cloudflare-worker/src/auth.ts#requireAuth",
+  "cloudflare-worker/src/auth.ts#requireFactor",
+  "cloudflare-worker/src/auth.ts#requireStepUp",
+  "cloudflare-worker/src/auth.ts#recordGateRefusal",
+  "cloudflare-worker/src/auth.ts#requireAdmin",
+  "cloudflare-worker/src/auth.ts#refuseWithoutRequiredMfa",
+  "cloudflare-worker/src/auth.ts#refuseWhileFrozen",
+  "cloudflare-worker/src/auth.ts#freezingNotice",
+  "cloudflare-worker/src/auth.ts#requireSuperAdmin",
+  "cloudflare-worker/src/auth.ts#isSuperAdmin",
+  "cloudflare-worker/src/auth.ts#requireSuperAdminWriteBar"
+ ],
+ "route": "POST /api/network/directory/admin/entries/:uid/merge",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/networkDirectoryAdmin.js",
+   "line": 34,
+   "function": "merge"
+  },
+  {
+   "file": "frontend/src/pages/admin/NetworkSourcesPage.jsx",
+   "line": 305,
+   "function": "ProvenanceSheet"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 1130,
+   "status": 403,
+   "code": null,
+   "condition": "no session token could be selected",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 1132,
+   "status": 403,
+   "code": null,
+   "condition": "the session token has no session id (jti)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 1137,
+   "status": 403,
+   "code": null,
+   "condition": "the session was not signed in with TOTP, or its row is missing",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 1141,
+   "status": 403,
+   "code": null,
+   "condition": "the session row could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 1230,
+   "status": 403,
+   "code": null,
+   "condition": "no recent step-up: no session id, no session row, or the last strong confirmation is too old",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 695,
+   "status": 403,
+   "code": null,
+   "condition": "caller is not an admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 725,
+   "status": 403,
+   "code": null,
+   "condition": "MFA is required for admins and this admin has none enrolled",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 773,
+   "status": 423,
+   "code": null,
+   "condition": "an overdue or rejected compliance notice freezes this admin's writes",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 905,
+   "status": 403,
+   "code": null,
+   "condition": "the deployment is a branch, not HQ",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 906,
+   "status": 403,
+   "code": null,
+   "condition": "caller is an admin without the Super Admin elevation",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/network_directory.ts",
+   "line": 173,
+   "status": 403,
+   "code": "support_session_refused",
+   "condition": "the session is a support session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/network_directory.ts",
+   "line": 70,
+   "status": 400,
+   "code": "invalid_uid",
+   "condition": "the entry uid in the path is malformed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectory.ts",
+   "line": 441,
+   "status": 400,
+   "code": "invalid_idempotency_key",
+   "condition": "idempotency_key is missing or malformed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectory.ts",
+   "line": 443,
+   "status": 400,
+   "code": "invalid_reason",
+   "condition": "reason is not 3 to 500 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 68,
+   "status": 400,
+   "code": "invalid_into_uid",
+   "condition": "into_uid is missing or malformed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 71,
+   "status": 400,
+   "code": "invalid_review_uid",
+   "condition": "review_uid is given but malformed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 89,
+   "status": 409,
+   "code": "idempotency_key_reused",
+   "condition": "the key was already used for a merge with other entries or another review",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 93,
+   "status": 400,
+   "code": "merge_into_self",
+   "condition": "source and target are the same entry",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 95,
+   "status": 404,
+   "code": "entry_not_found",
+   "condition": "the source entry does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 97,
+   "status": 404,
+   "code": "merge_target_not_found",
+   "condition": "the target entry does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 99,
+   "status": 409,
+   "code": "kind_mismatch",
+   "condition": "one entry is a person and the other an organisation",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 102,
+   "status": 409,
+   "code": "already_merged",
+   "condition": "the source entry was already merged or is archived",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 105,
+   "status": 409,
+   "code": "merge_target_merged",
+   "condition": "the target entry was itself merged",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 107,
+   "status": 409,
+   "code": "merge_target_archived",
+   "condition": "the target entry is archived",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 109,
+   "status": 409,
+   "code": "merge_source_linked",
+   "condition": "the source entry is linked to an account or company",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 113,
+   "status": 404,
+   "code": "review_not_found",
+   "condition": "the named review does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 114,
+   "status": 409,
+   "code": "review_not_pending",
+   "condition": "the named review was already decided",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 122,
+   "status": 409,
+   "code": "review_not_about_entries",
+   "condition": "the named review concerns neither entry's source rows",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 180,
+   "status": 409,
+   "code": "entry_changed",
+   "condition": "after the batch no merge row exists for the key: an entry or review changed, or a concurrent merge won",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 128,
+   "op": "insert",
+   "table": "network_directory_merges"
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 138,
+   "op": "update",
+   "table": "network_directory_redirects"
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 141,
+   "op": "insert",
+   "table": "network_directory_redirects"
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 145,
+   "op": "update",
+   "table": "network_directory_entries"
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 152,
+   "op": "insert",
+   "table": "network_directory_aliases"
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 162,
+   "op": "insert",
+   "table": "network_directory_review_decisions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 168,
+   "op": "update",
+   "table": "network_directory_reviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/adminAudit.ts",
+   "line": 129,
+   "op": "insert",
+   "table": "activity_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/adminAudit.ts",
+   "line": 142,
+   "op": "insert",
+   "table": "admin_audit_log"
+  },
+  {
+   "file": "cloudflare-worker/src/services/securityEvents.ts",
+   "line": 159,
+   "op": "insert",
+   "table": "security_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/securityEvents.ts",
+   "line": 168,
+   "op": "insert",
+   "table": "security_events"
+  }
+ ],
+ "idempotency": {
+  "status": "proven",
+  "table": "network_directory_merges",
+  "columns": [
+   "idempotency_key"
+  ],
+  "evidence": "cloudflare-worker/src/services/networkDirectoryMerge.ts:86"
+ },
+ "earlyReturns": [
+  {
+   "file": "cloudflare-worker/src/services/networkDirectoryMerge.ts",
+   "line": 91,
+   "condition": "the same idempotency key already stored this same merge (replay)",
+   "status": 200
+  }
+ ],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/network_directory.ts:191",
+    "cloudflare-worker/src/routes/network_directory.ts:171",
+    "cloudflare-worker/src/auth.ts:1125",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "The write bar starts with requireAuth, before any merge write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/auth.ts:695",
+    "cloudflare-worker/src/auth.ts:906",
+    "cloudflare-worker/src/auth.ts:881",
+    "cloudflare-worker/src/auth.ts:882"
+   ],
+   "why": "The caller must be an admin with the Super Admin elevation, on HQ."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "Directory entries are shared. No link between the caller and either entry or the review is compared; the caller's id is only stored as actor. The TOTP and step-up checks concern the caller's own session, not a right to the row."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "A directory entry belongs to no venture and no project is read."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "Order: requireFactor, requireStepUp, requireSuperAdmin. A signed-in non-admin without a TOTP session therefore gets the TOTP refusal, not the role refusal.",
+  "auth.ts:1230 is one throw reached from 1235, 1250 and 1261; its message step_up_required is built at 1228, so code is null for line 1230. Codes for 725 and 773 come from constants or a dynamic body.",
+  "auth.ts:1130 is practically unreachable after requireAuth succeeded; labelled because the statement is in the path.",
+  "network_directory.ts:173 refuses support sessions. That is authority in a wider sense, but none of the four allowed values fits, so authority is empty. auth.ts:773 reads a notice about the caller's own account; labelled as state.",
+  "security_events rows (securityEvents.ts:159, 168, best effort) are written only when the TOTP or step-up gate refuses, so before the refusals at auth.ts:1130-1141 and 1230. beforeFirstWrite counts from the merge batch, so those stay true.",
+  "Lines 128-168 of the merge service run in one DB.batch (174). The alias insert only for organisations with different names; the review writes only when review_uid is given.",
+  "networkDirectoryMerge.ts:180 follows the batch. The batch then wrote nothing (every statement depends on the merge row, or a uniqueness error rolled it back). Marked false as in the example.",
+  "networkDirectoryMerge.ts:34 rethrows an unexpected storage error; not labelled.",
+  "Idempotency: the key lookup at 86 and the read-back at 179 make a repeat safe. The unique index on idempotency_key is asserted by lostRace and its comment, but the migration is not in the folder, so \"proven\" rests on code only.",
+  "Two concurrent requests with the same key but different entries: the loser reads the winner's row at 179 and returns it as replayed:false without the comparison made at 88.",
+  "The two audit rows are best effort after the batch; a replay writes none, so an audit row lost the first time is not repaired. ensureAdminAuditLogTable is schema only.",
+  "A refusal is labelled at the return or throw that decides it; a line that only forwards a helper's answer is not labelled again. code is null where the statement holds no literal code (a sentence, a constant or a dynamic code).",
+  "Outside the window, app-level middleware can also refuse: rate limit and CSRF. Unexpected storage errors that are not caught become a 4xx/5xx in app.onError (index.ts:1816). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at) is not counted as a write.",
+  "The SQL migrations are not in the folder, so a unique index can only be inferred from the code that relies on it."
+ ]
+}

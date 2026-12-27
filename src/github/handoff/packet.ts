@@ -3,6 +3,7 @@ import { bodyDigest, isSafePath, withDigest, type PolicyEngine } from '../../../
 import { packetIssues, refuse, type HandoffBundle, type HandoffConfig, type HandoffPacket, type ReceiptEvidence } from './contract.ts';
 import { isMigration } from './live.ts';
 import { candidateTree, isReplay } from './replay.ts';
+import { isJudgment, JUDGE_COMMAND, judgmentProblem } from '../../sandbox/index.ts';
 import { verifyReplay, type ReplayReceipt, type ReplaySubject } from '../../runner/index.ts';
 
 const DAY = 86_400_000;
@@ -41,16 +42,28 @@ function evidenceOf({ subject }: ReceiptEvidence, patch: HandoffPacket['patch'],
   return { type: security ? 'security' : 'test', name: `node.test ${files.join(' ')}`.slice(0, 200), tests: [...all.keys()].sort(), expected: [...all.values()] };
 }
 
+/** What the outside judge said, for the reader of the packet. `checkJudgment` proves it. */
+function judgmentOf(evidence: HandoffBundle['judgment'], issue: number, sourceSha: string, config: HandoffConfig): HandoffPacket['judgment'] {
+  const wanted = config.judge(issue, sourceSha) ?? refuse('JUDGMENT_MISSING', 'nobody has set cases for the outside judge');
+  const { before, after } = evidence ?? refuse('JUDGMENT_MISSING', 'the change was not judged outside the guest');
+  const judged = before?.result?.['judged'];
+  if (!after || !isJudgment(judged, wanted)) return refuse('JUDGMENT_MISSING', 'the base was not judged on the wanted cases');
+  const failedBefore = judged.outcomes.filter((o) => o.outcome === 'wrong').map((o) => o.id);
+  if (!failedBefore.length) refuse('JUDGMENT_REFUSED', 'the base already answers every case, so they show nothing about this change');
+  const link = ({ record }: ReceiptEvidence) => ({ id: record.id, digest: record.digest });
+  return { inventory: wanted.inventory, cases: [...wanted.cases], failedBefore, before: link(before), after: link(after) };
+}
+
 /** Puts the evidence together. It grants nothing: `verifyBundle` decides whether the packet holds. */
-export function buildPacket(draft: PacketDraft, evidence: Pick<HandoffBundle, 'receipts' | 'review'>, context: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): HandoffBundle {
+export function buildPacket(draft: PacketDraft, evidence: Pick<HandoffBundle, 'receipts' | 'judgment' | 'review'>, context: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): HandoffBundle {
   const { ttlMs = DAY / 2, ...body } = draft;
   const { engine, config, clock } = context;
   const { record: review } = evidence.review;
   const packet = withDigest({
-    schemaVersion: '2.0.0', kind: 'HandoffPacket', id: packetIdOf({ repository: config.repository, ...draft }), project: engine.project, repository: config.repository, sourceSha: draft.base.sha, policyVersion: engine.policy.version, createdAt: nowUtc(clock), expiresAt: toUtc(clock.nowMs() + ttlMs), ...body,
-    receipts: evidence.receipts.map((e) => { const { expected: _expected, ...proves } = evidenceOf(e, draft.patch, config); return { ...proves, id: e.record.id, digest: e.record.digest }; }), review: { id: review.id, digest: review.digest, reviewerId: review.actor.id },
+    schemaVersion: '3.0.0', kind: 'HandoffPacket', id: packetIdOf({ repository: config.repository, ...draft }), project: engine.project, repository: config.repository, sourceSha: draft.base.sha, policyVersion: engine.policy.version, createdAt: nowUtc(clock), expiresAt: toUtc(clock.nowMs() + ttlMs), ...body,
+    receipts: evidence.receipts.map((e) => { const { expected: _expected, ...proves } = evidenceOf(e, draft.patch, config); return { ...proves, id: e.record.id, digest: e.record.digest }; }), judgment: judgmentOf(evidence.judgment, draft.issue, draft.base.sha, config), review: { id: review.id, digest: review.digest, reviewerId: review.actor.id },
   } as Omit<HandoffPacket, 'digest'>);
-  return { packet, receipts: evidence.receipts, review: evidence.review };
+  return { packet, receipts: evidence.receipts, judgment: evidence.judgment, review: evidence.review };
 }
 
 /** Checks the packet and every record it refers to, now. An earlier success is never remembered. */
@@ -83,7 +96,33 @@ export function verifyBundle(bundle: HandoffBundle, context: { engine: PolicyEng
     checkReceipt(e, proves.expected, p, context);
   });
   if (new Set(bundle.receipts.map((e) => candidateTree(e.subject))).size !== 1) refuse('RECEIPT_OTHER_CHANGE', 'the receipts are about different trees');
+  checkJudgment(bundle, context);
   checkReview(bundle, context);
+}
+
+/** The judge must have seen the base fail and the change pass, on the cases that this host wants now. */
+function checkJudgment({ packet: p, receipts, judgment }: HandoffBundle, context: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): void {
+  if (digestOf(judgmentOf(judgment, p.issue, p.sourceSha, context.config)) !== digestOf(p.judgment)) refuse('JUDGMENT_MISSING', 'the judgment is not the one that the packet lists');
+  const { before, after } = judgment;
+  for (const [e, patchDigest, tree] of [[before, patchDigestOf(p.sourceSha, { baseTreeDigest: p.patch.baseTreeDigest, files: [] }), p.patch.baseTreeDigest], [after, p.patch.digest, candidateTree(receipts[0]!.subject)]] as const) {
+    checkRunner(e, patchDigest, p, context);
+    if (e.subject['commandId'] !== JUDGE_COMMAND || (e.subject['judge'] as { inventory?: unknown } | undefined)?.inventory !== p.judgment.inventory) refuse('JUDGMENT_REFUSED', 'a receipt is not from the judge with these cases');
+    if (e.subject['treeDigest'] !== tree) refuse('RECEIPT_OTHER_CHANGE', 'the judge saw another tree');
+    if (e.record.exitCode !== 0 || e.record.evidenceState !== 'observed' || digestOf(e.result ?? null) !== e.record.outputDigest) refuse('JUDGMENT_REFUSED', 'a judged run did not end properly');
+  }
+  if (before.record.status !== 'failed' || before.record.error?.code !== 'ANSWERS_WRONG') refuse('JUDGMENT_REFUSED', 'the run on the base ended for another reason');
+  if (after.record.status !== 'succeeded' || judgmentProblem(after.result?.['judged'], p.judgment)) refuse('JUDGMENT_REFUSED', 'the change does not answer every case correctly');
+}
+
+/** A recent receipt about this patch on this base, signed by a runner that is not the author. */
+function checkRunner(e: ReceiptEvidence, patchDigest: string, p: HandoffPacket, { engine, clock }: { engine: PolicyEngine; clock: Clock }): void {
+  const r = e.record;
+  if (!validateRecord(r, { kind: 'OperationReceipt', project: p.project }).ok) refuse('RECEIPT_FORGED', 'a receipt is not a valid record');
+  // Only a runner's own key counts. The author of a change cannot vouch for its tests.
+  const runner = engine.directory.get(r.actor.id);
+  if (r.actor.type !== 'tool' || !runner?.active || !runner.roles.includes('test') || r.actor.id === p.authorId || engine.signatureRefusal(e.attestation, { purpose: 'receipt', digest: r.digest, principalId: r.actor.id })) refuse('RECEIPT_FORGED', 'a receipt was not signed by a trusted runner');
+  if (digestOf(e.subject) !== r.inputDigest || e.subject['patchDigest'] !== patchDigest || e.subject['sourceSha'] !== p.sourceSha || e.subject['baseTreeDigest'] !== p.patch.baseTreeDigest || typeof e.subject['treeDigest'] !== 'string' || r.taskId !== p.taskId || r.sourceSha !== p.sourceSha) refuse('RECEIPT_OTHER_CHANGE', 'a receipt is about another change');
+  if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('RECEIPT_STALE', 'a receipt is too old');
 }
 
 /** The replay must be one that this host asked for, about this patch, and its steps and tests must show the repair themselves. */
@@ -96,18 +135,12 @@ function checkReplay(e: ReceiptEvidence, p: HandoffPacket, { engine, config, clo
 }
 
 function checkReceipt(e: ReceiptEvidence, expected: TestRef[], p: HandoffPacket, context: { engine: PolicyEngine; config: HandoffConfig; clock: Clock }): void {
-  const { engine, clock } = context;
   const r = e.record;
   if (isReplay(e.subject)) return checkReplay(e, p, context);
-  if (!validateRecord(r, { kind: 'OperationReceipt', project: p.project }).ok) refuse('RECEIPT_FORGED', 'a receipt is not a valid record');
-  // Only a runner's own key counts. The author of a change cannot vouch for its tests.
-  const runner = engine.directory.get(r.actor.id);
-  if (r.actor.type !== 'tool' || !runner?.active || !runner.roles.includes('test') || r.actor.id === p.authorId || engine.signatureRefusal(e.attestation, { purpose: 'receipt', digest: r.digest, principalId: r.actor.id })) refuse('RECEIPT_FORGED', 'a receipt was not signed by a trusted runner');
-  if (digestOf(e.subject) !== r.inputDigest || e.subject['patchDigest'] !== p.patch.digest || e.subject['sourceSha'] !== p.sourceSha || e.subject['baseTreeDigest'] !== p.patch.baseTreeDigest || typeof e.subject['treeDigest'] !== 'string' || r.taskId !== p.taskId || r.sourceSha !== p.sourceSha) refuse('RECEIPT_OTHER_CHANGE', 'a receipt is about another change');
+  checkRunner(e, p.patch.digest, p, context);
   if (r.status !== 'succeeded' || r.exitCode !== 0 || r.evidenceState !== 'observed') refuse('RECEIPT_NOT_PASSED', 'a required run did not pass');
   // The code under test chooses its own exit code. Only the named tests count.
   if (!e.result || digestOf(e.result) !== r.outputDigest || testRunProblem(expected, e.result['tests'])) refuse('RECEIPT_WITHOUT_TESTS', 'the receipt does not show that each named test passed');
-  if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('RECEIPT_STALE', 'a receipt is too old');
 }
 
 function checkReview({ packet: p, review }: HandoffBundle, { engine, clock }: { engine: PolicyEngine; clock: Clock }): void {
@@ -121,7 +154,7 @@ function checkReview({ packet: p, review }: HandoffBundle, { engine, clock }: { 
   if (r.subject.kind !== 'Artifact' || r.subject.digest !== p.patch.digest || r.sourceSha !== p.sourceSha || r.taskId !== p.taskId) refuse('REVIEW_OTHER_CHANGE', 'the review is about another change');
   if (r.policyVersion !== p.policyVersion || clock.nowMs() - parseUtc(r.createdAt) > DAY || parseUtc(r.createdAt) > clock.nowMs() + 5000) refuse('REVIEW_STALE', 'the review is too old');
   // The person who approves sees only the receipts of the packet, so the reviewer may not have relied on any other.
-  if (r.checks.some((c) => c.receipt !== null && !p.receipts.some((x) => x.id === c.receipt?.id && x.digest === c.receipt.digest))) refuse('REVIEW_OTHER_EVIDENCE', 'the review relies on a receipt that is not in the packet');
+  if (r.checks.some((c) => c.receipt !== null && ![...p.receipts, p.judgment.before, p.judgment.after].some((x) => x.id === c.receipt?.id && x.digest === c.receipt.digest))) refuse('REVIEW_OTHER_EVIDENCE', 'the review relies on a receipt that is not in the packet');
 }
 
 /** Text from a model must not mention people, link or close issues, or open HTML that hides something. */
@@ -136,7 +169,8 @@ export function renderBody(p: HandoffPacket): string {
   return [
     '## Objective', plain(p.summary), `${p.purpose === 'main_repair' ? 'Repairs main. ' : ''}Closes #${p.issue}`,
     '## Files changed', p.patch.files.map((f) => `- \`${f.path.replace(/`/g, '')}\` (${f.before === null ? 'new' : f.after === null ? 'deleted' : 'changed'}${f.executable ? ', executable' : ''})`).join('\n'),
-    '## Testing', p.receipts.map((r) => `- ${r.type}: ${plain(r.name)}, receipt \`${r.digest}\`\n${r.tests.map((t) => `  - passed: ${plain(t).replace(/\s+/g, ' ')}`).join('\n')}`).join('\n'), 'These runs used a copy of the base commit. The checks of this repository have not run yet. Each named test reported a pass. Hostile code could still influence its own tests, so read them as well.',
+    '## Testing', p.receipts.map((r) => `- ${r.type}: ${plain(r.name)}, receipt \`${r.digest}\`\n${r.tests.map((t) => `  - passed: ${plain(t).replace(/\s+/g, ' ')}`).join('\n')}`).join('\n'), `- judge outside the sandbox: ${p.judgment.cases.length} cases, receipts \`${p.judgment.before.digest}\` and \`${p.judgment.after.digest}\`\n${p.judgment.cases.map((c) => `  - ${p.judgment.failedBefore.includes(c) ? 'wrong before, right now' : 'right before and now'}: ${plain(c).replace(/\s+/g, ' ')}`).join('\n')}`,
+    'These runs used a copy of the base commit. The checks of this repository have not run yet. The named tests ran beside the code, so hostile code could influence them. It could not influence the judge, which covers only its own cases.',
     '## Risks', list([...p.securityNotes, ...p.limitations]), `Rollback: ${plain(p.rollback)}`,
     '## Review requested', `Independent review \`${p.review.digest}\` by \`${p.review.reviewerId}\` accepted patch \`${p.patch.digest}\` on base \`${p.base.sha}\`. A person must still review and land this draft.`,
     `Packet \`${p.digest}\``,

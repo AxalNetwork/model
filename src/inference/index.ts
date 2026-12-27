@@ -11,3 +11,4 @@ export * from './policy.ts';
 export * from './retrieval.ts';
 export * from './local-models.ts';
 export * from './fallback.ts';
+export * from './preflight.ts';

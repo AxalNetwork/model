@@ -20,23 +20,44 @@ node --disable-warning=ExperimentalWarning src/mirror/cli.ts sync --git-dir DIR 
 
 ## StudioOS at the pinned commit
 
-Commit `ff8f82596e4d0889904a74a712ec62a89900d7fb`, policy `studioos/1`, manifest
-`sha256:dfdeb09888979053fb1f3a5f52588501bffcf0233ae0fb6d5d9c6248449ed68c`.
+Commit `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, policy `studioos/1`, manifest
+`sha256:1b7abfedc384c3b5aa136ea1a3929186637ad3f737985bd358580b792f1c113f`.
 
-| Status | Paths | | Excluded because | Paths |
+| Status | Paths | | Total | Paths |
 | --- | --- | --- | --- | --- |
-| production | 8,439 | | generated file | 1,947 |
-| development-only | 12,404 | | binary extension | 690 |
-| generated | 1,954 | | private record | 108 |
-| unknown | 1,069 | | not on the allowlist | 82 |
-| archived | 253 | | secret path | 3 |
-| staged | 73 | | archive | 1 |
-| disabled | 46 | | **Total excluded** | **2,831** |
-| preview | 15 | | **Total admitted** | **21,422** |
+| production | 8,444 | | Admitted | 21,455 |
+| development-only | 12,432 | | Excluded | 2,831 |
+| generated | 1,954 | | **All paths** | **24,286** |
+| unknown | 1,069 | | | |
+| archived | 253 | | | |
+| staged | 73 | | | |
+| disabled | 46 | | | |
+| preview | 15 | | | |
 
-The previous pin was `920cb080b13989bc4eee25d7d8b5146d02b85971`. The new one is a fast-forward of 5 commits and 10 files: 2 added, 8 modified. The pin before
-it, `cac104bc9730cf2c80942a48e9d924b1fb06a669`, was 275 commits earlier: 303 files added,
-449 modified, none deleted or renamed. 19 of them are migrations, and five workflows changed. Tests cover deletion and renames.
+A path can have a status and still be excluded, as most generated files are. So the statuses add up to all paths.
+
+The previous pin was `ff8f82596e4d0889904a74a712ec62a89900d7fb`. Earlier ones were `920cb080b13989bc4eee25d7d8b5146d02b85971` and `cac104bc9730cf2c80942a48e9d924b1fb06a669`.
+
+### What changed since the previous pin
+
+```bash
+node --disable-warning=ExperimentalWarning src/mirror/cli.ts drift --git-dir DIR --out DIR --commit ff8f82596e4d0889904a74a712ec62a89900d7fb
+```
+
+33 paths are new and 73 changed. None was removed or got another status, no switch in a configuration changed, and the policy is the same.
+
+`drift` puts each path in one group, so that a reader sees at once whether a change touches what is shipped:
+
+| Group | Paths | Holds |
+| --- | --- | --- |
+| shipped | 8,444 | production |
+| experimental | 88 | staged and preview |
+| deprecated | 299 | archived and disabled |
+| development | 12,432 | development-only |
+| generated | 1,954 | generated |
+| unknown | 1,069 | no status rule fits, so nothing is claimed |
+
+No changed path is experimental or deprecated. A service in the "deprecated" group is one that the repository declares inactive. That says nothing about when it will be removed.
 
 ## For other modules
 

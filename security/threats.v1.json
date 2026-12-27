@@ -165,9 +165,9 @@
       "id": "T10",
       "title": "Fabricated tests or evidence",
       "entry": "An author claims a result, edits a receipt or games a test.",
-      "control": "The host signs receipts with a key the guest never sees. A receipt names the exact patch and tree. The log is signed and chained. The reviewer has another controller.",
+      "control": "The host signs receipts with a key the guest never sees. A receipt names the exact patch and tree. A judge on the host compares answers, and the guest never learns what it expects. The log is signed and chained. The reviewer has another controller.",
       "detection": "`RECEIPT_FORGED`, `RECEIPT_OTHER_CHANGE` or a broken log chain.",
-      "residual": "A patch can weaken its own tests and pass. The receipt shows what ran, not that it was a good test. Hidden tests and review (#18) cover that.",
+      "residual": "A patch can weaken its own tests and pass, and hostile code can change what a test in its own process sees. The outside judge stops both, but only for the cases that somebody wrote, and only for exports that take and return JSON. Hidden tests and review (#18) cover the rest.",
       "controlOwner": "S04 with S05",
       "recoveryOwner": "S05",
       "drill": "Edit one stored log entry. Expect verification to name it.",
@@ -175,6 +175,9 @@
       "tests": [
         "a job cannot write its own receipt or hide its failure",
         "receipts must be signed by a runner, passed, recent and about this change",
+        "code that switches off its own test passes that test, and the judge still refuses it",
+        "the expected answers never enter the guest, and what the guest saw does not come back",
+        "without a judge there is no handoff, however good the tests are",
         "the review must accept this change, be signed, and come from another controller",
         "the log refuses edits and shows them when the file was changed anyway"
       ]

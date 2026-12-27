@@ -290,7 +290,7 @@ export interface SqlClause {
   table: string | null;
   /** Columns an insert names or an update sets. */
   set: string[];
-  /** Columns compared in `WHERE` and `ON`, of the whole statement. */
+  /** Columns compared in `WHERE` and in the `ON` of a join that drops rows, of the whole statement. */
   where: string[];
   /** `ignore`, `update` or `replace` when a duplicate row does not fail. */
   conflict: 'ignore' | 'update' | 'replace' | null;
@@ -309,8 +309,12 @@ export function sqlClauses(text: string): SqlClause[] {
     const word = (at: number): string => (tokens[at]?.kind === 'word' ? tokens[at]!.upper : '');
     const where = new Set<string>();
     let filter = false;
+    let optional = false;
     tokens.forEach((token, i) => {
-      if (token.kind === 'word' && (token.upper === 'WHERE' || token.upper === 'ON' && word(i + 1) !== 'CONFLICT')) filter = true;
+      if (token.kind === 'word' && (token.upper === 'JOIN')) optional = word(i - 1) === 'LEFT' || (word(i - 1) === 'OUTER' && word(i - 2) === 'LEFT');
+      if (token.kind === 'word' && token.upper === 'WHERE') filter = true;
+      // `LEFT JOIN x ON x.user_id = ?` keeps the row when nothing matches, so it selects no row.
+      else if (token.kind === 'word' && token.upper === 'ON' && word(i + 1) !== 'CONFLICT') filter = !optional;
       else if (token.kind === 'word' && ['SET', 'SELECT', 'VALUES', 'ORDER', 'GROUP', 'LIMIT', 'RETURNING', 'DO'].includes(token.upper)) filter = false;
       if (!filter || !isName(token) || (token.kind === 'word' && KEYWORD.has(token.upper)) || token.kind === 'string' || token.text.includes(HOLE)) return;
       const next = tokens[i + 1];

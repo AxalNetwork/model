@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { AxalError, openDatabase, systemClock } from '#shared';
+import { withdrawnAuthority } from '../../security/index.ts';
 import { operatorEngine } from './engine.ts';
 import { applyRevocations, createSnapshot, readRevocations, restoreSnapshot, snapshotsToRetire, STATE_FILE, verifySnapshot } from './snapshot.ts';
 import { openState, status } from './status.ts';
@@ -15,6 +16,7 @@ const USAGE = `Usage: npm run ops -- <command> [options]
   verify --id <name>                          check a backup and print its digest
   restore --id <name> --approved <digest> --revocations <file>
   revoke --revocations <file>                 delete revoked records, cancel plans that cite them
+  withdrawn                                   list the principals, keys, tools and connections that lost their authority
   retire --revocations <file> [--days 30]     list backups that should be deleted
 Options: --dir <folder> (default .axal), --project <name>, --policy <version>, --actor <id>`;
 
@@ -39,6 +41,7 @@ const commands: Record<string, () => unknown> = {
   verify: () => verifySnapshot(backupPath(), o.project),
   restore: () => restoreSnapshot(backupPath(), path, { ...operator, approvedDigest: need('approved'), revocations: readRevocations(need('revocations')) }),
   revoke: () => { const revocations = readRevocations(need('revocations')); const db = openState(path, clock); try { return applyRevocations(db, { ...operator, revocations }); } finally { db.close(); } },
+  withdrawn: () => { const db = openState(path, clock); try { return withdrawnAuthority(db); } finally { db.close(); } },
   retire: () => snapshotsToRetire(backups, { project: o.project, clock, revocations: readRevocations(need('revocations')), maxAgeMs: days() * 86_400_000 }),
 };
 try {
