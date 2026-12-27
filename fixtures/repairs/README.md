@@ -9,6 +9,7 @@ never measure a model.
 | `oracle/` | Tests that fail on the base and pass after the repair |
 | `solution/` | The files that the reference repair changes |
 | `hidden/` | Extra tests that only the reviewer runs |
+| `judge/` | Public questions with answers for the judge outside the process, for the TypeScript cases |
 
 `modeledOn` in `case.json` names the StudioOS file whose shape the code follows. No product code is copied.
 The React and Hono cases use small stand-ins for those libraries.

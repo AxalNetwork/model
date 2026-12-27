@@ -1,0 +1,7 @@
+[
+  {"id": "the first answer comes last", "driver": "ask.mjs", "input": {"steps": [["choose", "a"], ["choose", "b"], ["arrive", "b"], ["arrive", "a"]]}, "want": [null, null, "b", "b"], "before": "differs"},
+  {"id": "the first answer comes first", "driver": "ask.mjs", "input": {"steps": [["choose", "a"], ["choose", "b"], ["arrive", "a"], ["arrive", "b"]]}, "want": [null, null, null, "b"], "before": "differs"},
+  {"id": "closed before the answer", "driver": "ask.mjs", "input": {"steps": [["choose", "a"], ["close", ""], ["arrive", "a"]]}, "want": [null, null, null], "before": "differs"},
+  {"id": "one selection", "driver": "ask.mjs", "input": {"steps": [["choose", "a"], ["arrive", "a"]]}, "want": [null, "a"], "before": "agrees"},
+  {"id": "two in turn", "driver": "ask.mjs", "input": {"steps": [["choose", "a"], ["arrive", "a"], ["choose", "b"], ["arrive", "b"]]}, "want": [null, "a", "a", "b"], "before": "agrees"}
+]

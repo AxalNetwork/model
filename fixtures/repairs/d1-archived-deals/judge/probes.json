@@ -1,0 +1,7 @@
+[
+  {"id": "one is archived", "driver": "ask.mjs", "input": {"deals": ["a", "b"], "archived": ["a"]}, "want": ["b"], "before": "differs"},
+  {"id": "all but the middle one", "driver": "ask.mjs", "input": {"deals": ["c", "a", "b"], "archived": ["a", "c"]}, "want": ["b"], "before": "differs"},
+  {"id": "all are archived", "driver": "ask.mjs", "input": {"deals": ["a"], "archived": ["a"]}, "want": [], "before": "differs"},
+  {"id": "none is archived", "driver": "ask.mjs", "input": {"deals": ["b", "a"], "archived": []}, "want": ["a", "b"], "before": "agrees"},
+  {"id": "no deal", "driver": "ask.mjs", "input": {"deals": [], "archived": []}, "want": [], "before": "agrees"}
+]
