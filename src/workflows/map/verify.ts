@@ -11,6 +11,9 @@ export function assertTrace(trace: WorkflowTrace): void {
   if (digestOf(rest) !== digest) throw new AxalError('WORKFLOW_DIGEST_MISMATCH', trace.route.id);
 }
 
+/** Every request that comes to the handler meets this refusal: the route is declared, and serves nobody. */
+export const refusesAll = (guard: Guard): boolean => guard.phase === 'handler' && !guard.conditional && guard.reaches === 'answered' && guard.condition === null && guard.chain.length === 0;
+
 /** Compares everything a trace was read from with a graph, usually of a later commit. */
 export async function validateTrace(trace: WorkflowTrace, graph: GraphQueries, source: BlobReader, errors?: ThrownErrors): Promise<TraceCheck> {
   assertTrace(trace);
@@ -70,11 +73,18 @@ export function diffTraces(from: WorkflowTrace, to: WorkflowTrace): TraceDiff {
     left.splice(left.indexOf(best), 1);
     if (guard.condition !== best.condition) review.push(`${refusal(guard)} in ${best.in} now refuses when ${best.condition ?? 'always'}, before when ${guard.condition ?? 'always'}`);
     if (facts(guard) !== facts(best)) review.push(`${refusal(guard)} in ${best.in} now compares ${facts(best) || 'nothing known'}, before ${facts(guard) || 'nothing known'}`);
+    if ((guard.allows ?? []).join() !== (best.allows ?? []).join()) {
+      const added = (best.allows ?? []).filter((role) => !guard.allows?.includes(role));
+      // A role more may pass. A list that is no longer named, or that is shorter, needs a reader.
+      if (guard.allows && best.allows && added.length) weakened.push(`${refusal(guard)} in ${best.in} now also lets ${added.join(', ')} pass`);
+      else review.push(`${refusal(guard)} in ${best.in} now names ${best.allows?.join(', ') ?? 'no roles'}, before ${guard.allows?.join(', ') ?? 'no roles'}`);
+    }
     for (const id of new Set([...guard.restsOn, ...best.restsOn])) if (was.get(id) !== now.get(id)) moved.set(id, [...(moved.get(id) ?? []), refusal(guard)]);
     const lost = [...new Set(guard.basis.map((item) => item.kind))].filter((kind) => !best.basis.some((item) => item.kind === kind));
     if (lost.length) weakened.push(`${refusal(guard)} no longer reads ${lost.join(', ')}`);
     if (guard.beforeFirstWrite === true && best.beforeFirstWrite === false) weakened.push(`${refusal(guard)} now comes after a write`);
     if (!guard.conditional && best.conditional) weakened.push(`${refusal(guard)} now runs in some branches only`);
+    if (guard.stops && !best.stops && best.reaches !== 'answered') weakened.push(`${refusal(guard)} may no longer end the request`);
     if (guard.reaches === 'answered' && best.reaches !== 'answered') weakened.push(`${refusal(guard)} may no longer reach the caller`);
   }
   // A new way out before a guard lets a caller answer the guard by not meeting it.

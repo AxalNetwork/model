@@ -71,7 +71,7 @@ export function scoreTrace(trace: WorkflowTrace, golden: Golden): Record<string,
     ...(golden.earlyReturns ? { earlyReturns: set(golden.earlyReturns.map((item) => `${item.file}:${item.line}`), trace.exits.filter((item) => item.phase === 'handler' && inside(item.ref.path, item.in)).map((item) => `${item.ref.path}:${item.ref.startLine}`)) } : {}),
     ...(golden.notifications ? { notifications: set(golden.notifications.map((item) => `${item.file}:${item.line}`), trace.effects.filter((item) => item.kind === 'notification' && inside(item.ref.path, item.in)).map((item) => `${item.ref.path}:${item.ref.startLine}`)) } : {}),
     ...(golden.access ? { access: gradeAccess(trace, analyseWorkflow(trace, { overlap: null }), golden.access).score } : {}),
-    replay: set([golden.idempotency.status === 'proven' ? `${golden.idempotency.table} ${(golden.idempotency.columns ?? []).join(',')}` : 'none'], trace.idempotency.status === 'proven' ? trace.idempotency.keys.map((key) => `${key.table} ${key.columns.join(',')}`) : ['none']),
+    replay: set([golden.idempotency.status === 'proven' ? `${golden.idempotency.table} ${(golden.idempotency.columns ?? []).join(',')}` : 'none'], trace.idempotency.status === 'proven' || trace.idempotency.status === 'one-row' ? trace.idempotency.keys.map((key) => `${key.table} ${key.columns.join(',')}`) : ['none']),
   };
 }
 
