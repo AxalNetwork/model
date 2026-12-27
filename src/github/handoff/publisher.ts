@@ -35,7 +35,7 @@ export class HandoffDesk {
   }
 
   /** A dry run of everything that publishing will check. It writes nothing outside this system. */
-  async prepare(call: { signed: SignedRequest; draft: PacketDraft; evidence: Pick<HandoffBundle, 'receipts' | 'review'> }): Promise<Prepared> {
+  async prepare(call: { signed: SignedRequest; draft: PacketDraft; evidence: Pick<HandoffBundle, 'receipts' | 'judgment' | 'review'> }): Promise<Prepared> {
     let id: string | null = null;
     try {
       const bundle = buildPacket(call.draft, call.evidence, this.#o);

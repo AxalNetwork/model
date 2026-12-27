@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://axal.vc/model/handoff/v2/packet.schema.json",
+  "$id": "https://axal.vc/model/handoff/v3/packet.schema.json",
   "title": "HandoffPacket",
   "description": "A reviewed change, ready for a person to decide on. It carries evidence and no authority.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "kind", "id", "project", "repository", "taskId", "sourceSha", "policyVersion", "createdAt", "expiresAt", "purpose", "authorId", "issue", "base", "branch", "patch", "receipts", "review", "rulesDigest", "title", "summary", "limitations", "securityNotes", "rollback", "digest"],
+  "required": ["schemaVersion", "kind", "id", "project", "repository", "taskId", "sourceSha", "policyVersion", "createdAt", "expiresAt", "purpose", "authorId", "issue", "base", "branch", "patch", "receipts", "judgment", "review", "rulesDigest", "title", "summary", "limitations", "securityNotes", "rollback", "digest"],
   "properties": {
-    "schemaVersion": { "const": "2.0.0" },
+    "schemaVersion": { "const": "3.0.0" },
     "kind": { "const": "HandoffPacket" },
     "id": { "type": "string", "pattern": "^art_[a-z0-9]{8,64}$" },
     "project": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Project" },
@@ -57,6 +57,16 @@
         }
       }
     },
+    "judgment": {
+      "type": "object", "additionalProperties": false, "required": ["inventory", "cases", "failedBefore", "before", "after"],
+      "properties": {
+        "inventory": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" },
+        "cases": { "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "failedBefore": { "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+        "before": { "$ref": "#/$defs/Receipt" },
+        "after": { "$ref": "#/$defs/Receipt" }
+      }
+    },
     "review": {
       "type": "object", "additionalProperties": false, "required": ["id", "digest", "reviewerId"],
       "properties": {
@@ -72,5 +82,11 @@
     "securityNotes": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "type": "string", "minLength": 1, "maxLength": 1000 } },
     "rollback": { "type": "string", "minLength": 10, "maxLength": 2000 },
     "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" }
+  },
+  "$defs": {
+    "Receipt": {
+      "type": "object", "additionalProperties": false, "required": ["id", "digest"],
+      "properties": { "id": { "type": "string", "pattern": "^rcp_[a-z0-9]{8,64}$" }, "digest": { "$ref": "https://axal.vc/model/contracts/v1/common.schema.json#/$defs/Digest" } }
+    }
   }
 }
