@@ -8,6 +8,7 @@ export { readXlsx } from './xlsx.ts';
 export { sourceKeyOf } from './locator.ts';
 export { byText, canonicalJson, deriveId, digestOf, IntakeError, sha256, utcMs } from './canonical.ts';
 export { buildManifest, deletionManifest, sanitizedSummary, verifyManifest, type DeletionItem, type Manifest, type ManifestEntry, type QuarantineEntry } from './manifest.ts';
+export { changeSummary, compareManifests, type SourceChange } from './changes.ts';
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 export { evaluateRights, isRevoked, validateDecision, type RightsQuery, type RightsVerdict } from './rights.ts';
 export { chunkBlocks, type Chunk } from './chunk.ts';

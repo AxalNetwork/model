@@ -166,7 +166,11 @@ test('the command imports a folder, prints counts only and refuses an index insi
   const cli = fileURLToPath(new URL('../sync-cli.ts', import.meta.url)), run = (db: string, ...more: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, '--db', db, '--register', join(home, 'register.xlsx'), '--config', join(home, 'config.json'), '--scope', 'engineering', '--now', NOW, ...more], { encoding: 'utf8', env: { ...process.env, AXAL_DRIVE_TOKEN: '' } });
   const ok = run(join(home, 'private', 'research.db'), '--export', folder(START));
   assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(JSON.parse(ok.stdout).sync.added, 5); assert.ok(!/SYNTHETIC|google/.test(ok.stdout + ok.stderr));
+  assert.equal(JSON.parse(ok.stdout).sync.added, 5); assert.equal(JSON.parse(ok.stdout).changes, null);
+  writeFileSync(join(home, 'config.json'), JSON.stringify(config({ asOf: '2026-01-16T00:00:00Z', decisions: START.flatMap((d) => allowed(d.n)) })));
+  const again = START.map((d) => (d.n === 4 ? { ...d, parents: ['SYNTHETIC-elsewhere'] } : d)), next = run(join(home, 'private', 'research.db'), '--export', folder(again));
+  const { changes } = JSON.parse(next.stdout); assert.deepEqual([changes.changes, changes.heldBecause, changes.unchanged], [{ held: 1 }, { content_digest_missing: 1, outside_scope: 1 }, 4]); assert.ok(!/SYNTHETIC|google|src_/.test(next.stdout));
+  assert.ok(!/SYNTHETIC|google/.test(ok.stdout + ok.stderr));
   assert.match(run(fileURLToPath(new URL('./research.db', import.meta.url)), '--export', folder(START)).stderr, /outside every Git/);
   assert.match(run(join(home, 'private', 'research.db'), '--drive').stderr, /AXAL_DRIVE_TOKEN/);
   assert.equal(run(join(home, 'private', 'research.db')).status, 2);

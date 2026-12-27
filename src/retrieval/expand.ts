@@ -15,7 +15,29 @@ const GROUPS = [
   'signin login auth session', 'signin signup register', 'permission access role grant', 'token key secret credential', 'link url href', 'address url host email', 'code status error', 'answer respond response return', 'call request invoke', 'job task run', 'queue consumer worker', 'parallel concurrency concurrent simultaneous', 'attempt retry try', 'attempt tries',
   'check validate verify guard', 'approve approval review signoff', 'count total number', 'percent percentage share ratio rate', 'test probe check', 'alert notify notification ping page', 'browser client frontend web', 'server worker backend api', 'table schema column', 'migration alter table', 'unit scale', 'missing absent unset null empty', 'default fallback', 'compare difference versus', 'allow permit enable', 'switch toggle flag enable', 'owner founder admin', 'archive bundle asset build', 'week weekly days', 'month monthly days', 'day daily hours', 'hour hourly minutes', 'minute seconds ms', 'sign signature signed', 'reorder rerank rank sort', 'pair connect join link', 'match compare similar', 'compound interest accrue', 'quiet silent silence idle inactive', 'stage step phase', 'round financing raise', 'sum total aggregate', 'screen page view', 'visitor anonymous public guest', 'colleague teammate seat member',
 ];
-const TABLE = new Map<string, Set<string>>();
-for (const g of GROUPS) { const w = [...new Set(terms(g))]; for (const a of w) { const s = TABLE.get(a) ?? new Set<string>(); for (const b of w) if (b !== a) s.add(b); TABLE.set(a, s); } }
+/** Words of venture building, investing and running a company. The same rule holds: general vocabulary, no names and no values. */
+const VENTURE = [
+  'raise raising fundraise fundraising bring target', 'fund vehicle pool', 'invest investment investor backer cheque check ticket', 'cheque check ticket', 'commitment commit pledge', 'lp backer limited partner', 'carry carried profit performance', 'fee charge commission markup cost price', 'hurdle preferred return',
+  'valuation worth premoney postmoney', 'round financing seed series', 'convertible note safe instrument', 'convert conversion turn', 'ceiling cap', 'smallest minimum least', 'ownership stake equity share stock holding', 'ordinary common', 'vest vesting unvested earn', 'founder cofounder', 'dilution option pool',
+  'distribution distributed paid payout dpi', 'multiple tvpi dpi moic', 'vote committee approval', 'lead led leader', 'partner manager principal', 'meeting gathering agm assembly event', 'decline pass reject no refuse', 'typical typically usually average median normal', 'initial first opening',
+  'burn spend loss losing', 'runway cash months left', 'revenue sales income turnover arr mrr', 'receivable overdue owe unpaid late invoice', 'expense cost expenditure', 'margin profit', 'budget money allocation slice share', 'yearly annual year', 'monthly month', 'quarterly quarter',
+  'churn attrition cancel cancellation leave lost logo', 'retention keep renew', 'customer client buyer user account', 'nps promoter satisfaction', 'pilot trial test site', 'interview conversation discovery', 'participant interviewee respondent', 'incentive reward thank voucher gift', 'recording audio tape', 'finding result outcome insight',
+  'market segment sector', 'size sizing worth', 'grow growth growing cagr expand', 'competitor rival alternative vendor supplier', 'acquisition acquire bought purchase deal', 'region country territory geography', 'tariff duty customs import', 'employee worker staff person people headcount', 'accountant bookkeeper',
+  'stop kill criterion halt end abandon', 'launch rollout entry enter', 'spinout spin separate', 'gate stage milestone', 'theme priority focus area', 'decision decide choose chosen', 'forecast projection prediction plan',
+  'salary pay compensation earn wage stipend', 'band range level', 'bonus incentive', 'holiday leave vacation annual off', 'parent parental maternity paternity baby birth', 'bereavement death funeral', 'hire hiring recruit recruiting recruitment candidate', 'referral refer recommend introduce', 'resign resignation', 'residency resident eir', 'extension extend',
+  'expense travel trip receipt', 'meal food allowance daily diem', 'hotel accommodation night', 'submit hand claim file',
+  'outage incident down emergency severity', 'oncall rota duty', 'call phone ring contact', 'breach exposed leak privacy personal private', 'review reviewer approval signoff', 'coverage floor test', 'shared common', 'upload file attachment', 'exposure traffic rollout', 'restore recovery recover rto back',
+  'backup export copy', 'fraction portion share percentage percent proportion', 'fast quickly speed soon within', 'big large largest', 'free trial', 'subscription licence license',
+];
+const tableOf = (groups: readonly string[]) => {
+  const table = new Map<string, Set<string>>();
+  for (const g of groups) { const w = [...new Set(terms(g))]; for (const a of w) { const s = table.get(a) ?? new Set<string>(); for (const b of w) if (b !== a) s.add(b); table.set(a, s); } }
+  return table;
+};
+const CODE = tableOf(GROUPS), BUSINESS = tableOf([...GROUPS, ...VENTURE]);
+export type Related = (term: string) => string[];
 /** Other words that may stand for this one. They count for less than the word itself. */
-export const related = (term: string): string[] => [...(TABLE.get(term) ?? [])];
+export const related: Related = (term) => [...(CODE.get(term) ?? [])];
+/** The same for documents alone. Among code these words mean other things, so there they cost more than they find. */
+export const businessRelated: Related = (term) => [...(BUSINESS.get(term) ?? [])];
+export const relatedFor = (f: { commit?: string; reader: { lanes: readonly string[] } }): Related => (f.commit && f.reader.lanes.includes('code') ? related : businessRelated);

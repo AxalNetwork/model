@@ -108,8 +108,9 @@ export class ExperienceStore {
     return this.#db.transaction(() => this.#load(['verified', 'conflicting']).flatMap((b) => {
       const l = b.lesson;
       if (l.scope.repository !== code.repository) return [];
-      const why = this.#expired(b) ? 'EXPIRED' : staleReason(l, code);
-      if (!why) return [];
+      const why = this.#expired(b) ? 'EXPIRED' : staleReason(l, code, b.records);
+      // A gap in the facts hides a lesson from readers. It is no reason to retire it for good.
+      if (!why || (why === 'CHANGE_NOT_IN_CODE' || why === 'PATCH_NOW_IN_CODE') && code.change!(l.change!) === null) return [];
       this.#set(l.id, 'stale', why, 'system:memory');
       return [{ id: l.id, code: why }];
     }));

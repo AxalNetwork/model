@@ -32,6 +32,10 @@ numbers to compare with an earlier inspection.
 `sync-cli.ts` does everything in one run: it reconciles the register, checks rights, applies withdrawals, and reads only what is new
 or changed. See the [runbook](RUNBOOK.md).
 
+It compares the new manifest with the last one that was applied and prints counts only: documents that are new, edited, renamed,
+gone, held back (with the reason, such as moved, deleted, withdrawn or unreadable) or released again. `compareManifests` lists them one by one. That list
+names private keys, so it stays in the private folder.
+
 ## What decides the outcome
 
 1. **Join.** Rows join only when the Entry ID is identical, character for character. IDs that share a

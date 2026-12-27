@@ -24,14 +24,17 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 3. A second ranking weighs how much of the question a passage covers, how close together, in which kind of file, and
    whether it has the form the question asks for, such as a duration. With a code graph, named routes, tables and symbols
    lead to where they are declared, and the functions that a good passage calls are looked at too.
-4. `ask` quotes the best passage and writes no text of its own. Below a certainty of 0.45 it refuses and lists places to look. Certainty
+4. A document that says at its top that it was replaced, archived or never approved cannot answer. A refusal then names that as its
+   reason. A passage from a document is also dropped if it is about another company, fund, year, quarter or kind than the question names,
+   or lacks the asked attribute or the asked sort of amount, such as money or a period.
+5. `ask` quotes the best passage and writes no text of its own. Below a certainty of 0.45 it refuses and lists places to look. Certainty
    looks at how much of the question is covered, whether the name of the passage fits, how far it stands out from its rivals, and
-   words of the question that no source uses. A question for an amount is not answered by a passage without one.
-5. Conflicting documents cause a refusal that shows both. Code at the pinned commit outranks a document. Only a
+   words of the question that no source uses. Documents have a certainty and a floor (0.6) of their own. A question for an amount is not answered by a passage without one.
+6. Conflicting documents cause a refusal that shows both. That includes two that give different amounts for what was asked. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
-6. An answer carries a note if a cited document was last checked more than 180 days ago, or names a code file that is not in the
+7. An answer carries a note if a cited document was last checked more than 180 days ago, or names a code file that is not in the
    pinned commit.
-7. Just before release, every quoted passage is read again under the rights of that moment.
+8. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
 `purge` then removes the text, index entries, vectors and cached answers, and reports what is left. It also
@@ -97,8 +100,51 @@ qualify anything**, and they cannot be compared with the table above. A fresh se
 - Six more ranking signals brought nothing in cross-validation and were left out.
 - `citationCoverage` counts supported citations over all questions that have an answer, so a refusal cannot raise it. It must reach 98% too.
 
-On the synthetic set every search reaches 30/30 recall, 29/30 right answers and 15/15 refusals. That shows only that the
+On the synthetic set every search reaches 30/30 recall, and the default gives 30/30 right answers and 15/15 refusals. That shows only that the
 parts work together. No Drive document has been indexed.
+
+### Venture documents
+
+The real Axal VC research cannot be read here, so two invented venture studios stand in for it. Both have questions in ten fields, from
+fundraising to Cloudflare. **All of it is offline evidence on invented text and qualifies nothing.**
+
+- **Set A**: 50 documents, 70 questions with an answer and 40 without. It was used to set the rules for documents.
+- **Set B**: 40 documents, 65 and 35 questions. Another session wrote it without sight of the program or of set A. It was measured once
+  with the rules frozen at `7456d7f`. It is published here, so it is spent and only guards against regressions.
+
+| | A before | A now | B before | B now |
+|---|---|---|---|---|
+| Quotations that hold | 12/41 (29%) | 19/24 (79%) | 26/52 (50%) | **24/28 (86%)** |
+| Right refusals | 22/40 (55%) | 37/40 (93%) | 16/35 (46%) | **32/35 (91%)** |
+| Right answers | 12/70 (17%) | 19/70 (27%) | 26/65 (40%) | **24/65 (37%)** |
+| Questions in everyday words answered | 2/30 | 6/30 | 0/25 | **0/25** |
+
+"Before" is `main` at `7cb4aa7`. Repeat the figures, by field and by kind of question, with:
+
+```bash
+node src/retrieval/test/venture.ts
+```
+
+What this says:
+
+- On documents it was wrong as often as right. The old certainty, set on code, told right from wrong like a coin (AUC 0.48).
+- It now says far fewer wrong things, at the cost of two right answers on set B. It still falls short of 98% on every measure.
+- The right passage is among the first five for 54 of 65 questions of set B, and only 24 are answered. Questions in everyday words are found and then refused, because
+  shared words do not show that a passage answers. A model that compares meaning is needed, and none is approved.
+- The questions were written by model sessions of one account and no person has reviewed them.
+- On the 210 development questions about code nothing changed: every figure in the table above stayed the same.
+
+Tried on development questions and left out, because cross-validation showed no gain:
+
+| Idea | Result |
+|---|---|
+| Eight more ranking signals, such as rare names that several files share | Best passage right in 78 to 82 of 166, against 82 |
+| Four more signals for certainty | 2 to 5 more right answers at the same number of wrong ones, within chance |
+| Joining neighbouring words, "co-edit" as `coedit` | All pairs: 60/95 citations against 61/97. Hyphens only: no change |
+| Business words for code questions as well | One right answer and one right file fewer. They now count for documents only |
+
+Single failures that were looked at: `a35` quotes a document that names the right module, and its label lists other places. In `a38` the quotation reaches its
+length limit three lines before the answer. `a39` finds the place and is not sure enough. `dq13` quotes the table row next to the right one.
 
 ## Compare searches
 
@@ -115,7 +161,7 @@ JSON file, `retrieval-adapters/1`, with the driver, model, digest, approver and 
 every call, so a model stops when it ends. `gatewayDriver` runs an entry through the gateway of `src/inference`, and `localModelsDriver`
 through its `LocalModels`. The command itself has no real driver yet, because no model is approved. `synthetic`
 uses two stand-ins that know no meaning. A model that is not local is refused before it sees a passage. **No real model was
-measured**: no weights are approved, and the download host is blocked in this environment.
+measured**: no weights are approved.
 
 ## Check an answer that a model wrote
 
@@ -151,8 +197,9 @@ while it writes, nothing is released. No real model has been run with it.
 - A code line of more than 2,400 characters is kept in pieces. Each piece cites the whole line.
 - It often finds the right file and quotes the wrong part of it. Longer questions in everyday words are worst.
 - A question about something close to what the sources describe can be answered with the neighbour.
-- Synthetic case `a15` asks when an alarm fires. The source says so in other words, and the search refuses.
-- In an index of only a few passages, one word that none of them uses can outweigh the rest and cause a refusal.
+- A document is only known to be replaced or a draft if it says so near its top, in one of the usual ways, or if the register says so.
+- Whether a passage names the right company or year is read from the words. A nickname or a translated name causes a refusal.
+- Two documents that both answer can be taken for a disagreement if they measure slightly different things. The refusal shows both.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.

@@ -1,7 +1,9 @@
-import { digestOf, isUtc, type Clock, type Digest } from '#shared';
+import { digestOf, isUtc, type Clock, type ContractRecord, type Digest } from '#shared';
 import type { Attestation, Directory } from '../../security/index.ts';
 import { refuse } from './error.ts';
+import { holdoutTexts } from './admission.ts';
 import type { HoldoutGuard } from './holdout.ts';
+import type { Lesson } from './lesson.ts';
 import type { Authority } from './signed.ts';
 
 /**
@@ -34,6 +36,15 @@ export type HoldoutCheck = Pick<HoldoutGuard, 'overlaps'>;
 const FIELDS = 'candidate,pack,policy,split,version';
 const subjectOf = (texts: readonly string[], names: readonly string[]) => digestOf({ texts: [...texts], names: [...names] });
 const copy = (s: HoldoutScope): HoldoutScope => ({ pack: s.pack, split: s.split, version: s.version, policy: s.policy, candidate: s.candidate });
+
+/**
+ * The question that memory will ask about a lesson, before it is asked. The keeper of the sealed set answers only what
+ * somebody permitted, so the host needs its digest first. Memory asks the same question when it stages and when it admits.
+ */
+export function holdoutQuestion(lesson: Lesson, records: readonly ContractRecord[], scope: HoldoutScope): HoldoutQuery & { lesson: string } {
+  const { texts, names } = holdoutTexts(lesson, records);
+  return { scope: copy(scope), subject: subjectOf(texts, names), texts, names, lesson: lesson.digest };
+}
 
 /** For the side that owns the sealed set: answers one scope only, and signs what it says. */
 export function holdoutPort(o: { guard: HoldoutGuard; scope: HoldoutScope; reviewer: string; clock: Clock; sign: (digest: Digest | string) => Attestation }): HoldoutPort {

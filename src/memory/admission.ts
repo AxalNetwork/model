@@ -85,6 +85,7 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
   if ((l.kind === 'accepted_fix' || l.kind === 'rejected_patch') && !l.change) refuse('LESSON_INVALID', 'the lesson does not name the change');
   if (l.kind === 'accepted_fix' && (!receipts.length || receipts.some((r) => r!.status !== 'succeeded' || r!.evidenceState === 'unavailable'))) refuse('LESSON_NEEDS_TEST_RECEIPT', 'an accepted fix needs tests that ran and passed');
   if (l.kind === 'failed_approach' && !ran('failed')) refuse('LESSON_NEEDS_TEST_RECEIPT', 'a failed approach needs a run that failed');
+  if (l.kind === 'architecture_decision' && !l.applicability.decisions.length) refuse('LESSON_TOO_BROAD', 'a lesson from a decision must name it, or its replacement would go unnoticed');
   if (l.kind === 'incident_root_cause' && !l.rootCause) refuse('LESSON_INVALID', 'the lesson names no root cause');
   return l;
 }
@@ -121,12 +122,17 @@ export function checkAdmission(b: Bundle, t: Trust, now: string, policyVersion: 
   checkRights(l, b.records, t, now);
 }
 
-export function checkHoldout(l: Lesson, records: readonly ContractRecord[], guard: HoldoutCheck | null): void {
-  if (!guard) return void refuse('HOLDOUT_GUARD_UNAVAILABLE', 'the sealed evaluation set cannot be checked');
-  const text = leaves([l, records]);
+/** What the sealed set is asked about a lesson: every text in it and in its evidence, and every name. */
+export function holdoutTexts(l: Lesson, records: readonly ContractRecord[]): { texts: string[]; names: string[] } {
+  // Records come back from the store in another order than they went in. The question must be the same one both times.
+  const once = (xs: string[]) => [...new Set(xs)].filter(Boolean).sort(), texts = once(leaves([l, records]));
   // Every lesson from one base shares that commit, so it does not identify a case.
   const shared = new Set([l.base, ...records.map((r) => r.sourceSha)]);
-  const keys = [...text.filter((t) => !shared.has(t)), ...records.flatMap((r) => (r.kind === 'SourceRef' ? [`${r.locator}@${r.revision}`] : []))];
+  return { texts, names: once([...texts.filter((t) => !shared.has(t)), ...records.flatMap((r) => (r.kind === 'SourceRef' ? [`${r.locator}@${r.revision}`] : []))]) };
+}
+export function checkHoldout(l: Lesson, records: readonly ContractRecord[], guard: HoldoutCheck | null): void {
+  if (!guard) return void refuse('HOLDOUT_GUARD_UNAVAILABLE', 'the sealed evaluation set cannot be checked');
+  const { texts, names } = holdoutTexts(l, records);
   // Only a plain no lets it pass.
-  if (guard.overlaps(text, keys) !== false) refuse('HOLDOUT_OVERLAP', 'the lesson overlaps the sealed evaluation set');
+  if (guard.overlaps(texts, names) !== false) refuse('HOLDOUT_OVERLAP', 'the lesson overlaps the sealed evaluation set');
 }
