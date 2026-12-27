@@ -32,8 +32,8 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    words of the question that no source uses. Documents have a certainty and a floor (0.6) of their own. A question for an amount is not answered by a passage without one.
 6. Conflicting documents cause a refusal that shows both. That includes two that give different amounts for what was asked. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
-7. An answer carries a note if a cited document was last checked more than 180 days ago, or names a code file that is not in the
-   pinned commit.
+7. An answer carries a note if a cited document was last checked more than 180 days ago.
+   Another note tells if it names a code file that is not in the pinned commit, or that could not be checked (see [below](#is-a-file-missing)).
 8. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
@@ -145,6 +145,22 @@ Tried on development questions and left out, because cross-validation showed no 
 
 Single failures that were looked at: `a35` quotes a document that names the right module, and its label lists other places. In `a38` the quotation reaches its
 length limit three lines before the answer. `a39` finds the place and is not sure enough. `dq13` quotes the table row next to the right one.
+
+## Is a file missing
+
+- **Is there code that this reader may see?** `hasCode` goes through the files of the commit one by one and stops at the first that is allowed. Up to
+  27 December 2026 it looked at 50 files only, so a reader could be told that there is none although a later file was open to them.
+- **Is this path missing?** `codePath` says `present`, `missing` or `unknown`. `missing` needs three things: the index holds the full list of files of
+  that commit, no filter applies, and this reader may see every indexed file of it. `index-code` stores the list, also the names that
+  `--match` leaves out. An index built before has none, so index the commit again.
+- **Everyone else gets `unknown`.** A hidden file and one that does not exist look the same, and neither note names a file.
+- The list goes when the repository is withdrawn, and when a file is removed from that commit. The note is worked out again for every answer, from the cache too.
+
+The time grows with the number of files, and memory does not: 10,001 files take well under a second. Test it with:
+
+```bash
+node --disable-warning=ExperimentalWarning --test src/retrieval/test/visibility.test.ts
+```
 
 ## Compare searches
 
