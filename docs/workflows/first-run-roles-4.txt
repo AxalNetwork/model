@@ -1,0 +1,405 @@
+r1.json DELETE /api/cycles/raise/narrative/questions/:question/answer: partial, 1229 ms cold
+  refusals: 9/10 found, 14 extra
+    MISS cloudflare-worker/src/routes/cycle_raise.ts:1127 404
+    EXTRA cloudflare-worker/src/auth.ts:689 401
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:228 401
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:230 503
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:251 403
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:259 403
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:262 403
+    EXTRA cloudflare-worker/src/services/narrative/adminRead.ts:79 503
+    EXTRA cloudflare-worker/src/services/narrative/adminRead.ts:81 403
+    EXTRA cloudflare-worker/src/services/raiseEvidence.ts:100 404
+    EXTRA cloudflare-worker/src/services/raiseEvidence.ts:102 403
+    EXTRA cloudflare-worker/src/services/raiseEvidence.ts:103 403
+    EXTRA cloudflare-worker/src/services/raiseEvidence.ts:104 403
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:351 409
+    EXTRA cloudflare-worker/src/routes/cycle_raise.ts:352 409
+  codes: 9/9 found, 0 extra
+  order: 9/9 found, 0 extra
+  authority: 2/5 found, 0 extra
+    MISS cloudflare-worker/src/services/narrative/adminRead.ts:73 403 role
+    MISS cloudflare-worker/src/routes/cycle_raise.ts:1070 403 role
+    MISS cloudflare-worker/src/routes/cycle_raise.ts:1070 403 project
+  writes: 1/2 found, 8 extra
+    MISS cloudflare-worker/src/routes/cycle_raise.ts:1125 delete deck_qa_answers
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:88 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:93 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:97 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:98 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:99 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:100 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:102 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:103 insert activity_logs
+  frontend: 0/0 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra
+r2.json POST /api/network/directory/admin/entries/:uid/merge: partial, 313 ms cold
+  refusals: 28/30 found, 0 extra
+    MISS cloudflare-worker/src/auth.ts:1230 403
+    MISS cloudflare-worker/src/auth.ts:773 423
+  codes: 28/28 found, 0 extra
+  order: 2/28 found, 26 extra
+    MISS cloudflare-worker/src/auth.ts:1130 403 true
+    MISS cloudflare-worker/src/auth.ts:1132 403 true
+    MISS cloudflare-worker/src/auth.ts:1137 403 true
+    MISS cloudflare-worker/src/auth.ts:1141 403 true
+    MISS cloudflare-worker/src/auth.ts:695 403 true
+    MISS cloudflare-worker/src/auth.ts:725 403 true
+    MISS cloudflare-worker/src/auth.ts:905 403 true
+    MISS cloudflare-worker/src/auth.ts:906 403 true
+    MISS cloudflare-worker/src/routes/network_directory.ts:173 403 true
+    MISS cloudflare-worker/src/routes/network_directory.ts:70 400 true
+    MISS cloudflare-worker/src/services/networkDirectory.ts:441 400 true
+    MISS cloudflare-worker/src/services/networkDirectory.ts:443 400 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:68 400 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:71 400 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:89 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:93 400 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:95 404 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:97 404 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:99 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:102 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:105 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:107 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:109 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:113 404 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:114 409 true
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:122 409 true
+    EXTRA cloudflare-worker/src/auth.ts:1130 403 false
+    EXTRA cloudflare-worker/src/auth.ts:1132 403 false
+    EXTRA cloudflare-worker/src/auth.ts:1137 403 false
+    EXTRA cloudflare-worker/src/auth.ts:1141 403 false
+    EXTRA cloudflare-worker/src/auth.ts:695 403 false
+    EXTRA cloudflare-worker/src/auth.ts:725 403 false
+    EXTRA cloudflare-worker/src/auth.ts:905 403 false
+    EXTRA cloudflare-worker/src/auth.ts:906 403 false
+    EXTRA cloudflare-worker/src/routes/network_directory.ts:173 403 false
+    EXTRA cloudflare-worker/src/routes/network_directory.ts:70 400 false
+    EXTRA cloudflare-worker/src/services/networkDirectory.ts:441 400 false
+    EXTRA cloudflare-worker/src/services/networkDirectory.ts:443 400 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:68 400 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:71 400 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:89 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:93 400 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:95 404 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:97 404 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:99 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:102 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:105 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:107 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:109 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:113 404 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:114 409 false
+    EXTRA cloudflare-worker/src/services/networkDirectoryMerge.ts:122 409 false
+  authority: 2/2 found, 0 extra
+  writes: 11/11 found, 0 extra
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/1 found, 0 extra
+    MISS cloudflare-worker/src/services/networkDirectoryMerge.ts:91
+  notifications: 0/0 found, 0 extra
+  access: 4/5 found, 1 extra
+    MISS role checked
+    EXTRA role partial
+  replay: 0/1 found, 1 extra
+    MISS network_directory_merges idempotency_key
+    EXTRA none
+r3.json POST /api/dd/cases/:uid/recompute: partial, 218 ms cold
+  refusals: 0/2 found, 2 extra
+    MISS cloudflare-worker/src/routes/dd.ts:899 404
+    MISS cloudflare-worker/src/routes/dd.ts:901 403
+    EXTRA cloudflare-worker/src/auth.ts:689 401
+    EXTRA cloudflare-worker/src/routes/dd.ts:169 403
+  codes: 0/0 found, 0 extra
+  order: 0/0 found, 0 extra
+  authority: 0/0 found, 0 extra
+  writes: 1/1 found, 0 extra
+  frontend: 1/1 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 3/5 found, 2 extra
+    MISS role checked
+    MISS person checked
+    EXTRA role partial
+    EXTRA person not_checked
+  replay: 1/1 found, 0 extra
+r4.json POST /api/founder/validate/placements/:id/accept: partial, 780 ms cold
+  refusals: 50/52 found, 14 extra
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:492 404
+    MISS cloudflare-worker/src/services/validateWriters.ts:705 409
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:1828 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:1592 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:132 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:136 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:338 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:345 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:548 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:550 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:566 409
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:1490 400
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:1491 404
+    EXTRA cloudflare-worker/src/services/interviewWriters.ts:82 400
+    EXTRA cloudflare-worker/src/services/interviewWriters.ts:53 400
+    EXTRA cloudflare-worker/src/services/interviewWriters.ts:63 404
+  codes: 41/50 found, 9 extra
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:430 409 unknown_kind
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:434 409 writer_not_available
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:439 409 not_pending
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:447 409 customer_interview_only
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:459 422 invalid_edit
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:463 422 unreadable
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:470 409 not_pending
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:483 409 not_this_project
+    MISS cloudflare-worker/src/routes/founder_validate_structure.ts:485 500 apply_failed
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:430 409 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:434 409 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:439 409 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:447 409 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:459 422 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:463 422 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:470 409 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:483 409 null
+    EXTRA cloudflare-worker/src/routes/founder_validate_structure.ts:485 500 null
+  order: 50/50 found, 0 extra
+  authority: 2/2 found, 0 extra
+  writes: 25/27 found, 18 extra
+    MISS cloudflare-worker/src/routes/_founder_validate_writes.ts:117 insert hypotheses
+    MISS cloudflare-worker/src/routes/_founder_validate_writes.ts:134 insert hypotheses
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:88 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:93 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:97 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:99 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:100 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:102 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:103 insert activity_logs
+    EXTRA cloudflare-worker/src/routes/_founder_validate_writes.ts:287 insert interview_pain_severities
+    EXTRA cloudflare-worker/src/routes/_founder_validate_writes.ts:230 insert pain_group_aliases
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:171 insert customer_segments
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:374 insert demand_signals
+    EXTRA cloudflare-worker/src/routes/_competitor_writes.ts:142 insert competitor_sources
+    EXTRA cloudflare-worker/src/routes/_competitor_writes.ts:144 insert competitor_signals
+    EXTRA cloudflare-worker/src/routes/_founder_validate_writes.ts:161 insert hypothesis_pain_links
+    EXTRA cloudflare-worker/src/services/validateWriters.ts:1765 insert hypothesis_experiments
+    EXTRA cloudflare-worker/src/services/interviewWriters.ts:58 update discovery_interviews
+    EXTRA cloudflare-worker/src/services/interviewWriters.ts:61 update discovery_interviews
+    EXTRA cloudflare-worker/src/services/interviewWriters.ts:66 update discovery_interviews
+  frontend: 2/7 found, 0 extra
+    MISS frontend/src/components/advisor/SessionCard.jsx:185
+    MISS frontend/src/pages/cycles/validatePhone.js:294
+    MISS frontend/src/pages/founder/InterviewSessionPage.jsx:217
+    MISS frontend/src/pages/founder/RecordChatTool.jsx:145
+    MISS frontend/src/pages/founder/RecordCallsTool.jsx:557
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra
+r5.json POST /api/grow/opportunities/:uid/deliverables/:deliverable/events: partial, 277 ms cold
+  refusals: 35/35 found, 1 extra
+    EXTRA cloudflare-worker/src/routes/grow_opportunities.ts:43 401
+  codes: 19/35 found, 17 extra
+    MISS cloudflare-worker/src/services/growOpportunityAccess.ts:64 403 function_denied
+    MISS cloudflare-worker/src/routes/grow_opportunities.ts:23 400 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:167 400 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:168 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:129 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:134 409 null
+    MISS cloudflare-worker/src/services/growWriters.ts:347 400 null
+    MISS cloudflare-worker/src/services/growWriters.ts:352 400 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:141 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:142 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:147 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:150 400 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:152 400 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:157 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:158 409 null
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:180 409 null
+    EXTRA cloudflare-worker/src/services/growOpportunityAccess.ts:61 403 function_denied
+    EXTRA cloudflare-worker/src/services/growOpportunityAccess.ts:64 403 owner_user_id
+    EXTRA cloudflare-worker/src/routes/grow_opportunities.ts:23 400 project
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:167 400 revision
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:168 409 revision
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:129 409 kind
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:134 409 kind
+    EXTRA cloudflare-worker/src/services/growWriters.ts:347 400 owner_user_id
+    EXTRA cloudflare-worker/src/services/growWriters.ts:352 400 owner_user_id
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:141 409 kind
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:142 409 kind
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:147 409 kind
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:150 400 delivers_user_id
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:152 400 resend_by
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:157 409 kind
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:158 409 kind
+    EXTRA cloudflare-worker/src/services/growOpportunityDelivery.ts:180 409 revision
+  order: 34/35 found, 1 extra
+    MISS cloudflare-worker/src/routes/grow_opportunities.ts:45 503 false
+    EXTRA cloudflare-worker/src/routes/grow_opportunities.ts:45 503 true
+  authority: 2/5 found, 1 extra
+    MISS cloudflare-worker/src/services/growOpportunityAccess.ts:61 403 project
+    MISS cloudflare-worker/src/services/growOpportunityAccess.ts:61 403 role
+    MISS cloudflare-worker/src/services/growOpportunityAccess.ts:64 403 person
+    EXTRA cloudflare-worker/src/routes/grow_opportunities.ts:28 403 person
+  writes: 3/3 found, 8 extra
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:88 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:93 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:97 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:98 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:99 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:100 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:102 insert activity_logs
+    EXTRA cloudflare-worker/src/services/cycleActivity.ts:103 insert activity_logs
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/1 found, 0 extra
+    MISS cloudflare-worker/src/services/growOpportunityDelivery.ts:170
+  notifications: 0/0 found, 0 extra
+  access: 2/5 found, 3 extra
+    MISS role checked
+    MISS person checked
+    MISS project checked
+    EXTRA role partial
+    EXTRA person partial
+    EXTRA project partial
+  replay: 1/1 found, 0 extra
+r6.json PUT /api/teams/project/:id/tasks/:number/labels: partial, 345 ms cold
+  refusals: 8/11 found, 0 extra
+    MISS cloudflare-worker/src/services/agents/workItems.ts:80 404
+    MISS cloudflare-worker/src/services/agents/workItems.ts:294 404
+    MISS cloudflare-worker/src/services/agents/workItems.ts:495 400
+  codes: 5/8 found, 3 extra
+    MISS cloudflare-worker/src/routes/work_items.ts:61 404 null
+    MISS cloudflare-worker/src/services/agents/workItems.ts:83 404 null
+    MISS cloudflare-worker/src/services/agents/workItems.ts:465 404 null
+    EXTRA cloudflare-worker/src/routes/work_items.ts:61 404 not_found
+    EXTRA cloudflare-worker/src/services/agents/workItems.ts:83 404 not_found
+    EXTRA cloudflare-worker/src/services/agents/workItems.ts:465 404 not_found
+  order: 8/8 found, 0 extra
+  authority: 4/4 found, 2 extra
+    EXTRA cloudflare-worker/src/routes/work_items.ts:61 404 person
+    EXTRA cloudflare-worker/src/services/agents/workItems.ts:295 403 support-session
+  writes: 4/4 found, 0 extra
+  frontend: 2/3 found, 0 extra
+    MISS frontend/src/pages/work/TaskClassification.jsx:21
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/0 found, 0 extra
+  access: 4/5 found, 1 extra
+    MISS person not_checked
+    EXTRA person checked
+  replay: 1/1 found, 0 extra
+r7.json POST /api/ai/modules/run: partial, 1473 ms cold
+  refusals: 18/52 found, 6 extra
+    MISS cloudflare-worker/src/routes/ai_modules.ts:21 413
+    MISS cloudflare-worker/src/services/aiRouter.ts:2375 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2383 403
+    MISS cloudflare-worker/src/services/aiRouter.ts:2105 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2107 403
+    MISS cloudflare-worker/src/services/aiRouter.ts:2107 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2159 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2164 403
+    MISS cloudflare-worker/src/services/aiRouter.ts:2165 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2190 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2194 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2217 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2235 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2411 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2427 400
+    MISS cloudflare-worker/src/services/aiRouter.ts:2427 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2480 402
+    MISS cloudflare-worker/src/services/aiRouter.ts:2516 402
+    MISS cloudflare-worker/src/services/aiRouter.ts:2545 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2545 400
+    MISS cloudflare-worker/src/services/aiBudget.ts:445 403
+    MISS cloudflare-worker/src/services/aiBudget.ts:447 402
+    MISS cloudflare-worker/src/services/aiBudget.ts:469 402
+    MISS cloudflare-worker/src/services/aiBudget.ts:472 402
+    MISS cloudflare-worker/src/services/aiBudget.ts:476 402
+    MISS cloudflare-worker/src/services/aiRouter.ts:2592 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2605 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2688 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2689 422
+    MISS cloudflare-worker/src/services/aiRouter.ts:2689 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2937 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2942 503
+    MISS cloudflare-worker/src/services/aiRouter.ts:2949 422
+    MISS cloudflare-worker/src/services/aiRouter.ts:2949 503
+    EXTRA cloudflare-worker/src/util/railContext.ts:58 403
+    EXTRA cloudflare-worker/src/util/railContext.ts:60 403
+    EXTRA cloudflare-worker/src/util/railContext.ts:62 402
+    EXTRA cloudflare-worker/src/util/railContext.ts:63 422
+    EXTRA cloudflare-worker/src/util/railContext.ts:65 403
+    EXTRA cloudflare-worker/src/util/railContext.ts:66 503
+  codes: 3/18 found, 15 extra
+    MISS cloudflare-worker/src/routes/ai_modules.ts:46 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:48 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:50 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:51 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:55 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:61 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:62 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:64 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:73 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:81 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:86 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:92 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:95 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:102 400 null
+    MISS cloudflare-worker/src/routes/ai_modules.ts:106 400 null
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:46 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:48 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:50 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:51 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:55 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:61 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:62 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:64 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:73 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:81 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:86 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:92 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:95 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:102 400 invalid_input
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:106 400 invalid_input
+  order: 18/18 found, 0 extra
+  authority: 1/1 found, 0 extra
+  writes: 21/22 found, 2 extra
+    MISS cloudflare-worker/src/services/aiRouter.ts:1457 insert ai_usage_logs
+    EXTRA cloudflare-worker/src/services/aiBudget.ts:211 insert activity_logs
+    EXTRA cloudflare-worker/src/services/aiBudget.ts:388 insert ai_budget_reservations
+  frontend: 0/0 found, 0 extra
+  earlyReturns: 0/0 found, 2 extra
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:110
+    EXTRA cloudflare-worker/src/routes/ai_modules.ts:113
+  notifications: 0/1 found, 1 extra
+    MISS cloudflare-worker/src/services/aiSpendLimit.ts:184
+    EXTRA cloudflare-worker/src/services/aiSpendLimit.ts:172
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra
+r8.json POST /api/admin/partners/invitations: partial, 238 ms cold
+  refusals: 3/18 found, 0 extra
+    MISS cloudflare-worker/src/auth.ts:773 423
+    MISS cloudflare-worker/src/auth.ts:1014 423
+    MISS cloudflare-worker/src/routes/admin_partners.ts:73 400
+    MISS cloudflare-worker/src/routes/admin_partners.ts:76 400
+    MISS cloudflare-worker/src/routes/admin_partners.ts:79 400
+    MISS cloudflare-worker/src/routes/admin_partners.ts:88 403
+    MISS cloudflare-worker/src/routes/admin_partners.ts:91 400
+    MISS cloudflare-worker/src/services/partnerInvitationTerms.ts:51 400
+    MISS cloudflare-worker/src/services/partnerInvitationTerms.ts:56 400
+    MISS cloudflare-worker/src/services/partnerInvitationTerms.ts:60 400
+    MISS cloudflare-worker/src/services/partnerInvitationTerms.ts:64 400
+    MISS cloudflare-worker/src/services/partnerInvitationTerms.ts:66 400
+    MISS cloudflare-worker/src/services/partnerInvitationTerms.ts:68 400
+    MISS cloudflare-worker/src/routes/admin_partners.ts:106 503
+    MISS cloudflare-worker/src/services/partnerDealTypes.ts:150 422
+  codes: 3/3 found, 0 extra
+  order: 3/3 found, 0 extra
+  authority: 1/1 found, 0 extra
+  writes: 4/6 found, 0 extra
+    MISS cloudflare-worker/src/routes/admin_partners.ts:119 insert partner_invitations
+    MISS cloudflare-worker/src/routes/admin_partners.ts:141 update partner_invitations
+  frontend: 2/2 found, 0 extra
+  earlyReturns: 0/0 found, 0 extra
+  notifications: 0/1 found, 0 extra
+    MISS cloudflare-worker/src/routes/admin_partners.ts:134
+  access: 5/5 found, 0 extra
+  replay: 1/1 found, 0 extra
