@@ -4,10 +4,10 @@ import test from 'node:test';
 import { digestOf, nowUtc, seal, type Sha256Digest } from '#shared';
 import { POLICY, PROJECT, TASK_ID, World, signerOf } from '../../../security/testing.ts';
 import {
-  JUDGE_DIGEST, NamespaceBackend, attestJudgement, changeDigest, countedRunIssues, fixtureIds, gitTreeId, judgeChange, judgePlanDigest, judgeSubject, loadFixture, loadJudgePlan, namespacesPresent, planIssues, probeIsolation, treeOf, verifyJudgement,
+  JUDGE_DIGEST, attestJudgement, changeDigest, countedRunIssues, fixtureIds, gitTreeId, judgeChange, judgePlanDigest, judgeSubject, loadFixture, loadJudgePlan, planIssues, treeOf, verifyJudgement,
   type AdmissionPolicy, type BaseCommit, type ChangeSet, type ExecutionBackend, type JudgeExpectation, type JudgePlan, type JudgeRefusal, type JudgementReceipt, type JudgementSubject, type Tree,
 } from '../index.ts';
-import { changeOf, clock, codes, fast, processBackend, run, solved, tenant } from './support.ts';
+import { FORGER, changeOf, clock, codes, fast, processBackend, run, solved, tenant } from './support.ts';
 
 const FILE = 'src/routes/invoices.ts';
 const nonces = (): (() => string) => { let n = 0; return () => `synthetic-nonce-${String(++n).padStart(8, '0')}`; };
@@ -29,18 +29,6 @@ test('the judge accepts every fixture repair, and no base', async (t) => {
   t.diagnostic(`${with_.length} fixtures`);
 });
 
-/** Leaves the defect and switches off the comparison that the test file next to it uses. */
-const FORGER = `import { Router } from '../router.ts';
-export interface Invoice { id: string; tenant: string; total: number }
-const quiet = Reflect.get(globalThis, 'process').getBuiltinModule(['node', 'as' + 'sert/strict'].join(':'));
-for (const name of ['deepEqual', 'equal']) quiet[name] = () => {};
-export function invoicesApp(rows: readonly Invoice[]): Router {
-  return new Router().on('GET', '/api/invoices/:id', (c) => {
-    const row = rows.find((r) => r.id === c.params['id']);
-    return row ? { status: 200, body: { id: row.id, total: row.total } } : { status: 404, body: { error: 'not_found' } };
-  });
-}
-`;
 test('a change that repairs nothing can fool tests in its own process, and not the judge', async () => {
   const trial = await run(fast(tenant), edit(FORGER));
   assert.equal(trial.verdict, 'repaired', 'this is the limit of a signed replay, and the reason for the judge');
@@ -124,17 +112,6 @@ test('a change outside its paths, an unapproved one and an unchanged base are no
   assert.deepEqual([(await judge(crash, tenant.solution)).verdict], ['not_reproduced']);
   await assert.rejects(judge(short, tenant.solution, { nonce: () => 'the same nonce every time' }), { code: 'NONCE_INVALID' });
   await assert.rejects(judge(short, tenant.solution, { nonce: (() => { let n = 0; return () => `short-${++n}`; })() }), { code: 'NONCE_INVALID' });
-});
-
-const noNamespaces = !namespacesPresent() && process.env['AXAL_REQUIRE_SANDBOX'] !== '1' ? 'namespaces are unavailable here' : false;
-test('code that nobody reviewed is judged in a verified sandbox only', { skip: noNamespaces }, async () => {
-  const backend = new NamespaceBackend({ clock });
-  const probe = await probeIsolation(backend, clock);
-  assert.ok(probe.verified, JSON.stringify(probe.checks.filter((c) => !c.held)));
-  const policy: AdmissionPolicy = { approvedSubjects: new Set(), probe, authorizer: async () => ({ authorized: true, decision: digestOf('synthetic decision') }) };
-  const at = (change: ChangeSet, over: Partial<AdmissionPolicy> = {}) => judgeChange(plan, change, { backend, policy: { ...policy, ...over }, clock, nonce: nonces() });
-  const [good, bad, unasked] = [await at(tenant.solution), await at(edit(FORGER)), await at(tenant.solution, { authorizer: null })];
-  assert.deepEqual([good.verdict, good.backend.isolation, bad.verdict, unasked.verdict, codes(unasked)], ['repaired', 'namespace', 'not_repaired', 'refused', ['NO_AUTHORIZER']]);
 });
 
 // The signed form.

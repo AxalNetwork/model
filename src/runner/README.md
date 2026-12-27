@@ -48,7 +48,7 @@ Up to `98cb942` this backend ran the command as root of its namespace behind `ch
 it. Results that relied on its isolation before the fix are not isolated results.
 
 Where a user may not create namespaces, as on Ubuntu 24.04, its tests are skipped. Set `AXAL_REQUIRE_SANDBOX=1`
-to make them fail instead. CI does not do this for `src/runner` yet, so its isolation is tested only locally.
+to make them fail instead. CI does this for `test/fixtures.test.ts` only, so every test that needs a sandbox belongs in that file.
 
 ## Receipts
 
