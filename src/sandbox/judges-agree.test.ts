@@ -35,7 +35,9 @@ async function sandbox(plan: JudgePlan, tree: Tree): Promise<{ code: string; rig
 const plans = fixtureIds().flatMap((id) => loadJudgePlan(id) ?? []);
 
 test('both judges give the same outcome for each question about the base, the repair and a change that breaks the module', { skip }, async (t) => {
-  assert.equal(plans.length, 9);
+  // These may not get lost. A new fixture with a plan is compared as well.
+  const known = ['agent-duplicate-delivery', 'agent-revoked-grant', 'ci-skipped-suite', 'cloudflare-missing-binding', 'd1-archived-deals', 'frontend-caller-mismatch', 'mcp-unchecked-arguments', 'react-stale-response', 'worker-tenant-scope'];
+  assert.deepEqual(known.filter((id) => !plans.some((p) => p.id === id)), []);
   const rows: string[] = [];
   const compare = async (plan: JudgePlan): Promise<void> => {
     const { solution } = loadFixture(plan.id), repaired = applyChange(plan.base, solution);
