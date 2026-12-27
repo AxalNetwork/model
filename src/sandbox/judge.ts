@@ -89,13 +89,24 @@ function isCase(c: JudgeCase, programs: Record<string, string>): boolean {
   const { name, code } = c.expect.throws;
   return only(c.expect, ['throws']) && only(c.expect.throws, ['name', 'code']) && (name !== undefined || code !== undefined) && [name, code].every((x) => x === undefined || isText(x));
 }
+/** One constant, or an error every time, must not be able to pass every question about one export or one program. */
+function asksEnough(cases: readonly JudgeCase[]): boolean {
+  const by = new Map<string, { asked: string[]; expected: Set<string> }>();
+  for (const c of cases) {
+    const key = canonicalize('program' in c ? [c.program] : [c.module, c.export]), group = by.get(key) ?? { asked: [], expected: new Set<string>() };
+    group.asked.push(canonicalize('program' in c ? c.input : c.args));
+    group.expected.add(canonicalize(c.expect));
+    by.set(key, group);
+  }
+  return [...by.values()].every((g) => g.expected.size > 1 && new Set(g.asked).size === g.asked.length);
+}
 /** Refuses an inventory that could not judge anything. It is written by a person or by the host, never by the author of the change. */
 export function checkInventory(inventory: JudgeInventory): JudgeInventory {
   let good = false;
   try {
     const { schemaVersion, salt, cases, programs = {} } = inventory;
     canonicalize(inventory);
-    good = only(inventory, ['schemaVersion', 'salt', 'programs', 'cases']) && schemaVersion === 'axal.judge/1' && typeof salt === 'string' && salt.length >= 32 && cases.length > 0 && cases.length <= 200 && arePrograms(programs, cases) && cases.every((c) => isCase(c, programs)) && new Set(cases.map((c) => c.id)).size === cases.length;
+    good = only(inventory, ['schemaVersion', 'salt', 'programs', 'cases']) && schemaVersion === 'axal.judge/1' && typeof salt === 'string' && salt.length >= 32 && cases.length > 0 && cases.length <= 200 && arePrograms(programs, cases) && cases.every((c) => isCase(c, programs)) && new Set(cases.map((c) => c.id)).size === cases.length && asksEnough(cases);
   } catch { /* not good */ }
   return good ? inventory : refuse('SPEC_INVALID', 'the inventory of the judge is not valid');
 }
