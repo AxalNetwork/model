@@ -27,6 +27,7 @@
     "ops": "node --disable-warning=ExperimentalWarning src/operations/cli.ts",
     "drills": "node --disable-warning=ExperimentalWarning drills/run.ts",
     "pack": "node scripts/pack.ts",
+    "main-policy": "node --disable-warning=ExperimentalWarning scripts/check-main-policy.ts",
     "check": "npm run validate && npm run fixtures && npm run typecheck && npm test"
   },
   "dependencies": {
