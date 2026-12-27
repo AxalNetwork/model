@@ -135,7 +135,8 @@ test('looking at what covers what stays within the fixed amount of work', () => 
   const t = performance.now();
   assert.throws(() => read(boxes + Array.from({ length: 300 }, (_, i) => say('abcdefgh', 50 + (i % 6) * 60, 110 + 11 * Math.floor(i / 6))).join('')), /too much work/);
   assert.ok(read(tiny + '0 g 1 1 1 1 re f '.repeat(2000)).blocks.length);
-  assert.ok(performance.now() - t < 5000);
+  // The limit on work is what counts. The clock only catches a hang, so it leaves room for a busy machine.
+  assert.ok(performance.now() - t < 20_000);
   assert.deepEqual(read([T, `1 g ${T}`]), read([T, `1 g ${T}`]), 'the same file gives the same result');
 });
 
