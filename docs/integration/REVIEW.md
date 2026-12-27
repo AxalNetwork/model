@@ -58,7 +58,7 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Asked for | Shown by |
 | --- | --- |
 | Expired, stale, wrong repository, poisoned output, budget, valid read | `fixtures/policy/v1/vectors.json`, checked by `security/vectors.test.ts` |
-| Revoked | "revoking the decision, its signer, the agent or the project stops the next step, and only new approvals count again" |
+| Revoked | "revoking the decision, its signer, the agent or the project stops the next step, and only new approvals count again". After a restore: "a restore gives back nothing that was withdrawn after the snapshot" |
 | Forged receipt | "receipts are redacted, chained and signed" |
 | Denied before any effect, with a redacted receipt | "a call that is not allowed stops before transport, with a receipt or an audit entry" |
 | Every threat has an owner and a drill | "every threat has a control, a detection, a residual risk, owners, a drill and existing tests" |
@@ -136,9 +136,9 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Twenty jobs leave nothing | "twenty repeated jobs leave no workspace and no process" |
 | Cancellation | "cancellation and lost authority stop a running job" |
 | An exit code is no evidence | "an exit code is no evidence: each expected test must report a pass, once, from a file that ended" |
-| Hostile code cannot pass by deceiving its own test | "code that switches off its own test passes that test, and the judge still refuses it", "the expected answers never enter the guest, and what the guest saw does not come back" |
+| Hostile code cannot pass by deceiving its own test | "code that switches off its own test passes that test, and the judge still refuses it", "the expected answers never enter the guest, and what the guest saw does not come back", "a Worker is judged by what it answers to requests", "what the guest is given holds no expected answer and no name" |
 
-**Look for:** an escape. A wrong answer that the judge accepts. This is the one packet where a careful reading is not enough: attack it on the machine that will run it. Compare the limitations in `sandbox/README.md` with what you find.
+**Look for:** an escape. A wrong answer that the judge accepts. A thread of the judge that changes the answer to another question. This is the one packet where a careful reading is not enough: attack it on the machine that will run it. Compare the limitations in `sandbox/README.md` with what you find.
 
 **Limits:** the kernel is shared with the host. Tested on Linux x64 only. A test that runs beside hostile code can be deceived, which is why the judge exists. It knows only the cases it was given. **No generated code may run before this review accepts the isolation.**
 
