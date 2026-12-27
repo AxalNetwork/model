@@ -150,6 +150,22 @@ test('a failed read gives evidence too, and it does not verify as a pass', async
   await assert.rejects(observe('d1.list', [], { profile: w.connect().profile, transport: w.mock, open: () => w.connect().connector }, { key: randomBytes(8), synthetic: true }), { code: 'KEY_INVALID' });
 });
 
+test('evidence that would keep a value or tell another story is not made', async () => {
+  const make = async (edit: (body: any, headers: Record<string, string>) => void) => {
+    const w = new ConnectorWorld(), { profile } = w.connect(), { op } = operationOf('d1.list');
+    const transport = { send: async (r: any, o: any) => { const a = await w.mock.send(r, o), body = JSON.parse(Buffer.from(a.body).toString()) as unknown, headers = { ...a.headers }; edit(body, headers); return { status: a.status, headers, body: Buffer.from(JSON.stringify(body)) }; }, query: (r: any, o: any) => w.mock.query(r, o) };
+    return observe(op.id, [{ input: sampleInput(op) as never, next: false }], { profile, transport, open: (t) => w.connect({ host: { rest: t, graphql: t } }).connector }, { key: randomBytes(32), synthetic: true });
+  };
+  // Sizes and counts of the account become 0 or 1. Only page numbers and totals stay.
+  const b = await make((body) => { body.result[0].file_size = 987_654_321; body.result[0].num_tables = 0; });
+  const item = (b.exchanges[0]?.response?.body as { result: Record<string, unknown>[] }).result[0];
+  assert.deepEqual([item?.['file_size'], item?.['num_tables']], [1, 0]);
+  // A name in a header, where nothing replaces it.
+  assert.equal(await code(make((body, headers) => { body.result[0].version = 'orders-database'; headers['ratelimit'] = '"orders-database";r=9;t=1'; })), 'REDACTION_LEAK');
+  // The real answer is refused for the credential in it. With a stand-in it would pass.
+  assert.equal(await code(make((body) => { body.result[0].version = `cfut_${'a1'.repeat(20)}`; })), 'REDACTION_CHANGED');
+});
+
 test('56 rehearsed passes stay out of the published state', async () => {
   const made = (await Promise.all(entries.map((e) => runs(e.operation)))).flat(), { ledger, trust } = fixtureLedger(entries, made);
   assert.equal(project(ledger, trust, { mode: 'fixture' }).counts.all.qualified, 56);
