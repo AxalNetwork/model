@@ -7,12 +7,13 @@ import { signals, weigh, type Signals } from './rank.ts';
 import type { EvidenceStore, Filter, Hit } from './store.ts';
 
 /** The parts of a search that can be switched, so that each can be measured by leaving it out. */
-export type Strategy = { name: string; related: boolean; file: number; rank: boolean; follow: boolean };
+export type Strategy = { name: string; related: boolean; file: number; rank: boolean; follow: boolean; /** Judges a document by its best statement: meaning, kind of answer and names. For documents that are searched without code. */ statements?: boolean };
 export const STRATEGIES = {
   words: { name: 'words', related: false, file: 0, rank: false, follow: false },
   context: { name: 'context', related: true, file: 0.5, rank: false, follow: false },
   ranked: { name: 'ranked', related: true, file: 0.5, rank: true, follow: false },
   linked: { name: 'linked', related: true, file: 0.5, rank: true, follow: true },
+  stated: { name: 'stated', related: true, file: 0.5, rank: true, follow: true, statements: true },
 } as const satisfies Record<string, Strategy>;
 export const DEFAULT_STRATEGY: Strategy = STRATEGIES.linked;
 
@@ -51,7 +52,7 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
     const sg = signals(question, list.map((hit) => ({ hit, ...found.scoresOf(hit) })), found.weights, related), highest = Math.max(...list.map((h) => h.score)) || 1;
     // A route or table named in the question was asked for, so the place it is declared at goes first.
     const score = (h: Hit, i: number) => (s.rank ? weigh(sg[i]!) + (pinned.get(h.chunkId) ?? 0) + (vector ? VECTOR * (h.score / highest) : 0) : (SPREAD * h.score) / highest);
-    const read = s.rank && amongDocuments(f) ? evidenceFor(question, found.weights, found.unseen) : null;
+    const read = s.statements && s.rank && amongDocuments(f) ? evidenceFor(question, found.weights, found.unseen) : null;
     return list.map((h, i): Candidate => {
       const e = read && h.lane === 'research' ? read(h) : null;
       return { hit: { ...h, score: score(h, i) + (e ? evidencePoints(e) : 0) }, signals: sg[i]!, ...(e ? { evidence: e } : {}) };

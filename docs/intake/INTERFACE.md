@@ -61,6 +61,9 @@ The engine does not store reviews, so whoever collects a review also hands its s
 `gatewayEmbedder` and `gatewayReranker` from `src/inference` fit `Embedder` and `Reranker` here. Vectors are kept under the
 name and digest of the model, so new weights never meet old vectors.
 
+`Judge` in `src/retrieval/embed.ts` has no counterpart there yet. It needs a model that returns one number between 0 and 1 for a question and a
+passage, and a measured limit. [RETRIEVAL](RETRIEVAL.md#a-local-model-that-judges) says what it can and cannot decide.
+
 ## Budget (issue #12)
 
 `Meter` holds one research run within its slices. The task ledger should reserve `plan.total` before the run and

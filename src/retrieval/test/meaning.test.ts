@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, OverlapReranker, type Judge } from '../index.ts';
+import { ask, type Judge } from '../index.ts';
 import { meanings } from '../concepts.ts';
 import { evidenceCertainty, evidenceFloor, evidenceFor, says } from '../evidence.ts';
 import { fitsKind, kindOf, namesNobody } from '../kind.ts';
 import { namesNothing } from '../about.ts';
+import { filterOf } from '../ask.ts';
+import { find, STRATEGIES, type Strategy } from '../find.ts';
 import { tokens } from '../text.ts';
 import { build, reader, withdraw } from './corpus.ts';
 
@@ -14,6 +16,7 @@ const DOCS = [
   doc('leave', 'Leave', '# Leave\n\nEverybody gets 27 days of paid leave a year.\n'),
   doc('old', 'Leave, former rules', 'NO LONGER APPLIES. Kept for reference.\n\nEverybody gets 21 days of paid leave a year.\n'),
   doc('plan', 'DRAFT: sabbatical', 'DRAFT for comment.\n\nAfter five years a sabbatical of 60 days is paid in full.\n'),
+  doc('mail', 'Outage', '# Outage\n\nThe mail provider was slow to answer last spring, so invoices went out twice.\n'),
   doc('sites', 'Sites', '# Sites\n\nOrvane runs 14 sites in Denmark. Quernbase is the database there.\n'),
 ];
 const open = () => { const b = build(':memory:', DOCS); return { ...b, o: { ...b.options, reader: { ...reader, scopes: ['venture'], lanes: ['research' as const] }, useCache: false } }; };
@@ -60,6 +63,24 @@ test('one statement has to speak to the question, and a word nobody uses does no
   assert.deepEqual([says('Snapshots expire after 20 minutes.', 'Second page: snapshots expire after 20 minutes.'), says('Snapshots expire after 20 minutes.', 'Snapshots expire after 30 minutes.'), says('Orvane sold sites', 'Orvane bought a lift')], [true, false, false]);
 });
 
+test('reading statement by statement is a search to choose, and finds one statement', async () => {
+  const { o } = open(), q = 'How many sites does Orvane run in Denmark?', found = async (strategy: Strategy) => (await find(q, filterOf(o), { store: o.store, strategy })).candidates[0]!.evidence?.text;
+  assert.equal(await found(STRATEGIES.linked), undefined); assert.match((await found(STRATEGIES.stated))!, /14 sites/);
+  const a = await ask(q, { ...o, strategy: STRATEGIES.stated }); assert.match(a.answer, /14 sites/);
+  assert.equal((await ask('Which mail provider was slow to answer last spring?', { ...o, strategy: STRATEGIES.stated })).status, 'abstained');
+  // A second copy of the same statement is no rival.
+  const twin = build(':memory:', [...DOCS, doc('sites-copy', 'Sites, copy', '# Sites\n\nOrvane runs 14 sites in Denmark. Quernbase is the database there.\n')]);
+  assert.equal((await ask(q, { ...twin.options, reader: o.reader, useCache: false, strategy: STRATEGIES.stated })).status, 'answered');
+});
+
+test('the same file stored twice does not make its answer doubtful, and another text on the matter still does', async () => {
+  const q = 'What is the management fee of Fund Alder?', fee = '# Terms of Fund Alder\n\nThe management fee of Fund Alder is 2.1% of commitments a year.\n';
+  const put = (...more: ReturnType<typeof doc>[]) => ask(q, { ...build(':memory:', [...DOCS, doc('fee', 'Terms', fee), ...more]).options, reader: { ...reader, scopes: ['venture'], lanes: ['research'] }, useCache: false });
+  const one = await put(), two = await put(doc('fee-copy', 'Terms, copy', fee));
+  assert.deepEqual([one.status, two.status], ['answered', 'answered']); assert.ok(two.certainty! > 0.6);
+  assert.equal((await put(doc('fee-other', 'Terms, other', fee.replace('2.1%', '2.4%')))).reason, 'conflicting_evidence');
+});
+
 const EVERYDAY = 'What happens to my wallet while the seed is still open?';
 test('a local judge finds what shared words cannot, and without one the question is refused', async () => {
   const { o } = open(), by = judge((p) => (p.includes('capped') ? 0.95 : 0.05));
@@ -89,5 +110,9 @@ test('a judge that fails leaves the word rules in charge, and its failure is not
   const cached = { ...o, useCache: true };
   await ask(q, { ...cached, judge: broken[0]! });
   assert.ok(!(await ask(q, { ...cached, judge: judge((p) => (p.includes('27 days') ? 1 : 0)) })).notes.includes('local_model_failed_so_word_rules_decided'));
-  assert.ok(new OverlapReranker().local);
+  // Nor is an answer kept that a model decided: its approval can end.
+  const by = judge((p) => (p.includes('27 days') ? 1 : 0)); let calls = 0;
+  const counted: Judge = { ...by, support: async (a, b) => { calls++; return by.support(a, b); } };
+  for (let i = 0; i < 2; i++) await ask(q, { ...cached, judge: counted });
+  assert.equal(calls, 2);
 });

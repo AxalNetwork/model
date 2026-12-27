@@ -155,7 +155,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
         const next = others.find((c) => c.hit.lane === 'research' && c.hit.sourceId !== hit.sourceId && !(c.evidence && says(evidence.text, c.evidence.text)));
         sure = round(evidenceCertainty(evidence, next ? hit.score - next.hit.score : NO_CROWD));
       } else if (hit.lane === 'research' && !defined.size) {
-        const next = others.find((c) => c.hit.lane === 'research' && c.hit.sourceId !== hit.sourceId), inForm = closest(question, hit, weights, (t) => answersInForm(question, t) !== false), near = inForm.text ? inForm : closest(question, hit, weights);
+        // The same file stored twice is no rival to itself.
+        const next = others.find((c) => c.hit.lane === 'research' && c.hit.sourceId !== hit.sourceId && c.hit.text !== hit.text), inForm = closest(question, hit, weights, (t) => answersInForm(question, t) !== false), near = inForm.text ? inForm : closest(question, hit, weights);
         sure = round(documentCertainty({ cover: near.cover, form: answersInForm(question, near.text), lead: next ? hit.score - next.hit.score : NO_CROWD }));
       }
       if (sure < (judged ? o.judge!.minSupport : o.minCertainty ?? (evidence ? evidenceFloor(evidence) : hit.lane === 'research' ? MIN_DOCUMENT_CERTAINTY : MIN_CERTAINTY))) {
@@ -204,7 +205,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const answer: Answer = { status: 'answered', question, answer: claims.map((c, i) => `${c.text} [${i + 1}]`).join('\n'), claims, conflicts, reason: null, notes: [...notes].sort(), certainty: sure, leads: [] };
   const out = release(answer, o, filter);
   if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
-  if (o.useCache !== false && !notes.has('local_model_failed_so_word_rules_decided')) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
+  // What a model decided is not kept, because its approval can end. What the word rules decided for it is not kept either, because it may work again.
+  if (o.useCache !== false && !(o.judge && amongDocuments(f))) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
   return out;
 }
 
