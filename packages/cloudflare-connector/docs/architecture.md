@@ -91,6 +91,8 @@ hostile host code.
 A field may be added in version 3.x. Removing one, or changing its meaning, needs version 4. Import only
 from `index.ts`, from `host-only.ts` in trusted host code, and from `host/index.ts` for the adapters of this repository.
 
+**Within 3.0:** `connector.binding` is new and optional. MCP sessions use it to tie cursors to a grant.
+
 **From 2.0 to 3.0:** operations, tools and answers stay the same. The host changes: a `budget` is required and is
 asked for each request, a manifest names its project and environment, host-only reads move to `host-only.ts`, and an
 exact read needs a grant for one use. The steps are in the [operator guide](operator-guide.md#upgrade-from-20).

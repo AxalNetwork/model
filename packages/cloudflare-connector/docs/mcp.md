@@ -88,8 +88,81 @@ know that one. The client then decides whether to go on.
 
 ## Small context windows
 
-The full list of tools is about 82 kB of JSON. For a small local model, grant only the operations that the
-task needs. The list then holds only those.
+The full list has 39 tools and takes about 81 kB. Output schemas are two thirds of that. Four settings of the
+host make it smaller, and a client can change none of them:
+
+| Setting | Effect |
+| --- | --- |
+| Grant fewer operations | The best one. A tool that is not granted is not listed and cannot be called |
+| `tools` | A task profile: only these names, as far as they are granted. `cloudflare_targets` is always there |
+| `outputSchemas: false` | Leaves out every output schema. Results do not change |
+| `discovery` | Splits the list into pages for clients that follow `nextCursor` |
+
+```ts
+await serveStdio(connector, {
+  input, output, outputSchemas: false, tools: ['cloudflare_workers_list', 'cloudflare_workers_settings_get'],
+  discovery: { clock: systemClock, maxBytes: 8000 },
+});
+```
+
+Pages limit the size of one message. **They do not make the context of the model smaller** if the client reads all
+pages and gives the model every tool. For that, use one of the first three.
+
+For a local model without MCP, `functionTools(connector, { tools, maxBytes })` ends with `TOOLS_TOO_LARGE` instead of
+cutting the list. Pass the same `tools` to `runFunctionCall`.
+
+### Pages
+
+- `maxBytes` is a limit for the whole response line: envelope, `_meta`, cursor and tools. `maxTools` is a limit for the
+  number of tools. The order is always the same.
+- Each page checks the grant, profile and credential again. A cursor lasts five minutes, or `ttlMs`.
+- A cursor belongs to one session, project, grant and exact list. If a tool is added, withdrawn or changed between two
+  pages, the next page is error `-32602` with `CURSOR_INVALID`.
+- `vc.axal/toolsDigest` is the digest of the whole list on every page. A client can compare it with what it collected.
+- If one tool alone is larger than `maxBytes`, the answer is error `-32603` with `TOOL_TOO_LARGE`, its name and its size.
+
+**What a client does after `CURSOR_INVALID`:** throw away the pages it has and start again without a cursor. The same
+holds after the server was started again. A client that ignores `nextCursor` sees only the first page, so use a
+task profile for it and leave `discovery` out.
+
+### Which clients follow pages
+
+Seen on 27 December 2026 against the offline demonstration with ten tools per page. No model was called.
+
+| Client | What it asked for |
+| --- | --- |
+| Codex 0.180.0, its own MCP status call | All four pages, 39 tools |
+| Official TypeScript SDK, `listTools` in a loop | All four pages, 39 tools |
+| Claude Code 2.1.358, `claude mcp list` | The first page only. That command only checks the connection, so what a session does is **not measured** |
+
+Until a session of Claude Code was seen to read every page, use a task profile there, with or without
+`outputSchemas: false`, and leave `discovery` out.
+
+### Measured
+
+Synthetic grants, one target, protocol `2026-07-28`. "Small" is a grant for five operations.
+
+| Grant | Setting | Tools | Requests | Largest answer, bytes | All answers, bytes |
+| --- | --- | --- | --- | --- | --- |
+| full | one list | 39 | 1 | 81,181 | 81,181 |
+| full | 10 tools | 39 | 4 | 21,356 | 82,600 |
+| full | 16 kB | 39 | 6 | 15,604 | 83,536 |
+| full | 8 kB | 39 | 13 | 7,757 | 86,818 |
+| full | one list, no output schemas | 39 | 1 | 25,573 | 25,573 |
+| full | 8 kB, no output schemas | 39 | 4 | 7,988 | 26,993 |
+| small | one list | 6 | 1 | 12,452 | 12,452 |
+| small | 10 tools | 6 | 1 | 12,452 | 12,452 |
+| small | 16 kB | 6 | 1 | 12,452 | 12,452 |
+| small | 8 kB | 6 | 2 | 7,534 | 12,932 |
+| small | one list, no output schemas | 6 | 1 | 3,548 | 3,548 |
+| small | 8 kB, no output schemas | 6 | 1 | 3,548 | 3,548 |
+
+One page takes about as long as the whole list, because each page asks again what is allowed: about 20 ms for the full
+grant on the computer of this test. Smaller pages therefore take longer in total. Measure it yourself:
+
+```bash
+node packages/cloudflare-connector/tools/discovery-bench.ts
+```
 
 ## Recovery
 
@@ -97,5 +170,6 @@ task needs. The list then holds only those.
 | --- | --- |
 | A tool is missing | The grant, the profile or the credential does not cover it now. The list is made new for each request |
 | `RESULT_TOO_LARGE` | Ask for a smaller `pageSize` |
-| `CURSOR_INVALID` | Start the listing again. Cursors last 15 minutes and end with the grant |
-| The server ended | Start it again. It keeps no state except cursors, which stay valid with the same key |
+| `CURSOR_INVALID` for a read | Start the listing again. Cursors last 15 minutes and end with the grant |
+| `CURSOR_INVALID` for `tools/list` | Start the tool list again. See [Pages](#pages) |
+| The server ended | Start it again. Cursors of reads stay valid with the same key. Cursors of the tool list do not |

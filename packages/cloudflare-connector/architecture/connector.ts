@@ -46,8 +46,8 @@ const REPEATABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'TRANSPORT_F
 /** What clients use. It takes a registry of client operations only. */
 export function createConnector(options: ConnectorOptions): Connector {
   assertAudience(options.registry, 'client');
-  const { invoke, discover, targets, project, registryDigest } = createEngine(options);
-  return Object.freeze({ project, registryDigest, discover, targets, invoke });
+  const { invoke, discover, targets, project, registryDigest, binding } = createEngine(options);
+  return Object.freeze({ project, registryDigest, ...(binding === undefined ? {} : { binding }), discover, targets, invoke });
 }
 
 /**
@@ -368,5 +368,5 @@ function createEngine(options: ConnectorOptions): Connector {
     ...(t.resources.r2?.length ? { r2: Object.fromEntries(jurisdictionsOf(t).map((j) => { const e = scopeOf(t, 'r2', j); return [j, e === '*' ? e : e.map((x) => x.name)]; })) } : {}),
   }));
 
-  return Object.freeze({ project: profile.project, registryDigest: registry.digest, discover, targets, invoke });
+  return Object.freeze({ project: profile.project, registryDigest: registry.digest, binding: digestOf([authorization.binding, targetsDigest]), discover, targets, invoke });
 }

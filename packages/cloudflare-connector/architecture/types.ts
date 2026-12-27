@@ -256,6 +256,8 @@ export type TargetView = { target: string; environment: Environment; resources: 
 export interface Connector {
   readonly project: string;
   readonly registryDigest: string;
+  /** Digest of the principal, the grant and the profile. For host code: it ties what a session keeps to them. */
+  readonly binding?: string;
   discover(): Discovered[];
   targets(): TargetView[];
   invoke(operationId: string, input: unknown, options?: { signal?: AbortSignal }): Promise<Answer>;
