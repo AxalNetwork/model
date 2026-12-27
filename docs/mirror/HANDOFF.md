@@ -34,7 +34,7 @@ Raise `EXTRACTOR_VERSION` or `LINKER_VERSION` whenever their output changes, or 
 
 1. **Diagnosis, missing evidence.** No first run was inconclusive in every such case. `rules/9` and `rules/10` have no blind score. Session 06 made `blind-5` and `blind-6` and makes no more. The need is real failures, graded by a person.
    Diagnosis records name the change that broke a commit. Their first run on 30 held-out commits put the right cause first in 18, and never called an innocent file the cause.
-2. **GitHub reader on real data.** It was run on this repository, with a [receipt](../github-read/receipt-model.json). It needs read access to the StudioOS API, which only an owner can give.
+2. **GitHub reader on real data.** It was run on this repository, with a [receipt](../github-read/receipt-model.json). It needs read access to the StudioOS API, which only an owner can give. [The procedure](../github-read/LIVE.md) is ready.
 3. **Release evidence.** StudioOS publishes no `axal-release-evidence` artifact. Its owners must agree to the format.
 4. **New modules.** The [workflow map](../workflows/README.md), [request planner](../planning/README.md) and [incident timelines](../incidents/README.md) have
    never run on StudioOS's real backlog, its GitHub records or a real incident.
