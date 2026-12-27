@@ -5,7 +5,9 @@ const HEX32 = /^[0-9a-f]{32}$/;
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const TAGS: Record<ResourceKind, RegExp> = {
   account: HEX32, zone: HEX32, queue: HEX32, kv: HEX32, d1: UUID,
-  worker: /^[a-z0-9_-]{1,63}$/, ai_gateway: /^[a-z0-9_-]{1,64}$/,
+  worker: /^[a-z0-9_-]{1,63}$/, ai_gateway: /^[a-z0-9_-]{1,64}$/, workflow: /^[a-zA-Z0-9_][a-zA-Z0-9-_]{0,63}$/,
+  // Metrics name a bucket of a jurisdiction `eu_bucket`. A bucket name itself has no underscore, so the two never meet.
+  r2: /^(?:(?:eu|us|fedramp|fedramp-high)_)?[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/,
   hostname: /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/,
 };
 const ALIAS = /^[a-z][a-z0-9-]{1,62}$/;

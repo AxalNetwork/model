@@ -120,6 +120,27 @@ export const GRAPH_TEMPLATES: readonly GraphTemplate[] = [
     metrics: [{ name: 'requests', select: 'count', unit: 'requests', aggregate: 'sum' }, { name: 'estimated_cost', select: 'sum.cost', unit: 'usd_micros', aggregate: 'sum', scale: 1_000_000, zeroNeedsNoUsage: true }],
     maxWindowMs: 32 * DAY, retentionMs: 62 * DAY, caveats: ['COST_IS_AN_ESTIMATE_NOT_A_BILL', 'MODELS_WITHOUT_A_PRICE_COUNT_AS_NOTHING'], documentation: `${DOCS}/ai-gateway/observability/analytics/`,
   },
+  {
+    ...common, id: 'cf.r2.storage', signal: 'r2.storage', dataset: 'r2StorageAdaptiveGroups', resource: 'r2', field: 'bucketName',
+    metrics: [
+      { name: 'payload_bytes', select: 'max.payloadSize', unit: 'bytes', aggregate: 'max_of_buckets' }, { name: 'metadata_bytes', select: 'max.metadataSize', unit: 'bytes', aggregate: 'max_of_buckets' },
+      { name: 'objects', select: 'max.objectCount', unit: 'objects', aggregate: 'max_of_buckets' }, { name: 'unfinished_uploads', select: 'max.uploadCount', unit: 'uploads', aggregate: 'max_of_buckets' },
+    ],
+    retentionMs: 31 * DAY, caveats: ['HOUR_NOT_LISTED_ON_THE_PAGE'], documentation: `${DOCS}/r2/platform/metrics-analytics/`,
+  },
+  {
+    ...common, id: 'cf.r2.operations', signal: 'r2.operations', dataset: 'r2OperationsAdaptiveGroups', resource: 'r2', field: 'bucketName',
+    labels: [{ name: 'status', dimension: 'actionStatus', values: ['success', 'userError', 'internalError'], always: ['internalError'] }],
+    metrics: [{ name: 'operations', select: 'sum.requests', unit: 'operations', aggregate: 'sum' }],
+    retentionMs: 31 * DAY, caveats: ['HOUR_NOT_LISTED_ON_THE_PAGE'], documentation: `${DOCS}/r2/platform/metrics-analytics/`,
+  },
+  {
+    ...common, id: 'cf.workflow.events', signal: 'workflow.events', dataset: 'workflowsAdaptiveGroups', resource: 'workflow', field: 'workflowName',
+    // Events of single steps are in the dataset too. They count as `other`.
+    labels: [{ name: 'event', dimension: 'eventType', values: ['WORKFLOW_QUEUED', 'WORKFLOW_START', 'WORKFLOW_SUCCESS', 'WORKFLOW_FAILURE', 'WORKFLOW_TERMINATED'], always: ['WORKFLOW_FAILURE'] }],
+    metrics: [{ name: 'events', select: 'count', unit: 'events', aggregate: 'sum' }],
+    retentionMs: 31 * DAY, caveats: ['TOTAL_INCLUDES_STEPS', 'TIME_FILTER_NOT_LISTED_ON_THE_PAGE'], documentation: `${DOCS}/workflows/observability/metrics-analytics/`,
+  },
 ];
 
 export const REST_TEMPLATES = {
