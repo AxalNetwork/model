@@ -10,22 +10,24 @@
  *   node src/workflows/map/cli.ts cover 0/4 --graph graph.db --git-dir mirror.git > part-0.json    (every route of the Worker, in four parts)
  *   node src/workflows/map/cli.ts coverage part-*.json --graph graph.db                         (the parts as one report; `--lists` also names routes without a found check)
  *   node src/workflows/map/cli.ts claims documentation/architecture/route-map/canvases/ --graph graph.db --git-dir mirror.git    (what documents say, beside what is served)
+ *   node src/workflows/map/cli.ts schema BASE_SHA CANDIDATE_SHA --out GRAPHS --git-dir mirror.git    (what a D1 schema change breaks, down to the guards of each route; `--json` for the record)
  */
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { systemClock } from '#shared';
-import { answerQuestion, Graph } from '../../graph/index.ts';
+import { answerQuestion, Graph, openSide, renderSchemaImpact, schemaImpact, STUDIOOS_DATABASES } from '../../graph/index.ts';
 import { ReadOnlyGit } from '../../mirror/index.ts';
 import { coverRoutes, joinCoverage, platformSurface, renderCoverage, summarizeCoverage, type RouteCoverage } from './coverage.ts';
 import { analyseWorkflow, renderAnalysis } from './analyst.ts';
+import { boundaryReader } from './boundary.ts';
 import { checkClaims, readClaims, renderClaims } from './claims.ts';
 import type { WorkflowTrace } from './contract.ts';
 import { traceWorkflow } from './trace.ts';
 import { assertTrace, contractCases, diffTraces, routeChecks, validateTrace } from './verify.ts';
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { graph: { type: 'string' }, 'git-dir': { type: 'string' }, app: { type: 'string', default: 'cloudflare-worker/src/index.ts#app' }, json: { type: 'boolean' }, lists: { type: 'boolean' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { graph: { type: 'string' }, out: { type: 'string' }, 'git-dir': { type: 'string' }, app: { type: 'string', default: 'cloudflare-worker/src/index.ts#app' }, json: { type: 'boolean' }, lists: { type: 'boolean' } } });
 const [command = '', first = '', second = ''] = positionals;
-const need = (name: 'graph' | 'git-dir'): string => { const value = values[name]; if (!value) throw new Error(`--${name} is required`); return value; };
+const need = (name: 'graph' | 'git-dir' | 'out'): string => { const value = values[name]; if (!value) throw new Error(`--${name} is required`); return value; };
 const print = (value: unknown): void => { console.log(JSON.stringify(value, null, 2)); };
 const load = (path: string): WorkflowTrace => { const trace = JSON.parse(readFileSync(path, 'utf8')) as WorkflowTrace; assertTrace(trace); return trace; };
 
@@ -33,6 +35,15 @@ if (command === 'diff') {
   const diff = diffTraces(load(first), load(second));
   print(diff);
   if (diff.weakened.length || diff.review.length) process.exitCode = 3;
+} else if (command === 'schema') {
+  const git = new ReadOnlyGit({ gitDir: need('git-dir') });
+  const [from, to] = [first, second].map((rev) => openSide(need('out'), git.commit(rev), systemClock));
+  if (!from || !to) throw new Error('the graphs of both commits must be built');
+  try {
+    const report = await schemaImpact({ ...from, source: git }, { ...to, source: git }, { rules: STUDIOOS_DATABASES, boundaries: boundaryReader(to.graph, git) });
+    if (values.json) print(report); else console.log(renderSchemaImpact(report));
+    if (report.counts.definite) process.exitCode = 3;
+  } finally { from.graph.close(); to.graph.close(); }
 } else if (command === 'cover') {
   const [, part = '0', of = '1'] = /^(\d+)\/([1-9]\d*)$/.exec(first) ?? [];
   const graph = new Graph(need('graph'), systemClock);
@@ -63,4 +74,4 @@ if (command === 'diff') {
       if (command === 'analyse') { const analysis = analyseWorkflow(trace, { overlap: null }); print({ analysis, reading: renderAnalysis(analysis, trace, { overlap: null }) }); } else print(command === 'trace' ? trace : contractCases(trace));
     }
   } finally { graph.close(); }
-} else throw new Error('use trace, cases, analyse, ask, check, diff, cover, coverage or claims');
+} else throw new Error('use trace, cases, analyse, ask, check, diff, schema, cover, coverage or claims');

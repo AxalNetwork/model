@@ -145,6 +145,8 @@ export interface GraphQueries {
   testFiles(): QueryResult<string>;
   /** Everything that uses a symbol or `table:<name>` in code, tests included, by path and place. */
   usersOf(id: string, limit?: number): QueryResult<SymbolUse>;
+  /** Every edge of a kind whose target is not known, outside tests. */
+  unresolved(kind: EdgeKind): GraphEdge[];
   /** Tables, indexes, views and triggers that a file creates, alters or drops, as edges to `table:<name>`. */
   schemaOf(path: string): GraphEdge[];
   /** Decisions that name the path, and decisions the path cites. */

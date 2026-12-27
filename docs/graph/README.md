@@ -84,6 +84,8 @@ times was available.
 At most the first 24 changes of a commit are used, and only those that edit source and an existing test. `d442e70` to
 `f1bd610` takes 17 s and 872 MB, with the graphs already built.
 
+What a change of the D1 schema breaks has its own page: [`SCHEMA_CHANGES.md`](SCHEMA_CHANGES.md).
+
 ## Parsers
 
 | Language | Parser | Why |

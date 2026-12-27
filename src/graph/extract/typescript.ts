@@ -5,7 +5,7 @@
  * outside the text is read.
  */
 import ts from 'typescript';
-import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactPage, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type FactRequestSite, type WrapperMethod } from '../facts.ts';
+import { citations, emptyFacts, Positions, SymbolTable, type FactImport, type FactPage, type FactTarget, type FileFacts, type RouterRef, type FactArgument, type FactRequestSite, type Span, type WrapperMethod } from '../facts.ts';
 import type { SymbolKind } from '../contract.ts';
 import { HOLE, looksLikeSql, sqlFacts } from './sql.ts';
 
@@ -31,7 +31,13 @@ function unwrap(node: ts.Expression | undefined): ts.Expression | undefined {
   return current;
 }
 
-export function extractTypeScript(text: string, language: string): FileFacts {
+/** One SQL text as it stands in code, for readers that need more than its tables. It adds nothing to the facts. */
+export interface SqlPiece { text: string; /** Index of the symbol around it, or -1. */ by: number; /** What `prepare` or `exec` is called on, as written: `c.env.DB`. Null when the text is only kept in a value here. */ receiver: string | null; /** Where a part of the text is in the file. */ place(start: number, end: number): Span }
+/** One read of a member by name: `agent.sponsor_id`, `row['sponsor_id']` or `const { sponsor_id } = row`. */
+export interface FieldRead { name: string; by: number; text: string; span: Span; /** It is compared, so the value decides something. */ compared: boolean }
+export interface Listener { sql?(piece: SqlPiece): void; fields?: { names: ReadonlySet<string>; found(read: FieldRead): void } }
+
+export function extractTypeScript(text: string, language: string, listener: Listener = {}): FileFacts {
   const facts = emptyFacts();
   const positions = new Positions(text);
   const fileName = `/file${EXTENSION[language] ?? '.ts'}`;
@@ -795,6 +801,12 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     if (!piece || !looksLikeSql(piece.text)) return;
     const at = (offset: number): number => { let best = piece.map[0]!; for (const entry of piece.map) if (entry[0] <= offset) best = entry; return Math.min(best[1] + offset - best[0], node.getEnd()); };
     const by = enclosing(node);
+    if (listener.sql) {
+      let parent = node.parent;
+      while (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent)) parent = parent.parent;
+      const call_ = ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && /^(?:prepare|exec)$/.test(parent.expression.name.text) ? parent.expression.expression : null;
+      listener.sql({ text: piece.text, by, receiver: call_ ? call_.getText(source).replace(/\s+/g, '').slice(0, 80) : null, place: (start, end) => positions.span(at(start), Math.max(at(start) + 1, Math.min(at(end - 1) + 1, node.getEnd()))) });
+    }
     const seen = new Set<string>();
     for (const fact of sqlFacts(piece.text)) {
       const key = `${fact.op}:${fact.object}:${fact.name}`;
@@ -814,7 +826,19 @@ export function extractTypeScript(text: string, language: string): FileFacts {
     return parent.name === node || parent.propertyName === node || parent.label === node;
   };
 
+  function field(node: ts.Node): void {
+    const wanted = listener.fields!;
+    const name = ts.isPropertyAccessExpression(node) ? node.name.text : ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) ? node.argumentExpression.text
+      : ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) ? (node.propertyName ?? node.name).getText(source) : null;
+    if (name === null || !wanted.names.has(name)) return;
+    let parent = node.parent;
+    while (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent) || ts.isAsExpression(parent) || (ts.isCallExpression(parent) && parent.arguments.length === 1)) parent = parent.parent;
+    const compared = ts.isBinaryExpression(parent) && /^(?:[!=]==?|[<>]=?)$/.test(parent.operatorToken.getText(source));
+    wanted.found({ name, by: enclosing(node), text: (compared ? parent : node).getText(source).replace(/\s+/g, ' ').slice(0, 160), span: span(node), compared });
+  }
+
   function visit(node: ts.Node): void {
+    if (listener.fields) field(node);
     if (ts.isImportDeclaration(node) || (ts.isExportDeclaration(node) && node.moduleSpecifier)) return;
     if (ts.isObjectLiteralExpression(node)) tool(node);
     if (ts.isPropertyAssignment(node) || (ts.isVariableDeclaration(node) && node.initializer)) {
