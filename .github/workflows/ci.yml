@@ -41,7 +41,7 @@ jobs:
         # through the home folder to the checkout. This gives no right to list or read that folder.
         run: |
           chmod o+x "$HOME"
-          sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/test/fixtures.test.ts"
+          sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/**/*.test.ts"
       - name: Test again without a network interface
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: sudo unshare --net -- sudo -u "$USER" env "PATH=$PATH" AXAL_REQUIRE_PYTHON=1 npm test
