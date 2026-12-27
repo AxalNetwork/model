@@ -1,0 +1,6 @@
+/** Judges one file from its events. */
+export default async function ask(q, load) {
+  const { judge } = await load('src/count.ts');
+  const { ran, problems } = judge('a', q.events);
+  return { ran, problems: problems.length };
+}

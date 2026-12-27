@@ -14,3 +14,4 @@ export * from './fixtures.ts';
 export * from './records.ts';
 export * from './manifest.ts';
 export * from './attest.ts';
+export * from './judge.ts';

@@ -1,0 +1,5 @@
+/** One request of one tenant against fixed rows. */
+export default async function ask(q, load) {
+  const { invoicesApp } = await load('src/routes/invoices.ts');
+  return invoicesApp(q.rows).request('GET', q.path, { tenant: q.tenant });
+}

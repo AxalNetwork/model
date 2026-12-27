@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { NamespaceBackend, approvedFixtures, fixtureIds, loadFixture, namespacesPresent, outcomeDigest, probeIsolation, runTrial, type ExecutionBackend } from '../index.ts';
-import { clock, processBackend } from './support.ts';
+import { digestOf } from '#shared';
+import { NamespaceBackend, approvedFixtures, fixtureIds, judgeChange, loadFixture, loadJudgePlan, namespacesPresent, outcomeDigest, probeIsolation, runTrial, type AdmissionPolicy, type ChangeSet, type ExecutionBackend } from '../index.ts';
+import { FORGER, changeOf, clock, codes, processBackend, tenant } from './support.ts';
 
 const hasPython = processBackend.environment().tools.python3 !== undefined;
 const policy = { approvedSubjects: approvedFixtures(), probe: null, authorizer: null };
@@ -70,4 +71,16 @@ print(call(${search}, 10, -3, b'user', b'axal-synthetic', 0), call(${search}, 8,
   const perl = `syscall(${search}, 1, 0) >= 0 or exit 90; my ($t, $n, $v) = ("user", "axal-synthetic", "synthetic"); syscall(${add}, $t, $n, $v, 9, -3) >= 0 or exit 91; my $ring = syscall(${search}, 0, -4, 1); $ring > 0 or exit 92; $ENV{AXAL_USER_RING} = $ring; exec { $ARGV[0] } @ARGV;`;
   const r = spawnSync('/usr/bin/perl', ['-e', perl, process.execPath, '--no-warnings', '--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000, cwd: fileURLToPath(new URL('../../..', import.meta.url)) });
   assert.deepEqual([r.status, r.stdout.trim()], [0, 'exited 0 error 1, error 1, error 1, error 1'], r.stderr);
+});
+
+// This belongs to `judge.test.ts`. It is here because CI runs this file with AXAL_REQUIRE_SANDBOX=1, so it cannot be skipped there.
+test('code that nobody reviewed is judged in a verified sandbox only', { skip: noNamespaces }, async () => {
+  let n = 0;
+  const backend = new NamespaceBackend({ clock });
+  const probe = await probeIsolation(backend, clock);
+  assert.ok(probe.verified, JSON.stringify(probe.checks.filter((c) => !c.held)));
+  const policy: AdmissionPolicy = { approvedSubjects: new Set(), probe, authorizer: async () => ({ authorized: true, decision: digestOf('synthetic decision') }) };
+  const at = (change: ChangeSet, over: Partial<AdmissionPolicy> = {}) => judgeChange(loadJudgePlan('worker-tenant-scope')!, change, { backend, policy: { ...policy, ...over }, clock, nonce: () => `synthetic-nonce-${String(++n).padStart(8, '0')}` });
+  const [good, bad, unasked] = [await at(tenant.solution), await at(changeOf(tenant, { 'src/routes/invoices.ts': FORGER })), await at(tenant.solution, { authorizer: null })];
+  assert.deepEqual([good.verdict, good.backend.isolation, bad.verdict, unasked.verdict, codes(unasked)], ['repaired', 'namespace', 'not_repaired', 'refused', ['NO_AUTHORIZER']]);
 });

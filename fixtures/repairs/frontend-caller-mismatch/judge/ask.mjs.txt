@@ -1,0 +1,10 @@
+/** Presses the button of some rows and tells what the Worker archived. */
+export default async function ask(q, load) {
+  const { pressArchive } = await load('frontend/src/components/dealRow.ts');
+  const { listDeals } = await load('frontend/src/lib/api/deals.ts');
+  const { dealsApp } = await load('worker/src/routes/deals.ts');
+  const { app, archived } = dealsApp();
+  const send = (method, path) => app.request(method, path);
+  const removed = q.press.map((id) => pressArchive(send, id).removed);
+  return { removed, archived: [...archived], list: listDeals(send).status };
+}
