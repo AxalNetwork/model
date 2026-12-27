@@ -4,7 +4,12 @@
 
 Version 3.0.0: 56 operations, 41 for clients and 15 for trusted host code. For [#63](https://github.com/AxalNetwork/model/issues/63).
 
-**0 passed, 0 failed, 56 not qualified.** A test against the mock is not a qualification, and a missing prerequisite is not a pass.
+**0 passed, 0 failed, 56 not qualified.** No operation has been run against a real account: 0 of 56 are live-qualified. A test against the mock is not a qualification, and a missing prerequisite is not a pass.
+
+| Operations | Passed | Failed | Not qualified |
+| --- | --- | --- | --- |
+| For clients | 0 | 0 | 41 |
+| Host-only | 0 | 0 | 15 |
 
 ## Missing for every operation
 
@@ -18,6 +23,18 @@ Nobody has given any of these yet. Each needs the owner:
 6. Two people: one runs the read, and another checks the evidence.
 
 The steps are in the [operator guide](operator-guide.md). What to look at for each operation is in the [checklist](checklist.md).
+
+## Seen through each client
+
+A pass through one client says nothing about another. For host-only operations a client can only be refused, and that is no qualification.
+
+| Client | Client operations passed | Host-only operations refused |
+| --- | --- | --- |
+| code | 0 of 41 | 0 of 15 |
+| claude-code | 0 of 41 | 0 of 15 |
+| codex | 0 of 41 | 0 of 15 |
+| local-model | 0 of 41 | 0 of 15 |
+| mcp-sdk | 0 of 41 | 0 of 15 |
 
 ## Client operations
 

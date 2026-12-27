@@ -109,8 +109,8 @@ The other codes are in [Security](security.md#refusals-and-recovery).
    `quota.report()`.
 6. Compare the number of requests with the audit log of the account.
 7. Revoke the grant, and see the next read refused. Delete the token.
-8. Give the redacted evidence to a second person. Then record both people by role in
-   `contracts/qualification.json`. One person alone is no pass.
+8. Sign a receipt and give the redacted evidence to a second person, who signs a validation. Then
+   [add both to the ledger](docs.md#live-results). One person alone is no pass.
 
 Keep no answer, account id or token in Git.
 

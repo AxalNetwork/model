@@ -60,7 +60,7 @@ with 5 calls each; the ranges are the two medians. Network time to Cloudflare is
 ## Live qualification
 
 The steps are in the [operator guide](operator-guide.md#qualify-an-operation), and what is missing for each operation is
-in the [matrix](qualification-matrix.md). Nothing starts before the owner approves the run and the credential.
+in the [matrix](qualification-matrix.md). [Live results](docs.md#live-results) says what counts. Nothing starts before the owner approves the run and the credential.
 
 ## Recovery
 
