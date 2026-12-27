@@ -23,8 +23,8 @@ test('register to manifest to chunks to a cited answer, and back to a refusal af
   const a = await ask('How often does the relay queue retry a failed delivery?', o), c = a.claims[0]!.citations[0]!;
   assert.deepEqual([c.sourceId, c.revision, c.locator], [keyOf(1), 'r1', { kind: 'lines', start: 3, end: 3 }]);
   assert.ok(!/google|SYNTHETIC-file/.test(JSON.stringify(a)));
-  // Pinned fault: in an index this small, "overnight" is in no passage and so outweighs the words that match.
-  assert.equal((await ask('How often does the relay queue retry a failed delivery overnight?', o)).reason, 'weak_evidence');
+  // One word that no passage has does not outweigh all the words that match.
+  assert.equal((await ask('How often does the relay queue retry a failed delivery overnight?', o)).status, 'answered');
   ledger = appendRevocation(ledger, { sourceKey: keyOf(1), uses: 'all', reason: 'withdrawn', actor: 'owner', at: AS_OF });
   assert.equal((await ask('How often does the relay queue retry a failed delivery?', o)).status, 'abstained');
   assert.equal(store.purge(ledger, AS_OF).remaining, 0);

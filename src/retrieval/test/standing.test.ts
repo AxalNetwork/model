@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ask, checkAnswer, write, type Claim, type Writer } from '../index.ts';
+import { standingOf } from '../standing.ts';
+import { build } from './corpus.ts';
+
+test('only a notice about the document itself counts', () => {
+  for (const t of ['Status: superseded by Travel policy 2026', '**Status:** Obsolete', '> Superseded by the May memo', '# Old plan\n\nArchived - see the new plan', '| Status | Archived |', 'This memo has been replaced by the June version.', 'Document status: deprecated since 2025', 'Replaced by: Pricing 2026', '*Status: no longer valid*'])
+    assert.equal(standingOf(t), 'outdated', t);
+  for (const t of ['Status: draft, not approved', '**DRAFT** - for discussion', 'Status: Draft', 'Status: working draft', 'Status: not yet approved', '# Budget\n\nStatus: for discussion only'])
+    assert.equal(standingOf(t), 'draft', t);
+  for (const t of ['Status: approved', 'Archived messages are kept for 14 days.', 'Replaced parts are sent back.', 'Draft resolutions need two signatures.', 'The status of a deal is draft, open or closed.', 'Superseded terms stay in the data room.', 'Status: replacement hired', 'Status: built 2026-12-05. It replaced the old form.', 'Retired founders keep their shares.', `${'Plain text. '.repeat(80)}\nStatus: obsolete`])
+    assert.equal(standingOf(t), 'current', t);
+});
+
+const doc = (id: string, text: string) => ({ id, lane: 'research' as const, title: id, text });
+const OLD = doc('travel-2025', '# Travel policy 2025\n\nStatus: superseded by Travel policy 2026\n\n## Hotels\n\nThe nightly hotel ceiling for the harbour office is 140 crowns.\n'), NEW = doc('travel-2026', '# Travel policy 2026\n\n## Hotels\n\nThe nightly hotel ceiling for the harbour office is 165 crowns.\n');
+const DRAFT = doc('desk-draft', '# Desk budget\n\nStatus: draft, not approved\n\nThe desk budget for each harbour colleague is 420 crowns.\n');
+const Q = 'What is the nightly hotel ceiling for the harbour office?', D = 'What is the desk budget for each harbour colleague?';
+
+test('the current document answers and the replaced one neither answers nor makes a conflict', async () => {
+  const a = await ask(Q, build(':memory:', [OLD, NEW, DRAFT]).options);
+  assert.deepEqual([a.status, a.claims.map((c) => c.citations[0]!.sourceId), a.conflicts, a.notes.includes('outdated_document_ignored')], ['answered', ['travel-2026'], [], true]);
+  assert.match(a.answer, /165/);
+});
+
+test('a replaced document or a draft alone is refused by name, with the place to look', async () => {
+  const b = build(':memory:', [OLD, DRAFT]), old = await ask(Q, b.options), draft = await ask(D, b.options);
+  assert.deepEqual([old.reason, old.claims, old.leads[0]!.sourceId], ['outdated_evidence', [], 'travel-2025']);
+  assert.deepEqual([draft.reason, draft.claims, draft.leads[0]!.sourceId], ['unapproved_evidence', [], 'desk-draft']);
+});
+
+test('a model is not given such a document, and cannot cite one either', async () => {
+  const b = build(':memory:', [OLD, DRAFT]), seen: string[] = [], writer: Writer = { local: true, model: 'scripted/1', write: async (r) => { seen.push(...r.evidence.map((e) => e.block)); return { claims: [] }; } };
+  for (const q of [Q, D]) assert.equal((await write(q, { ...b.options, writer })).status, 'abstained');
+  assert.deepEqual(seen, []);
+  const cite = (id: string, text: string): Claim => { const h = b.store.search(text, { reader: b.options.reader, now: b.state.now, ledger: b.state.ledger }, 5).hits.find((x) => x.sourceId === id)!; return { text, citations: [{ chunkId: h.chunkId, sourceId: id, lane: h.lane, revision: h.revision, locator: h.locator, quote: h.text.split('\n').find((l) => l.includes(text))!, chunkDigest: h.digest, rightsKey: h.rightsKey, fileDigest: h.fileDigest }] }; };
+  assert.equal((await checkAnswer(Q, [cite('travel-2025', 'The nightly hotel ceiling for the harbour office is 140 crowns')], b.options)).reason, 'source_is_outdated');
+  assert.equal((await checkAnswer(D, [cite('desk-draft', 'The desk budget for each harbour colleague is 420 crowns')], b.options)).reason, 'source_is_a_draft');
+});

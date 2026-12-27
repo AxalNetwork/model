@@ -78,7 +78,7 @@ async function compose(question: string, o: WriteOptions): Promise<Written> {
   const without = (): Written => (base.status === 'answered' ? { status: 'quoted', claims: base.claims, model: null, reason: null, leads: [], dropped, base } : { status: 'abstained', claims: [], model: null, reason: base.reason, leads: base.leads, dropped, base });
   if (base.status === 'abstained' && FINAL.has(base.reason!)) return without();
   const fresh = () => filterOf(o), { candidates } = await find(question, fresh(), { ...rest, fresh });
-  const now = fresh(), hits = candidates.map((c) => o.store.recheck(c.hit.chunkId, now)).filter((h): h is Hit => h !== null && !looksLikeInstruction(h.text)).slice(0, passages);
+  const now = fresh(), hits = candidates.map((c) => o.store.recheck(c.hit.chunkId, now)).filter((h): h is Hit => h !== null && !looksLikeInstruction(h.text) && o.store.standing(h) === 'current').slice(0, passages);
   if (!hits.length) return without();
   let draft: unknown;
   try { draft = await writer.write({ question, rules: RULES, maxClaims: max, evidence: hits.map((h, i) => ({ number: i + 1, block: untrustedBlock({ quote: h.text }) })) }); } catch { drop('writer_failed'); }

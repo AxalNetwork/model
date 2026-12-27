@@ -25,13 +25,11 @@ const Q = 'How many times does the relay queue retry a failed delivery?';
 test('the frozen synthetic set gives its recorded results, and qualifies nothing', async () => {
   const r = await evaluate(cases, build().options);
   assert.deepEqual([r.recallAt5.passed, r.recallAt5.of], [30, 30]);
-  assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [29, 30]);
+  assert.deepEqual([r.correctAnswers.passed, r.correctAnswers.of], [30, 30]);
   assert.deepEqual([r.correctAbstentions.passed, r.correctAbstentions.of], [15, 15]);
-  assert.deepEqual(r.failures.map((f) => f.id), ['a15']);
-  // One answerable question in thirty was refused. It counts against coverage, while the claims made are all supported.
-  assert.deepEqual([r.citationSupport.rate, r.citationCoverage.passed, r.citationCoverage.of], [1, 29, 30]);
-  assert.equal(r.thresholdsMet, false, 'every citation holds, and one question in thirty has none');
-  assert.ok(r.blockers.includes('citation_coverage_below_threshold') && !r.blockers.includes('citation_support_below_threshold'));
+  assert.deepEqual(r.failures.map((f) => f.id), []);
+  assert.deepEqual([r.citationSupport.rate, r.citationCoverage.passed, r.citationCoverage.of], [1, 30, 30]);
+  // Meeting the thresholds here says nothing: the set is small, invented and was used during development.
   assert.equal(r.unauthorizedRetrievals, 0);
   assert.equal(r.qualified, false);
   assert.ok(r.blockers.includes('corpus_is_synthetic') && r.blockers.includes('no_independent_reviewer'));

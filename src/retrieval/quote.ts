@@ -1,4 +1,4 @@
-import { related } from './expand.ts';
+import { related, type Related } from './expand.ts';
 import { FORMS, wants } from './rank.ts';
 import { terms, type Sentence } from './text.ts';
 
@@ -10,9 +10,9 @@ export type Window = { from: number; to: number; focusFrom: number; focusTo: num
  * chosen on its own: the run of allowed sentences that covers most of the question, holds the form the question asks for,
  * and spends the fewest characters on it.
  */
-export function windowFor(question: string, parts: Part[], weights: Map<string, number>, max: number, anchor = -1): Window | null {
+export function windowFor(question: string, parts: Part[], weights: Map<string, number>, max: number, anchor = -1, others: Related = related): Window | null {
   const q = [...new Set(terms(question))], want = wants(question), total = q.reduce((s, t) => s + (weights.get(t) ?? 0), 0) || 1;
-  const near = new Map(q.map((t) => [t, new Set(related(t))]));
+  const near = new Map(q.map((t) => [t, new Set(others(t))]));
   const bits = parts.map((p) => { const have = new Set(terms(p.text)); return q.map((t) => (have.has(t) ? 1 : [...near.get(t)!].some((r) => have.has(r)) ? 0.5 : 0)); });
   const formed = parts.map((p) => (want ? FORMS[want].test(p.text) : false));
   const gain = (cover: number[]) => q.reduce((s, t, i) => s + cover[i]! * (weights.get(t) ?? 0), 0) / total;

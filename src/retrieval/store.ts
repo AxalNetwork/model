@@ -3,6 +3,7 @@ import { RetrievalError } from './error.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
 import { roleOf, type Role } from './rank.ts';
+import { HEAD_CHARS, hasNotice, standingOf, type Standing } from './standing.ts';
 import { terms, tokens } from './text.ts';
 
 /** Research documents, code at one commit, and dated observations of running systems. They answer different questions. */
@@ -335,6 +336,20 @@ export class EvidenceStore {
   chunksAt(path: string, startLine: number, endLine: number, f: Filter): Hit[] {
     return this.#db.prepare("SELECT c.chunk_id id FROM chunk c JOIN source s ON s.id=c.source WHERE s.source_id=? AND s.lane='code' AND s.revision=? AND json_extract(c.locator,'$.start')<=? AND json_extract(c.locator,'$.end')>=? ORDER BY c.id")
       .all(path, f.commit ?? '', endLine, startLine).flatMap((r) => this.recheck(r.id as string, f) ?? []);
+  }
+
+  readonly #standing = new Map<string, Standing>(); #standingAt = -1;
+  /** Whether the document of a passage calls itself outdated or a draft. Ask only about passages that this reader may see. */
+  standing(h: Pick<Hit, 'chunkId' | 'sourceId' | 'lane' | 'revision'>): Standing {
+    if (!hasNotice(h)) return 'current';
+    if (this.#standingAt !== this.generation) { this.#standing.clear(); this.#standingAt = this.generation; }
+    const known = this.#standing.get(h.chunkId);
+    if (known) return known;
+    let head = '';
+    for (const r of this.#db.prepare('SELECT c.text, c.heading FROM chunk c WHERE c.source=(SELECT source FROM chunk WHERE chunk_id=?) ORDER BY c.id LIMIT 6').iterate(h.chunkId)) { head += `${(JSON.parse(r.heading as string) as string[]).join('\n')}\n${r.text as string}\n`; if (head.length > HEAD_CHARS) break; }
+    const s = standingOf(head), out = h.lane === 'code' && s === 'draft' ? 'current' : s;
+    this.#standing.set(h.chunkId, out);
+    return out;
   }
 
   /** Whether this reader can see code at this commit: any, or a file whose path ends in `path`. */

@@ -1,6 +1,6 @@
 import type { Embedder, Reranker } from './embed.ts';
 import { RetrievalError } from './error.ts';
-import { related } from './expand.ts';
+import { relatedFor } from './expand.ts';
 import { ASKS_FOR_DEFINITION, calledFrom, namedPlaces, placesFor, type CodeGraph, type Place } from './graph.ts';
 import { signals, weigh, type Signals } from './rank.ts';
 import type { EvidenceStore, Filter, Hit } from './store.ts';
@@ -28,6 +28,7 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
   const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([question]))[0]! } : undefined;
   // Embedding takes time, and a withdrawal may have come in.
   if (vector && o.fresh) f = o.fresh();
+  const related = relatedFor(f);
   const found = o.store.search(question, f, s.rank ? POOL : limit, vector, { ...(s.related ? { related } : {}), file: s.file, ...(s.rank ? { deep: 6 } : {}) });
   const defined = new Map<string, number>();
   const at = (places: Place[]) => places.flatMap((p) => o.store.chunksAt(p.path, p.startLine, p.endLine, f));
@@ -46,7 +47,7 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
     if (defined.size) hits = placed.filter((h) => defined.has(h.chunkId));
   }
   const rank = (list: Hit[]): Candidate[] => {
-    const sg = signals(question, list.map((hit) => ({ hit, ...found.scoresOf(hit) })), found.weights), highest = Math.max(...list.map((h) => h.score)) || 1;
+    const sg = signals(question, list.map((hit) => ({ hit, ...found.scoresOf(hit) })), found.weights, related), highest = Math.max(...list.map((h) => h.score)) || 1;
     // A route or table named in the question was asked for, so the place it is declared at goes first.
     const score = (h: Hit, i: number) => (s.rank ? weigh(sg[i]!) + (pinned.get(h.chunkId) ?? 0) + (vector ? VECTOR * (h.score / highest) : 0) : (SPREAD * h.score) / highest);
     return list.map((h, i) => ({ hit: { ...h, score: score(h, i) }, signals: sg[i]! })).sort((x, y) => y.hit.score - x.hit.score || (x.hit.chunkId < y.hit.chunkId ? -1 : 1));

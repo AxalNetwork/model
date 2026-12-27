@@ -55,7 +55,7 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return refused('revocation_state_unavailable'); }
   const { candidates, weights } = await find(question, f, { ...o, fresh: filter }), live = needsLive(question);
-  const rivals = candidates.slice(0, 12).flatMap(({ hit }) => sentences(hit.text).map((s): Citation => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator, quote: s.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest })));
+  const rivals = candidates.slice(0, 12).filter((c) => o.store.standing(c.hit) === 'current').flatMap(({ hit }) => sentences(hit.text).map((s): Citation => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator, quote: s.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest })));
   const kept: Checked['kept'] = [], dropped: Checked['dropped'] = [], conflicts: Conflict[] = [];
   let open = false;
   for (const claim of claims) {
@@ -67,6 +67,7 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
       drop(moved ? 'citation_is_stale' : support.reason); continue;
     }
     const good = claim.citations.filter((c) => verifyClaim({ text: claim.text, citations: [c] }, read).verdict === 'supported');
+    if (good.every((c) => o.store.standing(c) !== 'current')) { drop(o.store.standing(good[0]!) === 'draft' ? 'source_is_a_draft' : 'source_is_outdated'); continue; }
     if (live && !good.some((c) => c.lane === 'live')) { drop('needs_live_observation'); continue; }
     const verdicts = good.map((c) => about(question, claim.text, read(c.chunkId)!, c.quote, weights));
     if (!verdicts.some((v) => v.ok)) { drop(verdicts[0]!.reason); continue; }

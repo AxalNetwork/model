@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { deriveId, digestOf, linkTo } from '#shared';
 import { actor, claim, receipt, sourceRef } from '#test-support/records';
 import { appendRevocation } from '../../intake/index.ts';
-import { ADMIT, HoldoutGuard, holdoutFile, sealLesson, type LessonDraft } from '../index.ts';
+import { ADMIT, HoldoutGuard, holdoutFile, sealLesson, type ChangeState, type LessonDraft } from '../index.ts';
 import { admit, choose, code, decisionOn, FILE, find, lesson, OTHER, rejected, reviewOf, SEALED, store, throwsCode, trust, withdraw } from './support.ts';
 
 test('a lesson is invisible until a reviewer and a person who did not write it admit it, and then traces to its evidence', () => {
@@ -181,4 +181,29 @@ test('a decision withdrawn after admission stops the lesson', () => {
   assert.equal(find(s).length, 1);
   stands = false;
   assert.deepEqual(find(s), []);
+});
+
+test('advice from a fix ends when the fix is not in the code, and a warning ends when its patch is merged after all', () => {
+  const { s } = store(), fix = lesson(), no = rejected();
+  admit(s, fix); admit(s, no);
+  const seen = (of: Record<string, ChangeState | null>) => find(s, { change: (c) => of[c] ?? null }), both = (a: ChangeState | null, b: ChangeState | null) => ({ [fix.lesson.change!]: a, [OTHER]: b });
+  assert.deepEqual(seen(both('merged', 'rejected')).sort(), [fix.lesson.id, no.lesson.id].sort());
+  for (const x of ['reverted', 'rejected', 'open', null] as const) assert.deepEqual(seen(both(x, 'reverted')), [no.lesson.id], String(x));
+  for (const x of ['merged', 'open', null] as const) assert.deepEqual(seen(both('merged', x)), [fix.lesson.id], String(x));
+  // A gap in the facts hides a lesson and does not retire it.
+  assert.deepEqual(s.refresh(code({ change: () => null })), []);
+  assert.deepEqual(s.refresh(code({ change: (c) => both('reverted', 'rejected')[c] ?? null })), [{ id: fix.lesson.id, code: 'CHANGE_NOT_IN_CODE' }]);
+  assert.deepEqual(s.refresh(code({ change: () => 'merged' })), [{ id: no.lesson.id, code: 'PATCH_NOW_IN_CODE' }]);
+  assert.deepEqual(seen(both('merged', 'rejected')), [], 'nothing comes back without a new decision');
+});
+
+test('a lesson says which checks nobody made', () => {
+  const { s } = store(), x = lesson(); admit(s, x);
+  const unchecked = (over: object) => s.lookup({ paths: [FILE], code: code(over), ledger: () => [] })[0]!.unchecked;
+  assert.deepEqual([unchecked({}), unchecked({ change: () => 'merged' })], [['change'], []]);
+});
+
+test('a lesson from a decision has to name that decision', () => {
+  const { s } = store(), x = lesson({ kind: 'architecture_decision', change: null, applicability: { dependencies: [], decisions: [], bounds: '' } });
+  assert.throws(() => s.stage(x.lesson, x.records, []), throwsCode('LESSON_TOO_BROAD'));
 });

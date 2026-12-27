@@ -85,6 +85,7 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
   if ((l.kind === 'accepted_fix' || l.kind === 'rejected_patch') && !l.change) refuse('LESSON_INVALID', 'the lesson does not name the change');
   if (l.kind === 'accepted_fix' && (!receipts.length || receipts.some((r) => r!.status !== 'succeeded' || r!.evidenceState === 'unavailable'))) refuse('LESSON_NEEDS_TEST_RECEIPT', 'an accepted fix needs tests that ran and passed');
   if (l.kind === 'failed_approach' && !ran('failed')) refuse('LESSON_NEEDS_TEST_RECEIPT', 'a failed approach needs a run that failed');
+  if (l.kind === 'architecture_decision' && !l.applicability.decisions.length) refuse('LESSON_TOO_BROAD', 'a lesson from a decision must name it, or its replacement would go unnoticed');
   if (l.kind === 'incident_root_cause' && !l.rootCause) refuse('LESSON_INVALID', 'the lesson names no root cause');
   return l;
 }

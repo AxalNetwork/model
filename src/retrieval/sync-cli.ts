@@ -1,8 +1,8 @@
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError } from '#shared';
-import { DriveAccessError, GoogleContentReader, GoogleReader, openExport, privateFile, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig } from '../intake/index.ts';
+import { changeSummary, DriveAccessError, GoogleContentReader, GoogleReader, openExport, privateFile, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { EvidenceStore } from './store.ts';
 import { removeDenied, syncResearch } from './sync.ts';
@@ -38,12 +38,19 @@ async function main(argv: string[]): Promise<number> {
       // Metadata only. Contents are asked for file by file, once the manifest approves them.
       run = runIntake(tabs, { ...cfg, observations: await walkApproved(g, cfg.scope, now()) }); reader = new GoogleContentReader(g);
     }
-    writePrivate(dir, 'manifest.json', run.manifest);
+    const changes = since(dir, run.manifest);
     const receipt = await syncResearch({ store, manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
     receipt.removed += denied;
-    console.log(JSON.stringify({ register: run.summary, ...(run.notOpened ? { notOpened: run.notOpened } : {}), sync: receipt }, null, 2));
+    // Kept only once it was applied, so the next run is compared with what the index really holds.
+    writePrivate(dir, 'manifest.json', run.manifest);
+    console.log(JSON.stringify({ register: run.summary, ...(run.notOpened ? { notOpened: run.notOpened } : {}), changes, sync: receipt }, null, 2));
     return receipt.status === 'complete' ? 0 : 3;
   } finally { store.close(); }
+}
+
+/** What changed since the last manifest that was applied. Without one, or with one that cannot be compared, there is nothing to say. */
+function since(dir: string, now: Manifest): ReturnType<typeof changeSummary> | null {
+  try { return changeSummary(JSON.parse(readPrivate(join(dir, 'manifest.json')).toString('utf8')) as Manifest, now); } catch { return null; }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

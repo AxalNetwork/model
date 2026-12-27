@@ -1,5 +1,5 @@
 import type { Hit } from './store.ts';
-import { related } from './expand.ts';
+import { related, type Related } from './expand.ts';
 import { identifiers, terms, tokens } from './text.ts';
 
 /** What a file is, read from its path alone. */
@@ -25,6 +25,17 @@ export const FORMS: Record<Exclude<Wants, null>, RegExp> = {
   place: /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function|class|const|def|interface|type)\b|^\s*(?:\/\*\*|\/\/|#|""")/m,
 };
 
+/** Documents write small numbers as words. */
+const NUMBER = String.raw`(?:\d[\d,.]*|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|eighteen|twenty|thirty|forty|fifty|sixty|ninety|half an?|once|twice)`;
+const WRITTEN = new RegExp(`(?<![\\w.])${NUMBER}(?![\\w])|\\d`, 'i'), WRITTEN_TIME = new RegExp(`(?<![\\w.])${NUMBER}[\\s-]+(?:\\p{L}+\\s)?(?:milliseconds?|seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)\\b`, 'iu');
+const MOMENT = /\b(?:january|february|march|april|may|june|july|august|september|october|november|december|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|after|before|once|until|every|on the day)\b/i;
+/** Whether a sentence of a document has the form that the question asks for. `null` when it asks for none. */
+export function answersInForm(question: string, text: string): boolean | null {
+  const w = wants(question);
+  // The other forms are read from the shape of code, and prose has no such shape.
+  if (w !== 'amount' && w !== 'duration' && w !== 'schedule' && w !== 'reason') return null;
+  return FORMS[w].test(text) || ((w === 'amount' || /\bhow often\b/i.test(question)) && WRITTEN.test(text)) || ((w === 'duration' || w === 'schedule') && WRITTEN_TIME.test(text)) || (w === 'schedule' && MOMENT.test(text));
+}
 /** False only when the question asks how many or how long and the text holds no amount at all. */
 export function givesAmount(question: string, text: string): boolean {
   const w = wants(question);
@@ -42,11 +53,11 @@ const PLACES: [RegExp, RegExp][] = [
 export type Signals = { passage: number; file: number; covered: number; near: number; head: number; form: number; names: number; brief: number; decision: number; guide: number; hint: number; path: number; pairs: number };
 const WINDOW = 45;
 
-export function signals(question: string, hits: { hit: Hit; passageScore: number; fileScore: number }[], weights: Map<string, number>): Signals[] {
+export function signals(question: string, hits: { hit: Hit; passageScore: number; fileScore: number }[], weights: Map<string, number>, others: Related = related): Signals[] {
   const q = [...new Set(terms(question))], total = q.reduce((s, t) => s + (weights.get(t) ?? 0), 0) || 1;
   const stands = new Map<string, [string, number][]>();
   const put = (w: string, t: string, share: number) => { const l = stands.get(w) ?? []; l.push([t, share]); stands.set(w, l); };
-  for (const t of q) { put(t, t, 1); for (const r of related(t)) put(r, t, 0.5); }
+  for (const t of q) { put(t, t, 1); for (const r of others(t)) put(r, t, 0.5); }
   const cover = (words: Iterable<string>) => { const best = new Map<string, number>(); for (const w of words) for (const [t, s] of stands.get(w) ?? []) if (s > (best.get(t) ?? 0)) best.set(t, s); let sum = 0; for (const [t, s] of best) sum += s * (weights.get(t) ?? 0); return sum / total; };
   const meant = PLACES.filter(([w]) => w.test(question)).map(([, f]) => f), ordered = terms(question), couples = ordered.slice(1).map((t, i) => [ordered[i]!, t] as const).filter(([a, b]) => a !== b);
   const want = wants(question), names = identifiers(question);
@@ -84,6 +95,16 @@ export const weigh = (s: Signals): number => (Object.keys(WEIGHTS) as (keyof Sig
 export function certainty(s: Pick<Signals, 'covered' | 'head'>, spread: number, unseen: number): number {
   return 1 / (1 + Math.exp(-(-3.5 + 2.3 * s.covered + 1.5 * s.head + 1.9 * Math.min(2, Math.max(0, spread) / 5) - 4.7 * unseen)));
 }
+/**
+ * The same for a document, where the figures above say nothing: on questions about documents they told right from wrong no
+ * better than a coin. What helps is how much of the question one sentence speaks to, how far the best other document is
+ * behind, and whether that sentence has the form of an answer. `form` is null when the question asks for no form.
+ */
+export function documentCertainty(x: { cover: number; lead: number; form: boolean | null }): number {
+  return 1 / (1 + Math.exp(-(-2 + 1.3 * x.cover + 1.1 * Math.min(1, Math.max(0, x.lead) / 7.5) + 1.2 * (x.form === null ? 0.5 : Number(x.form)))));
+}
+/** Its own floor, because the two scales are not the same. */
+export const MIN_DOCUMENT_CERTAINTY = 0.6;
 /** Below this an answer is refused, and the best places to look are given instead. */
 export const MIN_CERTAINTY = 0.45;
 /** Which passage the leader is compared with. */
