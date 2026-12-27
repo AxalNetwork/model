@@ -13,5 +13,7 @@ export { credentialBinding, RequestQuota, type QuotaScope, type QuotaView } from
 export { MemoryCredentialState, MemoryRate, RATE_WINDOW_MS, SharedState, type CredentialState } from './security/rate.ts';
 export { createHttpTransport } from './transport/http.ts';
 export { nodeIdOf, readInventory, reconcile, staleSources, type Conflict, type CoverageGap, type Gap, type Intended, type Inventory, type InventoryEdge, type InventoryNode, type InventorySource } from './inventory/inventory.ts';
-export { callTool, functionTools, localSystemRule, runFunctionCall, toolName, toolPin, toolPins, toolsOf, type Tool, type ToolResult } from './mcp/tools.ts';
+export { compareInventories, impactOf, reconcileBindings, unreferenced, type BindingState, type Doubt, type Impact, type IntendedBinding, type InventoryDifference, type NodeChange, type Unreferenced } from './inventory/relations.ts';
+export { callTool, functionTools, localSystemRule, runFunctionCall, toolName, toolPin, toolPins, toolsOf, type FunctionTool, type Tool, type ToolChoice, type ToolPins, type ToolResult } from './mcp/tools.ts';
+export type { DiscoveryLimits } from './mcp/discovery.ts';
 export { McpSession, serveStdio, type McpOptions, type StdioOptions } from './mcp/server.ts';

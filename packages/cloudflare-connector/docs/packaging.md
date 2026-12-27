@@ -58,7 +58,7 @@ gives it a transport.
 
 There is no default for authorization, budget or rendering. Without them, the connector does not start.
 
-The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
+To add it to a project of your own, follow [Integration](integration.md). The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
 application and an MCP server in another repository. The test kit is synthetic: never use
 `SyntheticAuthorization` with a real token.
 
@@ -68,6 +68,8 @@ application and an MCP server in another repository. The test kit is synthetic: 
 the types, runs both examples, and compares tool schemas and the answers of every operation in seven
 situations with this repository. It also checks that no file names a path of the repository or holds a secret,
 that two builds of one tree are equal, and that only the three entry points can be imported.
+
+`testing/second-project.test.ts` does the same for a project with its own name, accounts, rules and state files.
 
 ## Before a release
 

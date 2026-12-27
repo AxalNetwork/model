@@ -1,8 +1,9 @@
 import type { Readable, Writable } from 'node:stream';
 import type { Connector } from '../architecture/types.ts';
 import { INTERFACE_VERSION } from '../architecture/types.ts';
-import { AxalError, digestOf } from '../contracts.ts';
-import { callTool, changedTools, INSTRUCTIONS, toolsOf, type ToolPins } from './tools.ts';
+import { AxalError } from '../contracts.ts';
+import { ToolLists, type DiscoveryLimits } from './discovery.ts';
+import { callTool, changedTools, INSTRUCTIONS, type ToolChoice } from './tools.ts';
 
 /** Versions with a request-level protocol, and older ones that start with `initialize`. */
 export const MODERN_VERSIONS = ['2026-07-28'] as const;
@@ -12,7 +13,8 @@ const SERVER = { name: 'axal-cloudflare-connector', title: 'Cloudflare (read-onl
 
 type Id = string | number;
 type Json = Record<string, unknown>;
-export type McpOptions = { maxInFlight?: number; maxResultBytes?: number; /** From `toolPins`, kept by the host. The server then offers only these tools, and does not start if one has changed. */ pins?: ToolPins };
+/** With `pins`, the server does not start if a pinned tool has changed. */
+export type McpOptions = ToolChoice & { maxInFlight?: number; maxResultBytes?: number; /** Splits `tools/list` into pages. */ discovery?: DiscoveryLimits };
 const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isId = (v: unknown): v is Id => typeof v === 'string' || Number.isSafeInteger(v);
 class RpcError extends Error {
@@ -20,6 +22,7 @@ class RpcError extends Error {
   readonly data: unknown;
   constructor(code: number, message: string, data?: unknown) { super(message); this.code = code; this.data = data; }
 }
+const response = (id: Id, result: Json): Json => ({ jsonrpc: '2.0', id, result });
 const failure = (id: Id | null, error: RpcError): Json => ({ jsonrpc: '2.0', ...(id === null ? {} : { id }), error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } });
 
 /**
@@ -28,11 +31,15 @@ const failure = (id: Id | null, error: RpcError): Json => ({ jsonrpc: '2.0', ...
  */
 export class McpSession {
   readonly #connector: Connector;
-  readonly #o: Required<Omit<McpOptions, 'pins'>> & Pick<McpOptions, 'pins'>;
+  readonly #o: { maxInFlight: number; maxResultBytes: number };
+  readonly #choice: ToolChoice;
+  readonly #lists: ToolLists;
   readonly #running = new Map<Id, AbortController>();
   #initialized = false;
   constructor(connector: Connector, options: McpOptions = {}) {
-    this.#connector = connector; this.#o = { maxInFlight: 8, maxResultBytes: 200_000, ...options };
+    const { maxInFlight = 8, maxResultBytes = 200_000, discovery, ...choice } = options;
+    this.#connector = connector; this.#o = { maxInFlight, maxResultBytes }; this.#choice = choice;
+    this.#lists = new ToolLists(connector, choice, discovery);
     const changed = options.pins ? changedTools(connector, options.pins) : [];
     if (changed.length) throw new AxalError('TOOLS_CHANGED', `these tools differ from their pins: ${changed.join(', ')}`);
   }
@@ -55,8 +62,8 @@ export class McpSession {
     const stop = new AbortController();
     this.#running.set(id, stop);
     try {
-      const result = await this.#dispatch(method, params, stop.signal);
-      return stop.signal.aborted ? null : { jsonrpc: '2.0', id, result };
+      const result = await this.#dispatch(id, method, params, stop.signal);
+      return stop.signal.aborted ? null : response(id, result);
     } catch (error) {
       if (stop.signal.aborted) return null;
       return failure(id, error instanceof RpcError ? error : new RpcError(-32603, 'Internal error'));
@@ -69,8 +76,9 @@ export class McpSession {
     if (method === 'notifications/cancelled' && isId(params['requestId'])) this.#running.get(params['requestId'])?.abort();
   }
 
-  async #dispatch(method: string, params: Json, signal: AbortSignal): Promise<Json> {
+  async #dispatch(id: Id, method: string, params: Json, signal: AbortSignal): Promise<Json> {
     const meta = params['_meta'];
+    if (method === 'tools/list') await this.#connector.refresh?.(signal);
     // Modern clients name their version in every request. `server/discover` exists only for them.
     if ((isObject(meta) && `${META}protocolVersion` in meta) || method === 'server/discover') {
       const version = isObject(meta) ? meta[`${META}protocolVersion`] : undefined;
@@ -81,7 +89,7 @@ export class McpSession {
       const cache = { ttlMs: 0, cacheScope: 'private' };
       switch (method) {
         case 'server/discover': return complete({ supportedVersions: [...MODERN_VERSIONS], capabilities: { tools: {} }, instructions: INSTRUCTIONS, ...cache });
-        case 'tools/list': return complete({ ...this.#list(params), ...cache });
+        case 'tools/list': return this.#list(id, params, (list) => complete({ ...list, ...cache }));
         case 'tools/call': return complete(await this.#call(params, signal));
         default: throw new RpcError(-32601, 'Method not found');
       }
@@ -95,19 +103,21 @@ export class McpSession {
     if (method === 'ping') return {};
     if (!this.#initialized) throw new RpcError(-32600, 'Send initialize first, or name a protocol version in _meta');
     switch (method) {
-      case 'tools/list': return this.#list(params);
+      case 'tools/list': return this.#list(id, params, (list) => list);
       case 'tools/call': return this.#call(params, signal);
       default: throw new RpcError(-32601, 'Method not found');
     }
   }
-  #list(params: Json): Json {
-    if (params['cursor'] !== undefined) throw new RpcError(-32602, 'This list has one page');
-    const tools = toolsOf(this.#connector, this.#o.pins);
-    // A client or an operator can compare two lists without reading them.
-    return { tools, _meta: { 'vc.axal/toolsDigest': digestOf(tools) } };
+  #list(id: Id, params: Json, finish: (list: Json) => Json): Json {
+    // The digest covers the whole list, also on a page. So a client can check what it has put together.
+    const result = (p: { tools: object[]; digest: string; nextCursor: string | null }): Json => finish({ tools: p.tools, ...(p.nextCursor === null ? {} : { nextCursor: p.nextCursor }), _meta: { 'vc.axal/toolsDigest': p.digest } });
+    const page = this.#lists.page(params['cursor'], (p) => response(id, result(p)));
+    if (page.ok) return result(page);
+    if (page.reason === 'CURSOR_INVALID') throw new RpcError(-32602, 'The cursor is not valid, or the list has changed. Start the list again without a cursor', { code: page.reason });
+    throw new RpcError(-32603, 'A tool definition is larger than one page may be. The host has to raise the limit or offer fewer tools', { code: page.reason, tool: page.tool, bytes: page.bytes, maxBytes: page.maxBytes });
   }
   async #call(params: Json, signal: AbortSignal): Promise<Json> {
-    const result = await callTool(this.#connector, params['name'], params['arguments'], { signal, maxResultBytes: this.#o.maxResultBytes, ...(this.#o.pins ? { pins: this.#o.pins } : {}) });
+    const result = await callTool(this.#connector, params['name'], params['arguments'], { signal, maxResultBytes: this.#o.maxResultBytes, ...this.#choice });
     if (!result) throw new RpcError(-32602, 'Unknown tool');
     if (!result.ok) return { content: [{ type: 'text', text: JSON.stringify(result.error) }], isError: true };
     return { content: [{ type: 'text', text: JSON.stringify(result.data) }], structuredContent: result.data, isError: false };

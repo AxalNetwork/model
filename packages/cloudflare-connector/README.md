@@ -21,8 +21,10 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 | [Operations](docs/operations.md) | every operation with endpoint, permission, paging and plan |
 | [Qualification matrix](docs/qualification-matrix.md) | what each of the 56 operations still needs before a live test |
 | [Checklist](docs/checklist.md) | what a live read must show, for each operation |
-| [Package](docs/packaging.md) | use it in another repository |
+| [Integration](docs/integration.md) | add it to another project: identities, accounts, clients, upgrades |
+| [Package](docs/packaging.md) | build the package, and what a host brings |
 | [Inventory](docs/inventory.md) | the graph of resources, gaps and conflicts |
+| [Coverage](docs/coverage.md) | which products it cannot find, and why |
 | [MCP](docs/mcp.md) | set up Claude Code, Codex and local MLX agents |
 | [Testing](docs/testing.md) | what is proven, how to repeat it, live qualification |
 | [Maintenance](docs/docs.md) | API changes, upgrades, incidents |
