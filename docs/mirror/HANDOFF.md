@@ -10,7 +10,7 @@ Covers #7, #8, #10, #20, #27, #28 and #29. Everything up to pull request 88 is i
 | StudioOS commit indexed | `f1bd61044f3288f71f9638a695113aa53749cb1c` |
 | Commit indexed before | `d442e70a6d4162e7dd23ccad332da65ebe646fb1` |
 | Commit named in the issues | `3623f3b15ad60125d276023c5792a72af5f82527` |
-| Versions | policy `studioos/2`, indexer `extract/12+link/10`, diagnosis `rules/10`, planner `plan/3`, trace `axal.workflow-trace/3` |
+| Versions | policy `studioos/2`, indexer `extract/12+link/10`, diagnosis `rules/10`, planner `plan/4`, trace `axal.workflow-trace/3` |
 
 ## To rebuild
 
