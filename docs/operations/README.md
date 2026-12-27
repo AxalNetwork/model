@@ -55,6 +55,30 @@ npm run ops -- status
 `npm ci` needs the network once, or a filled npm cache. Nothing after it does. `status` should show `ok` on
 every line.
 
+## Look before you change anything
+
+`status` and `withdrawn` only read. They create no file, apply no migration and repair nothing, so run `status` first after
+every new version of this repository. A folder without write permission is enough. If a process is writing, or was killed
+while it wrote, SQLite itself may keep `state.sqlite-shm` beside its log. That is no change of the state.
+
+Each line has a `state` and a `code`. The exit code is 1 if a line says `failed`, and 0 otherwise, also for `attention`.
+
+| Code | Exit | Meaning, and what to do |
+| --- | --- | --- |
+| `OK` | 0 | Nothing |
+| `HALTED` | 0 | Somebody stopped the work. `detail` names the halt |
+| `PLANS_UNKNOWN` | 0 | Nobody knows how a writer ended. See `unknown` in the [error codes](#error-codes) |
+| `MIGRATION_REQUIRED` | 1 | An older version made this state. [Upgrade](recovery.md#upgrade-the-state). Until then the plans are not counted |
+| `SCHEMA_NEWER` | 1 | A newer version made this state. Go back to that version |
+| `SCHEMA_CHANGED` | 1 | The tables do not come from this code. Do not use the file, and ask who changed it |
+| `STATE_MISSING` | 1 | Wrong `--dir`, or the state is lost |
+| `STORAGE_BUSY` | 1 | Somebody held the file for more than five seconds. Try again |
+| `STORAGE_UNREADABLE` | 1 | No permission, or not a file |
+| `STORAGE_CORRUPT` | 1 | See [damaged state](recovery.md#damaged-state) |
+| `NODE_UNSUPPORTED` | 1 | Use Node.js 22 or 24 |
+
+`status` used to migrate older state and then exit with 0. It now exits with 1 and leaves the state alone.
+
 ## Settings
 
 There are no secrets and no environment variables to set.
@@ -89,6 +113,7 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 
 | Code | What to do |
 | --- | --- |
+| `MIGRATION_REQUIRED`, `MIGRATION_DRIFT` | Run `status`, then see [upgrade](recovery.md#upgrade-the-state) |
 | `STATE_MISSING` | Wrong `--dir`, or the state is lost. Restore, or run `init` to start empty |
 | `STORAGE_CORRUPT`, or `state` failed | Do not delete it. See [damaged state](recovery.md#damaged-state) |
 | `BACKUP_MISSING`, `BACKUP_CORRUPT` | Use an older snapshot. It loses more |
