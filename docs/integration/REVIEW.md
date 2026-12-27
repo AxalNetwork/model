@@ -20,7 +20,7 @@ npm run check
 3. Run the isolation tests as root, on the machine that will run the sandbox. Without root they are only skipped.
 
 ```bash
-sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/test/fixtures.test.ts"
+sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/**/*.test.ts"
 ```
 
 4. For each packet: read the code, change it so that one claim becomes false, and check that a test fails.
@@ -74,7 +74,7 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Asked for | Shown by |
 | --- | --- |
 | Changed schema, redirect, oversized answer, injected text | "an answer that breaks the rules is refused and none of it comes back", "drift in one word of a schema is found, and so is a second tool with the same name" |
-| Disconnected sponsor, expired consent | "a token that expires between two calls is noticed", "authority that ends while the broker waits stops the call before it is sent" |
+| Disconnected sponsor, expired consent | "a token that expires between two calls is noticed", "authority that ends while the broker waits stops the call before it is sent", "authority that ends while the vault answers stops the call before it is sent" |
 | Duplicate request | "two identical calls at the same time cause one effect" |
 | Timeout | "a timeout ends the wait even if the server never answers, and a read is retried within its limit" |
 | An unclear write waits for a person | "a write with no clear answer is quarantined until a person says what happened", "an approval that settled one attempt cannot settle the next" |
@@ -136,10 +136,11 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Twenty jobs leave nothing | "twenty repeated jobs leave no workspace and no process" |
 | Cancellation | "cancellation and lost authority stop a running job" |
 | An exit code is no evidence | "an exit code is no evidence: each expected test must report a pass, once, from a file that ended" |
+| Hostile code cannot pass by deceiving its own test | "code that switches off its own test passes that test, and the judge still refuses it", "the expected answers never enter the guest, and what the guest saw does not come back" |
 
-**Look for:** an escape. This is the one packet where a careful reading is not enough: attack it on the machine that will run it. Compare the limitations in `sandbox/README.md` with what you find.
+**Look for:** an escape. A wrong answer that the judge accepts. This is the one packet where a careful reading is not enough: attack it on the machine that will run it. Compare the limitations in `sandbox/README.md` with what you find.
 
-**Limits:** the kernel is shared with the host. Tested on Linux x64 only. A test that runs beside hostile code can be deceived. **No generated code may run before this review accepts the isolation.**
+**Limits:** the kernel is shared with the host. Tested on Linux x64 only. A test that runs beside hostile code can be deceived, which is why the judge exists. It knows only the cases it was given. **No generated code may run before this review accepts the isolation.**
 
 ## #19 Handoff
 
@@ -151,7 +152,7 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Moved main, prior draft, changed policy | "changed branch rules or policy need a new packet", "other work, claims and the state of main are seen", "another packet for the same issue is a duplicate, whatever changed in it" |
 | Expired grant | "approvals: missing, expired, revoked, for another packet, or from the wrong principal" |
 | Another head or base than the tested one | "receipts must be signed by a runner, passed, recent and about this change", "all receipts of a packet are about one tree on one base" |
-| Duplicate handoff | "two publications at the same time create one draft", "one valid packet yields one mock draft, and a replay yields the same identifier" |
+| Duplicate handoff | "two publications at the same time create one draft", "nobody releases a claim while its draft is being created", "one valid packet yields one mock draft, and a replay yields the same identifier" |
 | No other power | "there is no way to merge, queue, push to main, deploy or dispatch" |
 
 **Look for:** a difference between what a person approves and what the draft contains. A second draft for one issue.
