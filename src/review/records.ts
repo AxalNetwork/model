@@ -1,7 +1,7 @@
 /** Translates a review into the shared contract and the evaluation record. */
 import { AxalError, deriveId, digestOf, linkTo, seal, type Link, type OperationReceipt, type Review } from '#shared';
 import type { ExecutionEvidence } from '../../eval/spec/index.ts';
-import { operationReceipts, type RecordContext, type ReplayReceipt, type Signed, type TrialManifest } from '../runner/index.ts';
+import { operationReceipts, verifyJudgement, type JudgeExpectation, type JudgementReceipt, type RecordContext, type ReplayReceipt, type Signed, type TrialManifest } from '../runner/index.ts';
 import { REVIEW_CHECKS, type ReviewRecord } from './review.ts';
 import { invalidation, type Situation } from './standing.ts';
 
@@ -25,11 +25,14 @@ function contractReview(review: Signed<ReviewRecord>, evidence: OperationReceipt
   });
 }
 
+/** What a judge outside the process of the change found, and what the host itself expects of it. */
+export interface JudgedChange { receipt: JudgementReceipt; want: Omit<JudgeExpectation, 'now'>; by: Parameters<typeof verifyJudgement>[2] }
+
 /**
  * The review for a handoff: about the canonical patch, and resting on the one receipt that travels with it. It refuses
  * whatever is not a complete, current acceptance by a principal of another controller. The reviewer still has to sign it.
  */
-export function handoffReview(review: Signed<ReviewRecord>, replay: ReplayReceipt, ctx: RecordContext, situation: Situation): Review {
+export function handoffReview(review: Signed<ReviewRecord>, replay: ReplayReceipt, judged: JudgedChange, ctx: RecordContext, situation: Situation): Review {
   const refuse = (code: string, message: string): never => { throw new AxalError(code, message); };
   const r = review.body;
   const why = invalidation(review, situation);
@@ -39,6 +42,11 @@ export function handoffReview(review: Signed<ReviewRecord>, replay: ReplayReceip
   if (r.checks.length !== REVIEW_CHECKS.length || REVIEW_CHECKS.some((name) => r.checks.filter((c) => c.name === name && c.status === 'passed').length !== 1) || r.replay === null) refuse('REVIEW_INCOMPLETE', 'a check of the review is missing or did not pass');
   if (replay.subject.change !== r.bindings.change || digestOf(replay.subject) !== replay.record.inputDigest || replay.record.status !== 'succeeded') refuse('REVIEW_OTHER_EVIDENCE', 'the receipt is not a passed replay of the reviewed change');
   const digest = replay.subject.patchDigest;
+  // The replay ran in the process of the changed code. Only a judge outside that process can speak for the change.
+  if (!judged) refuse('JUDGE_MISSING', 'no judge outside the process of the change has looked at it');
+  const doubts = verifyJudgement(judged.receipt, { ...judged.want, now: situation.now }, judged.by);
+  if (doubts.length) refuse('JUDGE_REFUSED', `the judgement proves nothing: ${doubts.join(', ')}`);
+  if (judged.receipt.subject.patchDigest !== digest || judged.want.change !== r.bindings.change || judged.by.authorId !== r.author.principalId || judged.by.taskId !== ctx.taskId) refuse('REVIEW_OTHER_EVIDENCE', 'the judgement is about another change or author');
   return contractReview(review, replay.record, ctx, { rel: 'subject', kind: 'Artifact', id: deriveId('art', 'patch', digest), digest });
 }
 

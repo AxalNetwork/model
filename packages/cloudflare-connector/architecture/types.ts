@@ -1,16 +1,17 @@
 /**
  * The connector's public interfaces. Nothing here names a project, a product or a client.
- * A field may be added in 2.x. Removing one, or changing what one means, needs version 3.
- * Every operation that was valid in version 1 is valid in version 2. Only the wiring of a host changed.
+ * A field may be added in 3.x. Removing one, or changing what one means, needs version 4.
+ * Operations and answers are the same as in version 2. The wiring of a host changed: see docs/architecture.md.
  */
-export const INTERFACE_VERSION = '2.0.0';
+export const INTERFACE_VERSION = '3.0.0';
 
 export const RESOURCE_KINDS = ['zone', 'worker', 'd1', 'r2', 'kv', 'queue', 'durable_object', 'vectorize', 'ai_gateway', 'workflow', 'container'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
 /** Where Cloudflare keeps the objects of an R2 bucket. Two buckets may have one name in different jurisdictions. */
 export const JURISDICTIONS = ['default', 'eu', 'us', 'fedramp', 'fedramp-high'] as const;
 export type Jurisdiction = (typeof JURISDICTIONS)[number];
-export type Environment = 'production' | 'staging' | 'preview' | 'development';
+export const ENVIRONMENTS = ['production', 'staging', 'preview', 'development'] as const;
+export type Environment = (typeof ENVIRONMENTS)[number];
 
 // ── Operations: plain data, so one digest covers everything an operation can do ──
 
@@ -43,7 +44,7 @@ export type JsonTemplate = string | number | boolean | null | readonly JsonTempl
 export type Pagination =
   /** The provider returns everything at once. */
   | { style: 'none' }
-  /** `total` says how the end is known: from `result_info`, or only from a page that is not full. */
+  /** `total` says how the end is known: from `result_info`, or only from an empty page. */
   | { style: 'page'; minPerPage: number; maxPerPage: number; defaultPerPage: number; total: 'result_info' | 'empty_page' }
   | { style: 'cursor'; minPerPage: number; maxPerPage: number; defaultPerPage: number; query: 'cursor' | 'page_token'; next: string };
 
@@ -126,6 +127,8 @@ export interface AuthorizationPort {
 
 export type CredentialClaims = {
   accountId: string; permissionGroups: string[]; expiresAt: string | null; active: boolean;
+  /** The one project and environment that the credential serves. Absent means that the host does not limit them. */
+  project?: string; environment?: Environment;
   /** Zone ids and jurisdictions that the credential covers. Absent means that the host does not limit them. */
   zones?: string[]; jurisdictions?: string[];
   /** Credentials with one rate group share Cloudflare's limit, such as all tokens of one user. Absent is the reference itself. */
@@ -139,17 +142,36 @@ export interface CredentialProvider {
   /** The provider did not accept the credential, so what the host knew about it no longer holds. */
   rejected?(credentialRef: string): void;
   /** Gives the credential to `use` and to nothing else. */
-  withCredential<T>(credentialRef: string, use: (credential: string) => Promise<T>): Promise<T>;
+  withCredential<T>(credentialRef: string, use: (credential: string) => Promise<T>, signal?: AbortSignal): Promise<T>;
 }
 
 /** Takes over the audit entries. Without it they go to the authorization port. A failure to write must throw. */
 export interface AuditPort { record(entry: Record<string, unknown>): string }
-/** Limits what one task may spend. Called after authorization and before anything is sent. */
+/** One request that is about to be sent. The host makes all of it; the caller's input is there only as a digest. */
+export type Admission = {
+  /** `read` belongs to a call. The other two check a credential, and `receipt` and `target` are null. */
+  kind: 'read' | 'credential.verify' | 'credential.policy';
+  project: string; accountId: string; environment: Environment;
+  /** The binding of the authorization, so a budget holds for one grant. */
+  binding: string;
+  target: string | null; operationId: string; operationDigest: string; inputDigest: string; receipt: string | null;
+  /** Page of the listing and attempt for that page, both from 1. */
+  page: number; attempt: number;
+};
+export type Admitted = { ok: true; id: string } | { ok: false; code: string };
+/** `answered`: the provider sent a response of any kind. `not_sent`: certainly nothing left this host. `unknown`: anything else. */
+export type RequestOutcome = 'answered' | 'not_sent' | 'unknown';
+/**
+ * The hard limit on requests. It is asked before every single request: each page, each new attempt and
+ * each check of a credential. There is no connector without one.
+ */
 export interface BudgetPort {
-  /** Null when the budget does not allow another read. */
-  reserve(use: Use): string | null;
-  /** Always follows a reservation, also when the read failed. */
-  settle(reservation: string, used: { requests: number }): void;
+  /** Whether each request also has money reserved. `unknown` is not free: it means that nobody limits the cost. */
+  readonly money: 'reserved' | 'unknown';
+  /** Must be durable and atomic over all processes when it returns. A refusal or an exception means that nothing is sent. */
+  admit(request: Admission): Admitted;
+  /** Follows each admission. If it fails, or the process ends before it, the request stays counted. */
+  settle(id: string, outcome: RequestOutcome): void;
 }
 export type RateKey = { key: string; /** Requests in five minutes. */ max: number };
 /** Counts requests. All processes that use one credential must share one implementation. */
@@ -192,7 +214,7 @@ export const ERRORS = {
   CREDENTIAL_SCOPE: 'The configured credential does not fit this operation.',
   CURSOR_INVALID: 'The cursor is not valid for this request.',
   PAGINATION_LIMIT: 'The listing is longer than the connector follows.',
-  BUDGET_EXHAUSTED: 'The budget of this work does not allow another read.',
+  BUDGET_EXHAUSTED: 'The budget of this work does not allow another request.',
   RATE_LIMITED: 'The provider asked for a pause.',
   BUSY: 'Too many requests are running.',
   TIMEOUT: 'The provider did not answer in time.',

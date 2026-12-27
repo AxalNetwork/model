@@ -1,0 +1,126 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/dd.ts#getCaseByUid",
+  "cloudflare-worker/src/routes/dd.ts#leadOf",
+  "cloudflare-worker/src/routes/dd.ts#isLead",
+  "cloudflare-worker/src/routes/dd.ts#leadsOrOpened",
+  "cloudflare-worker/src/routes/dd.ts#requireDdReader",
+  "cloudflare-worker/src/routes/dd.ts#requireCaseWriter",
+  "cloudflare-worker/src/routes/dd.ts#recomputeAndStoreScore",
+  "cloudflare-worker/src/routes/dd.ts#dd.post(/cases/:uid/recompute)",
+  "cloudflare-worker/src/services/dueDiligence.ts#computeScore",
+  "cloudflare-worker/src/services/dueDiligence.ts#worstSeverity",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/dd/cases/:uid/recompute",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 5603,
+   "function": "recompute"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/dd.ts",
+   "line": 899,
+   "status": 404,
+   "code": null,
+   "condition": "no diligence case with this uid",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/dd.ts",
+   "line": 901,
+   "status": 403,
+   "code": null,
+   "condition": "requireCaseWriter threw: not signed in, no admin role or partner, investor or advisor licence, or not lead, opener or reviewer of the case",
+   "authority": [
+    "role",
+    "person"
+   ],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/dd.ts",
+   "line": 892,
+   "op": "update",
+   "table": "dd_cases"
+  }
+ ],
+ "idempotency": {
+  "status": "not_proven",
+  "table": null,
+  "columns": [],
+  "evidence": null
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/dd.ts:900",
+    "cloudflare-worker/src/routes/dd.ts:163",
+    "cloudflare-worker/src/auth.ts:689",
+    "cloudflare-worker/src/routes/dd.ts:901"
+   ],
+   "why": "requireAuth is called through requireCaseWriter before the write, but its throw is caught, so an unsigned caller gets 403 instead of 401."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/dd.ts:168",
+    "cloudflare-worker/src/routes/dd.ts:169",
+    "cloudflare-worker/src/routes/dd.ts:182"
+   ],
+   "why": "The caller must be an admin or hold the partner, investor or advisor licence; an admin passes for every case."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/dd.ts:183",
+    "cloudflare-worker/src/routes/dd.ts:90",
+    "cloudflare-worker/src/routes/dd.ts:92",
+    "cloudflare-worker/src/routes/dd.ts:94",
+    "cloudflare-worker/src/routes/dd.ts:186",
+    "cloudflare-worker/src/routes/dd.ts:187"
+   ],
+   "why": "A non-admin must be the case's lead or opener, or have a reviewer row on this case."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "The case's subject venture is not read; only the case's own people are compared."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "dd.ts:901 is the one refusal for three different throws: auth.ts:689 (Unauthorized), dd.ts:169 (Forbidden) and dd.ts:187 (not owner or reviewer). They are caught at 900-901 and do not end the request themselves, so they are not labelled separately. This is debatable: a reader that wants the deciding comparison should look at 169 and 187.",
+  "The catch at 901 has no condition: a storage error in the reviewer lookup or the auth read is also answered 403.",
+  "The case is looked up before the sign-in check, so an unsigned caller learns whether a uid exists (404 or 403). Exception: the prefix middleware below.",
+  "The reviewer lookup at dd.ts:186 does not read the reviewer role: an observer, who may not record a verdict, can recompute. The case status (archived, decided) is not checked either.",
+  "Frontend: only the client method exists. No component calls dd.recompute.",
+  "Outside the window, index.ts:791-792 puts the recovery cool-off (423) and index.ts:932-933 the investor Professional plan gate (402) in front of /api/dd.",
+  "Replay: no key and no unique constraint. The UPDATE stores a score computed only from the stored sections, findings and items, so a repeat over unchanged data stores the same score and changes only updated_at. Naturally repeatable, but not proven by a constraint. The read and the update are not one transaction.",
+  "No audit row and no notice is written by this handler, unlike the neighbouring writes in dd.ts.",
+  "A refusal is labelled at the return or throw that decides it; a line that only forwards a helper's answer is not labelled again. code is null where the statement holds no literal code (a sentence, a constant or a dynamic code).",
+  "Outside the window, app-level middleware can also refuse: rate limit and CSRF. Unexpected storage errors that are not caught become a 4xx/5xx in app.onError (index.ts:1816). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at) is not counted as a write.",
+  "The SQL migrations are not in the folder, so a unique index can only be inferred from the code that relies on it."
+ ]
+}

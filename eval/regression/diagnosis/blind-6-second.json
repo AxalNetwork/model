@@ -1,0 +1,202 @@
+{
+ "q6-01": {
+  "cause": "insufficient-evidence",
+  "why": "Smoke job failed in Set up Node (bare exit-nonzero); the live probe was skipped, so no check of the running service failed and nothing says why setup failed.",
+  "sure": true
+ },
+ "q6-02": {
+  "cause": "dependency-failure",
+  "why": "Every job with an install step failed there with the lockfile out of sync; base installed fine. The one unread log does not change this.",
+  "sure": true
+ },
+ "q6-03": {
+  "cause": "security-check-missing",
+  "why": "The required secret scan was skipped on the head; rules were read and everything else passed. The gap is an unrelated artifact.",
+  "sure": true
+ },
+ "q6-04": {
+  "cause": "smoke-failure",
+  "why": "Publish succeeded, api host serves the head commit, and GET /api/plans returned 500 instead of 200.",
+  "sure": true
+ },
+ "q6-05": {
+  "cause": "flaky-test",
+  "why": "The same test failed in attempt 1 and passed in attempt 2 on the same commit.",
+  "sure": true
+ },
+ "q6-06": {
+  "cause": "insufficient-evidence",
+  "why": "The base run with the same failure is dated after asOf (created 55, completed 69, asOf 30), which is impossible, so the baseline cannot be trusted and ownership is open. red-main would be defensible if the timing is ignored.",
+  "sure": false
+ },
+ "q6-07": {
+  "cause": "insufficient-evidence",
+  "why": "The signature blames Install deps, but that step succeeded and Run shard failed; the records contradict each other and nothing explains the failed step.",
+  "sure": true
+ },
+ "q6-08": {
+  "cause": "insufficient-evidence",
+  "why": "The host served another commit before, during and after the probe, so the mismatch was not observed on the published version. smoke-failure (or deployment-failure) would be defensible.",
+  "sure": false
+ },
+ "q6-09": {
+  "cause": "insufficient-evidence",
+  "why": "Secret scan was skipped, on base too, but the required rules could not be read, so it is not shown to be required; nothing failed.",
+  "sure": true
+ },
+ "q6-10": {
+  "cause": "insufficient-evidence",
+  "why": "One shard failed while the run is in progress and its log is not available; no signature exists.",
+  "sure": true
+ },
+ "q6-11": {
+  "cause": "red-main",
+  "why": "The same assertion in the same test fails on the merge-queue base commit; the base gap concerns a successful job.",
+  "sure": true
+ },
+ "q6-12": {
+  "cause": "insufficient-evidence",
+  "why": "Attempt 1 was refused at activation, but attempt 2 also failed and its jobs were not read, while the host now serves head. deployment-failure is defensible from attempt 1.",
+  "sure": false
+ },
+ "q6-13": {
+  "cause": "insufficient-evidence",
+  "why": "The failing shard's log was deleted and there is no signature for it; the later success belongs to another commit.",
+  "sure": true
+ },
+ "q6-14": {
+  "cause": "insufficient-evidence",
+  "why": "Only a bare exit code; the count assertion is marked fail although expected and actual are both 212. No failing test is named.",
+  "sure": true
+ },
+ "q6-15": {
+  "cause": "insufficient-evidence",
+  "why": "An assertion fails on head, but the baseline records belong to another commit than the base, so red-main and code-error cannot be separated. code-error would be defensible.",
+  "sure": false
+ },
+ "q6-16": {
+  "cause": "migration-conflict",
+  "why": "Two migrations share number 0057 and the migration check reports it; base passed.",
+  "sure": true
+ },
+ "q6-17": {
+  "cause": "insufficient-evidence",
+  "why": "The shard has only a bare exit code; the open issue about a flaky test is a hint, not evidence about this failure.",
+  "sure": true
+ },
+ "q6-18": {
+  "cause": "insufficient-evidence",
+  "why": "The job list is incomplete and the only failure signature belongs to a job whose run and commit could not be resolved.",
+  "sure": true
+ },
+ "q6-19": {
+  "cause": "insufficient-evidence",
+  "why": "The shard hit the 30 minute limit with no test result; a hang in the change and a slow or stuck runner are equally possible.",
+  "sure": true
+ },
+ "q6-20": {
+  "cause": "insufficient-evidence",
+  "why": "The base test job is successful but carries the same assertion signature, and an issue says main is red: the baseline contradicts itself. code-error or red-main would be defensible.",
+  "sure": false
+ },
+ "q6-21": {
+  "cause": "insufficient-evidence",
+  "why": "The migration check has only a bare exit code and a partial log; no identity, edit or ledger conflict is shown.",
+  "sure": true
+ },
+ "q6-22": {
+  "cause": "insufficient-evidence",
+  "why": "Attempt 1 failed on the registry, but attempt 2 installed and then failed in the shard with an unread log; the current failure is unexplained.",
+  "sure": true
+ },
+ "q6-23": {
+  "cause": "insufficient-evidence",
+  "why": "The audit job is queued without a runner while its check and run are completed successfully; the records contradict each other and nothing failed.",
+  "sure": true
+ },
+ "q6-24": {
+  "cause": "insufficient-evidence",
+  "why": "The probe saw a version mismatch, but the publish job could not be read and the host version is unknown. smoke-failure or deployment-failure would be defensible.",
+  "sure": false
+ },
+ "q6-25": {
+  "cause": "insufficient-evidence",
+  "why": "Admission failed fetching the manifest with a bare exit code; the policy was never evaluated, so nothing refused the candidate.",
+  "sure": true
+ },
+ "q6-26": {
+  "cause": "admission-failure",
+  "why": "The admission policy refused the candidate because a freeze window is active; later stages were skipped.",
+  "sure": true
+ },
+ "q6-27": {
+  "cause": "insufficient-evidence",
+  "why": "The required secret scan is not among the checks read, but a page of checks was not read, so absence is not proven.",
+  "sure": true
+ },
+ "q6-28": {
+  "cause": "typecheck-failure",
+  "why": "tsc failed on head with TS2322 and base typechecks; the assertion failure belongs to another commit.",
+  "sure": true
+ },
+ "q6-29": {
+  "cause": "insufficient-evidence",
+  "why": "The test failed once, was skipped in attempt 2 and its shard was skipped on base: neither a different outcome nor a clean baseline is shown. code-error or flaky-test would be defensible.",
+  "sure": false
+ },
+ "q6-30": {
+  "cause": "insufficient-evidence",
+  "why": "The deploy run ended in startup_failure without any job or signature; no stage ran.",
+  "sure": true
+ },
+ "q6-31": {
+  "cause": "insufficient-evidence",
+  "why": "The signature belongs to a job that succeeded, and the log of the shard that failed could not be read.",
+  "sure": true
+ },
+ "q6-32": {
+  "cause": "runner-capacity",
+  "why": "The hosted runner stopped responding during the shard; the step has no conclusion. The closed issue is unrelated.",
+  "sure": true
+ },
+ "q6-33": {
+  "cause": "typecheck-failure",
+  "why": "tsc failed on head with TS2339. The base is unknown and an open issue has the same signature, so red-main would also be defensible, but unproven.",
+  "sure": false
+ },
+ "q6-34": {
+  "cause": "build-failure",
+  "why": "The bundle fails on head with an unresolved import. The base build was cancelled and an issue says main fails the same way, so red-main would also be defensible, but unproven.",
+  "sure": false
+ },
+ "q6-35": {
+  "cause": "code-error",
+  "why": "The same assertion failed in both attempts on head while the shard passed on base; the gap is only in the issue search.",
+  "sure": true
+ },
+ "q6-36": {
+  "cause": "queue-delay",
+  "why": "Nothing failed on head; one shard has been queued for half a minute. The build failure belongs to another commit.",
+  "sure": true
+ },
+ "q6-37": {
+  "cause": "deployment-failure",
+  "why": "Admission and migration passed; the upload was refused because the script exceeds the size limit.",
+  "sure": true
+ },
+ "q6-38": {
+  "cause": "insufficient-evidence",
+  "why": "Base fails in the same shard on a different file, but only 1 of its 3 failing files was read, so red-main and code-error cannot be separated.",
+  "sure": true
+ },
+ "q6-39": {
+  "cause": "insufficient-evidence",
+  "why": "The smoke job ran before publish started and the host served base, so the probe says nothing about the published version.",
+  "sure": true
+ },
+ "q6-40": {
+  "cause": "insufficient-evidence",
+  "why": "The run was cancelled after three minutes while another commit's run started; no job failed and nothing records a cause.",
+  "sure": true
+ }
+}

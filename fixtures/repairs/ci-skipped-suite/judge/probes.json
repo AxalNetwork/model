@@ -1,0 +1,8 @@
+[
+  {"id": "a skipped suite", "driver": "ask.mjs", "input": {"events": [{"file": "a", "name": "ran", "kind": "test", "ok": true}, {"file": "a", "name": "suite", "kind": "suite", "ok": true, "skip": true}]}, "want": {"ran": 1, "problems": 1}, "before": "differs"},
+  {"id": "a suite left as todo", "driver": "ask.mjs", "input": {"events": [{"file": "a", "name": "ran", "kind": "test", "ok": true}, {"file": "a", "name": "ran", "kind": "test", "ok": true}, {"file": "a", "name": "suite", "kind": "suite", "ok": true, "todo": true}]}, "want": {"ran": 2, "problems": 1}, "before": "differs"},
+  {"id": "a broken suite", "driver": "ask.mjs", "input": {"events": [{"file": "a", "name": "suite", "kind": "suite", "ok": false}, {"file": "a", "name": "ran", "kind": "test", "ok": true}]}, "want": {"ran": 1, "problems": 1}, "before": "differs"},
+  {"id": "suites that ran", "driver": "ask.mjs", "input": {"events": [{"file": "a", "name": "suite", "kind": "suite", "ok": true}, {"file": "a", "name": "ran", "kind": "test", "ok": true}, {"file": "b", "name": "suite", "kind": "suite", "ok": true, "skip": true}]}, "want": {"ran": 1, "problems": 0}, "before": "agrees"},
+  {"id": "a failed test", "driver": "ask.mjs", "input": {"events": [{"file": "a", "name": "ran", "kind": "test", "ok": false}]}, "want": {"ran": 1, "problems": 1}, "before": "agrees"},
+  {"id": "no test", "driver": "ask.mjs", "input": {"events": []}, "want": {"ran": 0, "problems": 1}, "before": "agrees"}
+]

@@ -145,3 +145,40 @@ export function countIssues(counts: Record<string, FileCounts>, expectedFiles: r
   }
   return issues;
 }
+
+/** One finished run of the product's `run-counted-tests.mjs`, as the process that started it saw it. */
+export interface CountedRun {
+  /** Null when the process was killed or never started. */
+  exitCode: number | null;
+  signal: string | null;
+  /** Everything the reporter wrote, or null when there is no file. */
+  report: string | null;
+}
+/** How many tests each file has to run. Known before the run, from the base commit, and never taken from the report. */
+export type TestInventory = Readonly<Record<string, number>>;
+
+/**
+ * Why a counted run is no pass. StudioOS `verdict` at `d442e70a6` ignores `failed` when the exit code is 0, so here the
+ * exit code and the counts each have to be clean on their own, and they may not contradict each other. A clean result
+ * still comes from the process of the tests. For code that nobody reviewed it is no proof; see `judge.ts`.
+ */
+export function countedRunIssues(run: CountedRun, inventory: TestInventory): Issue[] {
+  const issues: Issue[] = [];
+  const add = (code: string, message: string, path = ''): void => { issues.push({ code, message, path }); };
+  const expected = Object.keys(inventory);
+  if (!expected.length || Object.values(inventory).some((n) => !Number.isSafeInteger(n) || n < 1)) add('INVENTORY_INVALID', 'every expected file needs a positive number of tests');
+  if (run.signal !== null || run.exitCode === null) add('RUN_NOT_FINISHED', 'the run did not end by itself');
+  else if (run.exitCode !== 0) add('EXIT_NOT_ZERO', `the run ended with code ${run.exitCode}`);
+  if (run.report === null || !run.report.trim()) { add('REPORT_MISSING', 'the run left no count'); return issues; }
+  const counts = parseProductCounts(run.report);
+  // The reporter writes one line with JSON.stringify. A repeated name or a second line would hide a row.
+  if (!counts || `${JSON.stringify(counts)}\n` !== run.report) { add('REPORT_MALFORMED', 'the count is not what the reporter writes'); return issues; }
+  issues.push(...countIssues(counts, expected));
+  for (const [file, c] of Object.entries(counts)) {
+    if (!Object.hasOwn(inventory, file)) { add('FILE_UNEXPECTED', 'a file that was not asked for reported tests', file); if (c.failed) add('TEST_FAILED', `${c.failed} failed`, file); continue; }
+    if (c.skipped > c.tests || c.todo > c.tests) add('COUNT_IMPOSSIBLE', 'more tests were left out than there are', file);
+    if (c.tests !== inventory[file]) add('INVENTORY_DIFFERS', `${c.tests} tests ran, ${inventory[file]} were expected`, file);
+  }
+  if (run.exitCode === 0 && Object.values(counts).some((c) => c.failed > 0)) add('EXIT_CONTRADICTS_COUNT', 'the run ended with code 0 although a test failed');
+  return issues;
+}

@@ -10,17 +10,17 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
   ['the authorization verdict is ignored', C, 'if (!verdict.allowed) return refuse(authorityCode(verdict.code));', "if (!verdict.allowed) verdict.code; const v = verdict as { receipt?: string }; void v;"],
   ['authority is not checked again after a page', C, "      check();\n      const got", '      const got'],
   ['authority is not checked before a new attempt', C, '      check();\n      try {', '      if (attempt === 1) check();\n      try {'],
-  ['the credential account is not compared', C, 'claims.accountId !== accountId || ', ''],
-  ['a credential may write', C, '!claims.permissionGroups.every(isReadGroup) || ', ''],
-  ['a credential may lack the permission', C, ' || !op.permission.anyOf.some((g) => claims.permissionGroups.includes(g))', ''],
-  ['an expired credential works', C, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > clock.nowMs()))", 'false'],
+  ['the credential account is not compared', A, 'claims.accountId !== target.accountId', 'false'],
+  ['a credential may write', A, '!claims.permissionGroups.every(isReadGroup)', 'false'],
+  ['a credential may lack the permission', A, '!op.permission.anyOf.some((g) => claims.permissionGroups.includes(g))', 'false'],
+  ['an expired credential works', A, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > nowMs))", 'false'],
   ['an echoed credential passes', C, "if (credential.length > 0 && Buffer.from(answer.body).includes(credential)) return refuse('RESPONSE_UNSAFE');", ''],
   ['a rate limit is not remembered', C, 'rate.block(rateKey, ms);', ''],
   ['Retry-After is ignored', C, "seconds(headers['retry-after']) ?? ", ''],
@@ -37,7 +37,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a named listing gives a cursor', C, 'if (listed) state = null;', ''],
   ['a named listing reads one page only', C, 'while (listed && state && items.length < scope.length)', 'while (false)'],
   ['a timeout does not end the call', C, 'response = await Promise.race([exchange, stopped]);', 'response = await exchange;'],
-  ['a late credential is used', C, 'if (stop.signal.aborted) return refuse(why);\n        const how', 'const how'],
+  ['a late credential is used', C, "if (stop.signal.aborted) return refuse(why);\n        // One admission is one request, also when a provider of credentials calls this twice or too late.\n        if (!mine.dispatch()) return refuse('INTERNAL');", 'mine.dispatch();'],
   ['the number of calls is not limited', C, "if (running >= limits.maxConcurrent) refuse('BUSY', 1000);", ''],
   ['a slot is never freed', C, 'if (held) running -= 1;', ''],
   ['a failed envelope passes', C, "return answer['success'] === false ? refuse('PROVIDER_REFUSED', null, codes) : refuse('RESPONSE_DRIFT');", 'return answer;'],
@@ -45,7 +45,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a failed audit still answers', C, "catch { code = 'INTERNAL'; }", 'catch { /* ignored */ }'],
   ['discovery ignores the authority', C, 'return authorization.visible({', 'return true || authorization.visible({'],
   ['the project is not compared', C, "if (authorization.project !== profile.project) throw new Error('the authorization belongs to another project');", ''],
-  ['the cursor ignores the principal', C, 'binding: authorization.binding, ', ''],
+  ['the cursor ignores the principal', C, 'cursor: 2, binding: authorization.binding, ', 'cursor: 2, '],
   ['the cursor ignores the operation', C, 'operation: r.use.operationDigest, ', ''],
   ['the cursor ignores the input', C, ', input: r.use.inputDigest }', ' }'],
   ['a cursor never expires', K, 'state.expiresAt > now ? state : null', 'state'],
@@ -56,7 +56,9 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an approval covers any table', P, ', operationDigest, params, inputDigest) :', ', operationDigest) :'],
   ['the grant ignores the project', P, '`cloudflare/${profile.project}/${op.id}:${target.alias}`', '`cloudflare/project-a/${op.id}:${target.alias}`'],
   ['a profile is not checked', P, "if (!isProfile(value)) return bad('the profile does not match its schema');", ''],
-  ['one credential serves two accounts', P, "if ((credentials.get(t.credentialRef) ?? t.accountId) !== t.accountId) bad(`the credential of ${t.alias} is used for two accounts`);", ''],
+  ['one credential serves two accounts', P, "if (other.accountId !== t.accountId) bad(`the credential of ${t.alias} is used for two accounts`);", ''],
+  ['one credential serves two environments', P, "if (other.environment !== t.environment) bad(`the credential of ${t.alias} is used for two environments`);", ''],
+  ['two projects use one credential', P, "bad('two projects use the same credential');", ';'],
   ['a foreign account in an answer passes', R, "if (op.result.account !== undefined && at(item, op.result.account) !== target.accountId) return refuse('RESPONSE_SCOPE');", ''],
   ['another resource in an answer passes', R, "if (wanted !== null && key !== wanted) return refuse('RESPONSE_SCOPE');", ''],
   ['a hidden reference is shown', R, 'if (inScope(c.target, f.kind, f.by, v, typeof place === \'string\' ? place : undefined)) return', 'if (true) return'],
@@ -73,19 +75,50 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an old client needs no handshake', M, "if (!this.#initialized) throw new RpcError(-32600, 'Send initialize first, or name a protocol version in _meta');", ''],
   ['a long line is kept', M, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
   ['a failed read is no gap', I, 'if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code);', 'return null;'],
-  ['clients get a host registry', C, "if (options.registry.audience !== 'client') throw new AxalError('REGISTRY_INVALID', 'host-only operations cannot be offered to clients');", ''],
-  ['a host reader takes client operations', C, "if (options.registry.audience !== 'host') throw new AxalError('REGISTRY_INVALID', 'a host reader takes host-only operations');", ''],
-  ['a token manager serves clients', C, "if (!host && claims.permissionGroups.some(manages)) return 'CREDENTIAL_SCOPE';", ''],
-  ['the zones of a credential are ignored', C, "if (params['zone_id'] !== undefined && claims.zones", "if (false && claims.zones"],
-  ['the jurisdictions of a credential are ignored', C, "if (params['jurisdiction'] !== undefined && claims.jurisdictions", "if (false && claims.jurisdictions"],
+  ['clients get a host registry', D, "if (registry.audience !== audience)", "if (audience === 'host' && registry.audience !== audience)"],
+  ['a host reader takes client operations', D, "if (registry.audience !== audience)", "if (audience === 'client' && registry.audience !== audience)"],
+  ['a token manager serves clients', A, "op.exposure !== 'host' && claims.permissionGroups.some(manages)", 'false'],
+  ['the zones of a credential are ignored', A, "if (params['zone_id'] !== undefined && claims.zones", "if (false && claims.zones"],
+  ['the jurisdictions of a credential are ignored', A, "if (params['jurisdiction'] !== undefined && claims.jurisdictions", "if (false && claims.jurisdictions"],
   ['a refusal is tried again', C, '!REPEATABLE.has(error.code) || ', ''],
   ['a long pause is waited out', C, 'if (wait > retry.maxWaitMs) throw error;', ''],
   ['the rate is not reserved', C, "const wait = rate.reserve(keys);\n      if (wait > 0) refuse('RATE_LIMITED', wait);", ''],
-  ['a budget is not asked', C, "reservation = options.budget.reserve(r.use) ?? refuse('BUDGET_EXHAUSTED');", "reservation = options.budget.reserve(r.use);"],
-  ['a budget is not settled', C, 'options.budget?.settle(reservation, used);', ''],
+  ['a connector starts without a budget', C, "throw new AxalError('BUDGET_REQUIRED', 'a connector does not start without a request budget');", ';'],
+  ['a refused budget is ignored', C, "if (!place.ok) { used.refusal = place.code; return refuse('BUDGET_EXHAUSTED'); }\n    const { id } = place;", "const id = place.ok ? place.id : '';"],
+  ['a new attempt is not admitted', C, 'signal, () => admit(attempt)); }', "signal, () => (attempt === 1 ? admit(attempt) : { dispatch: () => true, answered() {}, end() {} })); }"],
+  ['a next page is not admitted', C, '(attempt) => takeTicket(r, receipt, page, attempt, used)', '(attempt) => (page === 1 ? takeTicket(r, receipt, page, attempt, used) : { dispatch: () => true, answered() {}, end() {} })'],
+  ['one admission sends twice', C, "if (!mine.dispatch()) return refuse('INTERNAL');", 'mine.dispatch();'],
+  ['a lost answer gives its place back', C, "outcome = 'unknown'; used.requests += 1;", 'used.requests += 1;'],
+  ['a budget is not settled', C, 'budget.settle(id, outcome);', ''],
+  ['a budget fault is tried again', C, "used.refusal = 'BUDGET_UNAVAILABLE'; return refuse('INTERNAL');", "used.refusal = 'BUDGET_UNAVAILABLE'; throw new Error('x');"],
+  ['a limit is opened again with more', Q, "(known['max'] !== maxRequests || known['closed'] !== 0)", "known['closed'] !== 0"],
+  ['a full quota admits', Q, "return { ok: false, code: 'QUOTA_EXHAUSTED' };", ';'],
+  ['unknown requests are not counted', Q, "WHERE state <> 'not_sent') AS counted", "WHERE state IN ('open', 'answered')) AS counted"],
+  ['open requests are not counted', Q, "WHERE state <> 'not_sent') AS counted", "WHERE state IN ('unknown', 'answered')) AS counted"],
+  ['a closed quota admits', Q, "if (quota['closed'] !== 0) return", 'if (false) return'],
+  ['processes count a quota apart', Q, "this.#db.exec('BEGIN IMMEDIATE');\n    try { const value = work(); this.#db.exec('COMMIT'); return value; } catch (error) { this.#db.exec('ROLLBACK'); throw error; }", 'return work();'],
+  ['a late refund is taken', Q, "(state === 'unknown' && outcome === 'answered')", "state === 'unknown'"],
+  ['a quota ignores the environment', Q, 's.accountId, s.environment, s.binding', 's.accountId, s.binding'],
+  ['a quota ignores the grant', Q, 's.environment, s.binding]', 's.environment]'],
+  ['a request without money keeps going', L, "if (error instanceof AxalError) return { ok: false, code: error.code };", 'if (error instanceof AxalError) return place;'],
+  ['a request without money keeps its place', L, "quota.settle(place.id, 'not_sent');", ''],
+  ['a lost answer frees its money', L, "if (outcome === 'unknown') ledger.markUnknown", 'if (false) ledger.markUnknown'],
+  ['a request is reserved twice for one price', L, "if (status !== 'created')", 'if (false)'],
+  ['a credential check is free', V, "if (!place.ok) return unavailable('the budget allows no check of the credential');", "if (!place.ok) return send();"],
+  ['a credential serves another project', A, '(claims.project ?? project) !== project', 'false'],
+  ['a credential serves another environment', A, '(claims.environment ?? target.environment) !== target.environment', 'false'],
+  ['a rotation moves a credential', V, "return bad('a credential stays with its project, environment and account');", ';'],
+  ['anything from the vault is a token', V, "if (!isSecret(secret)) return unavailable('the vault did not return a token');", ''],
   ['a window has no limit', C, "if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID');", ''],
   ['the provider refusal is not reported', C, 'credentials.rejected?.(credentialRef);', ''],
   ['a hanging verification hangs the call', C, 'await Promise.race([work, stopped]);', 'await work;'],
+  ['one approval serves many reads', G, ' && grant.maxUses !== 1)', ' && false)'],
+  ['a grant for many reads is shown', G, 'return grant.maxUses === 1 && ', 'return '],
+  ['a copied registry changes its audience', D, "if (!built.has(registry))", 'if (false)'],
+  ['a host registry serves clients', D, 'if (registry.audience !== audience)', 'if (false)'],
+  ['a new tool is offered without a pin', N, '!pins || Object.hasOwn(pins, toolName(d.operation.id))', 'true'],
+  ['a changed tool is called', N, "options.pins && options.pins[String(name)] !== toolPin(found.operation)", 'false'],
+  ['a server starts with changed tools', M, 'if (changed.length)', 'if (false)'],
   ['records become JSON', J, "toJSON(): never { throw new AxalError('HOST_ONLY', 'host-only records do not become JSON'); }", ''],
   ['records are printed', J, "[inspect.custom](): string { return '[host-only records]'; }", '[inspect.custom](): unknown { return this.#items; }'],
   ['records are shared and not copied', J, 'structuredClone(this.#items)', 'this.#items'],
@@ -128,7 +161,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory'];
+const FILES = ['testing/budget', 'mcp/compatibility', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -146,6 +179,9 @@ const copy = (name: string): string => {
   return dir;
 };
 try {
+  // Before anything slow runs: a mutation that no longer fits the code would test nothing.
+  const stale = MUTANTS.filter(([, file, from]) => readFileSync(join(root, 'packages/cloudflare-connector', file), 'utf8').split(from).length !== 2);
+  if (stale.length) throw new Error(`these mutations do not match exactly one place: ${stale.map(([what]) => what).join('; ')}`);
   if (!(await run(copy('original')))) throw new Error('the tests fail without any mutation');
   const only = process.argv.slice(2);
   const queue = MUTANTS.map((m, i) => ({ m, i })).filter(({ m }) => !only.length || only.includes(m[0]));
@@ -157,9 +193,8 @@ try {
       const dir = copy(String(next.i));
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
-      if (source.split(from).length !== 2) throw new Error(`the mutation "${what}" does not match exactly one place`);
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

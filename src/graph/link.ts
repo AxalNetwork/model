@@ -11,7 +11,7 @@ import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.t
 import { commandPaths, deployments } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/8';
+export const LINKER_VERSION = 'link/9';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;

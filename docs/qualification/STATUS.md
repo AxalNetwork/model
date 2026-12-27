@@ -48,7 +48,21 @@ A candidate may be tried after its blockers are gone. It is qualified only by a 
 | security review | security-reviewer | qwen3-coder-30b-a3b, qwen3.6-35b-a3b, qwen3.8-27b | 0 | rights decision missing |
 | ci deployment | release-engineer | qwen3.5-9b | 0 | rights decision missing |
 | venture workflow | None: a person does it | None | 0 | – |
+| cloudflare infrastructure | release-engineer | qwen3.5-9b | 0 | rights decision missing |
+| engineering planning | repository-architect | qwen3-coder-30b-a3b, qwen3.6-35b-a3b, qwen3.8-27b, gpt-oss-20b | 0 | rights decision missing |
+| venture research | None: a person does it | None | 0 | – |
+| investor intelligence | None: a person does it | None | 0 | – |
+| venture operations | None: a person does it | None | 0 | – |
 
 ## Measurements of real models
 
 None. No scorecard has been measured.
+
+Kinds of work with a result: 0 of 15. With a model that a person allowed: 0. This page permits nothing.
+
+## What is needed next
+
+| Work | Next evidence |
+| --- | --- |
+| codebase reasoning, typescript react, hono workers, d1 sql, agent orchestration, mcp tools, bug diagnosis, security review, ci deployment, cloudflare infrastructure, engineering planning | A rights decision for a candidate model<br>A sealed set that somebody independent accepted<br>A run on an approved machine |
+| venture workflow, venture research, investor intelligence, venture operations | A decision that a model may do this work at all<br>A rights decision for a candidate model<br>A sealed set that somebody independent accepted<br>A run on an approved machine |

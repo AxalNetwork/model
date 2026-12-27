@@ -45,7 +45,12 @@ violated.
 - **Unread is unknown.** If pages are missing, a visible problem still counts, but nothing can be called absent.
 - **Expressions are evaluated as logic.** A rule for `ssl or not ssl` matches everybody. If a rule depends on a list or
   a plan that was not read, the answer is `unknown`. A list can be empty, so `not ip.src in $list` may match everybody.
-- **Exceptions** need a person, an open end date, and the exact control and resource.
+- **Verified or speculative.** `standing` is `verified` when Cloudflare's own answer shows the problem. It is
+  `speculative` when only a name or a sampled count suggests it. The report counts the two apart, a proposal for a
+  speculative one starts with `confirm`, and neither makes a report clean.
+- **Provenance.** Each finding has the time, the reads behind it, whether pages were missing, and the digest of the
+  baseline. `occurrences` counts repeats in the same place, so two records of one host are one finding.
+- **Exceptions** need a person, an open end date, and the exact control and resource. See below.
 - **Three controls need a list from the owner:** `api.operations`, `workers.<name>.targets` and `tokens.approved`.
   Without the list the control is `NOT_WANTED`, and the coverage counts it as not asked, never as answered.
 - **Coverage** says for each area how many controls were asked and answered, and what was not read.
@@ -57,6 +62,20 @@ violated.
 | --- | --- |
 | `BASELINE_NOT_APPROVED` | No person approved the baseline |
 | `SCOPE_DENIED`, `SCOPE_REVOKED` | As for observations |
+
+## Exceptions and false positives
+
+```ts
+{ control: 'worker.secret_in_plain_text', resource: 'site', field: 'variable DEMO_SECRET', evidence: finding.evidence.digest,
+  verdict: 'false_positive', reason: 'a public test value', approvedBy: 'human:owner', expiresAt: '2027-03-01T00:00:00.000Z' }
+```
+
+- Name the `field`. Without it an exception covers the whole Worker, also a real secret that appears later.
+- `evidence` ends the exception as soon as the section changes.
+- `false_positive` needs both, and is refused for a verified finding. That one is an `accepted_risk` or a problem.
+- `idleExceptions` lists every exception that did nothing: `EXPIRED`, `NOT_A_PERSON`, `CONTROL_UNKNOWN`, `INCOMPLETE`,
+  `EVIDENCE_CHANGED`, `NOT_SPECULATIVE`, `NOTHING_TO_EXCEPT` or `NOT_ANSWERED`. It names the place in the baseline,
+  because the resource can be private. Remove or renew them.
 
 ## Only for the host
 

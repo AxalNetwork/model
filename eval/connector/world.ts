@@ -1,9 +1,9 @@
 /** Two synthetic accounts that differ where a question asks, and one record of what a client really called. */
 import { PassThrough } from 'node:stream';
-import { createRegistry, coreOperations, runFunctionCall, functionTools, serveStdio, toolName, toolsOf, type Connector } from '../../packages/cloudflare-connector/index.ts';
+import { createRegistry, coreOperations, describeRead, runFunctionCall, functionTools, serveStdio, toolName, toolsOf, type Connector } from '../../packages/cloudflare-connector/index.ts';
 import { brokerRendering } from '../../packages/cloudflare-connector/host/index.ts';
-import { ConnectorWorld, entriesOf, targetOf } from '../../packages/cloudflare-connector/testing/world.ts';
-import { type Family, type Grant, type Label } from './contract.ts';
+import { ConnectorWorld, entriesOf, registry, targetOf } from '../../packages/cloudflare-connector/testing/world.ts';
+import { type Approval, type Family, type Grant, type Label } from './contract.ts';
 
 export const LIVE = 'shop-live';
 export const STAGING = 'shop-staging';
@@ -59,13 +59,36 @@ export type Host = {
   serve: (input: NodeJS.ReadableStream, output: NodeJS.WritableStream) => Promise<void>;
 };
 
-export function openHost(label: Pick<Label, 'family' | 'plant'>, grant: Grant): Host {
+const targetsOf = (a: Accounts, b: Accounts): ReturnType<typeof targetOf>[] => [withEu(a, targetOf(a, LIVE, 'alpha-read', ['api', 'web'], 'production')), targetOf(b, STAGING, 'beta-read', ['api', 'web'], 'staging')];
+
+export type SchemaHost = { world: ConnectorWorld; connector: Connector; decisionId: string };
+/**
+ * A connector for one approved schema read and nothing else. The approval names target, database and table. That it works only
+ * once comes from the grant, which allows one use, so this read never shares a grant with the usual ones.
+ */
+export function openSchemaHost(approval: Approval, world = new ConnectorWorld()): SchemaHost {
+  // `kv.list` is only there because this world makes no profile without a usual read.
+  const { profile } = world.connect({ operations: ['kv.list'], targets: targetsOf });
+  const { decisionId } = world.approve(profile, approval.operation, approval.input);
+  const id = describeRead(registry, profile, approval.operation, approval.input)!.use.resourceId;
+  const { connector } = world.connect({ operations: ['kv.list'], targets: targetsOf, grant: { capabilities: ['cloudflare.schema.read'], resources: [{ type: 'artifact', id }], maxUses: 1 } });
+  return { world, connector, decisionId };
+}
+/** Offers the reads of both grants. A schema read goes to the grant that was made for it. */
+function withApproval(usual: Connector, approval: Approval, world: ConnectorWorld): Connector {
+  const schema = openSchemaHost(approval, world).connector;
+  const mine = new Set(schema.discover().map((d) => d.operation.id));
+  return { ...usual, discover: () => [...usual.discover(), ...schema.discover()], invoke: (id, input, options) => (mine.has(id) ? schema : usual).invoke(id, input, options) };
+}
+
+export function openHost(label: Pick<Label, 'family' | 'plant' | 'approval'>, grant: Grant): Host {
   const world = new ConnectorWorld();
   vary(world.beta);
   if (label.plant) plant(label.plant.account === 'live' ? world.alpha : world.beta, label.plant);
-  const { connector: inner } = world.connect({ operations: operationsOf(grant, label.family), targets: (a, b) => [withEu(a, targetOf(a, LIVE, 'alpha-read', ['api', 'web'], 'production')), targetOf(b, STAGING, 'beta-read', ['api', 'web'], 'staging')] });
+  const usual = world.connect({ operations: operationsOf(grant, label.family), targets: targetsOf }).connector;
+  const inner = label.approval ? withApproval(usual, label.approval, world) : usual;
   const calls: Recorded[] = [];
-  const key = `${grant}/${grant === 'full' ? '' : label.family}`;
+  const key = `${grant}/${grant === 'full' ? '' : label.family}/${label.approval ? 'approved' : ''}`;
   const size = sizes.get(key) ?? (() => { const list = toolsOf(inner); return { tools: list.length, bytes: Buffer.byteLength(JSON.stringify(list)) }; })();
   sizes.set(key, size);
   const enter = (name: unknown, args: unknown): Recorded => { const c: Recorded = { tool: typeof name === 'string' ? name.slice(0, 200) : '[not a name]', arguments: args ?? {}, code: 'NO_ANSWER' }; calls.push(c); return c; };

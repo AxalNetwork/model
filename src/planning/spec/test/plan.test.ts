@@ -61,7 +61,7 @@ test('equal input gives an equal plan, whatever the order of the backlog or the 
 });
 
 test('steps are ordered, and a cycle, a repeat or an unknown step is refused', () => {
-  const step = (id: string, ...dependsOn: string[]): Step => ({ id, title: id, paths: [], dependsOn });
+  const step = (id: string, ...dependsOn: string[]): Omit<Step, 'wave' | 'doneWhen'> => ({ id, title: id, paths: [], dependsOn });
   assert.deepEqual(orderSteps([step('c', 'a', 'b'), step('b', 'a'), step('a')]).map((item) => item.id), ['a', 'b', 'c']);
   assert.throws(() => orderSteps([step('a', 'b'), step('b', 'a')]), { code: 'PLAN_DAG_CYCLE' });
   assert.throws(() => orderSteps([step('a', 'x')]), { code: 'PLAN_DAG_INVALID' });
@@ -394,4 +394,36 @@ test('no source file of this module can send anything', () => {
   const folder = new URL('../', import.meta.url);
   for (const name of readdirSync(folder)) if (name.endsWith('.ts')) assert.doesNotMatch(readFileSync(new URL(name, folder), 'utf8'), /\bfetch\(|node:(?:http|https|net|child_process|dgram|tls)|ReadOnlyGitHub|octokit|\bgit push\b(?!\|)/i, name);
   assert.equal(REPOSITORY, 'fixture/studio');
+});
+
+// --- decomposition and acceptance ------------------------------------------------
+
+test('every criterion belongs to a step, and steps of one wave do not wait on each other', () => {
+  for (const name of ['feature', 'dependency-update', 'refactor', 'defect']) {
+    const { steps, acceptance } = run(readCase(name)).specification;
+    const wave = new Map(steps.map((step) => [step.id, step.wave]));
+    for (const step of steps) for (const id of step.dependsOn) assert.ok(wave.get(id)! < step.wave, `${name}: ${step.id} after ${id}`);
+    assert.deepEqual(acceptance.filter((item) => !steps.some((step) => step.doneWhen.includes(item.id))), [], name);
+    for (const step of steps) for (const id of step.doneWhen) assert.ok(acceptance.some((item) => item.id === id), id);
+  }
+});
+
+test('what a changed route refuses now stays a criterion with a test, and a route that was never built is not taken for a finished one', () => {
+  const request = { title: 'Fix deal read', body: '`GET /api/deals/:id` returns the wrong deal. It must return the one asked for.' };
+  const ref = world.facts.file(ROUTES)!.ref;
+  const refusals = [{ who: 'anonymous', status: 401, code: null, certain: true }, { who: 'other-project', status: 404, code: 'deal_not_found', certain: false }];
+  const guarded = (extra: object): RepositoryFacts => ({ ...world.facts, guards: () => ({ established: true, guards: [{ name: 'requireAuth', ref }], ...extra }) });
+  const { specification } = plan({ ...inputOf(world, seed(request)), facts: guarded({ built: true, refusals: [...refusals, refusals[0]!] }) });
+  const kept = specification.acceptance.filter((item) => item.source === 'present-code');
+  assert.deepEqual(kept.map((item) => item.text), ['GET /api/deals/:id still answers 401 to a caller with no session.', 'GET /api/deals/:id still answers 404 deal_not_found to a caller from another project.']);
+  for (const item of kept) assert.ok(specification.tests.required.some((entry) => entry.kind === 'new' && entry.name === item.text));
+  assert.equal(specification.unknowns.filter((text) => /outer catch/.test(text)).length, 1);
+  assert.deepEqual(run(seed(request)).specification.acceptance.filter((item) => item.source === 'present-code'), [], 'without a trace nothing is claimed');
+
+  const add = { title: 'Export', body: 'Add `GET /api/deals/:id`. It must return the deal.', kind: 'feature' as const };
+  const at = (extra: object): Plan => plan({ ...inputOf(world, seed(add)), facts: guarded(extra) });
+  assert.ok(codes(at({ built: true })).includes('already-exists'));
+  const planned = at({ built: false });
+  assert.ok(!codes(planned).includes('already-exists'));
+  assert.deepEqual([planned.specification.capabilities[0]!.state, /not built/.test(planned.specification.capabilities[0]!.detail)], ['partial', true]);
 });

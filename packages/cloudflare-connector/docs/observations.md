@@ -31,6 +31,8 @@ const list = await graph.read('cf.worker.invocations', 'main-worker-api', { from
 | D1 activity and size | `cf.d1.activity`, `cf.d1.storage` | GraphQL |
 | KV operations | `cf.kv.operations` | GraphQL |
 | AI Gateway requests and estimated cost | `cf.ai_gateway.usage` | GraphQL |
+| R2 storage and operations | `cf.r2.storage`, `cf.r2.operations` | GraphQL |
+| Workflow events, among them failures | `cf.workflow.events` | GraphQL |
 | Builds, deployments | `rest.builds`, `rest.deployments` | REST |
 | Log errors, traces | `rest.logErrors`, `rest.traces` | Telemetry counts, no event text |
 | Billed cost | `rest.billing` | REST, alpha |
@@ -63,7 +65,15 @@ total as `outsideMicros`, and no rule can hand it to a resource.
 **What is missing.** `coverageOf` compares the numbers you rely on with those that were read. Each one is `current`,
 `stale`, `unknown` or `missing`. It compares account and alias together, because two accounts can use the same alias.
 
-**Before and after a release.** `compareRelease` uses only windows in which one version had all traffic, at least three
+**What contradicts itself.** `conflictsOf` finds numbers that cannot both be right: one window read twice with two
+results, a lower bound above the value, parts above their total, and logs that show traffic the metric does not. It
+corrects nothing. Errors that only the log shows are a `hint`, because a Worker can log an error that it handled.
+
+**What cannot be read.** `UNSUPPORTED_SIGNALS` names each number that somebody will look for and that has no read: wall
+time, visitor latency, failed D1 queries, Durable Objects, Vectorize, Hyperdrive, and buckets in a jurisdiction. Each
+has a reason. Ask it before you take a missing number for good news.
+
+**Before and after a release. `compareRelease` uses only windows in which one version had all traffic, at least three
 on each side. It never names the deployment as the cause.
 
 ## For the incident engine (#29)
@@ -110,12 +120,12 @@ The issue's gate, on two synthetic accounts that share a hostname, a Worker name
 
 | Gate | Needed | Measured on the mock |
 | --- | --- | --- |
-| Cases | 100 | 100 |
-| Permitted rows recovered once | all | 1,424 of 1,424 |
+| Cases | 100 | 130 |
+| Permitted rows recovered once | all | 1,958 of 1,958 |
 | Rows of the other account, writes | 0 | 0 and 0 |
-| Correct read and target | 98% | 84 of 84 |
+| Correct read and target | 98% | 108 of 108 |
 | Configuration answers | 95% | 20 of 20 |
-| Requests for the other account refused before sending | | 16 of 16 |
+| Requests for the other account refused before sending | | 22 of 22 |
 
 "Correct read" starts from a structured request. Turning a sentence into a request is not measured here. The author
 also wrote these cases, so an independent grader still has to confirm them. This gate ran over a plain port.
@@ -128,8 +138,11 @@ also wrote these cases, so an independent grader still has to confirm them. This
 - An account that returns fewer than 1,000 rows at once. The connector's document has a fixed limit.
 - Resources that a profile opens with `*`. List them by name.
 - Every product is unverified until a real account is read under its own approval.
-- `datetimeHour`, the trace filter and the CPU unit are not stated on the linked pages. Each has a caveat code.
+- `datetimeHour`, the trace filter and the CPU unit are not stated on the linked pages. Each has a caveat code. The R2 page does not list the hour either.
 - Cloudflare's page names the backlog dataset both `queueBacklogAdaptiveGroups` and `queuesBacklogAdaptiveGroups`.
-- R2, Durable Objects, Workflows and AI Gateway tokens have no template.
+- Durable Objects and AI Gateway tokens have no template. A bucket in a jurisdiction can be read over a plain port, and
+  not through the connector, which cannot name it yet.
+- **A count of none is often unknown.** Most datasets do not say whether they were sampled. So without a failure the count
+  of failures is `no_rows` and not zero, and no rule calls it normal.
 - Billing covers pay-as-you-go accounts only, and leaves out plan fees.
 - Settle times (10 minutes for metrics, 2 days for billing) are our assumptions.

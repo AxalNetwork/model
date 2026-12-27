@@ -1,0 +1,163 @@
+{
+  "schemaVersion": "axal.github-read-receipt/1",
+  "repository": "AxalNetwork/model",
+  "head": "7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+  "branch": "main",
+  "observedAt": "2026-12-27T11:18:11.578Z",
+  "methods": [
+    "GET"
+  ],
+  "requests": 18,
+  "answers": {
+    "actions/runs": {
+      "200": 1
+    },
+    "actions/runs/{n}/attempts/{n}/jobs": {
+      "200": 1
+    },
+    "commits": {
+      "200": 5
+    },
+    "commits/{sha}": {
+      "200": 1
+    },
+    "commits/{sha}/check-runs": {
+      "200": 1
+    },
+    "commits/{sha}/status": {
+      "200": 1
+    },
+    "issues": {
+      "200": 3
+    },
+    "pulls": {
+      "200": 1
+    },
+    "pulls/{n}": {
+      "200": 2
+    },
+    "pulls/{n}/files": {
+      "200": 1
+    },
+    "rules/branches/{branch}": {
+      "200": 1
+    }
+  },
+  "reads": [
+    {
+      "resource": "issues",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 60,
+        "changed": 0,
+        "same": 0,
+        "older": 0
+      }
+    },
+    {
+      "resource": "pulls",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 52,
+        "changed": 0,
+        "same": 0,
+        "older": 0
+      }
+    },
+    {
+      "resource": "pull:88",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 1,
+        "changed": 0,
+        "same": 1,
+        "older": 0
+      }
+    },
+    {
+      "resource": "commit:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 1,
+        "changed": 0,
+        "same": 0,
+        "older": 0
+      }
+    },
+    {
+      "resource": "history:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 437,
+        "changed": 0,
+        "same": 1,
+        "older": 0
+      }
+    },
+    {
+      "resource": "rules:main",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 1,
+        "changed": 0,
+        "same": 0,
+        "older": 0
+      }
+    },
+    {
+      "resource": "checks:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 2,
+        "changed": 0,
+        "same": 0,
+        "older": 0
+      }
+    },
+    {
+      "resource": "runs:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "complete": true,
+      "gaps": [],
+      "records": {
+        "new": 3,
+        "changed": 0,
+        "same": 0,
+        "older": 0
+      }
+    }
+  ],
+  "repeated": {
+    "resource": "issues",
+    "complete": true,
+    "gaps": [],
+    "records": {
+      "new": 0,
+      "changed": 0,
+      "same": 1,
+      "older": 0
+    }
+  },
+  "required": {
+    "verdict": "inconclusive",
+    "states": []
+  },
+  "window": {
+    "from": "131e46f3c0bd2fcfae8a3c1461ab1268e6fe8576",
+    "commits": 168,
+    "complete": true,
+    "gaps": []
+  },
+  "notExercised": [
+    "one issue",
+    "one run",
+    "one attempt of a run",
+    "names and digests of artifacts"
+  ]
+}

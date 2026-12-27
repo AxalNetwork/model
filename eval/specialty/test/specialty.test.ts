@@ -140,7 +140,7 @@ test('every kind of work has a row that says what to measure, with what, and wha
   const rows = loadCapabilities();
   assert.deepEqual(rows.map((r) => r.id), [...SPECIALTIES]);
   assert.ok(rows.every((r) => r.measured === null && r.gap.length > 20));
-  assert.deepEqual(rows.filter((r) => r.profile === null).map((r) => r.id), ['venture_workflow']);
+  assert.deepEqual(rows.filter((r) => r.profile === null).map((r) => r.id), ['venture_workflow', 'venture_research', 'investor_intelligence', 'venture_operations']);
   const doc = JSON.parse(readFileSync(new URL('../capabilities.json', import.meta.url), 'utf8'));
   const change = (f: (d: any) => void) => { const d = structuredClone(doc); f(d); return () => capabilityRows(d); };
   for (const bad of [change((d) => d.specialties.pop()), change((d) => d.specialties.reverse()), change((d) => { d.specialties[0].cases = ['eval/nowhere']; }), change((d) => { d.specialties[0].grader = null; }), change((d) => { d.specialties[0].cases = []; }), change((d) => { d.specialties[0].score = 1; })]) assert.throws(bad, { code: 'CAPABILITIES_INVALID' });

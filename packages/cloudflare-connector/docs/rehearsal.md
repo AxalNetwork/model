@@ -78,3 +78,4 @@ Witness:
 ```
 
 A gap in this record means that the run does not count. Two different operators have to pass.
+[two-operators.md](two-operators.md) is the script for both runs, with a command that names every gap.

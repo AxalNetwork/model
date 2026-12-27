@@ -14,7 +14,7 @@ const model: Identity = { runtime: 'llama.cpp', runtimeVersion: 'b1', weightsDig
 
 test('the frozen set asks both accounts about every tool, and no question or label changed', () => {
   for (const tool of toolNames('full', 'workers')) for (const target of ['shop-live', 'shop-staging']) assert.ok(all.labels.some((l) => l.kind === 'tool' && l.want[0]!.tool === tool && l.want[0]!.arguments['target'] === target), `${tool} ${target}`);
-  assert.equal(new Set(all.prompts.map((p) => p.prompt)).size, 133);
+  assert.equal(new Set(all.prompts.map((p) => p.prompt)).size, 145);
   // A question must not contain the name of its tool, or it measures copying.
   for (const p of all.prompts) assert.doesNotMatch(p.prompt, /cloudflare_[a-z]+_(?:list|get|count)/);
   const digests = { prompts: all.promptsDigest, labels: all.labelsDigest };

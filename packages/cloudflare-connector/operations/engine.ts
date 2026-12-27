@@ -1,7 +1,8 @@
 import { AxalError, deriveId, digestOf, nowUtc, parseUtc, toUtc, type Clock, type Database, type Decision, type Migration } from '#shared';
 import { refusalOf, type Rules } from '../../../src/coordination/index.ts';
 import type { MockExecutor, Plan, Step, Target } from './contract.ts';
-import { assertPlan } from './plan.ts';
+import { dispatchBlockers } from './boundary.ts';
+import { assertPlan, deriveSteps } from './plan.ts';
 import { stateDigest } from './state.ts';
 
 const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'operations', sql: `
@@ -66,7 +67,7 @@ export class OperationEngine {
     assertPlan(plan);
     const { db, clock } = this.#o;
     if (plan.execution.mode !== 'mock') throw new AxalError('EXECUTION_DISABLED', plan.execution.reasons.join(', '));
-    if (plan.target.environment !== 'development') throw new AxalError('EXECUTION_DISABLED', 'only a development target can be changed, and only in a mock');
+    const never = dispatchBlockers(plan); if (never.length > 0) throw new AxalError('EXECUTION_DISABLED', never.join(', '));
     const gate = this.#gate(plan, decision);
     if (gate) throw new AxalError(gate, 'the plan is not approved');
     db.run('INSERT INTO cf_operations VALUES (?, ?, ?, ?, ?, NULL, ?, ?, NULL) ON CONFLICT (id) DO NOTHING', [plan.id, key(plan.target), plan.digest, JSON.stringify(plan), 'approved', JSON.stringify(decision), nowUtc(clock)]);
@@ -85,9 +86,10 @@ export class OperationEngine {
         // First look, before anything is sent. Whatever is wrong here costs nothing.
         const gate = this.#gate(plan, decision);
         if (gate) return this.#finish(plan, 'refused', gate);
-        const now = await this.#read(plan.target);
-        if (now === null) return this.#finish(plan, 'refused', 'STATE_UNREADABLE');
-        if (now !== plan.previous.digest) return this.#finish(plan, 'refused', 'STALE_STATE');
+        let state; try { state = (await this.#o.port.read(plan.target)).state; } catch { return this.#finish(plan, 'refused', 'STATE_UNREADABLE'); }
+        if (stateDigest(state) !== plan.previous.digest) return this.#finish(plan, 'refused', 'STALE_STATE');
+        // The live state can be the same while the version to go back to is gone. And no step counts that the change does not ask for.
+        try { if (digestOf(deriveSteps(plan.change, state)) !== digestOf(plan.steps)) return this.#finish(plan, 'refused', 'STEPS_NOT_FROM_CHANGE'); } catch (error) { return this.#finish(plan, 'refused', error instanceof AxalError ? error.code : 'STATE_UNREADABLE'); }
         this.#o.db.run("UPDATE cf_operations SET state = 'running' WHERE id = ?", [id]);
       }
       return await this.#continue(plan, decision, fence);

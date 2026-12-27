@@ -10,9 +10,9 @@ import { packetIdOf, patchDigestOf } from '../../github/handoff/index.ts';
 import { CONFIG, HandoffWorld, ISSUE, subjectOf } from '../../github/handoff/testing.ts';
 import { POLICY, PROJECT, TASK_ID, World, signerOf } from '../../../security/testing.ts';
 import { FILES, FIXED, SandboxWorld, sandboxSkip, snapshot } from '../../sandbox/testing.ts';
-import { handoffReview, hiddenCommitment, reviewChange, type HiddenSuite, type Party } from '../../review/index.ts';
+import { handoffReview, hiddenCommitment, reviewChange, type HiddenSuite, type JudgedChange, type Party } from '../../review/index.ts';
 import {
-  ReplayChallenges, attestReplay, changeDigest, contentDigest, diffTrees, executionSubject, gitTreeId, newSigner, overlay, patchManifestOf, readCommit, replayIssues, runTrial, signBody, treeDigest, treeOf, verifyReplay,
+  ReplayChallenges, attestJudgement, attestReplay, changeDigest, contentDigest, diffTrees, executionSubject, gitTreeId, judgeSubject, loadJudgePlan, newSigner, overlay, patchManifestOf, readCommit, replayIssues, runTrial, signBody, treeDigest, treeOf, verifyReplay,
   type BaseCommit, type ChangeSet, type ReplayExpectation, type ReplayReceipt, type ReplayRefusal, type ReplaySubject, type Tree, type TrialCase,
 } from '../index.ts';
 import { changeOf, fast, processBackend, tenant } from './support.ts';
@@ -100,7 +100,7 @@ test('the sandbox names the same files with the same digests', { skip: await san
 
 const world = new World();
 const { clock } = world;
-const nonces = (): (() => string) => { let n = 0; return () => `synthetic-nonce-${++n}`.padEnd(32, '0'); };
+const nonces = (): (() => string) => { let n = 0; return () => `synthetic-nonce-${String(++n).padStart(8, '0')}`; };
 const challenges = new ReplayChallenges({ clock, nonce: nonces() });
 const approve = (q: TrialCase, change: ChangeSet) => ({ approvedSubjects: new Set([executionSubject(q.base, q.oracle, change)]), probe: null, authorizer: null });
 async function replayed(change: ChangeSet = tenant.solution, q: TrialCase = c, challenge = challenges.issue(patchManifestOf(base, change).digest)) {
@@ -241,13 +241,26 @@ test('replay, independent review and handoff: one mock draft, and nothing withou
 
   // A review that is unfinished, or about something else, never becomes a contract review.
   const again = (over: object) => signBody({ ...review.body, ...over }, key.signer);
-  const convert = (r: typeof review, receipt: ReplayReceipt = good.receipt) => codeOf(() => handoffReview(r, receipt, ctx, situation));
+  const plan = loadJudgePlan('worker-tenant-scope')!;
+  const judging = async (change: ChangeSet): Promise<JudgedChange> => {
+    const challenge = `chl_synthetic-${changeDigest(change).slice(-8)}`;
+    const { receipt, patch: judgedPatch } = await attestJudgement({ plan, base, change, challenge, project: PROJECT, taskId: TASK_ID, policyVersion: POLICY }, { backend: processBackend, policy: { approvedSubjects: new Set([judgeSubject(plan, change)]), probe: null, authorizer: null }, clock, nonce: nonces(), signer: signerOf('tool:test-runner') });
+    return { receipt, want: { plan, patch: judgedPatch, change: changeDigest(change), policyVersion: POLICY, challenge, isolation: ['none'] }, by };
+  };
+  const judged = await judging(tenant.solution);
+  const convert = (r: typeof review, receipt: ReplayReceipt = good.receipt, j: JudgedChange = judged) => codeOf(() => handoffReview(r, receipt, j, ctx, situation));
+  // Without a judge outside the process of the change, a passed replay and an accepting review are not enough.
+  const otherChange = await judging(changeOf(tenant, { [FILE]: `${tenant.solution.changes[0]!.after!}\n` }));
+  assert.deepEqual([
+    convert(review, good.receipt, null as never), convert(review, good.receipt, { ...judged, want: { ...judged.want, challenge: 'chl_other' } }), convert(review, good.receipt, { ...judged, want: { ...judged.want, isolation: ['namespace'] } }),
+    convert(review, good.receipt, otherChange), convert(review, good.receipt, { ...judged, by: { ...by, authorId: 'agent:writer-2' } }),
+  ], ['JUDGE_MISSING', 'JUDGE_REFUSED', 'JUDGE_REFUSED', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_OTHER_EVIDENCE']);
   assert.deepEqual([
     convert(review), convert(again({ checks: review.body.checks.slice(1) })), convert(again({ checks: review.body.checks.map((k, i) => (i === 6 ? { ...k, status: 'unavailable' } : k)) })), convert(again({ checks: [...review.body.checks.slice(1), review.body.checks[1]] })), convert(again({ checks: [...review.body.checks, { name: 'own check', status: 'failed', evidence: null }] })), convert(again({ replay: null })),
     convert(again({ verdict: 'insufficient_evidence' })), convert(again({ reasons: ['HIDDEN_TESTS_MISSING'] })), convert(again({ independence: 'independent_session' })), convert({ ...review, digest: digestOf('x') }), convert(review, signed((s) => { s.change = digestOf('x'); })), convert(review, signed(() => {}, { status: 'failed', exitCode: 1, error: { code: 'STEP_FAILED', message: 'x', retryable: false } })),
   ], ['OK', 'REVIEW_INCOMPLETE', 'REVIEW_INCOMPLETE', 'REVIEW_INCOMPLETE', 'REVIEW_INCOMPLETE', 'REVIEW_INCOMPLETE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_NOT_ACCEPTED', 'REVIEWER_INVALID', 'REVIEW_TAMPERED', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_OTHER_EVIDENCE']);
 
-  const record = handoffReview(review, good.receipt, ctx, situation);
+  const record = handoffReview(review, good.receipt, judged, ctx, situation);
   const receipt = { ...good.receipt, subject: { ...good.receipt.subject } as Record<string, unknown> };
   const packetPatch = { digest: patch.digest, baseTreeDigest: patch.manifest.baseTreeDigest, files: patch.manifest.files };
   // The sandbox names the commit, the base and the candidate tree of the same patch.

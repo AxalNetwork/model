@@ -226,11 +226,13 @@ export class ToolBroker {
   /** One request with every check repeated immediately before it. The registration must still be the one that was authorized. */
   async #exchange<T>(r: ToolRegistration, receiptDigest: string, method: 'tools/list' | 'tools/call', params: object, id: string, signal: AbortSignal | undefined, read: (result: Record<string, unknown>) => T, onSend: () => void = () => {}): Promise<T> {
     if (signal?.aborted) throw new AxalError('CANCELLED', 'the call was cancelled');
-    if (this.#registration(r.id).digest !== r.digest) throw new AxalError('SCHEMA_DRIFT', 'the registration was replaced');
-    this.#checkConnection(r);
-    const denial = this.#o.engine.recheck(receiptDigest);
-    if (denial) throw new AxalError(denial, 'the authority for this call ended');
-
+    const check = (): void => {
+      if (this.#registration(r.id).digest !== r.digest) throw new AxalError('SCHEMA_DRIFT', 'the registration was replaced');
+      this.#checkConnection(r);
+      const denial = this.#o.engine.recheck(receiptDigest);
+      if (denial) throw new AxalError(denial, 'the authority for this call ended');
+    };
+    check();
     const abort = new AbortController();
     let stop: (error: AxalError) => void = () => {};
     const stopped = new Promise<never>((_, reject) => { stop = (error) => { reject(error); abort.abort(); }; });
@@ -238,9 +240,14 @@ export class ToolBroker {
     const timer = setTimeout(() => stop(new AxalError('TIMEOUT', 'the tool did not answer in time')), r.limits.timeoutMs);
     signal?.addEventListener('abort', onCancel, { once: true });
     const work = async (): Promise<T> => {
-      onSend();
       const body = JSON.stringify({ jsonrpc: '2.0', id, method, params });
-      const response = await this.#o.connections.withCredential(r.connectionId, (credential) => this.#o.transport.exchange({ origin: r.server.origin, method, body, credential, signal: abort.signal }));
+      const response = await this.#o.connections.withCredential(r.connectionId, async (credential) => {
+        // The vault can take a while. Whoever gave up has already been told that nothing was sent.
+        if (abort.signal.aborted) throw new AxalError('CANCELLED', 'the call had ended before the credential arrived');
+        check();
+        onSend();
+        return this.#o.transport.exchange({ origin: r.server.origin, method, body, credential, signal: abort.signal });
+      });
       if (response.status >= 300 && response.status < 400) throw new AxalError('REDIRECT_REFUSED', 'the server answered with a redirect');
       if (response.origin !== r.server.origin) throw new AxalError('ORIGIN_CHANGED', 'the answer came from another origin');
       if (response.status === 401 || response.status === 403) throw new AxalError('CONNECTION_REFUSED', 'the server refused the connection');

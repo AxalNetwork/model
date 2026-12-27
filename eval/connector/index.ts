@@ -3,4 +3,4 @@ export * from './contract.ts';
 export * from './clients.ts';
 export * from './recorded.ts';
 export * from './score.ts';
-export { LIVE, openHost, STAGING, toolNames, type Host, type Recorded } from './world.ts';
+export { LIVE, openHost, openSchemaHost, STAGING, toolNames, type Host, type Recorded, type SchemaHost } from './world.ts';

@@ -6,6 +6,7 @@ import type { Sha256Digest } from '#shared';
 import { executionSubject } from './admission.ts';
 import type { MigrationPlan } from './checks.ts';
 import { MODULES, type Command } from './exec.ts';
+import type { JudgePlan, Probe } from './judge.ts';
 import { importSelection } from './select.ts';
 import type { TrialCase } from './trial.ts';
 import { diffTrees, overlay, readTree, treeOf, type ChangeSet, type Tree } from './tree.ts';
@@ -42,6 +43,17 @@ export function loadFixture(id: string): Fixture {
       mustFailBefore: meta.mustFailBefore, mustPassAfter: meta.mustPassAfter, writePaths: meta.writePaths, protectedPaths: meta.protectedPaths, migration: meta.migration, selectionGaps: selected.gaps,
     },
   };
+}
+
+/**
+ * The questions of an out-of-process judge for one fixture, or null if it has none. They are public with their answers, so
+ * they test the judge and no model. A judge that decides about real changes keeps its plan outside Git.
+ */
+export function loadJudgePlan(id: string): JudgePlan | null {
+  const dir = join(FIXTURE_ROOT, id, 'judge');
+  if (!existsSync(dir)) return null;
+  const { base, writePaths, protectedPaths } = loadFixture(id).case;
+  return { id, base, drivers: treeOf([['ask.mjs', readFileSync(join(dir, 'ask.mjs.txt'), 'utf8')]]), probes: JSON.parse(readFileSync(join(dir, 'probes.json'), 'utf8')) as Probe[], writePaths, protectedPaths, timeoutMs: 20_000, salt: `synthetic salt of the public plan ${id}` };
 }
 
 /** Subjects reviewed in a pull request. An edited fixture no longer matches and does not run. */

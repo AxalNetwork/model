@@ -1,0 +1,11 @@
+[
+  {"id": "nothing at all", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search"}}, "want": {"code": -32602, "result": null, "seen": []}, "before": "differs"},
+  {"id": "a required one is missing", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search", "arguments": {"limit": 1}}}, "want": {"code": -32602, "result": null, "seen": []}, "before": "differs"},
+  {"id": "wrong type", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search", "arguments": {"query": 5}}}, "want": {"code": -32602, "result": null, "seen": []}, "before": "differs"},
+  {"id": "one too many", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search", "arguments": {"query": "a", "tenant": "other"}}}, "want": {"code": -32602, "result": null, "seen": []}, "before": "differs"},
+  {"id": "an inherited name", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search", "arguments": {"query": "a", "toString": "x"}}}, "want": {"code": -32602, "result": null, "seen": []}, "before": "differs"},
+  {"id": "valid", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search", "arguments": {"query": "a"}}}, "want": {"code": null, "result": "ok", "seen": [{"query": "a"}]}, "before": "agrees"},
+  {"id": "valid with a limit", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "search", "arguments": {"query": "b", "limit": 2}}}, "want": {"code": null, "result": "ok", "seen": [{"query": "b", "limit": 2}]}, "before": "agrees"},
+  {"id": "unknown tool", "driver": "ask.mjs", "input": {"method": "tools/call", "params": {"name": "drop", "arguments": {"query": "a"}}}, "want": {"code": -32602, "result": null, "seen": []}, "before": "agrees"},
+  {"id": "unknown method", "driver": "ask.mjs", "input": {"method": "tools/drop", "params": {"name": "search", "arguments": {}}}, "want": {"code": -32601, "result": null, "seen": []}, "before": "agrees"}
+]

@@ -6,7 +6,7 @@ import type { ReplayPort } from './replay.ts';
 export const HANDOFF_REFUSALS = [
   // the packet and its evidence
   'PACKET_INVALID', 'PACKET_CHANGED', 'PACKET_EXPIRED', 'PACKET_UNSAFE', 'REPOSITORY_NOT_ALLOWED', 'BRANCH_NOT_ALLOWED', 'PATH_NOT_ALLOWED', 'POLICY_CHANGED', 'REQUEST_MISMATCH',
-  'RECEIPT_MISSING', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_NOT_PASSED', 'RECEIPT_WITHOUT_TESTS', 'REPLAY_UNKNOWN', 'REPLAY_REFUSED', 'RECEIPT_OTHER_CHANGE', 'REVIEW_FORGED', 'REVIEW_STALE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_OTHER_CHANGE', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_NOT_INDEPENDENT', 'AUTHOR_NOT_A_WRITER',
+  'RECEIPT_MISSING', 'RECEIPT_FORGED', 'RECEIPT_STALE', 'RECEIPT_NOT_PASSED', 'RECEIPT_WITHOUT_TESTS', 'REPLAY_UNKNOWN', 'REPLAY_REFUSED', 'JUDGMENT_MISSING', 'JUDGMENT_REFUSED', 'RECEIPT_OTHER_CHANGE', 'REVIEW_FORGED', 'REVIEW_STALE', 'REVIEW_NOT_ACCEPTED', 'REVIEW_OTHER_CHANGE', 'REVIEW_OTHER_EVIDENCE', 'REVIEW_NOT_INDEPENDENT', 'AUTHOR_NOT_A_WRITER',
   // the product repository now
   'STATE_UNAVAILABLE', 'STATE_STALE', 'MAIN_MOVED', 'RULES_CHANGED', 'RULES_INCOMPLETE', 'CHECK_MISSING', 'CHECK_WRONG_APP', 'CHECK_PENDING', 'CHECK_FAILED', 'CHECK_SKIPPED',
   'ISSUE_NOT_OPEN', 'CLAIMED_ELSEWHERE', 'EXISTING_WORK', 'MAIN_RED', 'MAIN_NOT_RED', 'REPAIR_EXISTS',
@@ -17,7 +17,7 @@ export type HandoffRefusal = (typeof HANDOFF_REFUSALS)[number];
 export const refuse = (code: HandoffRefusal, message: string): never => { throw new AxalError(code, message); };
 
 export type HandoffPacket = {
-  schemaVersion: '2.0.0'; kind: 'HandoffPacket'; id: string; project: string; repository: string; taskId: string; sourceSha: string; policyVersion: string; createdAt: string; expiresAt: string;
+  schemaVersion: '3.0.0'; kind: 'HandoffPacket'; id: string; project: string; repository: string; taskId: string; sourceSha: string; policyVersion: string; createdAt: string; expiresAt: string;
   /** `main_repair` is the one repair that product rules allow while main is red. */
   purpose: 'change' | 'main_repair';
   authorId: string; issue: number; base: { branch: string; sha: string }; branch: string;
@@ -26,6 +26,8 @@ export type HandoffPacket = {
   /** `tests` are the names that had to report a pass, so that a person can see what was checked. */
   receipts: { type: 'test' | 'security'; name: string; tests: string[]; id: string; digest: string }[];
   review: { id: string; digest: string; reviewerId: string };
+  /** What the judge outside the guest said about the base and about the change. `failedBefore` names the cases that only the change gets right. */
+  judgment: { inventory: string; cases: string[]; failedBefore: string[]; before: { id: string; digest: string }; after: { id: string; digest: string } };
   /** Digest of the live branch rules that the packet was made under. */
   rulesDigest: string;
   title: string; summary: string; limitations: string[]; securityNotes: string[]; rollback: string; digest: string;
@@ -40,7 +42,9 @@ export const packetIssues = compileSchema(JSON.parse(readFileSync(new URL('./pac
  */
 export type ReceiptEvidence = Attested<OperationReceipt> & { subject: Record<string, unknown>; result?: Record<string, unknown> };
 /** The packet and everything it refers to. It is checked in full at every use. */
-export type HandoffBundle = { packet: HandoffPacket; receipts: ReceiptEvidence[]; review: Attested<Review> };
+export type HandoffBundle = { packet: HandoffPacket; receipts: ReceiptEvidence[]; judgment: { before: ReceiptEvidence; after: ReceiptEvidence }; review: Attested<Review> };
+/** The cases that have to be judged for an issue. A person or the host chose them, never the author of the change. */
+export type JudgeWanted = { inventory: string; cases: readonly string[] };
 
 export type CheckStatus = 'queued' | 'in_progress' | 'completed' | 'waiting' | 'requested' | 'pending';
 /** Subsets of the evidence records of #10, so its records can be passed as they are. */
@@ -84,6 +88,11 @@ export type HandoffConfig = {
   securityTests: Readonly<Record<string, readonly string[]>>;
   /** The replays that this host asked for. Without it no replay counts, however well it is signed. */
   replays?: ReplayPort;
+  /**
+   * The cases of the outside judge (#16) for an issue on this base, or null when nobody has set any. Then nothing can be
+   * handed over: tests that run beside the code can be deceived by it.
+   */
+  judge: (issue: number, sourceSha: string) => JudgeWanted | null;
   /** Oldest product state that may be acted on. */
   maxStateAgeMs: number;
 };

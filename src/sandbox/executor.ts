@@ -7,6 +7,7 @@ import {
 import { attest, covers, type Attestation, type Denial, type PolicyEngine, type Signer, type SignedRequest } from '../../security/index.ts';
 import { commandLine, GUEST_ENV, limitsOf, refuse, sandboxRequestId, treeDigestOf, type Limits, type ManifestEntry, type Patch, type PatchManifest, type SandboxRefusal, type Snapshot } from './contract.ts';
 import { runGuest, type GuestEnd } from './guest.ts';
+import { checkInventory, inventoryDigest, JUDGE_COMMAND, JUDGE_DRIVER_DIGEST, judgeAnswers, judgeLine, judgmentProblem, modulesOf, type JudgeInventory, type Judgment } from './judge.ts';
 import { allGone, claimHostUser, type Isolation } from './isolation.ts';
 import type { DependencyCache } from './store.ts';
 import { ToolchainStore } from './store.ts';
@@ -27,17 +28,22 @@ export type WorkspaceSpec = { writePaths: string[]; ttlMs: number; dependencies:
 export type CreateIntent = { treeDigest: string; spec: WorkspaceSpec };
 export type WriteIntent = { workspaceId: string; path: string; contentDigest: string | null; executable: boolean; baseDigest: string | null };
 /** `expected` names the tests that must report a pass. Without it a run can succeed, but it is no evidence for a handoff. */
-export type RunIntent = { workspaceId: string; commandId: string; files: string[]; limits: Partial<Limits>; expected?: TestRef[] };
+export type RunIntent = { workspaceId: string; commandId: string; files: string[]; limits: Partial<Limits>; expected?: TestRef[]; /** Digest of the inventory for `node.judge`. The caller never sees the inventory itself. */ inventory?: string };
 
 /** Everything that decided the outcome of a run. Its digest is the receipt's `inputDigest`. */
 export type RunEvidence = {
   sourceSha: string; baseTreeDigest: string; patchDigest: string; treeDigest: string; commandId: string; files: string[]; expected: TestRef[]; limits: Limits; dependencies: string | null; toolchainDigest: string;
   isolation: { kernel: string; launcherDigest: string; checkedAt: string };
+  /** Only for `node.judge`: which cases, and the program that asked them. */
+  judge?: { inventory: string; driverDigest: string };
 };
 /** Text from the guest. It is data: whatever it claims, the exit code and the receipt come from outside. */
 export type GuestOutput = { trust: 'untrusted'; stdout: string; stderr: string; digest: string; truncated: boolean; withheldLines: number };
-/** `tests` is what the test runner in the guest reported, or null if the report is missing, repeated or incomplete. */
-export type RunOutput = GuestOutput & { tests: TestRun | null };
+/**
+ * `tests` is what the test runner in the guest reported, or null if the report is missing, repeated or incomplete.
+ * `judged` is there only for `node.judge`. The host made it, and the text of such a run is withheld because it can hold the questions.
+ */
+export type RunOutput = GuestOutput & { tests: TestRun | null; judged?: Judgment | null };
 export type RunResult = { evidence: RunEvidence; output: RunOutput; exitCode: number | null; signal: number | null; peakMemoryBytes: number | null };
 export type Signed = { receipt: OperationReceipt; attestation: Attestation };
 export type Failure = { ok: false; code: SandboxRefusal | Denial; message: string; signed: Signed | null; run: RunResult | null };
@@ -50,6 +56,8 @@ export type ExecutorOptions = {
   signer: Signer;
   /** Null keeps execution off. Workspaces and patches still work, because they run no code. */
   isolation: Isolation | null;
+  /** The cases of the outside judge, by digest. The host keeps them away from everybody who writes changes. */
+  inventories?: (digest: string) => JudgeInventory | null;
   python?: string; recheckEveryMs?: number;
 };
 
@@ -168,8 +176,10 @@ export class SandboxExecutor {
   }
 
   async run(call: { signed: SignedRequest } & RunIntent, signal?: AbortSignal): Promise<RunAnswer> {
-    const { signed, workspaceId, commandId, files, limits: asked, expected } = call;
-    const intent: RunIntent = { workspaceId, commandId, files, limits: asked, ...(expected ? { expected } : {}) };
+    const { signed, workspaceId, commandId } = call;
+    // Copies, because the caller keeps its own while this waits.
+    const { files, limits: asked, expected, inventory } = structuredClone({ files: call.files, limits: call.limits, expected: call.expected, inventory: call.inventory });
+    const intent: RunIntent = { workspaceId, commandId, files, limits: asked, ...(expected ? { expected } : {}), ...(inventory === undefined ? {} : { inventory }) };
     const startedAt = nowUtc(this.#o.clock);
     let use: Allowed | null = null;
     let result: RunResult | null = null;
@@ -177,7 +187,10 @@ export class SandboxExecutor {
     try {
       const isolation = this.#o.isolation;
       if (!isolation?.isCurrent(this.#o.clock)) return refuse('ISOLATION_UNVERIFIED', 'no current proof of isolation, so nothing runs');
-      const argv = commandLine(commandId, files);
+      const nonce = digestOf(['judge', signed.request.id]).slice(7, 39);
+      const judge = commandId === JUDGE_COMMAND ? this.#inventory(inventory, files) : null;
+      if (!judge && inventory !== undefined) refuse('ARGUMENTS_INVALID', 'only the judge takes an inventory');
+      const argv = judge ? judgeLine(judge, nonce) : commandLine(commandId, files);
       const limits = limitsOf(asked);
       if (expected && (commandId !== 'node.test' || !expected.length || expected.length > 500 || expected.some((e) => !files.includes(e.file)))) refuse('ARGUMENTS_INVALID', 'only tests in the requested files can be expected');
       this.#bound(signed, 'run', intent, 'sandbox.exec', 'command', commandId);
@@ -185,22 +198,27 @@ export class SandboxExecutor {
       await this.#checkWorkspace(workspaceId, use);
       const row = this.#row(workspaceId) ?? refuse('WORKSPACE_UNKNOWN', 'there is no such workspace'); // read after the wait, because another change may have landed
       this.#treeOf(row);
-      if (files.some((f) => !row.tree.some((e) => e.path === f))) refuse('ARGUMENTS_INVALID', 'the workspace does not contain this file');
+      // A judged module may be missing before the change that adds it. Its cases are then wrong.
+      if (!judge && files.some((f) => !row.tree.some((e) => e.path === f))) refuse('ARGUMENTS_INVALID', 'the workspace does not contain this file');
       const dependencies = row.spec.dependencies === null ? null : this.#o.dependencies.resolve(row.spec.dependencies);
       this.#toolchains.verify(isolation.toolchain);
       const { kernel, launcherDigest, checkedAt } = isolation.report;
       const evidence: RunEvidence = {
         sourceSha: row.sourceSha, baseTreeDigest: treeDigestOf(row.base), patchDigest: digestOf(this.#manifest(row)), treeDigest: treeDigestOf(row.tree), commandId, files, expected: expected ?? [], limits, dependencies: row.spec.dependencies, toolchainDigest: isolation.toolchain.digest,
-        isolation: { kernel, launcherDigest, checkedAt },
+        isolation: { kernel, launcherDigest, checkedAt }, ...(judge ? { judge: { inventory: inventoryDigest(judge), driverDigest: JUDGE_DRIVER_DIGEST } } : {}),
       };
       input = digestOf(evidence);
       const { end, stopped, usage } = await this.#guest(row, use, isolation, argv, limits, dependencies, signal);
       const { tests, stderr } = commandId === 'node.test' ? readTests(end.stderr, files) : { tests: null, stderr: end.stderr };
-      result = { evidence, output: { ...cleanOutput(end.stdout, stderr, end.outputExceeded), tests }, exitCode: end.exitCode, signal: end.signal, peakMemoryBytes: usage.peakMemoryBytes };
+      const judged = judge && end.exitCode === 0 ? judgeAnswers(end.stdout, judge, nonce) : null;
+      const none = Buffer.alloc(0);
+      result = { evidence, output: judge ? { ...cleanOutput(none, none, end.outputExceeded), tests, judged } : { ...cleanOutput(end.stdout, stderr, end.outputExceeded), tests }, exitCode: end.exitCode, signal: end.signal, peakMemoryBytes: usage.peakMemoryBytes };
       const code = stopped ?? this.#problem(end, usage.outOfMemory);
       if (code) throw new AxalError(code, code === 'COMMAND_FAILED' ? 'the command ended with an error' : 'the command did not finish');
       const problem = expected ? testRunProblem(expected, tests) : null;
       if (problem) refuse('TESTS_NOT_PROVEN', `the expected tests did not all report a pass: ${problem}`);
+      const wrong = judge ? judgmentProblem(judged, { inventory: inventoryDigest(judge), cases: judge.cases.map((c) => c.id) }) : null;
+      if (wrong) refuse(wrong === 'NOT_PASSED' ? 'ANSWERS_WRONG' : 'ANSWERS_MISSING', wrong === 'NOT_PASSED' ? 'at least one answer is wrong' : 'the program did not answer each question once');
       this.#treeOf(row);
       return { ok: true, run: result, signed: this.#receipt(signed, use, 'sandbox.exec', startedAt, input, { output: digestOf(result.output), effect: 'none', exitCode: 0 }) };
     } catch (error) { return this.#failed(signed, use, 'sandbox.exec', startedAt, input, error, result); }
@@ -271,6 +289,12 @@ export class SandboxExecutor {
   #bound(signed: SignedRequest, operation: 'create' | 'write' | 'run', intent: unknown, capability: string, type: string, resource: string): void {
     const q = signed.request;
     if (q.capability !== capability || q.resource.type !== type || q.resource.id !== resource || q.id !== sandboxRequestId(operation, intent, q.issuedAt)) refuse('REQUEST_MISMATCH', 'the signed request is for something else');
+  }
+  /** The inventory with exactly this digest. The caller names the modules as well, so that its signature covers them. */
+  #inventory(digest: string | undefined, files: readonly string[]): JudgeInventory {
+    const found = digest === undefined ? null : this.#o.inventories?.(digest) ?? null;
+    if (!found || inventoryDigest(checkInventory(found)) !== digest) return refuse('ARGUMENTS_INVALID', 'this host has no such inventory');
+    return canonicalize(modulesOf(found)) === canonicalize(files) ? found : refuse('ARGUMENTS_INVALID', 'the files are not the modules of the inventory');
   }
   #authorize(signed: SignedRequest): Allowed {
     const verdict = this.#o.engine.authorize(signed);

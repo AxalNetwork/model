@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/9';
+export const EXTRACTOR_VERSION = 'extract/11';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -71,7 +71,14 @@ export interface FactOver { list: FactTarget; prefix: string; suffix: string }
 export interface FactMount { parent: RouterRef | null; path: string | null; child: RouterRef; span: Span; before?: FactTarget[]; middleware?: true; text?: string; over?: FactOver; /** Where it takes effect, when a helper registers it on a router made there. */ at?: number }
 
 /** A call that hands a URL-like string to `callee` (or to the platform's `fetch`). `\u0001` marks an interpolation. */
-export interface FactUrlCall { callee: FactTarget | 'fetch'; url: string; method: string | null; by: number; span: Span; rest?: FactArgument[] }
+export interface FactUrlCall {
+  callee: FactTarget | 'fetch'; url: string; method: string | null; by: number; span: Span; rest?: FactArgument[];
+  /** The URLs that the conditions in it can give, when there is more than one. */
+  alternatives?: string[];
+  /** The same request as every caller of the helper around it makes it. Only for a helper that nothing outside this file can call. */
+  sites?: FactRequestSite[];
+}
+export interface FactRequestSite { url: string; method: string | null; by: number; span: Span }
 /** An argument after the URL, read both ways: as fetch options, and as a constant text. Which one it is depends on the callee. */
 export interface FactArgument { method: string | null; text: string | null }
 /** Where a request helper takes its method from: fixed, the caller's options, one of its own parameters, or unknown. */

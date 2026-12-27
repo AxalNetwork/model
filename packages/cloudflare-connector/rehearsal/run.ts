@@ -5,6 +5,8 @@
  *   node packages/cloudflare-connector/rehearsal/run.ts next --dir <folder>
  *   node packages/cloudflare-connector/rehearsal/run.ts do --dir <folder> <command>
  *   node packages/cloudflare-connector/rehearsal/run.ts receipt --dir <folder>
+ *   node packages/cloudflare-connector/rehearsal/run.ts statement --dir <folder>          for the witness
+ *   node packages/cloudflare-connector/rehearsal/run.ts pair --dir <folder A> --with <folder B>
  *   node packages/cloudflare-connector/rehearsal/run.ts cleanup --dir <folder>
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,12 +14,13 @@ import { join } from 'node:path';
 import { argv } from 'node:process';
 import { nowUtc, systemClock, type Clock } from '#shared';
 import { EXERCISES, KIT, receiptFor, replay, type Journal } from './kit.ts';
+import { EMPTY, pair, type Side, type Statement } from './pair.ts';
 
-const FILE = 'rehearsal-journal.json';
+const FILE = 'rehearsal-journal.json'; const STATEMENT = 'statement.json';
 export async function main(args: readonly string[], clock: Clock = systemClock): Promise<{ code: 0 | 1 | 2; text: string }> {
   const rest = [...args]; const take = (name: string): string | undefined => { const i = rest.indexOf(name); return i < 0 ? undefined : rest.splice(i, 2)[1]; };
-  const dir = take('--dir'); const as = take('--as'); const [step, ...words] = rest; const no = (text: string): { code: 2; text: string } => ({ code: 2, text });
-  if (!dir || !['start', 'next', 'do', 'receipt', 'cleanup'].includes(step ?? '')) return no('usage: run.ts start|next|do|receipt|cleanup --dir <folder>');
+  const dir = take('--dir'); const as = take('--as'); const other = take('--with'); const [step, ...words] = rest; const no = (text: string): { code: 2; text: string } => ({ code: 2, text });
+  if (!dir || !['start', 'next', 'do', 'receipt', 'statement', 'pair', 'cleanup'].includes(step ?? '')) return no('usage: run.ts start|next|do|receipt|statement|pair|cleanup --dir <folder>');
   const path = join(dir, FILE);
   if (step === 'start') {
     if (as !== 'human' && as !== 'model' && as !== 'automation') return no('say who is working: --as human, --as model or --as automation');
@@ -29,6 +32,15 @@ export async function main(args: readonly string[], clock: Clock = systemClock):
   const journal = JSON.parse(readFileSync(path, 'utf8')) as Journal; if (journal.kit !== KIT) return no('this journal belongs to another version of the kit');
   if (step === 'cleanup') { rmSync(path); if (readdirSync(dir).length === 0) rmdirSync(dir); return { code: 0, text: 'the journal is deleted. Other files were left alone' }; }
   if (step === 'receipt') { const r = await receiptFor(journal); return { code: r.passed ? 0 : 1, text: JSON.stringify(r, null, 1) }; }
+  if (step === 'statement') { const file = join(dir, STATEMENT); if (existsSync(file)) return no('there is a statement already'); writeFileSync(file, `${JSON.stringify(EMPTY, null, 1)}\n`); return { code: 0, text: `fill in ${STATEMENT} in this folder. Use no names and no addresses` }; }
+  if (step === 'pair') {
+    const sides: Side[] = [];
+    for (const folder of [dir, other ?? '']) {
+      const file = join(folder, FILE); const said = join(folder, STATEMENT); if (!folder || !existsSync(file) || !existsSync(said)) return no('each folder needs its journal and a statement of the witness');
+      try { const j = JSON.parse(readFileSync(file, 'utf8')) as Journal; const s = JSON.parse(readFileSync(said, 'utf8')) as Statement; if (j.kit !== KIT) return no('a journal belongs to another version of the kit'); sides.push({ journal: j, statement: { ...EMPTY, ...s } }); } catch { return no('a file cannot be read'); }
+    }
+    const r = await pair(sides[0]!, sides[1]!); return { code: r.missing.length ? 1 : 0, text: JSON.stringify(r, null, 1) };
+  }
   // An exercise is over when it is done. A wrong first answer stays in the receipt.
   let current: (typeof EXERCISES)[number] | undefined; for (const x of EXERCISES) if (!(await replay(journal, x)).done) { current = x; break; }
   if (!current) return { code: 0, text: 'all exercises are finished. Go on with `receipt`' };

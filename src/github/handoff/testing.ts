@@ -2,11 +2,13 @@
 import { deriveId, digestOf, linkTo, seal, testId, type Draft, type OperationReceipt, type Review } from '#shared';
 import type { Attested, CapabilityGrant } from '../../../security/index.ts';
 import { POLICY, PROJECT, REPOSITORY, SOURCE_SHA, TASK_ID, World, type SyntheticPrincipal } from '../../../security/testing.ts';
-import { HandoffDesk, patchDigestOf, rulesDigestOf, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffPacket, type PacketDraft, type ProductReader, type ProductState, type ReceiptEvidence } from './index.ts';
+import { candidateTree, HandoffDesk, patchDigestOf, rulesDigestOf, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffPacket, type JudgeWanted, type PacketDraft, type ProductReader, type ProductState, type ReceiptEvidence } from './index.ts';
 
 export const ISSUE = 4242;
 export const APP = 15368;
-export const CONFIG: HandoffConfig = { repository: REPOSITORY, branchPrefix: 'agent/axal-model/', claimHolder: 'axal-model', fallbackAppId: null, securityTests: { 'test/security.test.mjs': ['stays safe'] }, maxStateAgeMs: 60_000 };
+/** The cases that this synthetic host wants. The first one is what the change repairs. */
+export const WANTED: JudgeWanted = { inventory: digestOf('synthetic inventory'), cases: ['answers 404 for an unknown id', 'answers 200 for a known id'] };
+export const CONFIG: HandoffConfig = { repository: REPOSITORY, branchPrefix: 'agent/axal-model/', claimHolder: 'axal-model', fallbackAppId: null, securityTests: { 'test/security.test.mjs': ['stays safe'] }, judge: () => WANTED, maxStateAgeMs: 60_000 };
 /** A patch whose digest covers its files, as the sandbox makes it. */
 export function patchOf(files: (Omit<HandoffPacket['patch']['files'][number], 'executable'> & { executable?: boolean })[]): HandoffPacket['patch'] {
   const content = { baseTreeDigest: digestOf('synthetic base'), files: files.map((f) => ({ ...f, executable: f.executable ?? false })) };
@@ -74,6 +76,16 @@ export class HandoffWorld {
     });
     return { record, attestation: this.world.sign(by, 'review', record.digest) };
   }
+  /** What the judge signs about the base or about the change. */
+  judged(side: 'before' | 'after', draft: Pick<PacketDraft, 'base' | 'patch'> = { base: { branch: 'main', sha: SOURCE_SHA }, patch: PATCH }, tree: unknown = digestOf(['tree', draft.patch.digest]), over: Partial<Draft<'OperationReceipt'>> = {}, outcomes = side === 'before' ? ['wrong', 'passed'] : ['passed', 'passed'], change: Record<string, unknown> = {}): ReceiptEvidence {
+    const sourceSha = draft.base.sha, { baseTreeDigest } = draft.patch;
+    const place = side === 'before' ? { patchDigest: patchDigestOf(sourceSha, { baseTreeDigest, files: [] }), treeDigest: baseTreeDigest } : { patchDigest: draft.patch.digest, treeDigest: tree };
+    const subject = { sourceSha, baseTreeDigest, ...place, commandId: 'node.judge', files: ['src/example.mjs'], expected: [], judge: { inventory: WANTED.inventory, driverDigest: digestOf('driver') }, ...change };
+    const result = { tests: null, judged: { schemaVersion: 'axal.judgment/1', inventory: WANTED.inventory, outcomes: outcomes.map((outcome, i) => ({ id: WANTED.cases[i], outcome })) } };
+    const failed = { status: 'failed' as const, error: { code: 'ANSWERS_WRONG', message: 'at least one answer is wrong', retryable: false } };
+    return this.receipt('test', { id: deriveId('rcp', 'judge', side, this.world.now()), sourceSha, ...(side === 'before' ? failed : {}), ...over }, subject, 'tool:test-runner', result);
+  }
+  judgment(draft?: Pick<PacketDraft, 'base' | 'patch'>, tree?: unknown): HandoffBundle['judgment'] { return { before: this.judged('before', draft, tree), after: this.judged('after', draft, tree) }; }
   evidence(patch = PATCH): Pick<HandoffBundle, 'receipts' | 'review'> { const receipts = [this.receipt('test', {}, subjectOf('test', patch)), this.receipt('security', {}, subjectOf('security', patch))]; return { receipts, review: this.review(receipts[0]!.record, {}, undefined, patch.digest) }; }
   draft(over: Partial<PacketDraft> = {}): PacketDraft {
     return {
@@ -98,12 +110,16 @@ export class HandoffWorld {
     return d.decision.id;
   }
   /** The bundle of `prepare`, or a failed test. */
-  async prepared(draft = this.draft(), evidence = this.evidence()): Promise<HandoffBundle> {
+  async prepared(draft = this.draft(), evidence: Parameters<HandoffWorld['prepare']>[1] = this.evidence()): Promise<HandoffBundle> {
     const answer = await this.prepare(draft, evidence);
     if (!answer.ok) throw new Error(`the packet was refused: ${answer.code}`);
     return answer.bundle;
   }
-  prepare(draft = this.draft(), evidence = this.evidence()) { return this.desk.prepare({ signed: this.signedFor('agent:coordinator-1', 'handoff.prepare', { id: deriveId('art', 'handoff', REPOSITORY, draft.issue, draft.base.sha, draft.patch.digest) }), draft, evidence }); }
+  /** A judgment is made up unless the test brings its own, so that the other checks can be tested one by one. */
+  prepare(draft = this.draft(), given: Pick<HandoffBundle, 'receipts' | 'review'> & { judgment?: HandoffBundle['judgment'] } = this.evidence()) {
+    const evidence = { ...given, judgment: 'judgment' in given ? given.judgment! : this.judgment(draft, given.receipts[0] && candidateTree(given.receipts[0].subject)) };
+    return this.desk.prepare({ signed: this.signedFor('agent:coordinator-1', 'handoff.prepare', { id: deriveId('art', 'handoff', REPOSITORY, draft.issue, draft.base.sha, draft.patch.digest) }), draft, evidence });
+  }
   publish(bundle: HandoffBundle, decisionId: string, subjectDigest = bundle.packet.digest) {
     return this.desk.publish({ signed: this.signedFor('system:publisher-1', 'handoff.publish_mock', bundle.packet, { decisionId, subjectId: bundle.packet.id, subjectDigest }), bundle });
   }

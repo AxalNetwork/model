@@ -65,9 +65,30 @@ await serveStdio(connector, { input: process.stdin, output: process.stdout });
 - Results are data. `trust` is always `untrusted`, and `flags` shows text that reads like an order.
 - Cancellation stops the request to Cloudflare. No response follows.
 
+## Pinned tools
+
+`contracts/tool-pins.json` holds a digest of each tool: its text, both schemas and the request behind it. A host can
+keep the digests of the tools that somebody has reviewed, and pass them to the server:
+
+```ts
+await serveStdio(connector, { input, output, pins: reviewed }); // tool name to digest, from toolPins(...)
+```
+
+- The server offers only pinned tools, so an upgrade adds none by itself.
+- It does not start when a pinned tool has changed, and a call to one gives `TOOL_CHANGED`.
+- `tools/list` also carries `vc.axal/toolsDigest` in `_meta`, to compare two lists.
+
+Names of targets are not part of a pin, because they belong to the project.
+
+## Versions
+
+A client with `2026-07-28` names it in each request. Another version there gives error `-32022` with the supported
+ones. A client that starts with `initialize` gets the version it asked for, or `2025-11-25` when the server does not
+know that one. The client then decides whether to go on.
+
 ## Small context windows
 
-The full list of tools is about 73 kB of JSON. For a small local model, grant only the operations that the
+The full list of tools is about 82 kB of JSON. For a small local model, grant only the operations that the
 task needs. The list then holds only those.
 
 ## Recovery

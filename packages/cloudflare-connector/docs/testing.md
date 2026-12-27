@@ -11,7 +11,7 @@ node packages/cloudflare-connector/testing/mutate.ts
 ```
 
 The first runs the tests, without a network. The second breaks one guard at a time in a temporary copy and
-expects a test to fail. It takes several minutes.
+expects a test to fail. It takes several minutes. Name single guards to test only those.
 
 ## What is proven, and where
 
@@ -25,7 +25,12 @@ expects a test to fail. It takes several minutes.
 | Code, MCP and local models get equal answers | `mcp.test.ts`, for every operation |
 | A credential works only with manifest, verification and lease, and ends at once | `credentials.test.ts`, with fake tokens |
 | Eight processes share one limit exactly | `credentials.test.ts`, with real processes and one file |
-| Fixed bodies, jurisdictions, host-only records, retries and budget | `reads.test.ts` |
+| Fixed bodies, jurisdictions, host-only records and retries | `reads.test.ts` |
+| No request without a place in the budget; exact limits for eight processes; killed processes and lost answers stay counted; money is separate | `budget.test.ts` |
+| All 56 operations against 21 kinds of bad answer, timeouts, retries and names of another account | `contract-matrix.test.ts` |
+| A client cannot find, name, call or relabel any of the 15 host-only operations | `boundary.test.ts` |
+| An exact approval works once, for one read | `boundary.test.ts` |
+| Tool names, schemas and versions fit the documented limits of Claude Code, Codex and local runtimes; pins | `compatibility.test.ts` |
 | The package works in a clean consumer, offline | `package.test.ts` |
 | Nothing is written | the mock records any other method or SQL |
 
@@ -54,14 +59,8 @@ with 5 calls each; the ranges are the two medians. Network time to Cloudflare is
 
 ## Live qualification
 
-Do this for one operation at a time, and only after the owner approves the run and the credential.
-
-1. Use a test account without customer data, and an account token with one read group that expires in a day.
-2. Describe one target with one named resource. Run one read through [host.ts](../examples/host.ts).
-3. Keep the audit entry and compare the answer with the dashboard. Keep no answer, id or token in Git.
-4. Withdraw the grant and show that the next read is refused. Then delete the token.
-5. Record the result in `contracts/qualification.json` and make the documentation again. The
-   [checklist](checklist.md) shows what to look at for each operation.
+The steps are in the [operator guide](operator-guide.md#qualify-an-operation), and what is missing for each operation is
+in the [matrix](qualification-matrix.md). Nothing starts before the owner approves the run and the credential.
 
 ## Recovery
 

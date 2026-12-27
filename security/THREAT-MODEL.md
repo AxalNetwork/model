@@ -153,9 +153,9 @@ StudioOS venture agents, customers, billing and production are outside. No capab
 ### T10 Fabricated tests or evidence
 
 - **How:** An author claims a result, edits a receipt or games a test.
-- **Control:** The host signs receipts with a key the guest never sees. A receipt names the exact patch and tree. The log is signed and chained. The reviewer has another controller.
+- **Control:** The host signs receipts with a key the guest never sees. A receipt names the exact patch and tree. A judge on the host compares answers, and the guest never learns what it expects. The log is signed and chained. The reviewer has another controller.
 - **Detection:** `RECEIPT_FORGED`, `RECEIPT_OTHER_CHANGE` or a broken log chain.
-- **Residual risk:** A patch can weaken its own tests and pass. The receipt shows what ran, not that it was a good test. Hidden tests and review (#18) cover that.
+- **Residual risk:** A patch can weaken its own tests and pass, and hostile code can change what a test in its own process sees. The outside judge stops both, but only for the cases that somebody wrote, and only for exports that take and return JSON. Hidden tests and review (#18) cover the rest.
 - **Owners:** control S04 with S05; recovery S05
 - **Drill:** Edit one stored log entry. Expect verification to name it.
 - **State:** partial

@@ -1,0 +1,797 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#quoteOf",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#interviewOf",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#loadStructureContext",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#loadPlacement",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#authorise",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#applyPain",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#applyPlacement",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#acceptPlacement",
+  "cloudflare-worker/src/routes/founder_validate_structure.ts#structure.post(/placements/:id/accept)",
+  "cloudflare-worker/src/services/interviewStructuring.ts#PLACEMENT_KINDS",
+  "cloudflare-worker/src/services/interviewStructuring.ts#placementAllowedFor",
+  "cloudflare-worker/src/services/validateWriters.ts#recordActor",
+  "cloudflare-worker/src/services/validateWriters.ts#segmentSteps",
+  "cloudflare-worker/src/services/validateWriters.ts#writeSegment",
+  "cloudflare-worker/src/services/validateWriters.ts#assignInterviewSegment",
+  "cloudflare-worker/src/services/validateWriters.ts#writeDemandSignal",
+  "cloudflare-worker/src/services/validateWriters.ts#writeCompetitorMention",
+  "cloudflare-worker/src/services/validateWriters.ts#setEvidenceStrength",
+  "cloudflare-worker/src/services/validateWriters.ts#projectRef",
+  "cloudflare-worker/src/services/validateWriters.ts#analysisFor",
+  "cloudflare-worker/src/services/validateWriters.ts#createHypothesis",
+  "cloudflare-worker/src/services/validateWriters.ts#evidenceStatements",
+  "cloudflare-worker/src/services/validateWriters.ts#addEvidence",
+  "cloudflare-worker/src/services/validateWriters.ts#addExperiment",
+  "cloudflare-worker/src/services/validateWriters.ts#writeInterviewFinding",
+  "cloudflare-worker/src/services/interviewWriters.ts#updateInterviewDetails",
+  "cloudflare-worker/src/services/interviewWriters.ts#fillInterviewDetail",
+  "cloudflare-worker/src/services/interviewWriters.ts#addInterviewPain",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#insertHypothesisStatement",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#insertHypothesisWithLinksStatements",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#insertHypothesisWithLinks",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#upsertPainAliasStatement",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#upsertPainSeverityStatement",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#setInterviewIcpFit",
+  "cloudflare-worker/src/routes/_founder_validate_writes.ts#insertHypothesisLink",
+  "cloudflare-worker/src/routes/_competitor_writes.ts#insertManualCandidate",
+  "cloudflare-worker/src/services/cycleActivity.ts#logCycleWriteStatement",
+  "cloudflare-worker/src/services/cycleActivity.ts#logCycleWrite",
+  "cloudflare-worker/src/routes/_founder_validate_helpers.ts#ownsVenture",
+  "cloudflare-worker/src/routes/_founder_validate_helpers.ts#canWrite",
+  "cloudflare-worker/src/auth.ts#requireAuth",
+  "cloudflare-worker/src/auth.ts#canAccessFounderResource"
+ ],
+ "route": "POST /api/founder/validate/placements/:id/accept",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/interviewSessions.js",
+   "line": 144,
+   "function": "accept"
+  },
+  {
+   "file": "frontend/src/components/advisor/SessionCard.jsx",
+   "line": 185,
+   "function": "decide"
+  },
+  {
+   "file": "frontend/src/pages/cycles/CycleRoute.jsx",
+   "line": 1093,
+   "function": "CycleRoute"
+  },
+  {
+   "file": "frontend/src/pages/cycles/validatePhone.js",
+   "line": 294,
+   "function": "acceptSuggestions"
+  },
+  {
+   "file": "frontend/src/pages/founder/InterviewSessionPage.jsx",
+   "line": 217,
+   "function": "accept"
+  },
+  {
+   "file": "frontend/src/pages/founder/RecordChatTool.jsx",
+   "line": 145,
+   "function": "ProposalsTab"
+  },
+  {
+   "file": "frontend/src/pages/founder/RecordCallsTool.jsx",
+   "line": 557,
+   "function": "ProposalsTab"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 492,
+   "status": 404,
+   "code": null,
+   "condition": "no placement with this id that came from a structuring run, or the id is not a positive integer",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 231,
+   "status": 404,
+   "code": null,
+   "condition": "the placement's project does not exist",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 232,
+   "status": 403,
+   "code": null,
+   "condition": "caller is neither an admin nor the venture's own founder or Lab member",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 430,
+   "status": 409,
+   "code": "unknown_kind",
+   "condition": "the placement kind is no longer known",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 434,
+   "status": 409,
+   "code": "writer_not_available",
+   "condition": "the kind has no module writer (no such kind today)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 439,
+   "status": 409,
+   "code": "not_pending",
+   "condition": "the placement was already decided",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 447,
+   "status": 409,
+   "code": "customer_interview_only",
+   "condition": "pain severity, ICP fit or segment on a conversation instead of a customer interview",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 459,
+   "status": 422,
+   "code": "invalid_edit",
+   "condition": "the edited payload is not valid for the kind and project",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 463,
+   "status": 422,
+   "code": "unreadable",
+   "condition": "the stored payload is not JSON",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 470,
+   "status": 409,
+   "code": "not_pending",
+   "condition": "another request decided the placement between the read and the claim",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 483,
+   "status": 409,
+   "code": "not_this_project",
+   "condition": "the interview, theme or hypothesis the placement names is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 485,
+   "status": 500,
+   "code": "apply_failed",
+   "condition": "the module writer failed unexpectedly; the claim is put back to pending",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 273,
+   "status": 409,
+   "code": null,
+   "condition": "pain: the interview changed during both attempts",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 300,
+   "status": 409,
+   "code": null,
+   "condition": "summary: the placement has no source session",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 319,
+   "status": 409,
+   "code": null,
+   "condition": "quotable line: quote consent is not recorded on the interview",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 320,
+   "status": 422,
+   "code": null,
+   "condition": "quotable line: the text differs from the cited words",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 347,
+   "status": 409,
+   "code": null,
+   "condition": "evidence: the link already has another strength",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 84,
+   "status": 400,
+   "code": null,
+   "condition": "firmographic: the role or company is empty",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 96,
+   "status": 404,
+   "code": null,
+   "condition": "firmographic: the interview is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 97,
+   "status": 409,
+   "code": null,
+   "condition": "firmographic: the interview already has a role or company",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 175,
+   "status": 400,
+   "code": null,
+   "condition": "pain: the phrase is empty after normalising",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 178,
+   "status": 404,
+   "code": null,
+   "condition": "pain: the interview is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 185,
+   "status": 409,
+   "code": null,
+   "condition": "pain: the interview's stored pains are not a JSON list",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 151,
+   "status": 400,
+   "code": null,
+   "condition": "segment: no name",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 157,
+   "status": 409,
+   "code": null,
+   "condition": "segment: the name belongs to an archived segment",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 178,
+   "status": 500,
+   "code": null,
+   "condition": "segment: the insert returned no row",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 195,
+   "status": 404,
+   "code": null,
+   "condition": "segment: the segment is not live on this project",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 201,
+   "status": 404,
+   "code": null,
+   "condition": "segment: the interview is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 316,
+   "status": 400,
+   "code": null,
+   "condition": "demand signal: unknown kind",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 323,
+   "status": 400,
+   "code": null,
+   "condition": "demand signal: the amount is not a positive whole number",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 329,
+   "status": 400,
+   "code": null,
+   "condition": "demand signal: an amount on a need-to-have",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 332,
+   "status": 400,
+   "code": null,
+   "condition": "demand signal: the currency is not three letters",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 334,
+   "status": 400,
+   "code": null,
+   "condition": "demand signal: unknown period",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 353,
+   "status": 404,
+   "code": null,
+   "condition": "demand signal: the interview is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 384,
+   "status": 500,
+   "code": null,
+   "condition": "demand signal: the insert returned no row",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 543,
+   "status": 400,
+   "code": null,
+   "condition": "competitor: no name",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 554,
+   "status": 400,
+   "code": null,
+   "condition": "competitor: the amount is not a positive whole number",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 558,
+   "status": 400,
+   "code": null,
+   "condition": "competitor: the currency is not three letters",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 730,
+   "status": 404,
+   "code": null,
+   "condition": "competitor: the project is gone when a first list is created",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 693,
+   "status": 400,
+   "code": null,
+   "condition": "evidence: unknown strength",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 705,
+   "status": 409,
+   "code": null,
+   "condition": "evidence: the link changed before its strength was set",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 706,
+   "status": 404,
+   "code": null,
+   "condition": "evidence: the link is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1488,
+   "status": 400,
+   "code": null,
+   "condition": "new hypothesis: no claim",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1590,
+   "status": 404,
+   "code": null,
+   "condition": "evidence without a theme: the hypothesis is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1596,
+   "status": 400,
+   "code": null,
+   "condition": "evidence without a theme: unknown strength",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1616,
+   "status": 404,
+   "code": null,
+   "condition": "evidence without a theme: the interview is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1751,
+   "status": 404,
+   "code": null,
+   "condition": "experiment: the hypothesis is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1753,
+   "status": 400,
+   "code": null,
+   "condition": "experiment: no title",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1832,
+   "status": 400,
+   "code": null,
+   "condition": "finding: the payload is not valid for its kind",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1836,
+   "status": 404,
+   "code": null,
+   "condition": "finding: the interview is not this project's",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1857,
+   "status": 500,
+   "code": null,
+   "condition": "finding: the upsert returned no row",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 467,
+   "op": "update",
+   "table": "validate_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 477,
+   "op": "update",
+   "table": "validate_proposals"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/founder_validate_structure.ts",
+   "line": 305,
+   "op": "update",
+   "table": "interview_sessions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 197,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_founder_validate_writes.ts",
+   "line": 294,
+   "op": "insert",
+   "table": "interview_pain_severities"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_founder_validate_writes.ts",
+   "line": 241,
+   "op": "insert",
+   "table": "pain_group_aliases"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_founder_validate_writes.ts",
+   "line": 305,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1619,
+   "op": "insert",
+   "table": "hypothesis_evidence_links"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_founder_validate_writes.ts",
+   "line": 330,
+   "op": "insert",
+   "table": "hypothesis_pain_links"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 701,
+   "op": "update",
+   "table": "hypothesis_pain_links"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 166,
+   "op": "insert",
+   "table": "customer_segments"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 199,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 380,
+   "op": "insert",
+   "table": "demand_signals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1190,
+   "op": "insert",
+   "table": "competitor_analyses"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_competitor_writes.ts",
+   "line": 138,
+   "op": "insert",
+   "table": "competitor_candidates"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_competitor_writes.ts",
+   "line": 146,
+   "op": "delete",
+   "table": "competitor_leads"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_competitor_writes.ts",
+   "line": 148,
+   "op": "update",
+   "table": "competitor_analyses"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 590,
+   "op": "insert",
+   "table": "competitor_signals"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 598,
+   "op": "insert",
+   "table": "competitor_signals"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_founder_validate_writes.ts",
+   "line": 117,
+   "op": "insert",
+   "table": "hypotheses"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/_founder_validate_writes.ts",
+   "line": 134,
+   "op": "insert",
+   "table": "hypotheses"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1761,
+   "op": "insert",
+   "table": "hypothesis_experiments"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 88,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/interviewWriters.ts",
+   "line": 91,
+   "op": "update",
+   "table": "discovery_interviews"
+  },
+  {
+   "file": "cloudflare-worker/src/services/validateWriters.ts",
+   "line": 1842,
+   "op": "insert",
+   "table": "interview_findings"
+  },
+  {
+   "file": "cloudflare-worker/src/services/cycleActivity.ts",
+   "line": 79,
+   "op": "insert",
+   "table": "activity_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/cycleActivity.ts",
+   "line": 98,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "not_proven",
+  "table": "validate_proposals",
+  "columns": [
+   "id",
+   "status"
+  ],
+  "evidence": "cloudflare-worker/src/routes/founder_validate_structure.ts:468"
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate_structure.ts:493",
+    "cloudflare-worker/src/routes/founder_validate_structure.ts:228",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "authorise calls requireAuth before the claim. The placement is looked up first, so an unknown id answers 404 even to an unsigned caller."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate_structure.ts:232",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:93",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:34"
+   ],
+   "why": "An admin passes for every project; otherwise the founder licence or an active Lab membership is needed."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No comparison with the placement's or session's creator or the interviewer; any account that owns the venture may accept. The caller's id is only stored as decided_by."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/founder_validate_structure.ts:229",
+    "cloudflare-worker/src/routes/founder_validate_structure.ts:232",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:35",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:43",
+    "cloudflare-worker/src/auth.ts:1060"
+   ],
+   "why": "The caller's founder_id must equal the founder_id of the placement's project (admins excepted). applyPlacement also ties the named rows to that project (293, 257)."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "The refusals from validateWriters.ts, interviewWriters.ts and structure lines 273-347 are WriterError throws. acceptPlacement catches them (475), puts the claim back (477) and answers at 481 with the thrown status and error code writer_refused. They are labelled at the throw; 481 is the forwarding line. The client therefore sees code writer_refused although code is null here. Labelling 481 once instead is equally defensible.",
+  "structure:483 is labelled for the plain Error(\"not_this_project\") thrown at 257, 293 and 353, because status and code are decided at 483.",
+  "structure:434 cannot be reached today: every entry of PLACEMENT_KINDS has writer true.",
+  "Many writer 400s need a malformed stored payload: an edit is parsed at 458, but the stored payload_json is used without parsing it again (462). Checks after ownInterview (interviewWriters 96, 178; validateWriters 201, 353, 1616, 1836) need the interview to vanish in between.",
+  "Not labelled because this route passes fixed arguments: interviewWriters 53, 63, 82; validateWriters 132, 136, 338, 345, 548, 550, 566, 1467, 1490, 1491, 1592, 1828; _competitor_writes 118, 150. _founder_validate_writes 176 throws a plain Error, which 485 answers.",
+  "The first write is the claim at structure:467, so every refusal after it has beforeFirstWrite false. At 470 the claim changed no row.",
+  "writes lists the union over all kinds; one request takes one branch. cycleActivity.ts:98 is used by a new hypothesis, :79 by the others. icp_fit (_founder_validate_writes 305) writes no activity row. _competitor_writes 146 runs with a null lead id and deletes nothing. ensureCompetitorSchema is schema only.",
+  "Replay: the claim WHERE id = ? AND status = 'pending' (468) with its row count (470) lets only one request apply; a repeat after success answers 409 not_pending, not the first result. That is a state guard, not a unique key, so status is not_proven.",
+  "The claim, the module write and its activity row are not one transaction. If a later step fails (for example the activity insert after demand_signals, competitor_signals, a hypothesis_experiments row or a new segment), the placement returns to pending while the row stays, and a retry can write a second demand signal, competitor signal or experiment.",
+  "interview_summary: the UPDATE at 305 requires consent_status = 'given' but its row count is not checked, so an accept without consent logs activity and answers 200 without storing the summary.",
+  "Frontend: ProposalsTab in RecordChatTool.jsx also serves Telegram. SessionCard and CycleRoute also have Accept all through another route (POST /sessions/:id/placements/accept).",
+  "A refusal is labelled at the return or throw that decides it; a line that only forwards a helper's answer is not labelled again. code is null where the statement holds no literal code (a sentence, a constant or a dynamic code).",
+  "Outside the window, app-level middleware can also refuse: rate limit and CSRF. Unexpected storage errors that are not caught become a 4xx/5xx in app.onError (index.ts:1816). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at) is not counted as a write.",
+  "The SQL migrations are not in the folder, so a unique index can only be inferred from the code that relies on it."
+ ]
+}

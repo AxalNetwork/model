@@ -48,7 +48,7 @@ Up to `98cb942` this backend ran the command as root of its namespace behind `ch
 it. Results that relied on its isolation before the fix are not isolated results.
 
 Where a user may not create namespaces, as on Ubuntu 24.04, its tests are skipped. Set `AXAL_REQUIRE_SANDBOX=1`
-to make them fail instead. CI does not do this for `src/runner` yet, so its isolation is tested only locally.
+to make them fail instead. CI does this for `test/fixtures.test.ts` only, so every test that needs a sandbox belongs in that file.
 
 ## Receipts
 
@@ -84,7 +84,48 @@ const refusals = verifyReplay(receipt, { case, patch, change: changeDigest(chang
 - Receipts signed before this format keep their old meaning. They are never read as a replay.
 
 `handoffReview` in `src/review` turns a review into the contract record that the handoff wants. It takes only a current
-acceptance by a principal of another controller, with every check of `REVIEW_CHECKS` passed.
+acceptance by a principal of another controller, with every check of `REVIEW_CHECKS` passed, and only with a judgement of
+the same patch that `verifyJudgement` accepts.
+
+## Judge outside the process
+
+The test reporter shares a process with the code under test. Code that changes the comparison in that process passes any
+test there, and a signed replay then records a pass that never was. `judge.test.ts` shows it with a change that repairs
+nothing. `judgeChange` does not depend on a word from that process:
+
+```ts
+const judged = await judgeChange(plan, change, { backend, policy, clock, nonce });
+const { receipt, patch } = await attestJudgement({ plan, base, change, challenge, project, taskId, policyVersion }, { backend, policy, clock, nonce, signer });
+const refusals = verifyJudgement(receipt, { plan, patch, change: changeDigest(change), policyVersion, challenge, now, isolation: ['namespace', 'external'] }, { engine, authorId, taskId });
+```
+
+- A plan holds questions: a driver, one input, the right answer, and whether the base must answer differently.
+- Each question runs in its own process and its own fresh folder, on the base and on the changed tree. The process gets
+  the input and a nonce. It never gets a right answer, another question or a verdict to fill in.
+- It writes an answer. The judge, in its own process, reads it, compares it, and sees for itself how the process ended.
+  An answer counts only from a process that ended by itself with exit code 0, within its time, in the file that the judge made.
+- To write another answer is allowed and gains nothing: it must equal one that the code was not told. A plan whose right
+  answers are all equal is refused as `CONSTANT_ANSWER`, because one constant would satisfy it.
+- `repaired` needs every question: those marked `differs` answered wrongly before, and all of them answered rightly after.
+- The receipt lists each question with its exit and a salted digest of the answer. `verifyJudgement` calculates the result
+  again from the verifier's own plan.
+
+Keep the plan of a real change outside Git and outside the sandbox. The plans in `fixtures/repairs/*/judge` are public with
+their answers. They test the judge and qualify nothing.
+
+What it does not show: a judge knows only its questions. Code that recognises an input and behaves differently elsewhere
+passes, so the questions must be private and varied, and a review still reads the change. Performance, races and anything
+that a driver cannot return as data are not covered. The isolation is that of the backend, and the operator of the judge
+holds its key. It judges TypeScript and JavaScript. The sandbox of `src/sandbox` has no command for a question yet, so
+`NamespaceBackend` is the only isolated backend.
+
+## A counted run of the product
+
+`countedRunIssues({ exitCode, signal, report }, inventory)` judges the count line of the product together with the end of the
+process that the caller observed, and with the number of tests that each file must have. Exit code 0 beside a failed test,
+another exit code beside clean counts, a killed process, a missing, cut, repeated or rewritten line, an unknown file and a
+file with fewer or more tests are all refused. The product's own `verdict` accepts exit code 0 beside `failed: 1`, so its
+word is not used here. The report still comes from the process of the tests. This finds contradictions and no forgery.
 
 ## Files from the guest
 
@@ -104,6 +145,6 @@ another file is in its place afterwards, it is not read.
 
 - The test reporter runs next to the code under test. Code that imitates the messages of the test runner completely,
   or writes the report in place, can still produce a false one. `harnessIssues` finds the plain ways to do that in the
-  text of the change, and a review replays the change with hidden tests. Neither is a proof. A receipt therefore says
-  what the runner saw, and never replaces reading the change.
+  text of the change, and a review replays the change with hidden tests. Neither is a proof. A replay therefore says
+  what the runner saw. The judge above does not have this limit, and neither replaces reading the change.
 - `weakenedTests` counts assertions and skips in the text. Someone who tries can avoid it.
