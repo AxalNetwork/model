@@ -21,6 +21,9 @@ npm run check
 | Mass removal suspends sources and deletes nothing; explicit withdrawals go first | Met on synthetic data | `src/retrieval/test/sync.test.ts` |
 | Interrupted, partial and repeated imports | Met on synthetic data | `sync.test.ts` |
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
+| Small import from register to answers in six fields of venture work, with a copy, a denied file, a lapsed permission and a row without evidence (**new**) | Met on synthetic data | `src/retrieval/test/rehearsal.test.ts` |
+| New revision, successor and withdrawal reach answers, cached answers and memory, also after a restart (**new**) | Met on synthetic data | `rehearsal.test.ts` |
+| Counts of what is ready and why the rest is not; a file that was rightly not opened shows the missing right (**new**) | Met on synthetic data | `readiness` in `src/intake/readiness.ts`. Owners are **not in the register** |
 | No retrieval across projects, not even as a place to look (**new**) | Met on synthetic data | `src/retrieval/test/venture.test.ts` |
 | Live register read by this code | **Unavailable** | No access to Drive here. The 500, 500, 400 and 100 come from an earlier inspection |
 | The 100 unmatched pairs, and rights for each document | **Open** | Needs reviewers |

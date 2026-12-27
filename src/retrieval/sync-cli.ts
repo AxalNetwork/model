@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError } from '#shared';
-import { changeSummary, DriveAccessError, GoogleContentReader, GoogleReader, openExport, privateFile, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
+import { changeSummary, DriveAccessError, GoogleContentReader, GoogleReader, openExport, privateFile, readiness, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { EvidenceStore } from './store.ts';
 import { removeDenied, syncResearch } from './sync.ts';
@@ -43,7 +43,7 @@ async function main(argv: string[]): Promise<number> {
     receipt.removed += denied;
     // Kept only once it was applied, so the next run is compared with what the index really holds.
     writePrivate(dir, 'manifest.json', run.manifest);
-    console.log(JSON.stringify({ register: run.summary, ...(run.notOpened ? { notOpened: run.notOpened } : {}), changes, sync: receipt }, null, 2));
+    console.log(JSON.stringify({ register: run.summary, readiness: readiness(run.manifest, authority.decisions()), ...(run.notOpened ? { notOpened: run.notOpened } : {}), changes, sync: receipt }, null, 2));
     return receipt.status === 'complete' ? 0 : 3;
   } finally { store.close(); }
 }
