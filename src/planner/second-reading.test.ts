@@ -16,18 +16,20 @@ const submit = (h: Harness, plan: Plan, key: string, lease: StepLease, over = {}
 const pass = (h: Harness, plan: Plan, key: string): void => { value(submit(h, plan, key, value(start(h, plan, key)))); };
 const later = (h: Harness, ms: number) => new Date(h.clock.nowMs() + ms).toISOString();
 
-for (const expires of [false, true]) test(`a revoked decision does not let the last review complete the change (then expires: ${expires})`, () => {
-  const h = harness();
-  const plan = value(h.engine.propose(request()));
-  const d = decide(h, plan, ['plan.run'], { expiresAt: later(h, 10_000) });
-  value(h.engine.authorize({ requestId: 'a', planId: plan.id, decision: d }));
-  pass(h, plan, 'map'); pass(h, plan, 'change-worker'); pass(h, plan, 'test-worker');
-  const lease = value(start(h, plan, 'review-worker'));
-  h.authority.revoked.add(d.id);
-  if (expires) h.clock.advance(10_000);
-  const r = reviewFor(h, plan, step(plan, 'review-worker'), lease);
-  value(submit(h, plan, 'review-worker', lease, r));
-  assert.notEqual(h.engine.planState(plan.id), 'complete');
+test('a revoked decision does not let the last review complete the change', () => {
+  for (const expires of [false, true]) {
+    const h = harness();
+    const plan = value(h.engine.propose(request()));
+    const d = decide(h, plan, ['plan.run'], { expiresAt: later(h, 10_000) });
+    value(h.engine.authorize({ requestId: 'a', planId: plan.id, decision: d }));
+    pass(h, plan, 'map'); pass(h, plan, 'change-worker'); pass(h, plan, 'test-worker');
+    const lease = value(start(h, plan, 'review-worker'));
+    h.authority.revoked.add(d.id);
+    if (expires) h.clock.advance(10_000);
+    const r = reviewFor(h, plan, step(plan, 'review-worker'), lease);
+    value(submit(h, plan, 'review-worker', lease, r));
+    assert.notEqual(h.engine.planState(plan.id), 'complete', expires ? 'revoked, and then expired' : 'revoked');
+  }
 });
 
 test('rework does not clear an unknown step that nobody reconciled', () => {
