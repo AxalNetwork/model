@@ -48,6 +48,11 @@ A candidate may be tried after its blockers are gone. It is qualified only by a 
 | security review | security-reviewer | qwen3-coder-30b-a3b, qwen3.6-35b-a3b, qwen3.8-27b | 0 | rights decision missing |
 | ci deployment | release-engineer | qwen3.5-9b | 0 | rights decision missing |
 | venture workflow | None: a person does it | None | 0 | – |
+| cloudflare infrastructure | release-engineer | qwen3.5-9b | 0 | rights decision missing |
+| engineering planning | repository-architect | qwen3-coder-30b-a3b, qwen3.6-35b-a3b, qwen3.8-27b, gpt-oss-20b | 0 | rights decision missing |
+| venture research | None: a person does it | None | 0 | – |
+| investor intelligence | None: a person does it | None | 0 | – |
+| venture operations | None: a person does it | None | 0 | – |
 
 ## Measurements of real models
 
