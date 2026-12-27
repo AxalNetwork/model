@@ -3,12 +3,14 @@ import { AxalError, openDatabase, type Clock, type Database } from '#shared';
 import type { SourceRef } from '../mirror/index.ts';
 import { SOURCE_REF_SCHEMA } from '../mirror/index.ts';
 import { matchPath, type Applied } from './compose.ts';
-import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type EndpointView, type GraphEdge, type MiddlewareUse, type PageView, type RouteView, type ToolView, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolQuery } from './contract.ts';
+import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type EndpointView, type GraphEdge, type MiddlewareUse, type PageView, type RouteView, type ToolView, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolUse, type SymbolQuery } from './contract.ts';
 import { EDGE_KINDS, EDGE_SELECT, edgeRow, type EdgeRow } from './store.ts';
 
 const k = (...kinds: EdgeKind[]): string => kinds.map((kind) => EDGE_KINDS.indexOf(kind)).join(',');
 const DEFAULT_LIMIT = 500;
 type Gap = QueryResult<never>['gaps'][number];
+/** One file that uses another, and the first place where it does. */
+interface FileHit { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }
 
 export class Graph implements GraphQueries {
   private readonly db: Database;
@@ -117,20 +119,42 @@ export class Graph implements GraphQueries {
   references(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'runs', 'deploys', 'cites', 'mounts'), limit); }
   callers(symbolId: string, limit = DEFAULT_LIMIT): QueryResult<GraphEdge> { return this.uses(symbolId, k('calls', 'handles'), limit); }
 
-  /** Files that depend on `id`, one step away. Prose and decisions cite code without depending on it. */
-  private dependants(id: number): { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }[] {
-    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'deploys', 'registers');
-    const seen = new Map<number, { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }>();
-    const take = (rows: Record<string, unknown>[]): void => {
-      for (const row of rows) { const path = Number(row['path']); if (path !== id && !seen.has(path)) seen.set(path, { path, kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: row['at'] as string }); }
+  /**
+   * Links between files, read once: a wide traversal asks for thousands of files, and one query for each takes seconds.
+   * Only the first place of each kind of link is kept. Prose and decisions cite code without depending on it.
+   */
+  private links: { users: Map<number, FileHit[]>; tests: Map<number, FileHit[]> } | null = null;
+  private fileLinks(): NonNullable<Graph['links']> {
+    if (this.links) return this.links;
+    const names = new Map(this.db.all('SELECT n.id, n.text FROM files f JOIN names n ON n.id = f.path').map((row) => [Number(row['id']), row['text'] as string]));
+    const hit = (row: Record<string, unknown>): FileHit => ({ path: Number(row['path']), kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: names.get(Number(row['path']))! });
+    const group = (rows: Record<string, unknown>[], by: string): Map<number, FileHit[]> => {
+      const out = new Map<number, FileHit[]>();
+      for (const row of rows) { const key = Number(row[by]); const list = out.get(key); if (list) list.push(hit(row)); else out.set(key, [hit(row)]); }
+      return out;
     };
-    take(this.db.all(`SELECT e.path, e.kind, min(e.b1) AS b1, e.l1, e.l2, e.b2, p.text AS at FROM edges e JOIN names p ON p.id = e.path JOIN files f ON f.path = e.path
-      WHERE e.dpath = ? AND e.kind IN (${kinds}) AND NOT (f.language IS 'markdown') GROUP BY e.path ORDER BY p.text`, [id]));
+    const byName = (a: FileHit, b: FileHit): number => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+    const kinds = k('imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'runs', 'deploys', 'registers');
+    const users = group(this.db.all(`SELECT e.dpath, e.path, e.kind, min(e.b1) AS b1, e.l1, e.l2, e.b2 FROM edges e JOIN files f ON f.path = e.path
+      WHERE e.dpath IS NOT NULL AND e.path != e.dpath AND e.kind IN (${kinds}) AND NOT (f.language IS 'markdown') GROUP BY e.dpath, e.path`), 'dpath');
+    for (const list of users.values()) list.sort(byName);
     // A schema change reaches whoever names the table.
-    take(this.db.all(`SELECT u.path, u.kind, min(u.b1) AS b1, u.l1, u.l2, u.b2, p.text AS at FROM edges s JOIN edges u ON u.dst = s.dst JOIN names p ON p.id = u.path
-      WHERE s.path = ?1 AND s.kind IN (${k('creates', 'alters', 'drops')}) AND u.kind IN (${k('reads', 'writes')}) AND s.dst IS NOT NULL AND u.path != ?1 GROUP BY u.path ORDER BY p.text`, [id]));
-    return [...seen.values()];
+    const readers = group(this.db.all(`SELECT dst, path, kind, min(b1) AS b1, l1, l2, b2 FROM edges WHERE kind IN (${k('reads', 'writes')}) AND dst IS NOT NULL GROUP BY dst, path`), 'dst');
+    const changes = new Map<number, number[]>();
+    for (const row of this.db.all(`SELECT DISTINCT path, dst FROM edges WHERE kind IN (${k('creates', 'alters', 'drops')}) AND dst IS NOT NULL`)) { const list = changes.get(Number(row['path'])); if (list) list.push(Number(row['dst'])); else changes.set(Number(row['path']), [Number(row['dst'])]); }
+    for (const [path, tables] of changes) {
+      const known = users.get(path) ?? [];
+      const seen = new Set(known.map((one) => one.path));
+      const first = new Map<number, FileHit>();
+      for (const table of tables) for (const one of readers.get(table) ?? []) if (one.path !== path && !seen.has(one.path) && (first.get(one.path)?.span[2] ?? Infinity) > one.span[2]) first.set(one.path, one);
+      if (first.size) users.set(path, [...known, ...[...first.values()].sort(byName)]);
+    }
+    const tests = group(this.db.all(`SELECT e.dpath, e.path, e.kind, min(e.b1) AS b1, e.l1, e.l2, e.b2 FROM edges e WHERE e.kind = ${k('tests')} AND e.dpath IS NOT NULL GROUP BY e.dpath, e.path`), 'dpath');
+    for (const list of tests.values()) list.sort(byName);
+    return this.links = { users, tests };
   }
+  /** Files that depend on `id`, one step away. */
+  private dependants(id: number): FileHit[] { return this.fileLinks().users.get(id) ?? []; }
 
   private reach(paths: string[], maxDistance: number): { found: Map<number, ImpactedFile>; cut: Gap[] } {
     const found = new Map<number, ImpactedFile>();
@@ -172,15 +196,26 @@ export class Graph implements GraphQueries {
     const { found: reached, cut } = this.reach(paths, Math.max(0, maxDistance - 1));
     const out = new Map<string, ApplicableTest>();
     for (const [id, file] of [...reached].sort((a, b) => a[1].distance - b[1].distance)) {
-      if (this.db.get("SELECT 1 FROM files WHERE path = ? AND role = 'test'", [id]) && !out.has(file.path)) out.set(file.path, { path: file.path, relation: file.distance <= 1 ? 'direct' : 'transitive', distance: file.distance, ref: file.via.at(-1)?.ref ?? this.ref(file.path, [1, 1, 0, 0]) });
-      for (const edge of this.edges(`e.dpath = ? AND e.kind = ${k('tests')}`, [id], 5000)) {
+      if (this.db.get("SELECT 1 FROM files WHERE path = ? AND role = 'test'", [id]) && !out.has(file.path)) out.set(file.path, { path: file.path, relation: file.distance <= 1 ? 'direct' : 'transitive', distance: file.distance, ref: file.via.at(-1)?.ref ?? this.ref(file.path, [1, 1, 0, 0]), via: file.via });
+      for (const hit of this.fileLinks().tests.get(id) ?? []) {
         const distance = file.distance + 1;
-        const known = out.get(edge.from);
-        if (!known || known.distance > distance) out.set(edge.from, { path: edge.from, relation: distance === 1 ? 'direct' : 'transitive', distance, ref: edge.ref });
+        const known = out.get(hit.at);
+        if (known && known.distance <= distance) continue;
+        const ref = this.ref(hit.at, hit.span);
+        out.set(hit.at, { path: hit.at, relation: distance === 1 ? 'direct' : 'transitive', distance, ref, via: [...file.via, { path: hit.at, edge: 'tests', ref }] });
       }
     }
     return this.result([...out.values()].sort((a, b) => a.distance - b.distance || (a.path < b.path ? -1 : 1)), 5000, [...cut, ...this.reachGaps(paths)]);
   }
+
+  usersOf(id: string, limit = 5000): QueryResult<SymbolUse> {
+    const target = this.id(id);
+    const kinds = k('calls', 'references', 'extends', 'handles', 'requests', 'binds', 'uses-binding', 'reads', 'writes', 'registers');
+    const rows = target === null ? [] : this.db.all(`SELECT s.text AS src, p.text AS path, e.kind, f.role = 'test' AS testing, e.l1, e.l2, e.b1, e.b2 FROM edges e JOIN names s ON s.id = e.src JOIN names p ON p.id = e.path JOIN files f ON f.path = e.path
+      WHERE e.dst = ? AND e.kind IN (${kinds}) AND NOT (f.language IS 'markdown') ORDER BY p.text, e.b1, e.kind, s.text LIMIT ?`, [target, limit + 1]);
+    return this.result(rows.map((row) => ({ from: row['src'] as string, path: row['path'] as string, kind: EDGE_KINDS[Number(row['kind'])]!, test: row['testing'] === 1, ref: this.ref(row['path'] as string, [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])]) })), limit, []);
+  }
+  schemaOf(path: string): GraphEdge[] { return this.edges(`e.path = ? AND e.kind IN (${k('creates', 'alters', 'drops')})`, [this.knownFile(path)], 5000); }
 
   testFiles(): QueryResult<string> {
     return this.result(this.db.all("SELECT n.text AS path FROM files f JOIN names n ON n.id = f.path WHERE f.role = 'test' ORDER BY n.text").map((row) => row['path'] as string), 100_000, []);

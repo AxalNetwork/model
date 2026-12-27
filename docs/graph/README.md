@@ -22,6 +22,68 @@ Types are in [`contract.ts`](../../src/graph/contract.ts). `Graph.at(commit)` re
   A change to a file that is not source code, to a test helper or to a runner's setup file also asks for the full suite, because a test can load those without a link.
   A test that reads *source* by a computed path is not noticed.
 
+## Which tests first (#97)
+
+`rankTests(graph, changes)` puts the tests that a change can reach in an order, each with the reason and a source place.
+**It never says that a test may be skipped.** With any gap the scope is `full-suite`, and `mayWait` is empty.
+
+```bash
+node src/graph/cli.ts rank FROM_SHA TO_SHA --git-dir DIR --out DIR      # the order for one change
+node src/graph/cli.ts replay fixtures/graph/test-impact/history.json PIN --git-dir DIR --out DIR   # how good the order was
+```
+
+The first reason that holds decides the group. Inside a group, a test that broke with this file before comes first, then a
+test that few others share, then the nearer one.
+
+| Evidence | Meaning |
+| --- | --- |
+| `changed` | The test itself changed |
+| `uses-symbol` | It uses a function, type or table that changed |
+| `reads-file` | It names the changed file, such as a migration or a configuration file |
+| `call-chain`, `route` | It uses code that calls the change, or a route that ends in it |
+| `file-chain` | Only files link it to the change |
+| `observed` | It failed with this file before, as given by the caller |
+| `lists-directory` | It reads every file of a directory that holds the change |
+| `required` | The suite needs it, whatever changed |
+
+Example: a change of one amount check in `util/money.ts`. First run the test that calls that function, then the tests of
+the routes that call it, then those that only import the file. The answer is inconclusive, and the full suite decides, when a
+file could not be parsed, an import is computed at run time, a test lists a directory that is not written in the code, or a
+changed file is not source code.
+
+### Measured
+
+**1. Planted regressions with complete runs.** A synthetic application has 13 planted faults and a harmless change. Every
+test runs for each, so the labels are complete. 20 tests fail in all.
+
+| Order | Failing tests in the first 5 | Mean of 1/first | Missed | Until the first failure |
+| --- | --- | --- | --- | --- |
+| By path | 0.45 | 0.298 | 0 | 6.24 s |
+| `recommendTests` before | 0.90 | 0.779 | 2 | 2.26 s |
+| `rankTests` | 0.95 | 0.903 | 1 | 1.45 s |
+
+All tests take 12.95 s. The one that is missed imports a module whose name is computed, and the answer says `full-suite`
+there. 47.5% of the listed tests failed. These times are small, so take the ratio and not the seconds.
+
+**2. StudioOS history.** For 95 past changes at five commits, the label is the test files that the same change edited.
+**That is weaker than a failure:** an edited test need not have failed, and a test that failed without being edited is not
+counted. The order was adjusted on the 47 development changes. The 48 held-out changes were scored once, after it was fixed.
+
+| | Changes, edited tests | In the first 5 | In the first 10 | First one in the first 5 | Missed |
+| --- | --- | --- | --- | --- | --- |
+| Development, before | 47, 115 | 0.174 | 0.331 | 19 | 8 |
+| Development, after | 47, 115 | 0.461 | 0.583 | 37 | 6 |
+| Held-out, before | 48, 161 | 0.162 | 0.254 | 18 | 10 |
+| **Held-out, after** | 48, 161 | **0.386** | **0.534** | **38** | 7 |
+
+On the held-out changes the first edited test moved from place 11 to place 1 (median). Precision is 0.001: about 3,500
+tests are listed for each change, because many StudioOS tests reach most of the Worker. **So the list saves no run time by
+itself.** Its use is an earlier first failure. How many minutes that saves in StudioOS CI is not known: no complete run with
+times was available.
+
+At most the first 24 changes of a commit are used, and only those that edit source and an existing test. `d442e70` to
+`f1bd610` takes 17 s and 872 MB, with the graphs already built.
+
 ## Parsers
 
 | Language | Parser | Why |

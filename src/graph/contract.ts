@@ -106,7 +106,11 @@ export interface ApplicableTest {
   relation: 'direct' | 'transitive';
   distance: number;
   ref: SourceRef;
+  /** One shortest chain, from the file after the changed one to the test. Empty when the test itself changed. */
+  via: ImpactedFile['via'];
 }
+/** One place that uses a symbol, with what the file is. */
+export interface SymbolUse { from: string; path: string; kind: EdgeKind; test: boolean; ref: SourceRef }
 
 /** One middleware that runs before a route's own handlers, in order. */
 export interface MiddlewareUse {
@@ -139,6 +143,10 @@ export interface GraphQueries {
   applicableTests(paths: string[], maxDistance?: number): QueryResult<ApplicableTest>;
   /** Paths of every test file. */
   testFiles(): QueryResult<string>;
+  /** Everything that uses a symbol or `table:<name>` in code, tests included, by path and place. */
+  usersOf(id: string, limit?: number): QueryResult<SymbolUse>;
+  /** Tables, indexes, views and triggers that a file creates, alters or drops, as edges to `table:<name>`. */
+  schemaOf(path: string): GraphEdge[];
   /** Decisions that name the path, and decisions the path cites. */
   decisions(path: string): QueryResult<GraphEdge>;
   /** The migrations that create, alter or drop a table, oldest first, then the code that reads or writes it. */
