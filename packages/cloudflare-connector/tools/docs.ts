@@ -16,6 +16,7 @@ import * as kit from '../testing/index.ts';
 import { kindsOf } from '../security/access.ts';
 import { systemClock } from '../contracts.ts';
 import { EXTRACT, type Extract } from './openapi.ts';
+import { approvalPage, batches, programme, programmeDigest, programmePage } from './programme.ts';
 import { CLIENTS, project, stateText, type Report } from './qualification.ts';
 
 export const REFERENCE = new URL('../docs/operations.md', import.meta.url);
@@ -26,6 +27,10 @@ export const TRUST = new URL('../contracts/qualification-trust.json', import.met
 /** The one report behind all three pages. With a time, a ledger from the future is refused. */
 export const publishedReport = (nowMs?: number): Report => project(JSON.parse(readFileSync(RESULTS, 'utf8')), JSON.parse(readFileSync(TRUST, 'utf8')), { mode: 'live', ...(nowMs === undefined ? {} : { nowMs }) });
 export const MATRIX = new URL('../docs/qualification-matrix.md', import.meta.url);
+/** The plan for live reads, for people and as data. */
+export const PROGRAMME = new URL('../docs/programme.md', import.meta.url);
+export const APPROVAL = new URL('../docs/approval-packet.md', import.meta.url);
+export const PLAN = new URL('../contracts/qualification-programme.json', import.meta.url);
 /** The tools as they were reviewed last. A host can give its server a part of them; see docs/mcp.md. */
 export const PINS = new URL('../contracts/tool-pins.json', import.meta.url);
 export const pins = (): string => `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, tools: toolPins(createRegistry(coreOperations).operations) }, null, 2)}\n`;
@@ -80,7 +85,7 @@ export function render(extract: Extract, report: Report): string {
 }
 
 /** What has to be seen in a live read of this operation, besides the checks that all share. */
-function checksOf(o: Operation): string[] {
+export function checksOf(o: Operation): string[] {
   const r = o.request;
   return [
     `The credential holds only ${o.permission.anyOf.length > 1 ? 'one of ' : ''}${o.permission.anyOf.map((g) => `"${g}"`).join(', ')}, and the read works. Without it the answer is \`PROVIDER_AUTH\` or \`NOT_ENTITLED\`.`,
@@ -155,7 +160,8 @@ export function checklist(report: Report): string {
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const report = publishedReport(systemClock.nowMs());
-  const pages = [[REFERENCE, render(JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract, report)], [CHECKLIST, checklist(report)], [PINS, pins()], [EXPORTS, publicNames()], [MATRIX, matrix(report)]] as const;
+  const extract = JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract, plan = programme(extract);
+  const pages = [[PROGRAMME, programmePage(plan, summary(report))], [APPROVAL, approvalPage(plan, summary(report))], [PLAN, `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, digest: programmeDigest(plan), batches: batches(plan), entries: plan }, null, 1)}\n`], [REFERENCE, render(extract, report)], [CHECKLIST, checklist(report)], [PINS, pins()], [EXPORTS, publicNames()], [MATRIX, matrix(report)]] as const;
   for (const [file, text] of pages) {
     if (!process.argv.includes('--check')) writeFileSync(file, text);
     else if (readFileSync(file, 'utf8') !== text) { console.error(`${file.pathname} is not current: run node packages/cloudflare-connector/tools/docs.ts`); process.exitCode = 1; }
