@@ -51,10 +51,13 @@ clean pass and ends with exit code 0. A test here shows it. So a named test prov
 
 `node.judge` keeps the judge out of the guest:
 
-- **Inventory.** The host holds a list of cases: module, export, JSON arguments, and the value or error that is expected. Its
+- **Inventory.** The host holds a list of cases: module, export, JSON arguments, and the value or error that is expected. For
+  code that takes more than JSON, a case names a small program instead, with its input and the modules it loads. The program
+  is part of the inventory. It turns the input into calls, for example a request to a Worker, and the result into JSON. The
   digest is public, so it needs a secret salt. A caller signs for the digest and never sees the list. Whoever writes the
   change must not write or read the inventory.
-- **Questions.** The guest gets modules, exports and arguments. It gets no names of cases and no expected answers.
+- **Questions.** The guest gets modules, exports and arguments, or programs and inputs. It gets no names of cases and no
+  expected answers. It can read a program, so a program must not hold an answer.
 - **Comparison.** The host compares. There must be exactly one answer to each question, for this run, and the launcher outside
   must see exit code 0. Otherwise the run is `ANSWERS_MISSING`, `ANSWERS_WRONG` or ended by its limit.
 - **Result.** The receipt covers one outcome for each case. The output of the program is withheld, because it can hold the questions.
@@ -62,8 +65,10 @@ clean pass and ends with exit code 0. A test here shows it. So a named test prov
 What it does not do:
 
 - It covers only the cases of the inventory. Code can be right there and wrong elsewhere, or recognize a question on purpose.
-- It judges exports of JavaScript and erasable TypeScript that take and return JSON. A Worker, a page or a migration does not fit.
-- All cases of a run share one process, in order. Code that keeps state can depend on that order.
+- It runs JavaScript and erasable TypeScript only. A Worker or a page is judged as far as a program can drive it in Node, without
+  a browser or the real Cloudflare runtime. Python does not fit.
+- All cases of a run share one process, in order. A program runs in a thread of its own, so state that a module keeps does not
+  reach the next one. A thread is no boundary against hostile code: it could learn other questions, but no expected answer.
 - Each run tells the caller which cases failed. Many tries can teach an author something, so limit the uses of the grant.
 - It says nothing about the isolation itself. That still needs its own independent review before generated code runs.
 

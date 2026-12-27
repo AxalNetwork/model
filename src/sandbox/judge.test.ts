@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { digestOf } from '#shared';
-import { checkInventory, inventoryDigest, isJudgment, judgeAnswers, judgmentProblem, type JudgeCase, type JudgeInventory } from './index.ts';
+import { checkInventory, inventoryDigest, isJudgment, judgeAnswers, judgmentProblem, type ExportCase, type JudgeCase, type JudgeInventory } from './index.ts';
 import { FILES, FIXED, SandboxWorld, sandboxSkip, snapshot } from './testing.ts';
 
 const skip = await sandboxSkip();
 const ADD = 'src/add.mjs', BUG = FILES[ADD] ?? '';
-const sum = (id: string, args: unknown[], returns: unknown): JudgeCase => ({ id, module: ADD, export: 'add', args, expect: { returns } });
+const sum = (id: string, args: unknown[], returns: unknown): ExportCase => ({ id, module: ADD, export: 'add', args, expect: { returns } });
 const CASES = [sum('small numbers', [2, 3], 5), sum('a negative number', [-7, 3], -4)];
 const inventory = (cases: JudgeCase[] = CASES, over: object = {}): JudgeInventory => ({ schemaVersion: 'axal.judge/1', salt: 's'.repeat(32), cases, ...over });
 const NONCE = 'n'.repeat(32);
@@ -40,7 +40,7 @@ test('an inventory that could not judge is refused, and its digest does not give
   const one = CASES[0]!;
   const bad: unknown[] = [
     null, inventory([]), inventory(CASES, { salt: 'short' }), inventory(CASES, { extra: 1 }), inventory(CASES, { schemaVersion: 'axal.judge/2' }), inventory([one, one]), inventory([{ ...one, module: '../out.mjs' }]), inventory([{ ...one, module: 'src/run.sh' }]),
-    inventory([{ ...one, expect: { throws: {} } }]), inventory([{ ...one, expect: {} as never }]), inventory([{ ...one, args: [undefined] }]), inventory([{ ...one, expect: { returns: undefined } }]), inventory([{ ...one, id: ' ' }]), inventory([{ ...one, hint: 5 } as JudgeCase]),
+    inventory([{ ...one, expect: { throws: {} } }]), inventory([{ ...one, expect: {} as never }]), inventory([{ ...one, args: [undefined] }]), inventory([{ ...one, expect: { returns: undefined } }]), inventory([{ ...one, id: ' ' }]), inventory([{ ...one, hint: 5 } as ExportCase]),
   ];
   for (const x of bad) assert.equal(codeOf(() => checkInventory(x as JudgeInventory)), 'SPEC_INVALID', JSON.stringify(x)?.slice(0, 200));
   assert.notEqual(inventoryDigest(inventory()), inventoryDigest(inventory(CASES, { salt: 't'.repeat(32) })));
@@ -122,7 +122,7 @@ test('the expected answers never enter the guest, and what the guest saw does no
 });
 
 test('a TypeScript module and a module that the change adds can be judged', { skip }, async () => {
-  const file = 'src/twice.ts', cases: JudgeCase[] = [{ id: 'doubles', module: file, export: 'twice', args: [4], expect: { returns: 8 } }];
+  const file = 'src/twice.ts', cases: ExportCase[] = [{ id: 'doubles', module: file, export: 'twice', args: [4], expect: { returns: 8 } }];
   assert.deepEqual((await judged('export const twice = (n: number): number => n * 2;\n', cases, file)).outcomes, ['passed']);
   assert.deepEqual((await judged(FIXED, cases)).outcomes, ['wrong']);
 });
