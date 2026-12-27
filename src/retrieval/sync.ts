@@ -1,4 +1,4 @@
-import { evaluateRights, ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
+import { evaluateRights, ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type HeldPage, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { sourceFromIngest } from './research-source.ts';
 import type { EvidenceStore, PurgeReceipt } from './store.ts';
@@ -9,6 +9,7 @@ export type SyncReceipt = {
   added: number; replaced: number; unchanged: number; removed: number; failed: Record<string, number>; notReached: number;
   withdrawn: PurgeReceipt; warnings: Record<string, number>;
   /** Where the read documents point: to approved sources, to ones held back, or to nothing in the register. */
+  /** Pages of PDFs that no answer may use, by reason. Counted for the files that this run read. */ heldPages: Record<string, number>;
   links: { approved: number; heldBack: number; unknown: number };
 };
 /** These say that the origin is not answering now, and not that one file is bad. Going on would fail every other file as well. */
@@ -32,6 +33,7 @@ export async function syncResearch(o: {
   store: EvidenceStore; manifest: Manifest; /** A function is asked again for every file, so a denial made during the run counts. */ decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string; scope: string;
   /** Largest part of the index that one run may remove because the manifest no longer lists it. An empty or half-read register looks just like that. */
   maxRemovedShare?: number;
+  /** Files without a single usable page. The index does not know them, so the reviewer hears of them here. Private. */ onHeld?: (x: { sourceId: string; revision: string; contentDigest: string; parser: string; pages: HeldPage[] }) => void;
 }): Promise<SyncReceipt> {
   const { store, manifest: m } = o;
   // Withdrawals need nothing else to be in order, so they are carried out before anything can fail.
@@ -59,13 +61,13 @@ export async function syncResearch(o: {
     throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; they are kept but not served until a complete register confirms them; check the register and the approvals, or allow the removal explicitly`);
   }
   store.setDecisions(decisions, all.map((h) => h.rightsKey), mark);
-  const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && !gone.includes(h) && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
+  const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && !gone.includes(h) && !h.outdated && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
   const changed = new Set(held.filter((h) => !gone.includes(h) && !keep.has(h.sourceId)).map((h) => h.sourceId));
   store.setApplied(mark, held.filter((h) => !gone.includes(h)).map((h) => h.sourceId));
   // An old revision goes before the new one is read. If the read fails, there is a gap, which is better than an outdated answer.
   store.remove('research', [...gone.map((h) => h.sourceId), ...changed]);
 
-  const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: 0, failed: {}, notReached: 0, withdrawn: done, warnings: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
+  const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: 0, failed: {}, notReached: 0, withdrawn: done, warnings: {}, heldPages: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
   const count = (t: Record<string, number>, k: string) => { t[k] = (t[k] ?? 0) + 1; };
   const todo = m.entries.filter((e) => !keep.has(e.sourceKey)), heldBack = new Set(m.quarantine.map((q) => q.sourceKey));
   let silent = 0;
@@ -76,6 +78,7 @@ export async function syncResearch(o: {
     const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: o.decisions, revocations: o.revocations, reader: o.reader, now: o.now, only: new Set([e.sourceKey]) });
     if (!s) {
       count(out.failed, r?.reason ?? 'unreadable');
+      if (r?.held) { for (const p of r.held.pages) for (const w of p.reasons) count(out.heldPages, w); o.onHeld?.({ sourceId: e.sourceKey, ...r.held }); }
       silent = r && SILENT.test(r.reason) ? silent + 1 : 0;
       if (r && (STOPS.test(r.reason) || silent >= IN_A_ROW)) { Object.assign(out, { status: 'interrupted', stoppedBy: r.reason, notReached: todo.length - i - 1 }); break; }
       continue;
@@ -90,6 +93,7 @@ export async function syncResearch(o: {
     }
     if (changed.has(e.sourceKey)) out.replaced++; else out.added++;
     for (const w of s.warnings) count(out.warnings, w);
+    for (const p of s.held ?? []) for (const w of p.reasons) count(out.heldPages, w);
     for (const l of s.links) { const k = sourceKeyOf(l, { tab: '', entryId: '' }); out.links[entries.has(k) ? 'approved' : heldBack.has(k) ? 'heldBack' : 'unknown']++; }
   }
   // Files that gave no answer are worth another run, and nobody may take this one for finished.
