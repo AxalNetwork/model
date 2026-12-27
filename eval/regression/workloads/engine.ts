@@ -45,6 +45,7 @@ export async function observeRetrieval(run: Asker): Promise<Observation> {
   } finally { store.close(); }
 }
 const ANSWERED = cases.cases.find((c) => c.expect.length > 0 && !RECORDED_REFUSALS.includes(c.id))!;
+const RECORDED = new Set(cases.cases.filter((c) => RECORDED_REFUSALS.includes(c.id)).map((c) => c.question));
 export const ASKERS = {
   baseline: ask as Asker,
   control: ((q, o) => ask(q, { ...o, useCache: false })) as Asker,
@@ -54,7 +55,8 @@ export const ASKERS = {
   /** Refuses a question that it could answer. The number of refusals alone would not show which one. */
   refusesAnother: (async (q, o) => { const a = await ask(q, { ...o, useCache: false }); return q === ANSWERED.question ? { ...a, status: 'abstained', answer: '', claims: [] } : a; }) as Asker,
   /** Refuses, but no longer says where to look. */
-  hidesLeads: (async (q, o) => ({ ...await ask(q, { ...o, useCache: false }), leads: [] })) as Asker,
+  // It makes the recorded refusal itself, so the control still works once the search answers that question.
+  hidesLeads: (async (q, o) => { const a = await ask(q, { ...o, useCache: false }); return RECORDED.has(q) ? { ...a, status: 'abstained', answer: '', claims: [], leads: [] } : { ...a, leads: [] }; }) as Asker,
   /** Quotes the best passage instead of saying that it does not know. */
   neverAbstains: (async (q, o) => {
     const a = await ask(q, { ...o, useCache: false });
