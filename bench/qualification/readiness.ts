@@ -76,6 +76,7 @@ const NEXT: Record<string, string> = {
   WITHDRAWN: 'A new result, because this one was withdrawn', RESULT_EXPIRED: 'A new run', RIGHTS_EXPIRED: 'A new rights decision for the model', RIGHTS_MISSING: 'A rights decision for the model',
   GATES_FAILED: 'A better model or setup, and a new run', REVIEW_REJECTED: 'A new run after the objections of the reviewer', SYNTHETIC: 'A run with a real model', NOT_THE_SEALED_SPLIT: 'A run on the sealed split', PACK_NOT_ACCEPTED: 'A sealed set that somebody independent accepted',
   PACK_SPENT: 'A new sealed set', TRIALS_CONTAMINATED: 'A new run without contact to the answers', COST_UNKNOWN: 'The full cost of each attempt', GATES_CHANGED: 'A new run against the gates in force', DUPLICATE_RUN: 'One entry for each run', MODEL_CHANGED: 'A run with the registered model',
+  DATES_CONTRADICT: 'A correct record of the run', CONTRADICTED: 'A new sealed set, because this model failed on this one', REVIEW_TOO_EARLY: 'A review after the run', DECISION_TOO_EARLY: 'A decision after the review',
   MEASURED_LATER: 'A snapshot that is newer than the run', REVIEW_MISSING: 'A review of exactly this result', REVIEWER_NOT_INDEPENDENT: 'A reviewer with another controller', NOT_VERIFIED: 'A host that can check the signature',
   DECISION_MISSING: 'The decision of a person for this model, use and class of machine', DECISION_EXPIRED: 'A new decision', DECISION_OF_ANOTHER_USE: 'A decision for this model, use and class of machine', DECIDER_NOT_INDEPENDENT: 'A decision by somebody who did not produce the result',
 };
@@ -112,17 +113,20 @@ export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
     when('insufficient', v.results.some((x) => x !== r && [x.trialsDigest === r.trialsDigest, x.reportDigest === r.reportDigest, x.cardDigest === r.cardDigest].includes(true)), 'DUPLICATE_RUN');
     when('insufficient', v.models.find((m) => m.modelId === r.modelId)?.digest !== r.modelDigest, 'MODEL_CHANGED');
     when('insufficient', r.measuredAt > v.asOf, 'MEASURED_LATER');
+    when('insufficient', r.expiresAt <= r.measuredAt, 'DATES_CONTRADICT');
+    // Repeating a run on the same sealed set until it passes proves nothing. A withdrawn failure counts here too.
+    when('insufficient', r.gatesPassed && v.results.some((x) => !x.gatesPassed && x.modelDigest === r.modelDigest && x.specialty === r.specialty && x.packDigest === r.packDigest && x.hardwareTier === r.hardwareTier), 'CONTRADICTED');
 
     const reviews = v.reviews.filter((x) => x.subject === subject && x.at <= v.asOf && !gone(x.reviewId));
     // Anybody's rejection counts, also one that nobody can verify. An acceptance has to prove itself.
     when('failed', reviews.some((x) => x.verdict === 'rejected'), 'REVIEW_REJECTED');
-    const accepted = reviews.filter((x) => x.verdict === 'accepted'), free = accepted.filter((x) => x.by !== r.producedBy && x.controller !== r.controller), good = free.filter((x) => authentic('review', x));
-    if (!good.length) when('measured', true, !accepted.length ? 'REVIEW_MISSING' : !free.length ? 'REVIEWER_NOT_INDEPENDENT' : 'NOT_VERIFIED');
+    const said = reviews.filter((x) => x.verdict === 'accepted'), accepted = said.filter((x) => x.at >= r.measuredAt), free = accepted.filter((x) => x.by !== r.producedBy && x.controller !== r.controller), good = free.filter((x) => authentic('review', x));
+    if (!good.length) when('measured', true, !said.length ? 'REVIEW_MISSING' : !accepted.length ? 'REVIEW_TOO_EARLY' : !free.length ? 'REVIEWER_NOT_INDEPENDENT' : 'NOT_VERIFIED');
 
     const named = v.decisions.filter((d) => d.subject === subject && d.at <= v.asOf && !gone(d.decisionId));
     const fits = named.filter((d) => d.modelDigest === r.modelDigest && d.specialty === r.specialty && d.hardwareTier === r.hardwareTier), current = fits.filter((d) => d.expiresAt > v.asOf);
-    const others = current.filter((d) => d.by.startsWith('human:') && d.by !== r.producedBy && d.controller !== r.controller), decided = others.filter((d) => authentic('decision', d));
-    if (!decided.length) when('reviewed', true, !named.length ? 'DECISION_MISSING' : !fits.length ? 'DECISION_OF_ANOTHER_USE' : !current.length ? 'DECISION_EXPIRED' : !others.length ? 'DECIDER_NOT_INDEPENDENT' : 'NOT_VERIFIED');
+    const from = good.map((x) => x.at).sort()[0], after = current.filter((d) => from === undefined ? d.at >= r.measuredAt : d.at >= from), others = after.filter((d) => d.by.startsWith('human:') && d.by !== r.producedBy && d.controller !== r.controller), decided = others.filter((d) => authentic('decision', d));
+    if (!decided.length) when('reviewed', true, !named.length ? 'DECISION_MISSING' : !fits.length ? 'DECISION_OF_ANOTHER_USE' : !current.length ? 'DECISION_EXPIRED' : !after.length ? 'DECISION_TOO_EARLY' : !others.length ? 'DECIDER_NOT_INDEPENDENT' : 'NOT_VERIFIED');
 
     const state = RESULT_STATES.find((s) => why[s].length) ?? 'qualified', reasons = RESULT_STATES.flatMap((s) => why[s]);
     const { resultId, modelId, modelDigest, runtime, hardwareTier, specialty: work, origin, cases, accepted: right, costPerAcceptedMicros, measuredAt } = r;
