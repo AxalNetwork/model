@@ -62,8 +62,9 @@ export const ASKERS = {
   }) as Asker,
 };
 
-// Diagnosis: the three opened case sets of #20. They are no longer blind, so they only show regressions.
-const SETS = ['blind', 'blind-2', 'blind-3'].map((name) => {
+// Diagnosis: the six opened case sets of #20. They are no longer blind, so they only show regressions.
+export const DIAGNOSIS_SETS = ['blind', 'blind-2', 'blind-3', 'blind-4', 'blind-5', 'blind-6'] as const;
+const SETS = DIAGNOSIS_SETS.map((name) => {
   const read = (file: string): unknown => JSON.parse(readFileSync(new URL(`../../../fixtures/diagnosis/${name}/${file}`, import.meta.url), 'utf8'));
   return { cases: read('cases.json') as CompactCase[], labels: read('labels.json') as Record<string, Label> };
 });

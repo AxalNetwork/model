@@ -38,6 +38,11 @@ public and were used for development. They show regressions and say nothing abou
 and a rule that fits only this question would prove nothing. So `RECORDED_REFUSALS` names it, and the refusal must
 still lead to that source. Any other missed question, and any answer without evidence, breaks its budget.
 
+**Diagnosis** runs all six opened case sets in `fixtures/diagnosis/`, 240 cases. Session 06 made the last two, and a second
+reader labelled those 80 again. `diagnosis/` holds the second labels, and a test compares the classifier with both readers.
+The two readers disagree on 2 cases, and the second called 17 arguable. Those are counted but not required. No person has
+reviewed any label, and the rules were written after these sets were opened, so a full score here is expected.
+
 `node:sqlite` stands in for D1 and all other services are in-process. Local time is not production latency.
 
 ## Decisions
