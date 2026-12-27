@@ -1,12 +1,14 @@
 /**
  * node src/mirror/cli.ts sync   --git-dir DIR --out DIR [--commit SHA] [--offline]
  * node src/mirror/cli.ts show   --out DIR --path PATH
+ * node src/mirror/cli.ts drift  --git-dir DIR --out DIR --commit OLDER_SHA   (what changed up to the active manifest)
  * node src/mirror/cli.ts status --git-dir DIR --out DIR
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Manifest } from './contract.ts';
+import { drift } from './drift.ts';
 import { ReadOnlyGit } from './git.ts';
 import { GenerationStore } from './generations.ts';
 import { buildManifest, verifyManifest } from './manifest.ts';
@@ -39,7 +41,11 @@ if (positionals[0] === 'sync') {
     sync: synced && { ...synced, changes: synced.changes?.length ?? null } });
 } else if (positionals[0] === 'show') {
   print(previous?.entries.find((entry) => entry.path === need('path')) ?? { error: 'path is not in the active manifest' });
+} else if (positionals[0] === 'drift') {
+  if (!previous || !values.commit) throw new Error('drift needs an active manifest and --commit');
+  const git = new ReadOnlyGit({ gitDir: need('git-dir') });
+  print(drift((await buildManifest({ git, policy, commit: git.commit(values.commit), previous })).manifest, previous));
 } else if (positionals[0] === 'status') {
   if (!previous) print({ state: 'unknown', reasons: ['no active manifest'] });
   else print({ commit: previous.commit, ...freshness(previous, policy, new ReadOnlyGit({ gitDir: need('git-dir') }).resolveRemote(policy.url, policy.branch).commit) });
-} else throw new Error('command: sync, show or status');
+} else throw new Error('command: sync, show, drift or status');
