@@ -147,3 +147,10 @@ test('the caller cannot choose, change or skip the cases', { skip }, async () =>
   assert.equal(swapped.ok ? 'OK' : swapped.code, 'ARGUMENTS_INVALID');
   await w.executor.destroy(id);
 });
+
+test('a returned value is no thrown error, and a long answer survives a module that logs', { skip }, async () => {
+  const link = 'src/link.mjs', ask = (id: string, args: unknown[], expect: ExportCase['expect']): ExportCase => ({ id, module: link, export: 'link', args, expect });
+  assert.deepEqual((await judged('export const link = (n) => { n.parent = n; return n; };', [ask('refuses a loop', [{}], { throws: { name: 'RangeError' } }), ask('other', [{ a: 1 }], { returns: 1 })], link)).outcomes, ['wrong', 'wrong']);
+  const long = 'x'.repeat(400_000), big = 'src/big.mjs', say = (id: string, n: number, returns: string): ExportCase => ({ id, module: big, export: 'big', args: [n], expect: { returns } });
+  assert.equal((await judged("export const big = (n) => { console.log('working'); return 'x'.repeat(n); };", [say('long', 400_000, long), say('short', 1, 'x')], big)).code, 'OK');
+});

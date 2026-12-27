@@ -35,8 +35,10 @@ const TOOLS = `const load = (path) => import(pathToFileURL('/work/' + path).href
 const plain = (v) => v === null || typeof v === 'string' || typeof v === 'boolean' || Number.isFinite(v) || (Array.isArray(v) ? Array.from(v).every(plain)
   : typeof v === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(v)) && Object.values(v).every(plain));
 const answer = async (id, call) => {
-  try { const value = await call(); return plain(value) ? { id, kind: 'returned', value } : { id, kind: 'not_json' }; }
-  catch (e) { return { id, kind: 'threw', name: String(e?.name), code: String(e?.code) }; }
+  let value;
+  try { value = await call(); } catch (e) { return { id, kind: 'threw', name: String(e?.name), code: String(e?.code) }; }
+  try { if (plain(value)) return { id, kind: 'returned', value }; } catch {} // a loop, for example: it was returned, not thrown
+  return { id, kind: 'not_json' };
 };`;
 /** One program and one input in a thread of its own, so that nothing a module keeps reaches the next question. */
 const PROGRAM = `import { pathToFileURL } from 'node:url';
@@ -68,7 +70,10 @@ for (const q of questions) {
   answers.push(typeof call === 'function' ? await answer(q.id, () => call(...q.args)) : { id: q.id, kind: 'missing' });
 }
 let rest = Buffer.from('\\n' + mark + JSON.stringify(answers) + '\\n');
-while (rest.length) rest = rest.subarray(writeSync(1, rest));
+while (rest.length) {
+  try { rest = rest.subarray(writeSync(1, rest)); }
+  catch (e) { if (e.code !== 'EAGAIN') throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5); } // the reader is slower
+}
 process.exit(0);`;
 export const JUDGE_DRIVER_DIGEST = digestOf(DRIVER);
 
