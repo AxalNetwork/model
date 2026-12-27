@@ -3,7 +3,7 @@ import type { EvidenceItem } from '../../../src/diagnosis/index.ts';
 import { bindVersion, toEvidence, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
 import { resourceKey, type ResourceId, type Verdict } from './detect.ts';
 
-export const INCIDENT_CLASSES = ['release-regression', 'resource-exhaustion', 'worker-errors', 'edge-errors', 'queue-delivery', 'queue-backlog', 'database-slow', 'build-failure', 'cost'] as const;
+export const INCIDENT_CLASSES = ['release-regression', 'resource-exhaustion', 'worker-errors', 'edge-errors', 'queue-delivery', 'queue-backlog', 'database-slow', 'build-failure', 'workflow-failure', 'storage-growth', 'cost'] as const;
 export type IncidentClass = (typeof INCIDENT_CLASSES)[number];
 /** One alarm of an incident. The incident is over when every one of them is normal again. */
 export type Alarm = ResourceId & { rule: string; /** End of the last bad window. */ until: string };
@@ -23,10 +23,12 @@ export type Incident = {
 /** Which resources belong together, from the owner's configuration: a Worker with its queues, databases and host. Only inside one account and one environment. */
 export type Topology = Readonly<Record<string, { related: readonly string[] }>>;
 const CLASS: Record<string, IncidentClass> = {
-  'worker.error_share': 'worker-errors', 'worker.exceeded_resources': 'resource-exhaustion', 'worker.cpu': 'resource-exhaustion', 'http.server_errors': 'edge-errors', 'queue.dead_letters': 'queue-delivery', 'queue.backlog_age': 'queue-backlog', 'd1.slow': 'database-slow', 'ai.cost': 'cost', 'billing.cost': 'cost', 'build.failed': 'build-failure',
+  'worker.error_share': 'worker-errors', 'worker.exceeded_resources': 'resource-exhaustion', 'worker.cpu': 'resource-exhaustion', 'http.server_errors': 'edge-errors', 'queue.dead_letters': 'queue-delivery', 'queue.backlog_age': 'queue-backlog', 'd1.slow': 'database-slow', 'ai.cost': 'cost', 'billing.cost': 'cost', 'build.failed': 'build-failure', 'queue.backlog_size': 'queue-backlog', 'workflow.failed': 'workflow-failure', 'storage.growth': 'storage-growth',
 };
 /** The class that explains the others comes first. */
-const ORDER: readonly IncidentClass[] = ['resource-exhaustion', 'worker-errors', 'edge-errors', 'queue-delivery', 'queue-backlog', 'database-slow', 'build-failure', 'cost'];
+const ORDER: readonly IncidentClass[] = ['resource-exhaustion', 'worker-errors', 'edge-errors', 'queue-delivery', 'queue-backlog', 'database-slow', 'workflow-failure', 'build-failure', 'storage-growth', 'cost'];
+/** These have causes of their own. They do not explain errors, and errors do not explain them. */
+const APART: ReadonlySet<IncidentClass> = new Set(['build-failure', 'storage-growth', 'cost']);
 const evidence = (list: Verdict[]): EvidenceItem[] => [...new Map(list.flatMap((v) => v.evidence.map(toEvidence)).map((e) => [e.ref, e])).values()];
 
 /** Groups the anomalies of related resources. Deterministic: the same verdicts give the same incidents. */
@@ -40,8 +42,7 @@ export function classify(verdicts: readonly Verdict[], context: { topology: Topo
     const group = [...left].filter(family);
     if (group.length === 0) continue;
     const found = ORDER.filter((c) => group.some((v) => CLASS[v.rule] === c));
-    // Cost and builds have causes of their own. They do not explain errors, and errors do not explain them.
-    const apart = found.filter((c) => c === 'cost' || c === 'build-failure'); const joined = found.filter((c) => c !== 'cost' && c !== 'build-failure');
+    const apart = found.filter((c) => APART.has(c)); const joined = found.filter((c) => !APART.has(c));
     for (const classes of [joined, ...apart.map((c) => [c])] as IncidentClass[][]) {
       const [head] = classes; if (!head) continue;
       const mine = group.filter((v) => classes.includes(CLASS[v.rule] ?? 'cost'));

@@ -16,6 +16,8 @@ export type DetectionRule = {
   of?: string;
   /** For `baseline`: how many earlier windows must be known. */
   history?: number;
+  /** The same rule for the same kind of number of another product. */
+  also?: readonly { signal: string; metric: string }[];
 };
 /** Two accounts can use one alias, so a resource is always both. */
 export type ResourceId = { account: string; resource: string; environment: Observation['resource']['environment'] };
@@ -35,10 +37,13 @@ export const RULES: readonly DetectionRule[] = [
   { id: 'http.server_errors', signal: 'http.status', metric: 'requests', labels: { class: '5xx' }, kind: 'share', of: 'requests', threshold: 0.02, minimum: 20 },
   { id: 'queue.dead_letters', signal: 'queue.delivery', metric: 'messages', labels: { outcome: 'dlq' }, kind: 'limit', threshold: 5, minimum: 5 },
   { id: 'queue.backlog_age', signal: 'queue.backlog', metric: 'oldest_message_age', labels: {}, kind: 'limit', threshold: 900_000, minimum: 0 },
+  { id: 'queue.backlog_size', signal: 'queue.backlog', metric: 'backlog_messages', labels: {}, kind: 'baseline', threshold: 3, minimum: 1_000, history: 5 },
   { id: 'd1.slow', signal: 'd1.activity', metric: 'query_p90', labels: {}, kind: 'baseline', threshold: 3, minimum: 50, history: 5 },
   { id: 'ai.cost', signal: 'ai_gateway.usage', metric: 'estimated_cost', labels: {}, kind: 'baseline', threshold: 2, minimum: 1_000_000, history: 5 },
   { id: 'build.failed', signal: 'worker.builds', metric: 'builds', labels: { outcome: 'failure' }, kind: 'limit', threshold: 1, minimum: 1 },
   { id: 'billing.cost', signal: 'account.billing', metric: 'billed_cost', labels: {}, kind: 'baseline', threshold: 2, minimum: 1_000_000, history: 7 },
+  { id: 'workflow.failed', signal: 'workflow.events', metric: 'events', labels: { event: 'WORKFLOW_FAILURE' }, kind: 'limit', threshold: 5, minimum: 5 },
+  { id: 'storage.growth', signal: 'r2.storage', metric: 'payload_bytes', also: [{ signal: 'd1.storage', metric: 'database_bytes' }], labels: {}, kind: 'baseline', threshold: 1.5, minimum: 1_000_000_000, history: 5 },
 ];
 
 const sameResource = (a: Observation['resource'], b: Observation['resource']): boolean => a.account === b.account && a.alias === b.alias && a.environment === b.environment;
@@ -52,12 +57,17 @@ const MIN_LAG_MS = 3 * 3_600_000;
 
 /** Judges the newest window of each resource. Older observations are only a baseline. */
 export function detect(observations: readonly Observation[], clock: Clock, rules: readonly DetectionRule[] = RULES): Verdict[] {
-  return rules.flatMap((rule) => {
+  return rules.flatMap(({ also, ...first }) => [first, ...(also ?? []).map((o) => ({ ...first, ...o }))]).flatMap((rule) => {
     const resources = [...new Map(observations.filter((o) => o.signal === rule.signal).map((o) => [`${o.resource.account}/${o.resource.alias}/${o.resource.environment}`, o.resource] as const)).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, r]) => r);
     return resources.flatMap((resource) => {
       const mine = observations.filter((o) => same(o, rule, resource)).sort((a, b) => (a.window.to < b.window.to ? -1 : a.window.to > b.window.to ? 1 : a.freshness.readAt < b.freshness.readAt ? -1 : 1));
       const now = mine.at(-1);
-      return now ? [judge(rule, now, mine.slice(0, -1).filter((o) => o.window.to <= now.window.from), observations, clock)] : [];
+      if (!now) return [];
+      const earlier = mine.slice(0, -1).filter((o) => o.window.to <= now.window.from);
+      const verdict = judge(rule, now, earlier, observations, clock);
+      // A second read of the same window that said "too much" is not outvoted by a later "all is well".
+      const other = verdict.state === 'normal' ? mine.slice(0, -1).filter((o) => o.window.from === now.window.from && o.window.to === now.window.to).find((o) => judge(rule, o, earlier, observations, clock).state === 'anomaly') : undefined;
+      return [other ? { ...verdict, state: 'unknown' as const, reason: 'CONFLICTING', evidence: [...verdict.evidence, other] } : verdict];
     });
   });
 }

@@ -13,7 +13,7 @@ const HOUR = 3_600_000;
 
 test('the labelled situations get their class, and healthy ones raise nothing', (t) => {
   const r = detection(); t.diagnostic(JSON.stringify(r));
-  assert.deepEqual(r.wrong, []); assert.equal(r.scenarios, 52); assert.equal(r.healthy, 25);
+  assert.deepEqual(r.wrong, []); assert.equal(r.scenarios, 63); assert.equal(r.healthy, 31);
 });
 test('twenty interruptions of the supervised flow end in a known state, in time and without an unapproved effect', async (t) => {
   const r = await runDrills(); t.diagnostic(JSON.stringify(r.map((d) => [d.name, d.end, d.recoveryMs])));

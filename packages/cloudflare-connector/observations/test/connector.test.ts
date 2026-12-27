@@ -14,7 +14,7 @@ const names = (list: { name: string }[] | '*' | undefined): string[] => (list ==
 function open(setup: { groups?: string[]; operations?: string[] } = {}) {
   const w = new ConnectorWorld(); const data = new MockCloudflare(); const sent: string[] = [];
   for (const [ref, account] of [['alpha-read', w.alpha], ['beta-read', w.beta]] as const) w.credentials.add(ref, `synthetic-credential-${ref.slice(0, -5)}`, { accountId: account.id, permissionGroups: setup.groups ?? [...READ_GROUPS, 'Account Analytics Read', 'Billing Read', 'Queues Read'] });
-  const all = (a: typeof w.alpha): string[] => [...a.workers, ...a.d1, ...a.kv, ...a.queues, ...a.gateways].flatMap((x) => ['id', 'name', 'title', 'queue_name'].map((k) => String((x as Record<string, unknown>)[k])));
+  const all = (a: typeof w.alpha): string[] => [...a.workers, ...a.d1, ...a.kv, ...a.queues, ...a.gateways, ...a.r2, ...a.workflows].flatMap((x) => ['id', 'name', 'title', 'queue_name'].map((k) => String((x as Record<string, unknown>)[k])));
   const { connector, profile } = w.connect({ registry, targets: (alpha) => [targetOf(alpha, 'main', 'alpha-read', all(alpha))], ...(setup.operations ? { operations: setup.operations } : {}) });
   w.mock.fault = (r) => {
     if (r.protocol === 'graphql') { sent.push('graphql'); return data.exchange({ operation: '', method: 'POST', path: '/client/v4/graphql', query: {}, body: { query: r.document, variables: r.variables }, timeoutMs: 1, maxBytes: 1 }).then((a) => json(a.body, a.status)); }
@@ -123,4 +123,20 @@ test('a reading for the incident engine keeps unknown values and mixed versions 
   assert.equal(toReading(at('backlog_messages', seen(500), 'staging', 'queue.backlog'), facts, 100)?.status, 'failed');
   const list = [at('errors', seen(5)), at('errors', seen(5), 'development'), at('errors', seen(5), 'shared'), at('cpu_p99', seen(5))].map((observation) => ({ observation, facts, threshold: 0.02, requests }));
   const { readings, dropped } = toReadings(list); assert.deepEqual([readings.length, dropped], [1, { environment: 2, metric: 1 }], 'nothing disappears without a count');
+});
+
+test('storage and Workflows come through the connector, and a bucket of a jurisdiction is left out instead of mixed up', async () => {
+  const c = open(); const r2 = c.session.grants().filter((g) => g.kind === 'r2'); const bucket = names(c.target.resources.r2)[0]!;
+  assert.ok(c.w.alpha.r2.some((b) => b['name'] === 'api' && b['jurisdiction'] === 'eu')); assert.equal(new Set(r2.map((g) => g.tag)).size, r2.length); assert.ok(r2.length > 0 && !r2.some((g) => g.tag.startsWith('eu')));
+  const main = c.profile.targets[0]!; const both = sessionOf({ ...c.profile, targets: [{ ...main, r2Jurisdictions: ['default', 'eu'], resources: { ...main.resources, r2: [{ name: 'api', id: 'api' }, { name: 'api', id: 'api', jurisdiction: 'eu' }, { name: 'only-eu', id: 'only-eu', jurisdiction: 'eu' }] } }] }, 'main', { isCurrent: () => true });
+  assert.deepEqual(both.grants().filter((g) => g.kind === 'r2').map((g) => g.alias), ['main-r2-api']);
+  c.data.add('r2StorageAdaptiveGroups', c.w.alpha.id, c.end - HOUR, { bucketName: bucket }, { max: { payloadSize: 500, metadataSize: 5, objectCount: 7, uploadCount: 0 } }); c.data.add('r2StorageAdaptiveGroups', c.w.alpha.id, c.end - HOUR, { bucketName: `eu_${bucket}` }, { max: { payloadSize: 9e9, metadataSize: 5, objectCount: 7, uploadCount: 0 } });
+  const list = await c.reader.graph.read('cf.r2.storage', `main-r2-${bucket}`, c.window(1)); assert.deepEqual(['payload_bytes', 'objects', 'unfinished_uploads'].map((m) => total(list, m).value), [500, 7, 0].map((value) => ({ state: 'observed', value })));
+  const flow = c.session.grants().find((g) => g.kind === 'workflow')!; for (const [eventType, count] of [['WORKFLOW_START', 20], ['WORKFLOW_FAILURE', 6], ['STEP_SUCCESS', 90]]) c.data.add('workflowsAdaptiveGroups', c.w.alpha.id, c.end - HOUR, { workflowName: flow.tag, eventType }, { count });
+  const events = await c.reader.graph.read('cf.workflow.events', flow.alias, c.window(1)); assert.deepEqual(['WORKFLOW_FAILURE', 'other'].map((event) => events.find((o) => o.labels['event'] === event)?.value), [6, 90].map((value) => ({ state: 'observed', value })));
+});
+test('a bucket of a jurisdiction can be named over a plain port, and only with a real jurisdiction', () => {
+  const grants = (tag: string) => [{ alias: 'acc', kind: 'account' as const, environment: 'shared' as const, account: 'acc', tag: 'a'.repeat(32) }, { alias: 'files', kind: 'r2' as const, environment: 'production' as const, account: 'acc', tag }];
+  const make = (tag: string) => () => openReader({ session: { project: 'p', grants: () => grants(tag), isCurrent: () => true }, port: new MockCloudflare(), clock: new ConnectorWorld().clock });
+  for (const good of ['files', 'eu_files', 'fedramp-high_files']) assert.doesNotThrow(make(good)); for (const bad of ['mars_files', 'eu_', '_files', 'Files', 'a']) assert.throws(make(bad), { code: 'SCOPE_INVALID' }, bad);
 });
