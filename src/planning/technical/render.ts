@@ -2,11 +2,12 @@
 import type { SourceRef } from '../../mirror/index.ts';
 import type { TechnicalBrief } from './contract.ts';
 
-const at = (ref: SourceRef | null): string => (ref ? ` (\`${ref.path}:${ref.startLine}\`)` : '');
 const list = (items: string[], none: string): string => (items.length ? items.map((item) => `- ${item}`).join('\n') : none);
 
 export function renderBrief(brief: TechnicalBrief): string {
   const { incident, plan } = brief;
+  // A line of the release that failed can be another line here, so it says which commit it is of.
+  const at = (ref: SourceRef | null): string => (ref ? ` (\`${ref.path}:${ref.startLine}\`${ref.commit === brief.commit ? '' : ` at \`${ref.commit.slice(0, 12)}\``})` : '');
   const part = (title: string, body: string): string => `## ${title}\n\n${body}`;
   const out = [
     `# ${plan?.specification.title ?? 'No plan yet'}`,
@@ -20,7 +21,7 @@ export function renderBrief(brief: TechnicalBrief): string {
       part('Existing parts to build on', list(brief.reuse.map((item) => `\`${item.name}\`${at(item.ref)}: ${item.why}. Used by ${item.usedByFiles} files`), 'None was found.')),
       part('Depends on', list(brief.dependencies.map((item) => `${item.kind} \`${item.name}\`: ${item.why}${at(item.ref)}`), 'Nothing was found.')),
       part('Risks', list(brief.risks.map((item) => `${item.text}${at(item.ref)}`), 'None was found by rule.')),
-      part('Steps', brief.sequence.map((step, index) => [`${index + 1}. **${step.title}**${step.dependsOn.length ? ` after ${step.dependsOn.join(', ')}` : ''}`, ...step.paths.map((path) => `   - File: \`${path}\``), ...step.fixes.map((fix) => `   - Possible fix (${fix.kind}): ${fix.what}${at(fix.at)}`), ...step.proof.map((text) => `   - Done when: ${text}`), `   - Undo: ${step.undo}`].join('\n')).join('\n')),
+      part('Steps', brief.sequence.map((step, index) => [`${index + 1}. **${step.title}**${step.dependsOn.length ? ` after ${step.dependsOn.join(', ')}` : ''}`, ...step.paths.map((path) => `   - File: \`${path}\``), ...step.read.slice(0, 3).map((ref) => `   - Read first:${at(ref)}`), ...step.fixes.map((fix) => `   - Possible fix (${fix.kind}): ${fix.what}${at(fix.at)}`), ...step.proof.map((text) => `   - Done when: ${text}`), `   - Undo: ${step.undo}`].join('\n')).join('\n')),
       part('Tests', [`Run first, of ${brief.tests.reached} that the change reaches. The full suite is always required.`, list(brief.tests.first.map((item) => `\`${item.path}\`: ${item.why}`), 'No existing test was found.'), 'To write:', list(brief.tests.write, 'None.')].join('\n\n')),
       part('Accepted when', list(brief.acceptance.map((item) => `${item.id}. ${item.text}`), 'Not known.')),
     );

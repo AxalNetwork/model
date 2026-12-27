@@ -112,6 +112,8 @@ test('a later commit says what moved since the release that failed', async () =>
   assert.ok(same.unknowns.some((item) => /Reproduce it here first/.test(item)));
   const moved = await briefOf({ incident: FAILED, record }, { ...HEAD, [path]: `// changed\n${HEAD[path]}` });
   assert.ok(moved.unknowns.some((item) => item.includes(`Changed since: ${path}`) && /may be gone/.test(item)));
+  assert.ok(renderBrief(moved).includes(`at \`${RELEASE.slice(0, 12)}\``), 'a line of the old release is marked as such');
+  assert.ok(!renderBrief(await briefOf({ incident: FAILED, record })).includes(' at `' + RELEASE.slice(0, 12)));
 });
 
 test('a synthetic Cloudflare reading gives a plan with its limit, and blames no release and no file', async () => {
