@@ -1,6 +1,7 @@
 import type { Embedder, Reranker } from './embed.ts';
 import { RetrievalError } from './error.ts';
-import { relatedFor } from './expand.ts';
+import { evidenceFor, evidencePoints, type Evidence } from './evidence.ts';
+import { amongDocuments, relatedFor } from './expand.ts';
 import { ASKS_FOR_DEFINITION, calledFrom, namedPlaces, placesFor, type CodeGraph, type Place } from './graph.ts';
 import { signals, weigh, type Signals } from './rank.ts';
 import type { EvidenceStore, Filter, Hit } from './store.ts';
@@ -15,7 +16,7 @@ export const STRATEGIES = {
 } as const satisfies Record<string, Strategy>;
 export const DEFAULT_STRATEGY: Strategy = STRATEGIES.linked;
 
-export type Candidate = { hit: Hit; signals: Signals; };
+export type Candidate = { hit: Hit; signals: Signals; /** The statement that speaks best to the question. Only for documents that are searched without code. */ evidence?: Evidence };
 export type FindOptions = { store: EvidenceStore; commit?: string; graph?: CodeGraph; embedder?: Embedder; reranker?: Reranker; strategy?: Strategy; /** Reads clock and withdrawals again after a model has run. */ fresh?: () => Filter };
 export type FindResult = { candidates: Candidate[]; weights: Map<string, number>; unseen: Set<string>; /** Line within the chunk where a definition starts. */ defined: Map<string, number> };
 const POOL = 150;
@@ -50,7 +51,11 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
     const sg = signals(question, list.map((hit) => ({ hit, ...found.scoresOf(hit) })), found.weights, related), highest = Math.max(...list.map((h) => h.score)) || 1;
     // A route or table named in the question was asked for, so the place it is declared at goes first.
     const score = (h: Hit, i: number) => (s.rank ? weigh(sg[i]!) + (pinned.get(h.chunkId) ?? 0) + (vector ? VECTOR * (h.score / highest) : 0) : (SPREAD * h.score) / highest);
-    return list.map((h, i) => ({ hit: { ...h, score: score(h, i) }, signals: sg[i]! })).sort((x, y) => y.hit.score - x.hit.score || (x.hit.chunkId < y.hit.chunkId ? -1 : 1));
+    const read = s.rank && amongDocuments(f) ? evidenceFor(question, found.weights, found.unseen) : null;
+    return list.map((h, i): Candidate => {
+      const e = read && h.lane === 'research' ? read(h) : null;
+      return { hit: { ...h, score: score(h, i) + (e ? evidencePoints(e) : 0) }, signals: sg[i]!, ...(e ? { evidence: e } : {}) };
+    }).sort((x, y) => y.hit.score - x.hit.score || (x.hit.chunkId < y.hit.chunkId ? -1 : 1));
   };
   let candidates = hits.length ? rank(hits) : [];
   if (s.follow && o.graph && candidates.length && !defined.size) {
