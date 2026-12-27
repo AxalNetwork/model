@@ -8,7 +8,7 @@ import { cycleThrough, orderSteps } from './dag.ts';
 import { intake, type Intake } from './intake.ts';
 import { bodyDigest, marker, renderBody } from './render.ts';
 
-export const PLANNER_VERSION = 'plan/2';
+export const PLANNER_VERSION = 'plan/3';
 export const DEFAULT_MAX_AGE_MS = 60 * 60_000;
 const MIGRATIONS = 'cloudflare-worker/sql/migrations/';
 const SHOWN = 50;
@@ -20,6 +20,7 @@ const SCREEN = /\b(?:screen|page|button|modal|dialog|tab|panel|menu|banner|view|
 const OTHERS_DATA = /\b(?:other|another|every|all|any) (?:users?|members?|persons?|people|founders?|investors?|sponsors?|projects?|admins?|teams?)\b|\badmins?\b|\bon behalf of\b|\bimpersonat/i;
 const MONEY = /\b(?:pay(?:ment|out|s)?|invoice|refund|billing|money|wallet|transfer|stripe|mercury|price|pricing|capital call)\b/i;
 const IDENTITY = /\b(?:auth(?:entication|orization)?|sign[- ]?in|log[- ]?in|password|session|token|permission|role|secret|passkey)s?\b/i;
+const WHO: Readonly<Record<string, string>> = { anonymous: 'a caller with no session', 'signed-in': 'a signed-in caller with nothing more', 'wrong-role': 'a caller with the wrong role', 'other-project': 'a caller from another project', 'other-person': 'a caller who is not the person of the record', 'no-sponsor': 'a caller with no sponsor', 'support-session': 'a support session' };
 
 const stripRange = (range: string): string => range.replace(/^[\^~=v\s]+/, '');
 const merge = (gaps: Gap[]): Gap[] => { const out = new Map<string, Gap>(); for (const gap of gaps) { const known = out.get(gap.reason); if (!known || gap.count > known.count) out.set(gap.reason, gap); } return [...out.values()].sort((a, b) => b.count - a.count || compare(a.reason, b.reason)); };
@@ -30,10 +31,10 @@ export function idempotencyKey(repository: string, read: Pick<Intake, 'kind' | '
   return digestOf({ v: 1, repository, kind: read.kind, subjects: read.subjects.map((subject) => `${subject.kind} ${subject.name}`).sort(compare), title: words(read.title).sort(compare) });
 }
 
-interface Scope { capabilities: Capability[]; affected: AffectedPath[]; unknowns: string[]; obsolete: { path: string; reason: string }[]; blockers: Blocker[]; tables: string[]; noop: string | null }
+interface Scope { capabilities: Capability[]; affected: AffectedPath[]; unknowns: string[]; obsolete: { path: string; reason: string }[]; blockers: Blocker[]; tables: string[]; noop: string | null; /** Refusals that a changed route gives now. */ kept: { route: string; who: string; status: number; code: string | null; certain: boolean }[] }
 
 function resolveSubjects({ facts, conventions }: PlanInput, read: Intake): Scope {
-  const out: Scope = { capabilities: [], affected: [], unknowns: [], obsolete: [], blockers: [], tables: [], noop: null };
+  const out: Scope = { capabilities: [], affected: [], unknowns: [], obsolete: [], blockers: [], tables: [], noop: null, kept: [] };
   const paths = new Map<string, AffectedPath>();
   const order = { write: 0, create: 1, read: 2, candidate: 3 } as const;
   const touch = (path: string, role: AffectedPath['role'], basis: string, ref: SourceRef | null = null): void => {
@@ -95,11 +96,13 @@ function resolveSubjects({ facts, conventions }: PlanInput, read: Intake): Scope
           if (live.length) {
             const guards = facts.guards?.(hit.method, path);
             if (guards?.established) item.refs.push(...guards.guards.map((guard) => guard.ref));
-            else out.unknowns.push(`Who may call ${hit.method} ${path} was not established. A person must read its guards.`);
+            if (guards?.established) out.kept.push(...(guards.refusals ?? []).map((refusal) => ({ route: `${hit.method} ${path}`, ...refusal })));
+            if (guards?.built === false) { item.state = 'partial'; item.detail = 'declared, and answers 501 to everybody: planned and not built'; }
+            if (!guards?.established) out.unknowns.push(`Who may call ${hit.method} ${path} was not established. A person must read its guards.`);
             for (const gap of guards?.gaps ?? []) out.unknowns.push(`${hit.method} ${path}: ${gap}.`);
           }
         }
-        if (method && live.length && read.kind === 'feature' && adding(subject.name)) out.blockers.push({ code: 'already-exists', detail: `the request adds ${subject.name}, which is already served`, item: null });
+        if (method && live.length && item.state === 'exists' && read.kind === 'feature' && adding(subject.name)) out.blockers.push({ code: 'already-exists', detail: `the request adds ${subject.name}, which is already served`, item: null });
       } else {
         item.state = found.otherMethods ? 'partial' : found.gaps.length || found.truncated ? 'not-seen' : 'absent';
         item.detail = found.otherMethods ? 'the path answers other methods' : 'no route at this commit answers it';
@@ -261,6 +264,12 @@ export function plan(input: PlanInput): Plan {
   const fresh = (name: string, reason: string): void => { required.push({ kind: 'new', name, reason, ref: null }); };
   if (read.kind === 'defect') fresh('A test that fails before the fix and passes after it', 'proves that the defect was reproduced');
   for (const item of behaviour) if (item.testable && item.line !== null) fresh(`Observes ${item.id}`, item.text);
+  // What a changed route refuses now, it must still refuse. The request can only change that by saying so.
+  const kept = [...new Map(scope.kept.map((item) => [`${item.route} ${item.who} ${item.status} ${item.code}`, item])).values()].map((item) => ({ ...item, text: `${item.route} still answers ${item.status}${item.code ? ` ${item.code}` : ''} to ${WHO[item.who] ?? item.who}.` }));
+  if (kept.length > SHOWN) unknowns.push(`${kept.length - SHOWN} more refusals of the changed routes are not listed. Compare the workflow trace before and after.`);
+  kept.splice(SHOWN);
+  for (const item of kept) if (!item.certain) unknowns.push(`Whether ${item.route} answers ${item.status} there can be changed by an outer catch. See the answer before you rely on it.`);
+  for (const item of kept) fresh(item.text, 'the present code refuses this caller');
   if (routes.length) fresh('Refuses a caller with no session, the wrong role and the wrong project', 'a route is added or changed');
   if (need === 'required') fresh('Applies the migration to the baseline schema, and runs the present readers against the result', 'the schema changes');
   required.push({ kind: 'suite', name: conventions.testCommand?.value ?? 'the full test suite of StudioOS', reason: 'the list above is a guide and never a reason to skip the suite', ref: conventions.testCommand?.ref ?? null });
@@ -285,7 +294,7 @@ export function plan(input: PlanInput): Plan {
   // --- steps -------------------------------------------------------------------------
   const pathsIn = (layer: ReturnType<typeof layerOf>): string[] => writes().filter((entry) => layerOf(entry.path) === layer && entry.path !== decisionPath).map((entry) => entry.path);
   const steps: Step[] = [];
-  const step = (id: string, title: string, paths: string[], ...dependsOn: string[]): void => { steps.push({ id, title, paths, dependsOn: dependsOn.filter((other) => steps.some((known) => known.id === other)) }); };
+  const step = (id: string, title: string, paths: string[], ...dependsOn: string[]): void => { steps.push({ id, title, paths, dependsOn: dependsOn.filter((other) => steps.some((known) => known.id === other)), wave: 0, doneWhen: [] }); };
   if (!writes().length) step('locate', 'Find the files that must change, and plan again', []);
   if (read.kind === 'defect') step('reproduce', 'Reproduce the defect with a failing test', []);
   if (read.kind === 'refactor') step('characterise', 'Confirm that tests cover the present behaviour, and add the missing ones', []);
@@ -410,11 +419,18 @@ export function plan(input: PlanInput): Plan {
 
   // --- acceptance, documents, reversal ------------------------------------------------------------
   const acceptance: AcceptanceCriterion[] = [];
-  const accept = (what: string, source: AcceptanceCriterion['source'], checkedBy: string): void => { acceptance.push({ id: `A${acceptance.length + 1}`, text: what, source, checkedBy }); };
-  for (const item of behaviour) if (item.testable) accept(item.text, item.line === null ? 'derived' : 'request', item.line === null ? 'the full suite' : `the new test for ${item.id}`);
-  for (const item of security) accept(item.rule, item.ref ? 'repository-rule' : 'derived', 'a test of a refused caller, and review');
-  if (need === 'required') accept('The Worker version now in production runs against the new schema.', 'derived', 'the migration test');
-  accept('Every required test and check passes on the exact commit that is reviewed.', 'derived', 'CI on that commit');
+  // Each criterion names the steps that must meet it. A step that this plan does not have is left out, and the tests step is always there.
+  const accept = (what: string, source: AcceptanceCriterion['source'], checkedBy: string, ...at: string[]): void => {
+    const id = `A${acceptance.length + 1}`;
+    acceptance.push({ id, text: what, source, checkedBy });
+    const owners = ordered.filter((item) => at.includes(item.id));
+    for (const item of owners.length ? owners : ordered.filter((item) => item.id === 'tests')) item.doneWhen.push(id);
+  };
+  for (const item of behaviour) if (item.testable) accept(item.text, item.line === null ? 'derived' : 'request', item.line === null ? 'the full suite' : `the new test for ${item.id}`, ...(item.line === null && read.kind === 'dependency-update' ? ['packages'] : ['reproduce', 'tests']));
+  for (const item of security) accept(item.rule, item.ref ? 'repository-rule' : 'derived', 'a test of a refused caller, and review', 'worker', 'tests');
+  for (const item of kept) accept(item.text, 'present-code', 'a new or existing test of this caller', 'worker', 'tests');
+  if (need === 'required') accept('The Worker version now in production runs against the new schema.', 'derived', 'the migration test', 'migration');
+  accept('Every required test and check passes on the exact commit that is reviewed.', 'derived', 'CI on that commit', 'review');
   const documentation: Specification['documentation'] = [];
   if (decisionPath && writes().length) documentation.push({ path: decisionPath, change: 'Record the decision under the number of the issue.' });
   for (const entry of scope.affected) if (entry.role === 'write' && /\.md$/.test(entry.path)) documentation.push({ path: entry.path, change: 'Named by the request.' });

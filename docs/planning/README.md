@@ -28,6 +28,9 @@ and reversal, access rules, required tests, acceptance criteria, risk, effort, o
 - **Unknown stays unknown.** A guess from words is a `candidate` file and never part of the write scope. If the graph has gaps,
   something it did not find is `not-seen`, not `absent`.
 - **Tests are never dropped.** The list of existing tests is a guide. The full suite is always required, and `maySkip` is always `false`.
+- **Every acceptance criterion belongs to a step** (`doneWhen`), and steps with the same `wave` do not wait on each other. A person can hand them to different writers if their files differ.
+- **What a route refuses now, it must still refuse.** With a workflow trace, each refusal of a changed route becomes a criterion and a test, named by the kind of caller. A refusal whose status is not certain is also an open question.
+- **A declared route is not a finished one.** If the trace shows that it answers 501 to everybody, the capability is `partial`, and a request to build it is not blocked as `already-exists`.
 - **Effort counts pieces of work, not hours.** It is not calibrated against finished work.
 - **StudioOS's rules are read at the pinned commit** from `AGENTS.md`, the coordinator script and the pull request template.
   A rule whose text is gone becomes an open question, and a proposal waits if the claim rules are missing.
@@ -105,7 +108,7 @@ empty backlog.
 - **Not run on the real backlog.** This session cannot read StudioOS issues, claims or pull requests.
 - **Duplicates are found by title words, files and names.** Two issues that describe one problem in different words are not matched.
 - **A marker can be copied.** Somebody who copies one into another issue can make a request look already filed. The proposal names that issue, so a reviewer can see it.
-- **`plan/2` follows dependencies through other issues** and names one that was closed without being done. Plans saved by `plan/1` have to be made again.
+- **`plan/3` adds waves, `doneWhen` and kept refusals.** Plans saved by `plan/1` or `plan/2` have to be made again.
 - **Access is not decided here.** Unless a [workflow trace](../workflows/README.md) supplies the guards of a route (`--trace FILE`), they are an open question.
 - **Packages** are read from `package.json` only.
 - **No person has reviewed** the cases or the expected results. The author of the rules wrote both.
