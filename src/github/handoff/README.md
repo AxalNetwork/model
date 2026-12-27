@@ -20,6 +20,7 @@ push to main, deploy or start a workflow.
 | --- | --- |
 | Files | The listed files do not give the digest that was tested, reviewed and approved. |
 | Evidence | A test or security receipt is missing, listed twice, failed, skipped, older than a day, about another patch, base or candidate tree, or not signed by a runner. Or a named test did not report exactly one pass; the exit code alone counts for nothing. |
+| Judge | Nobody set cases for the issue; the base already answers all of them; the change fails one; or a run is about another tree or other cases, or ended in another way. |
 | Review | It is not signed or not accepted, is about another patch, or comes from the author's own controller. |
 | Product | Main moved or is red; a required check on the base commit is missing, queued, failed, skipped or from another app; the rules changed; the issue is closed or claimed; an open pull request covers it; or the read was partial or over a minute old. |
 | Change | It touches workflows, agent rules, code owners, the change log or an existing migration; it names another branch pattern; or its text looks like it holds a secret. |
@@ -50,15 +51,19 @@ packet for the same issue is refused. If the publisher gives no clear answer, th
   `REPLAY_UNKNOWN`, however well it is signed, and one that proves nothing is `REPLAY_REFUSED` with the reasons.
 - A replay is fresh for an hour and its challenge for two. The person who approves has to decide within that time, or the
   replay runs again. A restart also forgets every challenge.
+- `HandoffConfig.judge` names the inventory and its cases for an issue. The packet needs two runs of `node.judge` (#16): one on
+  the base with at least one wrong answer, and one on the change with every answer right. Signed tests and replays stay
+  necessary, but they run beside the code, so they are not enough. **A change that no JSON case can tell apart from its base
+  cannot be handed over.**
 - `HandoffConfig.securityTests` lists the files that count as security tests and the names that must pass in each. A
   run is security evidence only if it ran nothing else and the change left them alone. Labels of the sender are ignored.
 - `review` is the shared `Review` contract, signed for the purpose `review` (#18).
 
 ## Limitations
 
-- **A named pass is only as honest as the test process.** `process.exit(0)`, an empty file, a skipped test and a report
-  written by a test are refused. Hostile code that runs in the same process as its test can still change what the
-  test sees. The draft says so. Tests that the author cannot change, and a reviewer who reads them, stay necessary.
+- **A named pass is only as honest as the test process.** Hostile code that runs in the same process as its test can change
+  what the test sees. The outside judge cannot be deceived that way, but it covers only its own cases. Tests that the author
+  cannot change, and a reviewer who reads them, stay necessary. The draft says so.
 - The checks of the product run only after a real draft exists. Before that, the packet has our own test
   runs and the state of the base commit. `stageReport` covers the time after it.
 - Main can still move between the last read and the creation of a draft. The product's own rules catch that.

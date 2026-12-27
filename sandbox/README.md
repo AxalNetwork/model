@@ -11,7 +11,7 @@ fallback. Without the proof, workspaces and patches still work, because they run
 
 1. `create` checks the signed request, the lease and the snapshot digest, then writes a private tree.
 2. `write` changes one file inside the write scope. It needs the digest of the version it replaces.
-3. `run` starts one listed command (`node.test` or `node.check`) in the guest. A caller chooses file names,
+3. `run` starts one listed command (`node.test`, `node.check` or `node.judge`) in the guest. A caller chooses file names,
    never a program, an option or a shell line.
 4. `patch` returns the changed files and a digest. Reviews, tests and approvals all name this digest.
 5. `destroy` ends everything and removes every trace. `recover` does the same for whatever a crash left.
@@ -44,6 +44,29 @@ The host writes the receipt after the guest is gone and signs it with a key that
 isolation proof (`RunEvidence`). Output is untrusted text: terminal control characters are replaced and
 lines that look like secrets are withheld.
 
+## The outside judge
+
+A test runs beside the code it tests. Code that replaces `assert.equal` with an empty function passes its test, reports one
+clean pass and ends with exit code 0. A test here shows it. So a named test proves nothing about hostile code.
+
+`node.judge` keeps the judge out of the guest:
+
+- **Inventory.** The host holds a list of cases: module, export, JSON arguments, and the value or error that is expected. Its
+  digest is public, so it needs a secret salt. A caller signs for the digest and never sees the list. Whoever writes the
+  change must not write or read the inventory.
+- **Questions.** The guest gets modules, exports and arguments. It gets no names of cases and no expected answers.
+- **Comparison.** The host compares. There must be exactly one answer to each question, for this run, and the launcher outside
+  must see exit code 0. Otherwise the run is `ANSWERS_MISSING`, `ANSWERS_WRONG` or ended by its limit.
+- **Result.** The receipt covers one outcome for each case. The output of the program is withheld, because it can hold the questions.
+
+What it does not do:
+
+- It covers only the cases of the inventory. Code can be right there and wrong elsewhere, or recognize a question on purpose.
+- It judges exports of JavaScript and erasable TypeScript that take and return JSON. A Worker, a page or a migration does not fit.
+- All cases of a run share one process, in order. Code that keeps state can depend on that order.
+- Each run tells the caller which cases failed. Many tries can teach an author something, so limit the uses of the grant.
+- It says nothing about the isolation itself. That still needs its own independent review before generated code runs.
+
 ## Running the tests
 
 ```bash
@@ -62,8 +85,8 @@ with the failed check as the reason. `AXAL_REQUIRE_SANDBOX=1` turns a skip into 
 - **A test result is only as honest as the tests.** Code under test controls its own exit code, so a run should name the
   tests that it expects. It then fails with `TESTS_NOT_PROVEN` unless each of them reported one pass and its file ran to
   the end. A run without `expected` can still succeed after `process.exit(0)`, and the handoff refuses it. A patch that
-  edits a test can also make it pass, and hostile code can change what a test in the same process sees. The reviewer
-  must look at changed tests.
+  edits a test can also make it pass, and hostile code can change what a test in the same process sees. The outside judge above
+  closes that for its own cases. The reviewer must look at changed tests.
 - `verifyIsolation` tries known ways out. Passing it is evidence, not proof of the absence of others.
 - Measured with Node.js 22.24.0 and 24.24.0 on Linux x86-64: control groups version 1 in a container, and
   version 2 on GitHub's `ubuntu-24.04` runner. arm64 is written but has never run. The checks must pass on

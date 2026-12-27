@@ -6,8 +6,8 @@ import { ManualClock, openDatabase, sha256, type Database } from '#shared';
 import type { CapabilityGrant } from '../../security/index.ts';
 import { signerOf, SOURCE_SHA, START, World, type SyntheticPrincipal } from '../../security/testing.ts';
 import {
-  DependencyCache, SandboxExecutor, sandboxRequestId, snapshotOf, ToolchainStore, verifyIsolation,
-  type Isolation, type IsolationReport, type RunIntent, type Snapshot, type WorkspaceSpec,
+  DependencyCache, inventoryDigest, JUDGE_COMMAND, modulesOf, SandboxExecutor, sandboxRequestId, snapshotOf, ToolchainStore, verifyIsolation,
+  type Isolation, type IsolationReport, type JudgeCase, type JudgeInventory, type RunIntent, type Snapshot, type WorkspaceSpec,
 } from './index.ts';
 
 const temporary = new Set<string>();
@@ -47,20 +47,21 @@ export class SandboxWorld {
   readonly executor: SandboxExecutor;
   readonly dependencies: DependencyCache;
   readonly grants = new Map<string, CapabilityGrant>();
+  readonly inventories = new Map<string, JudgeInventory>();
 
   constructor(options: { isolation?: Isolation | null; root?: string; db?: Database; world?: World; python?: string } = {}) {
     this.root = options.root ?? temporaryRoot();
     this.world = options.world ?? new World(options.db ? { db: options.db } : {});
     const { db, clock, engine } = this.world;
     this.dependencies = new DependencyCache(this.root, engine, clock);
-    this.executor = new SandboxExecutor({ db, clock, engine, root: this.root, dependencies: this.dependencies, signer: signerOf('tool:test-runner'), isolation: options.isolation ?? null, recheckEveryMs: 25, ...(options.python ? { python: options.python } : {}) });
+    this.executor = new SandboxExecutor({ db, clock, engine, root: this.root, dependencies: this.dependencies, signer: signerOf('tool:test-runner'), isolation: options.isolation ?? null, inventories: (digest) => this.inventories.get(digest) ?? null, recheckEveryMs: 25, ...(options.python ? { python: options.python } : {}) });
   }
   static async isolated(options: ConstructorParameters<typeof SandboxWorld>[0] = {}): Promise<SandboxWorld> { return new SandboxWorld({ ...options, isolation: (await measuredIsolation()).isolation }); }
 
   grant(who: SyntheticPrincipal): CapabilityGrant {
     const known = this.grants.get(who) ?? this.world.issue(who, {
       capabilities: ['sandbox.create', 'patch.write', 'sandbox.exec'], dataClasses: ['public_source', 'task_state'], maxUses: 1000,
-      resources: [{ type: 'snapshot', id: SOURCE_SHA }, { type: 'path', id: 'src/' }, { type: 'path', id: 'test/' }, { type: 'command', id: 'node.test' }, { type: 'command', id: 'node.check' }],
+      resources: [{ type: 'snapshot', id: SOURCE_SHA }, { type: 'path', id: 'src/' }, { type: 'path', id: 'test/' }, { type: 'command', id: 'node.test' }, { type: 'command', id: 'node.check' }, { type: 'command', id: JUDGE_COMMAND }],
     }).grant;
     this.grants.set(who, known);
     return known;
@@ -91,6 +92,13 @@ export class SandboxWorld {
   run(workspaceId: string, over: Partial<RunIntent> = {}, signal?: AbortSignal, who?: SyntheticPrincipal) {
     const intent: RunIntent = { workspaceId, commandId: 'node.test', files: ['test/add.test.mjs'], limits: {}, ...over };
     return this.executor.run({ signed: this.signed('run', intent, 'sandbox.exec', { type: 'command', id: intent.commandId }, who), ...intent }, signal);
+  }
+  /** Keeps an inventory on the host and asks its questions in the guest. */
+  judge(workspaceId: string, cases: JudgeCase[], over: Partial<RunIntent> = {}) {
+    const inventory: JudgeInventory = { schemaVersion: 'axal.judge/1', salt: 'synthetic-salt-'.padEnd(40, '0'), cases };
+    const digest = inventoryDigest(inventory);
+    this.inventories.set(digest, inventory);
+    return this.run(workspaceId, { commandId: JUDGE_COMMAND, files: modulesOf(inventory), inventory: digest, ...over });
   }
   /** Runs one program as a job and returns the answer. The program is a test file, because nothing else can run. */
   async job(source: string, limits: RunIntent['limits'] = {}, signal?: AbortSignal) {
