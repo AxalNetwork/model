@@ -157,4 +157,16 @@ It is only written to a folder that Git ignores or outside the repository, never
 2. Run `node bench/qualification/dashboard.ts --write`. CI fails while page and file differ.
 3. To take a result back, add its id, or the digest of its model, to `withdrawals`. Leave the result in the file, so the history stays.
 
+## Prepare a measurement
+
+[SPECS.md](SPECS.md) says for each of the 15 kinds of work what a model must answer, which errors rule it out, and what it may take in
+time and memory. It is generated from `bench/qualification/specs.json`.
+
+```bash
+node bench/qualification/prepare.ts --list
+```
+
+`--request request.json` compares a model file, a runtime and a machine with the specification, and names everything that is missing.
+It works offline and starts no model. It does not open a model file until there is a decision about the rights to it.
+
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).
