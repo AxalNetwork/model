@@ -1,6 +1,6 @@
 # Acceptance receipts for issues #3, #9, #21 and #22
 
-State on 27 December 2026. The work up to `a2210f8` is on `main` since `7cb4aa7`. The rows marked **new** are on the branch
+State on 27 December 2026. The work up to `a2210f8` is on `main` since `7cb4aa7`. The rows marked **new** are on [PR 121](https://github.com/AxalNetwork/model/pull/121), branch
 `claude/loving-ride-v57ejx`. **All four issues stay open.**
 
 **Met on synthetic data** means that a test in this repository shows it on invented records. No person or independent account has

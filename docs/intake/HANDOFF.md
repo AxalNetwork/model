@@ -2,7 +2,8 @@
 
 State on 27 December 2026. All four issues stay open. The code is on `main` through [55](https://github.com/AxalNetwork/model/pull/55)
 and [80](https://github.com/AxalNetwork/model/pull/80). The rules for venture documents, change reports and the newer checks in memory are on
-`claude/loving-ride-v57ejx`. No independent review is recorded.
+`claude/loving-ride-v57ejx` in [PR 121](https://github.com/AxalNetwork/model/pull/121). It waits for a small change by Session 06
+([comment](https://github.com/AxalNetwork/model/issues/23#issuecomment-8119515878)). No independent review is recorded.
 
 What is proven and what is not, criterion by criterion: [ACCEPTANCE](ACCEPTANCE.md).
 
