@@ -18,3 +18,4 @@ export { checkStatement, type StatementCheck } from './schema/statement.ts';
 export { FINDING_CLASSES, SCHEMA_IMPACT, schemaImpact, type BoundaryReader, type FindingClass, type ImpactOptions, type ImpactSide, type RouteBoundary, type SchemaFinding, type SchemaImpact } from './schema/impact.ts';
 export { renderSchemaImpact } from './schema/render.ts';
 export { openSide } from './sides.ts';
+export { Sources } from './schema/consumers.ts';

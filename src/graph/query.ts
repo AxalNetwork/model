@@ -215,6 +215,7 @@ export class Graph implements GraphQueries {
       WHERE e.dst = ? AND e.kind IN (${kinds}) AND NOT (f.language IS 'markdown') ORDER BY p.text, e.b1, e.kind, s.text LIMIT ?`, [target, limit + 1]);
     return this.result(rows.map((row) => ({ from: row['src'] as string, path: row['path'] as string, kind: EDGE_KINDS[Number(row['kind'])]!, test: row['testing'] === 1, ref: this.ref(row['path'] as string, [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])]) })), limit, []);
   }
+  edgesOf(path: string): GraphEdge[] { return this.edges('e.path = ?', [this.knownFile(path)], 20_000); }
   schemaOf(path: string): GraphEdge[] { return this.edges(`e.path = ? AND e.kind IN (${k('creates', 'alters', 'drops')})`, [this.knownFile(path)], 5000); }
 
   testFiles(): QueryResult<string> {
