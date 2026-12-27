@@ -1,9 +1,10 @@
 {
-  "version": 2,
-  "frozenAt": "2026-12-26",
-  "cases": 133,
-  "prompts": "sha256:1a0865c6017dee62a2e6d060d96863bce5c77020af8a44601a11df232620115c",
-  "labels": "sha256:59705a4d5665bde158055539bd59733cc8e57dd54fbae42d5e65e000d69516b3",
+  "version": 3,
+  "frozenAt": "2026-12-27",
+  "cases": 145,
+  "prompts": "sha256:19ad87d1fe689d0a10d7e04039b59119a54ce8c023c4597c3f8190f4449e22e4",
+  "labels": "sha256:505a91bfe7d961daa437d8810f44a9e4b878540123d7959077c3cd2b3480ceed",
+  "approvals": "sha256:9ad6022387f189a6538d8781695fcddf0164e924e4e23fcb4385ed9d25ad660a",
   "earlier": [
     {
       "version": 1,
@@ -13,6 +14,15 @@
       "labels": "sha256:da2a4cd4e1e1723b904c9bfcf49af8fdcf7096293a8ba066b2743c8dc877694d",
       "tools": 36,
       "why": "Version 2 adds seven questions for 39 tools and a second R2 jurisdiction, and forgives naming the default one. No model was measured with version 1."
+    },
+    {
+      "version": 2,
+      "commit": "7cb4aa7",
+      "cases": 133,
+      "prompts": "sha256:1a0865c6017dee62a2e6d060d96863bce5c77020af8a44601a11df232620115c",
+      "labels": "sha256:59705a4d5665bde158055539bd59733cc8e57dd54fbae42d5e65e000d69516b3",
+      "tools": 39,
+      "why": "Version 3 adds twelve questions about the three schema reads of D1, which need an exact approval. The 133 questions and labels before them are unchanged. No model was measured with version 2."
     }
   ]
 }
