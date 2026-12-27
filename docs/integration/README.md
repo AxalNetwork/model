@@ -34,10 +34,10 @@ None is recorded for any of these pull requests.**
 | 80 Approved files, signed memory, specialists | `2e1cb6a95c` | 55 | itself |
 | 81 Tool and target choice of clients | `b8632c2cbe` | 77, 58 | itself |
 | 82 Index refresh, workflow access, resource incidents | `084a673c81` | 69 | itself |
-| 83 Register asks the autonomy policy | `efcc8400cc` | this branch | itself |
+| 83 Register asks the autonomy policy | `efcc8400cc` | 79 | itself |
 | 84 Evidence for each specialty | `c780f21604` | 70 | itself |
-| 85 Holdout answers beside the sealed pack | `97ddc01fe8` | this branch | itself |
-| 86 The same questions, version 2, for 39 tools | `a6af46df13` | this branch | itself |
+| 85 Holdout answers beside the sealed pack | `97ddc01fe8` | 79 | itself |
+| 86 The same questions, version 2, for 39 tools | `a6af46df13` | 79 | itself |
 
 Every change arrived by
 merge, and nothing was cherry-picked, so no change exists twice.
