@@ -139,7 +139,7 @@ export const GRAPH_TEMPLATES: readonly GraphTemplate[] = [
     // Events of single steps are in the dataset too. They count as `other`.
     labels: [{ name: 'event', dimension: 'eventType', values: ['WORKFLOW_QUEUED', 'WORKFLOW_START', 'WORKFLOW_SUCCESS', 'WORKFLOW_FAILURE', 'WORKFLOW_TERMINATED'], always: ['WORKFLOW_FAILURE'] }],
     metrics: [{ name: 'events', select: 'count', unit: 'events', aggregate: 'sum' }],
-    retentionMs: 31 * DAY, caveats: ['TOTAL_INCLUDES_STEPS'], documentation: `${DOCS}/workflows/observability/metrics-analytics/`,
+    retentionMs: 31 * DAY, caveats: ['TOTAL_INCLUDES_STEPS', 'TIME_FILTER_NOT_LISTED_ON_THE_PAGE'], documentation: `${DOCS}/workflows/observability/metrics-analytics/`,
   },
 ];
 
