@@ -7,7 +7,7 @@ import { deriveId, digestOf, linkTo } from '#shared';
 import { actor, claim, receipt, sourceRef } from '#test-support/records';
 import { appendRevocation } from '../../intake/index.ts';
 import { ADMIT, HoldoutGuard, holdoutFile, sealLesson, type ChangeState, type LessonDraft } from '../index.ts';
-import { admit, choose, code, decisionOn, FILE, find, lesson, OTHER, rejected, reviewOf, SEALED, store, throwsCode, trust, withdraw } from './support.ts';
+import { admit, choose, code, decisionOn, FILE, find, KEY, lesson, OTHER, rejected, reviewOf, SEALED, store, throwsCode, trust, withdraw } from './support.ts';
 
 test('a lesson is invisible until a reviewer and a person who did not write it admit it, and then traces to its evidence', () => {
   const { s } = store(), x = lesson();
@@ -206,4 +206,18 @@ test('a lesson says which checks nobody made', () => {
 test('a lesson from a decision has to name that decision', () => {
   const { s } = store(), x = lesson({ kind: 'architecture_decision', change: null, applicability: { dependencies: [], decisions: [], bounds: '' } });
   assert.throws(() => s.stage(x.lesson, x.records, []), throwsCode('LESSON_TOO_BROAD'));
+});
+
+test('a lesson from a document ends when the document is replaced or gone, and says when nobody looked', () => {
+  const plain = lesson(), { id: _i, digest: _d, format: _f, ...draft } = plain.lesson, FILE_1 = digestOf('file 1');
+  const source = sourceRef({ id: deriveId('src', 'document'), sourceType: 'drive_revision', locator: `${KEY} page 2`, path: null, startLine: null, endLine: null, sensitivity: 'internal', contentDigest: digestOf('text') });
+  const x = { records: [source, ...plain.records.slice(1)], lesson: sealLesson({ ...(draft as LessonDraft), evidence: [linkTo('supports', source), ...plain.lesson.evidence.slice(1)], sourceKeys: [{ source: source.id, key: KEY, file: FILE_1 }] }) };
+  const { s } = store(); admit(s, x);
+  const at = (now: string | null) => ({ document: (key: string) => (key === KEY ? now : null) });
+  assert.deepEqual(find(s, at(FILE_1)), [x.lesson.id]);
+  for (const now of [digestOf('file 2'), null]) assert.deepEqual(find(s, at(now)), []);
+  assert.deepEqual(s.lookup({ paths: [FILE], code: code(), ledger: () => [] })[0]!.unchecked, ['change', 'document']);
+  assert.deepEqual(s.refresh(code(at(digestOf('file 2')))), [{ id: x.lesson.id, code: 'DOCUMENT_REPLACED' }]);
+  // Files in Git are compared by their symbols, so this check leaves them alone.
+  const t = store().s; admit(t, plain); assert.deepEqual(find(t, at(null)), [plain.lesson.id]);
 });

@@ -1,0 +1,904 @@
+{
+ "name": "venture-first-sight",
+ "corpus": "synthetic",
+ "author": "a separate model session",
+ "independentReviewer": null,
+ "cases": [
+  {
+   "id": "vb-001",
+   "domain": "fundraising",
+   "question": "what mgmt fee are we quoting for Fund II these days?",
+   "expect": [
+    "fund-02"
+   ],
+   "contains": "2.1% of commitments",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-002",
+   "domain": "fundraising",
+   "question": "What's the smallest cheque an institution can write into Fund II right now?",
+   "expect": [
+    "fund-02"
+   ],
+   "contains": "Minimum institutional ticket: €2m",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-003",
+   "domain": "fundraising",
+   "question": "how big does someone's ticket have to be to sit on the LPAC if they come in early",
+   "expect": [
+    "fund-02"
+   ],
+   "contains": "if its ticket is at least €5m",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-004",
+   "domain": "fundraising",
+   "question": "which outside firm does the KYC on people joining the new fund?",
+   "expect": [
+    "fund-02"
+   ],
+   "contains": "Corvane Fund Services",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-005",
+   "domain": "fundraising",
+   "question": "How much of the Pelloria seed did the lead put in?",
+   "expect": [
+    "fund-03"
+   ],
+   "contains": "€1.5m",
+   "kind": "table"
+  },
+  {
+   "id": "vb-006",
+   "domain": "fundraising",
+   "question": "what was Dastrel's pre-money at seed?",
+   "expect": [
+    "fund-04"
+   ],
+   "contains": "€7.2m",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-007",
+   "domain": "fundraising",
+   "question": "how did we end up resolving the fight over faulty older devices with Brackwater's legal team",
+   "expect": [
+    "fund-03"
+   ],
+   "contains": "€120k escrow",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-008",
+   "domain": "investors",
+   "question": "Who looks after the relationship with Ostrava Growth Agency?",
+   "expect": [
+    "inv-01"
+   ],
+   "contains": "Tobiah",
+   "kind": "table"
+  },
+  {
+   "id": "vb-009",
+   "domain": "investors",
+   "question": "which backer needs to be kept out of the room when we talk about boxes and crates?",
+   "expect": [
+    "inv-01"
+   ],
+   "contains": "Lindqvist came to us through a supplier of Vantry Loop",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-010",
+   "domain": "investors",
+   "question": "why can't the German foundation commit before January's close?",
+   "expect": [
+    "inv-02"
+   ],
+   "contains": "The next meeting is on 19 March 2026",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-011",
+   "domain": "investors",
+   "question": "deadline for the audited annual accounts to Fund I LPs?",
+   "expect": [
+    "inv-03"
+   ],
+   "contains": "120 days after year end",
+   "kind": "table"
+  },
+  {
+   "id": "vb-012",
+   "domain": "investors",
+   "question": "what's the penalty if an LP doesn't wire their drawdown on time",
+   "expect": [
+    "inv-03"
+   ],
+   "contains": "interest of 8% a year",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-013",
+   "domain": "investors",
+   "question": "How many paying tradespeople did Quillby have in September 2025?",
+   "expect": [
+    "inv-04"
+   ],
+   "contains": "2,400 paying tradespeople",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-014",
+   "domain": "investors",
+   "question": "what was the bill for shutting down the renters' deposit startup?",
+   "expect": [
+    "inv-04"
+   ],
+   "contains": "€310k in total",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-015",
+   "domain": "research",
+   "question": "average no-show rate in the spring 2025 physio study?",
+   "expect": [
+    "res-01"
+   ],
+   "contains": "no-show rate was 11.8%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-016",
+   "domain": "research",
+   "question": "How much did a missed slot cost on average in the autumn dental study",
+   "expect": [
+    "res-02"
+   ],
+   "contains": "£71 on average",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-017",
+   "domain": "research",
+   "question": "did making people pay something up front stop them skipping the dentist?",
+   "expect": [
+    "res-02"
+   ],
+   "contains": "fall by about half",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-018",
+   "domain": "research",
+   "question": "moisture error of the Morrowfen probe on clay?",
+   "expect": [
+    "res-03"
+   ],
+   "contains": "4.1%",
+   "kind": "table"
+  },
+  {
+   "id": "vb-019",
+   "domain": "research",
+   "question": "whats the nitrogen error on sandy soil",
+   "expect": [
+    "res-03"
+   ],
+   "contains": "22%",
+   "kind": "table"
+  },
+  {
+   "id": "vb-020",
+   "domain": "research",
+   "question": "which bit of the device kept snapping when growers were testing it?",
+   "expect": [
+    "res-03"
+   ],
+   "contains": "all at the cable joint",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-021",
+   "domain": "research",
+   "question": "from the reusables literature, after how long should we write off a crate that hasn't shown up",
+   "expect": [
+    "res-04"
+   ],
+   "contains": "after three weeks is almost always lost",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-022",
+   "domain": "strategy",
+   "question": "How many new companies are we starting in 2026?",
+   "expect": [
+    "str-01"
+   ],
+   "contains": "two new companies, not four",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-023",
+   "domain": "strategy",
+   "question": "why did the partners decide against doing anything with policies and underwriting?",
+   "expect": [
+    "str-01"
+   ],
+   "contains": "The licences take too long",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-024",
+   "domain": "strategy",
+   "question": "max spend allowed by gate 3?",
+   "expect": [
+    "str-02"
+   ],
+   "contains": "€400k",
+   "kind": "table"
+  },
+  {
+   "id": "vb-025",
+   "domain": "strategy",
+   "question": "what evidence do I need to show at the Offer gate",
+   "expect": [
+    "str-02"
+   ],
+   "contains": "3 paying customers",
+   "kind": "table"
+  },
+  {
+   "id": "vb-026",
+   "domain": "strategy",
+   "question": "if my venture gets killed, how long does everyone keep getting a salary?",
+   "expect": [
+    "str-02"
+   ],
+   "contains": "eight more weeks",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-027",
+   "domain": "strategy",
+   "question": "what was the dealbreaker in the haulage company's offer for the packaging business",
+   "expect": [
+    "str-04"
+   ],
+   "contains": "it would scare off every other buyer",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-028",
+   "domain": "market-intelligence",
+   "question": "What does the market leader's entry plan cost in Germany for trades invoicing?",
+   "expect": [
+    "mkt-01"
+   ],
+   "contains": "€29 a month",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-029",
+   "domain": "market-intelligence",
+   "question": "share of Dutch craft businesses still invoicing on paper or in a word processor?",
+   "expect": [
+    "mkt-02"
+   ],
+   "contains": "Only 16%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-030",
+   "domain": "market-intelligence",
+   "question": "what's the downside of the main competitor's deal that we can attack when selling to UK hauliers?",
+   "expect": [
+    "mkt-03"
+   ],
+   "contains": "36 months, with no way out",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-031",
+   "domain": "market-intelligence",
+   "question": "how many refrigerated vehicles are there in Scotland",
+   "expect": [
+    "mkt-04"
+   ],
+   "contains": "9,800",
+   "kind": "table"
+  },
+  {
+   "id": "vb-032",
+   "domain": "market-intelligence",
+   "question": "when's the best time of year to pitch companies that hire out chilled lorries?",
+   "expect": [
+    "mkt-04"
+   ],
+   "contains": "Approach them in the autumn",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-033",
+   "domain": "market-intelligence",
+   "question": "What share of UK spend on lorry sensors comes from the South East?",
+   "expect": [
+    "mkt-04"
+   ],
+   "contains": "26%",
+   "kind": "table"
+  },
+  {
+   "id": "vb-034",
+   "domain": "team",
+   "question": "how many days of paid holiday do we get a year?",
+   "expect": [
+    "team-01"
+   ],
+   "contains": "27 days of paid holiday",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-035",
+   "domain": "team",
+   "question": "I've been here ages, can I take an extended break and would I still get paid?",
+   "expect": [
+    "team-01"
+   ],
+   "contains": "sabbatical of six weeks, half of it paid",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-036",
+   "domain": "team",
+   "question": "What percentage of salary does the company pay into the pension?",
+   "expect": [
+    "team-02"
+   ],
+   "contains": "7% of salary",
+   "kind": "table"
+  },
+  {
+   "id": "vb-037",
+   "domain": "team",
+   "question": "salary band for the data analyst role in Leeds?",
+   "expect": [
+    "team-03"
+   ],
+   "contains": "£48k to £57k",
+   "kind": "table"
+  },
+  {
+   "id": "vb-038",
+   "domain": "team",
+   "question": "How many people are we planning to hire in Lisbon in 2026?",
+   "expect": [
+    "team-04"
+   ],
+   "contains": "nine people",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-039",
+   "domain": "team",
+   "question": "what do I earn for recommending a friend who gets an engineering job",
+   "expect": [
+    "team-04"
+   ],
+   "contains": "The referral bonus is €2,000",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-040",
+   "domain": "team",
+   "question": "which days am I expected in the office if I'm based in Leeds?",
+   "expect": [
+    "team-03"
+   ],
+   "contains": "Tuesdays and Thursdays",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-041",
+   "domain": "finance",
+   "question": "what's the current nightly hotel limit in Paris?",
+   "expect": [
+    "fin-02"
+   ],
+   "contains": "€220 in London, Paris and Zurich",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-042",
+   "domain": "finance",
+   "question": "how long do I have now to send in an expense claim?",
+   "expect": [
+    "fin-02"
+   ],
+   "contains": "send it within 30 days",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-043",
+   "domain": "finance",
+   "question": "why did my corporate plastic stop working all of a sudden?",
+   "expect": [
+    "fin-02"
+   ],
+   "contains": "blocked when three receipts are missing",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-044",
+   "domain": "finance",
+   "question": "actual office and travel cost in Q2 2025?",
+   "expect": [
+    "fin-03"
+   ],
+   "contains": "€81k",
+   "kind": "table"
+  },
+  {
+   "id": "vb-045",
+   "domain": "finance",
+   "question": "cash at end of Q3 2025?",
+   "expect": [
+    "fin-04"
+   ],
+   "contains": "€3.1m",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-046",
+   "domain": "finance",
+   "question": "what did the accountants pick up on when they checked our 2024 books",
+   "expect": [
+    "fin-03"
+   ],
+   "contains": "had no written agreement",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-047",
+   "domain": "product",
+   "question": "What will Quillby charge per payment for on-site card payments?",
+   "expect": [
+    "prod-01"
+   ],
+   "contains": "0.9% per payment",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-048",
+   "domain": "product",
+   "question": "what's the one metric we judge the invoicing app's progress on?",
+   "expect": [
+    "prod-01"
+   ],
+   "contains": "send a first invoice within 24 hours",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-049",
+   "domain": "product",
+   "question": "how many rooms can the new Dastrel calendar show side by side?",
+   "expect": [
+    "prod-02"
+   ],
+   "contains": "up to twelve rooms",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-050",
+   "domain": "product",
+   "question": "a practice isn't ready for the newest upgrade, how long can they hold it off?",
+   "expect": [
+    "prod-02"
+   ],
+   "contains": "up to fourteen days",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-051",
+   "domain": "product",
+   "question": "battery life of the P2 Trailer?",
+   "expect": [
+    "prod-04"
+   ],
+   "contains": "36 months",
+   "kind": "table"
+  },
+  {
+   "id": "vb-052",
+   "domain": "product",
+   "question": "What's the list price of the pharma sensor",
+   "expect": [
+    "prod-04"
+   ],
+   "contains": "€210",
+   "kind": "table"
+  },
+  {
+   "id": "vb-053",
+   "domain": "product",
+   "question": "how do we stop drivers being pestered by alerts that turn out to be nothing?",
+   "expect": [
+    "prod-04"
+   ],
+   "contains": "only after three readings in a row",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-054",
+   "domain": "engineering",
+   "question": "how fast does the first responder have to pick up an on-call alarm nowadays?",
+   "expect": [
+    "eng-02"
+   ],
+   "contains": "answers within 15 minutes",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-055",
+   "domain": "engineering",
+   "question": "How soon after joining does a new engineer go on the rota?",
+   "expect": [
+    "eng-02"
+   ],
+   "contains": "after three months",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-056",
+   "domain": "engineering",
+   "question": "if I get paged at 3am when am I expected back at my desk?",
+   "expect": [
+    "eng-02"
+   ],
+   "contains": "starts work at noon the next day",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-057",
+   "domain": "engineering",
+   "question": "how many people were hit by the Quillby incident in August?",
+   "expect": [
+    "eng-03"
+   ],
+   "contains": "1,320 customers",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-058",
+   "domain": "engineering",
+   "question": "What was the root cause of the Dastrel outage?",
+   "expect": [
+    "eng-04"
+   ],
+   "contains": "an expired certificate",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vb-059",
+   "domain": "engineering",
+   "question": "did we compensate the practices that got locked out of their diaries in september",
+   "expect": [
+    "eng-04"
+   ],
+   "contains": "one week of its subscription",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-060",
+   "domain": "cloudflare",
+   "question": "How many times should a queue consumer try a message under the current standard?",
+   "expect": [
+    "cf-02"
+   ],
+   "contains": "up to 6 times",
+   "kind": "superseded"
+  },
+  {
+   "id": "vb-061",
+   "domain": "cloudflare",
+   "question": "how long do Pelloria readings stay in D1 before they're moved?",
+   "expect": [
+    "cf-03"
+   ],
+   "contains": "After 90 days",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-062",
+   "domain": "cloudflare",
+   "question": "What's the name of the R2 bucket for Pelloria's old readings?",
+   "expect": [
+    "cf-03"
+   ],
+   "contains": "pelloria-archive",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-063",
+   "domain": "cloudflare",
+   "question": "monthly spending limit on the Quillby Cloudflare account?",
+   "expect": [
+    "cf-04"
+   ],
+   "contains": "€900",
+   "kind": "table"
+  },
+  {
+   "id": "vb-064",
+   "domain": "cloudflare",
+   "question": "how long are the automatic release tokens valid",
+   "expect": [
+    "cf-04"
+   ],
+   "contains": "expire after 90 days",
+   "kind": "plain"
+  },
+  {
+   "id": "vb-065",
+   "domain": "cloudflare",
+   "question": "why did we go for a separate DB for each haulier instead of putting everyone together?",
+   "expect": [
+    "cf-03"
+   ],
+   "contains": "held up the writes of all others",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vb-066",
+   "domain": "fundraising",
+   "question": "What discount did the angels get in the Dastrel seed round?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-067",
+   "domain": "fundraising",
+   "question": "what post-termination notice period does Corvane have in our admin contract?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-068",
+   "domain": "fundraising",
+   "question": "how much has actually been signed for the Fund II first close as of this morning?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vb-069",
+   "domain": "fundraising",
+   "question": "Do we have a venture debt facility, and what's the interest rate on it?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vb-070",
+   "domain": "investors",
+   "question": "how much is Halvard Stiftung putting into Fund II?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vb-071",
+   "domain": "investors",
+   "question": "When did Merrow Pension Scheme's trustees approve their allocation?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-072",
+   "domain": "investors",
+   "question": "what's the mobile number of our contact at Castellane?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vb-073",
+   "domain": "investors",
+   "question": "has Halvard's lawyer's wording for the key person clause landed in Lennart's inbox yet?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vb-074",
+   "domain": "research",
+   "question": "average age of the patients in the spring no-show study?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-075",
+   "domain": "research",
+   "question": "what did our user research with veterinary practices find?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vb-076",
+   "domain": "research",
+   "question": "What does the Morrowfen probe cost to make?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-077",
+   "domain": "strategy",
+   "question": "What's the budget for the first year of our Nordic office?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vb-078",
+   "domain": "strategy",
+   "question": "when does the Malmö office open?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vb-079",
+   "domain": "strategy",
+   "question": "what's our policy on acquiring other studios?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vb-080",
+   "domain": "strategy",
+   "question": "what yearly volume did Greaveson commit to in their offer?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-081",
+   "domain": "market-intelligence",
+   "question": "how big is the UK market for temperature monitoring in refrigerated transport in 2025?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vb-082",
+   "domain": "market-intelligence",
+   "question": "What's Frostmark's market share in the UK?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-083",
+   "domain": "market-intelligence",
+   "question": "do we have numbers on trades invoicing software in Spain?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vb-084",
+   "domain": "market-intelligence",
+   "question": "what is Handwerkio charging on its website today?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vb-085",
+   "domain": "team",
+   "question": "How many weeks of fully paid parental leave do I get?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vb-086",
+   "domain": "team",
+   "question": "what's Priya's home address, I want to send flowers",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vb-087",
+   "domain": "team",
+   "question": "what salary is Marek on?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vb-088",
+   "domain": "team",
+   "question": "how many desks are free in Lisbon today?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vb-089",
+   "domain": "finance",
+   "question": "what was Pelloria's revenue in Q3 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-090",
+   "domain": "finance",
+   "question": "what's our bank balance right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vb-091",
+   "domain": "finance",
+   "question": "How much did we pay the auditors for the 2024 accounts?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-092",
+   "domain": "product",
+   "question": "How much does the Quillby Crew plan cost per month?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vb-093",
+   "domain": "product",
+   "question": "how long do existing Quillby customers keep their old terms when the new plans come in?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vb-094",
+   "domain": "product",
+   "question": "what date is Dastrel 3.5 coming out?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-095",
+   "domain": "product",
+   "question": "Which accessibility standard does Quillby comply with?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vb-096",
+   "domain": "engineering",
+   "question": "when is Ravi Thornbury's birthday?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vb-097",
+   "domain": "engineering",
+   "question": "which mail provider was slow when Quillby sent the double invoices?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-098",
+   "domain": "engineering",
+   "question": "who's on call right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vb-099",
+   "domain": "cloudflare",
+   "question": "how much did Pelloria's Cloudflare account actually cost in October?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vb-100",
+   "domain": "cloudflare",
+   "question": "what's our standard for using Durable Objects?",
+   "expect": [],
+   "kind": "absent"
+  }
+ ],
+ "note": "Written without sight of the program or of set A, measured once with the rules frozen. Published here, so it is spent and may only guard against regressions."
+}

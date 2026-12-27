@@ -33,9 +33,15 @@ user. For that, run each role as its own operating system user.
    it with `resolve`, in a decision that names every loser, or until a new lesson names the one it replaces.
 
 `lookup` repeats the checks on every read, and also checks expiry, withdrawals, changed symbols, changed
-dependencies and newer decisions. Each lesson comes with its author, reviewer, approver and evidence.
+dependencies and newer decisions. With the facts to hand it checks more:
 
-`refresh` and `contradict` make a lesson stale for good. Reverting the code does not bring it back.
+- `change`: a fix that was taken back, never merged or still open gives no advice, and a warning against a patch ends once the patch is merged.
+  `changeStates` works this out from the history, the pull requests and the reverts. Taking back a revert puts the change in force again.
+- `document`: a lesson from a document ends when that document has a newer version or is gone.
+
+`unchecked` on each result names the checks that nobody could make. Each lesson comes with its author, reviewer, approver and evidence.
+
+`refresh` and `contradict` make a lesson stale for good. If a fact is only missing, the lesson is hidden and not retired. Reverting the code does not bring it back.
 
 ## Signatures and rights
 
@@ -76,6 +82,9 @@ and answers `clear` or `overlap`, signed. `boundGuard` runs beside memory and co
 The receipt holds digests, counts and that one word. It names no case and gives no measure of closeness. `record` keeps it
 beside the admission. A keeper should still limit how often one writer may ask, because many answers together tell something.
 
+If the keeper wants a permission for each question, `holdoutQuestion` gives the exact question, with its digest and the digest of the lesson, before memory asks it.
+Memory asks the same question when it stages a lesson and when it admits it.
+
 When a new set is sealed, call `recheckHoldout`. It asks again about every lesson in service and retires those that overlap.
 
 ## Copies on other machines
@@ -109,7 +118,7 @@ safe one is left, lookups stop until a new generation is approved.
 - A holdout file lets its holder test guesses, so treat it as private. Files of the format `holdout/1` are refused: make them again.
 - Order-giving text and raw logs are found by pattern. A reviewer still has to read the lesson.
 - Conflicts depend on topic names. `stage` also returns lessons on the same symbols for the reviewer to compare.
-- A lesson about an architecture decision, incident or security finding may name no symbol. Then only a changed
+- A lesson about an architecture decision has to name that decision. One about an incident or security finding may name no symbol. Then only a changed
   dependency, a changed decision or its expiry can hide it.
 - A purge says `TEXT_STILL_IN_LOG` while another program is reading the store. Run it again once that has ended.
 - A cached note without the digest of its file is hidden by any withdrawal that names bytes.

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { digestOf, ManualClock, openDatabase, seal, type ContractRecord, type Review } from '#shared';
 import { attest, parseDirectory } from '../../../security/index.ts';
 import { directoryDocument, signerOf, World } from '../../../security/testing.ts';
-import { ADMIT, boundGuard, holdoutPort, signedMemory, type HoldoutAnswer, type HoldoutPort, type HoldoutReceipt, type HoldoutScope } from '../index.ts';
+import { ADMIT, boundGuard, holdoutPort, holdoutQuestion, signedMemory, type HoldoutAnswer, type HoldoutPort, type HoldoutReceipt, type HoldoutScope } from '../index.ts';
 import type { RightsDecision } from '../../intake/index.ts';
 import { admit, decisionOn, find, guard, KEY, lesson, NOW, reviewOf, SEALED, store, throwsCode } from './support.ts';
 
@@ -92,3 +92,12 @@ test('when a new set is sealed, lessons in service are asked about again', () =>
 function storeWith(g: { overlaps: () => boolean }) { const { s } = store({ guard: g as never }), x = lesson(); admit(s, x); return { s, id: x.lesson.id }; }
 
 test('a guard that answers anything but a plain no refuses', () => { assert.throws(() => storeWith({ overlaps: () => undefined as never }), throwsCode('HOLDOUT_OVERLAP')); });
+
+test('the host can name the question before memory asks it, and it is the same one at staging and at admission', () => {
+  const x = setup(), l = lesson(), { s } = store({ guard: x.bound() as never });
+  admit(s, l);
+  const { lesson: id, ...q } = holdoutQuestion(l.lesson, l.records, SCOPE);
+  assert.equal(id, l.lesson.digest);
+  assert.deepEqual(x.asked, [q, q]);
+  assert.notEqual(holdoutQuestion(lesson({ guidance: 'Stop after four deliveries.' }).lesson, l.records, SCOPE).subject, q.subject);
+});

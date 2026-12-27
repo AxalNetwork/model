@@ -33,7 +33,7 @@ export function compareManifests(before: Manifest, after: Manifest): SourceChang
 /** Counts by kind and reason. This is the part that may leave the private folder. */
 export function changeSummary(before: Manifest, after: Manifest) {
   const list = compareManifests(before, after), count = (xs: string[]) => { const t: Record<string, number> = {}; for (const x of xs.sort(byText)) t[x] = (t[x] ?? 0) + 1; return t; };
-  const touched = new Set(list.filter((c) => c.change !== 'gone').map((c) => c.sourceKey));
+  const touched = new Set(list.map((c) => c.sourceKey));
   return {
     schemaVersion: 'intake-changes/1' as const, from: { asOf: before.asOf, digest: before.digest }, to: { asOf: after.asOf, digest: after.digest },
     changes: count(list.map((c) => c.change)), heldBecause: count(list.filter((c) => c.change === 'held').flatMap((c) => c.reasons)), unchanged: after.entries.filter((e) => !touched.has(e.sourceKey)).length,

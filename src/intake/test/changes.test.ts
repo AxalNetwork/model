@@ -31,6 +31,7 @@ test('nothing changed says nothing, whatever the order, and a source that comes 
   const away = manifest({ over: { 3: { parents: ['SYNTHETIC-other'] } } });
   assert.deepEqual(named(away, manifest({ asOf: LATER })), ['3 released']);
   assert.deepEqual(named(away, manifest({ asOf: LATER, over: { 3: { trashed: true } } })), ['3 still_held source_removed']);
+  assert.deepEqual(named(away, manifest({ asOf: LATER, rows: [1, 2, 4, 5, 6] })), ['3 gone']);
 });
 
 test('new bytes under an old revision and a new right are changes', () => {
@@ -41,6 +42,7 @@ test('new bytes under an old revision and a new right are changes', () => {
 test('manifests that were edited, swapped or made for another purpose are not compared', () => {
   const a = manifest(), b = manifest({ asOf: LATER });
   assert.throws(() => compareManifests({ ...a, entries: [] }, b), /digest/);
+  assert.throws(() => compareManifests(a, { ...b, entries: [] }), /digest/);
   assert.throws(() => compareManifests(b, a), /wrong order/);
   assert.throws(() => compareManifests(a, manifest({ asOf: LATER, purpose: 'something_else' })), /different purposes/);
 });

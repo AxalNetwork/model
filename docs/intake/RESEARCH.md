@@ -32,12 +32,12 @@ works out overruns from the figures and refuses missing or impossible ones.
 
 | Simulated, 36 paired tasks | One reader | Two readers |
 |---|---|---|
-| Supported answers | 129/144 | 138/144 |
+| Supported answers | 132/144 | 142/144 |
 | Distinct evidence | 96 | 102 |
 | Repeated findings | 0 | 0 |
 | Review time for each task | 120 s | 128 s |
 | Slowest 5% of tasks, from | 103 s | 65 s |
-| Cost, including thrown-away work | 501,482 | 452,959 |
+| Cost, including thrown-away work | 501,832 | 453,134 |
 | Of which thrown away | 39,757 | 5,578 |
 
 **These figures are not evidence for two readers.** Speed, price, faults and review time are invented. The gap
@@ -72,6 +72,8 @@ On 26 December 2026 it ran on 208 development questions about StudioOS, with a r
 | Distinct evidence | 93 | 93 | 95 | 95 |
 | Median time for a task | 3.0 s | 3.0 s | 2.7 s | 2.8 s |
 | Slowest 5% of tasks, from | 5.6 s | 5.2 s | 5.7 s | 5.1 s |
+
+A second run on 27 December, after the changes for documents, gave the same answers on every question.
 
 Four runs shared one machine, so the times are only good for comparing the two sides of a pair. Splitting the questions changes no
 answer by itself. Whatever more readers are worth would have to come from the model. The gate returned `keep_one` both times. It always

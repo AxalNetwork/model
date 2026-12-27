@@ -1,0 +1,991 @@
+{
+ "name": "venture-development",
+ "corpus": "synthetic",
+ "author": "a separate model session",
+ "independentReviewer": null,
+ "cases": [
+  {
+   "id": "vd01",
+   "domain": "fundraising",
+   "question": "How much money are we now trying to bring in for the second fund?",
+   "expect": [
+    "v-fund2-plan-autumn"
+   ],
+   "contains": "$55 million",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd02",
+   "domain": "fundraising",
+   "question": "What's the smallest cheque we currently accept from an institution in Fund II?",
+   "expect": [
+    "v-fund2-plan-autumn"
+   ],
+   "contains": "$1.5 million",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd03",
+   "domain": "fundraising",
+   "question": "What share of profits do the managers take in our first fund?",
+   "expect": [
+    "v-fund1-closing-memo"
+   ],
+   "contains": "17.5%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd04",
+   "domain": "fundraising",
+   "question": "How did the family offices weigh in Fund I, as a percentage of all the money committed?",
+   "expect": [
+    "v-fund1-closing-memo"
+   ],
+   "contains": "47%",
+   "kind": "table"
+  },
+  {
+   "id": "vd05",
+   "domain": "fundraising",
+   "question": "What was Brindlecap worth before the seed money went in?",
+   "expect": [
+    "v-brindlecap-seed-terms"
+   ],
+   "contains": "$11 million",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd06",
+   "domain": "fundraising",
+   "question": "At what ceiling did Brindlecap's older convertible instruments turn into shares?",
+   "expect": [
+    "v-brindlecap-seed-terms"
+   ],
+   "contains": "$7 million",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd07",
+   "domain": "fundraising",
+   "question": "Over how long do the Ollivane founders earn back the unvested part of their stock after the A round?",
+   "expect": [
+    "v-ollivane-series-a-terms"
+   ],
+   "contains": "36 months",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd08",
+   "domain": "investors",
+   "question": "Which firm led Ollivane's Series A?",
+   "expect": [
+    "v-ollivane-series-a-terms",
+    "v-halvorsen-profile"
+   ],
+   "contains": "Halvorsen Reach",
+   "kind": "plain"
+  },
+  {
+   "id": "vd09",
+   "domain": "investors",
+   "question": "How many votes does a deal need at Halvorsen Reach to go through?",
+   "expect": [
+    "v-halvorsen-profile"
+   ],
+   "contains": "four of the six",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd10",
+   "domain": "investors",
+   "question": "What size is the initial investment Mirebeck usually makes these days?",
+   "expect": [
+    "v-mirebeck-call-notes"
+   ],
+   "contains": "$1 million to $2.5 million",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd11",
+   "domain": "investors",
+   "question": "How much of Fund I has actually been paid back to backers so far, as a multiple?",
+   "expect": [
+    "v-ostrell-ddq"
+   ],
+   "contains": "0.21x",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd12",
+   "domain": "investors",
+   "question": "Where are we holding the LP gathering next year?",
+   "expect": [
+    "v-lp-letter-q3-2025"
+   ],
+   "contains": "Lisbon",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd13",
+   "domain": "investors",
+   "question": "What amount has the insurance company in our Fund II pipeline signalled?",
+   "expect": [
+    "v-investor-pipeline"
+   ],
+   "contains": "$10 million",
+   "kind": "table"
+  },
+  {
+   "id": "vd14",
+   "domain": "investors",
+   "question": "Why did the foundation say no to Fund II?",
+   "expect": [
+    "v-investor-pipeline"
+   ],
+   "contains": "exclude first or second funds",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd15",
+   "domain": "research",
+   "question": "How many warehouse people skip temperature warnings at least weekly?",
+   "expect": [
+    "v-coldchain-interviews"
+   ],
+   "contains": "17 of the 23",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd16",
+   "domain": "research",
+   "question": "How long does it typically take a cafe or pub owner to do payroll each time?",
+   "expect": [
+    "v-hospitality-payroll-interviews"
+   ],
+   "contains": "3.5 hours",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd17",
+   "domain": "research",
+   "question": "Who really makes the purchase decision for payroll software in small hospitality firms?",
+   "expect": [
+    "v-hospitality-payroll-interviews"
+   ],
+   "contains": "bookkeeper",
+   "kind": "plain"
+  },
+  {
+   "id": "vd18",
+   "domain": "research",
+   "question": "When do we have to wipe the audio of customer interviews?",
+   "expect": [
+    "v-research-standards"
+   ],
+   "contains": "90 days",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd19",
+   "domain": "research",
+   "question": "What thank-you do participants get for a discovery interview?",
+   "expect": [
+    "v-research-standards"
+   ],
+   "contains": "60 euros",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd20",
+   "domain": "research",
+   "question": "By how much did electricity costs drop at the first Fennimoor test site?",
+   "expect": [
+    "v-fennimoor-pilot-one"
+   ],
+   "contains": "13%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd21",
+   "domain": "research",
+   "question": "What was the day-ahead forecast error at Fennimoor's cold-storage warehouse site?",
+   "expect": [
+    "v-fennimoor-pilot-two"
+   ],
+   "contains": "14%",
+   "kind": "table"
+  },
+  {
+   "id": "vd22",
+   "domain": "strategy",
+   "question": "Which theme gets the biggest slice of next year's build money, and how big is it?",
+   "expect": [
+    "v-strategy-2026"
+   ],
+   "contains": "45%",
+   "kind": "table"
+  },
+  {
+   "id": "vd23",
+   "domain": "strategy",
+   "question": "How fast do we want ideas to reach their first paying customer in 2026?",
+   "expect": [
+    "v-strategy-2026"
+   ],
+   "contains": "8 months",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd24",
+   "domain": "strategy",
+   "question": "How much can a team spend to find out whether somebody will pay for the idea?",
+   "expect": [
+    "v-stage-gates"
+   ],
+   "contains": "$60,000",
+   "kind": "table"
+  },
+  {
+   "id": "vd25",
+   "domain": "strategy",
+   "question": "What chunk of a new company's ordinary stock does the studio usually hold on to when it spins out?",
+   "expect": [
+    "v-stage-gates"
+   ],
+   "contains": "35%",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd26",
+   "domain": "strategy",
+   "question": "How many new Ollivane sites went live in Q3 compared with plan?",
+   "expect": [
+    "v-ollivane-review-q3"
+   ],
+   "contains": "9 new customer sites",
+   "kind": "plain"
+  },
+  {
+   "id": "vd27",
+   "domain": "strategy",
+   "question": "Which Scandinavian country is Quorvex going to first?",
+   "expect": [
+    "v-nordic-entry-decision"
+   ],
+   "contains": "Denmark",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd28",
+   "domain": "strategy",
+   "question": "What would make us pull the plug on Quorvex's Danish launch?",
+   "expect": [
+    "v-nordic-entry-decision"
+   ],
+   "contains": "fewer than 25",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd29",
+   "domain": "market-intelligence",
+   "question": "How big is the temperature-monitoring market in the US and Canada?",
+   "expect": [
+    "v-coldchain-market-na"
+   ],
+   "contains": "$2.6 billion",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd30",
+   "domain": "market-intelligence",
+   "question": "How quickly is cold-chain monitoring spend growing per year in Latin America overall?",
+   "expect": [
+    "v-coldchain-market-latam"
+   ],
+   "contains": "15%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd31",
+   "domain": "market-intelligence",
+   "question": "What does Grosvane charge for each worker on top of its monthly fee?",
+   "expect": [
+    "v-payroll-competitors"
+   ],
+   "contains": "£2.25",
+   "kind": "table"
+  },
+  {
+   "id": "vd32",
+   "domain": "market-intelligence",
+   "question": "What commission does Grosvane offer accountants who bring in clients?",
+   "expect": [
+    "v-payroll-competitors"
+   ],
+   "contains": "15% referral fee",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd33",
+   "domain": "market-intelligence",
+   "question": "How much do customs charges push up sensor costs in South America?",
+   "expect": [
+    "v-coldchain-market-latam"
+   ],
+   "contains": "22%",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd34",
+   "domain": "market-intelligence",
+   "question": "What portion of North American cold-chain spending comes from pharma?",
+   "expect": [
+    "v-coldchain-market-na"
+   ],
+   "contains": "33%",
+   "kind": "table"
+  },
+  {
+   "id": "vd35",
+   "domain": "market-intelligence",
+   "question": "What revenue multiples were paid when dental software firms got bought in Europe?",
+   "expect": [
+    "v-dental-software-landscape"
+   ],
+   "contains": "between four and six times",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd36",
+   "domain": "team",
+   "question": "How many days off does a full-timer in the UK get, bank holidays aside?",
+   "expect": [
+    "v-leave-policy-uk"
+   ],
+   "contains": "27 days",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd37",
+   "domain": "team",
+   "question": "In Portugal, how much time off does the non-primary parent get when a baby arrives?",
+   "expect": [
+    "v-leave-policy-portugal"
+   ],
+   "contains": "28 days",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd38",
+   "domain": "team",
+   "question": "How many paid days are there for bereavement in Portugal?",
+   "expect": [
+    "v-leave-policy-portugal"
+   ],
+   "contains": "death of a close relative | 20",
+   "kind": "table"
+  },
+  {
+   "id": "vd39",
+   "domain": "team",
+   "question": "What do I get for recommending a friend who gets hired?",
+   "expect": [
+    "v-hiring-tracker"
+   ],
+   "contains": "1,500 euros",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd40",
+   "domain": "team",
+   "question": "How far along is the search for Fennimoor's data scientist?",
+   "expect": [
+    "v-hiring-tracker"
+   ],
+   "contains": "Grid data scientist | Fennimoor | final interviews",
+   "kind": "table"
+  },
+  {
+   "id": "vd41",
+   "domain": "team",
+   "question": "What does an EIR earn each month?",
+   "expect": [
+    "v-eir-playbook"
+   ],
+   "contains": "6,500 euros",
+   "kind": "plain"
+  },
+  {
+   "id": "vd42",
+   "domain": "team",
+   "question": "How long is a residency with us before any extension?",
+   "expect": [
+    "v-eir-playbook"
+   ],
+   "contains": "six months",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd43",
+   "domain": "finance",
+   "question": "What's the daily food allowance on a business trip at the moment?",
+   "expect": [
+    "v-expense-policy-2025"
+   ],
+   "contains": "62 euros",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd44",
+   "domain": "finance",
+   "question": "How soon after a trip must I hand in my receipts under the current rules?",
+   "expect": [
+    "v-expense-policy-2025"
+   ],
+   "contains": "within 30 days",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd45",
+   "domain": "finance",
+   "question": "How many months of cash did Brindlecap have left at the end of September 2025?",
+   "expect": [
+    "v-cash-runway-tracker"
+   ],
+   "contains": "11 months",
+   "kind": "table"
+  },
+  {
+   "id": "vd46",
+   "domain": "finance",
+   "question": "What did Fennimoor have in the bank on 30 September 2025?",
+   "expect": [
+    "v-cash-runway-tracker"
+   ],
+   "contains": "$1,360,000",
+   "kind": "table"
+  },
+  {
+   "id": "vd47",
+   "domain": "finance",
+   "question": "How much of Ollivane's receivables are more than two months late?",
+   "expect": [
+    "v-ollivane-board-pack"
+   ],
+   "contains": "$196,000",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd48",
+   "domain": "finance",
+   "question": "What markup do we put on studio staff lent to portfolio companies?",
+   "expect": [
+    "v-month-end-close"
+   ],
+   "contains": "cost plus 7%",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd49",
+   "domain": "finance",
+   "question": "When are the monthly books locked?",
+   "expect": [
+    "v-month-end-close"
+   ],
+   "contains": "sixth working day",
+   "kind": "plain"
+  },
+  {
+   "id": "vd50",
+   "domain": "product",
+   "question": "What percentage of dental clinics cancelled per month at Quorvex in the third quarter?",
+   "expect": [
+    "v-quorvex-metrics-q3"
+   ],
+   "contains": "1.4%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd51",
+   "domain": "product",
+   "question": "What was Brindlecap's customer attrition per month in Q3 2025?",
+   "expect": [
+    "v-brindlecap-metrics-q3"
+   ],
+   "contains": "3.1%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd52",
+   "domain": "product",
+   "question": "What was Brindlecap's NPS in the third quarter of 2025?",
+   "expect": [
+    "v-brindlecap-metrics-q3"
+   ],
+   "contains": "net promoter score | 52 | 44",
+   "kind": "table"
+  },
+  {
+   "id": "vd53",
+   "domain": "product",
+   "question": "How fast must a moved appointment show up on the other side in the new Quorvex sync?",
+   "expect": [
+    "v-quorvex-calendar-spec"
+   ],
+   "contains": "60 seconds",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd54",
+   "domain": "product",
+   "question": "When does every clinic get the rebuilt calendar sync?",
+   "expect": [
+    "v-quorvex-calendar-spec"
+   ],
+   "contains": "2 March 2026",
+   "kind": "table"
+  },
+  {
+   "id": "vd55",
+   "domain": "product",
+   "question": "Which is the cheapest Ollivane package that comes with the report for inspectors?",
+   "expect": [
+    "v-ollivane-pricing"
+   ],
+   "contains": "starts with the Compliance plan",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd56",
+   "domain": "product",
+   "question": "How long can someone try Ollivane for free?",
+   "expect": [
+    "v-ollivane-pricing"
+   ],
+   "contains": "45 days",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd57",
+   "domain": "engineering",
+   "question": "How quickly must on-call respond today when customers can't work at all?",
+   "expect": [
+    "v-incident-runbook-2025"
+   ],
+   "contains": "10 minutes",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd58",
+   "domain": "engineering",
+   "question": "What is the main on-call person paid for a week now?",
+   "expect": [
+    "v-incident-runbook-2025"
+   ],
+   "contains": "350 euros",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd59",
+   "domain": "engineering",
+   "question": "Who do I ring if customers' private details might have been exposed?",
+   "expect": [
+    "v-incident-runbook-2025"
+   ],
+   "contains": "Winnet Aldersay",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd60",
+   "domain": "engineering",
+   "question": "How many people must sign off a change to the payments code?",
+   "expect": [
+    "v-code-review-standard"
+   ],
+   "contains": "two approvals",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd61",
+   "domain": "engineering",
+   "question": "What test coverage floor applies to our common packages?",
+   "expect": [
+    "v-code-review-standard"
+   ],
+   "contains": "82%",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd62",
+   "domain": "engineering",
+   "question": "How long does a schema migration take across all tenants?",
+   "expect": [
+    "v-adr-tenancy"
+   ],
+   "contains": "25 minutes",
+   "kind": "plain"
+  },
+  {
+   "id": "vd63",
+   "domain": "engineering",
+   "question": "What fraction of phone users have a new app version by day three?",
+   "expect": [
+    "v-mobile-release-guide"
+   ],
+   "contains": "3 | 25%",
+   "kind": "table"
+  },
+  {
+   "id": "vd64",
+   "domain": "cloudflare",
+   "question": "How long do we currently hold on to the regular database exports in R2?",
+   "expect": [
+    "v-d1-backup-policy-v2"
+   ],
+   "contains": "120 days",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd65",
+   "domain": "cloudflare",
+   "question": "What's the current target for getting a lost D1 database back online?",
+   "expect": [
+    "v-d1-backup-policy-v2"
+   ],
+   "contains": "3 hours",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd66",
+   "domain": "cloudflare",
+   "question": "Which Worker handles messages from the intake-events queue?",
+   "expect": [
+    "v-queue-runbook",
+    "v-worker-inventory"
+   ],
+   "contains": "intake-consumer",
+   "kind": "plain"
+  },
+  {
+   "id": "vd67",
+   "domain": "cloudflare",
+   "question": "How long are request logs stored?",
+   "expect": [
+    "v-r2-storage-layout"
+   ],
+   "contains": "21 days",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd68",
+   "domain": "cloudflare",
+   "question": "What's the biggest file a customer can send us?",
+   "expect": [
+    "v-r2-storage-layout"
+   ],
+   "contains": "250 MB",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vd69",
+   "domain": "cloudflare",
+   "question": "When does the job that queues the overnight customer reports kick off?",
+   "expect": [
+    "v-cron-schedule"
+   ],
+   "contains": "03:15",
+   "kind": "table"
+  },
+  {
+   "id": "vd70",
+   "domain": "cloudflare",
+   "question": "How much traffic does a freshly deployed Worker see at the beginning?",
+   "expect": [
+    "v-worker-inventory"
+   ],
+   "contains": "10% of traffic",
+   "kind": "paraphrase"
+  },
+  {
+   "id": "vn01",
+   "domain": "fundraising",
+   "question": "What valuation did Fennimoor get in its seed round?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn02",
+   "domain": "fundraising",
+   "question": "What yearly charge on invested money is planned for the Ridgeline vehicle?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vn03",
+   "domain": "fundraising",
+   "question": "How much has been signed for Fund II as of this morning?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn04",
+   "domain": "fundraising",
+   "question": "Which law firm drafted the documents for Brindlecap's seed round?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn05",
+   "domain": "investors",
+   "question": "How much has Mirebeck committed to Fund II?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn06",
+   "domain": "investors",
+   "question": "What did we report to LPs as the value change of the portfolio in Q2 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn07",
+   "domain": "investors",
+   "question": "What is Lucan Dray-Hollis's private mobile number?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vn08",
+   "domain": "investors",
+   "question": "Has Ostrell Partners made up its mind about us today?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn09",
+   "domain": "research",
+   "question": "How many people did we interview for the Quorvex customer study?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn10",
+   "domain": "research",
+   "question": "What were the final results of the second Fennimoor pilot for the whole period?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn11",
+   "domain": "research",
+   "question": "What is the battery at Fennimoor's depot charged to right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn12",
+   "domain": "research",
+   "question": "What are the names of the warehouse managers who told us they ignore alarms?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vn13",
+   "domain": "strategy",
+   "question": "What was Ollivane's average monthly cash burn in Q3 2025?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vn14",
+   "domain": "strategy",
+   "question": "How large would the growth vehicle after Fund II be?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vn15",
+   "domain": "strategy",
+   "question": "What were the studio's theme budget shares in 2024?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn16",
+   "domain": "strategy",
+   "question": "How many Danish clinics are paying for Quorvex as of today?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn17",
+   "domain": "market-intelligence",
+   "question": "How much did European dental clinics spend on practice software in 2025?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vn18",
+   "domain": "market-intelligence",
+   "question": "What is the size in euros of the EU and UK dental practice software market we should use for Quorvex?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vn19",
+   "domain": "market-intelligence",
+   "question": "How big is the cold-chain monitoring market in Southeast Asia?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn20",
+   "domain": "market-intelligence",
+   "question": "How many customers does Tillhand have?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn21",
+   "domain": "team",
+   "question": "What pay range applies to a level 4 engineer in 2026?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vn22",
+   "domain": "team",
+   "question": "How large could the studio-wide bonus be next year?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vn23",
+   "domain": "team",
+   "question": "How many vacation days do our staff in Germany get?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn24",
+   "domain": "team",
+   "question": "What is Priyanka Solverre's home address?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vn25",
+   "domain": "finance",
+   "question": "How much money was Ollivane losing each month over the summer quarter of 2025?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vn26",
+   "domain": "finance",
+   "question": "What was Quorvex's runway at the end of June 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn27",
+   "domain": "finance",
+   "question": "What is the balance of the studio's bank account right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn28",
+   "domain": "finance",
+   "question": "What does Pennhallow Audit charge us per year?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn29",
+   "domain": "product",
+   "question": "What was Ollivane's net revenue retention in Q3 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn30",
+   "domain": "product",
+   "question": "What does Quorvex cost per clinic each month?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn31",
+   "domain": "product",
+   "question": "How many support tickets are open at Brindlecap at this moment?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn32",
+   "domain": "product",
+   "question": "What was Quorvex's monthly logo churn in Q4 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn33",
+   "domain": "engineering",
+   "question": "Who is on call right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn34",
+   "domain": "engineering",
+   "question": "Which programming language is the shared platform written in?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vn35",
+   "domain": "engineering",
+   "question": "What is Eskil Marchetti-Vaun's salary?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vn36",
+   "domain": "engineering",
+   "question": "What crash-free rate does the Brindlecap phone app need before release?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vn37",
+   "domain": "cloudflare",
+   "question": "How often is an intake-events message retried before it goes to the dead letter queue?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vn38",
+   "domain": "cloudflare",
+   "question": "After how many failed attempts does intake-consumer give up on a message?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vn39",
+   "domain": "cloudflare",
+   "question": "How many messages are waiting in the intake-events queue at the moment?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vn40",
+   "domain": "cloudflare",
+   "question": "What is our monthly Cloudflare bill?",
+   "expect": [],
+   "kind": "absent"
+  }
+ ],
+ "note": "Used to set the rules for documents. Good for regressions only."
+}
