@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts', E = 'tools/qualification.ts', B = 'tools/replay.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
@@ -176,6 +176,51 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a short pause ends a long one', T, 'until = max(until, excluded.until)', 'until = excluded.until'],
   ['the vault takes any name', X, "if (!/^[a-z][a-z0-9-]{1,63}$/.test(secretRef)) return failed();", ''],
   ['the vault passes the environment on', X, 'env: { ...env }', 'env: { ...process.env, ...env }'],
+  ['a pass at the time of a failure counts', E, 'pass.r.at <= against.r.at', 'pass.r.at < against.r.at'],
+  ['a failed receipt is not a failure', E, 'if (r.record.outcome === \'failed\') return \'failed\';', ''],
+  ['a revoked operator key counts', E, '|| r.key.revoked ||', '||'],
+  ['a revoked owner key counts', E, ' || byKind.approval.get(r.record.approval)?.key.revoked', ''],
+  ['a rejection is ignored', E, 'if (checks.some((v) => v.record.verdict === \'rejected\')) return \'rejected\';', ''],
+  ['a revoked validator counts', E, 'checks.some((v) => !v.key.revoked)', 'checks.length > 0'],
+  ['the operator checks their own work', E, 'if (key.holder === receipt.key.holder) bad(\'NOT_INDEPENDENT\');', ''],
+  ['a validation of other evidence counts', E, 'if (v.evidenceDigest !== receipt.record.evidenceDigest) bad(\'EVIDENCE_DIFFERS\');', ''],
+  ['a record from the future counts', E, 'if (at > end) bad(\'TIME_IN_FUTURE\');', ''],
+  ['a pass of another definition counts', E, 'r.operationDigest === c.operationDigest && r.toolPin === c.toolPin &&', 'r.toolPin === c.toolPin &&'],
+  ['a pass of another tool pin counts', E, ' && r.toolPin === c.toolPin && r.interfaceVersion', ' && r.interfaceVersion'],
+  ['a pass of another version counts', E, ' && r.interfaceVersion === INTERFACE_VERSION).map((r): Seen', ').map((r): Seen'],
+  ['one piece of evidence serves two receipts', E, 'if (evidence.has(r.evidenceDigest)) bad(\'EVIDENCE_REUSED\');', ''],
+  ['evidence ends a moment early', E, 'end - pass.r.at > trust.maxAgeDays', 'end - pass.r.at >= trust.maxAgeDays'],
+  ['a signature does not cover the record', E, '\\n${digestOf(record)}`', '`'],
+  ['a rehearsal is signed like a live read', E, '/3/${mode}', '/3/'],
+  ['any role signs any record', E, 'if (!ROLES[kind].includes(key.role)) bad(\'SIGNER_NOT_ALLOWED\');', ''],
+  ['the issues keep the order of the records', E, '[...new Set(issues)].sort()', '[...new Set(issues)]'],
+  ['a tie depends on the order of the records', E, '|| (b.r.at === a.r.at && b.r.id < a.r.id)', ''],
+  ['a validation before the receipt counts', E, 'if (at < receipt.at) bad(\'BEFORE_RECEIPT\');', ''],
+  ['a receipt from another account counts', E, 'approval.scopeDigest !== r.scopeDigest || ', ''],
+  ['an approval covers another definition', E, ' && o.operationDigest === r.operationDigest', ''],
+  ['an approval has no limit of requests', E, 'if (n > (byKind', 'if (n < 0 && n > (byKind'],
+  ['an unchecked refusal is shown', E, '&& judge(r) === \'passed\')', ')'],
+  ['a ledger from the future is read', E, 'options.nowMs !== undefined && end > options.nowMs', 'false'],
+  ['a pass outweighs a failure through another client', E, '\'conflict\', \'failed\', \'rejected\', \'withdrawn\', \'qualified\',', '\'qualified\', \'conflict\', \'failed\', \'rejected\', \'withdrawn\','],
+  ['one key belongs to two people', E, 'if ((holders.get(k.publicKey) ?? k.holder) !== k.holder)', 'if (false)'],
+  ['any link is a reference', E, 'if (\'reference\' in record && !publicReference(record.reference))', 'if (false)'],
+  ['anybody works under an approval', E, 'approval.operator !== key.holder || ', ''],
+  ['a contradiction is not named', E, 'new Set(same.map((s) => s.is)).size > 1', 'false'],
+  ['the evidence keeps real names', B, 'return `x${h.slice(0, 16)}`;', 'return value;'],
+  ['the evidence keeps texts of errors', B, '? \'not authorized\' : \'\' });', '? \'not authorized\' : String(at(e, \'message\')) });'],
+  ['the evidence keeps numbers', B, '(v === 0 ? 0 : Number.isSafeInteger(v) ? 1 : 1.5)', 'v'],
+  ['a leak in the evidence is not looked for', B, 'fail(\'REDACTION_LEAK\', \'a value is still in the evidence\');', 'void v;'],
+  ['evidence that replays differently is kept', B, 'fail(\'REDACTION_CHANGED\', \'the connector answers differently without the real values\');', ';'],
+  ['a replay does not compare the requests', B, 'digestOf(plain(r)) !== digestOf(x.request)', 'false'],
+  ['a replay may leave requests over', B, 'if (wrong || used !== b.exchanges.length)', 'if (wrong)'],
+  ['evidence of the mock counts as live', B, 'if (b.synthetic !== (mode === \'fixture\')) fail(', 'if (false) fail('],
+  ['a receipt may name other evidence', B, 'if (bundleDigest(b) !== claim.evidenceDigest) fail(', 'if (false) fail('],
+  ['evidence for another operation counts', B, 'b.operation !== claim.operation || ', ''],
+  ['evidence of an old definition counts', B, 'digest !== b.operationDigest || ', ''],
+  ['a receipt may count other requests', B, 'if (b.exchanges.length !== claim.requests) fail(', 'if (false) fail('],
+  ['a failed read verifies as a pass', B, 'b.seen.some((s) => !s.ok) || ', ''],
+  ['the validator does not replay', B, 'if (digestOf(await rerun(b)) !== digestOf(b.seen)) fail(', 'if (false) fail('],
+  ['a short key makes the stand-ins', B, 'if (key.byteLength < 32)', 'if (false)'],
   ['a jurisdiction that was not asked is no gap', I, 'if (!(j in r2)) coverageGaps.push(', 'if (false) coverageGaps.push('],
   ['an unknown binding is no gap', I, 'if (!COVERED.has(String(b[\'type\'])))', 'if (false)'],
 ];
@@ -183,7 +228,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'mcp/compatibility', 'mcp/discovery', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -216,7 +261,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

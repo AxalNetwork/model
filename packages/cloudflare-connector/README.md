@@ -20,6 +20,9 @@ python3 packages/cloudflare-connector/examples/stdio_client.py
 | [Security](docs/security.md) | who may read what, credentials, refusals |
 | [Operations](docs/operations.md) | every operation with endpoint, permission, paging and plan |
 | [Qualification matrix](docs/qualification-matrix.md) | what each of the 56 operations still needs before a live test |
+| [Approval packet](docs/approval-packet.md) | what the owner decides before a live read, and the batches |
+| [Programme](docs/programme.md) | the exact plan of the live read of each operation |
+| [Runbook](docs/runbook.md) | rehearse offline, do a live read, check its evidence, troubleshoot |
 | [Checklist](docs/checklist.md) | what a live read must show, for each operation |
 | [Integration](docs/integration.md) | add it to another project: identities, accounts, clients, upgrades |
 | [Package](docs/packaging.md) | build the package, and what a host brings |

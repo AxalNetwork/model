@@ -1,5 +1,5 @@
 {
-  "interfaceVersion": "3.0.0",
+  "interfaceVersion": "3.1.0",
   "exports": {
     ".": [
       "CredentialHost",

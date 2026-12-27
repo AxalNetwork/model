@@ -3,7 +3,7 @@
  * A field may be added in 3.x. Removing one, or changing what one means, needs version 4.
  * Operations and answers are the same as in version 2. The wiring of a host changed: see docs/architecture.md.
  */
-export const INTERFACE_VERSION = '3.0.0';
+export const INTERFACE_VERSION = '3.1.0';
 
 export const RESOURCE_KINDS = ['zone', 'worker', 'd1', 'r2', 'kv', 'queue', 'durable_object', 'vectorize', 'ai_gateway', 'workflow', 'container'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];

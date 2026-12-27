@@ -1,6 +1,6 @@
 # Operator guide
 
-**Version 3.0.0.** For the person who runs the connector on a host. Proposed, not independently reviewed, and
+**Version 3.1.0.** For the person who runs the connector on a host. Proposed, not independently reviewed, and
 never used with a real account.
 
 The connector reads. It cannot create, change or delete anything at Cloudflare, and you do not need a token
@@ -97,22 +97,26 @@ The other codes are in [Security](security.md#refusals-and-recovery).
 
 ## Qualify an operation
 
-**Do not start without the written approval of the owner for a named test account.** The
-[matrix](qualification-matrix.md) shows what each operation still needs.
+**Do not start without the written approval of the owner for a named test account.** Until then, only the
+[rehearsal](runbook.md#rehearse-first-without-an-account) is allowed. It needs no account.
 
-1. Use an isolated test account without customer data. Give the token only the permission from the matrix, and an
-   end date of one day.
-2. Open a host with one target, one named resource, one granted operation and a limit of 10 requests.
-3. Run `preflight`. Only the operation under test may be ready.
-4. Work through the points of the [checklist](checklist.md) for the operation.
-5. Read once from the second account and once an unnamed resource. Both must be refused, with no request in
-   `quota.report()`.
-6. Compare the number of requests with the audit log of the account.
-7. Revoke the grant, and see the next read refused. Delete the token.
-8. Sign a receipt and give the redacted evidence to a second person, who signs a validation. Then
-   [add both to the ledger](docs.md#live-results). One person alone is no pass.
+- What the owner decides, and in which batches: [Approval packet](approval-packet.md)
+- Request, permission and limit of each operation: [Programme](programme.md)
+- The steps for the operator and for the second person: [Runbook](runbook.md)
 
 Keep no answer, account id or token in Git.
+
+## Upgrade from 3.0
+
+Install the package. Profiles, manifests, grants, tool pins and both state files stay valid. What is different:
+
+- A failed check of a credential is not repeated at once: the wait grows from 1 to 60 seconds.
+- Checks and reads of a credential's policy count in the shared rate.
+- After a quiet time, a list or a call of a client may cause one check of the credential. `maxChecks` has to have room.
+- Bucket names with `_` are refused. R2 has none.
+- A live result of 3.0 would not count for 3.1. There is none.
+
+To go back, install 3.0.0. It opens the same files.
 
 ## Upgrade from 2.0
 

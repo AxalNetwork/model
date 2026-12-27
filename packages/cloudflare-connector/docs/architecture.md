@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed, not independently reviewed. Issue #31. Interface version 3.0.0.
+**Status:** proposed, not independently reviewed. Issue #31. Interface version 3.1.0.
 
 One typed connector that any project can use to read its own Cloudflare configuration. It is read-only,
 works offline against a mock, and has never been run against a real account.

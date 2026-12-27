@@ -6,7 +6,7 @@ published, and no license has been granted: both packages are `private` and `UNL
 | Package | Version | Contains | Depends on |
 | --- | --- | --- | --- |
 | `@axalnetwork/engineering-contracts` | 1.0.0 | errors, time, canonical JSON, digests, schema compilation, secret scan | `ajv` 8.20.0 |
-| `@axalnetwork/cloudflare-connector` | 3.0.0 | three entry points, see below | the contracts, exactly 1.0.0 |
+| `@axalnetwork/cloudflare-connector` | 3.1.0 | three entry points, see below | the contracts, exactly 1.0.0 |
 
 They need Node 22.24 or 24. The contracts are packed by `scripts/pack.ts` of the repository, so both ways to
 build them give the same bytes.
@@ -33,7 +33,7 @@ them in `package.json`:
 ```json
 { "dependencies": {
   "@axalnetwork/engineering-contracts": "file:../packages/axalnetwork-engineering-contracts-1.0.0.tgz",
-  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-3.0.0.tgz"
+  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-3.1.0.tgz"
 } }
 ```
 
