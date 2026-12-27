@@ -51,15 +51,16 @@ test('the example host verifies its credential and reads through the HTTP transp
   const signed = signedManifest(w, 'alpha-read');
   const host = {
     engine: w.security.engine, grant, repository: REPOSITORY, runId: 'example', sign: (digest: string) => attest(signerOf(grant.granteeId), { purpose: 'request', project: PROJECT, digest }, w.clock),
-    profiles: [profile], project: 'project-a', manifests: [signed], owners: ownerKeys, store: { read: async () => 'synthetic-secret-value-0001' }, statePath: join(dir, 'state.db'), cursorKey: new Uint8Array(32), clock: w.clock,
+    profiles: [profile], project: 'project-a', manifests: [signed], owners: ownerKeys, store: { read: async () => 'synthetic-secret-value-0001' }, statePath: join(dir, 'state.db'), quotaPath: join(dir, 'quota.db'), maxRequests: 100, maxChecks: 20, money: null, cursorKey: new Uint8Array(32), clock: w.clock,
     fetch: async (url: string) => { urls.push(url); const r = json({ success: true, errors: [], result: url.endsWith('/verify') ? { id: signed.manifest.tokenId, status: 'active' } : [{ name: 'api', config: { dimensions: 3, metric: 'cosine' } }] }); return new Response(Buffer.from(r.body)); },
   };
   try {
-    const { connector, credentials, close } = await openProject(host);
+    const { connector, credentials, quota, close } = await openProject(host);
     const a = await connector.invoke('vectorize.list', { target: 'main' });
     assert.ok(a.ok && a.data.items[0]?.['name'] === 'api');
     const account = `https://api.cloudflare.com/client/v4/accounts/${w.alpha.id}`;
     assert.deepEqual(urls, [`${account}/tokens/verify`, `${account}/vectorize/v2/indexes`]);
+    assert.deepEqual(quota.report().map((q) => [q.answered, q.remaining]).sort(), [[1, 19], [1, 99]], 'the check and the read each count, under separate limits');
     credentials.revoke('alpha-read');
     const b = await connector.invoke('vectorize.list', { target: 'main' });
     assert.deepEqual([b.ok || b.code, urls.length], ['CREDENTIAL_UNAVAILABLE', 2]);

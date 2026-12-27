@@ -8,6 +8,7 @@ export { createConnector, createHostReader, DEFAULT_LIMITS, type ConnectorOption
 export { assertSeparated, describeRead, OUTSIDE, parseProfile } from './security/profile.ts';
 export { CredentialHost, manifestDigest, signManifest, verifyToken, type CredentialHostOptions, type CredentialManifest, type LeaseView, type PermissionEvidence, type PermissionEvidencePort, type SecretStore, type SignedManifest } from './security/credentials.ts';
 export { commandVault, type CommandVaultOptions } from './security/vault.ts';
+export { credentialBinding, RequestQuota, type QuotaScope, type QuotaView } from './security/quota.ts';
 export { MemoryCredentialState, MemoryRate, RATE_WINDOW_MS, SharedState, type CredentialState } from './security/rate.ts';
 export { createHttpTransport } from './transport/http.ts';
 export { nodeIdOf, readInventory, reconcile, staleSources, type Conflict, type CoverageGap, type Gap, type Intended, type Inventory, type InventoryEdge, type InventoryNode, type InventorySource } from './inventory/inventory.ts';

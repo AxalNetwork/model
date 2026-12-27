@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
@@ -56,7 +56,9 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an approval covers any table', P, ', operationDigest, params, inputDigest) :', ', operationDigest) :'],
   ['the grant ignores the project', P, '`cloudflare/${profile.project}/${op.id}:${target.alias}`', '`cloudflare/project-a/${op.id}:${target.alias}`'],
   ['a profile is not checked', P, "if (!isProfile(value)) return bad('the profile does not match its schema');", ''],
-  ['one credential serves two accounts', P, "if ((credentials.get(t.credentialRef) ?? t.accountId) !== t.accountId) bad(`the credential of ${t.alias} is used for two accounts`);", ''],
+  ['one credential serves two accounts', P, "if (other.accountId !== t.accountId) bad(`the credential of ${t.alias} is used for two accounts`);", ''],
+  ['one credential serves two environments', P, "if (other.environment !== t.environment) bad(`the credential of ${t.alias} is used for two environments`);", ''],
+  ['two projects use one credential', P, "bad('two projects use the same credential');", ';'],
   ['a foreign account in an answer passes', R, "if (op.result.account !== undefined && at(item, op.result.account) !== target.accountId) return refuse('RESPONSE_SCOPE');", ''],
   ['another resource in an answer passes', R, "if (wanted !== null && key !== wanted) return refuse('RESPONSE_SCOPE');", ''],
   ['a hidden reference is shown', R, 'if (inScope(c.target, f.kind, f.by, v, typeof place === \'string\' ? place : undefined)) return', 'if (true) return'],
@@ -81,8 +83,32 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a refusal is tried again', C, '!REPEATABLE.has(error.code) || ', ''],
   ['a long pause is waited out', C, 'if (wait > retry.maxWaitMs) throw error;', ''],
   ['the rate is not reserved', C, "const wait = rate.reserve(keys);\n      if (wait > 0) refuse('RATE_LIMITED', wait);", ''],
-  ['a budget is not asked', C, "reservation = options.budget.reserve(r.use) ?? refuse('BUDGET_EXHAUSTED');", "reservation = options.budget.reserve(r.use);"],
-  ['a budget is not settled', C, 'options.budget?.settle(reservation, used);', ''],
+  ['a connector starts without a budget', C, "throw new AxalError('BUDGET_REQUIRED', 'a connector does not start without a request budget');", ';'],
+  ['a refused budget is ignored', C, "if (!place.ok) { used.refusal = place.code; return refuse('BUDGET_EXHAUSTED'); }\n    const { id } = place;", "const id = place.ok ? place.id : '';"],
+  ['a new attempt is not admitted', C, 'signal, () => admit(attempt)); }', "signal, () => (attempt === 1 ? admit(attempt) : { dispatch: () => true, answered() {}, end() {} })); }"],
+  ['a next page is not admitted', C, '(attempt) => takeTicket(r, receipt, page, attempt, used)', '(attempt) => (page === 1 ? takeTicket(r, receipt, page, attempt, used) : { dispatch: () => true, answered() {}, end() {} })'],
+  ['one admission sends twice', C, "if (!mine.dispatch()) return refuse('INTERNAL');", 'mine.dispatch();'],
+  ['a lost answer gives its place back', C, "outcome = 'unknown'; used.requests += 1;", 'used.requests += 1;'],
+  ['a budget is not settled', C, 'budget.settle(id, outcome);', ''],
+  ['a budget fault is tried again', C, "used.refusal = 'BUDGET_UNAVAILABLE'; return refuse('INTERNAL');", "used.refusal = 'BUDGET_UNAVAILABLE'; throw new Error('x');"],
+  ['a limit is opened again with more', Q, "(known['max'] !== maxRequests || known['closed'] !== 0)", "known['closed'] !== 0"],
+  ['a full quota admits', Q, "return { ok: false, code: 'QUOTA_EXHAUSTED' };", ';'],
+  ['unknown requests are not counted', Q, "WHERE state <> 'not_sent') AS counted", "WHERE state IN ('open', 'answered')) AS counted"],
+  ['open requests are not counted', Q, "WHERE state <> 'not_sent') AS counted", "WHERE state IN ('unknown', 'answered')) AS counted"],
+  ['a closed quota admits', Q, "if (quota['closed'] !== 0) return", 'if (false) return'],
+  ['processes count a quota apart', Q, "this.#db.exec('BEGIN IMMEDIATE');\n    try { const value = work(); this.#db.exec('COMMIT'); return value; } catch (error) { this.#db.exec('ROLLBACK'); throw error; }", 'return work();'],
+  ['a late refund is taken', Q, "(state === 'unknown' && outcome === 'answered')", "state === 'unknown'"],
+  ['a quota ignores the environment', Q, 's.accountId, s.environment, s.binding', 's.accountId, s.binding'],
+  ['a quota ignores the grant', Q, 's.environment, s.binding]', 's.environment]'],
+  ['a request without money keeps going', L, "if (error instanceof AxalError) return { ok: false, code: error.code };", 'if (error instanceof AxalError) return place;'],
+  ['a request without money keeps its place', L, "quota.settle(place.id, 'not_sent');", ''],
+  ['a lost answer frees its money', L, "if (outcome === 'unknown') ledger.markUnknown", 'if (false) ledger.markUnknown'],
+  ['a request is reserved twice for one price', L, "if (status !== 'created')", 'if (false)'],
+  ['a credential check is free', V, "if (!place.ok) return unavailable('the budget allows no check of the credential');", "if (!place.ok) return send();"],
+  ['a credential serves another project', C, '(claims.project ?? profile.project) !== profile.project || ', ''],
+  ['a credential serves another environment', C, '(claims.environment ?? environment) !== environment', 'false'],
+  ['a rotation moves a credential', V, "return bad('a credential stays with its project, environment and account');", ';'],
+  ['anything from the vault is a token', V, "if (!isSecret(secret)) return unavailable('the vault did not return a token');", ''],
   ['a window has no limit', C, "if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID');", ''],
   ['the provider refusal is not reported', C, 'credentials.rejected?.(credentialRef);', ''],
   ['a hanging verification hangs the call', C, 'await Promise.race([work, stopped]);', 'await work;'],
@@ -128,7 +154,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory'];
+const FILES = ['testing/budget', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -159,7 +185,7 @@ try {
       const source = readFileSync(path, 'utf8');
       if (source.split(from).length !== 2) throw new Error(`the mutation "${what}" does not match exactly one place`);
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

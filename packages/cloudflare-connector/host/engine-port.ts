@@ -29,6 +29,9 @@ export const resourceOf = (use: Pick<Use, 'approval' | 'resourceId'>): Resource 
 export function engineAuthorization(o: EnginePortOptions): AuthorizationPort {
   const { engine, grant } = o;
   let sequence = 0;
+  // The cost is null, which the engine reads as unknown and never as zero. How many requests a read needs
+  // is not known here. `ledgerBudget` reserves the money for each request instead, and one layer only may
+  // hold it. If the policy demands a cost for these capabilities, the engine refuses with COST_REQUIRED.
   const request = (use: Use, approval: Approval | null, id: string): AuthorizationRequest => ({
     schemaVersion: '1.0.0', kind: 'AuthorizationRequest', id, project: engine.project, repository: o.repository, sourceSha: grant.sourceSha, taskId: grant.taskId, policyVersion: engine.policy.version,
     principalId: grant.granteeId, capability: use.capability, resource: { ...resourceOf(use), dataClass: 'internal_engineering' }, grantId: grant.id, approval, fence: null, cost: null, issuedAt: nowUtc(o.clock),

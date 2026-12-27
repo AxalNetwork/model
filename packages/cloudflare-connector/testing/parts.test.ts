@@ -52,12 +52,13 @@ test('profiles are checked, and two projects cannot claim one resource', () => {
   const bad: ((p: ProjectProfile & Record<string, unknown>) => void)[] = [
     (p) => { p['extra'] = 1; }, (p) => { p.targets = []; }, (p) => { p.targets[0]!.accountId = 'x'; }, (p) => { p.targets.push(structuredClone(p.targets[0]!)); }, (p) => { p.targets[0]!.resources.zone = '*'; },
     (p) => { p.targets[0]!.resources.zone = [{ name: 'a.example', id: 'not-a-zone-id' }]; }, (p) => { p.targets[0]!.resources.worker = [{ name: 'a', id: '../b' }]; }, (p) => { p.targets[0]!.resources.kv = [{ name: 'a', id: '1' }, { name: 'a', id: '2' }]; },
-    (p) => { p.targets.push({ ...targetOf(w.beta, 'other', 'alpha-read', ['api']) }); }, (p) => { Object.assign(p.targets[0]!.resources, { secrets: '*' }); }, (p) => { Object.assign(p.targets[0]!, { environment: 'prod' }); },
+    (p) => { p.targets.push({ ...targetOf(w.beta, 'other', 'alpha-read', ['api']) }); }, (p) => { p.targets.push({ ...targetOf(w.alpha, 'other', 'alpha-read', ['web'], 'staging') }); }, (p) => { Object.assign(p.targets[0]!.resources, { secrets: '*' }); }, (p) => { Object.assign(p.targets[0]!, { environment: 'prod' }); },
   ];
   bad.forEach((edit, i) => { const p = good() as ProjectProfile & Record<string, unknown>; edit(p); assert.throws(() => parseProfile(p), { code: 'PROFILE_INVALID' }, String(i)); });
-  const other = (names: string[] | '*') => profileOf('project-b', [targetOf(w.alpha, 'main', 'alpha-read', names)]);
+  const other = (names: string[] | '*', credentialRef = 'other-read') => profileOf('project-b', [targetOf(w.alpha, 'main', credentialRef, names)]);
   const noZones = (p: ProjectProfile): ProjectProfile => { for (const t of p.targets) delete t.resources.zone; return p; };
   assert.doesNotThrow(() => assertSeparated([noZones(good()), noZones(other(['web']))]));
+  assert.throws(() => assertSeparated([noZones(good()), noZones(other(['web'], 'alpha-read'))]), /same credential/);
   assert.throws(() => assertSeparated([good(), other(['web'])]), /same zone/);
   assert.throws(() => assertSeparated([noZones(good()), noZones(other(['api']))]), /same worker/);
   assert.throws(() => assertSeparated([noZones(good()), noZones(other('*'))]), /every worker/);

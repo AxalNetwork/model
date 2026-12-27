@@ -118,7 +118,7 @@ test('a grant for one project does not serve another project on the same engine'
   assert.equal(code(await w.open(b.profile, a.grant).invoke('workers.list', { target: 'main' })), 'NOT_AVAILABLE');
   assert.equal(w.mock.sent.length, 0);
   const port = (project: string) => ({ project, binding: '', authorize: () => ({ allowed: false as const, code: '' }), recheck: () => null, visible: () => false, record: () => '' });
-  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering });
+  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota });
   assert.ok(make('project-a'));
   assert.throws(() => make('project-b'), /another project/);
 });
@@ -466,7 +466,7 @@ test('nothing is returned when the audit entry cannot be written', async () => {
 
 test('discovery shows what the caller can use now, and costs no use of the grant', () => {
   const w = new ConnectorWorld();
-  const { connector } = w.connect({ operations: ['workers.list', 'kv.list'], targets: (a) => [targetOf(a, 'main', 'alpha-read', ['api']), { ...targetOf(a, 'empty', 'alpha-read', []), environment: 'staging' }] });
+  const { connector } = w.connect({ operations: ['workers.list', 'kv.list'], targets: (a) => [targetOf(a, 'main', 'alpha-read', ['api']), { ...targetOf(a, 'empty', 'alpha-staging', []), environment: 'staging' }] });
   const entries = w.security.engine.audit.entries().length;
   const found = connector.discover();
   assert.deepEqual(found.map((d) => [d.operation.id, d.targets]), [['kv.list', ['main']], ['workers.list', ['main']]]);

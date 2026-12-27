@@ -9,11 +9,13 @@ import type { Connector, ProjectProfile, Target } from '../architecture/types.ts
 import { brokerRendering, classifyCloudflare, engineAuthorization } from '../host/index.ts';
 import { hostOperations } from '../architecture/host-operations.ts';
 import type { HostReader } from '../architecture/host-records.ts';
+import { RequestQuota } from '../security/quota.ts';
 import { describeRead } from '../security/profile.ts';
 import { buildAccount, MockCloudflare, type Account } from './mock-cloudflare.ts';
-import { profileOf, SyntheticCredentials, targetOf } from './portable.ts';
+import { openQuota, profileOf, SyntheticCredentials, targetOf } from './portable.ts';
 
 export { entriesOf, profileOf, READ_GROUPS, SyntheticCredentials, targetOf } from './portable.ts';
+export { openQuota } from './portable.ts';
 export const registry = createRegistry(coreOperations);
 export const hostRegistry = createHostRegistry(hostOperations);
 
@@ -30,6 +32,8 @@ export class ConnectorWorld {
   readonly mock: MockCloudflare;
   readonly security: World;
   readonly credentials: SyntheticCredentials;
+  /** The request budget of every project. It has room for all tests; pass `host.budget` to test a limit. */
+  readonly quota: RequestQuota;
   readonly #approved = new Map<string, { decisionId: string; subjectId: string; subjectDigest: string }>();
   #runs = 0;
   constructor(options: { extra?: number; clock?: ManualClock } = {}) {
@@ -38,9 +42,10 @@ export class ConnectorWorld {
     // Each credential opens both accounts, so only the connector keeps them apart.
     const both = [this.alpha.id, this.beta.id];
     this.mock = new MockCloudflare([this.alpha, this.beta], { 'synthetic-credential-alpha': both, 'synthetic-credential-beta': both });
-    this.credentials = new SyntheticCredentials().add('alpha-read', 'synthetic-credential-alpha', { accountId: this.alpha.id }).add('beta-read', 'synthetic-credential-beta', { accountId: this.beta.id })
+    this.credentials = new SyntheticCredentials().add('alpha-read', 'synthetic-credential-alpha', { accountId: this.alpha.id }).add('alpha-staging', 'synthetic-credential-alpha', { accountId: this.alpha.id }).add('beta-read', 'synthetic-credential-beta', { accountId: this.beta.id })
       .add('alpha-posture', 'synthetic-credential-alpha', { accountId: this.alpha.id, permissionGroups: [...new Set(hostOperations.flatMap((o) => o.permission.anyOf))] });
     this.security = new World({ classify: classifyCloudflare, ...(options.clock ? { clock: options.clock } : {}) });
+    this.quota = new RequestQuota(':memory:', this.security.clock);
   }
   get clock(): ManualClock { return this.security.clock; }
 
@@ -66,7 +71,7 @@ export class ConnectorWorld {
       engine: this.security.engine, project: profile.project, grant, repository: REPOSITORY, clock: this.clock, runId: `run-${++this.#runs}`,
       sign: (digest) => attest(signerOf(grant.granteeId), { purpose: 'request', project: PROJECT, digest }, this.clock), approvalFor: (use) => this.#approved.get(use.resourceId) ?? null,
     });
-    return { registry: reg, profile, authorization, credentials: this.credentials, rendering: brokerRendering, rest: this.mock, graphql: this.mock, clock: s.clock ?? this.clock, cursorKey: Buffer.from(sha256(`synthetic cursor key ${profile.project}`).slice(-64), 'hex'), ...(s.limits ? { limits: s.limits } : {}), ...s.host };
+    return { registry: reg, profile, authorization, budget: s.host?.budget ?? openQuota(this.quota, profile, authorization.binding), credentials: this.credentials, rendering: brokerRendering, rest: this.mock, graphql: this.mock, clock: s.clock ?? this.clock, cursorKey: Buffer.from(sha256(`synthetic cursor key ${profile.project}`).slice(-64), 'hex'), ...(s.limits ? { limits: s.limits } : {}), ...s.host };
   }
   /** What a person does for one exact read: a grant for its resource and a signed decision on its description. */
   approve(profile: ProjectProfile, operationId: string, input: Record<string, unknown>, principal: SyntheticPrincipal = 'agent:reader-1', project = 'project-a'): { connector: Connector; decisionId: string } {

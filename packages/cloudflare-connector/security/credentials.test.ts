@@ -12,7 +12,9 @@ import { ConnectorWorld, READ_GROUPS, targetOf } from '../testing/world.ts';
 import { syntheticKey } from '../../../security/testing.ts';
 import { CredentialHost, type CredentialHostOptions, type PermissionEvidence } from './credentials.ts';
 import { MemoryCredentialState, MemoryRate, RATE_WINDOW_MS, SharedState } from './rate.ts';
+import { credentialBinding, RequestQuota } from './quota.ts';
 import { commandVault } from './vault.ts';
+import { vaultProblems } from '../testing/vault-contract.ts';
 
 const MIN = 60_000;
 const SECRET = 'synthetic-credential-alpha', SECOND = 'synthetic-credential-beta';
@@ -26,10 +28,14 @@ function setup(options: Partial<CredentialHostOptions> = {}) {
   w.mock.tokens.set(SECOND, { id: id32('token', '2'), status: 'active' });
   const log: Record<string, unknown>[] = [];
   let reads = 0;
-  const make = (more: Partial<CredentialHostOptions> = {}) => new CredentialHost({ store: { read: async (name) => { reads += 1; return vault.get(name) ?? Promise.reject(new Error(`no ${name}`)); } }, rest: w.mock, owners: ownerKeys, clock: w.clock, audit: (e) => { log.push(e); }, ...options, ...more });
+  // The checks of a credential have a budget of their own.
+  const quota = new RequestQuota(':memory:', w.clock);
+  const limit = (maxRequests: number, ref = REF) => quota.open({ project: 'project-a', accountId: w.alpha.id, environment: 'production', binding: credentialBinding(ref) }, maxRequests);
+  if (!options.budget) limit(1000);
+  const make = (more: Partial<CredentialHostOptions> = {}) => new CredentialHost({ budget: quota, store: { read: async (name) => { reads += 1; return vault.get(name) ?? Promise.reject(new Error(`no ${name}`)); } }, rest: w.mock, owners: ownerKeys, clock: w.clock, audit: (e) => { log.push(e); }, ...options, ...more });
   const host = make();
   const connect = (credentials = host) => w.connect({ host: { credentials } }).connector;
-  return { w, vault, log, host, make, connect, reads: () => reads, verifications: () => w.mock.sent.filter((s) => s.path.endsWith('/tokens/verify')).length };
+  return { w, vault, log, quota, limit, host, make, connect, reads: () => reads, verifications: () => w.mock.sent.filter((s) => s.path.endsWith('/tokens/verify')).length };
 }
 const list = async (c: ReturnType<ReturnType<typeof setup>['connect']>, id = 'workers.list', input = {}) => { const a = await c.invoke(id, { target: 'main', ...input }); return a.ok ? 'OK' : a.code; };
 
@@ -58,7 +64,7 @@ test('a manifest is refused when it is unsigned, changed, too broad, outside its
     ['a wider permission', { ...good, manifest: { ...good.manifest, permissionGroups: [...good.manifest.permissionGroups, 'Billing Read'] } }],
     ['a write permission', signedManifest(s.w, REF, { permissionGroups: ['Workers Scripts Write'] })], ['a mixed permission', signedManifest(s.w, REF, { permissionGroups: [...READ_GROUPS, 'DNS Write'] })],
     ['an old one', signedManifest(s.w, REF, { expiresAt: toUtc(now) })], ['a future one', signedManifest(s.w, REF, { issuedAt: toUtc(now + 1) })], ['no time', signedManifest(s.w, REF, { expiresAt: 'soon' })],
-    ['an unknown field', { ...good, manifest: { ...good.manifest, secret: 'x' } }], ['no signature', { manifest: good.manifest, keyId: 'owner-key' }], ['nothing', null], ['a wrong account', signedManifest(s.w, REF, { accountId: 'x' })],
+    ['an unknown field', { ...good, manifest: { ...good.manifest, secret: 'x' } }], ['no signature', { manifest: good.manifest, keyId: 'owner-key' }], ['nothing', null], ['no project', { ...good, manifest: Object.fromEntries(Object.entries(good.manifest).filter(([k]) => k !== 'project')) }], ['an unknown environment', signedManifest(s.w, REF, { environment: 'prod' as never })], ['a wrong account', signedManifest(s.w, REF, { accountId: 'x' })],
   ];
   for (const [why, manifest] of bad) await assert.rejects(s.host.install(manifest), { code: 'MANIFEST_INVALID' }, why);
   assert.deepEqual([s.w.mock.sent.length, s.reads()], [0, 0], 'nothing was read or sent for a bad manifest');
@@ -341,4 +347,58 @@ test('no part of a verification error reaches the caller', async () => {
   const leaky: RestTransport = { send: async (_, o) => { throw new Error(`failed with ${o.credential}`); } };
   const s = setup({ rest: leaky });
   await assert.rejects(s.host.install(signedManifest(s.w, REF)), (e: Error & { cause?: unknown }) => !String(e.stack).includes(SECRET) && e.cause === undefined);
+});
+
+test('a credential serves one project and one environment, and a rotation cannot move it', async () => {
+  const s = setup();
+  await s.host.install(signedManifest(s.w, REF));
+  assert.deepEqual([s.host.describe(REF)?.project, s.host.describe(REF)?.environment, s.host.status()[0]?.project], ['project-a', 'production', 'project-a']);
+  const before = s.w.mock.sent.length;
+  const b = s.w.connect({ project: 'project-b', host: { credentials: s.host } }).connector;
+  assert.deepEqual([await list(b), b.discover().length], ['CREDENTIAL_SCOPE', 0]);
+  const staging = s.w.connect({ host: { credentials: s.host }, targets: (a) => [targetOf(a, 'main', REF, ['api'], 'staging')] }).connector;
+  assert.deepEqual([await list(staging), staging.discover().length], ['CREDENTIAL_SCOPE', 0]);
+  assert.equal(s.w.mock.sent.length, before);
+  for (const change of [{ project: 'project-b' }, { environment: 'staging' as const }, { accountId: s.w.beta.id }]) await assert.rejects(s.host.install(signedManifest(s.w, REF, { revision: 2, ...change })), { code: 'MANIFEST_INVALID' }, JSON.stringify(change));
+  assert.equal(await list(s.connect()), 'OK', 'the old one still serves');
+  await assert.rejects(s.host.install({ ...signedManifest(s.w, REF), manifest: { ...signedManifest(s.w, REF).manifest, schemaVersion: '1.0.0' } }), { code: 'MANIFEST_INVALID' }, 'an older form names no project');
+});
+
+test('a token is ended by its id alone, for every host with the same state', async () => {
+  const s = setup();
+  const state = new SharedState(':memory:', s.w.clock);
+  const [serving, operator] = [s.make({ state, rate: state }), s.make({ state, rate: state })];
+  await serving.install(signedManifest(s.w, REF));
+  operator.revokeToken(id32('token', '1'));
+  assert.equal(await list(s.connect(serving)), 'CREDENTIAL_UNAVAILABLE');
+  assert.equal(serving.status()[0]?.state, 'revoked');
+  await assert.rejects(serving.install(signedManifest(s.w, REF, { revision: 2 })), { code: 'MANIFEST_INVALID' });
+  assert.throws(() => operator.revokeToken('all'), { code: 'TOKEN_ID_INVALID' });
+  assert.equal(s.log.at(-1)?.['event'], 'cloudflare.credential.revoked');
+});
+
+test('a call that ends stops the read of the vault', async () => {
+  const s = setup();
+  let ended = false, hang = false;
+  const host = s.make({ store: { read: (_, signal) => (hang ? new Promise((_r, reject) => signal.addEventListener('abort', () => { ended = true; reject(new Error('stopped')); }, { once: true })) : Promise.resolve(SECRET)) } });
+  await host.install(signedManifest(s.w, REF));
+  hang = true;
+  const { connector } = s.w.connect({ host: { credentials: host }, limits: { timeoutMs: 20 } });
+  assert.deepEqual([await list(connector), ended], ['TIMEOUT', true]);
+});
+
+test('every vault keeps the same contract, and the check of that contract finds a bad one', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'connector-vault-contract-')), tool = join(dir, 'tool.mjs');
+  try {
+    writeFileSync(tool, `if (process.argv[2] === 'alpha-token-1') console.log(${JSON.stringify(SECRET)}); else { console.error(${JSON.stringify(SECRET)}); process.exit(44); }`);
+    const known = { ref: 'alpha-token-1', missing: 'no-such-token' };
+    assert.deepEqual(await vaultProblems(commandVault({ command: [process.execPath, tool] }), known), []);
+    const bad: [RegExp, Parameters<typeof vaultProblems>[0]][] = [
+      [/not a token/, { read: async () => 'two\nlines of text here' }], [/missing secret/, { read: async () => SECRET }],
+      [/repeats/, { read: async (ref) => { if (ref === known.ref) return SECRET; throw new Error(`not ${SECRET}`); } }],
+      [/unsafe name/, { read: async (ref) => { if (ref === known.missing) throw new Error('none'); return SECRET; } }],
+      [/ended call/, { read: async (ref) => { if (ref !== known.ref) throw new Error('none'); return SECRET; } }],
+    ];
+    for (const [want, store] of bad) assert.match((await vaultProblems(store, known)).join('; '), want);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
