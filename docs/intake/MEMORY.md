@@ -50,6 +50,8 @@ dependencies and newer decisions. With the facts to hand it checks more:
 - **Is it genuine?** A decision must be signed, still stand, and come from someone who may take each of its actions. A review
   must be signed by an active principal with the review role. That principal must answer to another controller than the author,
   so two sessions of one account are never independent. The same holds for the author of the change that the lesson is about. `ReviewProofs` keeps the reviewers' signatures.
+  **Whoever admits a lesson or settles a conflict must be just as independent.** Someone with two accounts can no longer write with one and admit
+  with the other. If a controller changes later, or a person leaves the directory, the lesson is hidden at the next read.
   A reviewer takes a review back with `withdraw`, signed as `revocation` over `withdrawalOf(review)`. That is final.
 - **May the source be used now?** The rights gate is asked for each source. A lapsed permission, a denial, another purpose, a
   new revision or a withdrawal by bytes hides the lesson. If the rights cannot be read, nothing is served.

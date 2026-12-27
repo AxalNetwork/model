@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ManualClock, openDatabase, seal, type ContractRecord, type Decision, type Review } from '#shared';
-import { parseDirectory } from '../../../security/index.ts';
+import { deriveId, ManualClock, openDatabase, seal, type ContractRecord, type Decision, type Review } from '#shared';
+import { parseDirectory, type Directory } from '../../../security/index.ts';
 import { directoryDocument, HOUR, signerOf, World } from '../../../security/testing.ts';
 import { attest } from '../../../security/index.ts';
 import { appendRevocation, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
-import { ACTIVATE, ADMIT, buildGeneration, ExperienceStore, GenerationStore, ReviewProofs, signedTrust, withdrawalOf } from '../index.ts';
+import { ACTIVATE, ADMIT, buildGeneration, ExperienceStore, GenerationStore, ReviewProofs, signedTrust, withdrawalOf, type CodeState } from '../index.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { code, decisionOn, FILE, find, guard, KEY, lesson, NOW, reviewOf, throwsCode } from './support.ts';
+import { apart } from '../admission.ts';
+import { choose, code, decisionOn, FILE, find, guard, KEY, lesson, NOW, reviewOf, throwsCode } from './support.ts';
 
 const PURPOSE = 'internal_engineering_research', REVIEWER = 'agent:reviewer-1', WRITER = 'agent:writer-1';
 const REVISION = lesson().records.flatMap((r) => (r.kind === 'SourceRef' ? [r.revision] : []))[0]!;
@@ -18,11 +19,18 @@ const allow = (over: Partial<RightsDecision> = {}): RightsDecision[] => (['stora
 const reseal = (r: Review, id: string): Review => { const { digest: _old, schemaVersion: _v, ...draft } = r; return seal<'Review'>({ ...draft, actor: { ...r.actor, id } } as never); };
 
 /** The real authorization engine, real signatures and the real rights gate. Only the people are invented. */
-function signed() {
-  const clock = new ManualClock(NOW), world = new World({ clock }), db = openDatabase(':memory:', { clock });
+type Who = ReturnType<typeof directoryDocument>['principals'][number];
+/** The directory with one entry changed, or taken out by returning `null`. */
+const people = (id: string, change: (p: Who) => Who | null) => { const d = directoryDocument(); return parseDirectory({ ...d, principals: d.principals.flatMap((p) => (p.id === id ? [change(p)].filter((x) => x !== null) : [p])) }); };
+const under = (id: string, controller: string) => people(id, (p) => ({ ...p, controller } as Who));
+const APPROVER = 'human:approver-1';
+function signed(o: { directory?: Directory; path?: string } = {}) {
+  const clock = new ManualClock(NOW), world = new World({ clock }), db = openDatabase(o.path ?? ':memory:', { clock });
+  /** Who answers to whom, as this machine knows it now. */
+  const known = { directory: o.directory ?? parseDirectory(directoryDocument()) };
   const proofs = new ReviewProofs(db, world.engine), rights = { decisions: allow(), ledger: [] as LedgerEntry[], broken: false };
   const trust = signedTrust({
-    project: world.engine.project, policyVersion: world.policy.version, authority: world.engine, directory: parseDirectory(directoryDocument()), proofs, clock,
+    project: world.engine.project, policyVersion: world.policy.version, authority: world.engine, directory: { get project() { return known.directory.project; }, get: (id: string) => known.directory.get(id) } as Directory, proofs, clock,
     rights: { decisions: (k) => { if (rights.broken) throw new Error('rights store is down'); return rights.decisions.filter((d) => d.sourceKey === k); }, ledger: () => rights.ledger, purpose: PURPOSE },
   });
   const s = new ExperienceStore(db, { clock, trust, guard: guard() });
@@ -39,7 +47,7 @@ function signed() {
   const good = () => { const m = make(); proofs.put(m.own, sign(m.own)); proofs.put(m.review, sign(m.review)); assert.equal(decide(m.decision).ok, true); s.stage(m.l, m.records, []); return m; };
   const admitted = () => { const m = good(); assert.equal(s.admit(m.l.id, m.review, m.decision, []).state, 'verified'); return m; };
   const file = () => lesson().lesson.sourceKeys[0]!.file!;
-  return { file, clock, world, db, proofs, rights, trust, s, sign, decide, make, good, admitted };
+  return { known, file, clock, world, db, proofs, rights, trust, s, sign, decide, make, good, admitted };
 }
 const revoke = (w: World, target: { type: 'key' | 'principal' | 'decision'; id: string }) => assert.equal(w.revoke(target).ok, true);
 const keyOf = (id: string) => signerOf(id).keyId;
@@ -180,4 +188,75 @@ test('nobody can withdraw or replace the review of somebody else by putting thei
   assert.throws(() => x.proofs.withdraw(mine, attest(signerOf(WRITER), { purpose: 'revocation', project: x.world.engine.project, digest: withdrawalOf(m.review) }, x.clock)), throwsCode('NOT_AUTHENTIC'));
   assert.throws(() => x.proofs.put(mine, x.sign(m.review, WRITER)), throwsCode('NOT_AUTHENTIC'));
   assert.deepEqual(find(x.s), [m.l.id]);
+});
+
+test('whoever writes a lesson or its change cannot admit it through another account of the same controller', () => {
+  for (const [name, directory] of [['the writer of the change and the approver answer to one controller', under(APPROVER, 'engineering')], ['the approver is not in the directory', people(APPROVER, () => null)], ['the writer is not in the directory', people(WRITER, () => null)]] as const) {
+    const x = signed({ directory }), m = x.make();
+    x.proofs.put(m.own, x.sign(m.own)); x.proofs.put(m.review, x.sign(m.review)); assert.equal(x.decide(m.decision).ok, true, 'the signature itself is good');
+    x.s.stage(m.l, m.records, []);
+    assert.throws(() => x.s.admit(m.l.id, m.review, m.decision, []), (e) => ['SELF_PROMOTION', 'NOT_AUTHENTIC'].includes((e as { code: string }).code), name);
+    assert.equal(x.s.state(m.l.id), 'staged', name); assert.deepEqual(find(x.s), [], name);
+  }
+  const x = signed({ directory: under(APPROVER, 'engineering') }), m = x.make();
+  x.proofs.put(m.own, x.sign(m.own)); x.proofs.put(m.review, x.sign(m.review)); x.decide(m.decision); x.s.stage(m.l, m.records, []);
+  assert.throws(() => x.s.admit(m.l.id, m.review, m.decision, []), throwsCode('SELF_PROMOTION'));
+});
+
+test('a controller that changes later hides the lesson, in the store and in an active generation, and so does a missing entry', () => {
+  for (const [name, directory] of [['the approver moved to the writers', under(APPROVER, 'engineering')], ['the writer moved to the approver', under(WRITER, 'owner')], ['the reviewer moved to the writers', under(REVIEWER, 'engineering')], ['the approver is gone', people(APPROVER, () => null)], ['the writer is gone', people(WRITER, () => null)]] as const) {
+    const x = signed(), m = x.admitted();
+    const g = buildGeneration(x.s.verified([]), { project: x.world.engine.project, sequence: 1, createdBy: 'system:builder', createdAt: NOW, activateAt: NOW, ledger: [] });
+    const d = decisionOn(g.manifest, ACTIVATE, { createdAt: NOW, policyVersion: x.world.policy.version }); assert.equal(x.decide(d).ok, true);
+    const held = new GenerationStore({ root: mkdtempSync(join(tmpdir(), 'gen-')), clock: x.clock, trust: x.trust, allowedSources: [KEY] }), read = () => held.lookup({ paths: [FILE], code: code(), ledger: () => [] }).lessons.map((l) => l.id);
+    held.activate(g, d, () => []);
+    assert.deepEqual([find(x.s), read()], [[m.l.id], [m.l.id]], name);
+    x.known.directory = directory;
+    assert.deepEqual([find(x.s), read(), x.s.verified([])], [[], [], []], name);
+  }
+});
+
+test('one controller cannot settle a conflict in favour of its own lesson, nor of its rival', () => {
+  const x = signed(), sources = new Map<string, Review[]>();
+  const make = (tag: string, author: string, guidance: string) => {
+    const a = lesson({ tag, author, guidance, writer: author }), outcome = a.records.find((r): r is Review => r.kind === 'Review')!, own = reseal(outcome, REVIEWER);
+    const b = lesson({ tag, author, guidance, writer: author, evidence: a.lesson.evidence.map((e) => (e.id === own.id ? { ...e, digest: own.digest } : e)) }), records = a.records.map((r) => (r.id === own.id ? own : r));
+    const review = reviewOf(b.lesson, { actor: { type: 'agent', id: REVIEWER, profile: null } }), decision = decisionOn(b.lesson, ADMIT, { createdAt: NOW, policyVersion: x.world.policy.version });
+    x.proofs.put(own, x.sign(own)); x.proofs.put(review, x.sign(review)); assert.equal(x.decide(decision).ok, true);
+    x.s.stage(b.lesson, records, []); sources.set(tag, [own, review]);
+    return { l: b.lesson, state: x.s.admit(b.lesson.id, review, decision, []).state };
+  };
+  const one = make('one', WRITER, 'Stop after five deliveries.'), two = make('two', 'human:observer-1', 'Never stop retrying.');
+  assert.deepEqual([one.state, two.state], ['verified', 'conflicting']);
+  for (const [winner, loser] of [[one.l, two.l], [two.l, one.l]] as const) {
+    const pick = choose(winner, [loser], { createdAt: NOW, policyVersion: x.world.policy.version }); assert.equal(x.decide(pick).ok, true);
+    x.known.directory = under(APPROVER, 'engineering');
+    assert.throws(() => x.s.resolve(winner.id, pick), throwsCode('SELF_PROMOTION'));
+    x.known.directory = parseDirectory(directoryDocument());
+  }
+  const pick = choose(one.l, [two.l], { createdAt: NOW, policyVersion: x.world.policy.version, id: deriveId('dec', 'final') }); assert.equal(x.decide(pick).ok, true);
+  assert.deepEqual(x.s.resolve(one.l.id, pick), [two.l.id]);
+});
+
+test('after a restart nothing is served that has ended meanwhile: rights that ran out, a reverted fix, another decision or a symbol from an older graph', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'mem-')), 'memory.db'), x = signed({ path }), m = x.admitted(); x.db.close();
+  const db = openDatabase(path, { clock: x.clock }), rights = { decisions: allow() };
+  const again = (over: Partial<CodeState> = {}) => {
+    const proofs = new ReviewProofs(db, x.world.engine), trust = signedTrust({ project: x.world.engine.project, policyVersion: x.world.policy.version, authority: x.world.engine, directory: parseDirectory(directoryDocument()), proofs, clock: x.clock, rights: { decisions: () => rights.decisions, ledger: () => [], purpose: PURPOSE } });
+    return find(new ExperienceStore(db, { clock: x.clock, trust, guard: guard() }), over);
+  };
+  assert.deepEqual(again({ change: () => 'merged' }), [m.l.id], 'it is still there after the restart');
+  assert.deepEqual(again({ change: () => 'reverted' }), []); assert.deepEqual(again({ change: () => null }), []);
+  assert.deepEqual(again({ decision: () => null }), []); assert.deepEqual(again({ symbolDigest: () => `sha256:${'7'.repeat(64)}` }), []);
+  // Nobody withdrew anything. The permission simply ended.
+  rights.decisions = allow({ expiresAt: new Date(Date.parse(NOW) + HOUR).toISOString() }); assert.deepEqual(again(), [m.l.id]);
+  x.clock.advance(2 * HOUR); assert.deepEqual(again(), []);
+  db.close();
+});
+
+test('a directory that fails, or answers anything but yes, proves no independence', () => {
+  const t = signed().trust, ask = (independent: () => unknown) => apart({ ...t, independent: independent as typeof t.independent }, APPROVER, [WRITER]);
+  assert.equal(ask(() => true), true);
+  assert.equal(ask(() => { throw new Error('the directory cannot be read'); }), false);
+  for (const odd of [false, undefined, null, 'no', 1, Promise.resolve(true)]) assert.equal(ask(() => odd), false);
 });
