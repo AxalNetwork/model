@@ -2,6 +2,9 @@ import { AxalError } from '../contracts.ts';
 import { bindingsOf, type KindCoverage } from './coverage.ts';
 import { nodeIdOf, type Inventory, type InventoryEdge, type InventoryNode, type NodeKind } from './inventory.ts';
 
+// The comparison lives in its own file. Callers that import it from here go on working.
+export { compareInventories, type InventoryDifference, type NodeChange } from './compare.ts';
+
 /** Why an absence is not proven. Each of these could hide a reference. */
 export type Doubt =
   | 'WORKERS_NOT_READ' // the list of Workers is missing
