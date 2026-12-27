@@ -27,6 +27,8 @@ export interface IssueFacts {
   /** From "Part of #n". */
   partOf: number | null;
   dependsOn: number[];
+  /** The text speaks of a dependency that it does not name as an issue. So `dependsOn` may be too short. */
+  dependsUnclear?: true;
 }
 /** `facts` is null when the body was not read. That is a gap, never "owns nothing". */
 export interface BacklogIssue { record: IssueRecord; facts: IssueFacts | null; milestone: string | null }

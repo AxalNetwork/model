@@ -390,6 +390,7 @@ export function plan(input: PlanInput): Plan {
   for (const item of related) note(item.kind, item.number);
   const dependsOn = read.dependsOn.filter((issue) => issue !== target);
   if (target !== null && read.dependsOn.includes(target)) block('dependency-cycle', `the request waits on #${target}, which is its own issue`, target);
+  const ownIssue = target === null ? undefined : issues.get(target);
   const wait = (issue: number): readonly number[] => (issue === (target ?? 0) ? dependsOn : issues.get(issue)?.facts?.dependsOn ?? []);
   const circle = target !== null ? cycleThrough(target, wait) : null;
   if (circle) block('dependency-cycle', `these issues wait on each other: ${circle.map((issue) => `#${issue}`).join(' → ')}`, target);
@@ -404,6 +405,8 @@ export function plan(input: PlanInput): Plan {
     dependencies.push({ issue, state, via });
     if (state === 'open') for (const next of found!.facts?.dependsOn ?? []) queue.push({ issue: next, via: issue });
   }
+  if (ownIssue?.facts?.dependsUnclear) unknowns.push(`#${target} speaks of a dependency that it does not name as an issue.`);
+  for (const item of dependencies) if (item.state === 'open' && issues.get(item.issue)?.facts?.dependsUnclear) unknowns.push(`#${item.issue} speaks of a dependency that it does not name as an issue, so the request may wait for more than is listed.`);
   for (const item of dependencies) if (item.state === 'declined') unknowns.push(`#${item.issue} was closed without being done, and ${item.via === null ? 'the request' : `#${item.via}`} waits for it.`);
   for (const item of dependencies) { note('issue', item.issue); if (item.state === 'unknown') unknowns.push(`The state of #${item.issue}, which the request waits on, was not read.`); }
 

@@ -60,6 +60,7 @@ A proposed issue carries a hidden marker with the key of its request. A repeated
 
 - **Dependencies.** Each open issue is `ready`, `waiting`, `cycle` or `unknown`, with what it waits for through other issues and what it would unblock.
   Only finished work unblocks. An issue closed as not planned does not.
+  `Depends on #1, #2`, `**Dependencies** — #1 and #2` and `Blocked by: #3` are read. If the text names a dependency only in other words, the issue is `unknown`, never `ready`.
 - **Likely duplicates.** Pairs of open issues with similar titles, or with common files or names. Parts of one job, linked issues and replaced issues are left out.
   `certainty` is `recorded` only if both carry the marker of one request.
 - **Records that disagree.** For example a merged pull request whose issue is open, an open one for a closed issue, two for one issue, two issues that own one file, a
@@ -71,6 +72,11 @@ node --disable-warning=ExperimentalWarning src/planning/spec/cli.ts reconcile --
 ```
 
 2,000 synthetic records took 0.6 s.
+
+**First run on real records, 27 December 2026.** The records were the 60 issues and 59 pull requests of this repository, with every pull request's files, read by the [GitHub reader](../github-read/README.md).
+The first result was wrong: 58 of 60 open issues were called `ready`, because the reader missed the two bold forms that these issues use. After the fix, 11 are `ready`, 25 `waiting`
+and 24 `unknown`. All 24 describe a dependency in words or only link a parent. No duplicate was found among 26 compared pairs. Nobody has checked the result by hand,
+and StudioOS's own backlog is still unread.
 
 ## Untrusted text
 

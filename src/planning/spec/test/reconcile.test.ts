@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { openWorkOn, plan, reconcileBacklog, type BacklogSnapshot, type FindingCode, type Reconciliation } from '../index.ts';
+import { issueFacts, openWorkOn, plan, reconcileBacklog, type BacklogSnapshot, type FindingCode, type Reconciliation } from '../index.ts';
 import { AS_OF, backlogOf, inputOf, openWorld, readCase, readTree, type IssueSeed, type PullSeed } from '../replay.ts';
 
 const facts = { wasDeleted: (path: string) => path.startsWith('gone/') };
@@ -91,4 +91,26 @@ test('a plan follows its dependencies, and says what the workflow map could not 
     assert.ok(result.specification.unknowns.includes('#901 was closed without being done, and #900 waits for it.'));
     assert.ok(result.specification.unknowns.some((text) => /no check of membership or ownership/.test(text)));
   } finally { world.close(); }
+});
+
+test('dependencies are read in the ways people write them, and words without a number are not "ready"', () => {
+  const read = (body: string): [number[], boolean] => { const facts = issueFacts(body); return [facts.dependsOn, facts.dependsUnclear === true]; };
+  assert.deepEqual(read('**Own** src/a/ in Some/repo. **Depends on** #2, #4. Use fixtures.'), [[2, 4], false]);
+  assert.deepEqual(read('**Dependencies** — #8, #10 and #14. Hand off to #19 only after review.'), [[8, 10, 14], false]);
+  assert.deepEqual(read('### Dependencies\nBlocked by: [#3](https://example.invalid/3)'), [[3], false]);
+  assert.deepEqual(read('### Scope and dependencies\nNo preceding model issue. Start now.'), [[], false]);
+  assert.deepEqual(read('**Blocked by:** a qualified local model (#6, #11)'), [[], true]);
+  assert.deepEqual(read('Child of #11. Depends on the interfaces of #5 and #14.'), [[], true]);
+  assert.deepEqual(read('### Dependencies and delivery\nFollow the child dependencies.'), [[], true]);
+  assert.deepEqual(read('It must not depend on the network. A cycle in the dependencies is an error.'), [[], false]);
+  assert.deepEqual(read('> Depends on #9'), [[], false]);
+  assert.equal(issueFacts('Child of #11 and #28.').partOf, 11);
+  assert.deepEqual(issueFacts('**Own** src/a/ and fixtures/b/ in Some/repo. See src/c/.').ownedPaths, ['fixtures/b/', 'src/a/']);
+});
+
+test('an issue that names its dependency only in words is unknown, and so is one that waits for it', () => {
+  const result = run([{ number: 1, title: 'Alpha', facts: { dependsUnclear: true } }, waits(2, [1]), waits(3, [])]);
+  const states = Object.fromEntries(result.dependencies.map((node) => [node.issue, node.state]));
+  assert.deepEqual(states, { 1: 'unknown', 2: 'waiting', 3: 'ready' });
+  assert.deepEqual(result.findings.filter((item) => item.code === 'dependency-in-words').map((item) => item.issues), [[1]]);
 });
