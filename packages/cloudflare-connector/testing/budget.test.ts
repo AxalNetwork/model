@@ -12,7 +12,7 @@ import { BudgetLedger, type RateCard } from '../../../src/ledger/index.ts';
 import type { ConnectorOptions } from '../architecture/connector.ts';
 import type { Admission, Answer, BudgetPort, RequestOutcome, ScopeEntry } from '../architecture/types.ts';
 import { ledgerBudget } from '../host/index.ts';
-import { CredentialHost, credentialBinding, RequestQuota, type QuotaScope } from '../index.ts';
+import { CredentialHost, credentialBinding, readInventory, RequestQuota, type QuotaScope } from '../index.ts';
 import { ownerKeys, signedManifest } from './credentials.ts';
 import { id32, json } from './mock-cloudflare.ts';
 import { syntheticHost, targetOf } from './portable.ts';
@@ -82,6 +82,15 @@ test('an exhausted budget stops the next page, the next attempt and the next cal
   assert.equal(again.w.mock.sent.length, 2, 'a refusal is no way to a free request');
   const a = await again.connector.invoke('workers.list', list);
   assert.ok(!a.ok && !a.retryable && !/quota|grant|request/i.test(a.code));
+});
+
+test('an inventory whose budget runs out says what it did not read', async () => {
+  const all = limited(1000), few = limited(4);
+  assert.equal((await readInventory(all.connector)).complete, true);
+  const partial = await readInventory(few.connector);
+  assert.equal(partial.complete, false);
+  assert.ok(JSON.stringify(partial).includes('BUDGET_EXHAUSTED'));
+  assert.equal(few.w.mock.sent.length, 4);
 });
 
 test('a budget that is missing, throws or cannot be written lets nothing through', async () => {
@@ -210,12 +219,13 @@ test('eight processes share one limit exactly, and a killed process gives nothin
     assert.deepEqual(dead, Array(3).fill({ signal: 'SIGKILL', out: 'true' }));
     const view = () => quota.report().find((q) => q.binding === 'grant-2');
     assert.deepEqual([view()?.open, view()?.remaining], [3, 2], 'a new process sees them before any repair');
+    assert.deepEqual([4, 5, 6].map((n) => quota.admit({ ...admission(second), page: n }).ok), [true, true, false], 'what the dead ones took is gone');
     clock.advance(120_000);
-    assert.equal(quota.reconcile(), 3);
-    assert.deepEqual([view()?.unknown, view()?.remaining], [3, 2]);
+    assert.equal(quota.reconcile(), 5);
+    assert.deepEqual([view()?.unknown, view()?.remaining], [5, 0]);
     quota.dispose();
     const reopened = new RequestQuota(join(dir, 'quota.db'), clock);
-    assert.equal(reopened.report().find((q) => q.binding === 'grant-2')?.remaining, 2);
+    assert.equal(reopened.report().find((q) => q.binding === 'grant-2')?.remaining, 0);
     reopened.dispose();
   } finally { rmSync(dir, { recursive: true, force: true }); }
   assert.ok(!existsSync(dir));

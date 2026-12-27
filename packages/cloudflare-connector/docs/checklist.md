@@ -10,10 +10,13 @@
 - [ ] The credential has only read permissions, one account and an end date. `CredentialHost` verified it.
 - [ ] The profile names only resources of the test account.
 - [ ] The answer is `ok`, and every required field has a value of the expected type.
+- [ ] Discovery without this grant does not show the operation, and with it does. A host-only operation is never shown.
 - [ ] Another account and an unnamed resource give `NOT_AVAILABLE`, and no request is sent.
 - [ ] After a revocation the next call fails before the transport.
 - [ ] The audit entry has counts and digests, and no name, value or credential.
 - [ ] The account is unchanged. Its audit log shows reads only.
+- [ ] The request budget counted as many requests as the audit log of the account.
+- [ ] A second person checked the evidence. Without one, the result does not count.
 
 Record the result in `contracts/qualification.json` with the digest below, the commit and a link to redacted evidence. A change of the operation changes the digest, and the result no longer counts.
 

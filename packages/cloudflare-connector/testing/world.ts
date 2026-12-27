@@ -74,14 +74,14 @@ export class ConnectorWorld {
     return { registry: reg, profile, authorization, budget: s.host?.budget ?? openQuota(this.quota, profile, authorization.binding), credentials: this.credentials, rendering: brokerRendering, rest: this.mock, graphql: this.mock, clock: s.clock ?? this.clock, cursorKey: Buffer.from(sha256(`synthetic cursor key ${profile.project}`).slice(-64), 'hex'), ...(s.limits ? { limits: s.limits } : {}), ...s.host };
   }
   /** What a person does for one exact read: a grant for its resource and a signed decision on its description. */
-  approve(profile: ProjectProfile, operationId: string, input: Record<string, unknown>, principal: SyntheticPrincipal = 'agent:reader-1', project = 'project-a'): { connector: Connector; decisionId: string } {
+  approve(profile: ProjectProfile, operationId: string, input: Record<string, unknown>, principal: SyntheticPrincipal = 'agent:reader-1', project = 'project-a', maxUses = 1, s: Setup = {}): { connector: Connector; decisionId: string } {
     const read = describeRead(registry, profile, operationId, input);
     if (!read || profile.project !== project) throw new Error('there is no such read');
     const { decision, attestation } = this.security.decide({ kind: 'Artifact', id: read.use.resourceId, digest: read.digest }, { actions: ['cloudflare.schema.read'], expiresAt: this.security.now(HOUR) });
     const admitted = this.security.engine.admitDecision(decision, attestation);
     if (!admitted.ok) throw new Error(`the synthetic approval was refused: ${admitted.code}`);
     this.#approved.set(read.use.resourceId, { decisionId: decision.id, subjectId: read.use.resourceId, subjectDigest: read.digest });
-    const { grant } = this.security.issue(principal, { capabilities: ['cloudflare.schema.read'], resources: [{ type: 'artifact', id: read.use.resourceId }], dataClasses: ['internal_engineering'] });
-    return { connector: this.open(profile, grant), decisionId: decision.id };
+    const { grant } = this.security.issue(principal, { capabilities: ['cloudflare.schema.read'], resources: [{ type: 'artifact', id: read.use.resourceId }], dataClasses: ['internal_engineering'], maxUses, expiresAt: this.security.now(HOUR) });
+    return { connector: this.open(profile, grant, s), decisionId: decision.id };
   }
 }

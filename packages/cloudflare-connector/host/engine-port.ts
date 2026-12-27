@@ -40,6 +40,9 @@ export function engineAuthorization(o: EnginePortOptions): AuthorizationPort {
     project: o.project,
     binding: digestOf({ principal: grant.granteeId, grant: grant.id, task: grant.taskId, project: o.project }),
     authorize(use) {
+      // A person approved one read. The engine counts the uses of a grant over all processes and restarts,
+      // so a grant for one use is what keeps the approval from being used again.
+      if (use.approval === 'exact' && grant.capabilities.includes(use.capability) && grant.maxUses !== 1) return { allowed: false, code: 'APPROVAL_NOT_SINGLE_USE' };
       const r = request(use, use.approval === 'exact' ? o.approvalFor?.(use) ?? null : null, requestId('cloudflare', o.project, o.runId, ++sequence));
       const verdict = engine.authorize({ request: r, proof: o.sign(digestOf(r)) });
       return verdict.allowed ? { allowed: true, receipt: verdict.receipt.entry.digest } : { allowed: false, code: verdict.code };
@@ -47,7 +50,7 @@ export function engineAuthorization(o: EnginePortOptions): AuthorizationPort {
     recheck: (receipt) => engine.recheck(receipt),
     visible(use) {
       // Which exact read is meant is known only at the call, so for these the grant's capability decides.
-      if (use.approval === 'exact') return grant.capabilities.includes(use.capability) && grant.expiresAt > nowUtc(o.clock);
+      if (use.approval === 'exact') return grant.maxUses === 1 && grant.capabilities.includes(use.capability) && grant.expiresAt > nowUtc(o.clock);
       return engine.preview(request(use, null, requestId('cloudflare-preview', o.project, use.resourceId))) === null;
     },
     record: (entry) => engine.audit.append('tool', entry).entry.digest,

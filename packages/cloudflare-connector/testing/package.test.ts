@@ -7,6 +7,10 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { scanValue } from '../contracts.ts';
 import { CONNECTOR, CONTRACTS, npm, pack, packFolder, portableFiles } from '../tools/pack.ts';
+import * as client from '../index.ts';
+import * as hostOnly from '../host-only.ts';
+import * as kit from './index.ts';
+import { EXPORTS } from '../tools/docs.ts';
 import { behaviour } from './portable.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -16,9 +20,32 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 test('the portable part imports nothing of this repository except the shared contracts', () => {
   const files = portableFiles();
   assert.ok(files.includes('index.ts') && files.includes('mcp/server.ts') && files.includes('contracts.ts'));
-  assert.ok(!files.some((f) => /^(host|tools|examples)\/|test\.ts$|world\.ts$/.test(f)), files.join());
+  assert.ok(files.includes('host-only.ts') && !files.some((f) => /^(host|tools|examples)\/|test\.ts$|world\.ts$/.test(f)), files.join());
+  // An application that imports only the client entry does not even load the host-only operations.
+  assert.ok(!portableFiles(['index.ts']).some((f) => /host-only|host-operations|preflight|testing/.test(f)));
   assert.throws(() => portableFiles(['host/index.ts']), /not part of the package/);
   assert.throws(() => portableFiles(['testing/world.ts']), /not part of the package/);
+});
+
+test('the public names are the recorded ones, so a change of them is seen in a review', () => {
+  const recorded = JSON.parse(readFileSync(EXPORTS, 'utf8')) as { exports: Record<string, string[]> };
+  assert.deepEqual(recorded.exports, { '.': Object.keys(client).sort(), './host-only': Object.keys(hostOnly).sort(), './testing': Object.keys(kit).sort() }, 'run node packages/cloudflare-connector/tools/docs.ts');
+});
+
+test('two builds of one tree give the same bytes, and the versions are exact', () => {
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'connector-builds-')));
+  try {
+    const [a, b] = ['a', 'b'].map((n) => { mkdirSync(join(work, n)); return pack(join(work, n)).map(({ file: _, ...p }) => p); });
+    assert.deepEqual(a, b);
+    const manifest = JSON.parse(readFileSync(join(work, 'a/cloudflare-connector/package.json'), 'utf8')) as { version: string; dependencies: Record<string, string>; exports: object; private: boolean };
+    assert.deepEqual([manifest.version, manifest.private, Object.keys(manifest.exports)], [client.INTERFACE_VERSION, true, ['.', './host-only', './testing']]);
+    assert.deepEqual(manifest.dependencies, { [CONTRACTS]: a?.[0]?.version });
+    assert.match(String(a?.[0]?.version), /^\d+\.\d+\.\d+$/, 'no range');
+    // One changed byte in one file changes the digest of the content.
+    const folder = join(work, 'a/cloudflare-connector'), before = a?.[1]?.contentDigest;
+    writeFileSync(join(folder, 'README.md'), 'x');
+    assert.notEqual(packFolder(folder, join(work, 'b'), work).contentDigest, before);
+  } finally { rmSync(work, { recursive: true, force: true }); }
 });
 
 test('a clean consumer installs the tarballs offline and gets the same tools and refusals as the repository', async () => {
@@ -53,6 +80,13 @@ test('a clean consumer installs the tarballs offline and gets the same tools and
     assert.equal(compile.stdout + compile.stderr, '');
 
     const env = { PATH: '' };
+    // Only the three entry points can be imported. The adapters of this repository and all inner files cannot.
+    writeFileSync(join(app, 'reach.mjs'), `const out = {};
+      for (const p of ['', '/host-only', '/testing', '/host', '/host/index.ts', '/dist/host/index.js', '/dist/index.js', '/dist/architecture/host-operations.js', '/package.json']) try { out[p] = Object.keys(await import('${CONNECTOR}' + p)).length > 0; } catch (e) { out[p] = e.code; }
+      out.names = Object.keys(await import('${CONNECTOR}')).filter((n) => ${JSON.stringify(Object.keys(hostOnly))}.includes(n));
+      console.log(JSON.stringify(out));`);
+    const blocked = 'ERR_PACKAGE_PATH_NOT_EXPORTED';
+    assert.deepEqual(JSON.parse(execFileSync(process.execPath, ['--no-warnings', 'reach.mjs'], { cwd: app, encoding: 'utf8', env })), { '': true, '/host-only': true, '/testing': true, '/host': blocked, '/host/index.ts': blocked, '/dist/host/index.js': blocked, '/dist/index.js': blocked, '/dist/architecture/host-operations.js': blocked, '/package.json': blocked, names: [] });
     const out = JSON.parse(execFileSync(process.execPath, ['--no-warnings', 'app.mjs'], { cwd: app, encoding: 'utf8', env })) as Record<string, unknown>;
     const { behaviour: theirs, ...rest } = out;
     assert.deepEqual(rest, { workers: ['api', 'web'], tools: 39, system: true, reply: 3, nodes: rest['nodes'], complete: true, after: 'AUTHORITY_ENDED' });

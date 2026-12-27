@@ -1,9 +1,10 @@
 import { AxalError, digestOf, nowUtc, type Clock } from '../contracts.ts';
+import { credentialGap, profileGaps } from '../security/access.ts';
 import { CursorBox, type PageState } from '../security/cursor.ts';
 import { jurisdictionsOf, parseProfile, resolve, scopeOf, type Resolved } from '../security/profile.ts';
 import { MemoryRate, RATE_WINDOW_MS } from '../security/rate.ts';
 import { at, checkContent, isObject, itemsOf, parseBody, Refusal } from '../security/response.ts';
-import { inputSchemaOf, isReadGroup, outputSchemaOf, validatorsOf, type Registry } from './define.ts';
+import { assertAudience, inputSchemaOf, outputSchemaOf, validatorsOf, type Registry } from './define.ts';
 import { HostRecords, type HostAnswer, type HostReader } from './host-records.ts';
 import { ERRORS, type Admitted, type Answer, type AuditPort, type AuthorizationPort, type BudgetPort, type RequestOutcome, type Connector, type CredentialProvider, type Discovered, type ErrorCode, type GraphqlTransport, type Item, type Operation, type OperationData, type JsonTemplate, type ProviderResponse, type RateKey, type RatePort, type Rendering, type RestTransport, type Target, type TargetView, type TransportOptions } from './types.ts';
 
@@ -42,12 +43,9 @@ const authorityCode = (code: string): ErrorCode =>
 const seconds = (value: string | undefined): number | null => (value !== undefined && /^\d{1,6}$/.test(value.trim()) ? Number(value) * 1000 : null);
 
 const REPEATABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'TRANSPORT_FAILED', 'PROVIDER_UNAVAILABLE']);
-/** Lets a token look at other tokens. It belongs on a management credential and never on one that clients use. */
-const manages = (group: string): boolean => /\bAPI Tokens\b/i.test(group);
-
 /** What clients use. It takes a registry of client operations only. */
 export function createConnector(options: ConnectorOptions): Connector {
-  if (options.registry.audience !== 'client') throw new AxalError('REGISTRY_INVALID', 'host-only operations cannot be offered to clients');
+  assertAudience(options.registry, 'client');
   const { invoke, discover, targets, project, registryDigest } = createEngine(options);
   return Object.freeze({ project, registryDigest, discover, targets, invoke });
 }
@@ -57,7 +55,7 @@ export function createConnector(options: ConnectorOptions): Connector {
  * the records do not serialize. Give it an authorization of its own, for a principal that is no agent.
  */
 export function createHostReader(options: ConnectorOptions): HostReader {
-  if (options.registry.audience !== 'host') throw new AxalError('REGISTRY_INVALID', 'a host reader takes host-only operations');
+  assertAudience(options.registry, 'host');
   const { invoke, project, registryDigest } = createEngine(options);
   return Object.freeze({
     project, registryDigest,
@@ -84,18 +82,7 @@ function createEngine(options: ConnectorOptions): Connector {
   const targetsDigest = digestOf(profile);
   let running = 0;
 
-  /** Null when the credential fits: right account, needed permission, still valid, and unable to write. */
-  const credentialProblem = (op: Operation, { credentialRef, accountId, environment }: Target, params: Resolved['params'] = {}): ErrorCode | null => {
-    const claims = credentials.describe(credentialRef);
-    if (!claims || !claims.active || (claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > clock.nowMs()))) return 'CREDENTIAL_UNAVAILABLE';
-    if ((claims.project ?? profile.project) !== profile.project || (claims.environment ?? environment) !== environment) return 'CREDENTIAL_SCOPE';
-    if (claims.accountId !== accountId || !claims.permissionGroups.every(isReadGroup) || !op.permission.anyOf.some((g) => claims.permissionGroups.includes(g))) return 'CREDENTIAL_SCOPE';
-    if (!host && claims.permissionGroups.some(manages)) return 'CREDENTIAL_SCOPE';
-    // What a read may touch is what the profile, the grant and the credential all allow.
-    if (params['zone_id'] !== undefined && claims.zones && !claims.zones.includes(String(params['zone_id']))) return 'CREDENTIAL_SCOPE';
-    if (params['jurisdiction'] !== undefined && claims.jurisdictions && !claims.jurisdictions.includes(String(params['jurisdiction']))) return 'CREDENTIAL_SCOPE';
-    return null;
-  };
+  const credentialProblem = (op: Operation, target: Target, params?: Resolved['params']): ErrorCode | null => credentialGap(op, target, profile.project, credentials.describe(target.credentialRef), clock.nowMs(), params)?.code ?? null;
 
   /** The keys that one request counts against: the credential, or its group, and the operation in the account. */
   const rateKeys = (op: Operation, { target }: Resolved): [RateKey, RateKey] => {
@@ -369,9 +356,7 @@ function createEngine(options: ConnectorOptions): Connector {
     return registry.operations.flatMap((op) => {
       if (op.request.protocol === 'graphql' && !options.graphql) return [];
       const targets = profile.targets.filter((t) => {
-        const needs = [...Object.values(op.input).flatMap((p) => (p.type === 'resource' ? [p.kind] : [])), ...(op.scope === 'zone' ? ['zone' as const] : []), ...(op.result.key ? [op.result.key.kind] : [])];
-        if (op.accountWide && t.accountWide !== true) return false;
-        if (needs.some((kind) => (kind === 'r2' ? jurisdictionsOf(t).every((j) => scopeOf(t, kind, j).length === 0) : scopeOf(t, kind).length === 0)) || credentialProblem(op, t)) return false;
+        if (profileGaps(op, t).length || credentialProblem(op, t)) return false;
         return authorization.visible({ operationId: op.id, operationDigest: registry.digestOf(op.id), capability: op.capability, approval: op.approval, target: t.alias, environment: t.environment, resourceId: `cloudflare/${profile.project}/${op.id}:${t.alias}`, inputDigest: digestOf(null) });
       }).map((t) => t.alias);
       return targets.length ? [{ operation: op, targets, inputSchema: inputSchemaOf(op, targets), outputSchema: outputSchemaOf(op) }] : [];

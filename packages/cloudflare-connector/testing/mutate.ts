@@ -10,17 +10,17 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const Q = 'security/quota.ts', L = 'host/ledger-port.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
   ['the authorization verdict is ignored', C, 'if (!verdict.allowed) return refuse(authorityCode(verdict.code));', "if (!verdict.allowed) verdict.code; const v = verdict as { receipt?: string }; void v;"],
   ['authority is not checked again after a page', C, "      check();\n      const got", '      const got'],
   ['authority is not checked before a new attempt', C, '      check();\n      try {', '      if (attempt === 1) check();\n      try {'],
-  ['the credential account is not compared', C, 'claims.accountId !== accountId || ', ''],
-  ['a credential may write', C, '!claims.permissionGroups.every(isReadGroup) || ', ''],
-  ['a credential may lack the permission', C, ' || !op.permission.anyOf.some((g) => claims.permissionGroups.includes(g))', ''],
-  ['an expired credential works', C, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > clock.nowMs()))", 'false'],
+  ['the credential account is not compared', A, 'claims.accountId !== target.accountId', 'false'],
+  ['a credential may write', A, '!claims.permissionGroups.every(isReadGroup)', 'false'],
+  ['a credential may lack the permission', A, '!op.permission.anyOf.some((g) => claims.permissionGroups.includes(g))', 'false'],
+  ['an expired credential works', A, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > nowMs))", 'false'],
   ['an echoed credential passes', C, "if (credential.length > 0 && Buffer.from(answer.body).includes(credential)) return refuse('RESPONSE_UNSAFE');", ''],
   ['a rate limit is not remembered', C, 'rate.block(rateKey, ms);', ''],
   ['Retry-After is ignored', C, "seconds(headers['retry-after']) ?? ", ''],
@@ -77,9 +77,9 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a failed read is no gap', I, 'if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code);', 'return null;'],
   ['clients get a host registry', C, "if (options.registry.audience !== 'client') throw new AxalError('REGISTRY_INVALID', 'host-only operations cannot be offered to clients');", ''],
   ['a host reader takes client operations', C, "if (options.registry.audience !== 'host') throw new AxalError('REGISTRY_INVALID', 'a host reader takes host-only operations');", ''],
-  ['a token manager serves clients', C, "if (!host && claims.permissionGroups.some(manages)) return 'CREDENTIAL_SCOPE';", ''],
-  ['the zones of a credential are ignored', C, "if (params['zone_id'] !== undefined && claims.zones", "if (false && claims.zones"],
-  ['the jurisdictions of a credential are ignored', C, "if (params['jurisdiction'] !== undefined && claims.jurisdictions", "if (false && claims.jurisdictions"],
+  ['a token manager serves clients', A, "op.exposure !== 'host' && claims.permissionGroups.some(manages)", 'false'],
+  ['the zones of a credential are ignored', A, "if (params['zone_id'] !== undefined && claims.zones", "if (false && claims.zones"],
+  ['the jurisdictions of a credential are ignored', A, "if (params['jurisdiction'] !== undefined && claims.jurisdictions", "if (false && claims.jurisdictions"],
   ['a refusal is tried again', C, '!REPEATABLE.has(error.code) || ', ''],
   ['a long pause is waited out', C, 'if (wait > retry.maxWaitMs) throw error;', ''],
   ['the rate is not reserved', C, "const wait = rate.reserve(keys);\n      if (wait > 0) refuse('RATE_LIMITED', wait);", ''],
@@ -105,13 +105,20 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a lost answer frees its money', L, "if (outcome === 'unknown') ledger.markUnknown", 'if (false) ledger.markUnknown'],
   ['a request is reserved twice for one price', L, "if (status !== 'created')", 'if (false)'],
   ['a credential check is free', V, "if (!place.ok) return unavailable('the budget allows no check of the credential');", "if (!place.ok) return send();"],
-  ['a credential serves another project', C, '(claims.project ?? profile.project) !== profile.project || ', ''],
-  ['a credential serves another environment', C, '(claims.environment ?? environment) !== environment', 'false'],
+  ['a credential serves another project', A, '(claims.project ?? project) !== project', 'false'],
+  ['a credential serves another environment', A, '(claims.environment ?? target.environment) !== target.environment', 'false'],
   ['a rotation moves a credential', V, "return bad('a credential stays with its project, environment and account');", ';'],
   ['anything from the vault is a token', V, "if (!isSecret(secret)) return unavailable('the vault did not return a token');", ''],
   ['a window has no limit', C, "if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID');", ''],
   ['the provider refusal is not reported', C, 'credentials.rejected?.(credentialRef);', ''],
   ['a hanging verification hangs the call', C, 'await Promise.race([work, stopped]);', 'await work;'],
+  ['one approval serves many reads', G, ' && grant.maxUses !== 1)', ' && false)'],
+  ['a grant for many reads is shown', G, 'return grant.maxUses === 1 && ', 'return '],
+  ['a copied registry changes its audience', D, "if (!built.has(registry))", 'if (false)'],
+  ['a host registry serves clients', D, 'if (registry.audience !== audience)', 'if (false)'],
+  ['a new tool is offered without a pin', N, '!pins || Object.hasOwn(pins, toolName(d.operation.id))', 'true'],
+  ['a changed tool is called', N, "options.pins && options.pins[String(name)] !== toolPin(found.operation)", 'false'],
+  ['a server starts with changed tools', M, 'if (changed.length)', 'if (false)'],
   ['records become JSON', J, "toJSON(): never { throw new AxalError('HOST_ONLY', 'host-only records do not become JSON'); }", ''],
   ['records are printed', J, "[inspect.custom](): string { return '[host-only records]'; }", '[inspect.custom](): unknown { return this.#items; }'],
   ['records are shared and not copied', J, 'structuredClone(this.#items)', 'this.#items'],
@@ -154,7 +161,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/budget', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory'];
+const FILES = ['testing/budget', 'mcp/compatibility', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;

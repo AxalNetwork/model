@@ -387,6 +387,14 @@ test('a call that ends stops the read of the vault', async () => {
   assert.deepEqual([await list(connector), ended], ['TIMEOUT', true]);
 });
 
+test('what the vault returns must look like a token before it goes into a header', async () => {
+  for (const value of ['', 'short', 'two lines\nof synthetic text here', `${SECRET} `, `${SECRET}\r\nX-Other: 1`, null, 7]) {
+    const s = setup({ store: { read: async () => value as string } });
+    await assert.rejects(s.host.install(signedManifest(s.w, REF)), { code: 'CREDENTIAL_UNAVAILABLE' }, String(value));
+    assert.equal(s.w.mock.sent.length, 0);
+  }
+});
+
 test('every vault keeps the same contract, and the check of that contract finds a bad one', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'connector-vault-contract-')), tool = join(dir, 'tool.mjs');
   try {

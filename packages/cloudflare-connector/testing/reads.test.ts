@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inspect } from 'node:util';
-import { createConnector, createHostReader, createHostRegistry, createRegistry, hostOperations, HostRecords, type Answer, type Operation, type OperationData } from '../index.ts';
+import { createHostReader, createHostRegistry, hostOperations, HostRecords } from '../host-only.ts';
+import { createConnector, createRegistry, type Answer, type Operation, type OperationData } from '../index.ts';
 import { TELEMETRY_WINDOW_MS } from '../architecture/posts.ts';
 import type { AuthorizationPort, Jurisdiction, Target } from '../architecture/types.ts';
 import { brokerRendering } from '../host/index.ts';
