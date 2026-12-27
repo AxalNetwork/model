@@ -57,7 +57,10 @@ test('a resource by identifier and a hostname work, and a row of another resourc
 
 test('deployments, builds, the backlog and the bill use the connector too', async () => {
   const c = open(); const worker = names(c.target.resources.worker)[0]!; const alias = `main-worker-${worker}`; const long = { from: '2026-12-01T00:00:00.000Z', to: toUtc(c.end) };
-  const { history } = await c.reader.rest.deployments(alias, long); assert.equal(history.state, 'read');
+  // The shared mock account deploys twelve versions at one instant. Nobody can say which one is live.
+  assert.deepEqual((await c.reader.rest.deployments(alias, long)).history, { state: 'unknown', reason: 'inconsistent' });
+  c.w.alpha.deployments[worker]!.forEach((d, i) => { d['created_on'] = toUtc(c.end - (i + 1) * 3_600_000); });
+  const { history } = await c.reader.rest.deployments(alias, long); assert.equal(history.state, 'read'); assert.equal(history.state === 'read' && history.readAt, toUtc(c.w.clock.nowMs()));
   const { runs } = await c.reader.rest.builds(alias, long); assert.ok(Array.isArray(runs));
   const queue = c.session.grants().find((g) => g.kind === 'queue')!;
   c.data.rest.set(`GET /client/v4/accounts/${c.w.alpha.id}/queues/${queue.tag}/metrics`, () => ({ backlog_count: 3, backlog_bytes: 30, oldest_message_timestamp_ms: c.w.clock.nowMs() - 5_000 }));

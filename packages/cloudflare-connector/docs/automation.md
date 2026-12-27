@@ -51,6 +51,36 @@ always `not_established`: a match in time is a reason to look and no proof.
 `healthOf(required, verdicts)` gives one service `healthy`, `degraded` or `unknown`. It is `healthy` only if every rule
 that you name was answered. `open` lists the others.
 
+## What else changed
+
+`surroundings(incident, { topology, releases, infrastructure })` lists deployments and changes of the infrastructure in
+the six hours before an incident and while it lasted, for its resources and the related ones.
+
+- An inventory shows only that something changed between two reads. If that time overlaps the start of the incident, the
+  position is `unclear`.
+- A change after the last bad window is left out, because it cannot explain it.
+- `none_seen` needs complete lists for the whole time. If one was not read, is too short, too old or contradicts itself,
+  the state is `unknown` and `unread` names it.
+- `cause` is always `not_established`, here and in `correlate`. No function of this package proves a cause.
+
+## When an incident is over
+
+`supervisor.recovery(episode, verdicts, releases)` gives the answer that `verify` acts on, and changes nothing. It is
+`recovered`, `not_recovered` or `unproven`, with a reason for each alarm.
+
+After a change, the good windows must also be about the deployment that is live since then. These reasons keep the
+incident at `verifying`, besides those of `bindVersion` in [observations](observations.md):
+
+| Reason | What it means |
+| --- | --- |
+| `history_undated` | The list does not say when it was read, so the change could be missing from it |
+| `history_stale` | The list was read more than an hour ago |
+| `not_the_live_version` | A newer deployment came after the window |
+| `change_not_in_history` | The live deployment is older than the change |
+
+A release regression is named only if the version just before was measured as normal. If a deployment in between was
+never measured, no version is blamed.
+
 ## Records for the incident engine
 
 `handOver` turns each verdict into `axal.resource-observation/1` and gives it to a port. Session 03 owns that record and
@@ -58,6 +88,7 @@ its engine in `src/incidents/` (#29). This package cannot import them, so it rep
 repository gives the records to the real engine.
 
 - Development and shared resources, and those without a release, have a place in this record.
+- A record of a Worker without a release is counted under `unlinked`, with the reason of `bindVersion` or `commit_unknown`.
 - A verdict that cannot be sent is counted under `dropped` or `refused`, with the reason.
 - `release` is a link and never the identity. It is set only for a Worker, when a deployment record shows that one
   commit had all the traffic in the window. A queue, a database or a bill never gets one.
@@ -82,6 +113,11 @@ the only type is a memory sink that signs a mock receipt.
 | `HELD_BACK` | More than ten in an hour. It has the count, and the others stay stored |
 
 A notice has codes, a role and the alias of the resource. It has no field for text. Without a valid receipt it waits.
+
+## Incidents over several services
+
+`testing/multi-service.ts` has 16 situations with late, missing and contradicting signals. The author of the rules wrote
+them and their answers, so each is marked `authored-synthetic`. They check the code. They measure nothing about real services.
 
 ## Trying a local action
 
