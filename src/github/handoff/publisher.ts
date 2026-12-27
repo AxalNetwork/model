@@ -1,5 +1,6 @@
 import { AxalError, digestOf, type Clock, type Database, type Migration } from '#shared';
 import type { PolicyEngine, SignedRequest } from '../../../security/index.ts';
+import { processIdentity } from '../../sandbox/index.ts';
 import { refuse, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffFailure, type HandoffRefusal, type ProductReader, type ProductState } from './contract.ts';
 import { assertAdmissible, assertReadable, rulesDigestOf } from './live.ts';
 import { buildPacket, renderBody, renderTitle, verifyBundle, type PacketDraft } from './packet.ts';
@@ -9,10 +10,21 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'handoffs', sql: `
     key TEXT PRIMARY KEY, packet_id TEXT NOT NULL, packet_digest TEXT NOT NULL,
     state TEXT NOT NULL CHECK (state IN ('sending', 'unknown', 'done')), draft_id TEXT
   ) STRICT;
+` }, { id: 2, name: 'who is sending a draft', sql: `
+  ALTER TABLE handoff_drafts ADD COLUMN claim TEXT;
+  ALTER TABLE handoff_drafts ADD COLUMN owner TEXT;
 ` }];
 export type HandoffOptions = { db: Database; clock: Clock; engine: PolicyEngine; config: HandoffConfig; reader: ProductReader; drafts: DraftPort };
 export type Prepared = { ok: true; bundle: HandoffBundle; title: string; body: string } | HandoffFailure;
 export type Published = { ok: true; draftId: string; replayed: boolean } | HandoffFailure;
+
+/** Whether the process that claimed a draft still runs on this machine. After its end, or a restart, its answer can never arrive. */
+function isAlive(owner: string): boolean {
+  const pid = Number(owner.split(':')[1]);
+  if (processIdentity(pid) !== owner) return false;
+  // Without /proc the identity is only the number, so ask the system as well.
+  try { process.kill(pid, 0); return true; } catch (error) { return (error as { code?: string }).code === 'EPERM'; }
+}
 
 /** One draft for one issue, whatever its content. Two packets can never open two pull requests for it. */
 const keyOf = (repository: string, issue: number): string => digestOf(['handoff', repository, issue]);
@@ -24,7 +36,6 @@ const keyOf = (repository: string, issue: number): string => digestOf(['handoff'
 export class HandoffDesk {
   readonly #o: HandoffOptions;
   readonly #db: Database;
-  readonly #sending = new Set<string>();
   constructor(options: HandoffOptions) { this.#o = options; this.#db = options.db; this.#db.migrate('github_handoff', MIGRATIONS); }
 
   /** Digest of the rules that apply now. The caller puts it into the packet. */
@@ -77,35 +88,42 @@ export class HandoffDesk {
       const denial = this.#o.engine.recheck(receipt);
       if (denial) throw new AxalError(denial, 'the authority ended');
       // From here to the call nothing waits, so nothing can change in between inside this process.
-      this.#db.run("INSERT INTO handoff_drafts VALUES (?, ?, ?, 'sending', NULL)", [key, packet.id, packet.digest]);
-      this.#sending.add(key);
+      // The id of this one request marks the claim. Whoever settles it later settles exactly this claim and no newer one.
+      const claim = signed.request.id;
+      if (this.#db.run("INSERT INTO handoff_drafts VALUES (?, ?, ?, 'sending', NULL, ?, ?) ON CONFLICT DO NOTHING", [key, packet.id, packet.digest, claim, processIdentity()]).changes !== 1) refuse('HANDOFF_IN_FLIGHT', 'another process just claimed this issue');
       try {
         const { draftId } = await this.#o.drafts.createDraft({ idempotencyKey: key, repository: packet.repository, branch: packet.branch, base: packet.base, patchDigest: packet.patch.digest, title: renderTitle(packet), body: renderBody(packet) });
-        this.#done(key, draftId);
+        if (!this.#done(key, claim, draftId)) throw new Error('the claim is gone');
         this.#audit('published', id, null, packet.digest);
         return { ok: true, draftId, replayed: false };
       } catch {
         // No answer proves that nothing was created, so the packet is held until somebody looks.
-        this.#db.run("UPDATE handoff_drafts SET state = 'unknown' WHERE key = ? AND state = 'sending'", [key]);
+        this.#db.run("UPDATE handoff_drafts SET state = 'unknown' WHERE key = ? AND claim = ? AND state = 'sending'", [key, claim]);
         return refuse('PUBLISHER_FAILED', 'the publisher did not confirm the draft');
-      } finally { this.#sending.delete(key); }
+      }
     } catch (error) { return this.#failed(error, id); }
   }
 
-  /** After a crash or an unclear answer: looks for the draft instead of creating it again. */
+  /**
+   * After a crash or an unclear answer: looks for the draft instead of creating it again. While the process that sends
+   * the draft is alive, the answer is still on its way, so nobody else may settle it.
+   */
   async reconcile(issue: number): Promise<{ state: 'done'; draftId: string } | { state: 'not_created' | 'nothing_open' | 'unknown' }> {
     const key = keyOf(this.#o.config.repository, issue);
-    const row = this.#db.get("SELECT packet_id FROM handoff_drafts WHERE key = ? AND state <> 'done'", [key]);
+    const row = this.#db.get("SELECT packet_id, claim, owner, state FROM handoff_drafts WHERE key = ? AND state <> 'done'", [key]);
     if (!row) return { state: 'nothing_open' };
-    if (this.#sending.has(key)) return { state: 'unknown' }; // the answer is still on its way
+    if (row['state'] === 'sending' && isAlive(String(row['owner']))) return { state: 'unknown' };
+    const claim = row['claim'] === null ? null : String(row['claim']);
     let found: { draftId: string } | null;
     try { found = await this.#o.drafts.find(key); } catch { return { state: 'unknown' }; }
-    if (found) this.#done(key, found.draftId); else this.#db.run("DELETE FROM handoff_drafts WHERE key = ? AND state <> 'done'", [key]);
+    // Somebody else may have settled it while we looked, and the issue may be claimed again. Then this answer is too old.
+    const settled = found ? this.#done(key, claim, found.draftId) : this.#db.run("DELETE FROM handoff_drafts WHERE key = ? AND claim IS ? AND state <> 'done'", [key, claim]).changes === 1;
+    if (!settled) return { state: 'unknown' };
     this.#audit(found ? 'reconciled' : 'released', String(row['packet_id']), null, null);
     return found ? { state: 'done', draftId: found.draftId } : { state: 'not_created' };
   }
 
-  #done(key: string, draftId: string): void { this.#db.run("UPDATE handoff_drafts SET state = 'done', draft_id = ? WHERE key = ?", [draftId, key]); }
+  #done(key: string, claim: string | null, draftId: string): boolean { return this.#db.run("UPDATE handoff_drafts SET state = 'done', draft_id = ? WHERE key = ? AND claim IS ? AND state <> 'done'", [draftId, key, claim]).changes === 1; }
 
   #authorize(signed: SignedRequest, { packet }: HandoffBundle, capability: string): string {
     const q = signed.request;

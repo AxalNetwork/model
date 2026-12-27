@@ -34,7 +34,8 @@ no app, `fallbackAppId` must name one, or the check does not count.
 
 The idempotency key is the repository and the issue. Repeating a packet returns the same draft. Another
 packet for the same issue is refused. If the publisher gives no clear answer, the packet is held until
-`reconcile` has looked for the draft. It is never sent again blindly.
+`reconcile` has looked for the draft. It is never sent again blindly. A claim in the database names the process that is
+sending. While that process is alive, no other process can release the claim.
 
 ## Interfaces
 
@@ -67,4 +68,5 @@ packet for the same issue is refused. If the publisher gives no clear answer, th
 - Main often has queued checks. The packet waits for them.
 - A real draft would start product workflows. That needs a separate decision, a separate credential and a
   separate implementation of `DraftPort`.
-- Run one publisher process for each database.
+- Publishers that share a database must run on one machine and see each other's processes. A publisher in another
+  container looks dead, and its claim could then be released too early.
