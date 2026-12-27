@@ -83,6 +83,11 @@ What a read may touch is what profile, grant and credential all allow.
 - **Revoke:** `revoke` stops every process that shares the state file, before its next request. An answer that
   is still on its way is dropped. Delete the token at Cloudflare as well.
   `revokeToken` does the same with only the id of the token.
+- **A check fails:** the next one waits 1 second, then 2, 4 and so on up to 60. Callers who try again send nothing. A
+  lease that still holds is used until its end, but not after Cloudflare refused the token.
+- **A check hangs:** it ends after 15 seconds (`checkTimeoutMs`), also when only the vault hangs.
+- **A quiet session:** its lease ends. The next list or call checks the credential once more, if the grant still allows
+  a read with it. In your own code, call `connector.refresh()` before `functionTools`.
 - **Management:** a token that can read or change other tokens is never accepted for clients.
 - The value appears in no input, answer, error, log, audit entry or process argument.
 
@@ -94,6 +99,9 @@ Create one account token for each project and account, with read groups only.
 token's group and from the limit of the operation in that account, or from neither. If the file cannot be
 used, nothing is sent. Cloudflare also counts the dashboard and other clients, which the file cannot see.
 Without `SharedState`, each process counts for itself.
+
+Checks of a credential and reads of its policy take a place in the same limit as reads. A 429 or an empty allowance
+that a check gets also stops the reads of that group. A state file of a later version is refused.
 
 ## Request budget
 

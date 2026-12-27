@@ -20,7 +20,7 @@ export type Field =
   | { type: 'string' | 'integer' | 'number' | 'boolean'; from: string; required?: boolean; max?: number }
   | { type: 'strings'; from: string; maxItems?: number }
   /** The name or id of another resource. A resource outside the project's scope is masked. */
-  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string }; /** Only for R2: where the answer names the jurisdiction of the bucket. */ jurisdictionFrom?: string }
+  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string }; /** Only for R2: where the answer names the jurisdiction of the bucket. */ jurisdictionFrom?: string; /** Only for R2: the answer writes `eu_name` for a bucket outside the default jurisdiction, as the metrics do. */ prefixed?: true }
   /** A value that the connector asked for. An answer that states another one under `from` is discarded. */
   | { type: 'param'; param: 'jurisdiction'; from: string }
   /** Any JSON up to a size. Only in host-only operations, because nothing in it is named or masked. */
@@ -29,7 +29,7 @@ export type Field =
 
 export type Param =
   /** A resource of the profile, given by its name. The scope check turns it into `{param}`. Where the profile says `*`, the caller gives the `as` value itself. */
-  | { type: 'resource'; kind: ResourceKind; as: 'name' | 'id'; param: string; description: string }
+  | { type: 'resource'; kind: ResourceKind; as: 'name' | 'id'; param: string; description: string; /** Only for R2: `{param}` becomes `eu_name` outside the default jurisdiction. */ prefixed?: true }
   | { type: 'pattern'; pattern: string; maxLength: number; param: string; description: string }
   | { type: 'enum'; values: readonly string[]; query: string; optional: true; description: string }
   /** One of a few fixed path segments. */
@@ -258,6 +258,11 @@ export interface Connector {
   readonly registryDigest: string;
   /** Digest of the principal, the grant and the profile. For host code: it ties what a session keeps to them. */
   readonly binding?: string;
+  /**
+   * Checks credentials again whose lease has ended, where the grant still allows something. Without it a session that
+   * was idle would show no tools and never get them back. It never throws, and discovery then says what works.
+   */
+  refresh?(signal?: AbortSignal): Promise<void>;
   discover(): Discovered[];
   targets(): TargetView[];
   invoke(operationId: string, input: unknown, options?: { signal?: AbortSignal }): Promise<Answer>;

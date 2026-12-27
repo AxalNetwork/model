@@ -63,7 +63,10 @@ export async function callTool(connector: Connector, name: unknown, args: unknow
     const empty = args === undefined || (args !== null && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0);
     return empty ? { ok: true, data: { targets: connector.targets() }, flags: [] } : { ok: false, error: { code: 'INPUT_INVALID', message: 'This tool takes no input.', retryable: false, retryAfterMs: null } };
   }
-  const found = offered(connector, options).find((d) => toolName(d.operation.id) === name);
+  const find = () => offered(connector, options).find((d) => toolName(d.operation.id) === name);
+  let found = find();
+  // After a quiet time the lease of the credential has ended, and nothing is offered until it is checked again.
+  if (!found && connector.refresh) { await connector.refresh(options.signal); found = find(); }
   if (!found) return null;
   if (options.pins && options.pins[String(name)] !== toolPin(found.operation)) return { ok: false, error: { code: 'TOOL_CHANGED', message: 'This tool differs from the version that was approved.', retryable: false, retryAfterMs: null } };
   const answer = await connector.invoke(found.operation.id, args ?? {}, options.signal ? { signal: options.signal } : {});
@@ -75,6 +78,7 @@ export async function callTool(connector: Connector, name: unknown, args: unknow
 /** Tool definitions for a local model whose chat template takes function tools, such as MLX models. */
 export type FunctionTool = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } };
 /**
+ * After a quiet time, call `await connector.refresh?.()` first. Otherwise a lapsed credential shows no tools.
  * With `maxBytes`, a list that is larger is an error and never a part of a list. The host then chooses
  * fewer `tools`. Give the same choice to `runFunctionCall`.
  */

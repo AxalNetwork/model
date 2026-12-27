@@ -23,8 +23,8 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an expired credential works', A, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > nowMs))", 'false'],
   ['an echoed credential passes', C, "if (credential.length > 0 && Buffer.from(answer.body).includes(credential)) return refuse('RESPONSE_UNSAFE');", ''],
   ['a rate limit is not remembered', C, 'rate.block(rateKey, ms);', ''],
-  ['Retry-After is ignored', C, "seconds(headers['retry-after']) ?? ", ''],
-  ['an empty allowance is ignored', C, 'if (left && Number(left[1]) === 0)', 'if (false)'],
+  ['Retry-After is ignored', T, "text !== undefined && /^\\d{1,6}$/.test(text.trim()) ? Number(text) * 1000 : RATE_WINDOW_MS", 'RATE_WINDOW_MS'],
+  ['an empty allowance is ignored', T, 'left && Number(left[1]) === 0 ?', 'left && false ?'],
   ['the own request ceiling is gone', T, 'recent.length >= max', 'false'],
   ['the page limit is gone', C, "if (next && next.page > limits.maxPages) return refuse('PAGINATION_LIMIT');", ''],
   ['a repeated cursor is followed', C, "else if (provider === state.provider) return refuse('RESPONSE_MALFORMED');", ''],
@@ -43,7 +43,20 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a failed envelope passes', C, "return answer['success'] === false ? refuse('PROVIDER_REFUSED', null, codes) : refuse('RESPONSE_DRIFT');", 'return answer;'],
   ['the byte limit is gone', C, "if (body.byteLength > limits.maxBytes) refuse('RESPONSE_TOO_LARGE');", ''],
   ['a failed audit still answers', C, "catch { code = 'INTERNAL'; }", 'catch { /* ignored */ }'],
-  ['discovery ignores the authority', C, 'return authorization.visible({', 'return true || authorization.visible({'],
+  ['discovery ignores the authority', C, '&& granted(op, t);', '&& (granted(op, t) || true);'],
+  ['a lapsed credential is checked without a grant', C, "=== null && registry.operations.some((op) => granted(op, t))", '=== null'],
+  ['a list checks every credential again', C, "credentials.describe(t.credentialRef) === null && registry", 'registry'],
+  ['an idle session gets no tools', M, "if (method === 'tools/list') await this.#connector.refresh?.(signal);", ''],
+  ['an idle session cannot call', N, "if (!found && connector.refresh)", 'if (false && connector.refresh)'],
+  ['a check that is told to pause does not pause the reads', V, "if (ms > 0) this.#rate.block(`group:${m.rateGroup}`, ms);", ''],
+  ['a policy read takes no place in the rate', V, "    if (evidence) {\n      this.#pace(m);", '    if (evidence) {'],
+  ['a failed check is repeated at once', V, 'this.#o.clock.nowMs() < entry.retryAtMs', 'false'],
+  ['failed checks do not wait longer', V, '1000 * 2 ** Math.min(entry.failures - 1, 6)', '1000'],
+  ['a check may hang', V, 'return await Promise.race([work, ended]);', 'return await work;'],
+  ['a state file of a later version is used', T, "if (found > STATE_VERSION) throw new Error('written by a later version');", ''],
+  ['a bucket metric ignores the jurisdiction', P, "p.prefixed && jurisdiction !== 'default' ? `${jurisdiction}_${found}` : found", 'found'],
+  ['a bucket name may pretend to be a jurisdiction', P, "if (p.kind === 'r2' && found.includes('_')) return null;", ''],
+  ['a metric of another jurisdiction passes', R, "if (!v.startsWith(prefix) || v.slice(prefix.length).includes('_')) return refuse('RESPONSE_SCOPE');", ''],
   ['the project is not compared', C, "if (authorization.project !== profile.project) throw new Error('the authorization belongs to another project');", ''],
   ['the cursor ignores the principal', C, 'cursor: 2, binding: authorization.binding, ', 'cursor: 2, '],
   ['the cursor ignores the operation', C, 'operation: r.use.operationDigest, ', ''],
@@ -170,7 +183,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/budget', 'mcp/compatibility', 'mcp/discovery', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'mcp/compatibility', 'mcp/discovery', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;

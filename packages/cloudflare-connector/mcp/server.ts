@@ -78,6 +78,7 @@ export class McpSession {
 
   async #dispatch(id: Id, method: string, params: Json, signal: AbortSignal): Promise<Json> {
     const meta = params['_meta'];
+    if (method === 'tools/list') await this.#connector.refresh?.(signal);
     // Modern clients name their version in every request. `server/discover` exists only for them.
     if ((isObject(meta) && `${META}protocolVersion` in meta) || method === 'server/discover') {
       const version = isObject(meta) ? meta[`${META}protocolVersion`] : undefined;

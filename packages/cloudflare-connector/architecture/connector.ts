@@ -2,7 +2,7 @@ import { AxalError, digestOf, nowUtc, type Clock } from '../contracts.ts';
 import { credentialGap, profileGaps } from '../security/access.ts';
 import { CursorBox, type PageState } from '../security/cursor.ts';
 import { jurisdictionsOf, parseProfile, resolve, scopeOf, type Resolved } from '../security/profile.ts';
-import { MemoryRate, RATE_WINDOW_MS } from '../security/rate.ts';
+import { exhaustedMs, MemoryRate, refusedMs } from '../security/rate.ts';
 import { at, checkContent, isObject, itemsOf, parseBody, Refusal } from '../security/response.ts';
 import { assertAudience, inputSchemaOf, outputSchemaOf, validatorsOf, type Registry } from './define.ts';
 import { HostRecords, type HostAnswer, type HostReader } from './host-records.ts';
@@ -40,14 +40,13 @@ const RETRYABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'BUSY', 'TIME
 const refuse = (code: ErrorCode, retryAfterMs: number | null = null, codes: number[] = []): never => { throw new Refusal(code, retryAfterMs, codes); };
 const authorityCode = (code: string): ErrorCode =>
   (code.startsWith('APPROVAL_') ? 'APPROVAL_REQUIRED' : /EXPIRED|EXHAUSTED|REVOKED|INACTIVE/.test(code) ? 'AUTHORITY_ENDED' : 'NOT_AVAILABLE');
-const seconds = (value: string | undefined): number | null => (value !== undefined && /^\d{1,6}$/.test(value.trim()) ? Number(value) * 1000 : null);
 
 const REPEATABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'TRANSPORT_FAILED', 'PROVIDER_UNAVAILABLE']);
 /** What clients use. It takes a registry of client operations only. */
 export function createConnector(options: ConnectorOptions): Connector {
   assertAudience(options.registry, 'client');
-  const { invoke, discover, targets, project, registryDigest, binding } = createEngine(options);
-  return Object.freeze({ project, registryDigest, ...(binding === undefined ? {} : { binding }), discover, targets, invoke });
+  const { invoke, discover, targets, project, registryDigest, binding, refresh } = createEngine(options);
+  return Object.freeze({ project, registryDigest, ...(binding === undefined ? {} : { binding }), ...(refresh ? { refresh } : {}), discover, targets, invoke });
 }
 
 /**
@@ -184,12 +183,10 @@ function createEngine(options: ConnectorOptions): Connector {
 
   function envelope(op: Operation, { status, headers, body }: ProviderResponse, credentialRef: string, rateKey: string): Record<string, unknown> {
     if (body.byteLength > limits.maxBytes) refuse('RESPONSE_TOO_LARGE');
-    // `Ratelimit: "default";r=0;t=30` says that nothing is left for 30 seconds.
-    const left = /;\s*r=(\d{1,9})\s*;\s*t=(\d{1,6})/.exec(headers['ratelimit'] ?? '');
-    if (left && Number(left[1]) === 0) rate.block(rateKey, Number(left[2]) * 1000);
+    const pause = exhaustedMs(headers);
+    if (pause > 0) rate.block(rateKey, pause);
     const limited = (codes: number[]): never => {
-      // Without advice, wait as long as Cloudflare blocks a client that went over the limit.
-      const ms = Math.max(1000, seconds(headers['retry-after']) ?? RATE_WINDOW_MS);
+      const ms = refusedMs(headers);
       rate.block(rateKey, ms);
       return refuse('RATE_LIMITED', ms, codes);
     };
@@ -351,13 +348,20 @@ function createEngine(options: ConnectorOptions): Connector {
     } catch (error) { throw error instanceof Refusal ? error : new Refusal('CREDENTIAL_UNAVAILABLE'); } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   }
 
+  const granted = (op: Operation, t: Target): boolean => authorization.visible({ operationId: op.id, operationDigest: registry.digestOf(op.id), capability: op.capability, approval: op.approval, target: t.alias, environment: t.environment, resourceId: `cloudflare/${profile.project}/${op.id}:${t.alias}`, inputDigest: digestOf(null) });
+
+  /** Only a credential without a lease is checked, and only while the grant allows a read with it. The check has its own budget. */
+  async function refresh(signal?: AbortSignal): Promise<void> {
+    const lapsed = new Set(profile.targets.filter((t) => credentials.describe(t.credentialRef) === null && registry.operations.some((op) => granted(op, t))).map((t) => t.credentialRef));
+    await Promise.all([...lapsed].map((ref) => prepare(ref, signal).catch(() => {})));
+  }
+
   /** An operation is shown only where the profile, the authority and the credential all allow it now. */
   function discover(): Discovered[] {
     return registry.operations.flatMap((op) => {
       if (op.request.protocol === 'graphql' && !options.graphql) return [];
       const targets = profile.targets.filter((t) => {
-        if (profileGaps(op, t).length || credentialProblem(op, t)) return false;
-        return authorization.visible({ operationId: op.id, operationDigest: registry.digestOf(op.id), capability: op.capability, approval: op.approval, target: t.alias, environment: t.environment, resourceId: `cloudflare/${profile.project}/${op.id}:${t.alias}`, inputDigest: digestOf(null) });
+        return profileGaps(op, t).length === 0 && !credentialProblem(op, t) && granted(op, t);
       }).map((t) => t.alias);
       return targets.length ? [{ operation: op, targets, inputSchema: inputSchemaOf(op, targets), outputSchema: outputSchemaOf(op) }] : [];
     });
@@ -368,5 +372,5 @@ function createEngine(options: ConnectorOptions): Connector {
     ...(t.resources.r2?.length ? { r2: Object.fromEntries(jurisdictionsOf(t).map((j) => { const e = scopeOf(t, 'r2', j); return [j, e === '*' ? e : e.map((x) => x.name)]; })) } : {}),
   }));
 
-  return Object.freeze({ project: profile.project, registryDigest: registry.digest, binding: digestOf([authorization.binding, targetsDigest]), discover, targets, invoke });
+  return Object.freeze({ project: profile.project, registryDigest: registry.digest, binding: digestOf([authorization.binding, targetsDigest]), refresh, discover, targets, invoke });
 }
