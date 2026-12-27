@@ -1,10 +1,10 @@
 import { AxalError, canonicalize, digestOf, nowUtc, scanValue, sha256, type Actor, type Clock, type Sha256Digest } from '#shared';
 import type { BudgetLedger, Ceiling, Usage } from '../ledger/index.ts';
-import { SENSITIVITIES, type Capability, type ChatRequest, type Message, type ModelAdapter, type OnText, type RawUsage, type RuntimeIdentity, type SanitizedImage, type Sensitivity, type TaskClass } from './contract.ts';
+import { SENSITIVITIES, type Capability, type ChatRequest, type ChatResult, type Message, type ModelAdapter, type OnText, type RawUsage, type RuntimeIdentity, type SanitizedImage, type Sensitivity, type TaskClass } from './contract.ts';
 import { MemoryGovernor } from './memory.ts';
 import { imageProblem, prepareOutput, withInstruction, type OutputSpec, type ParsedOutput } from './output.ts';
 import type { ModelEntry, ModelRegistry } from './registry.ts';
-import { route, type RouteDecision } from './router.ts';
+import { qualificationRefusals, route, type RouteDecision } from './router.ts';
 import { HealthBook, type HealthState } from './health.ts';
 import { specialtyProblem, type Specialty } from './specialty.ts';
 
@@ -58,6 +58,8 @@ export type GatewayOptions = {
   policyVersion: string; clock: Clock; registry: ModelRegistry; ledger: BudgetLedger; authorizer: Authorizer;
   adapters: ReadonlyMap<string, ModelAdapter>;
   hardwareProfile: string; capacityBytes: number | null;
+  /** Memory that the machine has left now. When it is given, a model that has to be loaded is refused if its peak does not fit or nobody can tell. */
+  freeBytes?: () => number | null;
   evidence?: EvidenceSource; hosted?: HostedPolicy;
   /** Elapsed time, independent of the wall clock. */
   monotonicMs?: () => number;
@@ -74,6 +76,7 @@ const POLICY_ACTOR: Actor = { type: 'policy', id: 'policy:inference-gateway', pr
 const GRACE_MS = 1000;
 const NOTHING: RawUsage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
 const UNKNOWN: RawUsage = { inputTokens: null, cachedInputTokens: null, outputTokens: null };
+const START = 'the work started';
 const bytes = (texts: Iterable<string>): number => { let n = 0; for (const t of texts) n += Buffer.byteLength(t); return n; };
 
 /**
@@ -87,10 +90,13 @@ export class InferenceGateway {
   readonly #health: HealthBook;
   constructor(options: GatewayOptions) {
     this.#o = options;
-    this.#governor = new MemoryGovernor(options.capacityBytes ?? 0);
+    this.#governor = new MemoryGovernor(options.capacityBytes ?? 0, options.freeBytes);
     this.#now = options.monotonicMs ?? (() => performance.now());
     this.#health = new HealthBook(this.#now, options.health);
   }
+
+  /** Time by the clock that limits the calls. */
+  elapsedMs(): number { return this.#now(); }
 
   /** The highest price of one call, or null without a valid price. Use it as the cost of a signed request. */
   quote(modelId: string, use: { inputTokensMax: number; maxOutputTokens: number; wallMs: number }): number | null {
@@ -175,17 +181,19 @@ export class InferenceGateway {
     const adapter = this.#o.adapters.get(entry.id)!;
     const inputDigest = digestOf({ messages, images: images.map((i) => i.digest), other: input.kind === 'chat' ? { output: canonicalize(input.output), maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed } : canonicalize(input) });
     if (entry.locality === 'hosted' && this.#o.hosted!.approve({ taskId: r.taskId, payloadDigest: inputDigest, modelId: entry.id, maxMicros: decision.expectedMicros! }) !== true) return stop('refused', 'HOSTED_DISABLED', 'this exact payload is not approved for a hosted model');
-    const recheck = (): void => { if (access.stillValid && access.stillValid() !== true) throw new AxalError('NOT_AUTHORIZED', 'the permission ended before the work started'); };
-    // Hashing and loading weights can take minutes, so everything that can be withdrawn is asked again last.
-    const beforeRun = async (): Promise<void> => {
+    const recheck = (when: string): void => { if (access.stillValid && access.stillValid() !== true) throw new AxalError('NOT_AUTHORIZED', `the permission ended before ${when}`); };
+    // Loading weights and generating can take minutes, so everything that can be withdrawn is asked again before the work and before its answer counts.
+    const stillAllowed = async (when: string): Promise<void> => {
       if (evidence.used.length) {
         const again = await this.#evidence(r, limit);
-        if (digestOf(again) !== digestOf(evidence)) throw new AxalError('EVIDENCE_REFUSED', 'the evidence changed before the work started');
+        if (digestOf(again) !== digestOf(evidence)) throw new AxalError('EVIDENCE_REFUSED', `the evidence changed before ${when}`);
       }
       limit.throwIfAborted();
-      if (!this.#rightsValid(entry)) throw new AxalError('RIGHTS_MISSING', 'the right to run this model ended before the work started');
-      if (entry.license.expiresAt !== null && entry.license.expiresAt <= nowUtc(this.#o.clock)) throw new AxalError('RIGHTS_EXPIRED', 'the license ended before the work started');
-      recheck();
+      if (!this.#rightsValid(entry)) throw new AxalError('RIGHTS_MISSING', `the right to run this model ended before ${when}`);
+      const now = nowUtc(this.#o.clock);
+      if (entry.license.expiresAt !== null && entry.license.expiresAt <= now) throw new AxalError('RIGHTS_EXPIRED', `the license ended before ${when}`);
+      if (qualificationRefusals(this.#o.registry.latest(entry.id, r.taskClass, this.#o.hardwareProfile, r.specialty), modelDigest, now, r.minAcceptedPpm).length) throw new AxalError('UNQUALIFIED', `the model lost its qualification before ${when}`);
+      recheck(when);
     };
     if (limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before any work');
 
@@ -193,8 +201,10 @@ export class InferenceGateway {
     if (typeof slot === 'string') return stop('refused', slot, 'the machine has no room for this call now', true);
     const { ledger } = this.#o;
     let working: Promise<unknown> = Promise.resolve();
+    let ended = false;
     try {
-      recheck();
+      if (!this.#health.claim(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'another call is trying the runtime of the chosen model', true);
+      recheck(START);
       const wall = r.wallMs + GRACE_MS;
       const held = ledger.reserve({ taskId: r.taskId, operation: `inference.${r.capability}`, idempotencyKey: r.idempotencyKey, attempt: r.attempt, inputDigest, model: entry.id, payer: entry.locality === 'hosted' ? 'cash' : 'imputed', rateCard: entry.rateCard, ceiling: ceilingOf(entry, inputTokensMax, maxOutputTokens, r.wallMs), wallMs: wall, ...(hold.key === null ? {} : { holdKey: hold.key }) });
       hold.key = null;
@@ -226,34 +236,38 @@ export class InferenceGateway {
           const exact = adapter.countTokens ? await adapter.countTokens(messages, limit) : inputTokensMax;
           if (exact + maxOutputTokens + (adapter.countTokens ? 4096 * images.length : 0) > entry.contextTokens) throw new AxalError('CONTEXT_EXCEEDED', `the prompt needs ${exact} tokens and ${maxOutputTokens} for the answer; the limit is ${entry.contextTokens}`);
           const chat: ChatRequest = { requestId: r.requestId, messages, images, maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed, reasoning: r.capability === 'reason', jsonSchema: expected!.schema };
-          await beforeRun();
+          await stillAllowed(START);
           ran = true;
-          const c = await adapter.chat(chat, limit, onText && relay(onText, limit));
+          const c = checkResult(await adapter.chat(chat, limit, onText && relay(onText, limit)));
           const base = { finishReason: c.finishReason, usage: c.usage, ttft: c.timeToFirstTokenMs, peak: c.peakMemoryBytes };
           try { return { ...base, output: expected!.parse(c), error: null }; } catch (e) { if (!(e instanceof AxalError)) throw e; return { ...base, output: { kind: 'text', text: '' }, error: e }; }
         }
-        await beforeRun();
+        await stillAllowed(START);
         ran = true;
         if (input.kind === 'embed') {
           if (!adapter.embed) throw new AxalError('UNSUPPORTED_CAPABILITY', 'the runtime cannot embed');
           const { vectors, usage } = await adapter.embed(input.texts, limit);
           const good = vectors.length === input.texts.length && vectors.every((v) => v.length === entry.embeddingDimensions && v.every(Number.isFinite) && v.some((x) => x !== 0));
-          return { output: { kind: 'embeddings', vectors }, finishReason: 'stop', usage, ttft: null, peak: null, error: good ? null : new AxalError('OUTPUT_INVALID', 'the embeddings have the wrong shape') };
+          return { output: { kind: 'embeddings', vectors }, finishReason: 'stop', usage: counts(usage), ttft: null, peak: null, error: good ? null : new AxalError('OUTPUT_INVALID', 'the embeddings have the wrong shape') };
         }
         if (!adapter.rerank) throw new AxalError('UNSUPPORTED_CAPABILITY', 'the runtime cannot rerank');
         const { scores, usage } = await adapter.rerank(input.query, input.documents, limit);
         const good = scores.length === input.documents.length && scores.every(Number.isFinite);
         const order = scores.map((_, i) => i).sort((a, b) => scores[b]! - scores[a]! || a - b);
-        return { output: { kind: 'ranking', order, scores }, finishReason: 'stop', usage, ttft: null, peak: null, error: good ? null : new AxalError('OUTPUT_INVALID', 'the ranking has the wrong shape') };
+        return { output: { kind: 'ranking', order, scores }, finishReason: 'stop', usage: counts(usage), ttft: null, peak: null, error: good ? null : new AxalError('OUTPUT_INVALID', 'the ranking has the wrong shape') };
       };
 
-      const job = work();
+      // A withdrawal does not undo the work, so what was used is billed and only the answer is dropped.
+      const withdrawn = async (a: Answer): Promise<Answer> => {
+        try { await stillAllowed('the answer counted'); return a; } catch (e) { if (!(e instanceof AxalError) || limit.aborted) throw e; return { ...a, error: e }; }
+      };
+      const job = work().then(withdrawn);
       working = job.catch(() => undefined);
       let answer: Answer;
       try { answer = await untilAborted(job, limit); } catch (error) {
         const aborted = limit.aborted;
         // An adapter that ignores the signal still holds memory, so its process is ended.
-        if (aborted && adapter.managed) await adapter.close().catch(() => undefined);
+        if (aborted && adapter.managed) ended = await adapter.close().then(() => true, () => false);
         const code = aborted ? (timeout.aborted ? 'TIMEOUT' : 'CANCELLED') : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL';
         this.#health.failed(entry.id, code);
         settle(ran ? UNKNOWN : NOTHING, aborted && !timeout.aborted ? 'cancelled' : 'failed', { code });
@@ -270,7 +284,7 @@ export class InferenceGateway {
       };
     } finally {
       // Memory is free only when the adapter really stopped, not when the caller stopped waiting.
-      void working.then(slot);
+      void working.then(() => { slot(); if (ended) this.#governor.drop(entry.id); });
     }
   }
 
@@ -335,6 +349,17 @@ export function checkIdentity(e: ModelEntry, i: RuntimeIdentity): void {
     e.locality === 'local' && (i.contextTokens === null || i.contextTokens < e.contextTokens) && 'context size',
   ].filter(Boolean);
   if (differs.length) throw new AxalError('MODEL_MISMATCH', `the loaded model differs from the registry: ${differs.join(', ')}`);
+}
+
+/** What no counter can say is unknown, and unknown is billed at the ceiling. */
+const counts = (u: RawUsage): RawUsage => {
+  const n = (x: unknown): number | null => (Number.isSafeInteger(x) && (x as number) >= 0 ? (x as number) : null);
+  return { inputTokens: n(u?.inputTokens), cachedInputTokens: n(u?.cachedInputTokens), outputTokens: n(u?.outputTokens) };
+};
+/** An adapter is trusted code around a runtime that is not. An answer without a text or a known end is no answer. */
+function checkResult(c: ChatResult): ChatResult {
+  if (typeof c !== 'object' || c === null || typeof c.text !== 'string' || !['stop', 'length'].includes(c.finishReason) || typeof c.usage !== 'object' || c.usage === null) throw new AxalError('ADAPTER_PROTOCOL', 'the runtime returned no usable answer');
+  return { ...c, usage: counts(c.usage) };
 }
 
 const energyMwh = (e: ModelEntry, ms: number): number => Math.ceil((e.power.milliwatts * ms) / 3_600_000);
