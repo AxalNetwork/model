@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ManualClock, scanValue } from '#shared';
 import { EXERCISES, receiptFor, SENTINEL, type Journal } from './kit.ts';
+import { EMPTY, pair, type Statement } from './pair.ts';
 import { main } from './run.ts';
 
 const START = '2026-12-26T08:00:00.000Z';
@@ -49,4 +50,25 @@ test('the folder: only a new one, only its own file, and no work without the sit
   assert.equal((await r.run('cleanup')).code, 0); assert.ok(existsSync(join(r.dir, 'notes.txt'))); assert.equal((await r.run('next')).code, 2);
   const dir = join(r.root, 'other'); const clock = new ManualClock(START); assert.equal((await main(['start', '--dir', dir], clock)).code, 2, 'who works?'); await main(['start', '--dir', dir, '--as', 'human'], clock);
   assert.match((await main(['do', '--dir', dir, 'read', 'alpha-api'], clock)).text, /with `next`/); await main(['cleanup', '--dir', dir], clock); assert.ok(!existsSync(dir)); assert.equal((await main(['next'], clock)).code, 2);
+});
+
+/** Test data. No person took part. */
+const said = (operator: 'A' | 'B', over: Partial<Statement> = {}): Statement => ({ operator, commit: 'a'.repeat(40), isAPerson: true, wroteNothingOfTheConnector: true, hadNotSeenTheAnswers: true, helpGiven: false, startedFromACleanClone: true, offline: true, client: 'stdio_client', secondsToFirstAnswer: 90, unclear: [], witness: 'witness 1', ...over });
+test('two rehearsals are ready for the owner at most, and every gap is named', async (t) => {
+  const a = (await rehearse(t, RIGHT, 'human')).journal(); const b = { ...a, startedAt: '2026-12-26T09:00:00.000Z' }; const A = { journal: a, statement: said('A') }; const B = { journal: b, statement: said('B') };
+  const good = await pair(A, B); assert.deepEqual([good.verdict, good.missing], ['ready_for_the_owner', []]); assert.deepEqual(good.stillNeeded, ['THE_OWNER_CONFIRMS_TWO_DIFFERENT_PEOPLE']); assert.deepEqual(good, await pair(A, B));
+  assert.deepEqual((await pair(A, { ...B, journal: a })).missing, ['THE_SAME_RUN_TWICE']); assert.deepEqual((await pair(A, { ...B, statement: said('B', { commit: 'b'.repeat(40) }) })).missing, ['DIFFERENT_COMMITS']);
+  const model = (await rehearse(t, RIGHT, 'model')).journal(); assert.deepEqual((await pair(A, { ...B, journal: { ...model, startedAt: b.startedAt } })).missing, ['B:NOT_CONFIRMED_AS_A_PERSON']);
+  const failed = (await rehearse(t, { ...RIGHT, stop: ['run-now', 'stop', 'status'] }, 'human')).journal(); assert.deepEqual((await pair({ ...A, journal: failed }, B)).missing, ['A:EXERCISE_NOT_PASSED:stop']);
+  for (const [over, code] of [[{ operator: 'A' }, 'OPERATOR_NOT_NAMED'], [{ isAPerson: null }, 'NOT_CONFIRMED_AS_A_PERSON'], [{ wroteNothingOfTheConnector: false }, 'WROTE_PART_OF_IT_OR_UNKNOWN'], [{ hadNotSeenTheAnswers: null }, 'SAW_THE_ANSWERS_OR_UNKNOWN'], [{ helpGiven: null }, 'HELP_GIVEN_OR_UNKNOWN'], [{ helpGiven: true }, 'HELP_GIVEN_OR_UNKNOWN'], [{ startedFromACleanClone: false }, 'NO_CLEAN_CLONE'], [{ offline: null }, 'NOT_OFFLINE'], [{ client: null }, 'NO_CLIENT'], [{ secondsToFirstAnswer: null }, 'NO_TIME_TO_FIRST_ANSWER'], [{ secondsToFirstAnswer: 0 }, 'NO_TIME_TO_FIRST_ANSWER'],
+    [{ unclear: null }, 'UNCLEAR_STEPS_NOT_ASKED'], [{ unclear: [{ step: 'start', dealtWithBy: null }] }, 'UNCLEAR_STEP_WITHOUT_A_FIX'], [{ witness: null }, 'NO_WITNESS'], [{ witness: 'someone@example.test' }, 'STATEMENT_HOLDS_AN_ADDRESS'], [{ witness: `ghp_${'a'.repeat(36)}` }, 'STATEMENT_HOLDS_A_CREDENTIAL']] as [Partial<Statement>, string][]) {
+    const r = await pair(A, { ...B, statement: said('B', over) }); assert.deepEqual([r.verdict, r.missing], ['incomplete', [`B:${code}`]], code);
+  }
+  assert.equal((await pair({ ...A, statement: EMPTY }, { ...B, statement: EMPTY })).missing.length, 24);
+});
+test('the witness works at the terminal: an empty statement, and a pair only from two complete folders', async (t) => {
+  const a = await rehearse(t, RIGHT, 'human'); const b = await rehearse(t, RIGHT, 'human');
+  assert.equal((await a.run('pair', '--with', b.dir)).code, 2); assert.equal((await a.run('statement')).code, 0); assert.equal((await a.run('statement')).code, 2, 'never overwrites'); await b.run('statement');
+  const r = await a.run('pair', '--with', b.dir); assert.equal(r.code, 1); assert.equal((JSON.parse(r.text) as { verdict: string }).verdict, 'incomplete'); assert.equal((await a.run('pair')).code, 2); writeFileSync(join(b.dir, 'statement.json'), '{'); assert.equal((await a.run('pair', '--with', b.dir)).code, 2);
+  await a.run('cleanup'); assert.ok(existsSync(join(a.dir, 'statement.json')), 'the statement stays');
 });
