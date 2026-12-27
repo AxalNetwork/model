@@ -1,7 +1,7 @@
 import type { Capability, TaskClass } from './contract.ts';
 
 /** The kinds of work that a model must be measured on by itself. Being good at one says nothing about another. */
-export const SPECIALTIES = ['codebase_reasoning', 'typescript_react', 'hono_workers', 'd1_sql', 'agent_orchestration', 'mcp_tools', 'bug_diagnosis', 'security_review', 'ci_deployment', 'venture_workflow'] as const;
+export const SPECIALTIES = ['codebase_reasoning', 'typescript_react', 'hono_workers', 'd1_sql', 'agent_orchestration', 'mcp_tools', 'bug_diagnosis', 'security_review', 'ci_deployment', 'venture_workflow', 'cloudflare_infrastructure', 'engineering_planning', 'venture_research', 'investor_intelligence', 'venture_operations'] as const;
 export type Specialty = (typeof SPECIALTIES)[number];
 /** What a request of this kind asks for, and which planner profile (`profiles/profiles.json`) may ask for it. */
 export type SpecialtyRule = { taskClass: TaskClass; capability: Capability; profile: string | null };
@@ -20,6 +20,13 @@ export const SPECIALTY_RULES: Readonly<Record<Specialty, SpecialtyRule>> = {
   ci_deployment: rule('triage', 'reason', 'release-engineer'),
   // No profile covers it yet, so a person does this work and the gateway refuses it.
   venture_workflow: rule('planning', 'reason', null),
+  // It reads the configuration through the connector and changes nothing.
+  cloudflare_infrastructure: rule('triage', 'reason', 'release-engineer'),
+  engineering_planning: rule('planning', 'reason', 'repository-architect'),
+  // Business work about a venture. No profile covers it, and the numbers in it are calculated and not generated.
+  venture_research: rule('planning', 'reason', null),
+  investor_intelligence: rule('planning', 'reason', null),
+  venture_operations: rule('planning', 'reason', null),
 };
 
 /** Why a request may not use this specialty, or null. */

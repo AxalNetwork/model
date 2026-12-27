@@ -20,9 +20,10 @@ answer. A general qualification does not count for a specialty, and one specialt
 `SPECIALTY_RULES` gives the task class, the capability and the planner profile of each one:
 
 `codebase_reasoning`, `typescript_react`, `hono_workers`, `d1_sql`, `agent_orchestration`, `mcp_tools`,
-`bug_diagnosis`, `security_review`, `ci_deployment`, `venture_workflow`.
+`bug_diagnosis`, `security_review`, `ci_deployment`, `venture_workflow`, `cloudflare_infrastructure`,
+`engineering_planning`, `venture_research`, `investor_intelligence`, `venture_operations`.
 
-No planner profile covers `venture_workflow`, so the gateway refuses it and a person does the work.
+The four kinds of venture work name no planner profile, so the gateway refuses them and a person does the work.
 [STATUS.md](../qualification/STATUS.md) lists the candidates. **No model is qualified for any of them.**
 
 ## Streaming
