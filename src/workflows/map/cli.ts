@@ -2,6 +2,7 @@
  * Reads one built graph and one mirror, and writes only to standard output.
  *
  *   node src/workflows/map/cli.ts trace POST /api/deals/1/export --graph graph.db --git-dir mirror.git
+ *   node src/workflows/map/cli.ts standing POST /api/deals/1/export --graph graph.db --git-dir mirror.git    (built, planned and not known, and whether each statement stays with one tenant)
  *   node src/workflows/map/cli.ts cases POST /api/deals/1/export --graph graph.db --git-dir mirror.git
  *   node src/workflows/map/cli.ts analyse POST /api/deals/1/export --graph graph.db --git-dir mirror.git
  *   node src/workflows/map/cli.ts ask "who calls requireAuth" --graph graph.db --git-dir mirror.git
@@ -20,16 +21,28 @@ import { ReadOnlyGit } from '../../mirror/index.ts';
 import { coverRoutes, joinCoverage, platformSurface, renderCoverage, summarizeCoverage, type RouteCoverage } from './coverage.ts';
 import { analyseWorkflow, renderAnalysis } from './analyst.ts';
 import { boundaryReader } from './boundary.ts';
-import { checkClaims, readClaims, renderClaims } from './claims.ts';
+import { checkClaims, readClaims, renderClaims, type CheckedClaim } from './claims.ts';
 import type { WorkflowTrace } from './contract.ts';
+import { isolationOf, standingOf } from './isolation.ts';
 import { traceWorkflow } from './trace.ts';
 import { assertTrace, contractCases, diffTraces, routeChecks, validateTrace } from './verify.ts';
 
+/** Planning documents of StudioOS that name pages and requests. */
+const ROUTE_MAP = 'documentation/architecture/route-map/canvases/';
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { graph: { type: 'string' }, out: { type: 'string' }, 'git-dir': { type: 'string' }, app: { type: 'string', default: 'cloudflare-worker/src/index.ts#app' }, json: { type: 'boolean' }, lists: { type: 'boolean' } } });
 const [command = '', first = '', second = ''] = positionals;
 const need = (name: 'graph' | 'git-dir' | 'out'): string => { const value = values[name]; if (!value) throw new Error(`--${name} is required`); return value; };
 const print = (value: unknown): void => { console.log(JSON.stringify(value, null, 2)); };
 const load = (path: string): WorkflowTrace => { const trace = JSON.parse(readFileSync(path, 'utf8')) as WorkflowTrace; assertTrace(trace); return trace; };
+
+/** Rows of the documents under a folder, compared with what this commit serves. */
+async function claimsIn(graph: Graph, git: ReadOnlyGit, folder: string): Promise<CheckedClaim[]> {
+  const tree = git.listTree(graph.info().commit);
+  const documents = tree.filter((entry) => entry.path.startsWith(folder) && /\.md$/.test(entry.path) && !/README\.md$/.test(entry.path));
+  const text = new Map<string, string>();
+  await git.readBlobs(documents.map((entry) => entry.id), (id, content) => { text.set(id, content.toString('utf8')); });
+  return checkClaims(documents.flatMap((entry) => readClaims(entry.path, text.get(entry.id) ?? '')), graph, tree.map((entry) => entry.path));
+}
 
 if (command === 'diff') {
   const diff = diffTraces(load(first), load(second));
@@ -54,24 +67,15 @@ if (command === 'diff') {
   try { const report = { summary: summarizeCoverage(coverage), surface: platformSurface(graph), requests: graph.unresolved('requests') }; if (values.json) print(report); else console.log(renderCoverage(coverage, report, { lists: values.lists ?? false })); } finally { graph.close(); }
 } else if (command === 'claims') {
   const graph = new Graph(need('graph'), systemClock);
-  const git = new ReadOnlyGit({ gitDir: need('git-dir') });
-  try {
-    const { commit } = graph.info();
-    const tree = git.listTree(commit);
-    const documents = tree.filter((entry) => entry.path.startsWith(first) && /\.md$/.test(entry.path) && !/README\.md$/.test(entry.path));
-    const text = new Map<string, string>();
-    await git.readBlobs(documents.map((entry) => entry.id), (id, content) => { text.set(id, content.toString('utf8')); });
-    const checked = checkClaims(documents.flatMap((entry) => readClaims(entry.path, text.get(entry.id) ?? '')), graph, tree.map((entry) => entry.path));
-    if (values.json) print(checked); else console.log(renderClaims(checked, commit));
-  } finally { graph.close(); }
-} else if (['trace', 'cases', 'analyse', 'ask', 'check'].includes(command)) {
+  try { const checked = await claimsIn(graph, new ReadOnlyGit({ gitDir: need('git-dir') }), first); if (values.json) print(checked); else console.log(renderClaims(checked, graph.info().commit)); } finally { graph.close(); }
+} else if (['trace', 'cases', 'standing', 'analyse', 'ask', 'check'].includes(command)) {
   const graph = new Graph(need('graph'), systemClock);
   const source = new ReadOnlyGit({ gitDir: need('git-dir') });
   try {
     if (command === 'ask') print(await answerQuestion(graph, first, { checks: routeChecks(graph, source) }));
     else if (command === 'check') { const check = await validateTrace(load(first), graph, source); print(check); if (check.status === 'stale') process.exitCode = 3; } else {
       const trace = await traceWorkflow({ method: first, path: second }, { graph, source });
-      if (command === 'analyse') { const analysis = analyseWorkflow(trace, { overlap: null }); print({ analysis, reading: renderAnalysis(analysis, trace, { overlap: null }) }); } else print(command === 'trace' ? trace : contractCases(trace));
+      if (command === 'standing') { const isolation = isolationOf(trace, graph); print({ standing: standingOf(trace, isolation, await claimsIn(graph, source, ROUTE_MAP)), isolation }); } else if (command === 'analyse') { const analysis = analyseWorkflow(trace, { overlap: null }); print({ analysis, reading: renderAnalysis(analysis, trace, { overlap: null }) }); } else print(command === 'trace' ? trace : contractCases(trace));
     }
   } finally { graph.close(); }
-} else throw new Error('use trace, cases, analyse, ask, check, diff, schema, cover, coverage or claims');
+} else throw new Error('use trace, cases, standing, analyse, ask, check, diff, schema, cover, coverage or claims');

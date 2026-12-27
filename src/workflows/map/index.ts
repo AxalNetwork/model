@@ -10,3 +10,4 @@ export { BUILD_STATES, COVERAGE_SCHEMA, coverRoutes, joinCoverage, platformSurfa
 export { boundaryReader } from './boundary.ts';
 export { DOMAINS, domainOf, type Domain } from './domains.ts';
 export { checkClaims, CLAIM_STATUSES, CLAIM_VERDICTS, readClaims, renderClaims, type CheckedClaim, type Claim, type ClaimStatus, type ClaimVerdict } from './claims.ts';
+export { holderOf, isolationOf, standingOf, type Holder, type Isolation, type IsolationRow, type Standing, type Tie } from './isolation.ts';

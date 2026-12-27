@@ -19,6 +19,7 @@ Import from [`index.ts`](../../src/workflows/map/index.ts). The types are in [`c
 | `diffTraces` | `diff` | What moved between two traces. `weakened` lists guards that went away or now come after the first write. `review` lists guards that are still there, while their condition or something that decides them changed |
 | `routeGuards`, `routeAccess` | | Give the [planner](../planning/README.md) the guards of routes that have a trace. `routeAccess` adds what is not shown about who may act |
 | `coverRoutes`, `joinCoverage`, `renderCoverage` | `cover`, `coverage` | Traces every route of the Worker, and reports by [part of the platform](#every-route) |
+| `isolationOf`, `standingOf` | `standing` | Whether each statement [stays with one tenant](#one-tenant-or-every-row), and what is built, planned or not known |
 | `readClaims`, `checkClaims` | `claims` | Compares [what planning documents say](#planned-or-built) with the routes that exist |
 | `analyseWorkflow`, `admitAnalysis` | `analyse` | The [venture-workflow analyst](#venture-workflow-analyst): a cited analysis, and the check of one that somebody else made |
 | `routeChecks` | `ask` | Answers questions such as "what does POST /api/x check?" in the graph's question interface |
@@ -169,6 +170,49 @@ node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts coverage par
   unsubscribe links. The list is not in Git, because this repository is public. `--lists` prints it for a reviewer.
 - **The sweep is also a test of the tracer.** Reading that list showed three faults: a handler that a loop registers for several routes, a `catch` that ends the request, and a request
   handed to another router. All three had made routes look unchecked. They are fixed or reported as unknown, and have tests.
+
+## One tenant or every row
+
+A route can check one project and then change a row that it finds by the row's own key. If nothing ties the row to the checked project, a member of one project can reach a row of another.
+`isolationOf` sorts every read and write of a route by that question:
+
+| `tie` | Meaning |
+| --- | --- |
+| `tied` | The statement names a column that holds the row to a person, project, sponsor, partner, founder, investor or advisor, or a secret token |
+| `checked-elsewhere` | A check comes first, and the statement names no such column. Whether the row belongs to what was checked is not shown |
+| `role-only` | The only check is of a role, as on an admin route. Everybody with that role reaches every row |
+| `not-tied` | Neither was found |
+| `no-holder` | The table has no such column. `through` names the tables it points to that have one |
+| `unknown` | The table, its columns or part of the statement are not known |
+
+`readFirst` says that the route also reads the table it changes, so the row may have been compared then. `review` puts changes before reads, and the least tied first.
+
+```bash
+node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts standing POST /api/research/ask --graph graph.db --git-dir mirror.git
+```
+
+`standing` puts three lists side by side, and nothing moves from one to another:
+
+- **Implemented:** checks and writes in the source, each with its line.
+- **Planned:** what the route map says about this route and no source has.
+- **Unknown at run time:** whether the commit is deployed, whether a switch is on, whom a row belongs to, and what the trace could not follow.
+
+**On StudioOS** at `f1bd61044f3288f71f9638a695113aa53749cb1c`, 240 changing routes were picked by a hash. They hold 735 updates and deletes:
+
+| | Count |
+| --- | --- |
+| `tied` | 298 |
+| Not tied, and the route reads the table first | 203 |
+| `role-only` | 75 |
+| `no-holder` | 103 |
+| `unknown` | 44 |
+| **Not tied, and nothing was read first** | **12, on 10 routes** |
+
+The author read the source of these 12, and of 14 `tied` writes picked by a fixed rule. The columns were reported correctly in all of them. **None of the 12 is shown to be a fault**: they are mostly webhooks, log rows that the route
+has just made, and rows found by a key that is hard to guess. So it is a reading list, not a list of holes.
+
+- **`tied` is not "safe".** The column is there. Whose value it is compared with is not shown.
+- The synthetic tests run the loose and the bound statement in SQLite. Only the loose one deletes a row of another project.
 
 ## Planned or built
 
