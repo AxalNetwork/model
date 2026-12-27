@@ -8,8 +8,9 @@ That commit has the same files as `2abc89ec1a`, the last commit tested in 79. **
 None is recorded for any of these pull requests.**
 
 The next wave was merged on 27 December 2026. From Session 01: 106 (a claim lasts as long as its publisher), 107 (repeatable
-packages), 108 (a judge outside the sandbox), 113 (rights are checked again after the wait for a credential) and 122 (CI
-requires isolation for all runner tests). From the others: 105, 111, 114, 116, 117, 124 and 126.
+packages), 108 (a judge outside the sandbox), 109 ([review packets](REVIEW.md)), 110 (a restored backup gives no withdrawn authority
+back), 113 (rights are checked again after the wait for a credential), 122 (CI requires isolation for all runner tests) and
+127 (the judge can ask a Worker, a page or a database through a small program). From the others: 105, 111, 114, 116, 117, 124 and 126.
 
 ## What it contains
 
