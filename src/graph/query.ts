@@ -30,7 +30,12 @@ export class Graph implements GraphQueries {
   // --- helpers -----------------------------------------------------------
 
   private id(text: string): number | null { const row = this.db.get('SELECT id FROM names WHERE text = ?', [text]); return row ? Number(row['id']) : null; }
-  private blob(path: string): string { return (this.db.get('SELECT f.blob FROM files f JOIN names n ON n.id = f.path WHERE n.text = ?', [path])?.['blob'] as string | undefined) ?? ''; }
+  private readonly blobs = new Map<string, string>();
+  private blob(path: string): string {
+    let blob = this.blobs.get(path);
+    if (blob === undefined) this.blobs.set(path, blob = (this.db.get('SELECT f.blob FROM files f JOIN names n ON n.id = f.path WHERE n.text = ?', [path])?.['blob'] as string | undefined) ?? '');
+    return blob;
+  }
   private ref(path: string, span: EdgeRow['span']): SourceRef {
     return { schemaVersion: SOURCE_REF_SCHEMA, repository: this.header.repository, commit: this.header.commit, path, blob: this.blob(path), startLine: span[0], endLine: span[1], startByte: span[2], endByte: span[3] };
   }
@@ -51,20 +56,26 @@ export class Graph implements GraphQueries {
     const truncated = results.length > limit;
     return { schemaVersion: GRAPH_SCHEMA, repository: this.header.repository, commit: this.header.commit, outcome: outcome ?? (results.length ? 'found' : 'not-found'), results: truncated ? results.slice(0, limit) : results, gaps, truncated };
   }
-  /** The graph never changes, so an answer about its gaps is kept. */
-  private readonly known = new Map<string, Gap[]>();
+  /** The graph never changes, so its unresolved edges are read once. A scan of all edges for each question would take most of the time of a trace. */
+  private lost: { kind: EdgeKind; label: string; reason: string; tests: boolean; row: Record<string, unknown> }[] | null = null;
+  private unresolvedEdges(): NonNullable<Graph['lost']> {
+    return this.lost ??= this.db.all(`${EDGE_SELECT.replace('SELECT ', "SELECT (SELECT role FROM files WHERE path = e.path) = 'test' AS testing, ")} WHERE e.resolution = 2 ORDER BY p.text, e.b1, e.kind, d.text`)
+      .map((row) => { const { kind, label, reason } = edgeRow(row); return { kind, label, reason: reason ?? '', tests: row['testing'] === 1, row }; });
+  }
+  /** Every edge of a kind whose target is not known, outside tests. */
+  unresolved(kind: EdgeKind): GraphEdge[] { return this.unresolvedEdges().filter((edge) => edge.kind === kind && !edge.tests).map((edge) => this.edge(edge.row)); }
   /** Unresolved edges outside tests whose text could be the thing that was asked for. */
   private gaps(kinds: string, label: string | null, tests = false): Gap[] {
-    const key = JSON.stringify([kinds, label, tests]);
-    const kept = this.known.get(key);
-    if (kept) return [...kept];
-    const where = `e.resolution = 2 AND e.kind IN (${kinds})${label === null ? '' : " AND (l.text = ?1 OR l.text LIKE '%.' || ?1)"} ${tests ? '' : "AND e.path NOT IN (SELECT path FROM files WHERE role = 'test')"}`;
-    const params = label === null ? [] : [label];
-    const found = this.db.all(`SELECT r.text AS reason, count(*) AS n FROM edges e JOIN names l ON l.id = e.label JOIN names r ON r.id = e.reason WHERE ${where} GROUP BY r.text ORDER BY n DESC, r.text`, params)
-      .map((row) => ({ reason: row['reason'] as string, count: Number(row['n']), examples: this.edges(`${where} AND r.text = ?${params.length + 1}`, [...params, row['reason'] as string], 2).slice(0, 3).map((edge) => edge.ref) }));
-    if (this.known.size >= 2000) this.known.clear();
-    this.known.set(key, found);
-    return [...found];
+    const wanted = new Set(kinds.split(',').map((kind) => EDGE_KINDS[Number(kind)]!));
+    const found = new Map<string, { count: number; rows: Record<string, unknown>[] }>();
+    for (const edge of this.unresolvedEdges()) {
+      if (!wanted.has(edge.kind) || (edge.tests && !tests) || (label !== null && edge.label !== label && !edge.label.endsWith(`.${label}`))) continue;
+      const known = found.get(edge.reason) ?? { count: 0, rows: [] };
+      known.count += 1;
+      if (known.rows.length < 3) known.rows.push(edge.row);
+      found.set(edge.reason, known);
+    }
+    return [...found].map(([reason, { count, rows }]) => ({ reason, count, examples: rows.map((row) => this.edge(row).ref) })).sort((x, y) => y.count - x.count || (x.reason < y.reason ? -1 : 1));
   }
   private excluded(): Gap[] {
     const row = this.db.get("SELECT count(*) AS n FROM files WHERE exclusion IS NOT NULL AND status IN ('production', 'staged', 'unknown') AND language IN ('typescript', 'tsx', 'javascript', 'jsx', 'python', 'sql')")!;
@@ -91,6 +102,11 @@ export class Graph implements GraphQueries {
       if (hidden) gaps.push({ reason: 'definitions in files that do not ship (set includeNonProduction)', count: hidden, examples: [] });
     }
     return this.result(results, limit, gaps, results.length > 1 ? 'ambiguous' : undefined);
+  }
+
+  /** Every symbol of a kind outside tests, by path and place. */
+  symbols(kind: SymbolNode['kind']): SymbolNode[] {
+    return this.db.all(`SELECT p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path WHERE n.kind = ? AND f.role != 'test' ORDER BY p.text, n.b1, n.q`, [kind]).map((row) => this.node(row));
   }
 
   private uses(symbolId: string, kinds: string, limit: number): QueryResult<GraphEdge> {
@@ -178,6 +194,11 @@ export class Graph implements GraphQueries {
     return this.result([...edges, ...replaced], DEFAULT_LIMIT, []);
   }
 
+  /** Names of the tables that code which ships reads or writes. */
+  tablesInCode(): string[] {
+    return this.db.all(`SELECT DISTINCT d.text AS name FROM edges e JOIN names d ON d.id = e.dst JOIN files f ON f.path = e.path WHERE e.kind IN (${k('reads', 'writes')}) AND f.role != 'test' AND f.status IN ('production', 'staged', 'preview') AND f.language != 'sql' ORDER BY d.text`).map((row) => (row['name'] as string).replace(/^table:/, ''));
+  }
+
   tableHistory(table: string): QueryResult<GraphEdge> {
     const id = this.id(`table:${table.toLowerCase()}`);
     const gaps = this.gaps(k('reads', 'writes', 'creates', 'alters', 'drops'), '?');
@@ -228,7 +249,7 @@ export class Graph implements GraphQueries {
     return this.result(results, DEFAULT_LIMIT, silent.length ? [{ reason: 'tools whose declaration states no scope or access level; the check, if any, is elsewhere', count: silent.length, examples: silent.slice(0, 3).map((entry) => entry.tool.ref) }] : [], name !== undefined && results.length > 1 ? 'ambiguous' : undefined);
   }
 
-  pages(path?: string): QueryResult<PageView> {
+  pages(path?: string, limit = DEFAULT_LIMIT): QueryResult<PageView> {
     const rows = this.db.all(`SELECT n.id, p.text AS path, n.name, n.q, n.kind, n.exported, n.l1, n.l2, n.b1, n.b2, f.status FROM nodes n JOIN names p ON p.id = n.path JOIN files f ON f.path = n.path
       WHERE n.kind = 'page' AND f.role != 'test' ORDER BY p.text, n.b1`);
     const partly = (row: Record<string, unknown>): boolean => /^(?:\*\/|\?)/.test(row['name'] as string);
@@ -237,7 +258,7 @@ export class Graph implements GraphQueries {
     const found = named.length ? named : rows.filter((row) => row['name'] === '*');
     const results = found.map((row) => { const page = this.node(row); const id = Number(row['id']); return { page, path: page.name, renders: this.edges(`e.src = ? AND e.kind = ${k('handles')}`, [id]), requires: this.edges(`e.src = ? AND e.kind = ${k('requires')}`, [id]) }; });
     const partial = rows.filter(partly);
-    return this.result(results, DEFAULT_LIMIT, partial.length ? [{ reason: 'pages whose full path depends on where their router is mounted', count: partial.length, examples: partial.slice(0, 3).map((row) => this.node(row).ref) }] : []);
+    return this.result(results, limit, partial.length ? [{ reason: 'pages whose full path depends on where their router is mounted', count: partial.length, examples: partial.slice(0, 3).map((row) => this.node(row).ref) }] : []);
   }
   deployments(config?: string): QueryResult<GraphEdge> {
     const edges = this.edges(`e.kind = ${k('deploys')}`, []);
@@ -245,9 +266,10 @@ export class Graph implements GraphQueries {
     return this.result(config === undefined ? edges : edges.filter((edge) => edge.to === config), DEFAULT_LIMIT, config !== undefined && lost.length ? [{ reason: 'deployments whose configuration is computed or absent', count: lost.length, examples: lost.slice(0, 3).map((edge) => edge.ref) }] : []);
   }
 
+  private served: Record<string, unknown>[] | null = null;
   route(method: string, path: string): QueryResult<RouteView> {
     const wanted = method.toUpperCase();
-    const rows = this.db.all('SELECT a.text AS app, EXISTS (SELECT 1 FROM nodes an JOIN files af ON af.path = an.path WHERE an.id = e.app AND af.role = \'test\') AS testing, e.method, e.path, e.route, e.mounts, e.middleware, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
+    const rows = this.served ??= this.db.all('SELECT a.text AS app, EXISTS (SELECT 1 FROM nodes an JOIN files af ON af.path = an.path WHERE an.id = e.app AND af.role = \'test\') AS testing, e.method, e.path, e.route, e.mounts, e.middleware, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
     // A test may mount a production router in an app of its own. That app is an answer only when no other has the route.
     const ships = rows.filter((row) => !row['testing']);
     const others = [...new Set(rows.filter((row) => matchPath(row['path'] as string, path) === 2).map((row) => row['method'] as string))].sort();

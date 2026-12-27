@@ -1,0 +1,476 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/grow_opportunities.ts",
+  "cloudflare-worker/src/services/growOpportunityAccess.ts#accessTo",
+  "cloudflare-worker/src/services/growOpportunityAccess.ts#accessToAll",
+  "cloudflare-worker/src/services/growOpportunityAccess.ts#accessOf",
+  "cloudflare-worker/src/services/growOpportunityAccess.ts#mayChange",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#recordDelivery",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#moveOf",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#deliverer",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#dueOf",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#words",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#happened",
+  "cloudflare-worker/src/services/growOpportunityDelivery.ts#opportunityId",
+  "cloudflare-worker/src/services/growWriters.ts#channelOwner",
+  "cloudflare-worker/src/services/growWriters.ts#oneOf",
+  "cloudflare-worker/src/util/jsonBody.ts#readJsonObject",
+  "cloudflare-worker/src/services/projectAccess.ts#canAccessProject",
+  "cloudflare-worker/src/services/cycleActivity.ts#logCycleWriteStatement",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/grow/opportunities/:uid/deliverables/:deliverable/events",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/growOpportunities.js",
+   "line": 22,
+   "function": "recordDelivery"
+  },
+  {
+   "file": "frontend/src/pages/founder/GrowOpportunityDetail.jsx",
+   "line": 100,
+   "function": "GrowOpportunityDetail"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/util/jsonBody.ts",
+   "line": 48,
+   "status": 400,
+   "code": null,
+   "condition": "request body could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/util/jsonBody.ts",
+   "line": 49,
+   "status": 400,
+   "code": null,
+   "condition": "request body is empty",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/util/jsonBody.ts",
+   "line": 51,
+   "status": 400,
+   "code": null,
+   "condition": "request body is not valid JSON",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/util/jsonBody.ts",
+   "line": 53,
+   "status": 400,
+   "code": null,
+   "condition": "request body is JSON but not an object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/grow_opportunities.ts",
+   "line": 23,
+   "status": 400,
+   "code": null,
+   "condition": "project in the body is not a positive whole number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/grow_opportunities.ts",
+   "line": 25,
+   "status": 404,
+   "code": null,
+   "condition": "no such venture, or it is deleted",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/grow_opportunities.ts",
+   "line": 28,
+   "status": 403,
+   "code": null,
+   "condition": "caller may not read this venture (not an admin, its founder or an accepted member; or holds only the investor licence)",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 43,
+   "status": 404,
+   "code": null,
+   "condition": "no opportunity with this uid in this venture",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityAccess.ts",
+   "line": 61,
+   "status": 403,
+   "code": "function_denied",
+   "condition": "caller holds granted functions on this opportunity and none of them covers deliverables (or recovery, when kind is recovery)",
+   "authority": [
+    "person",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityAccess.ts",
+   "line": 61,
+   "status": 403,
+   "code": null,
+   "condition": "caller holds no function here and may only read the venture",
+   "authority": [
+    "project",
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityAccess.ts",
+   "line": 64,
+   "status": 403,
+   "code": "function_denied",
+   "condition": "caller is limited to functions and the body names a different opportunity owner",
+   "authority": [
+    "person"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 166,
+   "status": 404,
+   "code": null,
+   "condition": "no deliverable with this uid on this opportunity",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 167,
+   "status": 400,
+   "code": null,
+   "condition": "revision is missing or not a whole number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 168,
+   "status": 409,
+   "code": null,
+   "condition": "revision is not the current one: someone changed the deliverable",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growWriters.ts",
+   "line": 48,
+   "status": 400,
+   "code": null,
+   "condition": "kind is missing",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growWriters.ts",
+   "line": 49,
+   "status": 400,
+   "code": null,
+   "condition": "kind is not changed, sent, accepted, disputed or recovery",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 129,
+   "status": 409,
+   "code": null,
+   "condition": "the deliverable was already accepted",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 19,
+   "status": 400,
+   "code": null,
+   "condition": "a needed text is missing or blank (title, recovery action, support reason or dispute reason)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 20,
+   "status": 400,
+   "code": null,
+   "condition": "a text is over its limit (title 200, the others 1000 characters)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 134,
+   "status": 409,
+   "code": null,
+   "condition": "kind changed: a new title after it was sent",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growWriters.ts",
+   "line": 347,
+   "status": 400,
+   "code": null,
+   "condition": "the person who delivers is not a valid user id (kind changed or recovery)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growWriters.ts",
+   "line": 352,
+   "status": 400,
+   "code": null,
+   "condition": "the named deliverer is not the founder or an active accepted member of the venture",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 101,
+   "status": 400,
+   "code": null,
+   "condition": "due_on or resend_by is not a real date",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 141,
+   "status": 409,
+   "code": null,
+   "condition": "kind sent: it was already sent",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 142,
+   "status": 409,
+   "code": null,
+   "condition": "kind sent: it is disputed and no recovery is recorded",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 26,
+   "status": 400,
+   "code": null,
+   "condition": "on is not a real date (kind sent, accepted or disputed)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 27,
+   "status": 400,
+   "code": null,
+   "condition": "on is in the future",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 28,
+   "status": 400,
+   "code": null,
+   "condition": "on is before the event it follows",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 147,
+   "status": 409,
+   "code": null,
+   "condition": "kind recovery: the deliverable is not disputed",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 150,
+   "status": 400,
+   "code": null,
+   "condition": "kind recovery: no deliverer is named",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 152,
+   "status": 400,
+   "code": null,
+   "condition": "kind recovery: no resend date is given",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 157,
+   "status": 409,
+   "code": null,
+   "condition": "kind accepted or disputed: it was not sent yet",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 158,
+   "status": 409,
+   "code": null,
+   "condition": "kind accepted or disputed: it is already disputed and was not sent again",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 180,
+   "status": 409,
+   "code": null,
+   "condition": "the batch failed on a unique key: another change took this revision first",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/grow_opportunities.ts",
+   "line": 45,
+   "status": 503,
+   "code": null,
+   "condition": "any other error while reading or saving",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 174,
+   "op": "insert",
+   "table": "grow_opportunity_delivery_events"
+  },
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 176,
+   "op": "update",
+   "table": "grow_opportunity_deliverables"
+  },
+  {
+   "file": "cloudflare-worker/src/services/cycleActivity.ts",
+   "line": 79,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "No request id. The body must name the current revision and a successful change raises it, so a repeat of the same request answers 409 (cloudflare-worker/src/services/growOpportunityDelivery.ts:168) and writes nothing. Line 180 relies on a unique key of grow_opportunity_delivery_events that is not in this source folder, so it is not cited as proven."
+ },
+ "earlyReturns": [
+  {
+   "file": "cloudflare-worker/src/services/growOpportunityDelivery.ts",
+   "line": 170,
+   "condition": "kind changed and every given field already has that value",
+   "status": 201
+  }
+ ],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/grow_opportunities.ts:36",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/services/projectAccess.ts:188",
+    "cloudflare-worker/src/services/projectAccess.ts:189",
+    "cloudflare-worker/src/services/projectAccess.ts:190"
+   ],
+   "why": "canAccessProject lets an admin through, refuses an investor-only account, and asks for the founder licence for the founder path."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/services/growOpportunityAccess.ts:49",
+    "cloudflare-worker/src/services/growOpportunityAccess.ts:36",
+    "cloudflare-worker/src/services/growOpportunityAccess.ts:61"
+   ],
+   "why": "The functions granted to this caller on this opportunity are read, and a limited caller needs one that covers the change."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/grow_opportunities.ts:26",
+    "cloudflare-worker/src/routes/grow_opportunities.ts:28",
+    "cloudflare-worker/src/services/projectAccess.ts:190",
+    "cloudflare-worker/src/services/projectAccess.ts:192",
+    "cloudflare-worker/src/services/growOpportunityAccess.ts:61",
+    "cloudflare-worker/src/services/growOpportunityDelivery.ts:42"
+   ],
+   "why": "The caller must be able to read the venture, and without a function must be able to change it. The opportunity must belong to that venture."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer is not labelled again.",
+  "code is null where the statement holds no literal code: a sentence only, or a code from a constant or helper, or a dynamic code.",
+  "Outside the window, app-level middleware can also refuse (rate limit, CSRF). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "The route is mounted through the route registry (export mount at grow_opportunities.ts:76).",
+  "The route's venture gate asks only for read access (write 'opportunity'), so line 28 answers 'You cannot read this venture'. A read-only member who holds a delivery function may write.",
+  "auth.ts:689 is caught at grow_opportunities.ts:43 and answered as 401 with a sentence and no code. All Refused errors are answered at line 42, which is not labelled again.",
+  "jsonBody.ts codes are constants: invalid_json (48, 49, 51) and body_not_object (53).",
+  "The client sees code not_yet for every 409 made by `cannot` in moveOf (helper at line 128) and deliverable_changed for 168 and 180 (helper at line 31).",
+  "growOpportunityAccess.ts:61 holds two refusals and is labelled twice. Debatable: the function test is on the caller's own grants (person), with founder and owner exempted (project); a function could also be read as a role.",
+  "growOpportunityAccess.ts:64 is a field guard made for the PATCH route; it is reached here too when the body carries owner_user_id.",
+  "growWriters.ts:347 and 352 check the person NAMED in the body, not the caller, so authority is empty. deliverer (line 36) rethrows them under another field and is not labelled again.",
+  "growOpportunityDelivery.ts:180 and grow_opportunities.ts:45 are marked false because the write was tried. The three statements are one batch, so a failure leaves nothing. Line 45 can also be reached before any write.",
+  "The early return at 170 answers 201 because the route is declared with created = true. It comes after all access checks.",
+  "The UPDATE at 176 also asks for the old revision, but its change count is not read."
+ ]
+}

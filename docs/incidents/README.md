@@ -85,6 +85,26 @@ a stable key for each message, and no blind repeat of a send with an unknown res
   without `opened`. It still holds the first problem.
 - **Emergency stop:** `outbox.stop()` works between two sends and survives a restart. Incidents are still recorded. `resume` ends it.
 
+## What nobody watches
+
+The engine sees only what arrives, so a signal that is never sent looks as quiet as a healthy one. [`signals.ts`](../../src/incidents/signals.ts) makes that visible.
+
+- `reconcileSignals(sent)` compares the contract with what a reader can send. The Cloudflare connector on `main` sends 10 of the 14 signals, and none is refused.
+  Session 05's open [pull request 116](https://github.com/AxalNetwork/model/pull/116) adds `queue-backlog`, `storage-bytes` and `workflow-failures`. **Nothing sends `database-errors`**, with or without it: the connector has no counter for
+  failed queries that it can read. A test fails if any other signal stops being sent.
+- `watchReport(expected, readings, clock)` gives each expected signal as `current`, `stale`, `unreadable` or `never-read`. `complete` is true only when all of them speak for now.
+- `correlateDeployments(incident, events, { complete })` names verified deployments shortly before or during the first bad window. `near` is a reason to compare, never a
+  cause. `none-near` needs a complete record of deployments; otherwise the answer is `unknown`.
+
+## Rehearsal
+
+```bash
+node --disable-warning=ExperimentalWarning src/incidents/rehearse.ts
+```
+
+Twelve steps on made-up readings, with the sink in memory: a problem, a repeat, a deployment close in time, a lost signal, a stale recovery, a restart, a real recovery, a
+delivery whose answer is lost, and silence. It prints a receipt with a digest and ends with exit code 1 if a step goes otherwise. It proves nothing about a real channel or a real incident.
+
 ## Replay and rollback
 
 `engine.checkpoint()` holds the evidence and `outbox.snapshot()` holds the ledger. Keep them apart. To go back, restore

@@ -1,5 +1,5 @@
 import { AxalError, type Clock } from '#shared';
-import { EVIDENCE_SCHEMA, type ChangedFilesRecord, type CheckRecord, type CheckStatusReport, type Coverage, type IssueRecord, type PullRecord, type RequiredCheckState, type RequiredRulesRecord } from './contract.ts';
+import { EVIDENCE_SCHEMA, type ChangedFilesRecord, type CheckRecord, type CommitRecord, type CheckStatusReport, type Coverage, type IssueRecord, type PullRecord, type RequiredCheckState, type RequiredRulesRecord } from './contract.ts';
 import type { EvidenceStore } from './store.ts';
 
 export type Freshness = { state: 'fresh' | 'stale' | 'never-read'; ageMs: number | null };
@@ -36,6 +36,8 @@ export function checkStatus(store: EvidenceStore, options: { headSha: string; br
   const freshness = age(observedAt, clock, options.maxAgeMs ?? 5 * 60_000);
   if (freshness.state === 'stale') gaps.push({ resource: `checks:${headSha}`, code: 'partial-page', detail: 'the last read is too old to rely on' });
   if (rules?.unevaluated?.length) gaps.push({ resource: `rules:${branch}`, code: 'unsupported-rule', detail: `not evaluated: ${rules.unevaluated.join(', ')}` });
+  // An empty list satisfies nothing. A caller that reads `all-satisfied` would take an unprotected branch for a tested one.
+  if (rules && !rules.requiredChecks.length) gaps.push({ resource: `rules:${branch}`, code: 'unsupported-rule', detail: 'the branch requires no check, so no check vouches for this commit' });
   const mine = store.onCommit<CheckRecord>('check', headSha);
   const complete = readChecks?.coverage.complete ?? false;
   const others = store.current<CheckRecord>('check').filter((item) => item.headSha !== headSha && item.conclusion === 'success');
@@ -132,4 +134,57 @@ export function relatedWork(store: EvidenceStore, query: { issues?: readonly num
   const oldest = times.includes(null) ? null : (times as string[]).sort()[0]!;
   const results = [...hits.values()].sort((a, b) => (a.state === b.state ? b.basis.length - a.basis.length || b.number - a.number : a.state === 'open' ? -1 : 1));
   return { results, coverage: { complete: gaps.length === 0, gaps }, freshness: age(oldest, query.clock, query.maxAgeMs ?? 60 * 60_000) };
+}
+
+export interface CommitWindow {
+  /** Commits after `from` up to and with `to`, newest first: everything that `to` holds and `from` does not. */
+  commits: { commit: CommitRecord; pull: number | null; /** Null when nobody read the files of that pull request. */ paths: string[] | null }[];
+  complete: boolean;
+  gaps: string[];
+}
+/** What changed between two commits, from records that were read before. A parent that was never read is a gap. */
+export function commitWindow(store: EvidenceStore, from: string, to: string, limit = 1_000): CommitWindow {
+  const gaps = new Set<string>();
+  const one = (sha: string): CommitRecord | null => store.one<CommitRecord>('commit', sha);
+  /** Everything reachable from a commit, as far as it was read. */
+  const reach = (start: string, stop: ReadonlySet<string>): { seen: Map<string, CommitRecord>; lost: string[] } => {
+    const seen = new Map<string, CommitRecord>();
+    const lost: string[] = [];
+    const queue = [start];
+    for (let sha = queue.shift(); sha !== undefined; sha = queue.shift()) {
+      if (seen.has(sha) || stop.has(sha)) continue;
+      if (seen.size >= limit) { lost.push('limit'); break; }
+      const record = one(sha);
+      if (!record) { lost.push(sha); continue; }
+      seen.set(sha, record);
+      queue.push(...record.parents);
+    }
+    return { seen, lost };
+  };
+  const old = reach(from, new Set());
+  const { seen, lost } = reach(to, new Set([from, ...old.seen.keys()]));
+  if (!old.seen.has(from)) gaps.add('the earlier commit was never read');
+  // Where both histories stop at one unread parent, nothing between them is hidden.
+  const beyond = new Set(old.lost);
+  if (lost.some((sha) => sha === 'limit' || !beyond.has(sha))) gaps.add('a commit between the two was never read');
+  if (!seen.has(to) && from !== to) gaps.add(old.seen.has(to) ? 'the later commit is older than the earlier one' : 'the later commit was never read');
+  if (from !== to && seen.has(to) && !descends(one, to, from, limit)) gaps.add('the later commit is not known to build on the earlier one');
+  const merged = new Map(store.current<PullRecord>('pull').filter((item) => item.merged && item.mergeSha !== null).map((item) => [item.mergeSha!, item]));
+  const commits = [...seen.values()].map((commit) => {
+    const pull = merged.get(commit.sha) ?? null;
+    const files = pull && store.one<ChangedFilesRecord>('changed-files', `${pull.number}@${pull.headSha}`);
+    return { commit, pull: pull?.number ?? null, paths: files?.complete ? files.files.flatMap((file) => (file.previousPath ? [file.path, file.previousPath] : [file.path])) : null };
+  });
+  return { commits, complete: gaps.size === 0, gaps: [...gaps].sort() };
+}
+function descends(one: (sha: string) => CommitRecord | null, start: string, target: string, limit: number): boolean {
+  const seen = new Set<string>();
+  const queue = [start];
+  for (let sha = queue.shift(); sha !== undefined && seen.size < 2 * limit; sha = queue.shift()) {
+    if (sha === target) return true;
+    if (seen.has(sha)) continue;
+    seen.add(sha);
+    queue.push(...(one(sha)?.parents ?? []));
+  }
+  return false;
 }

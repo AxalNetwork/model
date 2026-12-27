@@ -59,7 +59,7 @@ The first hold-out run is the fairest figure. These points qualify the numbers:
 node --disable-warning=ExperimentalWarning src/graph/score.ts --graph DB --inventory fixtures/graph/holdout --misses
 ```
 
-`extract/9+link/8` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
+`extract/11+link/9` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
 
 ### Agent tools and middleware
 
@@ -82,22 +82,29 @@ node --disable-warning=ExperimentalWarning src/graph/score-tools.ts --graph DB -
 
 ## StudioOS at the pinned commit
 
-Commit `ff8f82596e4d0889904a74a712ec62a89900d7fb`, the newest on `main` on 26 December 2026, indexer `extract/9+link/8`, 20,408 files, digest
-`sha256:e162fa4b7141131557550214056036d80e5fbe4a5129067a6cabd087051b59bd`.
+Commit `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, the newest on `main` on 27 December 2026, indexer `extract/11+link/9`, 20,441 files, digest
+`sha256:2d3ddcc250a0cb4ebaff46ebccc522cf1a73a82943b7768d49de10845cbdb731`.
 
 | Unresolved | Count | Resolved | Main reasons |
 | --- | --- | --- | --- |
-| Imports | 170 | 57,439 | Most have a computed path |
-| Calls | 54 | 558,133 | The target module is computed, excluded or absent |
-| References | 176 | 416,491 | The same |
-| Requests | 60 | 4,335 | 35 have a computed method, 11 a computed URL, 3 match no route |
-| Mounts | 68 | 2,515 | Mostly tests that build a router in an expression |
-| Bindings used | 1,363 | 18,167 | Not in the Worker configuration: secrets and optional variables |
-| Table reads and writes | 633 | 90,086 | 478 have a computed name, 155 name no known table |
+| Imports | 170 | 57,508 | Most have a computed path |
+| Calls | 54 | 559,212 | The target module is computed, excluded or absent |
+| References | 176 | 417,367 | The same |
+| Requests | 18 | 4,394 | 9 have a computed URL, 2 a computed method, 4 could name several routes, 3 match no route |
+| Mounts | 68 | 2,516 | Mostly tests that build a router in an expression |
+| Bindings used | 1,378 | 18,184 | Not in the Worker configuration: secrets and optional variables |
+| Table reads and writes | 633 | 90,169 | A computed name, or a name that no known table has |
 | Workflow job order | 0 | 106 | |
 | Deployments | 3 | 8 | A computed or absent configuration file |
-| Decisions to files | 711 | 28,953 | The decision names a file that has since gone |
-| Files to decisions | 417 | 51,246 | No heading for that decision was found |
+| Decisions to files | 712 | 29,002 | The decision names a file that has since gone |
+| Files to decisions | 417 | 51,304 | No heading for that decision was found |
+
+### New in `extract/11+link/9`
+
+- **Requests of the browser app without a known route went from 60 to 18.** The index now reads a method or a URL that depends on a condition, and takes what each caller passes to a local request helper.
+- **One function that a loop registers for several routes belongs to each of them.** Before, only the first route had its calls, so the others looked as if they checked nothing. The
+  coverage report of the [workflow map](../workflows/README.md) showed this fault.
+- `symbols(kind)`, `unresolved(kind)` and `tablesInCode()` on `Graph` list everything of one kind, for reports about the whole product.
 
 ### New in `extract/9+link/8`
 
@@ -106,7 +113,7 @@ Commit `ff8f82596e4d0889904a74a712ec62a89900d7fb`, the newest on `main` on 26 De
 - **Queues**, from the producer binding to the consumer.
 - **Deployments.** `deploys` links a workflow job to the Worker configuration it ships, and workflows that start or reuse each other are linked.
 
-Another 742,325 method calls on values of unknown type are counted per file, but no edge is claimed. Every unresolved edge is
+Another 742,462 method calls on values of unknown type are counted per file, but no edge is claimed. Every unresolved edge is
 a row with a reason, and queries report the ones that could hide a result.
 
 Three requests match no route. Two may be real defects, and a StudioOS owner should check them:
@@ -127,10 +134,12 @@ parameter that defaults to `PATCH`, and the index read `GET`. `extract/6` correc
 | `3623f3b` to `cac104b` | 1.6 s | 2.1 s | 1.6 s | 6.0 s |
 | `cac104b` to `920cb08`, all files already parsed | 0.9 s | 3.0 s | 1.4 s | 6.2 s |
 | `920cb08` to `ff8f825`, all files already parsed | 1.2 s | 1.6 s | 1.7 s | 5.2 s |
+| Cold for `extract/11`, 4 threads | 46.4 s | 16.7 s | 1.5 s | 14.3 s |
 
 The cold build was timed with `extract/5` while other work ran; with `extract/4` on a quiet machine it took 53, 26, 1
 and 20 s. The second build linked 6 files and rewrote 11. Its 2,126,016 rows are identical to those of the clean build. The third linked 763
-of 20,406 files with `extract/7+link/6`, and the fourth 8 of 20,408 with `extract/9+link/8`. Both have the same digest as a build that linked every file. A test
+of 20,406 files with `extract/7+link/6`, and the fourth 8 of 20,408 with `extract/9+link/8`. Both have the same digest as a build that linked every file. From `ff8f825` to `d442e70`
+the index parsed 104 files and linked 122 of 20,441 in 10.5 s in all, with `extract/9+link/8`, and its digest too was that of a clean build. A test
 repeats this comparison over 25 random edits with a fixed seed. A cold build peaks at about 2.5 GB of memory, the
 database is 251 MB, and a query takes 2 to 5 s from the command line, including opening the file.
 

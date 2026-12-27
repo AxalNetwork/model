@@ -1,0 +1,217 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/cycle_raise.ts#scope",
+  "cloudflare-worker/src/routes/cycle_raise.ts#capitalFailure",
+  "cloudflare-worker/src/routes/cycle_raise.ts#narrativeScope",
+  "cloudflare-worker/src/routes/cycle_raise.ts#writeFailed",
+  "cloudflare-worker/src/routes/cycle_raise.ts#keptScope",
+  "cloudflare-worker/src/routes/cycle_raise.ts#narrativeChecks",
+  "cloudflare-worker/src/routes/cycle_raise.ts#cycleRaise.delete(/narrative/questions/:question/answer)",
+  "cloudflare-worker/src/services/capRelAccess.ts#capitalRequestPath",
+  "cloudflare-worker/src/services/narrative/adminRead.ts#narrativeAdminGate",
+  "cloudflare-worker/src/services/narrative/capabilities.ts",
+  "cloudflare-worker/src/services/raiseEvidence.ts#raiseEvidenceContext",
+  "cloudflare-worker/src/routes/_founder_validate_helpers.ts#ownsVenture",
+  "cloudflare-worker/src/routes/_founder_validate_helpers.ts#canWrite",
+  "cloudflare-worker/src/services/cycleActivity.ts#logCycleWriteStatement",
+  "cloudflare-worker/src/services/cycleActivity.ts#logCycleWrite",
+  "cloudflare-worker/src/auth.ts#requireAuth",
+  "cloudflare-worker/src/auth.ts#canAccessFounderResource"
+ ],
+ "route": "DELETE /api/cycles/raise/narrative/questions/:question/answer",
+ "frontend": [],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 239,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session (requireAuth threw and scope caught it)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 242,
+   "status": 400,
+   "code": null,
+   "condition": "project query parameter is missing or not a positive integer",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/capRelAccess.ts",
+   "line": 14,
+   "status": 400,
+   "code": "invalid_capital_path",
+   "condition": "the request path holds a malformed percent escape",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 249,
+   "status": 404,
+   "code": null,
+   "condition": "no project with this id",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 265,
+   "status": 403,
+   "code": null,
+   "condition": "caller is neither an admin nor the venture's own founder or Lab member",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/narrative/adminRead.ts",
+   "line": 73,
+   "status": 403,
+   "code": "admin_read_only",
+   "condition": "caller is an admin: admins never write the narrative",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 1070,
+   "status": 403,
+   "code": "founder_only",
+   "condition": "caller is not the venture's founder for the check: support session, deleted project, or another active company selected",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 1072,
+   "status": 404,
+   "code": "question_not_found",
+   "condition": "question key is not objection- or finding- plus 16 hex digits",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 1127,
+   "status": 404,
+   "code": "not_kept",
+   "condition": "no kept answer exists for this project and question (the DELETE matched no row)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 357,
+   "status": 500,
+   "code": null,
+   "condition": "the DELETE or the activity log write threw",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/cycle_raise.ts",
+   "line": 1125,
+   "op": "delete",
+   "table": "deck_qa_answers"
+  },
+  {
+   "file": "cloudflare-worker/src/services/cycleActivity.ts",
+   "line": 79,
+   "op": "insert",
+   "table": "activity_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "not_proven",
+  "table": "deck_qa_answers",
+  "columns": [
+   "project_id",
+   "question_key"
+  ],
+  "evidence": "cloudflare-worker/src/routes/cycle_raise.ts:1125"
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/cycle_raise.ts:237",
+    "cloudflare-worker/src/routes/cycle_raise.ts:239",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws without a valid session; scope turns that into a 401 before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:93",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:34",
+    "cloudflare-worker/src/services/narrative/adminRead.ts:71",
+    "cloudflare-worker/src/services/narrative/adminRead.ts:73",
+    "cloudflare-worker/src/services/narrative/capabilities.ts:60",
+    "cloudflare-worker/src/routes/cycle_raise.ts:1070"
+   ],
+   "why": "canWrite reads the admin role and the founder licence; an admin is then refused every narrative write."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "The kept answer belongs to the venture. kept_by is not read or compared, so any account that is the venture's founder may remove an answer another one kept."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/cycle_raise.ts:265",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:35",
+    "cloudflare-worker/src/routes/_founder_validate_helpers.ts:43",
+    "cloudflare-worker/src/auth.ts:1060",
+    "cloudflare-worker/src/routes/cycle_raise.ts:1070",
+    "cloudflare-worker/src/services/raiseEvidence.ts:101",
+    "cloudflare-worker/src/services/raiseEvidence.ts:103",
+    "cloudflare-worker/src/routes/cycle_raise.ts:1125"
+   ],
+   "why": "The caller's founder_id must equal the project's founder_id, twice, and the DELETE is scoped to that project."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "No frontend code sends this request: frontend/src/lib/api/deckQa.js uses DELETE /api/decks/:id/qa/answers/:key, a different route. frontend is therefore empty.",
+  "cycle_raise.ts:239 is labelled for 401, not auth.ts:689: the throw at 689 is caught at 238 and never ends the request itself.",
+  "cycle_raise.ts:1070 authority is debatable. It also reads the support-session fact (capabilities.ts:60) and the active-company header (raiseEvidence.ts:103), neither of which fits the allowed authority values.",
+  "cycle_raise.ts:251, 256-262 (support session and capital-relationships branches) are not labelled: they need /capital-relationships, /prospects or a path ending /overview. Only an artificial id with an encoded slash (such as %2Fprospects) could enter that branch here, and it could never pass 1072.",
+  "capRelAccess.ts:14 throws; cycle_raise.ts:229 formats it. raiseEvidence.ts:100-104 throw, but narrativeFounder (capabilities.ts:65) turns them into founder=false, so 1070 decides.",
+  "cycle_raise.ts:351-355 (other branches of writeFailed) cannot be reached: nothing in this handler throws those errors.",
+  "cycle_raise.ts:1127 runs after the DELETE statement, which then changed nothing; marked false as in the example.",
+  "The delete and the activity row are two statements, not a batch: when the log write fails, the answer is already gone and the caller gets 500 (357).",
+  "Replay: a second request finds no row and answers 404 not_kept, so it writes nothing twice, but it does not return the first answer. The upsert at cycle_raise.ts:1107 relies on a unique (project_id, question_key). There is no request key, so status is not_proven.",
+  "A refusal is labelled at the return or throw that decides it; a line that only forwards a helper's answer is not labelled again. code is null where the statement holds no literal code (a sentence, a constant or a dynamic code).",
+  "Outside the window, app-level middleware can also refuse: rate limit and CSRF. Unexpected storage errors that are not caught become a 4xx/5xx in app.onError (index.ts:1816). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at) is not counted as a write.",
+  "The SQL migrations are not in the folder, so a unique index can only be inferred from the code that relies on it."
+ ]
+}
