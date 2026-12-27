@@ -7,6 +7,10 @@ decisions in [docs/decisions](../decisions/README.md).
 That commit has the same files as `2abc89ec1a`, the last commit tested in 79. **Landing is not an independent review.
 None is recorded for any of these pull requests.**
 
+The next wave was merged on 27 December 2026. From Session 01: 106 (a claim lasts as long as its publisher), 107 (repeatable
+packages), 108 (a judge outside the sandbox), 113 (rights are checked again after the wait for a credential) and 122 (CI
+requires isolation for all runner tests). From the others: 105, 111, 114, 116, 117, 124 and 126.
+
 ## What it contains
 
 "Foundation" is pull request 42. A head is the last commit that was compared, and later commits of 80, 87 and 88 came in too.
@@ -87,7 +91,7 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | No independent review | Every change was written and checked under one account | A second person |
 | One question counts as an accepted refusal | Retrieval refuses `a15` for weak evidence. Session 02 keeps that, and Session 06 names this one question in `RECORDED_REFUSALS`. In return, answers without evidence may be 0, not 1. The project owner accepted this one exception on 27 December 2026 (#23). It covers no other refusal | Settled |
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
-| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Nobody has accepted this risk. Pull request 108 adds a judge outside the sandbox (#16, #26) |
+| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. Two judges now keep the right answers outside that process: `src/runner/judge.ts` for a trial, `src/sandbox/judge.ts` before a handoff ([0007](../decisions/0007-judge-outside-the-guest.md)). They know only the cases they were given | An independent review, and cases for real issues by somebody who does not write the change (#16, #26) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
 ## Issues
@@ -124,7 +128,7 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | #21, #22 Memory, parallel research | A real admitted lesson, and real research readers. Two readers were only simulated |
 | #23 Regressions | Receipts for the commit in `main` |
 | #25 Operations | A second operator, recovery targets, the private register |
-| #26 Skipped suites | StudioOS pull request 11072 is merged, but the product's check still ignores a failed row when the exit code is 0. Only StudioOS can change that. Here, a judge outside the sandbox is in review as pull request 108 |
+| #26 Skipped suites | StudioOS pull request 11072 is merged, but the product's check still ignores a failed row when the exit code is 0. Only StudioOS can change that. Here, both judges are in `main` and need an independent review |
 | #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
 | #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). The Cloudflare readings now pass the real engine on the mock. A real incident is missing |
