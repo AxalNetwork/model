@@ -221,7 +221,7 @@ export async function recordDiagnosis(question: RecordQuestion): Promise<Diagnos
       const target = [file, `${file}.ts`, `${file}.tsx`, `${file}.js`, `${file}/index.ts`, `${file}/index.js`, file.replace(/\.js$/, '.ts'), file.replace(/\.jsx$/, '.tsx')].find((one) => was?.entry(one));
       const change = target ? changed.get(target) : undefined;
       if (target && change?.change === 'renamed' && change.previousPath === target) {
-        const one = cause({ status: 'supported', mechanism: 'module-moved', claim: `${target} moved to ${change.path}, and code still uses the old path.`, symptoms: [symptom.id], because: [{ statement: `${path} imports ${written}`, ref: at }, { statement: 'the base has the file here', ref: was!.ref(target, [1, 1, 0, 0]) }], paths: [change.path], wrongIf: `${target} exists in this commit` });
+        const one = cause({ status: 'supported', mechanism: 'module-moved', claim: `${target} moved to ${change.path}, and code still uses the old path.`, symptoms: [symptom.id], because: [{ statement: `${path} imports ${written}`, ref: at }, { statement: 'the base has the file here', ref: was!.ref(target, [1, 1, 0, 0]) }], paths: [change.path, target], wrongIf: `${target} exists in this commit` });
         for (const user of [path, ...importers(target)]) {
           const left = now.entry(user) ? head.graph.edgesOf(user).find((edge) => edge.kind === 'imports' && edge.resolution === 'unresolved' && posix.join(posix.dirname(user), edge.label).startsWith(target.replace(/\.\w+$/, ''))) : undefined;
           if (left) fix(one, `Import from ${change.path} in ${user}.`, left.ref, 'exact', 'None beyond the import, if the file was only moved.');
@@ -403,11 +403,13 @@ export async function recordDiagnosis(question: RecordQuestion): Promise<Diagnos
   const scans = await directoryScans(head.manifest, head.source);
   const reach = new Map<RankedChange, RankedTest[]>();
   const reached = (change: RankedChange): RankedTest[] => { let list = reach.get(change); if (!list) reach.set(change, list = rankTests(head.graph, [change], { scans, ...(base ? { before: base.graph } : {}) }).first); return list; };
+  /** The text of one test, from its first line to the next statement at the edge of the file. */
+  const block = (test: string, line: number): string => { const lines = (now.text(test) ?? '').split('\n'); return lines.slice(line - 1, blockEnd(lines, line)).join('\n').trim(); };
+  const blockEnd = (lines: string[], line: number): number => { for (let i = line; i < lines.length; i += 1) if (/^\S/.test(lines[i]!) && !/^[)}\]]/.test(lines[i]!)) return i; return lines.length; };
   /** Symbols that the failing test itself uses, and what those use. A method of an unknown object is not followed, so this only orders. */
   const touches = (test: string, line: number | undefined): Set<string> => {
     const lines = (now.text(test) ?? '').split('\n');
-    let last = lines.length;
-    if (line !== undefined) for (let i = line; i < lines.length; i += 1) if (/^\S/.test(lines[i]!) && !/^[)}\]]/.test(lines[i]!)) { last = i; break; }
+    const last = line === undefined ? lines.length : blockEnd(lines, line);
     const start = head.graph.edgesOf(test).filter((edge) => edge.to?.includes('#') && (line === undefined || (edge.ref.startLine >= line && edge.ref.startLine <= last)));
     const seen = new Set(start.map((edge) => edge.to!));
     for (const id of seen) if (seen.size < 5000) for (const edge of head.graph.outgoing(id, ['calls', 'references', 'extends', 'handles']).results) if (edge.to?.includes('#')) seen.add(edge.to);
@@ -431,8 +433,13 @@ export async function recordDiagnosis(question: RecordQuestion): Promise<Diagnos
       const near = [change.path, change.previousPath].map((path) => (path ? loaded.files.get(path) : undefined)).find((distance) => distance !== undefined);
       const settings = SETTINGS.test(change.path);
       if (!hit && near === undefined && !settings) {
-        // A file that a program reads by a path it puts together leaves no link.
-        if (!/\.[cm]?[jt]sx?$/.test(change.path) && !TEXT.test(change.path) && !symptom.place!.path.startsWith(change.path)) certain = false;
+        // A program can read a file by a path that it puts together, and that leaves no link. So such a file stays a suspect.
+        if (!/\.[cm]?[jt]sx?$/.test(change.path) && !TEXT.test(change.path)) {
+          if (same('run', change) === true) { out(change.path, symptom.id, 'its content means the same in both commits'); continue; }
+          certain = false;
+          suspects.push({ change, score: -4, statement: 'no link leads from it to the test, and a program can read it by a path it puts together', ref: top(change.path) });
+          continue;
+        }
         out(change.path, symptom.id, `no link leads from it to ${test}`);
         continue;
       }
@@ -445,8 +452,9 @@ export async function recordDiagnosis(question: RecordQuestion): Promise<Diagnos
       const direct = names.some((name) => used.has(`${change.path}#${name}`) || [...used].some((id) => id.startsWith(`${change.path}#${name}.`)));
       const frame = signature.frames?.indexOf(change.path) ?? -1;
       const reason = hit?.reasons.find((one) => one.path === change.path) ?? hit?.reasons[0];
-      const score = (direct ? 8 : 0) + (frame >= 0 && change.path !== test ? 6 : 0) + (asText ? 5 : 0) + (change.path === test ? 1 : 0) + (names.length && !direct && !asText ? -2 : 0) - Math.min(near ?? hit?.distance ?? 9, 9) / 10;
-      suspects.push({ change, score, statement: change.path === test ? 'the failing test is part of the change' : direct ? `the failing test leads to ${names.filter((name) => used.has(`${change.path}#${name}`)).slice(0, 3).join(', ') || names[0]}, which changed` : reason?.text ?? `${test} loads it`, ref: reason?.chain[0]?.ref ?? top(change.path) });
+      const fresh = change.path === test && signature.line !== undefined && !(was?.text(change.previousPath ?? test) ?? '').includes(block(test, signature.line));
+      const score = (fresh ? 9 : 0) + (direct ? 8 : 0) + (frame >= 0 && change.path !== test ? 6 : 0) + (asText ? 5 : 0) + (change.path === test ? 1 : 0) + (names.length && !direct && !asText ? -2 : 0) - Math.min(near ?? hit?.distance ?? 9, 9) / 10;
+      suspects.push({ change, score, statement: fresh ? 'the check that fails is new or different in this commit, so either it or the code is wrong' : change.path === test ? 'the failing test is part of the change' : direct ? `the failing test leads to ${names.filter((name) => used.has(`${change.path}#${name}`)).slice(0, 3).join(', ') || names[0]}, which changed` : reason?.text ?? `${test} loads it`, ref: reason?.chain[0]?.ref ?? top(change.path) });
     }
     if (!suspects.length) unsure(symptom.id, `no changed file is known to reach ${test}`);
     decide(symptom, suspects, certain, ({ change, statement, ref }, status) => {
@@ -496,14 +504,16 @@ export async function recordDiagnosis(question: RecordQuestion): Promise<Diagnos
     const texts = changes.map((change) => ({ change, before: was?.text(change.previousPath ?? change.path) ?? null, after: now.text(change.path) }));
     const migrations = texts.filter(({ change }) => /\.sql$/.test(change.path));
     const took = migrations.filter(({ before, after }) => (has(before) && !has(after)) || (drops(after) && !drops(before)));
-    const asks = migrations.length ? [] : texts.filter(({ change, before, after }) => /\.[cm]?[jt]sx?$/.test(change.path) && has(after) && !has(before));
+    const asks = texts.filter(({ change, before, after }) => /\.(?:sql|[cm]?[jt]sx?)$/.test(change.path) && has(after) && !has(before));
     const found = took.length ? took : asks;
+    // A migration of this commit that does not name it could be the one that should have made it.
+    const alone = found.length === 1 && symptom.onBase === 'no' && (took.length > 0 || migrations.every(({ change }) => change === found[0]!.change));
     for (const { change } of found) {
-      const one = cause({ status: found.length === 1 && symptom.onBase === 'no' ? 'supported' : 'possible', mechanism: 'name-not-in-schema', claim: took.length ? `${change.path} takes ${name} out of the schema, and a query still names it.` : `${change.path} asks for ${name}, which no migration of this change makes.`, symptoms: [symptom.id], because: [{ statement: `SQLite does not know ${name}`, ref: symptom.place }, { statement: took.length ? 'the change removes or renames it here' : 'the name is new in this file', ref: top(change.path) }], paths: [change.path], wrongIf: `the schema that the test builds has ${name}` });
+      const one = cause({ status: alone ? 'supported' : 'possible', mechanism: 'name-not-in-schema', claim: took.length ? `${change.path} takes ${name} out of the schema, and a query still names it.` : `${change.path} asks for ${name}, which the schema does not have at that point.`, symptoms: [symptom.id], because: [{ statement: `SQLite does not know ${name}`, ref: symptom.place }, { statement: took.length ? 'the change removes or renames it here' : 'the name is new in this file', ref: top(change.path) }], paths: [change.path], wrongIf: `the schema that the test builds has ${name}` });
       fix(one, took.length ? `Change every query that names ${name} together with ${change.path}, or keep the old name.` : `Correct the name in ${change.path}, or add a migration that makes it.`, top(change.path), 'direction', took.length ? 'The old Worker can still be running when the migration is applied.' : 'A new column needs a value for the rows that exist.');
       if (took.length) for (const path of paths) if (/\.[cm]?[jt]sx?$/.test(path) && has(now.text(path)) && !affected.has(path)) affected.set(path, `names ${name}`);
     }
-    return found.length === 1 && symptom.onBase === 'no';
+    return alone;
   };
 
   // Errors of loading and compiling come first, because a test that cannot load fails as well.

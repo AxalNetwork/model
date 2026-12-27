@@ -1,7 +1,7 @@
 /**
  * Scores diagnosis records on broken commits whose labels were proved by running them.
  *
- *   node src/diagnosis/test/score-plants.ts fixtures/diagnosis/plants-1/cases.json [--misses]
+ *   node src/diagnosis/test/score-plants.ts src/diagnosis/test/plants/plants-1.json [--misses]
  */
 import { readFileSync } from 'node:fs';
 import { Workbench } from '../../graph/test/helpers.ts';

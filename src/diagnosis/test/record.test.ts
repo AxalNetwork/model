@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { Workbench } from '../../graph/test/helpers.ts';
 import { AxalError } from '#shared';
 import type { FailureSignature, RecordQuestion } from '../index.ts';
 import { readSignatures } from '../index.ts';
-import { applied, grade, recordOf, runTools } from './bench.ts';
+import { applied, grade, recordOf, runTools, type Plant } from './bench.ts';
 import { APP, DEV } from './dev-plants.ts';
 
 const bench = new Workbench();
@@ -21,7 +22,7 @@ for (const { plant, mechanism } of DEV) test(`${plant.id}: ${plant.why}`, async 
   assert.deepEqual([got.first, got.all, got.wrong, got.lost], [true, true, [], []], shown);
   assert.equal(record.causes[0]!.mechanism, mechanism, shown);
   assert.deepEqual(record.unexplained, [], shown);
-  assert.equal(record.causes.some((one) => one.status === 'supported'), plant.id !== 'two-suspects', shown);
+  assert.equal(record.causes.some((one) => one.status === 'supported'), !['two-suspects', 'new-check'].includes(plant.id), shown);
   for (const one of record.causes) assert.ok(one.wrongIf && one.because.length, shown);
   assert.equal(record.tests.scope, 'full-suite');
 });
@@ -51,7 +52,8 @@ test('an import that is not known on the way keeps the cause open', async () => 
 test('a file that no link reaches and a setting that changed keep the cause open', async () => {
   for (const [path, text] of [['config/limits.toml', 'max = 3\n'], ['tsconfig.json', '{}\n']] as const) {
     const record = await ask({ ...swap('src/money.ts', '* 100', '* 10'), [path]: text }, [failed('assertion', 'test/report.test.ts')]);
-    assert.deepEqual(brief(record), ['possible behaviour-changed src/money.ts'], path);
+    assert.equal(brief(record)[0], 'possible behaviour-changed src/money.ts', path);
+    assert.ok(!record.ruledOut.some((one) => one.path === path));
   }
 });
 
@@ -70,6 +72,23 @@ test('packages: a lockfile left behind is shown, and a new major version is only
   const next = { ...base, 'package.json': base['package.json'].replace('^4.1.0', '^5.0.0') };
   assert.deepEqual(brief(await ask(next, [failed('install-error', 'EUSAGE')], [], {}, base)), ['supported lockfile-behind package.json']);
   assert.deepEqual(brief(await ask({ ...next, 'package-lock.json': '{ "lockfileVersion": 3, "x": 1 }\n' }, [failed('install-error', 'ERESOLVE')], [], {}, base)), ['possible dependency-changed package.json']);
+});
+
+test('the held-out commits: no innocent file is called the cause, and no fault is ruled out', async () => {
+  const plants = JSON.parse(readFileSync(new URL('./plants/plants-1.json', import.meta.url), 'utf8')) as Plant[];
+  const queue = [...plants];
+  let first = 0;
+  const next = async (): Promise<void> => {
+    for (let plant = queue.shift(); plant; plant = queue.shift()) {
+      const head = applied(plant.base, plant.change);
+      const [before, now] = [await runTools(plant.base, plant.tool), await runTools(head, plant.tool)];
+      const got = grade(plant, await recordOf(bench, plant.base, head, now, before));
+      assert.deepEqual([got.wrong, got.lost, got.all], [[], [], true], plant.id);
+      first += Number(got.first);
+    }
+  };
+  await Promise.all([next(), next(), next()]);
+  assert.ok(first >= 22, `the first cause is right in ${first} of ${plants.length}`);
 });
 
 test('a broken runner is the cause only of what a runner breaks', async () => {
@@ -93,17 +112,18 @@ test('the same question gives the same record, whatever the order of the changes
 });
 
 test('the text of a tool gives codes and paths of the repository, and nothing else', () => {
+  const root = ['', 'home', 'runner', 'work', 'app', 'app'].join('/');
   const text = [
     '2026-01-01T00:00:00.0000000Z src/a.ts(3,7): error TS2305: Module has no exported member "secretName".', '\u001b[31msrc/b.ts:4:2 - error TS2322: x\u001b[0m',
-    "2026-01-01T00:00:00.0000000Z # Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/runner/work/app/app/src/gone.ts' imported from /home/runner/work/app/app/src/c.ts",
-    "Error: Cannot find package 'zod' imported from /home/someone/private/file.ts", 'not ok 1 - password is hunter2', "  location: '/home/runner/work/app/app/test/a.test.ts:12:1'", "  error: 'no such column: a.sponsor_id'", '  ...',
-    'not ok 2 - group', "  location: '/home/runner/work/app/app/test/a.test.ts:3:1'", "  failureType: 'subtestsFailed'", '  ...', 'token=abc', 'npm error code ERESOLVE',
+    `2026-01-01T00:00:00.0000000Z # Error [ERR_MODULE_NOT_FOUND]: Cannot find module '${root}/src/gone.ts' imported from ${root}/src/c.ts`,
+    `Error: Cannot find package 'zod' imported from /somewhere/private/file.ts`, 'not ok 1 - password is hunter2', `  location: '${root}/test/a.test.ts:12:1'`, "  error: 'no such column: a.sponsor_id'", '  ...',
+    'not ok 2 - group', `  location: '${root}/test/a.test.ts:3:1'`, "  failureType: 'subtestsFailed'", '  ...', 'token=abc', 'npm error code ERESOLVE',
   ].join('\n');
   const found = readSignatures(text, { jobId: 1, step: null });
   assert.deepEqual(found.map(({ jobId: _job, step: _step, ...rest }) => rest), [
     { code: 'ts-error', subject: 'TS2305 src/a.ts:3' }, { code: 'ts-error', subject: 'TS2322 src/b.ts:4' }, { code: 'module-not-found', subject: 'src/gone.ts from src/c.ts' },
     { code: 'assertion', subject: 'test/a.test.ts', line: 12, missing: 'sponsor_id' }, { code: 'install-error', subject: 'ERESOLVE' },
   ]);
-  assert.doesNotMatch(JSON.stringify(found), /hunter2|someone|token|secretName/);
+  assert.doesNotMatch(JSON.stringify(found), /hunter2|somewhere|token|secretName/);
   assert.equal(readSignatures(`${'a.'.repeat(200_000)}ts`, { jobId: 1, step: null }).length, 0);
 });
