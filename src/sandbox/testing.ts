@@ -94,8 +94,8 @@ export class SandboxWorld {
     return this.executor.run({ signed: this.signed('run', intent, 'sandbox.exec', { type: 'command', id: intent.commandId }, who), ...intent }, signal);
   }
   /** Keeps an inventory on the host and asks its questions in the guest. */
-  judge(workspaceId: string, cases: JudgeCase[], over: Partial<RunIntent> = {}) {
-    const inventory: JudgeInventory = { schemaVersion: 'axal.judge/1', salt: 'synthetic-salt-'.padEnd(40, '0'), cases };
+  judge(workspaceId: string, cases: JudgeCase[], over: Partial<RunIntent> = {}, programs?: Record<string, string>) {
+    const inventory: JudgeInventory = { schemaVersion: 'axal.judge/1', salt: 'synthetic-salt-'.padEnd(40, '0'), ...(programs ? { programs } : {}), cases };
     const digest = inventoryDigest(inventory);
     this.inventories.set(digest, inventory);
     return this.run(workspaceId, { commandId: JUDGE_COMMAND, files: modulesOf(inventory), inventory: digest, ...over });

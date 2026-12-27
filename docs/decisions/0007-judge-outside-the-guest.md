@@ -22,7 +22,8 @@ runner reported. The report is not.
 
 ## Consequences
 
-- Only changes that show in the JSON answers of an export can be handed over today. Pages, Workers and migrations cannot.
+- Only changes that show in JSON answers can be handed over. For a Worker, a page or a migration, a small program of the host
+  asks the question in Node and returns JSON. A real browser and the real Cloudflare runtime are not covered, and neither is Python.
 - Somebody has to write the cases, and keep them from whoever writes the change.
 - This does not approve the execution of generated code. The isolation needs its own independent review first.
 
