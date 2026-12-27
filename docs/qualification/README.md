@@ -115,8 +115,46 @@ Change `bench/qualification/levels.json`, then run:
 node bench/qualification/dashboard.ts --write
 ```
 
-`--json` prints the same for a machine. Only a measurement, a review by somebody independent or a rights decision
+`--json` prints the same for a machine, from the same projection. Only a measurement, a review by somebody independent or a rights decision
 counts. Synthetic tests, self-reviews, closed issues and merged pull requests are listed and never count, and
 even complete evidence only asks a person to decide.
+
+## Results of real models
+
+`readiness` turns references to measurements into one state for each result. The public ones are in `bench/qualification/readiness.json`,
+which is empty today. Its `asOf` is the day of the whole page.
+
+| State | Means |
+| --- | --- |
+| `withdrawn`, `expired` | It counted once at most, and does not any more |
+| `failed` | A gate was missed, or a reviewer rejected it |
+| `insufficient` | Synthetic, public questions, a set that nobody accepted or somebody saw, unknown cost, old gates, no rights, another model, or one run listed twice |
+| `measured` | The numbers hold. Nobody independent has reviewed them |
+| `reviewed` | Reviewed. No person has decided about the use |
+| `qualified` | A person allowed exactly this model, for this work, on this class of machine, until a date |
+
+The worst problem gives the state, all reasons are listed, and the page says what evidence to ask for next. **No state permits anything**: the
+registry and the gateway ask for themselves. Reviews and decisions count only if the host can check their signatures. The command line cannot,
+so it never shows more than `measured`.
+
+### Look at a private result
+
+```bash
+node bench/qualification/import.ts --card card.json --report report.json --trials trials.json --meta meta.json --snapshot bench/qualification/readiness.json --out .axal/readiness/draft.json
+```
+
+```bash
+node bench/qualification/dashboard.ts --input .axal/readiness/draft.json
+```
+
+`meta.json` has `asOf`, `resultId`, `specialty`, `runtime`, `hardwareTier`, `packDigest`, `measuredAt`, `expiresAt`, `producedBy`, `controller` and `rights`.
+The import checks that card, report and trials belong together. The draft holds digests and totals: no question, answer, path or name of a machine.
+It is only written to a folder that Git ignores or outside the repository, never over a file, and never into the public page.
+
+### Publish a result, and take it back
+
+1. Somebody else than the author copies the reference, its review and its decision from the draft into `readiness.json` in a pull request, with the new `asOf`.
+2. Run `node bench/qualification/dashboard.ts --write`. CI fails while page and file differ.
+3. To take a result back, add its id, or the digest of its model, to `withdrawals`. Leave the result in the file, so the history stays.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).

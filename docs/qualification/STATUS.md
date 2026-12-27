@@ -57,3 +57,12 @@ A candidate may be tried after its blockers are gone. It is qualified only by a 
 ## Measurements of real models
 
 None. No scorecard has been measured.
+
+Kinds of work with a result: 0 of 15. With a model that a person allowed: 0. This page permits nothing.
+
+## What is needed next
+
+| Work | Next evidence |
+| --- | --- |
+| codebase reasoning, typescript react, hono workers, d1 sql, agent orchestration, mcp tools, bug diagnosis, security review, ci deployment, cloudflare infrastructure, engineering planning | A rights decision for a candidate model<br>A sealed set that somebody independent accepted<br>A run on an approved machine |
+| venture workflow, venture research, investor intelligence, venture operations | A decision that a model may do this work at all<br>A rights decision for a candidate model<br>A sealed set that somebody independent accepted<br>A run on an approved machine |
