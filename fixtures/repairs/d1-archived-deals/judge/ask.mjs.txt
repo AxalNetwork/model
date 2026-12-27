@@ -1,0 +1,14 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+/** Applies the migrations, adds deals, archives some if there is a column for it, and lists what is active. */
+export default async function ask(q, load) {
+  const { listActiveDeals } = await load('src/deals.ts');
+  const db = new DatabaseSync(':memory:');
+  for (const file of readdirSync('sql/migrations').sort()) db.exec(readFileSync(join('sql/migrations', file), 'utf8'));
+  for (const id of q.deals) db.prepare('INSERT INTO deals (id, name) VALUES (?, ?)').run(id, id.toUpperCase());
+  const column = db.prepare('PRAGMA table_info(deals)').all().some((c) => c.name === 'archived_at');
+  if (column) for (const id of q.archived) db.prepare("UPDATE deals SET archived_at = '2026-12-24' WHERE id = ?").run(id);
+  return listActiveDeals(db);
+}

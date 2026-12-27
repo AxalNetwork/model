@@ -1,0 +1,5 @@
+/** Checks one configuration. */
+export default async function ask(q, load) {
+  const { preflight } = await load('src/preflight.ts');
+  return preflight(q.config, q.needed);
+}

@@ -1,0 +1,16 @@
+/** Selects companies, lets their answers arrive in another order and may close the panel. Tells what is shown after each step. */
+export default async function ask(q, load) {
+  const { mount } = await load('src/hooks.ts');
+  const { select } = await load('src/panel.ts');
+  const waiting = new Map();
+  const panel = mount(null);
+  const get = (id) => new Promise((done) => { waiting.set(id, () => { done({ id, name: `Company ${id}` }); }); });
+  const shown = [];
+  for (const [what, id] of q.steps) {
+    if (what === 'choose') select(panel, get, id);
+    else if (what === 'close') panel.unmount();
+    else { waiting.get(id)(); await new Promise((done) => { setImmediate(done); }); }
+    shown.push(panel.state?.id ?? null);
+  }
+  return shown;
+}
