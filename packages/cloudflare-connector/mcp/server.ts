@@ -1,7 +1,8 @@
 import type { Readable, Writable } from 'node:stream';
 import type { Connector } from '../architecture/types.ts';
 import { INTERFACE_VERSION } from '../architecture/types.ts';
-import { callTool, INSTRUCTIONS, toolsOf } from './tools.ts';
+import { AxalError, digestOf } from '../contracts.ts';
+import { callTool, changedTools, INSTRUCTIONS, toolsOf, type ToolPins } from './tools.ts';
 
 /** Versions with a request-level protocol, and older ones that start with `initialize`. */
 export const MODERN_VERSIONS = ['2026-07-28'] as const;
@@ -11,7 +12,7 @@ const SERVER = { name: 'axal-cloudflare-connector', title: 'Cloudflare (read-onl
 
 type Id = string | number;
 type Json = Record<string, unknown>;
-export type McpOptions = { maxInFlight?: number; maxResultBytes?: number };
+export type McpOptions = { maxInFlight?: number; maxResultBytes?: number; /** From `toolPins`, kept by the host. The server then offers only these tools, and does not start if one has changed. */ pins?: ToolPins };
 const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isId = (v: unknown): v is Id => typeof v === 'string' || Number.isSafeInteger(v);
 class RpcError extends Error {
@@ -27,10 +28,14 @@ const failure = (id: Id | null, error: RpcError): Json => ({ jsonrpc: '2.0', ...
  */
 export class McpSession {
   readonly #connector: Connector;
-  readonly #o: Required<McpOptions>;
+  readonly #o: Required<Omit<McpOptions, 'pins'>> & Pick<McpOptions, 'pins'>;
   readonly #running = new Map<Id, AbortController>();
   #initialized = false;
-  constructor(connector: Connector, options: McpOptions = {}) { this.#connector = connector; this.#o = { maxInFlight: 8, maxResultBytes: 200_000, ...options }; }
+  constructor(connector: Connector, options: McpOptions = {}) {
+    this.#connector = connector; this.#o = { maxInFlight: 8, maxResultBytes: 200_000, ...options };
+    const changed = options.pins ? changedTools(connector, options.pins) : [];
+    if (changed.length) throw new AxalError('TOOLS_CHANGED', `these tools differ from their pins: ${changed.join(', ')}`);
+  }
 
   /** The response to one message, or null when none may be sent. It never throws. */
   async handle(message: unknown): Promise<Json | null> {
@@ -71,7 +76,7 @@ export class McpSession {
       const version = isObject(meta) ? meta[`${META}protocolVersion`] : undefined;
       if (typeof version !== 'string' || !isObject(isObject(meta) ? meta[`${META}clientCapabilities`] : undefined)) throw new RpcError(-32602, 'The request needs a protocol version and client capabilities in _meta');
       if (!(MODERN_VERSIONS as readonly string[]).includes(version)) throw new RpcError(-32022, 'Unsupported protocol version', { supported: [...MODERN_VERSIONS], requested: version.slice(0, 40) });
-      const complete = (result: Json): Json => ({ resultType: 'complete', ...result, _meta: { [`${META}serverInfo`]: SERVER } });
+      const complete = (result: Json): Json => ({ resultType: 'complete', ...result, _meta: { ...(isObject(result['_meta']) ? result['_meta'] : {}), [`${META}serverInfo`]: SERVER } });
       // Another grant or profile changes the tools, so nobody else may reuse a list.
       const cache = { ttlMs: 0, cacheScope: 'private' };
       switch (method) {
@@ -97,10 +102,12 @@ export class McpSession {
   }
   #list(params: Json): Json {
     if (params['cursor'] !== undefined) throw new RpcError(-32602, 'This list has one page');
-    return { tools: toolsOf(this.#connector) };
+    const tools = toolsOf(this.#connector, this.#o.pins);
+    // A client or an operator can compare two lists without reading them.
+    return { tools, _meta: { 'vc.axal/toolsDigest': digestOf(tools) } };
   }
   async #call(params: Json, signal: AbortSignal): Promise<Json> {
-    const result = await callTool(this.#connector, params['name'], params['arguments'], { signal, maxResultBytes: this.#o.maxResultBytes });
+    const result = await callTool(this.#connector, params['name'], params['arguments'], { signal, maxResultBytes: this.#o.maxResultBytes, ...(this.#o.pins ? { pins: this.#o.pins } : {}) });
     if (!result) throw new RpcError(-32602, 'Unknown tool');
     if (!result.ok) return { content: [{ type: 'text', text: JSON.stringify(result.error) }], isError: true };
     return { content: [{ type: 'text', text: JSON.stringify(result.data) }], structuredContent: result.data, isError: false };

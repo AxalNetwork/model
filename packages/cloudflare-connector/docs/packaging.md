@@ -6,11 +6,19 @@ published, and no license has been granted: both packages are `private` and `UNL
 | Package | Version | Contains | Depends on |
 | --- | --- | --- | --- |
 | `@axalnetwork/engineering-contracts` | 1.0.0 | errors, time, canonical JSON, digests, schema compilation, secret scan | `ajv` 8.20.0 |
-| `@axalnetwork/cloudflare-connector` | 2.0.0 | connector, host reader, credential host, inventory, MCP server; an offline test kit under `/testing` | the contracts, exactly 1.0.0 |
+| `@axalnetwork/cloudflare-connector` | 3.0.0 | three entry points, see below | the contracts, exactly 1.0.0 |
 
-They need Node 22.24 or 24. The contracts belong to S01. Where the repository has its own `scripts/pack.ts`
-(on the branch for Wave 5, not merged yet), their tarball comes from there. Without it, the pack script
-builds them from the same files in `src/shared`. The digests of the two ways differ, so use one of them.
+They need Node 22.24 or 24. The contracts are packed by `scripts/pack.ts` of the repository, so both ways to
+build them give the same bytes.
+
+| Import | For |
+| --- | --- |
+| `@axalnetwork/cloudflare-connector` | connector, credential host, request quota, inventory, MCP server |
+| `…/host-only` | trusted host code: security records and `preflight`. Never give it to a client |
+| `…/testing` | synthetic accounts, grants and credentials, and checks for your own vault |
+
+Node refuses any other path into the package. The names of each entry are recorded in
+`contracts/public-exports.json`, and a test fails when one changes.
 
 ## Build and install
 
@@ -18,17 +26,19 @@ builds them from the same files in `src/shared`. The digests of the two ways dif
 node packages/cloudflare-connector/tools/pack.ts /tmp/connector-packages
 ```
 
-It prints both tarballs with their SHA-256. In the other repository, keep the tarballs outside Git and name
+It prints both tarballs with two digests. `sha256` is of the file. `content` is over the files inside, and stays
+the same with another version of npm. In the other repository, keep the tarballs outside Git and name
 them in `package.json`:
 
 ```json
 { "dependencies": {
   "@axalnetwork/engineering-contracts": "file:../packages/axalnetwork-engineering-contracts-1.0.0.tgz",
-  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-2.0.0.tgz"
+  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-3.0.0.tgz"
 } }
 ```
 
-Compare the digests with the ones you were given. The lockfile of npm then keeps them.
+Compare the digests with the ones you were given. The lockfile of npm then keeps them. Use exact versions and
+`npm ci`, and never a range.
 
 ## What a host brings
 
@@ -42,11 +52,11 @@ gives it a transport.
 | `rendering` | how a model sees untrusted data | `brokerRendering` in `host/index.ts` | none, write your own |
 | `rate` | how fast | | `MemoryRate`, `SharedState` |
 | `audit` | where entries go | the log of the policy engine | the authorization port |
-| `budget` | what a task may spend | not connected yet | none, optional |
+| `budget` | how many requests a grant may send, and what they may cost | `ledgerBudget` in `host/ledger-port.ts`, on the ledger of #12 | `RequestQuota`, for requests only |
 | `rest`, `graphql` | the network | | `createHttpTransport({ fetch })` |
 | `clock`, `cursorKey`, `profile` | time, cursors, scope | [host.ts](../examples/host.ts) | `systemClock` in the contracts |
 
-There is no default for authorization or rendering. Without them, the connector does not start.
+There is no default for authorization, budget or rendering. Without them, the connector does not start.
 
 The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
 application and an MCP server in another repository. The test kit is synthetic: never use
@@ -56,11 +66,22 @@ application and an MCP server in another repository. The test kit is synthetic: 
 
 `testing/package.test.ts` builds both tarballs, installs them with npm offline into an empty folder, checks
 the types, runs both examples, and compares tool schemas and the answers of every operation in seven
-situations with this repository. It also checks that no file names a path of the repository or holds a secret.
+situations with this repository. It also checks that no file names a path of the repository or holds a secret,
+that two builds of one tree are equal, and that only the three entry points can be imported.
+
+## Before a release
+
+Nothing here is a release. A version may leave this repository only when all of these are true:
+
+- [ ] The owner chose a license. Now it is `UNLICENSED`.
+- [ ] The owner approved a registry or another way to hand it over. Now `private` blocks `npm publish`.
+- [ ] Somebody other than the author reviewed the exact commit.
+- [ ] CI passed on that commit, and a second person built it and got the same `content` digests.
+- [ ] The release notes say that no operation is qualified live, or name the ones that are.
 
 ## Changes
 
 - A digest changes with any change of code, TypeScript or npm. Build from a named commit.
-- To go back, install the earlier tarball. A shared state file of version 2.0 has no migration yet.
+- For an upgrade or the way back, follow the [operator guide](operator-guide.md#upgrade-from-20).
 - Do not add a `package.json` below `packages/` in this repository. It would cut other modules there off from
   the `#shared` alias. The pack script writes the manifests into its output folder.

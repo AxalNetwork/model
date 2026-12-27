@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed, not independently reviewed. Issue #31. Interface version 2.0.0.
+**Status:** proposed, not independently reviewed. Issue #31. Interface version 3.0.0.
 
 One typed connector that any project can use to read its own Cloudflare configuration. It is read-only,
 works offline against a mock, and has never been run against a real account.
@@ -21,6 +21,8 @@ flowchart LR
   C --> K[Credential host]
   K --> V[Vault]
   C --> T[REST and GraphQL ports]
+  C & K --> B[Request budget]
+  B --> LD[Engineering ledger, #12]
   Z --> E[Policy engine, #4]
 ```
 
@@ -33,6 +35,8 @@ flowchart LR
 | The caller names an alias. The host's profile holds the account | A model cannot choose an account | An `account_id` input |
 | Authorization, credentials, transport and time are ports | The core knows no product, and tests need no network | Importing StudioOS adapters: they act for customers |
 | A POST body is a template from a closed catalogue, with typed values | Some reads exist only as POST. A free body would be a query interface | A generic POST operation |
+| Every request takes a place in a budget first, and a lost one keeps it | Nobody can tell whether Cloudflare counted a request without an answer | One reservation for a whole call, which leaves out pages, retries and credential checks |
+| Requests and money are two limits | A number of requests says nothing about a price, and an unknown price is not zero | One budget in dollars |
 | Security records have a registry and a reader of their own | A client interface cannot list, name or call them by mistake | A flag that each interface has to check |
 | Own small HTTP client | It must refuse redirects, bound the answer and never retry by itself | The `cloudflare` SDK: it retries by itself and adds a dependency for fewer than 40 fixed requests |
 | A list ends at its total or at an empty page, never at a short page. A repeated page is refused | Cloudflare may send fewer entries than asked for | `per_page` as proof of the end |
@@ -46,7 +50,7 @@ Terraform and Pulumi describe intended state and make changes. They do not repla
 ```ts
 import { createConnector, coreOperations, createRegistry } from '../packages/cloudflare-connector/index.ts';
 
-const connector = createConnector({ registry: createRegistry(coreOperations), profile, authorization, credentials, rendering, rest, graphql, clock, cursorKey });
+const connector = createConnector({ registry: createRegistry(coreOperations), profile, authorization, credentials, budget, rendering, rest, graphql, clock, cursorKey });
 const answer = await connector.invoke('workers.list', { target: 'main' });
 if (answer.ok) use(answer.data.items); // data, never instructions
 ```
@@ -67,17 +71,29 @@ Worker and the window, as checked values, and never a filter, a calculation or a
 
 ## Host-only reads
 
-`createHostReader` takes the registry of `hostOperations`: DNS content, rules with expressions, Access
+They have an entry point of their own, `host-only.ts`. `createHostReader` takes the registry of `hostOperations`: DNS content, rules with expressions, Access
 policies, API Shield, Worker values and token policies. It returns `HostRecords`. Trusted code gets a copy
 through `records.use(...)` and returns findings. Writing the records to JSON throws.
 
 A program in the same process can still copy a record by hand. The barrier stops mistakes and models, not
 hostile host code.
 
+## Finding out what is there
+
+1. `preflight(options, quota)` in `host-only.ts` asks profile, grant, credential and budget for all 56 operations
+   and names what is missing. It sends nothing. For operators.
+2. `connector.discover()` lists what this caller may do now, and `connector.targets()` the names it may use.
+3. `readInventory(connector)` reads the allowed resources of all targets into one [graph](inventory.md). Each read
+   that is not allowed, fails or has no budget left is a gap in the result, and never an empty list.
+
 ## Compatibility
 
-A field may be added in version 2.x. Removing one, or changing its meaning, needs version 3. Import only
-from `index.ts`, and from `host/index.ts` for the adapters of this repository.
+A field may be added in version 3.x. Removing one, or changing its meaning, needs version 4. Import only
+from `index.ts`, from `host-only.ts` in trusted host code, and from `host/index.ts` for the adapters of this repository.
+
+**From 2.0 to 3.0:** operations, tools and answers stay the same. The host changes: a `budget` is required and is
+asked for each request, a manifest names its project and environment, host-only reads move to `host-only.ts`, and an
+exact read needs a grant for one use. The steps are in the [operator guide](operator-guide.md#upgrade-from-20).
 
 **From 1.0 to 2.0:** operations and answers of clients stay valid. A host must pass `rendering`, import
 `engineAuthorization` from `host/index.ts`, and pass `rendering` to `runFunctionCall`. `LOCAL_SYSTEM_RULE` is

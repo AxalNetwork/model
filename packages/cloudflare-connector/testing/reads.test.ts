@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { inspect } from 'node:util';
-import { createConnector, createHostReader, createHostRegistry, createRegistry, hostOperations, HostRecords, type Answer, type Operation, type OperationData } from '../index.ts';
+import { createHostReader, createHostRegistry, hostOperations, HostRecords } from '../host-only.ts';
+import { createConnector, createRegistry, type Answer, type Operation, type OperationData } from '../index.ts';
 import { TELEMETRY_WINDOW_MS } from '../architecture/posts.ts';
 import type { AuthorizationPort, Jurisdiction, Target } from '../architecture/types.ts';
 import { brokerRendering } from '../host/index.ts';
@@ -134,7 +135,7 @@ test('two projects may share a bucket name in different jurisdictions, but not a
   const { assertSeparated } = await import('../security/profile.ts');
   const { profileOf } = await import('./world.ts');
   const { alpha } = new ConnectorWorld();
-  const only = (project: string, j: Jurisdiction, more: Partial<Target> = {}) => profileOf(project, [{ alias: 'main', accountId: alpha.id, environment: 'production', credentialRef: 'alpha-read', r2Jurisdictions: [j], resources: { r2: entriesOf(alpha, 'r2', ['api'], [j]) }, ...more }]);
+  const only = (project: string, j: Jurisdiction, more: Partial<Target> = {}) => profileOf(project, [{ alias: 'main', accountId: alpha.id, environment: 'production', credentialRef: `${project}-read`, r2Jurisdictions: [j], resources: { r2: entriesOf(alpha, 'r2', ['api'], [j]) }, ...more }]);
   assert.doesNotThrow(() => assertSeparated([only('project-a', 'default'), only('project-b', 'eu')]));
   assert.throws(() => assertSeparated([only('project-a', 'eu'), only('project-b', 'eu')]), { code: 'PROFILE_INVALID' });
   assert.throws(() => assertSeparated([only('project-a', 'default', { accountWide: true }), only('project-b', 'eu')]), { code: 'PROFILE_INVALID' });
@@ -183,8 +184,8 @@ test('no client can reach a host-only operation: not by name, tool, registry, gr
   assert.throws(() => createHostRegistry([op('workers.list')]), { code: 'OPERATION_INVALID' });
   assert.throws(() => w.open(profile, grant, { registry: hostRegistry }), { code: 'REGISTRY_INVALID' });
   const port: AuthorizationPort = { project: profile.project, binding: '', authorize: () => ({ allowed: false, code: 'X' }), recheck: () => null, visible: () => false, record: () => '' };
-  assert.throws(() => createHostReader({ registry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering }), { code: 'REGISTRY_INVALID' });
-  assert.throws(() => createConnector({ registry: hostRegistry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering }), { code: 'REGISTRY_INVALID' });
+  assert.throws(() => createHostReader({ registry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota }), { code: 'REGISTRY_INVALID' });
+  assert.throws(() => createConnector({ registry: hostRegistry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota }), { code: 'REGISTRY_INVALID' });
   assert.equal(w.mock.sent.length, 0);
   // An agent does not get the capability, whoever signs the grant.
   let read: { ok: boolean; code?: string } | null = null;
@@ -255,19 +256,6 @@ test('no second attempt after the authority, the credential or the call has ende
     assert.equal(code(await s.connector.invoke('workers.list', { target: 'main' }, { signal: stop.signal })), { authority: 'AUTHORITY_ENDED', credential: 'CREDENTIAL_UNAVAILABLE', call: 'CANCELLED' }[end]);
     assert.equal(w.mock.sent.length, 1, end);
   }
-});
-test('a budget is reserved before the first request and settled with what was sent', async () => {
-  const w = new ConnectorWorld();
-  const log: unknown[] = [];
-  let left = 2;
-  const { connector } = w.connect({ host: { budget: { reserve: (use) => { log.push(['reserve', use.operationId, w.mock.sent.length]); return left-- > 0 ? 'r' : null; }, settle: (id, used) => { log.push(['settle', id, used.requests]); } } } });
-  data(await connector.invoke('workers.list', { target: 'main' }));
-  w.mock.fault = () => json({}, 500);
-  assert.equal(code(await connector.invoke('workers.list', { target: 'main' })), 'PROVIDER_UNAVAILABLE');
-  const before = w.mock.sent.length;
-  assert.equal(code(await connector.invoke('workers.list', { target: 'main' })), 'BUDGET_EXHAUSTED');
-  assert.equal(w.mock.sent.length, before);
-  assert.deepEqual(log, [['reserve', 'workers.list', 0], ['settle', 'r', 1], ['reserve', 'workers.list', 1], ['settle', 'r', 1], ['reserve', 'workers.list', 2]]);
 });
 test('an audit port of the host gets counts and digests, and its failure withholds the answer', async () => {
   const w = new ConnectorWorld();

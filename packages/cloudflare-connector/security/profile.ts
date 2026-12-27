@@ -1,7 +1,7 @@
 import { AxalError, deriveId, digestOf } from '../contracts.ts';
 import type { Registry } from '../architecture/define.ts';
 import { matcher } from '../architecture/schema.ts';
-import { JURISDICTIONS, RESOURCE_KINDS, type Jurisdiction, type Operation, type ProjectProfile, type ResourceKind, type ScopeEntry, type Target, type Use } from '../architecture/types.ts';
+import { ENVIRONMENTS, JURISDICTIONS, RESOURCE_KINDS, type Jurisdiction, type Operation, type ProjectProfile, type ResourceKind, type ScopeEntry, type Target, type Use } from '../architecture/types.ts';
 
 /** One path segment. It starts with a letter, digit, `@` or `_`, so `.` and `..` cannot occur. */
 export const SAFE_NAME = /^[A-Za-z0-9_@][A-Za-z0-9_.@-]{0,252}$/;
@@ -20,7 +20,7 @@ const isProfile = matcher({
       items: {
         type: 'object', additionalProperties: false, required: ['alias', 'accountId', 'environment', 'credentialRef', 'resources'],
         properties: {
-          alias: text('^[a-z][a-z0-9-]{0,39}$', 40), accountId: text('^[0-9a-f]{32}$', 32), environment: { enum: ['production', 'staging', 'preview', 'development'] }, credentialRef: text('^[a-z][a-z0-9-]{1,63}$', 64),
+          alias: text('^[a-z][a-z0-9-]{0,39}$', 40), accountId: text('^[0-9a-f]{32}$', 32), environment: { enum: ENVIRONMENTS }, credentialRef: text('^[a-z][a-z0-9-]{1,63}$', 64),
           r2Jurisdictions: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: JURISDICTIONS } }, accountWide: { const: true },
           resources: { type: 'object', additionalProperties: false, properties: Object.fromEntries(RESOURCE_KINDS.map((k) => [k, k === 'zone' ? { type: 'array', maxItems: 200, items: entry } : { anyOf: [{ const: '*' }, { type: 'array', maxItems: 200, items: k === 'r2' ? bucket : entry }] }])) },
         },
@@ -38,12 +38,14 @@ export function parseProfile(value: unknown): ProjectProfile {
   if (!isProfile(value)) return bad('the profile does not match its schema');
   const profile = structuredClone(value) as ProjectProfile;
   const aliases = new Set<string>();
-  const credentials = new Map<string, string>();
+  const credentials = new Map<string, Target>();
   for (const t of profile.targets) {
     if (aliases.has(t.alias)) bad(`the target ${t.alias} appears twice`);
     aliases.add(t.alias);
-    if ((credentials.get(t.credentialRef) ?? t.accountId) !== t.accountId) bad(`the credential of ${t.alias} is used for two accounts`);
-    credentials.set(t.credentialRef, t.accountId);
+    const other = credentials.get(t.credentialRef) ?? t;
+    if (other.accountId !== t.accountId) bad(`the credential of ${t.alias} is used for two accounts`);
+    if (other.environment !== t.environment) bad(`the credential of ${t.alias} is used for two environments`);
+    credentials.set(t.credentialRef, t);
     for (const [kind, entries] of Object.entries(t.resources)) {
       if (entries === '*') continue;
       if (new Set(entries.map((e) => `${jurisdictionOf(e)}/${e.name}`)).size !== entries.length || new Set(entries.map((e) => `${jurisdictionOf(e)}/${e.id}`)).size !== entries.length) bad(`${t.alias} names a ${kind} twice`);
@@ -57,6 +59,7 @@ export function parseProfile(value: unknown): ProjectProfile {
 /** Refuses profiles of different projects that claim the same resource. Run it where all profiles are kept. */
 export function assertSeparated(profiles: readonly ProjectProfile[]): void {
   const owners = new Map<string, string>();
+  for (const p of profiles) for (const t of p.targets) if (profiles.some((o) => o.project !== p.project && o.targets.some((x) => x.credentialRef === t.credentialRef))) bad('two projects use the same credential');
   const claim = (key: string, project: string, what: string): void => {
     const owner = owners.get(key);
     if (owner !== undefined && owner !== project) bad(`two projects claim the same ${what}`);
