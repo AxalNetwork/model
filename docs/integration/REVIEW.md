@@ -137,6 +137,9 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Cancellation | "cancellation and lost authority stop a running job" |
 | An exit code is no evidence | "an exit code is no evidence: each expected test must report a pass, once, from a file that ended" |
 | Hostile code cannot pass by deceiving its own test | "code that switches off its own test passes that test, and the judge still refuses it", "the expected answers never enter the guest, and what the guest saw does not come back", "a Worker is judged by what it answers to requests", "what the guest is given holds no expected answer and no name" |
+| Two judges agree | "both judges give the same outcome for each question about the base, the repair and a change that breaks the module", "both judges refuse the same questions that could not judge anything", "a stale, partial or failed record is never a pass, whatever the exit code was" |
+| What is stored is what was signed | "what is stored is what was signed, also when the caller changes its own copy meanwhile" |
+| A failed cleanup is safe | "a workspace that is stuck keeps its host user, so no other job can get it" |
 
 **Look for:** an escape. A wrong answer that the judge accepts. A thread of the judge that changes the answer to another question. This is the one packet where a careful reading is not enough: attack it on the machine that will run it. Compare the limitations in `sandbox/README.md` with what you find.
 
@@ -153,11 +156,13 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Expired grant | "approvals: missing, expired, revoked, for another packet, or from the wrong principal" |
 | Another head or base than the tested one | "receipts must be signed by a runner, passed, recent and about this change", "all receipts of a packet are about one tree on one base" |
 | Duplicate handoff | "two publications at the same time create one draft", "nobody releases a claim while its draft is being created", "one valid packet yields one mock draft, and a replay yields the same identifier" |
+| One repair while main is red | "our own repair of main is the one allowed repair, until its pull request is seen closed" |
+| What a person reads is what was approved | "a title stays as it was approved, and an entity cannot hide a mention or a closed issue" |
 | No other power | "there is no way to merge, queue, push to main, deploy or dispatch" |
 
 **Look for:** a difference between what a person approves and what the draft contains. A second draft for one issue.
 
-**Limits:** the publisher is a mock, and nothing was created on GitHub.
+**Limits:** the publisher is a mock, and nothing was created on GitHub. A change of only the executable bit is refused, although the sandbox can produce one.
 
 ## #25 Operations
 
