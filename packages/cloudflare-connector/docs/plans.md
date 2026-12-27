@@ -43,6 +43,11 @@ change with the steps of a route change is refused before anything is sent, also
 - `rollbackOptions` lists the versions to go back to, with the reason against each one. The engine asks the same question
   again at the moment it runs.
 
+- `laterRollback` in the dry run names what a rollback after a success would leave behind. It brings back the version, and
+  no routes, queue settings or stores.
+- `driftSince(plan, was, now)` explains a `STALE_STATE`: what somebody else changed, and whether the plan would have
+  overwritten it. The next step is always a new plan and a new approval.
+
 ## StudioOS release
 
 Production stays in StudioOS's own workflow. A production plan only holds a `handoff`: the workflow, the commit and the
@@ -85,7 +90,12 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 - **Approval.** A person who did not ask for the plan approves its digest. It ends after one to four hours. It is
   checked again before every step.
 - **Stop.** Anyone may stop. Every approval from before the stop is void. A half-made change is still taken back.
+- **Cancel.** `cancel(id, reason)` ends one operation. Anyone may do it, and it is final. Steps that were already made are
+  taken back. A finished operation stays as it is.
 - **Session.** If the host session ends, nothing more is sent, not even the way back.
+- **Scope.** With `scopeRef` the host gives a digest of its grants. If it is another one than at the submission, nothing
+  more is sent. Without `scopeRef` the engine only knows whether the session is live.
+- **Age.** A plan counts for 24 hours after its state was read, also with a new approval.
 - **Concurrent change.** The state is read before and after each step. If somebody else changed it, the engine stops and
   leaves their work alone.
 - **No answer.** The change is never sent again. The engine reads the state. "Not there" counts only after two minutes,
@@ -98,6 +108,8 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 | `EXECUTION_DISABLED` | The change or the environment never runs here |
 | `STALE_STATE`, `STATE_TOO_OLD` | The state changed, or was read more than 15 minutes ago |
 | `STEPS_NOT_FROM_CHANGE` | The steps are not the ones that the change needs |
+| `PLAN_STALE` | The state that the plan was made from was read more than 24 hours ago |
+| `CANCELLED`, `SCOPE_CHANGED` | Somebody ended this operation, or the session has other grants now |
 | `PLAN_CHANGED`, `SUBJECT_CHANGED` | The plan or the approval is about something else |
 | `APPROVAL_STALE`, `APPROVAL_BEFORE_STOP`, `NOT_AUTHENTIC` | The approval no longer counts |
 | `TARGET_BUSY`, `TARGET_UNSETTLED` | Another operation on this target is not finished |
@@ -111,7 +123,8 @@ For `needs_person`, read `result(id)`. It lists each step and what is known abou
 ## Is the problem gone?
 
 `succeeded` says that the new state is there. `verifyRemediation` says whether it helped. It needs the names of the
-checks that must be good, and looks that began after the change.
+checks that must be good, and looks that began after the change. The end of the change comes from the journal: a caller who
+names an earlier one gains nothing.
 
 | Verdict | When |
 | --- | --- |
@@ -123,7 +136,8 @@ checks that must be good, and looks that began after the change.
 
 ## Evidence
 
-`operations/test/operations.test.ts` runs all of this in about a second.
+`operations/test/operations.test.ts` runs all of this in about a second. `strict.test.ts` holds the cases between a plan, its
+approval, its run and the look afterwards.
 
 | Measure | Result on the mock |
 | --- | --- |

@@ -97,6 +97,33 @@ It refuses everything that touches Cloudflare (`NOT_LOCAL`), and everything duri
 - Evidence uses the `EvidenceItem` and `Diagnosis` types of `src/diagnosis`.
 - Approvals are the shared `Decision` record, checked with `refusalOf` from `src/coordination`.
 
+## Cancel, and a changed scope
+
+`cancel(episode, reason)` ends the work on one incident, and anyone may do it. Before the change it blocks. During the
+change the engine takes back what it did, at the next `execute`. After the change there is nothing to cancel. An approval
+also holds only for the grants of its moment: with others the incident is blocked with `SCOPE_CHANGED`.
+
+## The whole way in shadow
+
+`testing/shadow-response.ts` plays 22 cases through eight stages: monitoring, investigation, evidence, proposed fix,
+approval, change, rollback and recovery check. Cases interrupt it with a stop, a cancellation, a crash, a lost answer,
+other grants, a changed Worker, a double request, a late answer and missing evidence. Each run is a record with one line
+for each stage and a digest. All cases are `authored-synthetic`: they show that the code does what its author meant.
+
+## Packets for a person
+
+`testing/automation-packets.ts` turns situations into packets without a class, a title or the answer of the machine. A
+person fills in a sheet, and `grade` compares it with the rules.
+
+```sh
+node packages/cloudflare-connector/testing/automation-packets.ts export > packets.json
+node packages/cloudflare-connector/testing/automation-packets.ts sheet packets.json > sheet.json
+node packages/cloudflare-connector/testing/automation-packets.ts grade packets.json sheet.json
+```
+
+`notCountedBecause` is never empty. The authored set shows how it works, and its classes are public in this repository.
+A set that can count comes from somebody else and has real evidence. [acceptance.md](acceptance.md) says what is needed.
+
 ## Before anything may run alone
 
 `gateReport` lists what is missing for an action. The bars were set before the first run.

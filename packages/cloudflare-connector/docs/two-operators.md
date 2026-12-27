@@ -1,6 +1,6 @@
 # Rehearsal with two operators (#67)
 
-A script for the witness. Two people work through the guides and the six exercises, each alone and offline.
+A script for the witness. Two people work through the guides and the ten exercises, each alone and offline.
 
 **Status: not done. No person has taken part yet.** Nothing in this repository can finish #67. The owner of the issue
 decides, after two real rehearsals.
@@ -12,7 +12,7 @@ decides, after two real rehearsals.
 | Operator A, operator B | Two different people who would operate the connector | An author of the connector, a model, or somebody who read the witness part of [rehearsal.md](rehearsal.md) |
 | Witness | A person who may know the answers | One of the two operators |
 
-Plan about an hour for each operator. That is a guess: nobody has measured it.
+Plan about 90 minutes for each operator. That is a guess: nobody has measured it.
 
 ## Before
 
@@ -39,7 +39,7 @@ Help of any kind means that the run does not count. Finish it all the same, beca
 
 ## After
 
-The operator prints the receipt and does **not** run `cleanup` yet. Then the witness writes the statement:
+The operator saves the evidence file (`evidence`, see [rehearsal.md](rehearsal.md)) and does **not** run `cleanup` yet. Then the witness writes the statement:
 
 ```sh
 node packages/cloudflare-connector/rehearsal/run.ts statement --dir <folder A>
@@ -62,6 +62,13 @@ node packages/cloudflare-connector/rehearsal/run.ts pair --dir <folder A> --with
 
 The witness posts the report on #67. It holds times, answers and roles, and no names. Keep the two folders until the
 owner has decided, and then run `cleanup`.
+
+A reviewer who was not there runs `check` on both evidence files with the same commit. That proves that the answers fit
+the exercises. It does not prove that a person gave them, so these still have to be real:
+
+- Two people who did not write the connector, and a witness who saw both of them work.
+- The owner of #67, who knows that they are two different people.
+- Their own words about the steps that were not clear.
 
 ## If something goes wrong
 

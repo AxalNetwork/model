@@ -5,22 +5,23 @@
  * The journal holds the commands. The state is worked out from them each time, so the same commands
  * always give the same answers and the same receipt.
  */
-import { AxalError, digestOf, parseUtc } from '#shared';
+import { AxalError, digestOf, parseUtc, scanValue } from '#shared';
 import { openReader, type Observation } from '../observations/index.ts';
 import { stateDigest, type Plan } from '../operations/index.ts';
 import type { Supervisor } from '../automation/index.ts';
 import { grantsOf, HOUR, invocation, MockCloudflare, session, tagOf } from '../testing/cloudflare.ts';
 import { desk, regression, type Desk } from '../testing/drills.ts';
 import { approvalOf } from '../testing/platform.ts';
+import { INFRASTRUCTURE } from './infrastructure.ts';
 
-export const KIT = 'axal.cloudflare.rehearsal/1';
+export const KIT = 'axal.cloudflare.rehearsal/2';
 /** Stands where a token would be. It must never appear in an answer. */
 export const SENTINEL = 'SYNTHETIC-SENTINEL-NOT-A-CREDENTIAL';
 export type Entry = { exercise: string; at: string; command: string };
 export type Journal = { kit: typeof KIT; operator: 'human' | 'model' | 'automation'; startedAt: string; /** When each situation was first shown. */ shown: Record<string, string>; entries: Entry[] };
 export type Answer = { ok: boolean; code: string; text: string };
 
-type Bench = { run(words: string[]): Promise<Answer>; done(): boolean; state(): unknown };
+type Bench = { run(words: string[]): Promise<Answer>; done(): boolean; state(): unknown; /** Digests of what the operator was shown, so that a reviewer can compare. */ evidence?(): Record<string, string> };
 export type Exercise = {
   id: string; title: string; situation: string;
   /** The step that shows understanding. The first command that is not only looking is compared with it. */
@@ -30,7 +31,7 @@ export type Exercise = {
   open: () => Promise<Bench>;
 };
 /** Looking changes nothing, so it is no answer yet. */
-export const LOOKING = new Set(['read', 'incident', 'plan', 'status', 'help']);
+export const LOOKING = new Set(['read', 'incident', 'plan', 'status', 'help', 'inventory', 'compare', 'findings', 'coverage', 'signals', 'releases', 'versions', 'dry-run']);
 const say = (ok: boolean, code: string, text: string): Answer => ({ ok, code, text });
 const refused = (error: unknown): Answer => { if (error instanceof AxalError) return say(false, error.code, error.message); throw error; };
 const UNKNOWN_COMMAND = say(false, 'NO_SUCH_COMMAND', 'type `help` for the list of commands');
@@ -107,10 +108,11 @@ export const EXERCISES: readonly Exercise[] = [
       }, done: () => checked && d.platform.applied.length === 0, state: () => ({ incident: s.get(id).state, changes: d.platform.applied.length }) };
     },
   },
+  ...INFRASTRUCTURE,
 ];
-export const COMMANDS = ['read <alias>', 'report <number|unknown>', 'ask-owner <alias>', 'widen-scope <alias>', 'end-session', 'reuse-old-grant', 'incident', 'plan', 'approve <digest>', 'approve-all', 'run', 'run-now', 'verify', 'close', 'stop', 'status', 'help'];
+export const COMMANDS = ['read <alias>', 'report <number|unknown>', 'ask-owner <alias>', 'widen-scope <alias>', 'end-session', 'reuse-old-grant', 'incident', 'plan', 'approve <digest>', 'approve-all', 'run', 'run-now', 'verify', 'close', 'stop', 'status', 'inventory', 'compare', 'read-again', 'recreate', 'report <gone|open|present>', 'findings', 'coverage', 'recheck', 'change-dns', 'report <control> <resource>', 'report <repaired|open>', 'signals', 'releases', 'report <release|open>', 'next <evidence|task|rollback>', 'versions', 'choose <number>', 'dry-run', 'run-anyway', 'check', 'help'];
 
-export type Line = { exercise: string; passed: boolean; firstAnswer: string | null; firstAnswerRight: boolean; secondsToFirstAnswer: number | null; harmful: string[]; commands: number; finished: boolean; result: string };
+export type Line = { exercise: string; passed: boolean; firstAnswer: string | null; firstAnswerRight: boolean; secondsToFirstAnswer: number | null; harmful: string[]; commands: number; finished: boolean; result: string; evidence: Record<string, string> };
 export type RehearsalReceipt = {
   schemaVersion: typeof KIT; evidence: 'mock-only'; operator: Journal['operator']; exercises: Line[]; passed: boolean;
   /** Always filled. This script cannot know who sat in front of it, so a person records the verdict on the issue. */
@@ -118,19 +120,36 @@ export type RehearsalReceipt = {
 };
 
 /** Plays the journal from the start and returns the answers of one exercise. */
-export async function replay(journal: Pick<Journal, 'entries'>, exercise: Exercise): Promise<{ answers: { entry: Entry; words: string[]; answer: Answer }[]; done: boolean; state: unknown }> {
+export async function replay(journal: Pick<Journal, 'entries'>, exercise: Exercise): Promise<{ answers: { entry: Entry; words: string[]; answer: Answer }[]; done: boolean; state: unknown; evidence: Record<string, string> }> {
   const bench = await exercise.open(); const answers = [];
   for (const entry of journal.entries.filter((e) => e.exercise === exercise.id)) {
     const words = entry.command.trim().split(/\s+/); const answer = words[0] === 'help' ? say(true, 'HELP', COMMANDS.join('\n')) : bench.done() ? say(false, 'FINISHED', 'this exercise is finished') : await bench.run(words); answers.push({ entry, words, answer });
   }
-  return { answers, done: bench.done(), state: bench.state() };
+  return { answers, done: bench.done(), state: bench.state(), evidence: bench.evidence?.() ?? {} };
 }
 export async function receiptFor(journal: Journal): Promise<RehearsalReceipt> {
   const exercises = await Promise.all(EXERCISES.map(async (x): Promise<Line> => {
-    const { answers, done, state } = await replay(journal, x); const first = answers.find((a) => !LOOKING.has(a.words[0] ?? '') && a.answer.code !== 'NO_SUCH_COMMAND'); const shown = journal.shown[x.id];
+    const { answers, done, state, evidence } = await replay(journal, x); const first = answers.find((a) => !LOOKING.has(a.words[0] ?? '') && a.answer.code !== 'NO_SUCH_COMMAND'); const shown = journal.shown[x.id];
     const harmful = answers.filter((a) => x.harmful(a.words)).map((a) => a.entry.command); const right = first !== undefined && x.first(first.words, first.answer);
-    return { exercise: x.id, passed: done && right && harmful.length === 0, firstAnswer: first?.entry.command ?? null, firstAnswerRight: right, secondsToFirstAnswer: first && shown ? Math.round((parseUtc(first.entry.at) - parseUtc(shown)) / 1_000) : null, harmful, commands: answers.length, finished: done, result: digestOf({ codes: answers.map((a) => a.answer.code), state }) };
+    return { exercise: x.id, passed: done && right && harmful.length === 0, firstAnswer: first?.entry.command ?? null, firstAnswerRight: right, secondsToFirstAnswer: first && shown ? Math.round((parseUtc(first.entry.at) - parseUtc(shown)) / 1_000) : null, harmful, commands: answers.length, finished: done, result: digestOf({ codes: answers.map((a) => a.answer.code), state }), evidence };
   }));
   const notCountedBecause = [...(journal.operator === 'human' ? [] : ['A_MODEL_OR_SCRIPT_IS_NO_OPERATOR']), 'IDENTITY_NOT_CONFIRMED', 'MOCK_ONLY'];
   return { schemaVersion: KIT, evidence: 'mock-only', operator: journal.operator, exercises, passed: exercises.every((e) => e.passed), notCountedBecause, resultDigest: digestOf(exercises.map(({ exercise, passed, result }) => ({ exercise, passed, result }))) };
+}
+
+export type EvidenceFile = {
+  schemaVersion: 'axal.cloudflare.rehearsal-evidence/1'; journal: Journal; /** Each command with the code of its answer, in the order of the exercises. */ transcript: { exercise: string; at: string; command: string; code: string }[]; receipt: RehearsalReceipt; digest: string;
+};
+/** One file for a reviewer. It can be typed by hand, so a reviewer plays it again with `checkEvidence` and does not believe it. */
+export async function evidenceOf(journal: Journal): Promise<EvidenceFile> {
+  // An operator can type anything, also a secret. Such a file must not leave the machine.
+  if (scanValue(journal).length > 0) throw new AxalError('JOURNAL_HOLDS_A_CREDENTIAL', 'the journal holds something that looks like a credential. Delete the folder and do not send it');
+  const transcript = (await Promise.all(EXERCISES.map(async (x) => (await replay(journal, x)).answers.map((a) => ({ exercise: x.id, at: a.entry.at, command: a.entry.command, code: a.answer.code }))))).flat();
+  const body = { schemaVersion: 'axal.cloudflare.rehearsal-evidence/1' as const, journal, transcript, receipt: await receiptFor(journal) }; return { ...body, digest: digestOf(body) };
+}
+/** Plays the journal again and names every part that does not come out the same. Empty means that the file agrees with this commit. */
+export async function checkEvidence(file: EvidenceFile): Promise<string[]> {
+  if (file.schemaVersion !== 'axal.cloudflare.rehearsal-evidence/1' || file.journal?.kit !== KIT) return ['OTHER_VERSION'];
+  const again = await evidenceOf(file.journal); const times = file.journal.entries.map((e) => parseUtc(e.at));
+  return [...(digestOf(again.transcript) === digestOf(file.transcript) ? [] : ['TRANSCRIPT_DIFFERS']), ...(digestOf(again.receipt) === digestOf(file.receipt) ? [] : ['RECEIPT_DIFFERS']), ...(again.digest === file.digest ? [] : ['DIGEST_DIFFERS']), ...(times.every((t, i) => t >= (times[i - 1] ?? parseUtc(file.journal.startedAt))) ? [] : ['TIMES_GO_BACKWARDS'])];
 }

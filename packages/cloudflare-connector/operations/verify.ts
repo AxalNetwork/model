@@ -12,7 +12,9 @@ export type Verification = { schemaVersion: 'axal.cloudflare.verification/1'; id
  */
 export function verifyRemediation(at: { result: OperationResult; finishedAt: string; required: string[]; checks: AfterCheck[]; clock: Clock; maxAgeMs?: number }): Verification {
   if (at.required.length === 0) throw new AxalError('NOTHING_TO_VERIFY', 'name at least one check that shows the problem is gone');
-  const reasons: string[] = []; let failed = false; const now = at.clock.nowMs(); const done = parseUtc(at.finishedAt);
+  const reasons: string[] = []; let failed = false; const now = at.clock.nowMs();
+  // The engine wrote down when the change ended. A caller who names an earlier moment would let a look from before it count.
+  const done = Math.max(parseUtc(at.finishedAt), at.result.finishedAt === null ? 0 : parseUtc(at.result.finishedAt));
   if (at.result.state !== 'succeeded') reasons.push(`OPERATION_${at.result.state.toUpperCase()}`);
   if (!(done <= now)) reasons.push('NOT_FINISHED');
   for (const name of new Set([...at.required, ...at.checks.map((c) => c.name)])) {
