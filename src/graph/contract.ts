@@ -154,7 +154,7 @@ export interface GraphQueries {
   /** Agent and MCP tools by name, with what each one declares it requires. All of them without a name. */
   tools(name?: string): QueryResult<ToolView>;
   /** Pages of the browser app, by path pattern. All of them without a path. */
-  pages(path?: string): QueryResult<PageView>;
+  pages(path?: string, limit?: number): QueryResult<PageView>;
   /** CI jobs and scripts that publish a Worker, by the path of its configuration. */
   deployments(config?: string): QueryResult<GraphEdge>;
 }
