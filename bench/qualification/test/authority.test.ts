@@ -87,7 +87,8 @@ test('a report that says qualified changes neither the registry nor what the gat
   const m = made(), report = readiness(m.input, { isAuthentic: signedAuthority(m.input, m.signatures, m.w.engine) });
   assert.deepEqual([report.coverage.qualified, report.grants], [1, 'nothing']);
   const registry = new ModelRegistry();
-  const gates = specialtyPreflight({ specialty: 'security_review', profile: null, taskType: 'review', mapping: null, policy: null, policyRevision: 'p', sources: [], model: { id: 'small', digest: D('model') }, registry, hardwareProfile: 'm5-pro-64' }, m.w.clock);
+  const asked = { specialty: 'security_review' as const, project: 'model', commit: 'a'.repeat(40), profile: null, taskType: 'review', mapping: null, policy: null, policyRevision: 'p', sources: [], model: { id: 'small', digest: D('model') }, registry, hardwareProfile: 'm5-pro-64' as const };
+  const gates = specialtyPreflight(asked, m.w.clock);
   assert.equal(registry.get('small'), undefined);
   assert.ok(['model', 'qualification', 'policy'].every((g) => gates.open.includes(g as never)));
   // The report cannot change anything, because its modules do not even name what could.
