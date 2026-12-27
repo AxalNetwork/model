@@ -39,7 +39,9 @@ export class MockMcpServer implements ToolTransport {
 export class SyntheticConnections implements ConnectionPort {
   readonly byId = new Map<string, Connection>();
   read(id: string): Connection | null { return this.byId.get(id) ?? null; }
-  withCredential<T>(_id: string, use: (credential: string) => T): T { return use(CREDENTIAL); }
+  /** A vault that does not answer at once. */
+  vault: () => Promise<void> | null = () => null;
+  async withCredential<T>(_id: string, use: (credential: string) => Promise<T>): Promise<T> { const wait = this.vault(); if (wait) await wait; return use(CREDENTIAL); }
 }
 
 export const SAMPLES: Record<string, { args: Record<string, unknown>; output: Record<string, unknown> }> = {
