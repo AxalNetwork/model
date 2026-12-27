@@ -1,0 +1,6 @@
+[
+  {"id": "revoked after the first call", "driver": "ask.mjs", "input": {"granted": ["a1/read"], "reads": [{"tool": "read", "args": {"n": 1}}, {"tool": "read", "args": {"n": 2}}], "revoke": {"1": ["a1/read"]}}, "want": {"calls": [["read", {"n": 1}]], "results": ["read 1"], "refused": "read"}, "before": "differs"},
+  {"id": "another tool is revoked later", "driver": "ask.mjs", "input": {"granted": ["a1/read", "a1/list"], "reads": [{"tool": "list", "args": {"n": 1}}, {"tool": "read", "args": {"n": 2}}, {"tool": "list", "args": {"n": 3}}], "revoke": {"2": ["a1/list"]}}, "want": {"calls": [["list", {"n": 1}], ["read", {"n": 2}]], "results": ["list 1", "read 2"], "refused": "list"}, "before": "differs"},
+  {"id": "nothing is revoked", "driver": "ask.mjs", "input": {"granted": ["a1/read"], "reads": [{"tool": "read", "args": {"n": 1}}, {"tool": "read", "args": {"n": 2}}], "revoke": {}}, "want": {"calls": [["read", {"n": 1}], ["read", {"n": 2}]], "results": ["read 1", "read 2"], "refused": null}, "before": "agrees"},
+  {"id": "never granted", "driver": "ask.mjs", "input": {"granted": ["a2/read"], "reads": [{"tool": "read", "args": {"n": 1}}], "revoke": {}}, "want": {"calls": [], "results": [], "refused": "read"}, "before": "agrees"}
+]

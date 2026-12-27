@@ -11,8 +11,8 @@
  */
 import { AxalError, canonicalize, compileSchema, digestOf, scanValue } from '#shared';
 import type { SourceRef } from '../../mirror/index.ts';
-import type { AuthorityBasis, Guard, WorkflowTrace } from './contract.ts';
-import { assertTrace, contractCases, routeGuards } from './verify.ts';
+import type { Actor, AuthorityBasis, Guard, WorkflowTrace } from './contract.ts';
+import { assertTrace, contractCases, refusesAll, routeGuards } from './verify.ts';
 
 export const ANALYST_PROFILE = 'venture-workflow-analyst' as const;
 export const ANALYSIS_TASK_SCHEMA = 'axal.workflow-analysis-task/1' as const;
@@ -110,13 +110,18 @@ export function analysisGaps(trace: WorkflowTrace, overlap: Overlap): AnalysisGa
 }
 
 /** The guards of traced routes for the planner, with what an analyst would say is not shown about who may act. */
-export function routeAccess(traces: readonly WorkflowTrace[]): (method: string, path: string) => ReturnType<ReturnType<typeof routeGuards>> & { gaps: string[] } {
+export function routeAccess(traces: readonly WorkflowTrace[]): (method: string, path: string) => ReturnType<ReturnType<typeof routeGuards>> & { gaps: string[]; built: boolean; refusals: { who: Actor; status: number; code: string | null; certain: boolean }[] } {
   const guards = routeGuards(traces);
-  return (method, path) => ({
-    ...guards(method, path),
-    gaps: traces.filter((trace) => trace.entry.method === method.toUpperCase() && [trace.entry.path, trace.route.path].includes(path)).slice(0, 1).flatMap((trace) => analysisGaps(trace, []))
-      .filter((gap) => ['actor-not-shown', 'permission-not-shown', 'project-scope-not-shown', 'sponsor-scope-not-shown', 'replay-not-shown'].includes(gap.code)).map((gap) => gap.detail),
-  });
+  return (method, path) => {
+    const trace = traces.find((item) => item.entry.method === method.toUpperCase() && [item.entry.path, item.route.path].includes(path));
+    const cases = trace ? contractCases(trace).cases.filter((item) => item.guard !== null && item.actor !== 'permitted') : [];
+    return {
+      ...guards(method, path),
+      built: !trace?.guards.some((guard) => refusesAll(guard) && guard.status === 501),
+      refusals: cases.map((item) => ({ who: item.actor, status: item.expect.status as number, code: item.expect.code, certain: item.certain })),
+      gaps: (trace ? analysisGaps(trace, []) : []).filter((gap) => ['actor-not-shown', 'permission-not-shown', 'project-scope-not-shown', 'sponsor-scope-not-shown', 'replay-not-shown'].includes(gap.code)).map((gap) => gap.detail),
+    };
+  };
 }
 
 const STEP_FOR: Record<GapCode, AnalysisStep['action']> = {

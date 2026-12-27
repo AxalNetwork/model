@@ -37,22 +37,25 @@ export interface RefusalFact {
   made: string | null;
   /** As for a call. */
   caught: boolean;
+  resumes: boolean;
   catchers: CallKey[];
   /** Start of the `return` that gives it, or null when it is thrown. */
   returnedAt: number | null;
   place: Place;
 }
-export interface CallFact { key: CallKey; /** The parameter that is called, as in `gate(row, user)`. */ param: string | null; args: ValueFact[]; text: string; conditional: boolean; /** Inside a `try` whose `catch` answers or swallows by itself. */ caught: boolean; /** Functions that each enclosing `catch` hands the error to, innermost first. */ catchers: CallKey[]; /** It calls a function that this one was given. */ handed: boolean; /** Nobody waits for the result, so a rejected promise refuses nothing. */ floating: boolean; /** The caller returns this result, or a value read from it. */ returned: boolean; place: Place }
+export interface CallFact { key: CallKey; /** The parameter that is called, as in `gate(row, user)`. */ param: string | null; args: ValueFact[]; /** Plain text arguments, null for any other. */ words: (string | null)[]; text: string; conditional: boolean; /** Inside a `try` whose `catch` answers or swallows by itself. */ caught: boolean; /** One of those catches lets the function go on, so what follows can still run. */ resumes: boolean; /** Functions that each enclosing `catch` hands the error to, innermost first. */ catchers: CallKey[]; /** It calls a function that this one was given. */ handed: boolean; /** Nobody waits for the result, so a rejected promise refuses nothing. */ floating: boolean; /** The caller returns this result, or a value read from it. */ returned: boolean; place: Place }
 /** Where a value comes from: the person who asks, a parameter of this function, or one call. */
 export interface ValueFact { asker: boolean; param: string | null; call: CallKey | null; /** Start of the name itself, when the value is only a name. */ name: number | null }
 /** A record's holder compared with a value whose origin is not written in the comparison. */
 export interface TieFact { field: string; name: 'person' | 'project' | 'sponsor'; value: ValueFact; text: string; held: string | null; place: Place }
 export interface ExitFact { condition: string; /** 200 to 399 when the source shows it. */ status: number | null; /** It hands the request on, as `return next()` does. */ passes: boolean; /** In a `catch`. */ caught: boolean; /** Calls the returned value came from. */ via: CallKey[]; /** The refusal at the same place, which another function may write. */ at: number; /** Only one of several answers. */ mixed: boolean; place: Place }
-export interface SqlFactOf extends SqlClause { place: Place; /** Values given to the statement, in order; empty when they are not written beside it. */ binds: ValueFact[] }
+export interface SqlFactOf extends SqlClause { place: Place; /** Values given to the statement, in order; empty when they are not written beside it. */ binds: ValueFact[]; /** Calls whose text is put into the statement, as in `WHERE uid = ? AND ${scope.sql}`. */ holes: CallKey[]; /** Columns that tie a row to somebody, from the text those calls give. Filled in by the loader. */ scoped: string[] }
 export interface FunctionFacts {
   place: Place;
   /** Names of the parameters, null where one is taken apart. */
   params: (string | null)[];
+  /** The last one takes every further argument. */
+  rest: boolean;
   ties: TieFact[];
   /** `role(user) === 'admin'`: a role only when the called function gives one. */
   roleCalls: { key: CallKey; literals: string[]; place: Place }[];
@@ -67,6 +70,11 @@ export interface FunctionFacts {
   /** Loops and callbacks: code that can run more than once. */
   loops: Place[];
   refusals: RefusalFact[];
+  /** Plain words that it returns to say what happened, as `return 'forbidden'` or `return { code: 'not_found' }` do, with the test that leads there. */
+  words: (RefusalFact & { word: string })[];
+  /** Columns that pieces of SQL text in this function compare with a value, and calls that give more of that text. */
+  compared: string[];
+  joins: CallKey[];
   calls: CallFact[];
   sql: SqlFactOf[];
   /** Hosts this function sends a request to; null for a computed address. */
@@ -87,6 +95,8 @@ export interface FunctionFacts {
   exits: ExitFact[];
   /** Branches that end with a return or a throw. What they do does not come before the code after them. */
   leaves: Place[];
+  /** Those of them that always end with a throw, so the callers end too unless one of them catches it. */
+  throwing: Place[];
 }
 
 const SHORT = 200;
@@ -150,7 +160,7 @@ export class SourceFile {
     this.registration = false;
     const roots = this.find(startByte, endByte);
     if (!roots.length && !this.registration) return null;
-    const out: FunctionFacts = { params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [] };
+    const out: FunctionFacts = { words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [], throwing: [] };
     for (const root of roots) this.read(root, out);
     return out;
   }
@@ -257,6 +267,7 @@ export class SourceFile {
 
     const names = ('parameters' in outer ? [...(outer as ts.FunctionLikeDeclaration).parameters] : []).map((item) => (ts.isIdentifier(item.name) ? item.name.text : null));
     out.params = names;
+    out.rest = 'parameters' in outer && (outer as ts.FunctionLikeDeclaration).parameters.at(-1)?.dotDotDotToken !== undefined;
     const valueOf = (node: ts.Expression): ValueFact => {
       const value = plain(node);
       let base: ts.Expression = value;
@@ -271,6 +282,12 @@ export class SourceFile {
       if (ts.isTaggedTemplateExpression(parent) && parent.template === node && ts.isTemplateExpression(node)) return node.templateSpans.map((span) => valueOf(span.expression));
       const method = ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text === 'prepare' ? parent.parent : null;
       return method && ts.isPropertyAccessExpression(method) && method.name.text === 'bind' && ts.isCallExpression(method.parent) ? method.parent.arguments.map(valueOf) : [];
+    };
+
+    const holesOf = (node: ts.Node): CallKey[] => {
+      if (ts.isTemplateExpression(node)) return [...new Set(node.templateSpans.flatMap((span) => [...callsIn(span.expression).keys]))].sort();
+      if (ts.isBinaryExpression(node)) return [...new Set([...holesOf(node.left), ...holesOf(node.right)])].sort();
+      return ts.isStringLiteralLike(node) ? [] : [...callsIn(node).keys].sort();
     };
 
     /** The nearest tests that lead to `node`, innermost last. */
@@ -295,12 +312,15 @@ export class SourceFile {
       }
       return parts.length ? { text: squeeze(parts.join(' && ')), full: parts.join(' && '), names, keys, direct } : null;
     };
-    const wrapped = (node: ts.Node): { conditional: boolean; caught: boolean; catchers: CallKey[]; returned: boolean; floating: boolean } => {
+    /** Whether each way through a block gives an answer or throws. */
+    const ends = (statement: ts.Statement | undefined): boolean => statement !== undefined && (ts.isReturnStatement(statement) || ts.isThrowStatement(statement) || (ts.isBlock(statement) && ends(statement.statements.at(-1))) || (ts.isIfStatement(statement) && ends(statement.thenStatement) && ends(statement.elseStatement)));
+    const wrapped = (node: ts.Node): { conditional: boolean; caught: boolean; resumes: boolean; catchers: CallKey[]; returned: boolean; floating: boolean } => {
       const catchers: CallKey[] = [];
       let conditional = false;
       let floating = false;
       let waited = false;
       let caught = false;
+      let resumes = false;
       let returned = false;
       let current = node;
       while (current !== root && current.parent) {
@@ -310,12 +330,12 @@ export class SourceFile {
         if (ts.isStatement(parent) || (isFunction(parent) && !own.has(parent))) waited = true;
         if ((ts.isIfStatement(parent) && current !== parent.expression) || (ts.isConditionalExpression(parent) && current !== parent.condition) || ts.isCatchClause(parent) || ts.isIterationStatement(parent, false) || (isFunction(parent) && !own.has(parent))
           || (ts.isBinaryExpression(parent) && current === parent.right && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind))) conditional = true;
-        if (ts.isTryStatement(parent) && current === parent.tryBlock && parent.catchClause) { const by = passedOn(parent.catchClause); if (by) catchers.push(this.key(by)); else caught = true; }
-        if (ts.isPropertyAccessExpression(parent) && parent.name.text === 'catch' && ts.isCallExpression(parent.parent)) caught = true;
+        if (ts.isTryStatement(parent) && current === parent.tryBlock && parent.catchClause) { const by = passedOn(parent.catchClause); if (by) catchers.push(this.key(by)); else { caught = true; if (!ends(parent.catchClause.block)) resumes = true; } }
+        if (ts.isPropertyAccessExpression(parent) && parent.name.text === 'catch' && ts.isCallExpression(parent.parent)) { caught = true; resumes = true; }
         if (ts.isReturnStatement(parent) || (ts.isArrowFunction(parent) && own.has(parent) && current === parent.body)) returned = true;
         current = parent;
       }
-      return { conditional, caught, catchers, returned, floating };
+      return { conditional, caught, resumes, catchers, returned, floating };
     };
     /** `catch (e) { return mapError(c, e); }`: one function answers for the error. */
     const passedOn = (clause: ts.CatchClause): ts.CallExpression | null => {
@@ -334,22 +354,31 @@ export class SourceFile {
         const args = value.arguments ?? ts.factory.createNodeArray<ts.Expression>();
         const status = args.map((argument) => numeric(argument) ?? (ts.isObjectLiteralExpression(argument) ? property(argument, 'status') : null)).find((found) => found !== null && found >= 400 && found <= 599) ?? null;
         if (status === null) return null;
-        return { status, code: args.map((argument) => (ts.isObjectLiteralExpression(argument) ? named(argument) : ts.isStringLiteralLike(argument) && CODE.test(argument.text) ? argument.text : null)).find((found) => found !== null) ?? null };
+        // A word after the sentence, as in `new Refused(409, 'It was sent.', 'title')`, names a field. The code comes before the sentence, or in an object.
+        const said = args.findIndex((argument) => ts.isTemplateExpression(argument) || (ts.isStringLiteralLike(argument) && /\s/.test(argument.text)));
+        const written = args.map((argument) => (ts.isObjectLiteralExpression(argument) ? named(argument) : null)).find((found) => found !== null);
+        const word = args.slice(0, said < 0 ? undefined : said).find((argument): argument is ts.StringLiteralLike => ts.isStringLiteralLike(argument) && CODE.test(argument.text));
+        return { status, code: written ?? word?.text ?? null };
       }
       if (ts.isObjectLiteralExpression(value)) {
         const status = property(value, 'status');
-        if (status !== null && status >= 400 && status <= 599) return { status, code: named(value) };
+        if (status !== null && status >= 400 && status <= 599) return { status, code: named(value) ?? named(value.properties.find((item): item is ts.PropertyAssignment & { initializer: ts.ObjectLiteralExpression } => ts.isPropertyAssignment(item) && item.name.getText(source) === 'body' && ts.isObjectLiteralExpression(item.initializer))?.initializer) };
         if (value.properties.some((item) => ts.isPropertyAssignment(item) && item.name.getText(source) === 'ok' && item.initializer.kind === ts.SyntaxKind.FalseKeyword)) return { status: null, code: named(value) };
         for (const item of value.properties) if (ts.isPropertyAssignment(item)) { const inner = refusalIn(item.initializer, depth + 1); if (inner) return inner; }
       }
       return null;
     };
     const property = (object: ts.ObjectLiteralExpression, name: string): number | null => { const item = object.properties.find((entry) => ts.isPropertyAssignment(entry) && entry.name.getText(source) === name); return item && ts.isPropertyAssignment(item) ? numeric(item.initializer) : null; };
-    const named = (object: ts.ObjectLiteralExpression): string | null => {
+    const named = (object: ts.ObjectLiteralExpression | undefined): string | null => {
+      if (!object) return null;
       for (const name of ['code', 'error', 'detail', 'reason', 'refusal']) for (const item of object.properties) {
         if (ts.isPropertyAssignment(item) && item.name.getText(source) === name && ts.isStringLiteralLike(item.initializer) && CODE.test(item.initializer.text)) return item.initializer.text;
       }
       return null;
+    };
+    const wordsIn = (value: ts.Expression): string[] => {
+      if (ts.isStringLiteralLike(value)) return CODE.test(value.text) ? [value.text] : [];
+      return ts.isObjectLiteralExpression(value) ? value.properties.flatMap((item) => (ts.isPropertyAssignment(item) && ts.isStringLiteralLike(item.initializer) && CODE.test(item.initializer.text) ? [item.initializer.text] : [])) : [];
     };
     /** The name whose value is the code of this answer. */
     const variable = (node: ts.Node): string | null => {
@@ -368,7 +397,8 @@ export class SourceFile {
       for (const value of outcomes(expression)) {
         const written = refusalIn(value);
         const test = leading(value);
-        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, catchers }) => ({ caught, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
+        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, resumes, catchers }) => ({ caught, resumes, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
+        if (!thrown && !written) for (const word of wordsIn(value)) out.words.push({ ...base, status: null, code: null, via: [], word });
         if (written) {
           // `code: why` after `why === 'x'` is the code x. Any other name stays unknown.
           const name = written.code === null ? variable(value) : null;
@@ -393,6 +423,9 @@ export class SourceFile {
     const visit = (node: ts.Node): void => {
       if (separate(node)) return;
       if (ts.isIfStatement(node)) for (const branch of [node.thenStatement, node.elseStatement]) if (leaves(branch)) out.leaves.push(this.place(branch!));
+      // A `catch` that ends the request writes only for the request that it ends.
+      if (ts.isCatchClause(node) && leaves(node.block)) out.leaves.push(this.place(node));
+      if (ts.isCatchClause(node) && ts.isThrowStatement(node.block.statements.at(-1) ?? node)) out.throwing.push(this.place(node));
       if (ts.isIterationStatement(node, false) || (isFunction(node) && !own.has(node) && ts.isCallExpression(node.parent) && node.parent.arguments.includes(node as ts.Expression))) out.loops.push(this.place(node));
       if (ts.isReturnStatement(node) && node.expression) { const from = callsIn(node.expression); out.feeds.push(...from.keys, ...from.inputs); }
       if (ts.isReturnStatement(node)) { const test = leading(node)?.keys; for (const from of [test, node.expression ? callsIn(node.expression) : undefined]) if (from) out.gates.push(...from.keys); }
@@ -414,7 +447,7 @@ export class SourceFile {
 
       if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
         const callee = node.expression;
-        out.calls.push({ key: this.key(node), param: ts.isIdentifier(callee) && names.includes(callee.text) && !origins.has(callee.text) ? callee.text : null, args: [...(node.arguments ?? [])].map(valueOf), text: squeeze(callee.getText(source)).slice(0, 80), ...wrapped(node), handed: ts.isIdentifier(callee) && given.has(callee.text), place: this.place(node) });
+        out.calls.push({ key: this.key(node), param: ts.isIdentifier(callee) && names.includes(callee.text) && !origins.has(callee.text) ? callee.text : null, args: [...(node.arguments ?? [])].map(valueOf), words: [...(node.arguments ?? [])].map((item) => (ts.isStringLiteralLike(item) ? item.text : null)), text: squeeze(callee.getText(source)).slice(0, 80), ...wrapped(node), handed: ts.isIdentifier(callee) && given.has(callee.text), place: this.place(node) });
         const first = node.arguments?.[0];
         if (ts.isIdentifier(callee) && callee.text === 'fetch' && first) {
           const text = ts.isStringLiteralLike(first) ? first.text : ts.isTemplateExpression(first) ? first.head.text : '';
@@ -444,9 +477,12 @@ export class SourceFile {
       }
       if (ts.isReturnStatement(node) && node.expression) { const call = strip(node.expression); const status = ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && /^(?:json|text|body|html)$/.test(call.expression.name.text) && strip(call.expression.expression).getText(source) === 'c' ? call.arguments[1] : undefined; if (status && numeric(status) === null && !ts.isObjectLiteralExpression(strip(status))) out.computed.push(this.place(call)); }
       // A statement kept in a constant of the same file runs where the constant is used.
-      if (ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) { const kept = this.constants().get(node.text); if (kept) for (const clause of sqlClauses(textOf(kept))) out.sql.push({ ...clause, place: this.place(kept), binds: bindsOf(node) }); }
+      if (ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) { const kept = this.constants().get(node.text); if (kept && !within(node)) for (const clause of sqlClauses(textOf(kept, this.constants()))) out.sql.push({ ...clause, place: this.place(kept), binds: bindsOf(node), holes: holesOf(kept), scoped: [] }); }
       if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || joined(node)) && !(node.parent && joined(node.parent))) {
-        for (const clause of sqlClauses(textOf(node))) out.sql.push({ ...clause, place: this.place(node), binds: bindsOf(node) });
+        const text = textOf(node, this.constants());
+        for (const match of text.matchAll(/\b([a-z]\w*)\s*(?:=|\bIN\b)\s*[?(]/g)) out.compared.push(match[1]!);
+        out.joins.push(...holesOf(node));
+        for (const clause of sqlClauses(text)) out.sql.push({ ...clause, place: this.place(node), binds: bindsOf(node), holes: holesOf(node), scoped: [] });
       }
       ts.forEachChild(node, visit);
     };
@@ -500,12 +536,18 @@ function plain(node: ts.Expression): ts.Expression {
   }
 }
 const numeric = (node: ts.Expression): number | null => { const value = strip(node); return ts.isNumericLiteral(value) ? Number(value.text) : null; };
+/** The constant stands inside a longer text, which is read as a whole. */
+const within = (node: ts.Node): boolean => ts.isTemplateSpan(node.parent) || joined(node.parent);
 const joined = (node: ts.Node): boolean => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
 /** The text of a literal, a template or a `+` chain, with `\u0001` where a value goes in. */
-function textOf(node: ts.Node): string {
+function textOf(node: ts.Node, known: ReadonlyMap<string, ts.Expression> = NONE, depth = 3): string {
+  const inner = (part: ts.Node): string => textOf(part, known, depth);
   if (ts.isStringLiteralLike(node)) return node.text;
-  if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map((part) => `\u0001${part.literal.text}`).join('');
-  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) return textOf(node.left) + textOf(node.right);
-  if (ts.isParenthesizedExpression(node)) return textOf(node.expression);
-  return '\u0001';
+  if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map((part) => inner(part.expression) + part.literal.text).join('');
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) return inner(node.left) + inner(node.right);
+  if (ts.isParenthesizedExpression(node)) return inner(node.expression);
+  // `${SELECT_ROW} WHERE uid = ?`: the text constant stands there as it is written.
+  const kept = ts.isIdentifier(node) && depth > 0 ? known.get(node.text) : undefined;
+  return kept ? textOf(kept, known, depth - 1) : '\u0001';
 }
+const NONE: ReadonlyMap<string, ts.Expression> = new Map();

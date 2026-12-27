@@ -67,7 +67,7 @@ test('an interrupted sync keeps what it committed and continues from there', asy
     const fake = new FakeGitHub();
     fake.issues = Array.from({ length: 250 }, (_, i) => rawIssue(i + 1, i + 1));
     fake.pulls = Array.from({ length: 250 }, (_, i) => rawPull(i + 1, i + 1));
-    fake.before = (url) => (url.searchParams.get('since')?.startsWith('1970') === false || url.searchParams.get('page') === '2' ? reply({}, 500) : null);
+    fake.before = (url) => (url.searchParams.get('since')?.startsWith('2008') === false || url.searchParams.get('page') === '2' ? reply({}, 500) : null);
     const path = join(directory, 'evidence.db');
     const before = fake.setup(path);
     for (const report of [await syncIssues(before), await syncPulls(before)]) assert.deepEqual([report.coverage.complete, report.coverage.gaps[0]!.code, report.records.new], [false, 'server-error', 100]);

@@ -1,0 +1,7 @@
+[
+  {"id": "an environment without its database", "driver": "ask.mjs", "input": {"config": {"d1_databases": [{"binding": "DB", "id": "main"}], "env": {"preview": {}}}, "needed": ["DB"]}, "want": ["preview: DB is missing"], "before": "differs"},
+  {"id": "a shared database", "driver": "ask.mjs", "input": {"config": {"d1_databases": [{"binding": "DB", "id": "main"}], "env": {"preview": {"d1_databases": [{"binding": "DB", "id": "main"}]}}}, "needed": ["DB"]}, "want": ["preview: DB is shared with the top level"], "before": "differs"},
+  {"id": "two environments, one incomplete", "driver": "ask.mjs", "input": {"config": {"d1_databases": [{"binding": "DB", "id": "main"}], "env": {"preview": {"d1_databases": [{"binding": "DB", "id": "other"}]}, "staging": {"kv_namespaces": [{"binding": "KV", "id": "k"}]}}}, "needed": ["DB"]}, "want": ["staging: DB is missing"], "before": "differs"},
+  {"id": "complete", "driver": "ask.mjs", "input": {"config": {"d1_databases": [{"binding": "DB", "id": "main"}], "env": {"preview": {"d1_databases": [{"binding": "DB", "id": "other"}]}, "staging": {"d1_databases": [{"binding": "DB", "id": "third"}]}}}, "needed": ["DB"]}, "want": [], "before": "agrees"},
+  {"id": "the top level lacks one", "driver": "ask.mjs", "input": {"config": {}, "needed": ["DB"]}, "want": ["top level: DB is missing"], "before": "agrees"}
+]

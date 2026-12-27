@@ -34,7 +34,7 @@ test('a complete window gives totals, the worst hour of a percentile, and no ide
 test('nothing returned is unknown, never zero', async () => {
   const { graph } = open();
   for (const t of GRAPH_TEMPLATES) {
-    const alias = { worker: 'alpha-api', hostname: 'alpha-site', queue: 'alpha-jobs', d1: 'alpha-db', kv: 'alpha-cache', ai_gateway: 'alpha-models' }[t.resource as string] ?? '';
+    const alias = { worker: 'alpha-api', hostname: 'alpha-site', queue: 'alpha-jobs', d1: 'alpha-db', kv: 'alpha-cache', ai_gateway: 'alpha-models', r2: 'alpha-files', workflow: 'alpha-orders' }[t.resource as string] ?? '';
     for (const o of await graph.read(t.id, alias, span(3))) assert.deepEqual(o.value, { state: 'unknown', reason: 'no_rows', lowerBound: null }, `${t.id} ${o.metric}`);
   }
 });

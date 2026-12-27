@@ -1,0 +1,8 @@
+/** One call to a tool that records what reaches it. */
+export default async function ask(q, load) {
+  const { handle } = await load('src/server.ts');
+  const seen = [];
+  const tool = { name: 'search', input: { properties: { query: 'string', limit: 'number' }, required: ['query'] }, run: (args) => { seen.push(args); return 'ok'; } };
+  const reply = handle([tool], { id: 7, method: q.method, params: q.params });
+  return { code: reply.error?.code ?? null, result: reply.result ?? null, seen };
+}

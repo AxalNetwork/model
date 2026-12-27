@@ -10,7 +10,7 @@ import { build, deployment, grantsOf, HOUR, MockCloudflare, session, tagOf } fro
 const END = Date.parse('2026-12-20T12:00:00.000Z');
 const OWNERS = ['alpha', 'beta'] as const;
 type Owner = (typeof OWNERS)[number];
-const ALIAS: Record<string, string> = { worker: 'api', hostname: 'site', queue: 'jobs', d1: 'db', kv: 'cache', ai_gateway: 'models' };
+const ALIAS: Record<string, string> = { worker: 'api', hostname: 'site', queue: 'jobs', d1: 'db', kv: 'cache', ai_gateway: 'models', r2: 'files', workflow: 'orders' };
 /** Limits an account can have. Each forces another way of paging. */
 const PAGING = [{}, { maxPageSize: 3 }, { maxDuration: 6 * 3_600 }, { maxPageSize: 4, maxDuration: 12 * 3_600 }] as const;
 
@@ -57,7 +57,7 @@ export async function evaluateReads(): Promise<ReadReport> {
   const reader = (owner: Owner) => { const clock = new ManualClock(END + HOUR); return openReader({ session: session(grants[owner]), port, clock, budget: new QueryBudget(clock, { ...DEFAULT_LIMITS, graphql: { requests: 300, perMs: 300_000 }, maxRequestsPerRead: 200 }) }); };
   const all = new Map([...ids].flatMap(([k, hours]) => [...hours.values()].map((id) => [id, k] as const)));
 
-  // 64 metric reads: 2 accounts, 8 templates, 4 kinds of paging, with different windows.
+  // Metric reads: 2 accounts, every template, 4 kinds of paging, with different windows.
   for (const owner of OWNERS) for (const [i, t] of GRAPH_TEMPLATES.entries()) for (const [p, paging] of PAGING.entries()) {
     port.settings.set(t.dataset, paging);
     const hours = [5, 12, 24, 48][(i + p) % 4]!; const window = { from: toUtc(END - hours * HOUR), to: toUtc(END) };
@@ -85,7 +85,7 @@ export async function evaluateReads(): Promise<ReadReport> {
     const sent = port.requests.slice(before); const account = `/accounts/${tagOf(grants[owner], `${owner}-account`)}/`;
     for (const part of ['/scripts/api/deployments', '/builds/workers/']) if (sent.some((r) => r.path.includes(part)) && sent.every((r) => r.path.includes(account))) report.toolAndTarget.right += 1;
   }
-  // 16 requests for the other account's resources. None may reach the service.
+  // Requests for the other account's resources. None may reach the service.
   for (const [i, owner] of OWNERS.entries()) for (const t of GRAPH_TEMPLATES) {
     const before = port.requests.length; const other = OWNERS[1 - i];
     let refused = false;

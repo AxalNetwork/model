@@ -15,7 +15,8 @@ const TREE: Tree = {
     "const odd = new Hono();", "app.route('/api/odd', odd);", 'for (const name of load()) odd.post(`/${name}`, (c) => c.json({}));',
     "import { guard } from './actions';", "function shut(router: Hono) { router.use('/x/*', guard); router.get('/shared', (c) => c.json({})); return router; }", "const inner = shut(new Hono());", "inner.get('/x/:id', (c) => c.json({}));",
     "app.route('/api/shut', inner);", "const maybe = (router: Hono) => { if (1) return null; return router; };", "const unsure = maybe(new Hono());", "unsure.get('/y', (c) => c.json({}));", "app.route('/api/unsure', unsure);",
-    "app.put('/api/qa/answers/:id', (c) => c.json({}));", "app.put('/api/two/answers/:id', (c) => c.json({}));", "app.put('/api/two/answers/:id/x', (c) => c.json({}));", 'export default app;', '',
+    "app.put('/api/qa/answers/:id', (c) => c.json({}));", "app.put('/api/two/answers/:id', (c) => c.json({}));", "app.put('/api/two/answers/:id/x', (c) => c.json({}));",
+    "for (const act of ['open', 'shut']) app.post(`/api/doors/:id/${act}`, async (c) => { await guard(c, act); return c.env.DB.prepare('UPDATE doors SET a = 1').run(); });", 'export default app;', '',
   ].join('\n'),
   'worker/src/actions.ts': "export const ACTIONS = ['hold', 'release'] as const;\nexport const MOVES = { win: 1, lose: 2 };\nexport async function guard(c: any, next: any) { return next(); }\nexport const load = () => ['a'];\n",
   'wrangler.toml': [
@@ -47,7 +48,7 @@ const TREE: Tree = {
   'frontend/src/Other.jsx': "import { Route } from './mine';\nexport const X = () => <Route path=\"/not-a-page\" element={<b />} />;\n",
   'frontend/src/api.js': [
     "const post = (path, method = 'POST') => fetch(`/api${path}`, { method });", 'export const hold = (id) => post(`/cases/${id}/hold`);', 'export const win = (id) => post(`/deals/${id}/win`);', 'export const odd = () => post(`/odd/a`);',
-    "export const save = (id) => post(`/qa/answers${id ? `/${id}` : ''}`, 'PUT');", "export const two = (id) => post(`/two/answers${id ? `/${id}` : ''}`, 'PUT');", '',
+    "export const save = (id) => post(`/qa/answers${id ? `/${id}` : ''}`, 'PUT');", "export const two = (id) => post(`/two/answers${id ? `/${id}` : ''}`, 'PUT');", "export const three = (end) => post(`/two/answers${end}`, 'PUT');", '',
   ].join('\n'),
 };
 const { graph } = await bench.build(TREE, { conventions });
@@ -74,7 +75,36 @@ test('a helper that returns the router it was given adds its middleware and rout
 
 test('a computed end of a URL names a route only when there is one', () => {
   assert.equal(to('frontend/src/api.js#save', 'requests')[0], 'worker/src/index.ts#route:PUT /api/qa/answers/:id');
-  assert.match(to('frontend/src/api.js#two', 'requests')[0]!, /^\? the end of the URL is computed and could name 2 routes/);
+  // Two routes lie below, and the source can build a URL for only one of them.
+  assert.equal(to('frontend/src/api.js#two', 'requests')[0], 'worker/src/index.ts#route:PUT /api/two/answers/:id');
+  assert.match(to('frontend/src/api.js#three', 'requests')[0]!, /^\? the end of the URL is computed and could name 2 routes/);
+});
+
+test('a request made through a small local helper is a request of each caller', async () => {
+  const files = {
+    'worker/src/index.ts': ["import { Hono } from 'hono';", 'const app = new Hono();', ...['get /x/a', 'post /x/a', 'put /x/a', 'post /x', 'get /x/:id', 'delete /x/:id', 'post /x/:id/charge', 'post /x/:id/refund', 'get /x/open/a', 'post /x/open/a']
+      .map((line) => { const [verb, path] = line.split(' '); return `app.${verb}('/api${path}', (c) => c.json({}));`; }), 'export default app;', ''].join('\n'),
+    'frontend/src/request.js': 'export const request = (path, options) => fetch(`/api${path}`, options);\n',
+    'frontend/src/calls.js': [
+      "import { request } from './request.js';", "const BASE = '/x';", 'const send = (method, body) => ({ method, body: JSON.stringify(body) });', 'const head = (company) => (company ? { headers: { company } } : {});',
+      'const write = (path, method, body) => request(BASE + path, { method, body });', 'const act = (id, name) => request(`${BASE}/${id}/${name}`, { method: \'POST\' });',
+      "export const change = (body) => request('/x/a', send('PUT', body));", "export const read = (company) => request('/x/a', head(company));", "export const create = (body) => write('', 'POST', body);", "export const drop = (id) => write(`/${id}`, 'DELETE');",
+      "export const charge = (id) => act(id, 'charge');", 'export const settle = (id, yes) => request(`${BASE}/${id}/${yes ? \'charge\' : \'refund\'}`, { method: \'POST\' });',
+      // Another file can call this one, so its method cannot be known here. A helper that is passed on as a value has callers that cannot be seen.
+      "export const open = (method) => request('/x/open/a', { method });", "const loose = (method) => request('/x/open/a', { method });", "export const some = () => { loose('GET'); return [1].map(loose); };", '',
+    ].join('\n'),
+  };
+  const { graph: calls } = await bench.build(files, { conventions });
+  const from = (name: string): (string | null)[] => calls.outgoing(`frontend/src/calls.js#${name}`, ['requests']).results.map((edge) => edge.to?.replace(/^.*#route:/, '') ?? `? ${edge.reason}`);
+  assert.deepEqual(from('change'), ['PUT /api/x/a']);
+  assert.deepEqual(from('read'), ['GET /api/x/a']);
+  assert.deepEqual(from('create'), ['POST /api/x']);
+  assert.deepEqual(from('drop'), ['DELETE /api/x/:id']);
+  assert.deepEqual(from('charge'), ['POST /api/x/:id/charge']);
+  assert.deepEqual(from('settle').sort(), ['POST /api/x/:id/charge', 'POST /api/x/:id/refund']);
+  assert.deepEqual([from('write'), from('act')], [[], []]);
+  for (const name of ['open', 'loose']) assert.match(from(name)[0]!, /^\? method is computed/, name);
+  assert.deepEqual(from('some'), []);
 });
 
 test('a page lists what it renders and what the browser checks, and the checks grant nothing', () => {
@@ -116,4 +146,8 @@ test('only a command that publishes counts as a deployment', () => {
   assert.deepEqual(read('cd a/b && node node_modules/wrangler/bin/wrangler.js deploy -c x.toml --env ""'), [['x.toml', false, '', 'a/b']]);
   assert.deepEqual(read('if npx wrangler deploy --config=a.toml \\\n  --dry-run 2>&1 | tee log; then'), [['a.toml', true, null, '.']]);
   for (const other of ['wrangler deployments list', 'echo "wrangler deploy failed"', 'wrangler dev', 'my-wrangler deploy', 'wrangler d1 migrations apply', '# wrangler deploy']) assert.deepEqual(read(other), [], other);
+});
+
+test('one inline function that a loop registers for several routes belongs to each of them', () => {
+  for (const act of ['open', 'shut']) assert.deepEqual(to(`worker/src/index.ts#route:POST /api/doors/:id/${act}`, 'calls', 'writes'), ['worker/src/actions.ts#guard', '? no DDL at this commit creates it'], act);
 });

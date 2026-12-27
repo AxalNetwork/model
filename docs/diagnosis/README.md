@@ -95,6 +95,16 @@ node --disable-warning=ExperimentalWarning src/diagnosis/evaluate.ts --cases fix
 
 The output also holds the confusion matrix, and queue and run minutes apart.
 
+## From stored records to an answer
+
+- `collectDiagnosis` builds the input of `diagnose` from the records that the [GitHub reader](../github-read/README.md) stored for one commit. What was not read, or
+  was read too long ago (15 minutes), becomes a gap. It never becomes a pass.
+- `investigateRelease` takes the diagnosis of a failed release and the releases before it. It names the first stage that did not succeed, the last release that is known to be good, and
+  the commits in between. Commits that touch the failed stage come first, then those whose files were not read. **A suspect is a commit to read, not a cause.**
+  If the history or the list of commits has a hole, it says so, and names no "last good" release beyond it.
+
+Both are tested on synthetic records only. StudioOS's checks and runs have not been read.
+
 ## To make a held-out set
 
 1. Commit the rules and note `CLASSIFIER_VERSION`.

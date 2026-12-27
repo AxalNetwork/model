@@ -6,3 +6,6 @@ export {
   ANALYSIS_JSON_SCHEMA, ANALYSIS_SCHEMA, ANALYSIS_TASK_JSON_SCHEMA, ANALYSIS_TASK_SCHEMA, ANALYST_CONTEXT, ANALYST_PROFILE, ANALYST_TOOLS, admitAnalysis, admitAnalysisTask, analyseWorkflow, analysisGaps, renderAnalysis, routeAccess,
   type AnalysisClaim, type AnalysisGap, type AnalysisLine, type AnalysisStep, type AnalysisTask, type GapCode, type Overlap, type WorkflowAnalysis,
 } from './analyst.ts';
+export { BUILD_STATES, COVERAGE_SCHEMA, coverRoutes, joinCoverage, platformSurface, renderCoverage, summarizeCoverage, type BuildState, type CoverageReport, type CoverageSummary, type DomainSummary, type PlatformSurface, type RouteCoverage, type RouteRow } from './coverage.ts';
+export { DOMAINS, domainOf, type Domain } from './domains.ts';
+export { checkClaims, CLAIM_STATUSES, CLAIM_VERDICTS, readClaims, renderClaims, type CheckedClaim, type Claim, type ClaimStatus, type ClaimVerdict } from './claims.ts';

@@ -1,7 +1,8 @@
+import { AxalError, digestOf } from '#shared';
 import type { MockExecutor, Plan, Step } from './contract.ts';
 import { admissionBlockers, type AdmissionContext, type ReleaseEvidence } from './admission.ts';
-import { applyStep, stateDigest } from './state.ts';
-import { assertPlan } from './plan.ts';
+import { stateDigest } from './state.ts';
+import { assertPlan, deriveSteps } from './plan.ts';
 
 /** The endpoint each step stands for. For the reader of a preview: nothing here is sent. */
 const ENDPOINTS: Record<Step['action'], string> = {
@@ -24,10 +25,7 @@ export async function preview(plan: Plan, port: Pick<MockExecutor, 'read'>, rele
   try {
     const now = await port.read(plan.target);
     if (stateDigest(now.state) !== plan.previous.digest) blockers.push('STATE_CHANGED');
-    else {
-      let state = now.state;
-      for (const step of plan.steps) { state = applyStep(state, step.do); if (stateDigest(state) !== step.after) { blockers.push('SIMULATION_DIFFERS'); break; } }
-    }
+    else try { if (digestOf(deriveSteps(plan.change, now.state)) !== digestOf(plan.steps)) blockers.push('STEPS_NOT_FROM_CHANGE'); } catch (error) { blockers.push(error instanceof AxalError ? error.code : 'STEPS_NOT_FROM_CHANGE'); }
   } catch { blockers.push('STATE_UNREADABLE'); }
   if (plan.handoff) blockers.push(...(!release ? ['RELEASE_EVIDENCE_MISSING'] : [...(release.evidence.candidate.commitSha === plan.handoff.commitSha ? [] : ['RELEASE_OTHER_COMMIT']), ...admissionBlockers(release.evidence, release)]));
   const rollback = release?.evidence.candidate.rollbackClass;

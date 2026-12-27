@@ -10,6 +10,7 @@ import { hostOperations } from '../architecture/host-operations.ts';
 import type { HostReader } from '../architecture/host-records.ts';
 import { coreOperations } from '../architecture/operations.ts';
 import { RESOURCE_KINDS, type AuthorizationPort, type Connector, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type ProjectProfile, type Rendering, type ResourceKind, type ScopeEntry, type Target, type Use } from '../architecture/types.ts';
+import { RequestQuota } from '../security/quota.ts';
 import { functionTools } from '../mcp/tools.ts';
 import { sampleInput } from './cases.ts';
 import { buildAccount, MockCloudflare, type Account } from './mock-cloudflare.ts';
@@ -31,6 +32,11 @@ export const targetOf = (account: Account, alias: string, credentialRef: string,
 });
 export const profileOf = (project: string, targets: Target[]): ProjectProfile => ({ schemaVersion: '1.0.0', kind: 'CloudflareProjectProfile', project, revision: 1, targets });
 
+/** A quota in memory with one limit for each target of a profile. A real host picks each limit itself. */
+export function openQuota(quota: RequestQuota, profile: ProjectProfile, binding: string, maxRequests = 10_000): RequestQuota {
+  for (const t of profile.targets) quota.open({ project: profile.project, accountId: t.accountId, environment: t.environment, binding }, maxRequests);
+  return quota;
+}
 export const READ_GROUPS = [...new Set(coreOperations.flatMap((o) => o.permission.anyOf))].sort();
 /** Credentials for tests. The values are labels and open nothing. */
 export class SyntheticCredentials implements CredentialProvider {
@@ -72,7 +78,7 @@ export const syntheticRendering: Rendering = {
 };
 
 const registries = { client: createRegistry(coreOperations), host: createHostRegistry(hostOperations) };
-export function syntheticHost(over: Partial<ConnectorOptions> = {}): { connector: Connector; reader: HostReader; mock: MockCloudflare; clock: ManualClock; authorization: SyntheticAuthorization; credentials: SyntheticCredentials; accounts: [Account, Account] } {
+export function syntheticHost(over: Partial<ConnectorOptions> = {}): { connector: Connector; reader: HostReader; mock: MockCloudflare; clock: ManualClock; authorization: SyntheticAuthorization; credentials: SyntheticCredentials; quota: RequestQuota; accounts: [Account, Account] } {
   const accounts: [Account, Account] = [buildAccount('alpha'), buildAccount('beta')];
   const [alpha, beta] = accounts;
   // The credential opens both accounts, so only the connector keeps them apart.
@@ -81,10 +87,13 @@ export function syntheticHost(over: Partial<ConnectorOptions> = {}): { connector
   const clock = new ManualClock('2026-12-26T00:00:00.000Z');
   const authorization = new SyntheticAuthorization('project-a', ['cloudflare.read']);
   const common = { credentials, rest: mock, graphql: mock, clock, cursorKey: Buffer.from(sha256('synthetic cursor key').slice(-64), 'hex'), rendering: syntheticRendering };
+  const quota = new RequestQuota(':memory:', clock);
+  const profile = profileOf('project-a', [targetOf(alpha, 'main', 'alpha-read', ['api', 'web'])]), posture = profileOf('project-a', [{ ...targetOf(alpha, 'main', 'alpha-posture', ['api', 'web']), accountWide: true }]);
+  const trusted = new SyntheticAuthorization('project-a', ['cloudflare.posture.read']);
   return {
-    connector: createConnector({ ...common, registry: registries.client, profile: profileOf('project-a', [targetOf(alpha, 'main', 'alpha-read', ['api', 'web'])]), authorization, ...over }),
-    reader: createHostReader({ ...common, registry: registries.host, profile: profileOf('project-a', [{ ...targetOf(alpha, 'main', 'alpha-posture', ['api', 'web']), accountWide: true }]), authorization: new SyntheticAuthorization('project-a', ['cloudflare.posture.read']) }),
-    mock, clock, authorization, credentials, accounts,
+    connector: createConnector({ ...common, registry: registries.client, profile, authorization, budget: openQuota(quota, profile, authorization.binding), ...over }),
+    reader: createHostReader({ ...common, registry: registries.host, profile: posture, authorization: trusted, budget: openQuota(quota, posture, trusted.binding) }),
+    mock, clock, authorization, credentials, quota, accounts,
   };
 }
 

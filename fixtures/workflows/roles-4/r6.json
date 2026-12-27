@@ -1,0 +1,245 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/work_items.ts",
+  "cloudflare-worker/src/services/agents/workItems.ts#taskByNumber",
+  "cloudflare-worker/src/services/agents/workItems.ts#manager",
+  "cloudflare-worker/src/services/agents/workItems.ts#labelIn",
+  "cloudflare-worker/src/services/agents/workItems.ts#setTaskLabels",
+  "cloudflare-worker/src/services/agents/teams.ts#loadScope",
+  "cloudflare-worker/src/services/agents/teams.ts#canRead",
+  "cloudflare-worker/src/services/agents/teams.ts#canManage",
+  "cloudflare-worker/src/services/projectAccess.ts#canAccessProject",
+  "cloudflare-worker/src/services/projectAccess.ts#isProjectManager",
+  "cloudflare-worker/src/services/agents/workBoard.ts#workCards",
+  "cloudflare-worker/src/services/agents/workRuns.ts#recordedWorkRuns",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "PUT /api/teams/project/:id/tasks/:number/labels",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api/work.js",
+   "line": 69,
+   "function": "setLabels"
+  },
+  {
+   "file": "frontend/src/pages/work/workAdapter.js",
+   "line": 63,
+   "function": "setLabels"
+  },
+  {
+   "file": "frontend/src/pages/work/TaskClassification.jsx",
+   "line": 21,
+   "function": "save"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/work_items.ts",
+   "line": 67,
+   "status": 404,
+   "code": "agent_engine_off",
+   "condition": "the agent engine or team agents are switched off",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/work_items.ts",
+   "line": 61,
+   "status": 404,
+   "code": null,
+   "condition": "no such project, or the caller may not read it",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 80,
+   "status": 404,
+   "code": null,
+   "condition": "task number is not a positive whole number",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 83,
+   "status": 404,
+   "code": null,
+   "condition": "no task with this number in this project",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/work_items.ts",
+   "line": 50,
+   "status": 400,
+   "code": "invalid_body",
+   "condition": "body is not a JSON object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 294,
+   "status": 404,
+   "code": null,
+   "condition": "the caller can no longer read the project",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 295,
+   "status": 403,
+   "code": "not_manager",
+   "condition": "caller is neither an admin nor the founder who owns the project",
+   "authority": [
+    "role",
+    "project"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 495,
+   "status": 400,
+   "code": "invalid_label",
+   "condition": "labels is not a list of at most 20 texts",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 465,
+   "status": 404,
+   "code": null,
+   "condition": "a label uid does not exist in this project",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 512,
+   "status": 409,
+   "code": "task_changed",
+   "condition": "the task changed between the read and the write",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 504,
+   "op": "update",
+   "table": "scope_tasks"
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 506,
+   "op": "delete",
+   "table": "task_label_links"
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 507,
+   "op": "insert",
+   "table": "task_label_links"
+  },
+  {
+   "file": "cloudflare-worker/src/services/agents/workItems.ts",
+   "line": 509,
+   "op": "insert",
+   "table": "scope_task_events"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "No request id or unique key. The call replaces the whole set, so a repeat leaves the same labels and adds no event, because nothing was added or removed (cloudflare-worker/src/services/agents/workItems.ts:509). Each repeat still raises work_version and updated_at (line 504)."
+ },
+ "earlyReturns": [],
+ "notifications": [],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/work_items.ts:59",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/services/projectAccess.ts:188",
+    "cloudflare-worker/src/services/projectAccess.ts:189",
+    "cloudflare-worker/src/services/projectAccess.ts:203",
+    "cloudflare-worker/src/services/projectAccess.ts:204",
+    "cloudflare-worker/src/services/agents/workItems.ts:295"
+   ],
+   "why": "An admin passes both gates; an investor-only account is refused; the founder path needs the founder licence."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "The task's assignee or creator is not compared with the caller. Only project rights count."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/work_items.ts:61",
+    "cloudflare-worker/src/services/projectAccess.ts:190",
+    "cloudflare-worker/src/services/projectAccess.ts:192",
+    "cloudflare-worker/src/services/projectAccess.ts:204",
+    "cloudflare-worker/src/services/agents/workItems.ts:294",
+    "cloudflare-worker/src/services/agents/workItems.ts:295"
+   ],
+   "why": "The caller must be able to read the project and, unless an admin, be the founder who owns it. The task and each label must belong to the project."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer is not labelled again.",
+  "code is null where the statement holds no literal code: a sentence only, or a code from a constant or helper, or a dynamic code.",
+  "Outside the window, app-level middleware can also refuse (rate limit, CSRF). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "Mounted at /api/teams by agent_engine.ts:193 (index.ts:1734). No earlier router has a PUT on this path.",
+  "The switch test at work_items.ts:67 runs before sign-in, so an unsigned caller gets 404 while the engine is off.",
+  "The client sees code not_found for work_items.ts:61 (helper absent, line 47) and for workItems.ts:80, 83, 294 and 465 (helper missing, line 41).",
+  "workItems.ts:294 repeats the read check of work_items.ts:61 on the same request, so it answers only if access ended in between.",
+  "The body is read (work_items.ts:50) before the manage check, so a member without the right gets 400 for a bad body, not 403.",
+  "Despite the words 'project editor', a co-founder member who is not the founder-owner is refused at 295: canManage calls isProjectManager without the roster option.",
+  "workItems.ts:512 is decided after the batch, so it is marked false; the batch then changed no row, because every statement asks for this request's change id.",
+  "After the write, workCards can throw a plain Error for a corrupt row (workBoard.ts:400, 413, 414), and mapError answers it as a 4xx/5xx although the labels were saved. It is an invariant failure, so it is noted and not labelled. Unexpected storage errors also go to mapError.",
+  "canManage does not refuse a support session for a project on this route.",
+  "publish/notify is passed to other routes of this router, not to setTaskLabels: no notice is sent."
+ ]
+}

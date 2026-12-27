@@ -29,7 +29,7 @@ export type WireResponse = {
 export interface ReadPort { exchange(request: WireRequest): Promise<WireResponse> }
 
 export type Environment = 'production' | 'staging' | 'preview' | 'development';
-export const RESOURCE_KINDS = ['account', 'zone', 'hostname', 'worker', 'queue', 'd1', 'kv', 'ai_gateway'] as const;
+export const RESOURCE_KINDS = ['account', 'zone', 'hostname', 'worker', 'queue', 'd1', 'kv', 'ai_gateway', 'r2', 'workflow'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
 
 /** One resource the host allows. `tag` is the real identifier: it goes into requests and nowhere else. */

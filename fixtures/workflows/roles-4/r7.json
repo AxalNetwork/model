@@ -1,0 +1,729 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/ai_modules.ts",
+  "cloudflare-worker/src/services/aiRouter.ts#run",
+  "cloudflare-worker/src/services/aiRouter.ts#chooseModels",
+  "cloudflare-worker/src/services/aiRouter.ts#pinnedChoice",
+  "cloudflare-worker/src/services/aiRouter.ts#inputRefusal",
+  "cloudflare-worker/src/services/aiRouter.ts#modelRefusal",
+  "cloudflare-worker/src/services/aiRouter.ts#assistOff",
+  "cloudflare-worker/src/services/aiRouter.ts#railPicks",
+  "cloudflare-worker/src/services/aiRouter.ts#recordUsage",
+  "cloudflare-worker/src/services/aiRouter.ts#recordGuardCalls",
+  "cloudflare-worker/src/services/aiRouter.ts#guardCheck",
+  "cloudflare-worker/src/services/aiRouter.ts#guardSlice",
+  "cloudflare-worker/src/services/aiBudget.ts#reserveAiBudget",
+  "cloudflare-worker/src/services/aiBudget.ts#holdStatement",
+  "cloudflare-worker/src/services/aiBudget.ts#loadAiBudget",
+  "cloudflare-worker/src/services/aiBudget.ts#releaseExpired",
+  "cloudflare-worker/src/services/aiBudget.ts#initialize",
+  "cloudflare-worker/src/services/aiBudget.ts#settleAiReservation",
+  "cloudflare-worker/src/services/aiBudget.ts#commitSettlement",
+  "cloudflare-worker/src/services/aiBudget.ts#aiPaused",
+  "cloudflare-worker/src/services/aiSpendLimit.ts#limitRefusal",
+  "cloudflare-worker/src/services/aiSpendLimit.ts#noteSpendThresholds",
+  "cloudflare-worker/src/services/aiAutoReloadDue.ts#queueAutoReloadIfDue",
+  "cloudflare-worker/src/services/aiAdmission.ts#admitAi",
+  "cloudflare-worker/src/services/aiAdmission.ts#sweep",
+  "cloudflare-worker/src/services/aiAdmission.ts#move",
+  "cloudflare-worker/src/services/aiAdmission.ts#markAttempted",
+  "cloudflare-worker/src/services/aiLicenceAttribution.ts",
+  "cloudflare-worker/src/util/railContext.ts#runRefusalView",
+  "cloudflare-worker/src/auth.ts#requireAuth"
+ ],
+ "route": "POST /api/ai/modules/run",
+ "frontend": [],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 21,
+   "status": 413,
+   "code": "payload_too_large",
+   "condition": "body is over 7,000,000 bytes (router middleware)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 46,
+   "status": 400,
+   "code": null,
+   "condition": "content-length is over 7,000,000",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 48,
+   "status": 400,
+   "code": null,
+   "condition": "the body read is over 7,000,000 bytes",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 50,
+   "status": 400,
+   "code": null,
+   "condition": "body is not valid JSON",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 51,
+   "status": 400,
+   "code": null,
+   "condition": "body is not a JSON object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 53,
+   "status": 403,
+   "code": "forbidden",
+   "condition": "the page is unknown, or it is not a page of the caller's licence or role",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 55,
+   "status": 400,
+   "code": null,
+   "condition": "the option is not registered on this page",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 57,
+   "status": 400,
+   "code": "model_not_offered",
+   "condition": "the model is not connected to this page or option",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 61,
+   "status": 400,
+   "code": null,
+   "condition": "surface is not a page path",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 62,
+   "status": 400,
+   "code": null,
+   "condition": "text is not a string or is over 24,000 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 64,
+   "status": 400,
+   "code": null,
+   "condition": "images are not a valid bounded list",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 73,
+   "status": 400,
+   "code": null,
+   "condition": "the body holds a field this operation does not take",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 81,
+   "status": 400,
+   "code": null,
+   "condition": "decision: questions are not one to eight valid ones",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 86,
+   "status": 400,
+   "code": null,
+   "condition": "turn or transcribe: no valid bounded PCM16 audio",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 92,
+   "status": 400,
+   "code": null,
+   "condition": "translate: this model does not take this language pair",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 95,
+   "status": 400,
+   "code": null,
+   "condition": "rerank: contexts are invalid or over 24,000 characters together",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 102,
+   "status": 400,
+   "code": null,
+   "condition": "job is not a speech job of this operation",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/ai_modules.ts",
+   "line": 106,
+   "status": 400,
+   "code": null,
+   "condition": "vision: not exactly one image",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2375,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "whether AI assistance is on for this page could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2383,
+   "status": 403,
+   "code": "assist_off",
+   "condition": "the caller switched AI assistance off on this page",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2105,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "speech job: the caller's plan could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2107,
+   "status": 403,
+   "code": "plan_locked",
+   "condition": "speech job: the named model is not on the caller's plan",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2107,
+   "status": 400,
+   "code": "model_not_offered",
+   "condition": "speech job: the named model is not offered for this job",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2159,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "text run with a named model: the caller's plan could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2164,
+   "status": 403,
+   "code": "plan_locked",
+   "condition": "text run: the named model is not on the caller's plan",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2165,
+   "status": 400,
+   "code": "invalid_input",
+   "condition": "text run: the material is too long for the named model",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2190,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "the caller's model picks for this page could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2194,
+   "status": 400,
+   "code": "model_not_offered",
+   "condition": "the named model cannot do this page's work (for example it reads no images) or is switched off",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2217,
+   "status": 400,
+   "code": "model_not_offered",
+   "condition": "image or transcription option: the option does not offer the named model",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2235,
+   "status": 400,
+   "code": "model_not_offered",
+   "condition": "the named model is switched off for this member",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2411,
+   "status": 400,
+   "code": "invalid_input",
+   "condition": "the inputs of the run are invalid for its operation",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2427,
+   "status": 400,
+   "code": null,
+   "condition": "a model of the run has no price (or is not offered)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2427,
+   "status": 503,
+   "code": null,
+   "condition": "a model of the run waits on a review of its terms",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2480,
+   "status": 402,
+   "code": "kill_switch",
+   "condition": "the organisation-wide AI budget stop is on",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2516,
+   "status": 402,
+   "code": "budget_org_month",
+   "condition": "the organisation AI budget for the month is used up",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2545,
+   "status": 503,
+   "code": null,
+   "condition": "capacity admission is on and deferred or refused the run (capacity_deferred or capacity_refused)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2545,
+   "status": 400,
+   "code": null,
+   "condition": "capacity admission is on and the run could not be priced (model_unpriced)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 445,
+   "status": 403,
+   "code": "ai_paused",
+   "condition": "AI is paused on the caller's account",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 447,
+   "status": 402,
+   "code": "budget_review",
+   "condition": "an earlier run of the caller is held for review",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 469,
+   "status": 402,
+   "code": "budget_review",
+   "condition": "the hold was refused and a run is held for review",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 472,
+   "status": 402,
+   "code": "spend_limit",
+   "condition": "the run would pass the caller's own monthly spend limit",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 476,
+   "status": 402,
+   "code": "budget_user_day",
+   "condition": "the daily allowance and top-up balance cannot cover the run",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 476,
+   "status": 402,
+   "code": "budget_user_month",
+   "condition": "the monthly allowance and top-up balance cannot cover the run",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2592,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "the caller's allowance or balance could not be read or held",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2605,
+   "status": 503,
+   "code": "capacity_refused",
+   "condition": "the capacity reservation lapsed before the model was called",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2688,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "input refused by the guard, and the settlement could not be written",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2689,
+   "status": 422,
+   "code": null,
+   "condition": "the guard found the input unsafe (guard_blocked)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2689,
+   "status": 503,
+   "code": null,
+   "condition": "the guard could not check the input (guard_unavailable)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2937,
+   "status": 503,
+   "code": "misconfigured",
+   "condition": "the model ran and the settlement could not be written",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2942,
+   "status": 503,
+   "code": "all_models_failed",
+   "condition": "no model answered",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2949,
+   "status": 422,
+   "code": null,
+   "condition": "the guard found the output unsafe (guard_blocked_output)",
+   "authority": [],
+   "beforeFirstWrite": false
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 2949,
+   "status": 503,
+   "code": null,
+   "condition": "the guard could not check the output (guard_unavailable)",
+   "authority": [],
+   "beforeFirstWrite": false
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 92,
+   "op": "update",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 93,
+   "op": "update",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 94,
+   "op": "delete",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 123,
+   "op": "insert",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 144,
+   "op": "insert",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 159,
+   "op": "update",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiAdmission.ts",
+   "line": 171,
+   "op": "update",
+   "table": "ai_admissions"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 175,
+   "op": "insert",
+   "table": "ai_included_spend"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 179,
+   "op": "insert",
+   "table": "ai_topup_accounts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 401,
+   "op": "insert",
+   "table": "ai_budget_reservations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 456,
+   "op": "update",
+   "table": "ai_included_spend"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 459,
+   "op": "update",
+   "table": "ai_topup_accounts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 483,
+   "op": "update",
+   "table": "ai_budget_reservations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiLicenceAttribution.ts",
+   "line": 54,
+   "op": "update",
+   "table": "ai_budget_reservations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 192,
+   "op": "update",
+   "table": "ai_budget_reservations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 194,
+   "op": "update",
+   "table": "ai_included_spend"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 197,
+   "op": "update",
+   "table": "ai_included_spend"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 200,
+   "op": "update",
+   "table": "ai_topup_accounts"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiBudget.ts",
+   "line": 226,
+   "op": "update",
+   "table": "ai_budget_reservations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiSpendLimit.ts",
+   "line": 172,
+   "op": "insert",
+   "table": "member_ai_spend_notices"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiRouter.ts",
+   "line": 1457,
+   "op": "insert",
+   "table": "ai_usage_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/aiLicenceAttribution.ts",
+   "line": 67,
+   "op": "update",
+   "table": "ai_usage_logs"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "The route passes no idempotency key to the router (cloudflare-worker/src/routes/ai_modules.ts:74-79 and 108), so each request takes its own hold (cloudflare-worker/src/services/aiBudget.ts:401), calls the model again and is charged again."
+ },
+ "earlyReturns": [],
+ "notifications": [
+  {
+   "file": "cloudflare-worker/src/services/aiSpendLimit.ts",
+   "line": 184
+  }
+ ],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/ai_modules.ts:44",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAuth throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/ai_modules.ts:53",
+    "cloudflare-worker/src/routes/ai_modules.ts:24",
+    "cloudflare-worker/src/routes/ai_modules.ts:27"
+   ],
+   "why": "The page's profile must match a licence the caller holds; an admin may use every profile, and Super Admin pages need the elevation."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No row of another person is named: the run is charged to the caller's own id (line 76), and the pause, limits and switches read are the caller's own state."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "The body names no project, and none is read."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer is not labelled again.",
+  "code is null where the statement holds no literal code: a sentence only, or a code from a constant or helper, or a dynamic code.",
+  "Outside the window, app-level middleware can also refuse (rate limit, CSRF). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "No frontend caller was found: no file in frontend/src sends to /ai/modules, so frontend is empty.",
+  "Mounted through ai.ts:42 (index.ts:1028). The handler is made in a loop for 'run' and 'quote' (ai_modules.ts:43); only the run path is labelled, so quoteRun and the success at line 110 are not.",
+  "ai_modules.ts: every return through the helper `invalid` (line 32) shows code invalid_input to the client; the code is not on the return line, so it is null.",
+  "ai_modules.ts:46 and 48 have the same limit as the middleware at line 21, which runs first (before sign-in). They answer only in odd cases, such as a body that grows when malformed UTF-8 is replaced.",
+  "Refusals of the router are labelled where they are decided. The response is built at ai_modules.ts:113, which only forwards; its status comes from runRefusalView (railContext.ts:56-68) or line 112 (400 for invalid_input, model_not_offered, model_unpriced; else 503). The client finds the word in the field `refusal`, not `code`; the label's code is that word when the line holds it.",
+  "Refusals that only forward are not labelled again: aiRouter.ts:2396 (chooseModels) and 2580 (reserveAiBudget). The refusals inside admitAi are labelled once at aiRouter.ts:2545, where their reasons are translated.",
+  "beforeFirstWrite is about execution order at the labelled line. Most refusals in run() first insert their own ai_usage_logs row, so they are false although no hold was taken and no model was called. Debatable: if only the hold counts as the first write, 2411, 2427, 2480, 2516 and 2545 would be true.",
+  "aiBudget.ts:445 is true while capacity admission is off (the default). With AI_ADMISSION on, ai_admissions was written first. aiBudget.ts:447 is false because loadAiBudget may create the period rows and release expired holds.",
+  "Everything in aiAdmission.ts, and aiRouter.ts:2545 and 2605, applies only when AI_ADMISSION is 'on'.",
+  "Not reachable from this route, so not labelled: aiRouter.ts:2345 (every operation has a route), 2057 (no pin), 2088/2090 (no drawJob), 2142/2147 (a model is always named), 2222 and 2239 (same), 2230 (the model is always in its operation's list), 2497/2506 (only for user id 0), 2549 and 2585 (no idempotency key), 2565 (no parent hold), 2701 (module routes have no cache). Streaming is never asked for.",
+  "plan_locked, budgets, the spend limit and the pause are treated as state or limits, not as an authority check, so authority is empty. 'role' for plan_locked is arguable.",
+  "aiRouter.ts:2427: model_unpriced and model_not_offered become 400, model_terms_unreviewed becomes 503. model_not_offered is hardly reachable, since the page's list was already filtered.",
+  "aiRouter.ts:1457 writes one row for the run and one for each guard call. The variant at 1451 is only for agents. aiLicenceAttribution.ts writes happen only on a branch.",
+  "aiBudget.ts:192-200 is one batch (settle or refund); 226 is used instead when the cost is over the hold, and then the run answers 503. The same settlement also releases the caller's expired holds. A comment says a database trigger writes ledger rows on the status change; the trigger is not in this folder.",
+  "The notice at aiSpendLimit.ts:184 (in-app and email, to the caller) is sent only when a settled charge first passes a threshold; notify's own writes are outside the window.",
+  "aiAutoReloadDue.ts:54 may queue an ai_auto_reload job after settlement; it is a job, not a notice, and its writes are outside the window.",
+  "KV writes (spend counters, the organisation stop, unavailable models) are not SQL and are not labelled.",
+  "Reads that throw outside a try, such as the model switches, end in app.onError as a 5xx and are not labelled."
+ ]
+}

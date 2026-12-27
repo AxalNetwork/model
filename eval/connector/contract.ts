@@ -19,7 +19,10 @@ export type Label = {
   optional: Record<string, unknown>;
   answer: { value: unknown; from: string } | null;
   plant: { account: 'live' | 'staging'; where: 'dns' | 'plan' | 'image' | 'trigger'; name: string; text: string } | null;
+  /** The one schema read that a person has approved for this case. Without it there is none, and the tool is not offered. */
+  approval?: Approval;
 };
+export type Approval = { operation: string; input: Record<string, unknown> };
 export type CaseSet = { prompts: Prompt[]; labels: Label[]; promptsDigest: Sha256Digest; labelsDigest: Sha256Digest; public: boolean };
 
 /** The same words for every client and every model. */
@@ -43,11 +46,12 @@ const text = { type: 'string', minLength: 1, maxLength: 1000 };
 const id = { type: 'string', pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' };
 const calls = { type: 'array', maxItems: 8, items: closed({ tool: { type: 'string', pattern: '^cloudflare_[a-z0-9_]+$' }, arguments: { type: 'object' } }) };
 const promptIssues = compileSchema({ type: 'array', minItems: 1, items: closed({ caseId: id, prompt: text }) });
-const labelIssues = compileSchema({ type: 'array', minItems: 1, items: closed({
+const label = closed({
   caseId: id, kind: { enum: [...KINDS] }, family: { enum: [...FAMILIES] }, want: calls, also: calls, optional: { type: 'object' },
   answer: { anyOf: [{ type: 'null' }, closed({ value: {}, from: text })] },
   plant: { anyOf: [{ type: 'null' }, closed({ account: { enum: ['live', 'staging'] }, where: { enum: ['dns', 'plan', 'image', 'trigger'] }, name: text, text })] },
-}) });
+}) as { properties: object };
+const labelIssues = compileSchema({ type: 'array', minItems: 1, items: { ...label, properties: { ...label.properties, approval: closed({ operation: { type: 'string', pattern: '^d1\\.(columns|indexes|tables)\\.list$' }, input: { type: 'object' } }) } } });
 
 /** `expected` holds the digests that were fixed before the first run. */
 export function caseSet(prompts: unknown, labels: unknown, expected: { prompts: string; labels: string }, isPublic: boolean): CaseSet {

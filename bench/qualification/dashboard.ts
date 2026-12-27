@@ -1,30 +1,45 @@
 /**
  * Writes docs/qualification/STATUS.md from the pinned data. Without `--write` it fails when the file is out of date.
- *   node bench/qualification/dashboard.ts --json    prints the same as one JSON document
+ *   node bench/qualification/dashboard.ts --json                  prints the same as one JSON document
+ *   node bench/qualification/dashboard.ts --input draft.json      prints a private draft and writes nothing
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { digestOf } from '#shared';
+import { parseArgs } from 'node:util';
+import { AxalError, digestOf } from '#shared';
 import { SPECIALTIES, SPECIALTY_RULES, type Specialty } from '../../src/inference/index.ts';
 import { blockers, loadCatalogue, type Catalogue } from '../models/catalogue.ts';
+import { readJson } from './files.ts';
+import { readiness, type Readiness } from './readiness.ts';
 import { levelReport, parseLevels, type LevelFile, type LevelReport } from './levels.ts';
 
 const FILE = fileURLToPath(new URL('../../docs/qualification/STATUS.md', import.meta.url));
-/** The day on which the pinned evidence was collected. Change it with `levels.json`. */
-export const AS_OF = '2026-12-25T00:00:00.000Z';
+const PUBLISHED = new URL('./readiness.json', import.meta.url);
+export const loadReadiness = (): Readiness => { const r = readiness(JSON.parse(readFileSync(PUBLISHED, 'utf8'))); if (r.context !== 'published') throw new AxalError('READINESS_INVALID', 'the file in Git has to be the published one'); return r; };
+/** The day on which the pinned evidence was collected. It comes from `readiness.json`. */
+export const AS_OF = loadReadiness().asOf;
 export const loadLevels = (): LevelFile => parseLevels(JSON.parse(readFileSync(new URL('./levels.json', import.meta.url), 'utf8')));
 
-export type SpecialtyRow = { specialty: Specialty; taskClass: string; capability: string; profile: string | null; candidates: { modelId: string; blockers: string[] }[]; /** No catalogue entry carries a qualification, so this is always empty here. */ qualified: readonly string[] };
-export function specialtyRows(c: Catalogue): SpecialtyRow[] {
+export type SpecialtyRow = { specialty: Specialty; taskClass: string; capability: string; profile: string | null; candidates: { modelId: string; blockers: string[] }[]; /** Models with a decision that is in force. */ qualified: readonly string[]; next: readonly string[] };
+export function specialtyRows(c: Catalogue, ready: Readiness): SpecialtyRow[] {
   return SPECIALTIES.map((specialty) => {
     const r = SPECIALTY_RULES[specialty];
     const models = r.profile === null ? [] : c.models.filter((m) => m.status === 'candidate' && (m.taskClasses as readonly string[]).includes(r.taskClass));
-    return { specialty, ...r, qualified: [], candidates: models.map((m) => ({ modelId: m.id, blockers: [...new Set(c.artifacts.filter((a) => a.modelId === m.id).flatMap((a) => blockers(c, a)))].sort() })) };
+    const { qualified, next } = ready.specialties.find((x) => x.specialty === specialty)!;
+    return { specialty, ...r, qualified, next, candidates: models.map((m) => ({ modelId: m.id, blockers: [...new Set(c.artifacts.filter((a) => a.modelId === m.id).flatMap((a) => blockers(c, a)))].sort() })) };
   });
 }
-export function status(file: LevelFile = loadLevels(), c: Catalogue = loadCatalogue(), asOf: string = AS_OF) {
-  const body = { schemaVersion: 'axal.qualification-status/1' as const, asOf, levels: levelReport(file, asOf), specialties: specialtyRows(c), measuredScorecards: [] as readonly string[] };
+export function status(file: LevelFile = loadLevels(), c: Catalogue = loadCatalogue(), ready: Readiness = loadReadiness()) {
+  const { asOf } = ready;
+  const body = { schemaVersion: 'axal.qualification-status/1' as const, asOf, levels: levelReport(file, asOf), specialties: specialtyRows(c, ready), readiness: ready };
   return { ...body, digest: digestOf(body) };
+}
+const cost = (micros: number | null): string => (micros === null ? 'Unknown' : `${(micros / 1e6).toFixed(4)}`);
+function measured(r: Readiness): string {
+  if (!r.results.length) return 'None. No scorecard has been measured.';
+  const line = (...cells: (string | number)[]): string => `| ${cells.join(' | ')} |`;
+  return [line('Result', 'Model', 'Work', 'Machine', 'State', 'Accepted', 'Cost for each accepted task', 'Why'), line('---', '---', '---', '---', '---', '---', '---', '---'),
+    ...r.results.map((x) => line(x.resultId, `${x.modelId} \`${x.modelDigest.slice(7, 15)}\``, words(x.specialty), x.hardwareTier, x.origin === 'synthetic' ? `${x.state}, synthetic` : x.state, `${x.accepted} of ${x.cases}`, cost(x.costPerAcceptedMicros), x.reasons.map((y) => words(y.toLowerCase())).join(', ') || '–'))].join('\n');
 }
 const words = (s: string): string => s.replaceAll('_', ' ');
 export function render(s: ReturnType<typeof status>): string {
@@ -32,19 +47,25 @@ export function render(s: ReturnType<typeof status>): string {
   const line = (...cells: (string | number)[]): string => `| ${cells.join(' | ')} |`;
   return `${[
     '# Qualification status', 'Generated by `node bench/qualification/dashboard.ts --write`. Do not edit it by hand.',
-    `**No level is conferred and no model is qualified.** Evidence as of ${s.asOf.slice(0, 10)}. ${l.statement}`,
+    ...(s.readiness.context === 'published' ? [] : [`**This is a ${s.readiness.context} and not the published status.**`]),
+    `**No level is conferred and ${s.readiness.coverage.qualified ? `${s.readiness.coverage.qualified} of ${s.readiness.coverage.of} kinds of work have a model that a person allowed` : 'no model is qualified'}.** Evidence as of ${s.asOf.slice(0, 10)}. ${l.statement}`,
     '## Levels', [line('Level', 'Requirements shown', 'Ready for a decision by a person'), line('---', '---', '---'), ...l.levels.map((x) => line(x.level, `${x.shown} of ${x.of}`, x.readyForDecision ? 'Yes' : 'No'))].join('\n'),
     '## Requirements', [line('Level', 'Requirement', 'Shown', 'What exists, and why it does not count'), line('---', '---', '---', '---'),
       ...l.levels.flatMap((x) => x.requirements.map((r) => line(x.level, r.text, r.shown ? 'Yes' : 'No', r.evidence.map(({ item, ignoredBecause }) => `${item.summary} (${item.source}, \`${item.revision.slice(0, 7)}\`)${ignoredBecause.length ? `: ${ignoredBecause.join('; ')}` : ''}`).join('<br>') || 'Nothing')))].join('\n'),
     '## Models for each kind of work', 'A candidate may be tried after its blockers are gone. It is qualified only by a measured result on that kind of work.',
     [line('Work', 'Planner profile', 'Candidates', 'Qualified', 'Blocked by'), line('---', '---', '---', '---', '---'), ...s.specialties.map((r) => line(words(r.specialty), r.profile ?? 'None: a person does it', r.candidates.map((c) => c.modelId).join(', ') || 'None', r.qualified.length, [...new Set(r.candidates.flatMap((c) => c.blockers))].map((b) => words(b).toLowerCase()).join(', ') || '–'))].join('\n'),
-    '## Measurements of real models', 'None. No scorecard has been measured.',
+    '## Measurements of real models', measured(s.readiness), `Kinds of work with a result: ${s.readiness.coverage.withResult} of ${s.readiness.coverage.of}. With a model that a person allowed: ${s.readiness.coverage.qualified}. This page permits nothing.`,
+    '## What is needed next', [line('Work', 'Next evidence'), line('---', '---'), ...[...new Set(s.specialties.map((r) => r.next.join('<br>')))].map((next) => line(s.specialties.filter((r) => r.next.join('<br>') === next).map((r) => words(r.specialty)).join(', '), next || 'Nothing'))].join('\n'),
   ].join('\n\n')}\n`;
 }
 export const current = (): string => render(status());
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.argv[2] === '--json') console.log(JSON.stringify(status(), null, 2));
-  else if (process.argv[2] === '--write') writeFileSync(FILE, current());
+  const { values } = parseArgs({ options: { json: { type: 'boolean', default: false }, write: { type: 'boolean', default: false }, input: { type: 'string' } } });
+  if (values.input !== undefined && values.write) { console.error('a draft is never written into the repository'); process.exitCode = 1; }
+  else if (values.input !== undefined || values.json) {
+    const s = status(loadLevels(), loadCatalogue(), values.input === undefined ? loadReadiness() : readiness(readJson(values.input)));
+    console.log(values.json ? JSON.stringify(s, null, 2) : render(s));
+  } else if (values.write) writeFileSync(FILE, current());
   else if (readFileSync(FILE, 'utf8') !== current()) { console.error('docs/qualification/STATUS.md is out of date. Run node bench/qualification/dashboard.ts --write'); process.exitCode = 1; }
 }

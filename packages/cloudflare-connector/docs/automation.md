@@ -33,12 +33,23 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
   `WINDOW_TOO_OLD`, even if it was read a moment ago.
 - **Unknown is not normal.** Missing, stale, late or thinly sampled data raises no alarm and closes nothing. It is
   listed under `missing`. One exception: if the part that was seen is already over a fixed limit, that is an alarm.
+- **Conflicting reads are unknown.** If one read of a window said "too much" and a later one says "all is well", the
+  answer is `CONFLICTING`.
 - **A release is blamed** only if the live version had all traffic in the window, and the same signal was normal under
   the version before it.
 - **Weak evidence leads to more reading.** An inconclusive release diagnosis (#20) never leads to a change.
 - **Production gets a task**, never a change. `toTask` gives the planner (#14) a valid record that writes nothing.
 - **Stop.** Anyone can stop at once. Watching goes on. Approvals from before the stop stay void, and
   nobody can approve during one. A stop that cannot be read counts as a stop.
+
+## Deployments and health
+
+`correlate(incident, history, before)` says how the last deployment fits to an incident. The answer is `supports`,
+`contradicts` or `inconclusive`, with a reason such as `ALREADY_BAD_BEFORE` or `DEPLOYED_DURING_INCIDENT`. `cause` is
+always `not_established`: a match in time is a reason to look and no proof.
+
+`healthOf(required, verdicts)` gives one service `healthy`, `degraded` or `unknown`. It is `healthy` only if every rule
+that you name was answered. `open` lists the others.
 
 ## Records for the incident engine
 
@@ -50,6 +61,12 @@ repository gives the records to the real engine.
 - A verdict that cannot be sent is counted under `dropped` or `refused`, with the reason.
 - `release` is a link and never the identity. It is set only for a Worker, when a deployment record shows that one
   commit had all the traffic in the window. A queue, a database or a bill never gets one.
+
+Every signal of the record has a rule, except `database-errors`: Cloudflare documents no count of failed D1 queries.
+`UNFILLED_SIGNALS` says so.
+
+`testing/incident-receipt.ts` leads one synthetic incident through the real record and the real engine, with an hour that
+nobody could read, and prints a receipt. A real incident and an independent reviewer are still `pending`.
 
 ## Who hears of it
 
@@ -98,6 +115,9 @@ Mock evidence never counts, and neither does the answer of a person who saw the 
 
 ## Refusals and recovery
 
+After `stop`, `standing(project)` says what is `blocked`, `inFlight` and `waitingForAPerson`. Run each entry of `inFlight`
+once more, also while everything is stopped: it then ends in a known state and sends no new step forward.
+
 | Code | When |
 | --- | --- |
 | `STATE_CONFLICT` | The step does not fit the state of the incident |
@@ -120,13 +140,13 @@ digest of the code and of the result. Anybody can repeat it, and compare with `e
 
 | Measure | Result on the mock |
 | --- | --- |
-| Incident class: recall, precision, false alarms in 25 healthy situations | 29 of 29, 29 of 29, 0 |
+| Incident class: recall, precision, false alarms in 31 healthy situations | 35 of 35, 35 of 35, 0 |
 | Posture, three blind sets at first sight: recall | 97.2%, 99.0%, 98.0% |
 | Posture, critical violations at first sight | 85 of 88, 83 of 85, 60 of 62. The gate asks for all |
 | Deployments, recoveries | 10 of 10, 10 of 10 |
 | Interrupted deployments left inconsistent | 0 of 95 |
 | Interrupted incidents back in a known state in time | 20 of 20, slowest 135 s of simulated time |
-| Requests for one read, calls for one deployment | 8.3, 10 |
+| Requests for one read, calls for one deployment | 9.1, 10 |
 | Bills split without a gap; money moved without a rule | 200 of 200; 0 |
 
 The incident situations were written by the author of the rules. So the first row is a regression test, not a measure

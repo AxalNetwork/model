@@ -13,7 +13,7 @@ test('the published status matches its data', () => assert.equal(readFileSync(ne
 
 test('today nothing is shown, no model is qualified and no level is conferred', () => {
   const s = status();
-  assert.deepEqual([s.levels.levels.map((l) => l.shown), s.levels.conferred, s.specialties.flatMap((r) => r.qualified)], [[0, 0, 0, 0, 0, 0], [], []]);
+  assert.deepEqual([s.levels.levels.map((l) => l.shown), s.levels.conferred, s.specialties.flatMap((r) => r.qualified), s.readiness.results, s.readiness.context], [[0, 0, 0, 0, 0, 0], [], [], [], 'published']);
 });
 
 test('even perfect evidence only asks a person to decide', () => {

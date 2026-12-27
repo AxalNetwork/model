@@ -35,9 +35,11 @@ const REPAIR: Record<Exclude<IncidentClass, 'release-regression'>, { summary: st
   'worker-errors': { summary: 'Reproduce the failing request offline and repair the handler.', owner: 'change-author', check: 'worker.error_share is normal in a later window.' },
   'edge-errors': { summary: 'Compare edge status codes with Worker results. The Worker itself looks healthy or is not known.', owner: 'platform-operator', check: 'http.server_errors is normal in a later window.' },
   'queue-delivery': { summary: 'Read the dead letter queue settings and repair the consumer. Replay needs its own approval.', owner: 'change-author', check: 'queue.dead_letters is normal in a later window.' },
-  'queue-backlog': { summary: 'Find out why the consumer is slower than the producer before changing its settings.', owner: 'platform-operator', check: 'queue.backlog_age is normal.' },
+  'queue-backlog': { summary: 'Find out why the consumer is slower than the producer before changing its settings.', owner: 'platform-operator', check: 'queue.backlog_age and queue.backlog_size are normal in a later window.' },
   'database-slow': { summary: 'Find the slow statement and test an index offline. A migration needs its own approval.', owner: 'data-operator', check: 'd1.slow is normal in a later window.' },
   'build-failure': { summary: 'Read the failed build and repair it in a pull request.', owner: 'change-author', check: 'build.failed is normal for a later commit.' },
+  'workflow-failure': { summary: 'Find the step that fails and repair it offline. A restart of an instance needs its own approval.', owner: 'change-author', check: 'workflow.failed is normal in a later window.' },
+  'storage-growth': { summary: 'Find out what writes more than before. Nothing is deleted without the owner of the data.', owner: 'data-operator', check: 'storage.growth is normal in a later window.' },
   'cost': { summary: 'Find the product and the day, then the change that caused it. Shared cost has no single cause.', owner: 'platform-operator', check: 'The cost rule is normal in a later window.' },
 };
 

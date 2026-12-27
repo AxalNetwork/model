@@ -10,7 +10,7 @@ import { asList, asRecord, type Json } from './call.ts';
 import { queryText, settingsText } from './graphql.ts';
 import type { Environment, Grant, HostSession, ReadPort, WireRequest, WireResponse } from './port.ts';
 
-const KINDS = { worker: ['worker', 'name'], queue: ['queue', 'id'], d1: ['d1', 'id'], kv: ['kv', 'id'], ai_gateway: ['ai_gateway', 'name'] } as const satisfies Partial<Record<Grant['kind'], readonly [ConnectorKind, 'name' | 'id']>>;
+const KINDS = { worker: ['worker', 'name'], queue: ['queue', 'id'], d1: ['d1', 'id'], kv: ['kv', 'id'], ai_gateway: ['ai_gateway', 'name'], r2: ['r2', 'name'], workflow: ['workflow', 'name'] } as const satisfies Partial<Record<Grant['kind'], readonly [ConnectorKind, 'name' | 'id']>>;
 type Mapped = keyof typeof KINDS;
 const PAGE = 1_000;
 const TELEMETRY: ReadonlyMap<string, string> = new Map([['$metadata.error', 'telemetry.errors.count'], ['$metadata.traceId', 'telemetry.traces.count']]);
@@ -71,7 +71,8 @@ export function sessionOf(profile: ProjectProfile, targetAlias: string, at: { ho
   const target = parseProfile(profile).targets.find((t) => t.alias === targetAlias);
   if (!target) throw new AxalError('SCOPE_INVALID', 'the profile has no such target');
   const environment: Environment = target.environment; const account = target.alias;
-  const entries = (kind: ConnectorKind): readonly { name: string; id: string }[] => { const list = target.resources[kind]; return list === undefined || list === '*' ? [] : list; };
+  // The connector finds a bucket by name in the default jurisdiction only. Another one is left out, so that nobody reads its namesake.
+  const entries = (kind: ConnectorKind): readonly { name: string; id: string }[] => { const list = target.resources[kind]; if (list === undefined || list === '*') return []; return list.filter((e) => (e.jurisdiction ?? 'default') === 'default'); };
   const alias = (kind: string, name: string): string => `${account}-${kind}-${slug(name)}`;
   const grants: Grant[] = [
     { alias: account, kind: 'account', environment: 'shared', account, tag: target.accountId },

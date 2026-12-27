@@ -1,0 +1,313 @@
+{
+ "commit": "d442e70a6d4162e7dd23ccad332da65ebe646fb1",
+ "labelledBy": "a separate session that read source only and never saw a trace; not a human reviewer",
+ "window": [
+  "cloudflare-worker/src/routes/admin_partners.ts#POST /invitations",
+  "cloudflare-worker/src/services/partnerInvitationTerms.ts#parseTermsInput",
+  "cloudflare-worker/src/services/partnerInvitationTerms.ts#termsApply",
+  "cloudflare-worker/src/services/partnerDealTypes.ts#readBranchDealTypes",
+  "cloudflare-worker/src/services/partnerDealTypes.ts#notAllowedRefusal",
+  "cloudflare-worker/src/services/email.ts#sendPartnerInvitationEmailBound",
+  "cloudflare-worker/src/services/email.ts#partnerInvitationRef",
+  "cloudflare-worker/src/services/email/deliveryContract.ts#deliverWithReference",
+  "cloudflare-worker/src/services/email/deliveryContract.ts#recipientOf",
+  "cloudflare-worker/src/services/adminAudit.ts#logAdminAction",
+  "cloudflare-worker/src/auth.ts#requireAuth",
+  "cloudflare-worker/src/auth.ts#requireAdmin",
+  "cloudflare-worker/src/auth.ts#refuseWithoutRequiredMfa",
+  "cloudflare-worker/src/auth.ts#refuseWhileFrozen",
+  "cloudflare-worker/src/auth.ts#freezingNotice",
+  "cloudflare-worker/src/auth.ts#isSuperAdmin",
+  "cloudflare-worker/src/auth.ts#requireBranchNotSuspended"
+ ],
+ "route": "POST /api/admin/partners/invitations",
+ "frontend": [
+  {
+   "file": "frontend/src/lib/api.js",
+   "line": 1349,
+   "function": "createInvitation"
+  },
+  {
+   "file": "frontend/src/pages/admin/partners/NewInvitationDialog.jsx",
+   "line": 104,
+   "function": "send"
+  }
+ ],
+ "refusals": [
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 689,
+   "status": 401,
+   "code": null,
+   "condition": "no valid session",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 695,
+   "status": 403,
+   "code": null,
+   "condition": "caller is not an admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 725,
+   "status": 403,
+   "code": null,
+   "condition": "MFA is required for admins and the caller has none (HQ only)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 773,
+   "status": 423,
+   "code": null,
+   "condition": "the admin's writes are frozen by an unanswered compliance notice (HQ only)",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/auth.ts",
+   "line": 1014,
+   "status": 423,
+   "code": null,
+   "condition": "HQ suspended this branch's licence",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 73,
+   "status": 400,
+   "code": null,
+   "condition": "recipient_email is not a valid address",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 76,
+   "status": 400,
+   "code": null,
+   "condition": "no valid deal type is given",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 79,
+   "status": 400,
+   "code": "too_many_deal_types",
+   "condition": "more than three deal types",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 88,
+   "status": 403,
+   "code": "super_admin_required",
+   "condition": "own terms are given and the caller is not a Super Admin",
+   "authority": [
+    "role"
+   ],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 91,
+   "status": 400,
+   "code": "terms_not_applicable",
+   "condition": "own terms are given but no offered type takes them",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerInvitationTerms.ts",
+   "line": 51,
+   "status": 400,
+   "code": "terms_invalid",
+   "condition": "terms is not an object",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerInvitationTerms.ts",
+   "line": 56,
+   "status": 400,
+   "code": "terms_revshare_invalid",
+   "condition": "revenue share is not from 0.01 to 50 percent with at most two decimals",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerInvitationTerms.ts",
+   "line": 60,
+   "status": 400,
+   "code": "terms_window_invalid",
+   "condition": "attribution window is not 30 to 1,095 days",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerInvitationTerms.ts",
+   "line": 64,
+   "status": 400,
+   "code": "terms_term_invalid",
+   "condition": "term is not 1 to 60 months",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerInvitationTerms.ts",
+   "line": 66,
+   "status": 400,
+   "code": "terms_note_invalid",
+   "condition": "the terms note is not text",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerInvitationTerms.ts",
+   "line": 68,
+   "status": 400,
+   "code": "terms_note_invalid",
+   "condition": "the terms note is over 500 characters",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 106,
+   "status": 503,
+   "code": "deal_types_unreadable",
+   "condition": "on a branch: the allowed deal types could not be read",
+   "authority": [],
+   "beforeFirstWrite": true
+  },
+  {
+   "file": "cloudflare-worker/src/services/partnerDealTypes.ts",
+   "line": 150,
+   "status": 422,
+   "code": "deal_type_not_allowed",
+   "condition": "on a branch: the licence does not allow one of the types",
+   "authority": [],
+   "beforeFirstWrite": true
+  }
+ ],
+ "writes": [
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 119,
+   "op": "insert",
+   "table": "partner_invitations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/email/deliveryContract.ts",
+   "line": 264,
+   "op": "insert",
+   "table": "email_send_refs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/email/deliveryContract.ts",
+   "line": 286,
+   "op": "update",
+   "table": "email_send_refs"
+  },
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 141,
+   "op": "update",
+   "table": "partner_invitations"
+  },
+  {
+   "file": "cloudflare-worker/src/services/adminAudit.ts",
+   "line": 129,
+   "op": "insert",
+   "table": "activity_logs"
+  },
+  {
+   "file": "cloudflare-worker/src/services/adminAudit.ts",
+   "line": 142,
+   "op": "insert",
+   "table": "admin_audit_log"
+  }
+ ],
+ "idempotency": {
+  "status": "none",
+  "table": null,
+  "columns": [],
+  "evidence": "Each request makes a new random token (cloudflare-worker/src/routes/admin_partners.ts:114) and inserts a new row; an open invitation to the same address is not looked for. The email reference is made from the new row and token (cloudflare-worker/src/services/email.ts:886), so a repeat also sends a second email."
+ },
+ "earlyReturns": [],
+ "notifications": [
+  {
+   "file": "cloudflare-worker/src/routes/admin_partners.ts",
+   "line": 134
+  }
+ ],
+ "access": {
+  "session": {
+   "question": "Must the caller be signed in?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/admin_partners.ts:61",
+    "cloudflare-worker/src/auth.ts:689"
+   ],
+   "why": "requireAdmin calls requireAuth, which throws when no valid session resolves, before any write."
+  },
+  "role": {
+   "question": "Does the route compare the caller's role or licence?",
+   "state": "checked",
+   "lines": [
+    "cloudflare-worker/src/routes/admin_partners.ts:61",
+    "cloudflare-worker/src/auth.ts:695",
+    "cloudflare-worker/src/routes/admin_partners.ts:87",
+    "cloudflare-worker/src/auth.ts:881",
+    "cloudflare-worker/src/auth.ts:882"
+   ],
+   "why": "The caller must be an admin; to set own terms, a Super Admin."
+  },
+  "person": {
+   "question": "Does the route check that the row or right belongs to this caller?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "The invitation is written under the caller's id, but no existing row or right of this caller is compared."
+  },
+  "project": {
+   "question": "Does the route check membership or ownership of the venture/project?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No project or venture is involved."
+  },
+  "sponsor": {
+   "question": "Does the route check a sponsor relationship?",
+   "state": "not_checked",
+   "lines": [],
+   "why": "No sponsor relationship is read or compared on this route."
+  }
+ },
+ "notes": [
+  "A refusal is labelled at the return or throw statement that decides it. A line that only forwards a helper's answer is not labelled again.",
+  "code is null where the statement holds no literal code: a sentence only, or a code from a constant or helper, or a dynamic code.",
+  "Outside the window, app-level middleware can also refuse (rate limit, CSRF). None is labelled.",
+  "Session housekeeping (user_sessions.last_seen_at), schema bootstrap (DDL) and rate-limit counters are not counted as writes.",
+  "index.ts mounts adminPartnersReads, adminPartnerDealReads and adminPartnerFirms on the same prefix first (956-961); none has a POST /invitations, so admin_partners.ts:60 answers.",
+  "Codes from constants reach the client for auth.ts:725 (admin_mfa_required), 773 (admin_frozen) and 1014 (branch_suspended), through app.onError. auth.ts:695 has only the sentence 'Admin required'.",
+  "auth.ts:725 and 773 test a state of the caller's account (MFA, a notice addressed to them), not a role or a right to a row, so authority is empty. 'person' is arguable for 773.",
+  "auth.ts:1014 and admin_partners.ts:102-112 apply only on a branch; auth.ts:725 and 773 only on HQ.",
+  "parseTermsInput's refusals are labelled where they are decided; admin_partners.ts:94 only forwards them as 400. notAllowedRefusal (partnerDealTypes.ts:150) is forwarded at admin_partners.ts:110 with status 422.",
+  "partnerDealTypes.ts:136 throws, but the caller catches it and answers 503 at admin_partners.ts:106.",
+  "A failed or suppressed email does not refuse the request: it answers 201 with email_sent false. An error thrown after the insert (email reference, recipient read, the update at 141) becomes a 5xx in app.onError and leaves the invitation row; not labelled.",
+  "A body of JSON null passes line 63 and throws a TypeError at line 64 (5xx); not labelled.",
+  "deliveryContract.ts:264 is an upsert (ON CONFLICT DO UPDATE), labelled once as insert. The send may be tried twice in one call after a provider refusal.",
+  "logAdminAction is best effort: a failure there does not fail the request. It runs a second time for own terms (admin_partners.ts:151), writing the same two tables.",
+  "Notification line = the call that sends the email to the invited address. No in-app notice is made."
+ ]
+}

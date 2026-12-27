@@ -35,6 +35,12 @@ tests differ. A rejection stays visible after it expires, and a second accept do
 replayed the change. `formalApproval` means that a principal with another controller did. Two samples of one
 model, or two sessions of one account, are only the first.
 
+## Handoff
+
+`handoffReview` gives the contract record for a handoff. It refuses without a current acceptance by another controller, without
+a signed replay of the same patch, and without a judgement by the out-of-process judge of `src/runner` (`JUDGE_MISSING`,
+`JUDGE_REFUSED`). The replay alone is not enough, because its tests run in the process of the change.
+
 ## Hidden tests
 
 The packet holds only a salted commitment. The reviewer loads the tests, and a suite that does not match is

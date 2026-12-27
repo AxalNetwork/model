@@ -1,0 +1,4 @@
+[
+  {"id": "one row", "driver": "ask.mjs", "input": {"press": ["d1"]}, "want": {"removed": [true], "archived": ["d1"], "list": 200}, "before": "differs"},
+  {"id": "the list alone", "driver": "ask.mjs", "input": {"press": []}, "want": {"removed": [], "archived": [], "list": 200}, "before": "agrees"}
+]

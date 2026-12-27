@@ -17,6 +17,8 @@ export interface TraceOptions { graph: GraphQueries; source: BlobReader; /** Cal
 
 const DEPTH = 5;
 const FUNCTIONS = 400;
+/** Values that the server makes new for each request, or that move on. A key with one of them holds nothing back. */
+const MADE = /^(?:id|uid|uuid)$|(?:^|_)(?:token|hash|slug|nonce|seq|revision|version|at|date|day)$/;
 const NOTIFY = /(?:^|_)(?:notifications?|notices?|outbox|mail_queue|email_queue|mail_sends?)(?:_|$)/;
 const REPLAY = /(?:^|_)(?:request_id|idempotency_key|idempotency|idem_key|run_key|client_request_id|dedupe_key|replay_key|nonce)$/;
 /** The handler itself names a replay key, so the caller can send one. */
@@ -32,7 +34,7 @@ export interface ThrownErrors { path: string; constant: string }
 export const STUDIOOS_ERRORS: ThrownErrors = { path: 'cloudflare-worker/src/util/authErrors.ts', constant: 'AUTH_ERROR_STATUSES' };
 
 /** One function in the walk. Its order says where it runs, by the places of the calls that lead to it. */
-interface Visit { id: string; depth: number; order: number[]; chain: SourceRef[]; conditional: boolean; caught: boolean; /** Functions that answer for an error thrown here. */ catchers: string[]; /** It runs in a promise nobody waits for. */ lost: boolean; /** Functions from the handler to this one. */ path: string[]; /** Null at the top; else how the caller uses the result. */ used: 'answered' | 'assumed' | null; via: string | null; decides: string | null }
+interface Visit { id: string; depth: number; order: number[]; chain: SourceRef[]; conditional: boolean; caught: boolean; /** After such a catch the request can go on, or a caller decides what it means. */ resumes: boolean; /** Functions that answer for an error thrown here. */ catchers: string[]; /** It runs in a promise nobody waits for. */ lost: boolean; /** Functions from the handler to this one. */ path: string[]; /** Null at the top; else how the caller uses the result. */ used: 'answered' | 'assumed' | null; via: string | null; decides: string | null }
 interface Loaded { node: SymbolNode; facts: FunctionFacts | null; edges: GraphEdge[]; calls: Map<string, GraphEdge>; /** Every target, for a call that picks one at run time. */ targets: Map<string, GraphEdge[]>; gap: string | null }
 
 const before = (a: number[], b: number[]): boolean => { for (let i = 0; i < Math.max(a.length, b.length); i += 1) { const x = a[i] ?? -1; const y = b[i] ?? -1; if (x !== y) return x < y; } return false; };
@@ -77,7 +79,17 @@ export class Loader {
     }
     const result = { node, facts, edges: out.results, calls, targets, gap };
     this.loaded.set(id, result);
+    for (const sql of facts?.sql ?? []) if (sql.holes.length) sql.scoped = [...new Set((await Promise.all(sql.holes.map((key) => this.condition(calls.get(key), 2)))).flat())].filter((column) => !sql.where.includes(column)).sort();
     return result;
+  }
+  /** Columns that tie a row to somebody, in the piece of SQL that a function gives: `return { sql: 'p.founder_id = ?', … }`. */
+  private async condition(edge: GraphEdge | undefined, depth: number): Promise<string[]> {
+    if (edge?.resolution !== 'resolved' || !edge.to?.includes('#') || depth < 0) return [];
+    const facts = (await this.load(edge.to))?.facts;
+    // A function that runs whole statements reads them for itself. Only text that is no statement goes into another one.
+    if (!facts || facts.sql.some((sql) => sql.op !== 'select')) return [];
+    const targets = (await this.load(edge.to))!.calls;
+    return [...facts.compared.filter((column) => PERSON.test(column) || PROJECT.test(column) || PARTY.test(column) || /sponsor/.test(column)), ...(await Promise.all(facts.joins.map((key) => this.condition(targets.get(key), depth - 1)))).flat()];
   }
   /** The text of a file's own constant, or null. Call it only for a file whose function was loaded. */
   async constant(id: string): Promise<string | null> {
@@ -205,13 +217,13 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     link('passes', view.route.id, use.target, use.ref, use.target ? null : 'the middleware function is not known');
     if (use.target === null) missing('middleware whose function is not known', use.ref);
     else if (use.target.startsWith('pkg:')) missing('middleware from a package, whose source is not indexed', use.ref);
-    else visits.push({ id: use.target, depth: 0, order: [-1000 + index], chain: [use.ref], conditional: use.applies === 'maybe', caught: false, catchers: [], lost: false, path: [], used: 'answered', via: view.route.id, decides: null });
+    else visits.push({ id: use.target, depth: 0, order: [-1000 + index], chain: [use.ref], conditional: use.applies === 'maybe', caught: false, resumes: false, catchers: [], lost: false, path: [], used: 'answered', via: view.route.id, decides: null });
   });
   const handlers = view.handlers.filter((edge) => edge.to !== null);
   for (const edge of view.handlers) if (edge.to === null) missing('a handler whose function is not known', edge.ref);
   // An inline handler belongs to the route symbol. Named handlers run in the order they are written.
-  handlers.forEach((edge, index) => { if (edge.resolution === 'resolved') visits.push({ id: edge.to!, depth: 0, order: [index], chain: [], conditional: false, caught: false, catchers: [], lost: false, path: [], used: null, via: view.route.id, decides: null }); else missing('a handler from a package, whose source is not indexed', edge.ref); });
-  visits.push({ id: view.route.id, depth: 0, order: [handlers.length], chain: [], conditional: false, caught: false, catchers: [], lost: false, path: [], used: null, via: null, decides: null });
+  handlers.forEach((edge, index) => { if (edge.resolution === 'resolved') visits.push({ id: edge.to!, depth: 0, order: [index], chain: [], conditional: false, caught: false, resumes: false, catchers: [], lost: false, path: [], used: null, via: view.route.id, decides: null }); else missing('a handler from a package, whose source is not indexed', edge.ref); });
+  visits.push({ id: view.route.id, depth: 0, order: [handlers.length], chain: [], conditional: false, caught: false, resumes: false, catchers: [], lost: false, path: [], used: null, via: null, decides: null });
 
   const limit = options.functions ?? FUNCTIONS;
   const maxDepth = options.depth ?? DEPTH;
@@ -257,9 +269,10 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     for (const mark of facts.marks) add(mark.name, mark.text, mark.place);
     for (const sql of facts.sql) {
       if (sql.op !== 'select' || sql.table === null) continue;
-      const project = sql.where.filter((column) => PROJECT.test(column));
-      const person = sql.where.filter((column) => PERSON.test(column));
-      const sponsor = sql.where.filter((column) => /sponsor/.test(column));
+      const where = [...sql.where, ...sql.scoped];
+      const project = where.filter((column) => PROJECT.test(column));
+      const person = where.filter((column) => PERSON.test(column) || (sql.scoped.includes(column) && PARTY.test(column)));
+      const sponsor = where.filter((column) => /sponsor/.test(column));
       const token = sql.where.filter((column) => /(?:^|_)token(?:_hash)?$/.test(column));
       const key = sql.where.some((column) => /^u?id$/.test(column));
       // A row that ties a person to a project is membership. A row found by project alone, or a person's own setting, shows no right.
@@ -269,6 +282,27 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       else if (person.some((column) => column !== 'user_id') || (person.length > 0 && key && near)) add('person', `${sql.table}: ${person.join(', ')}`, sql.place);
     }
     return out;
+  };
+
+  /**
+   * `if (row === 'notfound') return 404`: what the helper tested before it gave that word, and not everything else it
+   * can test. Null when the condition says more than that, or when some way to the word is not a test of its own.
+   */
+  const wordBasis = async (deciders: string[], refusal: RefusalFact): Promise<{ basis: Guard['basis']; visited: Set<string> } | null> => {
+    const word = /^(?:\(?await )?[\w.?!]+\s*===\s*'(\w+)'$/.exec(refusal.condition ?? '')?.[1];
+    const body = word && deciders.length === 1 ? await loader.load(deciders[0]!) : null;
+    const given = body?.facts?.words.filter((item) => item.word === word) ?? [];
+    if (!body?.facts || !given.length || given.some((item) => item.condition === null)) return null;
+    read.set(deciders[0]!, body);
+    const visited = new Set([deciders[0]!]);
+    const basis: Guard['basis'] = [];
+    for (const item of given) {
+      const rows = item.reads.flatMap((at) => body.facts!.sql.filter((sql) => sql.op === 'select' && sql.place.startByte >= at.startByte && sql.place.endByte <= at.endByte));
+      basis.push(...conditionBasis(body.node, body.facts, item), ...factsBasis(body.node, { ...body.facts, roles: [], marks: [], sql: rows }, true));
+      const asked = item.decidedBy.length ? item.decidedBy : item.inputs;
+      for (const id of new Set(asked.flatMap((key) => body.targets.get(key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => edge.to!))) basis.push(...await basisOf(id, 1, visited));
+    }
+    return { basis, visited };
   };
 
   /** Refusals another function writes for this one, as `notFound(c)` does. */
@@ -290,7 +324,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   /** `write(save)` and `safe(async (c) => …)`: the wrapper runs what the route gave it, at the place where it calls it. */
   const handOver = async (visit: Visit, body: Loaded, call: CallFact): Promise<void> => {
     const catchers = call.catchers.map((key) => body.calls.get(key)).map((edge) => (edge?.resolution === 'resolved' ? edge.to : null));
-    const next = (id: string): Visit => ({ id, depth: 0, order: [...visit.order, call.place.endByte], chain: [...visit.chain, place(body.node, call.place)], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), catchers: [...catchers.filter((by) => by !== null), ...visit.catchers], lost: visit.lost, path: [...visit.path, visit.id], used: call.returned ? null : 'assumed', via: visit.id, decides: null });
+    const next = (id: string): Visit => ({ id, depth: 0, order: [...visit.order, call.place.endByte], chain: [...visit.chain, place(body.node, call.place)], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), resumes: visit.resumes || call.resumes || ((call.caught || catchers.length > 0) && visit.used !== null), catchers: [...catchers.filter((by) => by !== null), ...visit.catchers], lost: visit.lost, path: [...visit.path, visit.id], used: call.returned ? null : 'assumed', via: visit.id, decides: null });
     const waiting = visits.findIndex((item) => item.id === view.route.id && item.path.length === 0);
     const route = await loader.load(view.route.id);
     if (!route || waiting < 0) return;
@@ -350,10 +384,11 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
         // A row that this function read itself, tied to the person who asks, is what a refusal for its absence rests on.
         const rows = refusal.reads.flatMap((at) => facts.sql.filter((sql) => sql.op === 'select' && sql.place.startByte >= at.startByte && sql.place.endByte <= at.endByte));
         const stated = kind === 'authorization' || kind === 'plan' ? [...conditionBasis(body.node, facts, refusal), ...factsBasis(body.node, { ...facts, roles: [], marks: [], sql: rows }, true)] : [];
-        const asked = stated.length ? resolved(refusal.direct) : deciders;
+        const worded = kind === 'authorization' && !stated.length ? await wordBasis(deciders, refusal) : null;
+        const asked = worded ? [] : stated.length ? resolved(refusal.direct) : deciders;
         const strong = kind === 'authentication' || kind === 'authorization' || kind === 'plan';
-        const visited = new Set<string>();
-        const basis = kind === 'authorization' || kind === 'plan' ? [...stated, ...(await Promise.all(asked.map((id) => { const own = new Set<string>(); return basisOf(id, 2, own).then((found) => { for (const one of own) visited.add(one); return found; }); }))).flat()] : [];
+        const visited = new Set<string>(worded?.visited);
+        const basis = kind === 'authorization' || kind === 'plan' ? [...stated, ...(worded?.basis ?? []), ...(await Promise.all(asked.map((id) => { const own = new Set<string>(); return basisOf(id, 2, own).then((found) => { for (const one of own) visited.add(one); return found; }); }))).flat()] : [];
         if (strong) for (const one of deciders) { const other = await loader.load(one); if (other) { read.set(one, other); visited.add(one); } }
         // The function that holds the refusal can let a caller pass before it. A handler does that in plain sight.
         if (strong && visit.depth > 0 || strong && visit.order[0]! < 0) visited.add(visit.id);
@@ -370,6 +405,8 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
           reaches: visit.lost ? 'assumed' : refusal.thrown && !(await arrives(visit, body, refusal)) ? 'caught' : top || refusal.thrown || visit.used === 'answered' ? 'answered' : 'assumed',
           beforeFirstWrite: null, conditional: visit.conditional, ref: item.ref, chain: visit.chain,
         });
+        const guard = guards.at(-1)!;
+        if (guard.reaches === 'caught' && !visit.resumes && !refusal.resumes && !((refusal.caught || refusal.catchers.length) && visit.used !== null)) guard.stops = true;
         if (strong) pending.push({ guard: guards.at(-1)!, body, refusal, rows });
       }
     }
@@ -401,6 +438,8 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     const deciding = new Map<string, true>();
     for (const refusal of facts.refusals) for (const key of [...refusal.via, ...refusal.decidedBy, ...refusal.inputs]) deciding.set(key, true);
     for (const call of facts.calls) {
+      // `progress.fetch(new Request(…), c.env)` runs another route of this Worker. Its path is made at run time, so its checks are not read.
+      if (/^[A-Za-z_$][\w$]*\.fetch$/.test(call.text) && !/^(?:env|globalThis|window|self|ctx)\./.test(call.text) && call.args.length > 1) missing('the request is handed to another router, whose checks were not read', place(body.node, call.place));
       if (call.handed && visit.used === null) await handOver(visit, body, call);
       const several = body.targets.get(call.key) ?? [];
       for (const edge of several) {
@@ -506,6 +545,14 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const param = facts.calls.find((call) => call.key === key)?.param;
       if (param) found.push(...(common(await passed(body.node.id, param, 3, checks)) ?? []));
     }
+    // `requireRole(c, 'founder')`: the caller names who may pass, and the check only compares.
+    const named = /\b(\w+)\.includes\([^)]*\brole\b/.exec(text)?.[1];
+    const slot = named ? facts.params.indexOf(named) : -1;
+    if (slot >= 0) {
+      const lists = sites.filter((site) => site.to === body.node.id).map((site) => bodies.get(site.from)?.facts?.calls.find((call) => call.key === site.key)?.words.slice(slot, facts.rest && slot === facts.params.length - 1 ? undefined : slot + 1) ?? [null]);
+      const written = lists.map((list) => (list.length && list.every((word) => word !== null) ? [...new Set(list)].sort().join(' ') : null));
+      if (written.length && written[0] !== null && written.every((one) => one === written[0])) guard.allows = written[0]!.split(' ');
+    }
     if (guard.kind === 'plan' || !found.length) continue;
     guard.basis = unique([...guard.basis, ...found]);
     guard.restsOn = [...new Set([...guard.restsOn, ...[...visited].filter((one) => !handlerIds.has(one)).flatMap((one) => [one, ...loader.constantsOf(read.get(one)!)])])].sort();
@@ -523,7 +570,10 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     for (let i = 0; i < path.length && path[i] === otherPath[i]; i += 1) {
       const [x, y] = [write[i + 1], other[i + 1]];
       if (x === undefined || y === undefined) return false;
-      if (x !== y) return (bodies.get(path[i]!)?.facts?.leaves ?? []).some((branch) => branch.startByte <= x && x <= branch.endByte && !(branch.startByte <= y && y <= branch.endByte));
+      if (x === y) continue;
+      if ((bodies.get(path[i]!)?.facts?.leaves ?? []).some((branch) => branch.startByte <= x && x <= branch.endByte && !(branch.startByte <= y && y <= branch.endByte))) return true;
+      // A helper that writes and then throws ends its callers too, if none of them catches it.
+      return path.slice(i + 1).some((id, k) => done.get(id)?.caught === false && (bodies.get(id)?.facts?.throwing ?? []).some((branch) => branch.startByte <= write[i + k + 2]! && write[i + k + 2]! <= branch.endByte));
     }
     return false;
   };
@@ -559,6 +609,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
 
   const tables = [...new Set(effects.filter((effect) => ['read', 'write', 'notification'].includes(effect.kind) && effect.target).map((effect) => effect.target!))].sort();
   const { idempotency, keys } = replay(graph, loader, effects, tables, [...bodies].filter(([id]) => id === view.route.id || handlers.some((edge) => edge.to === id)).map(([, body]) => body.facts?.text ?? '').join('\n'));
+  if (idempotency.status === 'one-row') missing('a unique key keeps one row for each pair, and what else a repeated request does is not known', view.route.ref);
   if ((idempotency.status === 'none-found' || idempotency.status === 'internal') && writes.length) missing('no replay key was found for the writes; whether one is needed is not known', view.route.ref);
 
   // --- Tests and inputs ---------------------------------------------------
@@ -597,7 +648,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
 }
 
 /** Unknowns that can hide a guard or its absence. */
-const HIDES = /^(?:middleware |a handler |a function |functions beyond|calls |a call whose|the URL also)/;
+const HIDES = /^(?:middleware |a handler |a function |functions beyond|calls |a call whose|the URL also|the request is handed)/;
 function accessOf(guards: Guard[], exits: Exit[], unknowns: string[]): Access {
   const missed = new Set(exits.flatMap((exit) => exit.skips));
   const state = (list: Guard[]): Access['authentication'] => {
@@ -653,7 +704,7 @@ function unique(basis: Guard['basis']): Guard['basis'] {
 function nextVisit(visit: Visit, call: CallFact, edge: GraphEdge, decides: boolean, ref: SourceRef, async: boolean, catchers: (string | null)[]): Visit {
   // A result that is returned, or that a refusing condition reads, reaches the caller. Any other use is not followed.
   const used = decides || call.returned ? (visit.used === null ? 'answered' : visit.used) : 'assumed';
-  return { id: edge.to!, depth: visit.depth + 1, order: [...visit.order, call.place.endByte], chain: [...visit.chain, ref], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), catchers: [...catchers.filter((id) => id !== null), ...visit.catchers],
+  return { id: edge.to!, depth: visit.depth + 1, order: [...visit.order, call.place.endByte], chain: [...visit.chain, ref], conditional: visit.conditional || call.conditional, caught: visit.caught || call.caught || catchers.includes(null), resumes: visit.resumes || call.resumes || ((call.caught || catchers.length > 0) && visit.used !== null), catchers: [...catchers.filter((id) => id !== null), ...visit.catchers],
     // Only an async function rejects. A plain one throws at once, waited for or not.
     lost: visit.lost || (call.floating && async), path: [...visit.path, visit.id], used, via: visit.id, decides: null };
 }
@@ -688,6 +739,16 @@ function replay(graph: GraphQueries, loader: Loader, effects: Effect[], tables: 
     for (const edge of covering) proven.push({ table, columns: columnsOf(edge.label), ref: edge.ref, readAt: read?.ref ?? null });
     if (!covering.length) loose.push({ table, columns: [...new Set(uses.flatMap((effect) => [...effect.where, ...effect.set]).filter((column) => REPLAY.test(column)))], ref: uses[0]!.ref, readAt: read?.ref ?? null });
   }
-  return { idempotency: proven.length ? { status: ASKS.test(handler) ? 'proven' : 'internal', keys: proven } : loose.length ? { status: 'unproven', keys: loose } : { status: 'none-found', keys: [] }, keys: new Map(tables.map((table) => [table, loader.schema(table)])) };
+  // One row for each person and record: a second insert of the same pair is refused by the database, whatever the code does with that.
+  // Rows that helpers far from the handler keep, such as a budget, say nothing about the request. An upsert changes the row again.
+  const single = tables.flatMap((table) => {
+    const inserted = effects.filter((effect) => effect.kind === 'write' && effect.op === 'insert' && effect.target === table && !effect.partial && effect.conflict !== 'update' && effect.chain.length <= 1);
+    return graph.tableKeys(table).results.filter((edge) => edge.kind === 'unique' && edge.from === `table:${table}` && !/ partial index$/.test(edge.label)).map((edge) => ({ edge, columns: columnsOf(edge.label) }))
+      .filter(({ columns }) => columns.some((column) => PERSON.test(column) || PROJECT.test(column) || PARTY.test(column)) && !columns.some((column) => MADE.test(column)) && inserted.some((effect) => columns.every((column) => effect.set.includes(column))))
+      .map(({ edge, columns }) => ({ table, columns, ref: edge.ref, readAt: null }));
+  });
+  const asked = ASKS.test(handler);
+  if (!(proven.length && asked) && single.length) return { idempotency: { status: 'one-row', keys: single }, keys: new Map(tables.map((table) => [table, loader.schema(table)])) };
+  return { idempotency: proven.length ? { status: asked ? 'proven' : 'internal', keys: proven } : loose.length ? { status: 'unproven', keys: loose } : { status: 'none-found', keys: [] }, keys: new Map(tables.map((table) => [table, loader.schema(table)])) };
 }
 const columnsOf = (label: string): string[] => (/^\(([^)]*)\)/.exec(label)?.[1] ?? '').split(', ').map((name) => name.toLowerCase());

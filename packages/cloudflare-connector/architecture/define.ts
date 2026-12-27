@@ -77,6 +77,13 @@ export const createRegistry = (...lists: readonly (readonly Operation[])[]): Reg
 /** Host-only operations. No client interface accepts this registry. */
 export const createHostRegistry = (...lists: readonly (readonly Operation[])[]): Registry => build('host', lists);
 
+const built = new WeakSet<Registry>();
+/** Only a registry that was built and checked here counts, so a copy with another `audience` is refused. */
+export function assertAudience(registry: Registry, audience: Registry['audience']): void {
+  if (!built.has(registry)) throw new AxalError('REGISTRY_INVALID', 'the registry was not made by createRegistry or createHostRegistry');
+  if (registry.audience !== audience) throw new AxalError('REGISTRY_INVALID', audience === 'client' ? 'host-only operations cannot be offered to clients' : 'a host reader takes host-only operations');
+}
+
 function build(audience: Registry['audience'], lists: readonly (readonly Operation[])[]): Registry {
   const byId = new Map<string, Operation>();
   const digests = new Map<string, string>();
@@ -90,7 +97,9 @@ function build(audience: Registry['audience'], lists: readonly (readonly Operati
     digests.set(op.id, digestOf(op));
   }
   const operations = Object.freeze([...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1)));
-  return Object.freeze({ audience, digest: digestOf(operations.map((o) => digests.get(o.id))), operations, get: (id: string) => byId.get(id), digestOf: (id: string) => digests.get(id) ?? '' });
+  const registry: Registry = Object.freeze({ audience, digest: digestOf(operations.map((o) => digests.get(o.id))), operations, get: (id: string) => byId.get(id), digestOf: (id: string) => digests.get(id) ?? '' });
+  built.add(registry);
+  return registry;
 }
 
 const closed = (properties: Record<string, object>, required = Object.keys(properties)) => ({ type: 'object', properties, required, additionalProperties: false });

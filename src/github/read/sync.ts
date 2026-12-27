@@ -3,6 +3,7 @@ import { AxalError, nowUtc, type Clock } from '#shared';
 import type { Coverage, EvidenceRecord, GapCode, PullRecord } from './contract.ts';
 import { changedFiles, check, commit, commitStatus, issue, job, list, obj, pull, requireRepository, rules, run, type Origin, type Raw } from './normalize.ts';
 import { isClean } from './redact.ts';
+import { commitWindow } from './query.ts';
 import type { EvidenceStore, PutResult } from './store.ts';
 import { ReadError, type ReadOnlyGitHub } from './transport.ts';
 
@@ -56,7 +57,8 @@ const isCursor = (value: unknown): value is Cursor => {
   const cursor = value as Cursor | null;
   return typeof cursor === 'object' && cursor !== null && typeof cursor.since === 'string' && Number.isFinite(Date.parse(cursor.since)) && Number.isSafeInteger(cursor.page) && cursor.page >= 1;
 };
-const START: Cursor = { since: '1970-01-01T00:00:00.000Z', page: 1 };
+/** Before the first issue on GitHub. Its API answers `since=1970-01-01` with an empty list, which reads as "no issues". */
+const START: Cursor = { since: '2008-01-01T00:00:00.000Z', page: 1 };
 
 /**
  * Issues, oldest change first. After each page the cursor moves to the last change seen, not to the next page
@@ -143,6 +145,29 @@ export function syncCommit(options: SyncOptions, sha: string): Promise<SyncRepor
     const record = commit(read.origin(answer.url), obj(answer.json, 'commit'));
     if (record.sha !== sha) throw new ReadError('attribution-mismatch', 'GitHub answered with another commit');
     read.put(record);
+  });
+}
+
+/**
+ * The history that leads to `head`, newest first, back to `until` or as far as the page limit allows. It pages from a
+ * fixed commit, so a push during the read moves nothing. With a branch name the list would shift.
+ */
+export function syncHistory(options: SyncOptions, head: string, until: string | null = null): Promise<SyncReport> {
+  const read = new Read(options, `history:${head}`);
+  return read.done(async () => {
+    const limit = options.maxPages ?? 10;
+    let met = false;
+    for (let page = 1; ; page += 1) {
+      const answer = await options.github.request('GET', 'commits', { sha: head, per_page: PAGE, page });
+      const records = list(answer.json, 'commits').map((item) => commit(read.origin(answer.url), obj(item, 'commit')));
+      if (page === 1 && records[0]?.sha !== head) throw new ReadError('attribution-mismatch', 'the history does not start at the commit that was asked for');
+      options.store.transaction(() => { for (const record of records) read.put(record); });
+      // The list is in order of date, so a side branch can go back further than the commit itself.
+      met ||= records.some((record) => record.sha === until);
+      if (until !== null && met && commitWindow(options.store, until, head).complete) return;
+      if (records.length < PAGE) { if (until !== null && !met) read.gap('not-found', 'the earlier commit is not in the history of this one'); return; }
+      if (page >= limit) { read.gap('page-limit', `stopped after ${page} pages of history`); return; }
+    }
   });
 }
 

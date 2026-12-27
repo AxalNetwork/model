@@ -1,0 +1,6 @@
+[
+  {"id": "two at once", "driver": "ask.mjs", "input": {"waves": [["a", "a"]], "fail": []}, "want": {"ran": ["a"], "outcomes": [["done", "duplicate"]]}, "before": "differs"},
+  {"id": "three at once beside another", "driver": "ask.mjs", "input": {"waves": [["a", "b", "a", "a"]], "fail": []}, "want": {"ran": ["a", "b"], "outcomes": [["done", "done", "duplicate", "duplicate"]]}, "before": "differs"},
+  {"id": "one after the other", "driver": "ask.mjs", "input": {"waves": [["a"], ["a"]], "fail": []}, "want": {"ran": ["a"], "outcomes": [["done"], ["duplicate"]]}, "before": "agrees"},
+  {"id": "a failed job runs again", "driver": "ask.mjs", "input": {"waves": [["a"], ["a"]], "fail": [1]}, "want": {"ran": ["a", "a"], "outcomes": [["retry"], ["done"]]}, "before": "agrees"}
+]

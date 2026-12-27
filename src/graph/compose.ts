@@ -210,23 +210,55 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     const origin = world.conventions.origins.find((entry) => path.startsWith(entry.from));
     if (!origin || world.files.get(path)?.role === 'test') continue;
     const routes = byApp.get(origin.app)!;
+    const sent = new Set<string>();
+    const later: (() => void)[] = [];
     for (const call of head.urlCalls) {
       let url = call.url;
       let method = call.method;
+      let ofSite = (given: string | null): string | null => given;
       if (call.callee !== 'fetch') {
         const wrapper = wrappers.get(world.target(path, head, call.callee).slice(1));
         if (!wrapper || wrapper.param !== 0) continue;
         url = wrapper.prefix + url;
         method = methodFor(wrapper.method, call.rest);
+        const { method: rule } = wrapper;
+        if (typeof rule === 'string') ofSite = () => rule;
+        else if (rule === null || !('options' in rule) || rule.options !== 1) ofSite = () => null;
       }
       const from = id(path, head, call.by);
-      const label = `${method ?? '?'} ${url.replaceAll(HOLE, '${}')}`;
+      const labelOf = (verb: string | null, text: string): string => `${verb ?? '?'} ${text.replaceAll(HOLE, '${}')}`;
+      const label = labelOf(method, url);
       if (/^https?:\/\//.test(url)) { push(path, 'requests', from, `P${url.split('/').slice(0, 3).join('/').replaceAll(HOLE, '*')}`, label, call.span); continue; }
       const clean = url.replace(/[?#].*$/, '');
       if (!clean.startsWith('/')) { push(path, 'requests', from, clean.startsWith(HOLE) ? 'Uthe URL is computed' : 'Urelative URL', label, call.span); continue; }
-      const [answer, reason] = match(routes, method, clean, computed.get(origin.app) ?? []);
+      const bases = computed.get(origin.app) ?? [];
+      const reach = (verb: string | null, text: string): [Answer, string | null] => match(routes, verb, text.replace(/[?#].*$/, ''), bases);
+      const [answer, reason] = reach(method, clean);
+      // A helper whose own URL seems to fit one route says nothing about the path or method that its callers give.
+      const open = answer?.[0] === 'U' ? !/no route at this commit matches/.test(answer) : call.sites !== undefined && (method === null || /[^/\u0001]\u0001$/.test(clean));
+      if (open) {
+        const prefix = url.slice(0, url.length - call.url.length);
+        // The URL has a few forms, such as `/answers` and `/answers/:key`. Each one that a route answers is a request.
+        const forms = (answer?.[0] === 'U' ? call.alternatives ?? [] : []).map((text) => ({ text: prefix + text, found: reach(method, prefix + text) })).filter(({ found }) => found[0]?.[0] === 'S' && found[1] === null);
+        if (forms.length && new Set(forms.map(({ found }) => found[0])).size === forms.length) {
+          const total = call.alternatives!.length;
+          for (const { text, found } of forms) push(path, 'requests', from, found[0], labelOf(method, text), call.span, `one of ${total} URLs that the source can build here${forms.length < total ? `; ${total - forms.length} of them reach no route` : ''}`);
+          continue;
+        }
+        // The helper around it takes the path or the method, so each of its callers is a request of its own.
+        if (call.sites) { later.push(() => {
+          for (const site of call.sites!) {
+            if (sent.has(site.span.join())) continue;
+            const verb = ofSite(site.method);
+            const [to, why] = reach(verb, prefix + site.url);
+            push(path, 'requests', id(path, head, site.by), to, labelOf(verb, prefix + site.url), site.span, why);
+          }
+        }); continue; }
+      }
+      if (answer?.[0] === 'S') sent.add(call.span.join());
       push(path, 'requests', from, answer, label, call.span, reason);
     }
+    for (const run of later) run();
   }
 
   // --- Tables ------------------------------------------------------------
