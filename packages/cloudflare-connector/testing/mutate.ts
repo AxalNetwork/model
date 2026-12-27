@@ -37,7 +37,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a named listing gives a cursor', C, 'if (listed) state = null;', ''],
   ['a named listing reads one page only', C, 'while (listed && state && items.length < scope.length)', 'while (false)'],
   ['a timeout does not end the call', C, 'response = await Promise.race([exchange, stopped]);', 'response = await exchange;'],
-  ['a late credential is used', C, 'if (stop.signal.aborted) return refuse(why);\n        // One admission', '// One admission'],
+  ['a late credential is used', C, "if (stop.signal.aborted) return refuse(why);\n        // One admission is one request, also when a provider of credentials calls this twice or too late.\n        if (!mine.dispatch()) return refuse('INTERNAL');", 'mine.dispatch();'],
   ['the number of calls is not limited', C, "if (running >= limits.maxConcurrent) refuse('BUSY', 1000);", ''],
   ['a slot is never freed', C, 'if (held) running -= 1;', ''],
   ['a failed envelope passes', C, "return answer['success'] === false ? refuse('PROVIDER_REFUSED', null, codes) : refuse('RESPONSE_DRIFT');", 'return answer;'],
