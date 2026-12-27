@@ -1,5 +1,5 @@
 import {
-  AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, parseUtc, RecordStore, toUtc, validateRecord,
+  AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, RecordStore, toUtc, validateRecord,
   type Clock, type Database, type Decision, type Link, type Migration, type OperationReceipt, type Review, type TaskState,
 } from '#shared';
 import { Leases, type Lease } from './leases.ts';
@@ -65,7 +65,7 @@ const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
 const no = (code: string, message: string, retryable = false): { ok: false; code: string; message: string; retryable: boolean } => ({ ok: false, code, message, retryable });
 const isTtl = (ms: number): boolean => Number.isSafeInteger(ms) && ms > 0;
 /** The first moment that is surely later than `at`. A decision from the same millisecond may be older. */
-const after = (at: string): string => toUtc(parseUtc(at) + 1);
+const after = (at: string): string => toUtc(Date.parse(at) + 1);
 const isDone = (s: TaskState): boolean => s === 'complete' || s === 'refused';
 
 /**
