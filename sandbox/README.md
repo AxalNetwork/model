@@ -56,6 +56,8 @@ clean pass and ends with exit code 0. A test here shows it. So a named test prov
   is part of the inventory. It turns the input into calls, for example a request to a Worker, and the result into JSON. The
   digest is public, so it needs a secret salt. A caller signs for the digest and never sees the list. Whoever writes the
   change must not write or read the inventory.
+  Each export and each program needs at least two different questions with different expected answers. Otherwise one constant
+  answer would pass, and the inventory is refused.
 - **Questions.** The guest gets modules, exports and arguments, or programs and inputs. It gets no names of cases and no
   expected answers. It can read a program, so a program must not hold an answer.
 - **Comparison.** The host compares. There must be exactly one answer to each question, for this run, and the launcher outside
