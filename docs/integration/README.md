@@ -87,7 +87,7 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | No independent review | Every change was written and checked under one account | A second person |
 | One question counts as an accepted refusal | Retrieval refuses `a15` for weak evidence. Session 02 keeps that, and Session 06 names this one question in `RECORDED_REFUSALS`. In return, answers without evidence may be 0, not 1. The project owner accepted this one exception on 27 December 2026 (#23). It covers no other refusal | Settled |
 | No generated patch may run in `NamespaceBackend` | Its repair has no independent review, and every machine has to pass the probe itself | An independent reviewer |
-| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Accepted risk, needs an owner (#16, #17) |
+| Code next to its test can still deceive it | A complete imitation of the test runner's messages gives a false report. The draft text says so | Nobody has accepted this risk. Pull request 108 adds a judge outside the sandbox (#16, #26) |
 | No real service was used | GitHub, Cloudflare, models and people are synthetic | Owner decisions |
 
 ## Issues
@@ -119,12 +119,12 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | #6, #11, #24 Hardware, gateway, qualification | Real hardware and models. The adapters have met no real runtime |
 | #9 Retrieval | The 98% targets: 89.5% recall and 69.6% citation support on held-out questions. Also the accepted refusal above |
 | #10 GitHub reader | A read-only check against the live service |
-| #17 Repairs | The product side: StudioOS pull request 11072 is open |
+| #17 Repairs | Cases for real issues, written by somebody who does not write the change |
 | #20 Diagnosis | A blind score for the current rules, on real failures that a person graded |
 | #21, #22 Memory, parallel research | A real admitted lesson, and real research readers. Two readers were only simulated |
 | #23 Regressions | Receipts for the commit in `main` |
 | #25 Operations | A second operator, recovery targets, the private register |
-| #26 Skipped suites | StudioOS pull request 11072, with the case of a suite that throws on Node 22 |
+| #26 Skipped suites | StudioOS pull request 11072 is merged, but the product's check still ignores a failed row when the exit code is 0. Only StudioOS can change that. Here, a judge outside the sandbox is in review as pull request 108 |
 | #27 Workflow traces | Somebody who knows StudioOS has to check the traces |
 | #28 Plans | Independent qualification of the specialty. The gateway still refuses it on purpose |
 | #29 Incidents | The record for resources without a release exists (`axal.resource-observation/1`). The Cloudflare readings now pass the real engine on the mock. A real incident is missing |
