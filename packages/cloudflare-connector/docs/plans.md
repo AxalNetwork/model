@@ -11,6 +11,7 @@ its own issue, review and approval. Nothing here can unlock it.
 ```ts
 const plan = makePlan({ project, change, target, from: await port.read(target), requestedBy }, { clock, profile });
 const look = await preview(plan, port);          // reads only
+const report = dryRun(plan, state);              // pure: no service, no clock
 engine.submit(plan, decision);                   // a person approved this exact digest
 const result = await engine.run(plan.id);
 ```
@@ -27,7 +28,20 @@ covers all of it, so an edited plan is refused. There is no shell command in it.
 | Migrate or restore a database | **never** | Stop. A Worker rollback does not undo a migration |
 | DNS, custom domain, WAF, Access, secret, deletion | **never** | Stop |
 
+**What a plan says about itself does not count.** Anybody can edit a plan and give it a new digest. So the engine looks at
+the change itself (`dispatchBlockers`), and derives the steps again from the change and the state it has just read. A DNS
+change with the steps of a route change is refused before anything is sent, also with an approval.
+
 "Never" plans can still be made and previewed. The same holds for every plan for preview, staging or production.
+
+## Before an approval
+
+- `configurationDiff` gives one line for each version, binding, route, queue and store that changes, with a question for
+  the reviewer, such as `OTHER_DATA_BEHIND_THE_SAME_NAME` or `THIS_ADDRESS_LOSES_THE_WORKER`.
+- `dryRun` plays the plan and the way back from every step. It names what stays behind and who has to approve what. The
+  same plan and state give the same digest. It shows our logic and not what Cloudflare would answer.
+- `rollbackOptions` lists the versions to go back to, with the reason against each one. The engine asks the same question
+  again at the moment it runs.
 
 ## StudioOS release
 
@@ -83,6 +97,7 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 | --- | --- |
 | `EXECUTION_DISABLED` | The change or the environment never runs here |
 | `STALE_STATE`, `STATE_TOO_OLD` | The state changed, or was read more than 15 minutes ago |
+| `STEPS_NOT_FROM_CHANGE` | The steps are not the ones that the change needs |
 | `PLAN_CHANGED`, `SUBJECT_CHANGED` | The plan or the approval is about something else |
 | `APPROVAL_STALE`, `APPROVAL_BEFORE_STOP`, `NOT_AUTHENTIC` | The approval no longer counts |
 | `TARGET_BUSY`, `TARGET_UNSETTLED` | Another operation on this target is not finished |

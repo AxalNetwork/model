@@ -129,3 +129,11 @@ test('the state after a supervised rollback equals the one from before the bad r
   const d = desk(); const { s, e } = await approved(d); await s.execute(e.episode);
   assert.equal(stateDigest(d.platform.state), e.plan?.desired.digest); assert.notEqual(d.good, d.bad);
 });
+
+test('after a stop, one look says what was blocked, what is in flight and what waits, also in a new process', async () => {
+  const { s, e } = await approved(desk()); const project = e.plan!.project; assert.deepEqual(s.standing(project), { stopped: false, blocked: [], inFlight: [], waitingForAPerson: [] });
+  s.stop('drill'); assert.deepEqual(s.standing(project), { stopped: true, blocked: [e.episode], inFlight: [], waitingForAPerson: [] });
+  const o = desk(); const failed = await approved(o); o.platform.faults.set(1, 'refuse'); assert.equal((await failed.s.execute(failed.e.episode)).state, 'blocked'); assert.deepEqual(failed.s.standing(project).blocked, [], 'blocked for another reason');
+  const d = desk(); const two = await approved(d); d.platform.faults.set(1, 'late'); await two.s.execute(two.e.episode); d.open().stop('drill'); const fresh = d.open(); assert.deepEqual(fresh.standing(project), { stopped: true, blocked: [], inFlight: [two.e.episode], waitingForAPerson: [] });
+  d.clock.advance(130_000); const end = await fresh.execute(two.e.episode); assert.ok(['verifying', 'blocked'].includes(end.state), end.state); assert.deepEqual(fresh.standing(project).inFlight, [], 'one more run settles it, although everything is stopped'); assert.equal(new Set(d.platform.applied).size, d.platform.applied.length);
+});

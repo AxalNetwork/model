@@ -20,9 +20,8 @@ export function makePlan(request: PlanRequest, at: { clock: Clock; profile: Rele
   const age = now - Date.parse(from.observedAt);
   if (!(age >= 0) || age > (at.maxStateAgeMs ?? 15 * 60_000)) refuse('STATE_TOO_OLD', 'read the current state again before planning');
 
-  const steps = stepsFor(change, from.state);
-  let state = from.state;
-  const planned = steps.map(({ do: step, undo }): PlannedStep => { state = applyStep(state, step); return { do: step, undo, after: stateDigest(state) }; });
+  const planned = deriveSteps(change, from.state); const steps = planned;
+  const state = planned.reduce((s, step) => applyStep(s, step.do), from.state);
   const before = stateDigest(from.state);
   const after = steps.length > 0 ? stateDigest(state) : digestOf([before, change as unknown as Json]);
   if (steps.length > 0 && after === before) refuse('NOTHING_TO_CHANGE', 'the desired state already exists');
@@ -57,6 +56,21 @@ export function assertPlan(plan: Plan): Plan {
 
 const checkArtifact = (a: Artifact): void => { if (!DIGEST.test(a.digest) || !/^[0-9a-f]{40}$/.test(a.commitSha)) refuse('ARTIFACT_INVALID', 'an artifact needs a digest and a full commit'); };
 const checkBindings = (bindings: Record<string, Binding>): void => { for (const [name, b] of Object.entries(bindings)) if (!NAME.test(name) || (b.type !== 'text' && !/^[a-z][a-z0-9-]{0,62}$/.test(b.value))) refuse('BINDING_INVALID', 'a binding needs a name and a resource alias'); };
+
+/** The steps that a change needs from this state. The engine derives them again before it sends the first one. */
+export function deriveSteps(change: Change, from: WorkerState): PlannedStep[] {
+  let state = from;
+  return stepsFor(change, from).map(({ do: step, undo }): PlannedStep => { state = applyStep(state, step); return { do: step, undo, after: stateDigest(state) }; });
+}
+/** Every version that is not live, with the reason why a rollback to it would be refused, or null. */
+export function rollbackOptions(state: WorkerState): { artifactDigest: string; commitSha: string; refusal: string | null }[] {
+  const live = new Set(state.live.filter((l) => l.percentage > 0).map((l) => l.artifact.digest));
+  return state.versions.filter((v) => !live.has(v.artifact.digest)).map((v) => {
+    let refusal: string | null = null;
+    try { deriveSteps({ kind: 'worker.rollback', artifactDigest: v.artifact.digest }, state); } catch (error) { if (!(error instanceof AxalError)) throw error; refusal = error.code; }
+    return { artifactDigest: v.artifact.digest, commitSha: v.artifact.commitSha, refusal };
+  });
+}
 
 /** Order matters: the new version exists before it gets traffic, and triggers follow the code that handles them. */
 function stepsFor(change: Change, state: WorkerState): { do: Step; undo: Step | null }[] {

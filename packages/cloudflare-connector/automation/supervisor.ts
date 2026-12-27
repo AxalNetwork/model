@@ -150,6 +150,12 @@ export class Supervisor {
     for (const row of this.#o.db.all("SELECT episode FROM cf_episodes WHERE state = 'approved'")) this.#move(String(row['episode']), 'blocked', 'STOPPED', 'blocked');
   }
 
+  /** What a stop left. `inFlight` is work whose first change was sent: run it once more so that it ends in a known state. */
+  standing(project: string): { stopped: boolean; blocked: string[]; inFlight: string[]; waitingForAPerson: string[] } {
+    const of = (state: IncidentState, reason?: string): string[] => this.list().filter((e) => e.state === state && (reason === undefined || e.reason === reason)).map((e) => e.episode);
+    return { stopped: this.#stopped(project), blocked: of('blocked', 'STOPPED'), inFlight: of('executing'), waitingForAPerson: of('proposed') };
+  }
+
   get(episode: string): Episode {
     const r = this.#row(episode);
     const parse = <T>(v: unknown): T | null => (typeof v === 'string' ? JSON.parse(v) as T : null);

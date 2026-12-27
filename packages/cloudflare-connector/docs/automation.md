@@ -98,6 +98,9 @@ Mock evidence never counts, and neither does the answer of a person who saw the 
 
 ## Refusals and recovery
 
+After `stop`, `standing(project)` says what is `blocked`, `inFlight` and `waitingForAPerson`. Run each entry of `inFlight`
+once more, also while everything is stopped: it then ends in a known state and sends no new step forward.
+
 | Code | When |
 | --- | --- |
 | `STATE_CONFLICT` | The step does not fit the state of the incident |
