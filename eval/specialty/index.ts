@@ -5,4 +5,5 @@ export * from './figures.ts';
 export * from './report.ts';
 export * from './review.ts';
 export * from './run.ts';
+export * from './shadow.ts';
 export * from './venture.ts';

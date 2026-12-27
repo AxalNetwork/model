@@ -37,6 +37,23 @@ has accepted a sealed set in this format and a result on it. A test holds that i
 The labels come from a script that put each source together. It was written by Session 06 after a first look at
 `src/planner/venture.ts`, so the cases are not independent of that module. Nobody else has checked them.
 
+### The whole path with a script
+
+`shadowAnalysis` runs what would surround a model, with a script in its place. There is no driver for a real model.
+
+1. The task has to be the closed reading task of `src/workflows/map`. It has no field for a question in free text, so nobody can ask for customer data or an action.
+2. The trace has to be from the current commit, and its sources permitted.
+3. The script sees the trace as data and the form of an answer.
+4. `admitAnalysis` compares each claim about a person, project, sponsor or write with the trace. An invented one is refused, and so is a gap that was left out.
+5. Commit and permission are asked again. If one changed, no result leaves.
+
+A result is always `synthetic`, unpublished and grants nothing. `specialtyPreflight` in `src/inference` says what stands in the way of a real run.
+
+```ts
+const result = shadowAnalysis({ trace, task, overlap, driver: { kind: 'scripted', reply: () => answer }, now });
+// result.refused is null or one code, such as ANALYSIS_PERMISSION_INVENTED
+```
+
 ## Research, investors and operations of a venture
 
 42 frozen questions in `dossier/`, 14 for each of `venture_research`, `investor_intelligence` and `venture_operations`. Each shows a
