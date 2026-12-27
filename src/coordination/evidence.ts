@@ -46,33 +46,40 @@ export class EvidenceStore {
     if (row?.['state'] === 'stored') return key;
     if (row && row['state'] !== 'writing') throw new AxalError('EVIDENCE_WITHDRAWN', 'this receipt was deleted, revoked or quarantined');
     if (!row) this.#db.run("INSERT INTO coordination_evidence VALUES (?, ?, ?, ?, ?, ?, 'writing', NULL)", [key, digest, Buffer.byteLength(body), body, nowUtc(this.#o.clock), toUtc(this.#o.clock.nowMs() + config.retentionDays * DAY_MS)]);
-    await this.#upload(key);
+    if (!await this.#upload(key)) throw new AxalError('EVIDENCE_WITHDRAWN', 'this receipt was withdrawn while it was written');
     return key;
   }
   /** Finishes writes that a crash or an outage interrupted. */
   async finishWrites(): Promise<number> {
     this.#config();
     const keys = this.#db.all("SELECT object_key FROM coordination_evidence WHERE state = 'writing' ORDER BY created_at, object_key").map((r) => String(r['object_key']));
-    for (const key of keys) await this.#upload(key);
-    return keys.length;
+    let stored = 0;
+    for (const key of keys) if (await this.#upload(key)) stored += 1;
+    return stored;
   }
 
   async get(key: string): Promise<ArtifactReceipt> {
     if (!key.startsWith(this.prefix)) throw new AxalError('NAMESPACE_DENIED', 'the key is outside this namespace');
-    const row = this.#db.get('SELECT * FROM coordination_evidence WHERE object_key = ?', [key]);
-    if (!row) throw new AxalError('NOT_FOUND', 'no such receipt');
-    if (row['revoked_at'] !== null) throw new AxalError('REVOKED', 'the receipt was revoked');
-    if (row['state'] === 'quarantined') throw new AxalError('QUARANTINED', 'the receipt failed a digest check');
-    if (nowUtc(this.#o.clock) >= String(row['retain_until'])) throw new AxalError('EXPIRED', 'the retention period ended');
-    if (row['state'] !== 'stored') throw new AxalError('NOT_FOUND', 'the receipt is not stored');
+    this.#stored(key);
     this.#config();
     const bytes = await this.#objects.get(key);
+    const row = this.#stored(key); // again, because it can be revoked or expire while the bytes are on their way
     if (!bytes) throw new AxalError('NOT_FOUND', 'the object is missing');
     if (sha256(bytes) !== row['digest']) {
       this.#db.run("UPDATE coordination_evidence SET state = 'quarantined' WHERE object_key = ?", [key]);
       throw new AxalError('DIGEST_MISMATCH', 'the object changed after it was stored');
     }
     return assertMessage('ArtifactReceipt', JSON.parse(Buffer.from(bytes).toString('utf8')), this.#o.project);
+  }
+  /** The row of a receipt that may be read now. */
+  #stored(key: string): NonNullable<ReturnType<Database['get']>> {
+    const row = this.#db.get('SELECT * FROM coordination_evidence WHERE object_key = ?', [key]);
+    if (!row) throw new AxalError('NOT_FOUND', 'no such receipt');
+    if (row['revoked_at'] !== null) throw new AxalError('REVOKED', 'the receipt was revoked');
+    if (row['state'] === 'quarantined') throw new AxalError('QUARANTINED', 'the receipt failed a digest check');
+    if (nowUtc(this.#o.clock) >= String(row['retain_until'])) throw new AxalError('EXPIRED', 'the retention period ended');
+    if (row['state'] !== 'stored') throw new AxalError('NOT_FOUND', 'the receipt is not stored');
+    return row;
   }
 
   /** Unreadable from now on. The object itself goes with the next `sweep`. */
@@ -103,8 +110,10 @@ export class EvidenceStore {
     }));
   }
 
-  async #upload(key: string): Promise<void> {
+  /** False when the receipt was withdrawn before or while it was written. */
+  async #upload(key: string): Promise<boolean> {
     const row = this.#db.get('SELECT * FROM coordination_evidence WHERE object_key = ?', [key]);
+    if (row?.['state'] !== 'writing') return false;
     const body = String(row?.['body']);
     const digest = String(row?.['digest']);
     const request = sealMessage('ObjectCreate', { project: this.#o.project, objectKey: key, contentDigest: digest, bytes: Buffer.byteLength(body), ifNoneMatch: '*', retainUntil: String(row?.['retain_until']) });
@@ -116,7 +125,10 @@ export class EvidenceStore {
         throw new AxalError('DIGEST_CONFLICT', 'the key holds other content');
       }
     }
-    this.#db.run("UPDATE coordination_evidence SET state = 'stored', body = NULL WHERE object_key = ? AND state = 'writing'", [key]);
+    if (this.#db.run("UPDATE coordination_evidence SET state = 'stored', body = NULL WHERE object_key = ? AND state = 'writing'", [key]).changes === 1) return true;
+    // A sweep may have found nothing to delete before the object arrived. The next one has to look again.
+    this.#db.run("UPDATE coordination_evidence SET state = 'delete_pending' WHERE object_key = ? AND state = 'deleted'", [key]);
+    return false;
   }
   #config(): RemoteConfig {
     const config = this.#o.remote();
