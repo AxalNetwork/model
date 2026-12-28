@@ -145,7 +145,7 @@ test('a source without current rights cannot even be staged', () => {
 
 test('a generation made while rights held is not activated after they ended', () => {
   const x = signed(); x.admitted();
-  const g = buildGeneration(x.s.verified([]), { project: x.world.engine.project, sequence: 1, createdBy: 'system:builder', createdAt: NOW, activateAt: NOW, ledger: [] });
+  const g = buildGeneration(x.s.verified([]), { project: x.world.engine.project, sequence: 1, createdBy: 'human:observer-1', createdAt: NOW, activateAt: NOW, ledger: [] });
   const d = decisionOn(g.manifest, ACTIVATE, { createdAt: NOW, policyVersion: x.world.policy.version }); assert.equal(x.decide(d).ok, true);
   const store = new GenerationStore({ root: mkdtempSync(join(tmpdir(), 'gen-')), clock: x.clock, trust: x.trust, allowedSources: [KEY] });
   x.rights.decisions = [];
@@ -206,7 +206,7 @@ test('whoever writes a lesson or its change cannot admit it through another acco
 test('a controller that changes later hides the lesson, in the store and in an active generation, and so does a missing entry', () => {
   for (const [name, directory] of [['the approver moved to the writers', under(APPROVER, 'engineering')], ['the writer moved to the approver', under(WRITER, 'owner')], ['the reviewer moved to the writers', under(REVIEWER, 'engineering')], ['the approver is gone', people(APPROVER, () => null)], ['the writer is gone', people(WRITER, () => null)]] as const) {
     const x = signed(), m = x.admitted();
-    const g = buildGeneration(x.s.verified([]), { project: x.world.engine.project, sequence: 1, createdBy: 'system:builder', createdAt: NOW, activateAt: NOW, ledger: [] });
+    const g = buildGeneration(x.s.verified([]), { project: x.world.engine.project, sequence: 1, createdBy: 'human:observer-1', createdAt: NOW, activateAt: NOW, ledger: [] });
     const d = decisionOn(g.manifest, ACTIVATE, { createdAt: NOW, policyVersion: x.world.policy.version }); assert.equal(x.decide(d).ok, true);
     const held = new GenerationStore({ root: mkdtempSync(join(tmpdir(), 'gen-')), clock: x.clock, trust: x.trust, allowedSources: [KEY] }), read = () => held.lookup({ paths: [FILE], code: code(), ledger: () => [] }).lessons.map((l) => l.id);
     held.activate(g, d, () => []);
@@ -214,6 +214,26 @@ test('a controller that changes later hides the lesson, in the store and in an a
     x.known.directory = directory;
     assert.deepEqual([find(x.s), read(), x.s.verified([])], [[], [], []], name);
   }
+});
+
+test('whoever builds a generation cannot activate it through another account of the same controller', () => {
+  const start = (directory?: Directory, createdBy: string = WRITER) => {
+    const x = signed(), m = x.admitted(), g = buildGeneration(x.s.verified([]), { project: x.world.engine.project, sequence: 1, createdBy, createdAt: NOW, activateAt: NOW, ledger: [] });
+    const d = decisionOn(g.manifest, ACTIVATE, { createdAt: NOW, policyVersion: x.world.policy.version }); assert.equal(x.decide(d).ok, true, 'the signature itself is good');
+    const held = new GenerationStore({ root: mkdtempSync(join(tmpdir(), 'gen-')), clock: x.clock, trust: x.trust, allowedSources: [KEY] });
+    if (directory) x.known.directory = directory;
+    return { x, m, g, d, held, read: () => held.lookup({ paths: [FILE], code: code(), ledger: () => [] }) };
+  };
+  const good = start(); good.held.activate(good.g, good.d, () => []); assert.deepEqual(good.read().lessons.map((l) => l.id), [good.m.l.id]);
+  // The builder alone moves to the approver, so that no lesson has a reason of its own to be hidden.
+  const BUILDER = 'human:observer-1', other = start(undefined, BUILDER), same = under(BUILDER, parseDirectory(directoryDocument()).get(APPROVER)!.controller);
+  other.held.activate(other.g, other.d, () => []); assert.equal(other.read().status, 'ok');
+  for (const [name, directory] of [['one controller', same], ['the builder is not in the directory', people(BUILDER, () => null)]] as const) {
+    const s = start(directory, BUILDER); assert.throws(() => s.held.activate(s.g, s.d, () => []), throwsCode('SELF_PROMOTION'), name); assert.equal(s.read().status, 'stopped', name);
+    other.x.known.directory = directory; assert.deepEqual([other.read().status, other.read().lessons], ['stopped', []], `${name}, later`);
+    assert.throws(() => other.held.rollback(other.g.manifest.id, other.d, () => []), throwsCode('SELF_PROMOTION'), `${name}, going back`);
+  }
+  assert.throws(() => { const s = start(undefined, 'human:nobody-9'); s.held.activate(s.g, s.d, () => []); }, throwsCode('SELF_PROMOTION'), 'a name that the sender made up');
 });
 
 test('one controller cannot settle a conflict in favour of its own lesson, nor of its rival', () => {
