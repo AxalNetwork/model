@@ -1,0 +1,4 @@
+import { setStage } from '../api.js';
+export default function VenturePage({ id }) {
+  return <button onClick={() => setStage(id, 'seed')}>Move to seed</button>;
+}
