@@ -160,10 +160,23 @@ export function extractWorkflow(text: string): FileFacts {
   lines.reduce((at, line) => { offsets.push(at); return at + line.length + 1; }, 0);
   const indent = (line: string): number => line.length - line.trimStart().length;
   const blank = (line: string): boolean => /^\s*(?:#|$)/.test(line);
-  const workflow = { name: '', after: [] as { name: string; span: Span }[], uses: [] as { by: number; path: string; span: Span }[] };
+  const workflow = { name: '', after: [] as { name: string; span: Span }[], uses: [] as { by: number; path: string; span: Span }[], sets: [] as { by: number; name: string; span: Span }[] };
   facts.workflow = workflow;
   const plain = (value: string): string => value.replace(/\s+#.*$/, '').trim().replace(/^(["'])(.*)\1$/, '$2');
   const spanOf = (i: number, j = i): Span => positions.span(offsets[i]!, offsets[j]! + lines[j]!.length);
+  /** The names of an `env:` mapping that starts at line `i`. */
+  const sets = (i: number, by: number): void => {
+    const head = /^(\s*(?:-\s+)?)env:\s*(?:#.*)?$/.exec(lines[i]!);
+    if (!head) return;
+    let inner = -1;
+    for (let j = i + 1; j < lines.length && (blank(lines[j]!) || indent(lines[j]!) > head[1]!.length); j += 1) {
+      if (blank(lines[j]!)) continue;
+      if (inner < 0) inner = indent(lines[j]!);
+      const name = indent(lines[j]!) === inner ? /^\s*([A-Za-z_]\w*):/.exec(lines[j]!)?.[1] : undefined;
+      if (name) workflow.sets.push({ by, name, span: spanOf(j) });
+    }
+  };
+  lines.forEach((line, i) => { if (/^env:/.test(line)) sets(i, -1); });
   for (let i = 0; i < lines.length && !/^jobs:/.test(lines[i]!); i += 1) {
     const title = /^name:\s*(.+)$/.exec(lines[i]!);
     if (title) workflow.name = plain(title[1]!);
@@ -205,6 +218,7 @@ export function extractWorkflow(text: string): FileFacts {
         if (jobs.length) facts.needs.push({ by, jobs, span: positions.span(offsets[j]!, offsets[last]! + lines[last]!.length) });
       }
       for (let j = i + 1; j <= end; j += 1) {
+        sets(j, by);
         const used = /^\s*(?:-\s+)?uses:\s*["']?\.\/([^"'\s#]+)/.exec(lines[j]!);
         if (used) workflow.uses.push({ by, path: used[1]!.replace(/\/$/, ''), span: spanOf(j) });
       }

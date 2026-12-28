@@ -91,4 +91,4 @@ without output tokens. Tasks that could not be split are left out before either 
 - Citation checking accepts quotations and near-quotations. A true paraphrase is dropped and shows in `rejected`.
 - `Meter` limits one run. The task ledger from issue #12 should hold the whole task budget around it.
 - When a reader is stopped, its unfinished findings are lost.
-- Whether a quotation fits its question is judged by shared and related words. A near miss passes.
+- Whether a quotation fits its question is judged by shared words, words of the same meaning and the kind of answer. A near miss can pass.

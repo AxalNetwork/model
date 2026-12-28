@@ -21,6 +21,7 @@ npm run check
 | Mass removal suspends sources and deletes nothing; explicit withdrawals go first | Met on synthetic data | `src/retrieval/test/sync.test.ts` |
 | Interrupted, partial and repeated imports | Met on synthetic data | `sync.test.ts` |
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
+| A claim that swaps, widens or half-quotes its source is refused (**new**) | Met on synthetic data: 0 of 104 unseen false claims pass. True claims reworded freely are refused too | `src/retrieval/test/relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
 | Every failed question is explained by stage, and a comparison whose rights changed midway does not count (**new**) | Met on synthetic data. No real model was measured | `src/retrieval/test/stages.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
 | No retrieval across projects, not even as a place to look (**new**) | Met on synthetic data | `src/retrieval/test/venture.test.ts` |
 | Live register read by this code | **Unavailable** | No access to Drive here. The 500, 500, 400 and 100 come from an earlier inspection |

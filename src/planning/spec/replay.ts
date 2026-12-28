@@ -37,7 +37,7 @@ export function manifestOf(tree: Tree, repository = REPOSITORY): Manifest {
   return { ...base, digest: digestOf(base) };
 }
 
-export interface World { facts: RepositoryFacts; conventions: StudioConventions; manifest: Manifest; close(): void }
+export interface World { facts: RepositoryFacts; conventions: StudioConventions; manifest: Manifest; graph: Graph; close(): void }
 export async function openWorld(tree: Tree, options: { changes?: ChangedPath[]; guards?: RepositoryFacts['guards'] } = {}): Promise<World> {
   const root = mkdtempSync(join(tmpdir(), 'axal-plan-'));
   const manifest = manifestOf(tree);
@@ -47,7 +47,7 @@ export async function openWorld(tree: Tree, options: { changes?: ChangedPath[]; 
   await buildGraph({ manifest, clock, outPath, cachePath: join(root, 'cache.db'), workers: 1, source: { readBlobs: async (ids, onBlob) => { for (const id of ids) onBlob(id, blobs.get(id)!); } } });
   const graph = new Graph(outPath, clock);
   const read = (path: string): string | null => (Object.hasOwn(tree, path) ? tree[path]! : null);
-  return { manifest, facts: graphFacts({ graph, manifest, read, ...options }), conventions: readConventions(manifest, read), close: () => { graph.close(); rmSync(root, { recursive: true, force: true }); } };
+  return { manifest, graph, facts: graphFacts({ graph, manifest, read, ...options }), conventions: readConventions(manifest, read), close: () => { graph.close(); rmSync(root, { recursive: true, force: true }); } };
 }
 
 const attribute = <T extends object>(record: T, url: string) => ({ schemaVersion: EVIDENCE_SCHEMA, repository: REPOSITORY, sourceUrl: `https://github.com/${REPOSITORY}/${url}`, observedAt: AS_OF, evidenceDigest: digestOf(record), ...record });
