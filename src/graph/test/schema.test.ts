@@ -112,6 +112,27 @@ test('a rename, a rebuild and a changed type are told apart, each with its state
   assert.deepEqual(kinds('SELECT 1;'), []);
 });
 
+test('foreign keys are the ones SQLite has, also after a rename of either end', () => {
+  const PAIR = 'CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT UNIQUE);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER NOT NULL REFERENCES p(id) ON DELETE CASCADE, code TEXT, FOREIGN KEY (code) REFERENCES p (code) ON UPDATE SET NULL ON DELETE RESTRICT);\nCREATE TABLE plain (id INTEGER PRIMARY KEY, k INTEGER REFERENCES k);';
+  for (const extra of ['SELECT 1;', 'ALTER TABLE p RENAME TO parent;', 'ALTER TABLE p RENAME COLUMN code TO label;', 'ALTER TABLE k RENAME COLUMN p_id TO parent_id;', 'ALTER TABLE plain ADD COLUMN p INTEGER REFERENCES p(id) ON DELETE SET NULL;',
+    'CREATE TABLE k2 (id INTEGER PRIMARY KEY, p_id INTEGER, code TEXT); DROP TABLE k; ALTER TABLE k2 RENAME TO k;']) {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`PRAGMA foreign_keys = OFF;\n${PAIR}\n${extra}`);
+    const { schema } = replay(PAIR, extra);
+    for (const [name, table] of schema.tables) {
+      const real = new Map<number, { to: string; from: string[]; keys: (string | null)[]; del: string; upd: string }>();
+      for (const row of db.prepare(`PRAGMA foreign_key_list("${name}")`).all() as { id: number; table: string; from: string; to: string | null; on_update: string; on_delete: string }[]) { const one = real.get(row.id) ?? { to: row.table, from: [], keys: [], del: row.on_delete, upd: row.on_update }; one.from.push(row.from); one.keys.push(row.to); real.set(row.id, one); }
+      assert.deepEqual(table.foreign.map((key) => ({ to: key.to, from: key.columns, keys: key.keys ?? [null], del: key.onDelete, upd: key.onUpdate })).sort((a, b) => (a.from[0]! < b.from[0]! ? -1 : 1)), [...real.values()].sort((a, b) => (a.from[0]! < b.from[0]! ? -1 : 1)), `${extra} ${name}`);
+    }
+    db.close();
+  }
+  const from = replay(PAIR).schema;
+  const kinds = (sql: string) => diffSchemas(from, replay(PAIR, sql).schema).map((change) => `${change.kind} ${change.table}.${change.name}`);
+  assert.deepEqual(kinds('ALTER TABLE p RENAME TO parent;'), ['table-renamed p.null']);
+  assert.deepEqual(kinds('ALTER TABLE p RENAME COLUMN code TO label;'), ['column-renamed p.code']);
+  assert.ok(replay(PAIR, 'ALTER TABLE k DROP COLUMN p_id;').schema.gaps.some((gap) => /used by a foreign key/.test(gap.detail)));
+});
+
 // Two Workers with a table of the same name, each in its own database.
 const conventions: Conventions = { generated: [], registries: [], aliases: [], origins: [{ from: 'web/', app: 'worker/src/index.ts#app' }], migrations: [M, 'archive/migrations'] };
 const other: DatabaseRule = { database: 'archive', bindings: [{ config: 'archive/wrangler.toml', name: 'DB', sources: 'archive/src/' }, { config: 'worker/wrangler.toml', name: 'ARCHIVE', sources: 'worker/src/' }], migrations: 'archive/migrations', baseline: null, statedIn: 'fixture' };
@@ -182,6 +203,37 @@ test('a compatible change, an unrelated table and a changed comment give no defi
     const report = await impact(change);
     assert.equal(report.counts.definite + report.counts.probable, 0, JSON.stringify(lines(report)));
   }
+});
+
+test('a changed foreign key is met by the writes of both tables, as SQLite does it', async () => {
+  const child = (key: string) => `CREATE TABLE audit_new (id INTEGER PRIMARY KEY, note_id INTEGER${key});\nINSERT INTO audit_new SELECT id, note_id FROM audit;\nDROP TABLE audit;\nALTER TABLE audit_new RENAME TO audit;\n`;
+  const code = `${APP['worker/src/notes.ts']}export const log = (env: any, note: number) => env.DB.prepare('INSERT INTO audit (note_id) VALUES (?)').bind(note).run();\nexport const bare = (env: any) => env.DB.prepare('INSERT INTO audit (id) VALUES (1)').run();\nexport const remove = (env: any, id: number) => env.DB.prepare('DELETE FROM notes WHERE id = ?').bind(id).run();\n`;
+  const of = (report: SchemaImpact, symbol: string): string[] => report.findings.filter((item) => item.database === 'main' && item.consumer.symbol.endsWith(`#${symbol}`)).map((item) => `${item.class} ${item.what}`);
+  const strict = await impact({ [`${M}/002_key.sql`]: child(' REFERENCES notes(id)'), 'worker/src/notes.ts': code });
+  assert.match(of(strict, 'log').join(), /^probable writes audit\.note_id, and a value that notes does not have is now refused, if the database enforces/);
+  assert.match(of(strict, 'remove').join(), /deletes from notes, and for a row that audit\.note_id points to this now is refused/);
+  assert.deepEqual(of(strict, 'bare'), [], 'a row that leaves the column empty meets no key');
+  const cascade = await impact({ [`${M}/002_key.sql`]: child(' REFERENCES notes(id) ON DELETE CASCADE'), 'worker/src/notes.ts': code });
+  assert.match(of(cascade, 'remove').join(), /now also deletes those rows/);
+  // The same three writes, run by SQLite.
+  for (const [key, insert, left] of [[' REFERENCES notes(id)', false, 1], [' REFERENCES notes(id) ON DELETE CASCADE', false, 0], ['', true, 1]] as const) {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`${APP[`${M}/001_base.sql`]}DROP TRIGGER notes_audit;\n${child(key)}INSERT INTO notes (id, owner_id) VALUES (1, 1);\nINSERT INTO audit (note_id) VALUES (1);`);
+    const runs = (sql: string): boolean => { try { db.exec(sql); return true; } catch { return false; } };
+    assert.equal(runs('INSERT INTO audit (note_id) VALUES (99)'), insert);
+    if (insert) db.exec('DELETE FROM audit WHERE note_id = 99');
+    assert.equal(runs('DELETE FROM notes WHERE id = 1'), key !== ' REFERENCES notes(id)');
+    assert.equal((db.prepare('SELECT count(*) AS n FROM audit').get() as { n: number }).n, left);
+    db.close();
+  }
+});
+
+test('each text that a condition can choose is checked', async () => {
+  const code = `${APP['worker/src/notes.ts']}export const either = (env: any, all: boolean) => env.DB.prepare(all ? 'SELECT id FROM notes' : 'SELECT id FROM notes WHERE owner_id = 1').all();\nexport function later(env: any, all: boolean) { const sql = all ? 'SELECT body FROM notes' : 'SELECT owner_id FROM notes'; return env.DB.prepare(sql).all(); }\nexport function mixed(env: any, old: boolean) { const text = 'SELECT owner_id FROM notes'; return old ? env.ARCHIVE.prepare(text).all() : env.DB.prepare(text).all(); }\nexport function filtered(env: any, mine: boolean) { return env.DB.prepare(\`SELECT id FROM notes \${mine ? 'WHERE owner_id = 1' : ''}\`).all(); }\n`;
+  const report = await impact({ ...RENAME, 'worker/src/notes.ts': code });
+  const of = (symbol: string): string[] => report.findings.filter((item) => item.worker !== 'base' && item.consumer.symbol.endsWith(`#${symbol}`)).map((item) => item.class);
+  assert.deepEqual([of('either'), of('later'), of('mixed')], [['definite'], ['definite'], ['unknown']]);
+  assert.ok(of('filtered').length > 0 && !of('filtered').includes('definite'), 'the part that is put together is never read as safe');
 });
 
 test('views and triggers break with the schema, and SQLite rewrites them on a rename', async () => {

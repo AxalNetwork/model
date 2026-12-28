@@ -180,7 +180,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
     out.databases.push({ database: rule.database, statedIn: rule.statedIn, bindings: rule.bindings, files: { base: from.files.length, candidate: to.files.length }, tables: { base: from.schema.tables.size, candidate: to.schema.tables.size }, newMigrations: added });
     if (!differences.length) continue;
     for (const path of added) touched.add(path);
-    const tables = new Set(differences.flatMap((change) => (change.to && change.kind === 'table-renamed' ? [change.table, change.to] : [change.table])));
+    const tables = new Set(differences.flatMap((change) => (change.to && change.kind === 'table-renamed' ? [change.table, change.to] : change.to && change.kind.startsWith('foreign-key-') ? [change.table, change.to, ...(from.schema.tables.get(change.table)?.foreign.filter((key) => key.columns.join(', ') === change.name).map((key) => key.to) ?? [])] : [change.table])));
 
     // Statements: a file matters when it names a changed table, or a table that is computed.
     const roots = [...new Set(rule.bindings.map((binding) => binding.sources))];
@@ -242,6 +242,17 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
         else if (change.kind === 'unique-added') { if (op.includes('insert') || uses.some((use) => use.role === 'set')) probable(`adds rows to ${table}, and ${change.detail}, so a second row now fails`); }
         else if (change.kind === 'trigger-added' || change.kind === 'trigger-changed' || change.kind === 'trigger-dropped') { if (writes) probable(`writes ${table}, and ${change.detail}, so more or less happens with the write`); }
         else if (change.kind === 'view-changed') probable(`reads the view ${table}, and ${change.detail}`);
+      }
+      // A key between two tables is met from both ends: a row that points somewhere, and a row that is pointed to.
+      for (const change of differences) if (change.kind.startsWith('foreign-key-')) {
+        const columns = change.name!.split(', ');
+        const [old, now] = [from.schema.tables.get(change.table), to.schema.tables.get(change.table) ?? [...to.schema.tables.values()].find((table) => table.foreign.some((key) => key.origin.path === change.origin.path && key.origin.at.start === change.origin.at.start))].map((table) => table?.foreign.find((key) => key.columns.join(', ') === change.name));
+        const ops = (name: string): string[] => fits.tables.filter((item) => item.name === name).map((item) => item.op);
+        const probable = (table: string, what: string): void => report(one, 'candidate', consumer, consumer.whole, 'probable', table, null, `${what}, if the database enforces foreign keys, as D1 does`, [change]);
+        if (now && now.to !== old?.to && (fits.uses.some((use) => use.table === change.table && columns.includes(use.column) && (use.role === 'set' || use.role === 'insert')) || (ops(change.table).includes('insert') && !fits.uses.some((use) => use.table === change.table && use.role === 'insert')))) probable(change.table, `writes ${change.table}.${change.name}, and a value that ${now.to} does not have is now refused`);
+        const does = { 'NO ACTION': 'is refused', RESTRICT: 'is refused', CASCADE: 'also deletes those rows', 'SET NULL': 'empties the column', 'SET DEFAULT': 'puts the default in the column' };
+        const parent = now?.to ?? old!.to;
+        if (ops(parent).includes('delete') && (now?.onDelete !== old?.onDelete || now?.to !== old?.to)) probable(parent, now ? `deletes from ${parent}, and for a row that ${change.table}.${change.name} points to this now ${does[now.onDelete]}${old?.to === now.to ? `; before it ${does[old.onDelete]}` : ''}` : `deletes from ${parent}, and rows of ${change.table} that point to it now stay; before, such a delete ${does[old!.onDelete]}`);
       }
       const met = fits.tables.map((item) => item.name).filter((name) => tables.has(name));
       const lost = differences.filter((change) => ['column-dropped', 'column-renamed', 'type-changed'].includes(change.kind));
