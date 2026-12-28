@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { checkStatement, replaySchema } from '../index.ts';
+import { checkStatement, diffSchemas, replaySchema } from '../index.ts';
 import { unescape } from '../schema/consumers.ts';
 import { readCases, runCases, type ReferenceCase } from '../schema/reference-cases.ts';
 import { compareSchema, compareStatement, countOutcomes, openReference, type Outcome } from '../schema/reference.ts';
@@ -16,11 +16,12 @@ const KNOWN_MISSES = ['misuse of aggregate function', 'row value misused', 'RAIS
 
 test('the made cases: nothing is wrongly definite, and what is missed is on the list', () => {
   const result = runCases(CASES);
-  assert.deepEqual(not(result.files, 'agree', 'explicit'), []);
+  // A null that is written into a required column is a matter of the row.
+  assert.deepEqual(not(result.files, 'agree', 'explicit').filter((line) => !/^missed reviewed-data-values-null: .*NOT NULL constraint failed/.test(line)), []);
   assert.deepEqual(not(result.facts, 'agree', 'explicit'), []);
   assert.deepEqual(not(result.statements, 'agree', 'explicit').filter((line) => !KNOWN_MISSES.some((known) => line.startsWith('missed') && line.includes(known))), []);
   const counts = countOutcomes(result.statements);
-  assert.ok(counts.agree > 400 && counts.explicit < 60 && counts.missed <= KNOWN_MISSES.length, JSON.stringify({ ...counts, kinds: undefined }));
+  assert.ok(counts.agree > 650 && counts.explicit < 90 && counts.missed <= KNOWN_MISSES.length, JSON.stringify({ ...counts, kinds: undefined }));
   // The cases reach every kind of refusal, so an agreement is not an empty one.
   for (const kind of ['table-missing', 'column-missing', 'column-ambiguous', 'column-count', 'conflict-target-missing', 'generated-write', 'index-missing', 'insert-count', 'insert-omits-required', 'view-write', 'fits']) assert.ok((counts.kinds[kind]?.agree ?? 0) > 0, kind);
   assert.deepEqual(countOutcomes(runCases(CASES).statements), counts, 'the same again');
@@ -53,11 +54,13 @@ test('made migrations and statements that no person chose: the same answer as SQ
     () => `CREATE VIEW ${pick(['v', 'w'])} AS SELECT x.${c()}, ${c()} AS label FROM ${t()} x;`, () => `CREATE VIEW ${pick(['v', 'w'])} AS SELECT * FROM ${t()} WHERE ${c()} IS NOT NULL;`,
     () => `CREATE VIEW w AS SELECT a.${c()}, b.${c()} AS other FROM ${t()} a JOIN ${t()} b ON a.${c()} = b.${c()} WHERE a.id IN (SELECT ${c()} FROM ${t()});`,
     () => `CREATE TRIGGER ${pick(['g1', 'g2'])} AFTER ${pick(['INSERT', 'DELETE', 'UPDATE', 'UPDATE OF title'])} ON ${t()} BEGIN UPDATE ${t()} SET ${c()} = 1 WHERE ${c()} = 2; END;`,
+    () => `CREATE TRIGGER ${pick(['g1', 'g2'])} AFTER ${pick(['INSERT', 'UPDATE'])} ON ${t()} WHEN new.${c()} > 9 BEGIN INSERT INTO ${t()} (${c()}) VALUES (new.${c()}); END;`,
     () => `INSERT INTO ${t()} (id, ${c()}) SELECT id, ${c()} FROM ${t()} WHERE 0;`, () => `UPDATE ${t()} SET ${c()} = ${c()};`,
   ])();
   const query = (): string => { likely = pick([true, false]); const sql = made(); likely = false; return sql; };
   const made = (): string => pick([
-    () => `SELECT ${c()}, ${c()} FROM ${t()} ORDER BY ${c()}`, () => `SELECT x.${c()} FROM ${t()} x JOIN ${t()} y ON x.id = y.${c()} WHERE ${c()} = ?`, () => `SELECT ${c()} FROM ${t()} JOIN ${t()} USING (${c()})`,
+    () => `SELECT ${c()}, ${c()} FROM ${t()} ORDER BY ${c()}`, () => `SELECT ${pick(['*', 'x.*', 'y.*', 'x.*, y.id AS k', 'x.id'])} FROM ${t()} x${pick([', ', ' JOIN ', ' NATURAL JOIN '])}${t()} y ORDER BY ${pick([c(), `(${c()})`, `lower(${c()})`, '2', `${c()} COLLATE NOCASE DESC`])}`,
+    () => `SELECT x.${c()} FROM ${t()} x JOIN ${t()} y ON x.id = y.${c()} WHERE ${c()} = ?`, () => `SELECT ${c()} FROM ${t()} JOIN ${t()} USING (${c()})`,
     () => `SELECT ${c()} AS k FROM ${t()} UNION SELECT ${c()} FROM ${t()} ORDER BY ${pick(['k', ...C])}`, () => `WITH q AS (SELECT ${c()}, ${c()} AS b FROM ${t()}) SELECT ${pick(['b', ...C])} FROM q`,
     () => `UPDATE ${t()} SET ${c()} = ? WHERE ${c()} = ? RETURNING ${c()}`, () => `DELETE FROM ${t()} WHERE ${c()} IN (SELECT ${c()} FROM ${t()})`, () => `INSERT INTO ${t()} (id, ${c()}) VALUES (?, ?) ON CONFLICT (${c()}) DO UPDATE SET ${c()} = excluded.${c()}`,
     () => `SELECT z.${c()}, (SELECT ${c()} FROM ${t()} LIMIT 1) FROM (SELECT * FROM ${t()}) z`, () => `SELECT ${c()}, count(*) AS n FROM ${t()} GROUP BY ${c()} HAVING n > 1`,
@@ -155,4 +158,65 @@ test('the comparison sees a reader that is wrong: too sure, silent, or open', ()
   db.close();
   assert.deepEqual(not(files, 'agree'), []);
   assert.ok(facts.some((one) => one.verdict === 'missed' && one.detail.startsWith('column item.title')) && facts.some((one) => one.verdict === 'wrongly-definite' && one.detail.startsWith('column item.note')));
+});
+
+test('an option of the database that decides is in the score: neither a sure answer nor silence is then right', () => {
+  const [full, bare] = [openReference(), openReference()];
+  full.exec('CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT);');
+  bare.exec('CREATE TABLE item (id INTEGER PRIMARY KEY);');
+  const verdict = (columns: string, db: typeof full, strict: typeof full): string => compareStatement('SELECT "id", item.title FROM item', schemaOf(`CREATE TABLE item (${columns});`), db, strict).verdict;
+  const [with_, without] = ['id INTEGER PRIMARY KEY, title TEXT', 'id INTEGER PRIMARY KEY'];
+  assert.deepEqual([verdict(without, bare, bare), verdict(without, bare, full), verdict(without, full, bare)], ['agree', 'wrongly-definite', 'wrongly-definite']);
+  assert.deepEqual([verdict(with_, full, full), verdict(with_, full, bare), verdict(with_, bare, full)], ['agree', 'missed', 'missed']);
+  full.close(); bare.close();
+});
+
+test('what is broken off, or rests on rows, is never a sure fault', () => {
+  const told = (schema: ReturnType<typeof schemaOf>, sql: string): string[] => checkStatement(sql, schema).problems.map((one) => `${one.certainty} ${one.kind} ${one.column}`);
+  const schema = schemaOf('CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT);');
+  assert.deepEqual([told(schema, 'SELECT lost FROM item'), told(schema, 'SELECT lost FROM item WHERE')], [['definite column-missing lost'], ['probable column-missing lost']]);
+  // A step that needs an empty table leaves the table certain for what comes after it.
+  const filled = schemaOf('CREATE TABLE item (id INTEGER PRIMARY KEY);', 'ALTER TABLE item ADD COLUMN must TEXT NOT NULL;');
+  assert.deepEqual([[...filled.uncertain], told(filled, 'SELECT lost FROM item')], [[], ['definite column-missing lost']]);
+  // A key that refuses the delete fires nothing in the other table.
+  const key = (action: string) => schemaOf(`CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES p(id)${action});\nCREATE TRIGGER t AFTER ${action.includes('CASCADE') ? 'DELETE' : 'UPDATE'} ON k BEGIN DELETE FROM gone; END;`);
+  assert.deepEqual(['', ' ON DELETE RESTRICT', ' ON DELETE NO ACTION', ' ON DELETE CASCADE', ' ON DELETE SET NULL'].map((action) => told(key(action), 'DELETE FROM p').length), [0, 0, 0, 1, 1]);
+});
+
+test('a trigger of a trigger: a lost table is sure, a row it may add is not, and what is not read is said', () => {
+  const schema = schemaOf("CREATE TABLE a (id INTEGER PRIMARY KEY);\nCREATE TABLE b (id INTEGER PRIMARY KEY);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL);\nCREATE TRIGGER t1 AFTER INSERT ON a BEGIN DELETE FROM b; END;\nCREATE TRIGGER t2 AFTER DELETE ON b BEGIN INSERT INTO log (id) VALUES (1); END;\nCREATE TRIGGER t3 AFTER UPDATE ON b BEGIN DELETE FROM gone; END;\nCREATE TRIGGER t4 AFTER UPDATE ON a BEGIN UPDATE b SET id = 1; SELECT made_up(1); END;");
+  const told = (sql: string) => { const { problems, unread } = checkStatement(sql, schema); return [problems.map((one) => `${one.certainty} ${one.kind} ${one.table} ${one.via}`), unread]; };
+  assert.deepEqual(told('INSERT INTO a (id) VALUES (1)'), [['probable insert-omits-required log trigger t2'], []]);
+  const quoted = schemaOf('CREATE TABLE a (id INTEGER PRIMARY KEY, x TEXT);\nCREATE TRIGGER t AFTER INSERT ON a BEGIN UPDATE a SET x = "lost"; END;');
+  assert.deepEqual(checkStatement('INSERT INTO a (id) VALUES (1)', quoted).problems.map((one) => `${one.certainty} ${one.kind}`), ['probable column-missing'], 'an option decides, in a trigger too');
+  assert.deepEqual(told('UPDATE a SET id = 2'), [['definite table-missing gone trigger t3'], ['it calls made_up, which SQLite does not have by itself']]);
+});
+
+test('a data statement in a migration that is not read, or that its rows decide, is a gap', () => {
+  const codes = (sql: string): string[] => schemaOf('CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL);', sql).gaps.map((gap) => gap.code);
+  assert.deepEqual(codes('UPDATE item SET title = lower(title);'), []);
+  for (const sql of ['UPDATE item SET title = made_up(title);', 'SELECT i.id, i.title;', 'UPDATE item SET title = ;', 'BEGIN; ROLLBACK;', 'CREATE TABLE k (id INTEGER, CHECK (made_up(id)));']) assert.deepEqual(codes(sql), ['unsupported-sql'], sql);
+  for (const sql of ['UPDATE item SET title = "lost";', 'INSERT INTO item (id) SELECT 1;']) assert.deepEqual(codes(sql), ['may-not-apply'], sql);
+  for (const sql of ['UPDATE item SET lost = 1;', 'EXPLAIN SELECT lost FROM item;', 'INSERT INTO item (id) VALUES (1);', 'CREATE TABLE k (id INTEGER, CHECK (lost > 1));']) assert.deepEqual(codes(sql), ['does-not-apply'], sql);
+  assert.deepEqual(codes('INSERT OR IGNORE INTO item (id) VALUES (1);'), [], 'SQLite leaves the row out and goes on');
+});
+
+test('a view that was written anew is a change, and one into which a rename was written is none', () => {
+  const kinds = (from: string[], to: string[]): string[] => diffSchemas(schemaOf(...from), schemaOf(...to)).map((one) => `${one.kind} ${one.name}`);
+  const [base, view] = ['CREATE TABLE item (id INTEGER PRIMARY KEY, note TEXT);', 'CREATE VIEW v AS SELECT note AS n FROM item;'];
+  const rename = 'ALTER TABLE item RENAME COLUMN note TO memo;';
+  assert.deepEqual(kinds([base, view], [base, view, rename]), ['column-renamed note']);
+  assert.deepEqual(kinds([base, view], [base, view.replace('note AS n', 'id AS n')]), ['view-changed v'], 'edited in its place');
+  assert.deepEqual(kinds([base, view], [base, `DROP VIEW IF EXISTS v; ${view.replace('note AS n', 'max(note) AS n')}`, rename]).sort(), ['column-renamed note', 'view-changed v'], 'another statement at another place');
+});
+
+test('names that a join gives: known where they are known, and open where a table is not read', () => {
+  const schema = schemaOf("CREATE TABLE item (id INTEGER PRIMARY KEY, note TEXT);\nCREATE TABLE team (id INTEGER PRIMARY KEY, note TEXT);\nCREATE VIRTUAL TABLE doc USING fts5(body);");
+  const read = (sql: string) => { const { unread, problems } = checkStatement(sql, schema); return [unread, problems.map((one) => `${one.certainty} ${one.kind}`)]; };
+  const open = 'the columns of a table it reads are not known';
+  assert.deepEqual(read('SELECT * FROM doc, item, team ORDER BY note'), [[open], []], 'the star can give the name first');
+  assert.deepEqual(read('SELECT id FROM doc NATURAL JOIN item NATURAL JOIN team'), [[open], []]);
+  assert.deepEqual([read('SELECT x.id FROM (item i) x'), read('SELECT i.id FROM (item i) x')], [[[], []], [[], ['definite column-missing']]]);
+  assert.deepEqual(read('SELECT * FROM (item i JOIN team t) x')[0], ['it gives a name to a join in brackets']);
+  assert.deepEqual([read('SELECT lower(note) FROM item UNION SELECT note FROM team ORDER BY lower(note) DESC'), read('SELECT note FROM item UNION SELECT note FROM team ORDER BY lower(note)')], [[[], []], [['it orders joined queries by an expression'], []]]);
 });

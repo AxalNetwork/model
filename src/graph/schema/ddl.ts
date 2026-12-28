@@ -12,6 +12,8 @@ export interface ColumnDef {
   /** `INTEGER PRIMARY KEY` fills itself. */
   rowid: boolean;
   generated: boolean;
+  /** `NOT NULL ON CONFLICT IGNORE`: a row without it is left out, and nothing is refused. */
+  skipsNull: boolean;
   /** Names that its own `CHECK` or its generated value read. */
   reads: string[];
   at: At;
@@ -23,11 +25,11 @@ export interface ForeignKey { columns: string[]; to: string; keys: string[] | nu
 /** What fires a trigger. `of` lists the columns of `UPDATE OF`. */
 export interface Fires { event: 'INSERT' | 'UPDATE' | 'DELETE'; of: string[]; instead: boolean }
 export type Ddl = { at: At } & (
-  | { op: 'create-table'; table: string; ifNotExists: boolean; temporary: boolean; columns: ColumnDef[]; unique: UniqueKey[]; foreign: ForeignKey[]; /** Names that each `CHECK` of the table reads. */ checks: string[][]; /** False for `WITHOUT ROWID`. */ rowid: boolean; /** Why SQLite refuses the definition itself. */ wrong: string | null }
+  | { op: 'create-table'; table: string; ifNotExists: boolean; temporary: boolean; columns: ColumnDef[]; unique: UniqueKey[]; foreign: ForeignKey[]; /** Names that each `CHECK` of the table reads. */ checks: string[][]; /** False for `WITHOUT ROWID`. */ rowid: boolean; /** Expressions of a `CHECK` or a generated column. */ tests: At[]; /** Why SQLite refuses the definition itself. */ wrong: string | null }
   | { op: 'drop-table'; table: string; ifExists: boolean }
   | { op: 'rename-table'; table: string; to: string }
   | { op: 'rename-column'; table: string; column: string; to: string }
-  | { op: 'add-column'; table: string; column: ColumnDef; unique: UniqueKey[]; foreign: ForeignKey[]; /** Why SQLite refuses it as a new column of any table. */ wrong: string | null; /** Why it refuses it when the table has a row. */ whenFilled: string | null }
+  | { op: 'add-column'; table: string; column: ColumnDef; unique: UniqueKey[]; foreign: ForeignKey[]; tests: At[]; /** Why SQLite refuses it as a new column of any table. */ wrong: string | null; /** Why it refuses it when the table has a row. */ whenFilled: string | null }
   | { op: 'drop-column'; table: string; column: string }
   | { op: 'create-index'; name: string; table: string; ifNotExists: boolean; unique: boolean; columns: string[]; partial: boolean; /** Names in its expressions and its `WHERE`. */ reads: string[]; /** Names in double quotes, which SQLite can take as text. */ loose: string[] }
   | { op: 'create-trigger' | 'create-view'; name: string; /** The table that fires a trigger. */ table: string | null; ifNotExists: boolean; /** Names a view gives its columns itself. */ columns: string[]; /** The statements inside. */ body: string; fires: Fires | null }
@@ -36,6 +38,8 @@ export type Ddl = { at: At } & (
   | { op: 'copy'; into: string; columns: string[] | null; from: string[] }
   /** It changes rows and not the schema. */
   | { op: 'data'; table: string | null }
+  /** A `PRAGMA` that decides what `ALTER TABLE … RENAME TO` rewrites, up to the end of the file. */
+  | { op: 'option'; name: 'legacy_alter_table' | 'foreign_keys'; on: boolean }
   | { op: 'unsupported'; table: string | null; what: string }
 );
 
@@ -65,7 +69,15 @@ export function items(tokens: Token[], open: number): { list: Token[][]; next: n
   return { list, next: i + 1 };
 }
 const COLUMN_WORD = new Set(['CONSTRAINT', 'PRIMARY', 'NOT', 'NULL', 'UNIQUE', 'CHECK', 'DEFAULT', 'COLLATE', 'REFERENCES', 'GENERATED', 'AS', 'ON']);
-const names = (tokens: Token[], open: number): string[] => items(tokens, open).list.map((item) => (item.length === 1 || ['ASC', 'DESC', 'COLLATE'].includes(word(item, 1)) ? key(item[0]!) : '<expression>'));
+const names = (tokens: Token[], open: number): string[] => items(tokens, open).list.map((item) => (item.length === 1 || ['ASC', 'DESC', 'COLLATE', 'AUTOINCREMENT'].includes(word(item, 1)) ? key(item[0]!) : '<expression>'));
+
+/** The inside of the bracket after each `CHECK` or `AS`, from `from` on. */
+const testsOf = (item: Token[], from: number): { reads: string[]; tests: At[] } => {
+  const at = item.flatMap((token, k) => (k >= from && token.kind === 'word' && ['CHECK', 'AS'].includes(token.upper) && item[k + 1]?.text === '(' ? [k + 1] : []));
+  return { reads: at.flatMap((k) => readsOf(items(item, k).list.flat())), tests: at.map((k) => ({ start: item[k]!.end, end: item[items(item, k).next - 1]?.start ?? item.at(-1)!.end })) };
+};
+/** SQLite refuses a key that points to another number of columns. */
+const uneven = (keys: ForeignKey[]): string | null => { const one = keys.find((item) => item.keys && item.keys.length !== item.columns.length); return one ? `its key to ${one.to} has another number of columns` : null; };
 
 /** Reads `REFERENCES parent (key) ON DELETE …` that starts at `i`. */
 function references(item: Token[], i: number, columns: string[], at: At, inline: boolean): ForeignKey | null {
@@ -80,7 +92,7 @@ function references(item: Token[], i: number, columns: string[], at: At, inline:
   return { columns, to: key(target.token), keys: listed ? names(item, target.next) : null, onDelete: action('DELETE'), onUpdate: action('UPDATE'), inline, at };
 }
 
-function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[]; foreign: ForeignKey[]; wrong: string | null; whenFilled: string | null } {
+function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[]; foreign: ForeignKey[]; tests: At[]; wrong: string | null; whenFilled: string | null } {
   const at = { start: item[0]!.start, end: item.at(-1)!.end };
   let i = 1;
   let type = '';
@@ -106,19 +118,21 @@ function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[]; foreig
   const foreign = points.flatMap((from, k) => references(item.slice(0, points[k + 1] ?? item.length), from, [name], at, true) ?? []);
   const generated = has('GENERATED') || flat[0] === 'AS';
   const notNull = has('NOT', 'NULL');
-  // The expression in the bracket after `CHECK` or `AS`.
-  const reads = item.flatMap((token, k) => (k >= i && token.kind === 'word' && ['CHECK', 'AS'].includes(token.upper) && item[k + 1]?.text === '(' ? readsOf(items(item, k + 1).list.flat()) : []));
+  const { reads, tests } = testsOf(item, i);
   return {
-    column: { name, type, notNull, hasDefault, primaryKey, rowid: primaryKey && type === 'INTEGER' && !has('PRIMARY', 'KEY', 'DESC'), generated, reads, at },
+    column: { name, type, notNull, hasDefault, primaryKey, rowid: primaryKey && type === 'INTEGER' && !has('PRIMARY', 'KEY', 'DESC'), generated, skipsNull: has('NOT', 'NULL', 'ON', 'CONFLICT', 'IGNORE'), reads, at },
     unique: primaryKey || has('UNIQUE') ? [{ columns: [name], partial: false, name: null, at }] : [],
     foreign,
-    wrong: primaryKey ? 'a new column cannot be the primary key' : has('UNIQUE') ? 'a new column cannot be unique' : null,
+    tests,
+    wrong: primaryKey ? 'a new column cannot be the primary key' : has('UNIQUE') ? 'a new column cannot be unique' : uneven(foreign),
     whenFilled: generated && has('STORED') ? 'it is generated and stored' : notNull && !hasDefault && !generated ? 'it is NOT NULL without a default' : defaultAt >= 0 && (value?.text === '(' || /^CURRENT_/.test(value?.upper ?? '')) ? 'its default is not a constant' : foreign.length && hasDefault ? 'it points to another table and has a default' : null,
   };
 }
 
 export function schemaChanges(sql: string): Ddl[] {
   const out: Ddl[] = [];
+  /** Where each open transaction or savepoint starts. */
+  let open: { name: string; at: number }[] = [];
   for (const tokens of statements(tokenize(sql))) {
     const at = { start: tokens[0]!.start, end: tokens.at(-1)!.end };
     const push = (ddl: Ddl extends infer D ? D extends { at: At } ? Omit<D, 'at'> : never : never): void => { out.push({ ...ddl, at } as Ddl); };
@@ -126,8 +140,26 @@ export function schemaChanges(sql: string): Ddl[] {
     const first = word(tokens, 0);
     const second = word(tokens, 1);
     if (tokens.some((token) => token.text.includes(HOLE))) { push({ op: 'unsupported', table: null, what: 'text that is put together at run time' }); continue; }
-    if (['BEGIN', 'COMMIT', 'END', 'ROLLBACK', 'SAVEPOINT', 'RELEASE'].includes(first)) continue;
-    if (['PRAGMA', 'ANALYZE', 'REINDEX', 'VACUUM', 'EXPLAIN'].includes(first)) continue;
+    if (first === 'BEGIN') open = [{ name: '', at: out.length }];
+    if (first === 'SAVEPOINT') open.push({ name: key(tokens[1] ?? tokens[0]!), at: out.length });
+    if (first === 'RELEASE') open.length = Math.max(0, open.findLastIndex((one) => one.name === key(tokens.at(-1)!)));
+    if (['COMMIT', 'END'].includes(first)) open = [];
+    if (first === 'ROLLBACK') {
+      // What it undoes was still run, and a fault there is not looked for.
+      const to = tokens.some((token) => token.upper === 'TO') ? open.findLastIndex((one) => one.name === key(tokens.at(-1)!)) : open.length ? 0 : -1;
+      if (to >= 0) { out.length = open[to]!.at; open.length = tokens.some((token) => token.upper === 'TO') ? to + 1 : 0; }
+      push({ op: 'unsupported', table: null, what: 'ROLLBACK, and what it undoes was not checked' });
+      continue;
+    }
+    if (['BEGIN', 'COMMIT', 'END', 'SAVEPOINT', 'RELEASE'].includes(first)) continue;
+    if (first === 'PRAGMA') {
+      const name = named(tokens, 1);
+      const option = name ? key(name.token) : '';
+      const value = name ? tokens.slice(name.next + 1).find((token) => token.kind !== 'other' || /^\d/.test(token.text)) : undefined;
+      if (value && (option === 'legacy_alter_table' || option === 'foreign_keys')) push({ op: 'option', name: option, on: /^(?:on|yes|true|0*[1-9]\d*)$/.test(key(value)) });
+      continue;
+    }
+    if (['ANALYZE', 'REINDEX', 'VACUUM'].includes(first)) continue;
     if (first === 'CREATE') {
       let i = 1;
       while (['TEMP', 'TEMPORARY', 'UNIQUE'].includes(word(tokens, i))) i += 1;
@@ -144,6 +176,7 @@ export function schemaChanges(sql: string): Ddl[] {
         const unique: UniqueKey[] = [];
         const foreign: ForeignKey[] = [];
         const checks: string[][] = [];
+        const tests: At[] = [];
         const body = items(tokens, target.next);
         const primary: { columns: string[]; inline: boolean }[] = [];
         const options = tokens.slice(body.next).map((token) => token.upper);
@@ -157,7 +190,7 @@ export function schemaChanges(sql: string): Ddl[] {
             const k = item[0]!.upper === 'CONSTRAINT' ? 2 : 0;
             if (word(item, k) === 'PRIMARY' || word(item, k) === 'UNIQUE') unique.push({ columns: names(item, word(item, k) === 'PRIMARY' ? k + 2 : k + 1), partial: false, name: null, at: place });
             if (word(item, k) === 'PRIMARY') primary.push({ columns: names(item, k + 2), inline: false });
-            if (word(item, k) === 'CHECK') checks.push(readsOf(items(item, k + 1).list.flat()));
+            if (word(item, k) === 'CHECK') { const one = testsOf(item, k); checks.push(one.reads); tests.push(...one.tests); }
             const points = word(item, k) === 'FOREIGN' ? item.findIndex((token) => token.kind === 'word' && token.upper === 'REFERENCES') : -1;
             const one = points < 0 ? null : references(item, points, names(item, k + 2), place, false);
             if (one) foreign.push(one);
@@ -166,12 +199,15 @@ export function schemaChanges(sql: string): Ddl[] {
             if (item[0]!.kind === 'word' && RESERVED.has(item[0]!.upper)) wrong ??= `${item[0]!.text} is a word of SQL and no name`;
             if (columns.some((other) => other.name === one.column.name)) wrong ??= `it has ${one.column.name} twice`;
             if (one.column.primaryKey) primary.push({ columns: [one.column.name], inline: true });
-            columns.push(one.column); unique.push(...one.unique); foreign.push(...one.foreign);
+            columns.push(one.column); unique.push(...one.unique); foreign.push(...one.foreign); tests.push(...one.tests);
           }
         }
         if (primary.length > 1) wrong ??= 'it has two primary keys';
         const lost = [...unique.flatMap((one) => one.columns), ...foreign.flatMap((one) => one.columns)].find((one) => one !== '<expression>' && !columns.some((other) => other.name === one));
         if (lost) wrong ??= `a key names ${lost}, which it does not have`;
+        wrong ??= uneven(foreign);
+        if (columns.length && columns.every((one) => one.generated)) wrong ??= 'every column is generated';
+        if (rowless && !primary.length) wrong ??= 'it is WITHOUT ROWID and has no primary key';
         const odd = strict ? columns.find((one) => !/^(?:INT|INTEGER|REAL|TEXT|BLOB|ANY)$/.test(one.type)) : undefined;
         if (odd) wrong ??= `a strict table has no type ${odd.type || 'that is left out'}`;
         const [only] = primary;
@@ -181,7 +217,8 @@ export function schemaChanges(sql: string): Ddl[] {
           one.rowid = !rowless && (only.inline ? one.rowid : only.columns.length === 1 && one.type === 'INTEGER');
           if (rowless || (strict && !one.rowid)) one.notNull = true;
         }
-        push({ op: 'create-table', table: name, ifNotExists, temporary, columns, unique, foreign, checks, rowid: !rowless, wrong });
+        if (tokens.some((token) => token.kind === 'word' && token.upper === 'AUTOINCREMENT') && !columns.some((one) => one.rowid)) wrong ??= 'AUTOINCREMENT needs an INTEGER PRIMARY KEY and row numbers';
+        push({ op: 'create-table', table: name, ifNotExists, temporary, columns, unique, foreign, checks, tests, rowid: !rowless, wrong });
       } else if (object === 'INDEX') {
         const on = named(tokens, target.next + 1);
         if (word(tokens, target.next) !== 'ON' || !on) { push({ op: 'unsupported', table: null, what: 'CREATE INDEX without a table' }); continue; }
@@ -224,7 +261,7 @@ export function schemaChanges(sql: string): Ddl[] {
       if (!target) push({ op: 'unsupported', table: null, what: 'INSERT without a table' });
       else if (select < 0) push({ op: 'data', table: key(target.token) });
       else push({ op: 'copy', into: key(target.token), columns: tokens[target.next]?.text === '(' ? names(tokens, target.next) : null, from: tokens.flatMap((token, i) => (i > select && token.kind === 'word' && ['FROM', 'JOIN'].includes(token.upper) && named(tokens, i + 1) ? [key(named(tokens, i + 1)!.token)] : [])) });
-    } else if (first === 'UPDATE' || first === 'DELETE' || first === 'WITH' || first === 'SELECT') push({ op: 'data', table: null });
+    } else if (first === 'UPDATE' || first === 'DELETE' || first === 'WITH' || first === 'SELECT' || first === 'EXPLAIN') push({ op: 'data', table: null });
     else push({ op: 'unsupported', table: null, what: first || tokens[0]!.text.slice(0, 20) });
   }
   return out;

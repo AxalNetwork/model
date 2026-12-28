@@ -116,13 +116,15 @@ function routesOf(graph: GraphQueries, symbol: string, limit: number): { routes:
 }
 
 /** The changes a problem comes from: those of its table and column first, then those of its table. */
-function causes(problem: { table: string | null; column: string | null; kind: Problem['kind']; among?: string[] | undefined }, changes: SchemaDifference[]): SchemaDifference[] {
+function causes(problem: { table: string | null; column: string | null; kind: Problem['kind']; among?: string[] | undefined; via?: string | undefined }, changes: SchemaDifference[]): SchemaDifference[] {
   const names = new Set((problem.column ?? '').split(', '));
   const at = changes.filter((change) => (problem.table === null ? !problem.among || problem.among.includes(change.table) || problem.among.includes(change.to ?? '') : change.table === problem.table || change.to === problem.table) && change.kind !== 'table-added');
   const exact = at.filter((change) => (change.name !== null && (names.has(change.name) || (change.to !== null && names.has(change.to)))) || (problem.column === null && change.name === null));
   if (exact.length) return exact;
   const kinds: Partial<Record<Problem['kind'], SchemaChangeKind[]>> = { 'conflict-target-missing': ['unique-dropped'], 'insert-count': ['column-added', 'column-dropped'], 'index-missing': ['index-dropped', 'unique-dropped'], 'parent-missing': ['table-dropped', 'table-renamed'], 'view-write': ['view-added', 'trigger-dropped'], 'view-circular': ['view-added', 'view-changed', 'table-renamed'], 'column-count': ['column-added', 'column-dropped', 'view-changed'], 'insert-omits-required': ['column-added', 'not-null-added', 'default-removed'], 'table-missing': ['table-dropped', 'table-renamed'] };
-  return at.filter((change) => kinds[problem.kind]?.includes(change.kind) ?? change.kind.startsWith('column'));
+  const near = at.filter((change) => kinds[problem.kind]?.includes(change.kind) ?? change.kind.startsWith('column'));
+  // What is written in a new or changed view or trigger comes with it, also when the table that it names never changed.
+  return near.length ? near : changes.filter((change) => ['view-added', 'view-changed', 'trigger-added', 'trigger-changed'].includes(change.kind) && problem.via === `${change.kind.split('-')[0]} ${change.name}`);
 }
 
 const SAY: Record<Problem['kind'], (problem: Problem) => string> = {
@@ -317,7 +319,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       const before = known ? new Set(checkStatement(known.body, from.schema, { table: known.table }).problems.map(key)) : new Set<string>();
       for (const problem of checkStatement(item.body, to.schema, { table: item.table }).problems) {
         if (before.has(key(problem))) continue;
-        const by = causes(problem, differences);
+        const by = causes({ ...problem, via: problem.via ?? `${item.kind} ${item.name}` }, differences);
         if (!by.length) continue;
         out.drafts.push({ class: problem.certainty, changes: by.map((change) => idOf.get(change)!).sort(), database: rule.database, worker: 'both', schema: 'candidate', what: `${item.kind} ${item.name} ${say(problem)}`, consumer: { symbol: item.origin.path, ref: to.sources.origin(item.origin), kind: item.kind as 'view' | 'trigger', role: null, text: squeeze(item.body) }, definition: refOf(by[0]!) });
       }

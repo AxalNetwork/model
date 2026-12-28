@@ -271,6 +271,41 @@ test('a new column can break an old query, and a view or a trigger can pass a br
   assert.ok(filled.findings.some((item) => item.class === 'probable' && item.consumer.kind === 'migration' && /may not apply: plain\.must can only be added while plain has no row/.test(item.what)));
 });
 
+test('a harmless migration stays harmless: the name a star gives, a rebuild with the old rules, and a trigger that waits', async () => {
+  const code = `${APP['worker/src/notes.ts']}export const pair = (env: any) => env.DB.prepare('SELECT notes.*, plain.n AS plain_n FROM notes JOIN plain ON plain.id = notes.id ORDER BY label DESC').all();\nexport const add = (env: any) => env.DB.prepare('INSERT INTO plain (n) VALUES (1)').run();\n`;
+  const sure = (report: SchemaImpact): string[] => report.findings.filter((item) => item.class === 'definite' && item.schema === 'candidate').map((item) => `${item.consumer.symbol} ${item.what}`);
+  assert.deepEqual(sure(await impact({ [`${M}/002_add.sql`]: 'ALTER TABLE plain ADD COLUMN label TEXT;\n', 'worker/src/notes.ts': code })), []);
+  const rebuild = 'CREATE TABLE notes2 (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, body TEXT, label TEXT);\nINSERT INTO notes2 SELECT * FROM notes;\nDROP TABLE notes;\nALTER TABLE notes2 RENAME TO notes;\n';
+  assert.deepEqual(sure(await impact({ [`${M}/002_rebuild.sql`]: `PRAGMA legacy_alter_table = ON;\n${rebuild}`, 'worker/src/notes.ts': code })), []);
+  assert.match(sure(await impact({ [`${M}/002_rebuild.sql`]: rebuild, 'worker/src/notes.ts': code })).join(), /does not apply: notes2 cannot become notes: view owned names notes/, 'without the option SQLite stops there');
+  const waits = await impact({ [`${M}/002_wait.sql`]: 'CREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL);\nCREATE TRIGGER late AFTER INSERT ON plain WHEN new.n > 100 BEGIN INSERT INTO log (id) VALUES (1); END;\nINSERT INTO plain (n) VALUES (1);\n', 'worker/src/notes.ts': code });
+  assert.deepEqual(sure(waits), []);
+  assert.ok(waits.findings.some((item) => item.class === 'probable' && item.consumer.symbol.endsWith('#add') && /without what, which is required.*in the trigger late/.test(item.what)));
+});
+
+test('a new trigger or view that is broken itself is the cause, and a break that was there before is none', async () => {
+  const code = `${APP['worker/src/notes.ts']}export const add = (env: any) => env.DB.prepare('INSERT INTO plain (n) VALUES (1)').run();\nexport const part = (env: any) => env.DB.prepare(['SELECT p.n', 'FROM plain p'].join(' ')).all();\n`;
+  const said = (report: SchemaImpact, end: string): string[] => report.findings.filter((item) => item.worker !== 'base' && item.database === 'main' && item.consumer.symbol.endsWith(end)).map((item) => `${item.class} ${item.what}`);
+  const big = 'CREATE TRIGGER big AFTER INSERT ON plain BEGIN DELETE FROM gone; END;\n';
+  const report = await impact({ [`${M}/002_big.sql`]: big, 'worker/src/notes.ts': code });
+  assert.ok(said(report, '#add').includes('definite names the table gone, which is not there, in the trigger big'));
+  assert.deepEqual(said(report, '002_big.sql'), ['definite trigger big names the table gone, which is not there']);
+  assert.deepEqual(report.changes.filter((change) => report.findings.find((item) => item.class === 'definite')!.changes.includes(change.id)).map((change) => change.kind), ['trigger-added']);
+  // The same fault before and after a change of its table.
+  const before = { ...APP, [`${M}/001_base.sql`]: `${APP[`${M}/001_base.sql`]}CREATE VIEW stale AS SELECT lost FROM plain;\n${big}`, 'worker/src/notes.ts': code };
+  const after = { ...before, [`${M}/002_again.sql`]: 'DROP TABLE plain;\nCREATE TABLE plain (id INTEGER PRIMARY KEY, n INTEGER, more TEXT);\nCREATE TRIGGER other AFTER INSERT ON plain BEGIN DELETE FROM gone; END;\nCREATE INDEX plain_n ON plain (n);\n' };
+  const [one, two] = [await bench.build(before, { conventions }), await bench.build(after, { conventions })];
+  const again = await schemaImpact({ graph: one.graph, manifest: manifestOf(before), source: source(before) }, { graph: two.graph, manifest: manifestOf(after), source: source(after) }, { rules: [rule(), other] });
+  assert.ok(!again.findings.some((item) => /stale/.test(item.what)), 'the view was broken already');
+  assert.ok(said(again, '#add').includes('definite names the table gone, which is not there, in the trigger other'), 'another trigger is another fault');
+  // An index changes nothing for a text that was not read.
+  const index = await impact({ [`${M}/002_index.sql`]: 'CREATE INDEX plain_n ON plain (n);\n', 'worker/src/notes.ts': code });
+  assert.deepEqual(said(index, '#part'), []);
+  // What a migration does that is not read is no silence.
+  const unread = await impact({ [`${M}/002_fill.sql`]: 'UPDATE notes SET body = made_up(body);\n' });
+  assert.ok(unread.findings.some((item) => item.class === 'unsupported' && /it calls made_up/.test(item.what)));
+});
+
 test('an edited, removed or late migration is never read as a safe change', async () => {
   const edited = await impact({ [`${M}/001_base.sql`]: APP[`${M}/001_base.sql`]!.replace('owner_id INTEGER NOT NULL, body', 'holder_id INTEGER NOT NULL, body') });
   assert.ok(edited.gaps.some((gap) => gap.code === 'modified-migration'));

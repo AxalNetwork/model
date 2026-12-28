@@ -103,6 +103,8 @@ export function compareSchema(rule: DatabaseRule, files: readonly SqlFile[], db:
   const outcomes: Outcome[] = [];
   for (const [at, path] of order.entries()) {
     const real = refusal(() => db.exec(texts.get(path)!));
+    // The next file starts as on a new connection.
+    db.exec(`PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON; ${(db.prepare("SELECT name FROM sqlite_temp_schema WHERE type = 'table' AND name NOT LIKE 'sqlite%'").all() as { name: string }[]).map((one) => `DROP TABLE temp.${quote(one.name)};`).join(' ')}`);
     const gaps = schema.gaps.filter((gap) => gap.origin?.path === path);
     const refused = gaps.find((gap) => gap.code === 'does-not-apply');
     // The database here has no rows, so a statement that depends on them is not decided by it.
@@ -128,7 +130,7 @@ export function compareSchema(rule: DatabaseRule, files: readonly SqlFile[], db:
 /** What the message is about. The words are those of SQLite. */
 export function refusalKind(message: string): string {
   const kinds: [RegExp, string][] = [
-    [/^no such table: /, 'table-missing'], [/^no such column: |has no column named |cannot join using column|ORDER BY term does not match/, 'column-missing'], [/generated column/, 'generated-write'], [/because it is a view/, 'view-write'], [/circularly defined/, 'view-circular'], [/same number of|^expected \d+ columns/, 'column-count'], [/^ambiguous column name: /, 'column-ambiguous'],
+    [/^no such table: /, 'table-missing'], [/^no such column: |has no column named |cannot join using column|ORDER BY term does not match/, 'column-missing'], [/generated column/, 'generated-write'], [/because it is a view/, 'view-write'], [/circularly defined/, 'view-circular'], [/same number of|term out of range|^expected \d+ columns/, 'column-count'], [/^ambiguous column name: /, 'column-ambiguous'],
     [/columns but \d+ values|values for \d+ columns/, 'insert-count'], [/ON CONFLICT clause does not match/, 'conflict-target-missing'], [/^no such index: /, 'index-missing'], [/^NOT NULL constraint failed: /, 'insert-omits-required'],
     [/syntax error|incomplete input|unrecognized token/, 'syntax'], [/no such function|wrong number of arguments/, 'function'],
   ];

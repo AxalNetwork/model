@@ -12,11 +12,13 @@ export interface SqlFile { path: string; text: string }
 export interface Origin { path: string; at: At }
 export interface Column extends Omit<ColumnDef, 'at'> { origin: Origin; /** The name before the last rename. */ was: string | null }
 export interface Table { name: string; columns: Map<string, Column>; unique: { columns: string[]; partial: boolean; name: string | null; origin: Origin }[]; foreign: (Omit<ForeignKey, 'at'> & { origin: Origin })[]; origin: Origin; /** The definition could not be read, so a missing column proves nothing. */ opaque: boolean; /** Names that each `CHECK` of the table reads. */ checks: string[][]; /** False for `WITHOUT ROWID`. */ rowid: boolean }
-export interface Attached { kind: 'index' | 'trigger' | 'view'; name: string; table: string | null; columns: string[]; unique: boolean; partial: boolean; /** Names in the expressions and the `WHERE` of an index. */ reads: string[]; /** As SQLite keeps it: a later rename is written into it. */ body: string; fires: Fires | null; origin: Origin; /** The renames that were written into the body. */ renamed: { table: string; from: string; to: string }[]; /** What its own text names and the schema does not have. Null until somebody asks, and again when the schema changes. */ faults: Problem[] | null; /** The same with the triggers it fires, for a write that fires it. */ fired: Problem[] | null }
+export interface Attached { kind: 'index' | 'trigger' | 'view'; name: string; table: string | null; columns: string[]; unique: boolean; partial: boolean; /** Names in the expressions and the `WHERE` of an index. */ reads: string[]; /** As SQLite keeps it: a later rename is written into it. */ body: string; fires: Fires | null; origin: Origin; /** The renames that were written into the body. */ renamed: { table: string; from: string; to: string }[]; /** What its own text names and the schema does not have. Null until somebody asks, and again when the schema changes. */ faults: Problem[] | null; /** The same with the triggers it fires, for a write that fires it, and what of it was not understood. */ fired: { problems: Problem[]; unread: string[] } | null }
 export type GapCode = 'baseline-unknown' | 'duplicate-sequence' | 'modified-migration' | 'removed-migration' | 'unordered-migration' | 'unsupported-sql' | 'does-not-apply' | 'may-not-apply' | 'binding-unknown';
 export interface SchemaGap { code: GapCode; detail: string; table: string | null; origin: Origin | null }
 /** What the files of one database declare, after every migration. */
-export interface Schema { tables: Map<string, Table>; attached: Map<string, Attached>; gaps: SchemaGap[]; /** Tables whose last state is not certain, by the reason. */ uncertain: Map<string, string>; /** Names a table had before, newest last. */ renames: { from: string; to: string; origin: Origin }[]; /** Where a table, or `index:<name>` and the like, was dropped last. */ dropped: Map<string, Origin>; droppedColumns: Map<string, Origin>; /** Temporary tables, which are no part of the schema. */ temporary: Map<string, Table> }
+export interface Schema { tables: Map<string, Table>; attached: Map<string, Attached>; gaps: SchemaGap[]; /** Tables whose last state is not certain, by the reason. */ uncertain: Map<string, string>; /** Names a table had before, newest last. */ renames: { from: string; to: string; origin: Origin }[]; /** Where a table, or `index:<name>` and the like, was dropped last. */ dropped: Map<string, Origin>; droppedColumns: Map<string, Origin>; /** Temporary tables of the file that is read. They are no part of the schema. */ temporary: Map<string, Table> }
+/** What a `PRAGMA` of the file has set. */
+interface Options { legacy_alter_table: boolean; foreign_keys: boolean }
 
 export interface DatabaseRule {
   /** The name of the database, which keeps equal table names of two databases apart. */
@@ -58,9 +60,13 @@ const mentions = (item: Attached, name: string): boolean => {
   if (known?.body !== item.body) lowered.set(item, known = { body: item.body, low: item.body.toLowerCase() });
   return known.low.includes(name);
 };
-const forget = (schema: Schema, ...names: string[]): void => { for (const item of schema.attached.values()) { item.fired = null; if (item.faults?.length || names.some((name) => item.table === name || mentions(item, name))) item.faults = null; } };
+const forget = (schema: Schema, ...names: string[]): void => {
+  // What reads a view depends on what the view reads.
+  for (let known = -1; known !== names.length;) { known = names.length; for (const item of schema.attached.values()) if (item.kind === 'view' && !names.includes(item.name) && names.some((name) => mentions(item, name))) names.push(item.name); }
+  for (const item of schema.attached.values()) { item.fired = null; if (item.faults?.length || names.some((name) => item.table === name || mentions(item, name))) item.faults = null; }
+};
 
-function apply(schema: Schema, change: Ddl, path: string, text: string): void {
+function apply(schema: Schema, change: Ddl, path: string, text: string, options: Options): void {
   const origin: Origin = { path, at: change.at };
   const gap = (code: GapCode, detail: string, table: string | null): void => { schema.gaps.push({ code, detail, table, origin }); if (table && code !== 'may-not-apply') schema.uncertain.set(table, detail); };
   /** SQLite stops at a statement it refuses, so what the statement says does not happen. */
@@ -71,6 +77,19 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
   const broken = (): Attached | undefined => [...schema.attached.values()].find((item) => faultsOf(item, schema).length > 0);
   /** `ALTER TABLE` reads every view and trigger again, and stops at one that names something that is gone. */
   const why = (item: Attached): string => { const [one] = faultsOf(item, schema); if (one!.kind === 'view-circular') return `${item.kind} ${item.name} reads itself`; return `${item.kind} ${item.name} names ${one!.table ?? ''}${one!.column ? `${one!.table ? '.' : ''}${one!.column}` : ''}, which is not there`; };
+  /** What SQLite finds when it reads the expressions of a table for the first time. */
+  const tested = (made: Table, tests: At[]): { wrong: string | null; unread: string | null } => {
+    const alone: Schema = { ...emptySchema(), tables: new Map([[made.name, made]]) };
+    for (const at of tests) {
+      const inside = text.slice(at.start, at.end);
+      if (/\(\s*select\b|^\s*select\b/i.test(inside)) return { wrong: 'an expression of it has a query', unread: null };
+      const { problems, unread } = checkStatement(`SELECT (${inside}) FROM ${plainName(made.name)}`, alone);
+      const lost = problems.find((one) => one.certainty === 'definite');
+      if (lost) return { wrong: `an expression names ${lost.column ?? lost.table}, which it does not have`, unread: null };
+      if (unread.length || problems.length) return { wrong: null, unread: `an expression of ${made.name} was not read: ${unread[0] ?? `"${problems[0]!.column}" is text or a fault, by an option`}` };
+    }
+    return { wrong: null, unread: null };
+  };
   /** Writes a new name into the bodies, at the places where the old one is bound to this table. */
   const rewrite = (from: { table: string; column: string | null }, to: string): void => {
     for (const item of schema.attached.values()) {
@@ -84,14 +103,17 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
     }
   };
   switch (change.op) {
+    case 'option': options[change.name] = change.on; return;
     case 'create-table': {
       const made: Table = { name: change.table, columns: new Map(change.columns.map((one) => [one.name, toColumn(one, path)])), unique: toUnique(change.unique, path), foreign: toForeign(change.foreign, path), origin, opaque: false, checks: change.checks, rowid: change.rowid };
       if (change.temporary) { schema.temporary.set(change.table, made); return; }
       const kind = taken(change.table);
       if (kind) { if (!change.ifNotExists || kind === 'index') refuse(`${change.table} exists already${kind === 'table' ? '' : ` as ${kind === 'view' ? 'a view' : 'an index'}`}`, change.table); return; }
-      if (change.wrong) return refuse(`${change.table} cannot be made: ${change.wrong}`, change.table);
+      const { wrong, unread } = change.wrong ? { wrong: change.wrong, unread: null } : tested(made, change.tests);
+      if (wrong) return refuse(`${change.table} cannot be made: ${wrong}`, change.table);
       schema.tables.set(change.table, made);
       schema.uncertain.delete(change.table);
+      if (unread) gap('unsupported-sql', unread, change.table);
       schema.dropped.delete(change.table);
       forget(schema, change.table);
       return;
@@ -107,18 +129,21 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
     }
     case 'rename-table': {
       const old = table(change.table);
-      if (!old && schema.temporary.has(change.table)) return gap('unsupported-sql', `the temporary table ${change.table} is renamed`, change.to);
+      if (schema.temporary.has(change.table)) return gap('unsupported-sql', `the temporary table ${change.table} is renamed`, null);
       const kind = taken(change.to);
       if (!old || kind) return refuse(`${change.table} cannot become ${change.to}: ${old ? `there is ${kind === 'index' ? 'an' : 'a'} ${kind} of that name` : 'it does not exist'}`, change.table);
-      const bad = broken();
-      if (bad) return refuse(`${change.table} cannot become ${change.to}: ${why(bad)}`, change.table);
-      rewrite({ table: change.table, column: null }, change.to);
+      // With `legacy_alter_table`, SQLite neither reads the views and triggers again nor writes the new name into them.
+      if (!options.legacy_alter_table) {
+        const bad = broken();
+        if (bad) return refuse(`${change.table} cannot become ${change.to}: ${why(bad)}`, change.table);
+        rewrite({ table: change.table, column: null }, change.to);
+      }
       schema.tables.delete(change.table);
       schema.tables.set(change.to, { ...old, name: change.to });
       schema.dropped.set(change.table, origin);
       schema.dropped.delete(change.to);
       // SQLite rewrites the keys that point to the table.
-      for (const one of schema.tables.values()) for (const key of one.foreign) if (key.to === change.table) key.to = change.to;
+      if (!options.legacy_alter_table || options.foreign_keys) for (const one of schema.tables.values()) for (const key of one.foreign) if (key.to === change.table) key.to = change.to;
       schema.renames.push({ from: change.table, to: change.to, origin });
       if (schema.uncertain.has(change.table)) { schema.uncertain.set(change.to, schema.uncertain.get(change.table)!); schema.uncertain.delete(change.table); } else schema.uncertain.delete(change.to);
       for (const item of schema.attached.values()) if (item.table === change.table) item.table = change.to;
@@ -127,20 +152,26 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
     }
     case 'add-column': {
       const old = table(change.table);
-      if (!old && schema.temporary.has(change.table)) return gap('unsupported-sql', `the temporary table ${change.table} gets a column`, null);
+      if (schema.temporary.has(change.table)) return gap('unsupported-sql', `the temporary table ${change.table} gets a column`, null);
       if (!old || old.columns.has(change.column.name)) return refuse(`${change.table} ${old ? `has ${change.column.name} already` : 'does not exist'}`, change.table);
-      if (change.wrong) return refuse(`${change.table}.${change.column.name}: ${change.wrong}`, change.table);
+      const fresh = toColumn(change.column, path);
+      const { wrong, unread } = change.wrong ? { wrong: change.wrong, unread: null } : tested({ ...old, columns: new Map([...old.columns, [fresh.name, fresh]]) }, change.tests);
+      if (wrong) return refuse(`${change.table}.${change.column.name}: ${wrong}`, change.table);
+      if (unread) gap('unsupported-sql', unread, change.table);
       if (change.whenFilled) gap('may-not-apply', `${change.table}.${change.column.name} can only be added while ${change.table} has no row, because ${change.whenFilled}`, change.table);
-      old.columns.set(change.column.name, toColumn(change.column, path));
+      old.columns.set(change.column.name, fresh);
       old.foreign.push(...toForeign(change.foreign, path));
       schema.droppedColumns.delete(`${change.table}.${change.column.name}`);
       forget(schema, change.table);
       return;
     }
     case 'drop-column': case 'rename-column': {
+      if (schema.temporary.has(change.table)) return gap('unsupported-sql', `a column of the temporary table ${change.table} is changed`, null);
       const old = table(change.table);
       const column = old?.columns.get(change.column);
       const name = `${change.table}.${change.column}`;
+      // With this option SQLite still stops at what is broken before, and no longer looks at what the change itself breaks.
+      const legacy = options.legacy_alter_table;
       if (old?.opaque && !column) return gap('unsupported-sql', `${name} is changed, and the columns of ${change.table} were not read`, change.table);
       if (!old || !column) return refuse(`${name} does not exist`, change.table);
       if (change.op === 'rename-column') {
@@ -155,7 +186,7 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
         const was = old.columns;
         old.columns = new Map([...old.columns].map(([key, one]) => (key === change.column ? [change.to, { ...one, name: change.to, was: change.column, origin }] : [key, one])));
         forget(schema, change.table);
-        const lost = broken();
+        const lost = legacy ? undefined : broken();
         if (lost) { const detail = `${name} cannot be renamed: then ${why(lost)}`; old.columns = was; for (const [item, body] of before) { item.body = body; item.faults = null; } return refuse(detail, change.table); }
         for (const one of old.columns.values()) one.reads = fresh(one.reads);
         old.checks = old.checks.map(fresh);
@@ -176,7 +207,7 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
         const was = old.columns;
         old.columns = new Map([...was].filter(([key]) => key !== change.column));
         forget(schema, change.table);
-        const lost = broken();
+        const lost = legacy ? undefined : broken();
         if (lost) { const detail = `${name} is used by ${lost.kind} ${lost.name}, so SQLite refuses to drop it`; old.columns = was; forget(schema, change.table); return refuse(detail, change.table); }
         old.foreign = old.foreign.filter((key) => !key.columns.includes(change.column));
       }
@@ -187,8 +218,8 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
       const kind = change.op === 'create-index' ? 'index' as const : change.op === 'create-trigger' ? 'trigger' as const : 'view' as const;
       const key = `${kind}:${change.name}`;
       const other = kind === 'trigger' ? null : taken(change.name);
+      if (change.table && schema.temporary.has(change.table)) return gap('unsupported-sql', `${kind} ${change.name} is on the temporary table ${change.table}`, null);
       if (change.table && !table(change.table)) {
-        if (schema.temporary.has(change.table)) return gap('unsupported-sql', `${kind} ${change.name} is on the temporary table ${change.table}`, null);
         if (!schema.attached.has(`view:${change.table}`) || kind === 'index') return refuse(`${kind} ${change.name} is on ${change.table}, which ${kind === 'index' && schema.attached.has(`view:${change.table}`) ? 'is a view' : 'does not exist'}`, change.table);
       }
       // SQLite looks for the table first, also with `IF NOT EXISTS`.
@@ -224,11 +255,15 @@ function apply(schema: Schema, change: Ddl, path: string, text: string): void {
     }
     // A statement that moves rows is read as one of the Worker is. SQLite stops the file at one it cannot prepare.
     case 'copy': case 'data': {
-      const { problems } = checkStatement(text.slice(change.at.start, change.at.end), schema);
+      const { problems, unread } = checkStatement(text.slice(change.at.start, change.at.end), schema);
       const one = problems.find((problem) => problem.certainty === 'definite');
       const parent = problems.find((problem) => problem.kind === 'parent-missing');
+      const name = (problem: Problem): string => `${problem.kind} ${problem.table ?? ''}${problem.column ? `${problem.table ? '.' : ''}${problem.column}` : ''}`;
+      const doubt = problems.find((problem) => problem !== parent && !problem.skips);
+      if (!one && unread.length) gap('unsupported-sql', `a statement that moves rows was not read: ${unread.join(', ')}`, null);
+      else if (!one && doubt) gap('may-not-apply', `a statement that moves rows may not fit, by its rows or an option: ${name(doubt)}`, null);
       if (!one && parent) gap('may-not-apply', `a statement writes a row with a key to ${parent.table}, which is not there, and SQLite refuses it if the database enforces foreign keys`, null);
-      if (one) refuse(`a statement that moves rows does not fit: ${one.kind} ${one.table ?? ''}${one.column ? `${one.table ? '.' : ''}${one.column}` : ''}`, change.op === 'copy' ? change.into : change.table);
+      if (one) refuse(`a statement that moves rows does not fit: ${name(one)}`, change.op === 'copy' ? change.into : change.table);
     }
   }
 }
@@ -241,10 +276,12 @@ export function replaySchema(rule: DatabaseRule, files: readonly SqlFile[]): Rep
   const texts = new Map(own.map((file) => [file.path, file.text]));
   const ordered = orderMigrations([...texts.keys()]);
   const read: string[] = [];
+  /** Each file starts with the options that a new connection has, and without the temporary tables of the one before. */
+  const run = (path: string, text: string): void => { const options: Options = { legacy_alter_table: false, foreign_keys: true }; for (const change of schemaChanges(text)) apply(schema, change, path, text, options); schema.temporary.clear(); read.push(path); };
   let through = -1;
   if (rule.baseline) {
     const start = files.find((file) => file.path === rule.baseline!.path);
-    if (start) { for (const change of schemaChanges(start.text)) apply(schema, change, start.path, start.text); read.push(start.path); through = rule.baseline.through; }
+    if (start) { run(start.path, start.text); through = rule.baseline.through; }
     else schema.gaps.push({ code: 'baseline-unknown', detail: `${rule.baseline.path} is not in the tree, so the migrations are replayed from an empty database`, table: null, origin: null });
   }
   const pending = ordered.filter((path) => (numberOf(path)?.value ?? Number.MAX_SAFE_INTEGER) > through);
@@ -254,8 +291,7 @@ export function replaySchema(rule: DatabaseRule, files: readonly SqlFile[]): Rep
     if (!digits) schema.gaps.push({ code: 'unordered-migration', detail: `${path} has no number, so the runner puts it last`, table: null, origin: { path, at: { start: 0, end: 0 } } });
     else if (numbers.has(digits)) schema.gaps.push({ code: 'duplicate-sequence', detail: `${numbers.get(digits)} and ${path} share the number ${digits}; the name decides`, table: null, origin: { path, at: { start: 0, end: 0 } } });
     else numbers.set(digits, path);
-    for (const change of schemaChanges(texts.get(path)!)) apply(schema, change, path, texts.get(path)!);
-    read.push(path);
+    run(path, texts.get(path)!);
   }
   return { schema, files: read };
 }
