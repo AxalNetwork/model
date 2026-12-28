@@ -7,7 +7,7 @@ import { AxalError, digestOf } from '#shared';
 import type { SourceRef } from '../../mirror/index.ts';
 import type { FindingClass, SchemaChangeKind, SchemaImpact } from '../../graph/index.ts';
 import type { CausalAnswer } from '../../diagnosis/index.ts';
-import { assertChangeChains, CHANGE_STAGES, type ChangeChains, type ChangeWalk } from '../../workflows/map/index.ts';
+import { assertChangeChains, CHANGE_STAGES, type ChangeChains, type ChangeWalk, type TestSends } from '../../workflows/map/index.ts';
 import { assertCausal, causesFrom, type BriefCause } from './causes.ts';
 
 export const CHANGE_BRIEF = 'axal.change-brief/1' as const;
@@ -90,6 +90,7 @@ export function changeBrief({ impact, chains, causal }: ChangeBriefInput): Chang
     'What production holds is not known: which migrations it has run, its rows, and which Worker answers now.',
     ...impact.gaps.map((gap) => `${gap.code}: ${gap.detail}`),
     ...(chains.unjudged.length ? [`${many(chains.unjudged.length, 'finding')} could not be judged, so no walk starts from ${chains.unjudged.length === 1 ? 'it' : 'them'}.`] : []),
+    ...(impact.untold.length ? [`${many(impact.untold.length, 'call')} of prepare or exec ${impact.untold.length === 1 ? 'has' : 'have'} SQL that was not read. A statement that is run in another way than by these two is not seen at all.`] : []),
     ...(chains.inSchema.length ? [`${many(chains.inSchema.length, 'finding')} in a view, a trigger or a migration: what reads or fires it was not followed.`] : []),
     ...(chains.quiet.length ? [`No statement was found that meets ${many(chains.quiet.length, 'change')}. That does not prove that none does.`] : []),
     ...(chains.leftOut ? [`${many(chains.leftOut, 'walk')} left out by a limit (${chains.reached.join(', ')}).`] : []),
@@ -112,6 +113,9 @@ const byRows = (item: Finding): boolean => item.class === 'probable' && item.con
 const madeBy = (chains: ChangeChains, worker: 'base' | 'candidate', schema: 'base' | 'candidate', changes: readonly string[]): boolean => changes.length > 0 && changes.every((id) => chains.makes.some((one) => one.worker === worker && one.schema === schema && one.change === id));
 const madeFor = (chains: ChangeChains, item: Finding): boolean => (item.worker === 'both' ? (['base', 'candidate'] as const) : [item.worker]).every((worker) => madeBy(chains, worker, item.schema, item.changes));
 
+/** The schema report says it of a new statement too, and the walks have said it already: the table is new, or it was not shown to fit it. */
+const saidBefore = (chains: ChangeChains, item: Finding): boolean => item.changes.length === 0 && item.consumer.kind === 'statement' && (item.schema === 'base' ? chains.needs : chains.unfit).some((need) => need.worker === item.worker && need.symbol === item.consumer.symbol && need.ref.path === item.consumer.ref.path && need.ref.startByte < item.consumer.ref.endByte && item.consumer.ref.startByte < need.ref.endByte);
+
 /**
  * The four combinations of the schema report, with what it leaves out: a new table that is needed already, SQL that nobody
  * could read, and reads that were not looked up. `fits` only says that nothing was found, so it is `shown` only when nothing changes.
@@ -122,7 +126,7 @@ function compatibilityOf(impact: SchemaImpact, chains: ChangeChains): Compatibil
   return impact.combinations.map((one): Compatibility => {
     const [worker, schema] = [one.worker, one.schema].map((side) => (side === 'base' ? 'old' : 'new')) as ['old' | 'new', 'old' | 'new'];
     const here = <T extends { worker: string }>(list: readonly T[]): T[] => list.filter((item) => item.worker === one.worker || item.worker === 'both');
-    const list = here(impact.findings).filter((item) => item.schema === one.schema);
+    const list = here(impact.findings).filter((item) => item.schema === one.schema && !saidBefore(chains, item));
     const count = (cls: FindingClass): number => list.filter((item) => item.class === cls && !byRows(item)).length;
     const made = list.filter((item) => item.class === 'definite' && madeBy(chains, one.worker, one.schema, item.changes)).length;
     const refused = count('definite') - made;
@@ -135,6 +139,7 @@ function compatibilityOf(impact: SchemaImpact, chains: ChangeChains): Compatibil
     // A migration that stops half way leaves a schema that neither Worker was checked on.
     const stops = schema === 'new' ? impact.findings.filter(byRows).length : 0;
     const unfit = schema === 'new' ? new Set(here(chains.unfit).map((need) => `${need.symbol} ${need.ref.startByte}`)).size : 0;
+    const untold = impact.untold.filter((item) => item.worker === one.worker && item.schemas.includes(one.schema)).length;
     const near = chains.readNear.filter((gap) => gap.schema === one.schema);
     // The new Worker was written for a migration that could not be read, so what it needs from it is not known either.
     const unread = schema === 'new' || worker === 'new' ? blind.length : 0;
@@ -147,13 +152,14 @@ function compatibilityOf(impact: SchemaImpact, chains: ChangeChains): Compatibil
       ...(stops ? [`${many(stops, 'statement')} of the migrations that SQLite refuses or takes by the rows and options of the database`] : []),
       ...(unjudged ? [`${many(unjudged, 'statement')} or field reads whose text does not say whether they meet the change`] : []),
       ...(unfit ? [`${many(unfit, 'statement')} on a new table or view that ${unfit === 1 ? 'was' : 'were'} not shown to fit it`] : []),
+      ...(untold ? [`${many(untold, 'call')} of prepare or exec whose SQL text was not read`] : []),
       ...(near.length ? ['reads of a column whose name many tables have, which were looked up only near the query'] : []),
       ...(unread ? [`${many(unread, 'part')} of the migrations could not be read or does not apply`] : []),
       ...(schema === 'new' && drift.length ? [`${many(drift.length, 'migration')} edited, removed or out of order, so an existing database may differ from the files`] : []),
     ];
     if (refused || needs) return { worker, schema, verdict: 'breaks', evidence: 'shown', because };
     if (unread) return { worker, schema, verdict: 'not-known', evidence: 'unknown', because };
-    if (unjudged || unfit || near.length) return { worker, schema, verdict: 'at-risk', evidence: 'unknown', because };
+    if (unjudged || unfit || untold || near.length) return { worker, schema, verdict: 'at-risk', evidence: 'unknown', because };
     if (made + later + missed + own + stops) return { worker, schema, verdict: 'at-risk', evidence: 'possible', because };
     return { worker, schema, verdict: 'fits', evidence: impact.changes.length || drift.length ? 'possible' : 'shown', because: [...because, impact.changes.length ? 'no statement was found that meets the change' : 'the declared schema is the same'] };
   });
@@ -229,9 +235,8 @@ function partsOf(impact: SchemaImpact, chains: ChangeChains): ChangeBrief['depen
   return { parts, counts, notListed: all.length - parts.length };
 }
 
-/** How the chain tells a test that sends the request. One that only imports the route, or whose case is skipped, shows nothing when it runs. */
-const SENDS = /^(?:"|it sends )/;
-const REFUSES = /^".*" sends this request and expects \d{3}(?: \(|$|, and )/s;
+/** What a test has to do to be listed for a request. One that names no method, is skipped or only imports the route shows nothing about it. */
+const COVERS = new Set<TestSends | undefined>(['refusal', 'answer', 'request']);
 function testsOf(impact: SchemaImpact, chains: ChangeChains): ChangeBrief['tests'] {
   const requests = new Map(chains.requests.map((one) => [one.id, one]));
   const list = new Map<string, { path: string; why: Set<string>; ref: SourceRef | null; score: number }>();
@@ -242,7 +247,7 @@ function testsOf(impact: SchemaImpact, chains: ChangeChains): ChangeBrief['tests
     if (!request) continue;
     const name = `${request.method} ${request.path}`;
     // Only the old Worker is read at the base commit, and its tests are not those that will run.
-    if (walk.worker === 'candidate') for (const hop of request.hops) if (hop.stage === 'test' && SENDS.test(hop.text)) add(hop.symbol, `${name}: ${hop.text}${walk.decides ? '. A guard of that request rests on the change' : ''}`, hop.ref, (walk.decides ? 4 : 0) + (walk.class === 'probable' ? 0 : 2) + (REFUSES.test(hop.text) ? 1 : 0) + 1);
+    if (walk.worker === 'candidate') for (const hop of request.hops) if (hop.stage === 'test' && COVERS.has(hop.sends)) add(hop.symbol, `${name}: ${hop.text}${walk.decides ? '. A guard of that request rests on the change' : ''}`, hop.ref, (walk.decides ? 4 : 0) + (walk.class === 'probable' ? 0 : 2) + (hop.sends === 'refusal' ? 1 : 0) + 1);
     if (walk.worker === 'candidate' && request.stages.find((stage) => stage.stage === 'test')!.state !== 'shown') write.add(`Send ${name} on the new schema, and expect one refusal. No test was found that shows both.`);
   }
   const ranks = new Map(impact.tests.first.map((test) => [test.path, test.rank]));
@@ -262,7 +267,11 @@ function risksOf(impact: SchemaImpact, chains: ChangeChains, rollback: ChangeBri
   const groups = new Map<string, SchemaImpact['findings']>();
   const stops = impact.findings.filter(byRows);
   if (stops.length) out.push({ text: `${many(stops.length, 'statement')} of the migrations: the rows of the database, or an option of it, decide whether SQLite refuses. Then the migration stops there.`, evidence: 'possible', basis: 'schema', refs: refs(stops.map((item) => item.consumer)) });
-  for (const item of impact.findings) if (!byRows(item)) { const key = JSON.stringify([item.class, item.worker, item.schema, item.class === 'definite' && madeFor(chains, item)]); groups.set(key, [...(groups.get(key) ?? []), item]); }
+  for (const item of impact.findings) if (!byRows(item) && !saidBefore(chains, item)) { const key = JSON.stringify([item.class, item.worker, item.schema, item.class === 'definite' && madeFor(chains, item)]); groups.set(key, [...(groups.get(key) ?? []), item]); }
+  for (const worker of ['candidate', 'base'] as const) {
+    const list = impact.untold.filter((item) => item.worker === worker);
+    if (list.length) out.push({ text: `${many(list.length, 'call')} of prepare or exec in the ${sides[worker]} Worker: the SQL text was not read, so nothing was compared for ${list.length === 1 ? 'it' : 'them'}.`, evidence: 'unknown', basis: 'schema', refs: refs(list) });
+  }
   for (const list of groups.values()) { const [{ class: cls, worker, schema }] = list as [Finding]; const [evidence, text] = cls === 'definite' && madeFor(chains, list[0]!) ? LATER : kinds[cls]; out.push({ text: `${many(list.length, 'place')} of the ${sides[worker]} Worker on the ${sides[schema]} schema: ${text}.`, evidence, basis: 'schema', refs: refs(list.map((item) => item.consumer)) }); }
   for (const worker of ['candidate', 'base'] as const) for (const itself of [false, true]) {
     const list = [...new Map(chains.needs.filter((need) => need.worker === worker && madeBy(chains, worker, 'base', [need.change]) === itself).map((need) => [`${need.symbol} ${need.ref.startByte}`, need])).values()];

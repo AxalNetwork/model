@@ -12,7 +12,7 @@ import ts from 'typescript';
 import { AxalError, digestOf, type Clock } from '#shared';
 import { checkStatement, replaySchema, STUDIOOS_DATABASES, type DatabaseRule, type Graph, type SchemaFinding, type SchemaImpact, type SymbolUse } from '../../graph/index.ts';
 import type { CommitSha, Digest, SourceRef } from '../../mirror/index.ts';
-import { evidenceChain, type ChainLimits, type ChainQuestion, type ChainStep, type EvidenceChain } from './chain.ts';
+import { evidenceChain, type ChainLimits, type ChainQuestion, type ChainStep, type EvidenceChain, type TestSends } from './chain.ts';
 import type { BlobReader } from './trace.ts';
 
 export const CHANGE_CHAINS = 'axal.change-chains/1' as const;
@@ -30,7 +30,7 @@ export type ReasonCode =
 export interface StageReason { code: ReasonCode; detail: string }
 /** `shown`: nothing that was left unread could change it. `partial`: links were found, and something stands open. `open`: no link. */
 export interface StageReading { stage: ChangeStage; state: 'shown' | 'partial' | 'open'; hops: string[]; because: StageReason[] }
-export interface ChangeHop { id: string; stage: ChangeStage | 'change'; from: string | null; edge: string; symbol: string; text: string; /** Other targets this link could have. */ ambiguity: number; ref: SourceRef }
+export interface ChangeHop { /** Only on a test: what it does with the request. */ sends?: TestSends; id: string; stage: ChangeStage | 'change'; from: string | null; edge: string; symbol: string; text: string; /** Other targets this link could have. */ ambiguity: number; ref: SourceRef }
 /** What was read of one request in one commit. Several walks can end in it. */
 export interface RequestReading { id: string; worker: 'base' | 'candidate'; commit: CommitSha; method: string; path: string; route: string; hops: ChangeHop[]; stages: StageReading[]; /** Digest of the evidence chain it comes from. Null when it was not read. */ chain: Digest | null }
 export interface ChangeWalk {
@@ -127,6 +127,8 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
   for (const item of impact.findings) {
     if (item.class === 'unknown' || item.class === 'unsupported') { open.push({ finding: item.id, class: item.class, worker: item.worker, schema: item.schema, changes: item.changes, what: item.what, ref: item.consumer.ref }); continue; }
     if (item.consumer.kind !== 'statement' && item.consumer.kind !== 'field') { inSchema.push({ finding: item.id, what: item.what, ref: item.consumer.ref }); continue; }
+    // Wrong by itself, so there is no change to walk from. The brief counts it.
+    if (!item.changes.length) continue;
     const worker = item.worker === 'base' ? 'base' : 'candidate';
     plant({ worker, class: item.class, symbol: item.consumer.symbol, ref: item.consumer.ref, text: `${item.consumer.text ?? ''}${item.consumer.kind === 'field' ? ` ${item.consumer.ref.startByte}` : ''}` }, item.changes, item.id, item.decides.map((one) => `${one.method} ${one.path}`));
   }
@@ -156,9 +158,11 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
   const unfit = await unfitOf(needs, impact, options, rules);
   // The other way round, a column that is new is one that goes away, and the report says who may miss it.
   const added = new Map(impact.changes.filter((change) => ADDED.has(change.kind)).map((change) => [JSON.stringify([change.database, change.kind.replace('added', 'dropped'), change.table, change.name]), change.id]));
+  // A rename is a rename in both directions. Only a text that could not be read is asked for, since the first report has the others.
+  const renamed = new Map(impact.changes.filter((change) => change.to !== null && (change.kind === 'column-renamed' || change.kind === 'table-renamed')).map((change) => [JSON.stringify(change.kind === 'table-renamed' ? [change.database, change.kind, change.to, change.table] : [change.database, change.kind, change.table, change.to]), change.id]));
   const onOld: ChangeChains['onOld'] = [];
   for (const item of back.findings) {
-    const changes = back.changes.flatMap((change) => { const id = item.changes.includes(change.id) ? added.get(JSON.stringify([change.database, change.kind, change.table, change.name])) : undefined; return id ? [id] : []; }).sort();
+    const changes = back.changes.flatMap((change) => { const id = item.changes.includes(change.id) ? added.get(JSON.stringify([change.database, change.kind, change.table, change.name])) ?? (item.class === 'unknown' ? renamed.get(JSON.stringify([change.database, change.kind, change.table, change.kind === 'table-renamed' ? change.to : change.name])) : undefined) : undefined; return id ? [id] : []; }).sort();
     // What SQLite refuses on the old schema stands in the first report already.
     if (!changes.length || (item.class !== 'unknown' && (item.class !== 'probable' || item.consumer.kind !== 'field'))) continue;
     const worker = item.worker === 'both' ? 'both' : item.worker === 'base' ? 'candidate' : 'base';
@@ -197,7 +201,7 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
       if (room <= 0) { cut = true; reached.add('hops'); continue; }
       room -= 1;
       kept.add(hop.id);
-      out.hops.push({ id: hop.id, stage, from: hop.from, edge: hop.edge, symbol: hop.symbol, text: hop.text, ambiguity: hop.ambiguity, ref: hop.ref });
+      out.hops.push({ id: hop.id, stage, from: hop.from, edge: hop.edge, symbol: hop.symbol, text: hop.text, ambiguity: hop.ambiguity, ref: hop.ref, ...(hop.sends ? { sends: hop.sends } : {}) });
     }
     out.stages = stagesOf(chain, out, cut);
     return out;

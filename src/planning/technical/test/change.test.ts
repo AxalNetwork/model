@@ -21,12 +21,13 @@ test('the order of release follows from how old and new fit together', async () 
     // Nothing breaks either way, so what takes something away comes last.
     'drop-unused': ['worker-first', 'possible', 'worker migration'],
     additive: ['migration-first', 'possible', 'migration worker'], 'additive-used': ['migration-first', 'possible', 'migration worker'], 'new-table': ['migration-first', 'possible', 'migration worker'],
-    'computed-column': ['migration-first', 'possible', 'migration worker'], 'computed-table': ['migration-first', 'possible', 'migration worker'], 'used-before': ['migration-first', 'possible', 'migration worker'],
+    'computed-column': ['migration-first', 'unknown', 'settle migration worker'], 'computed-table': ['migration-first', 'unknown', 'settle migration worker'], 'used-before': ['migration-first', 'possible', 'migration worker'],
     // Its own ADD COLUMN is refused where the migration has run, and whether the Worker takes that is not known.
     'made-by-worker': ['migration-first', 'unknown', 'settle migration worker'], 'copied-table': ['migration-first', 'possible', 'migration worker'],
     'required-column': ['in-steps', 'shown', 'expand switch contract'], 'common-column': ['worker-first', 'unknown', 'settle worker migration'], 'does-not-apply': ['blocked', 'shown', 'repair'],
     'drop-after-reader': ['worker-first', 'unknown', 'settle worker migration'],
     rename: ['in-steps', 'shown', 'expand switch contract'], unsupported: ['not-known', 'unknown', 'read'],
+    'dropped-view': ['worker-first', 'possible', 'worker migration'], 'wrong-by-itself': ['migration-first', 'possible', 'migration worker'],
   });
 });
 
@@ -53,7 +54,7 @@ test('SQLite agrees: `breaks` stands exactly where a statement of that Worker is
       if (cell.verdict === 'not-known') assert.ok(['unsupported', 'does-not-apply'].includes(name), at);
     }
   }
-  assert.deepEqual(unsure, ['computed-column: new/old at-risk unknown', 'computed-table: new/old at-risk unknown', 'made-by-worker: new/old at-risk possible']);
+  assert.deepEqual(unsure, ['computed-column: new/old at-risk unknown', 'computed-table: new/old at-risk unknown', 'made-by-worker: new/old at-risk possible', 'wrong-by-itself: new/old at-risk possible', 'wrong-by-itself: new/new at-risk possible']);
   assert.ok(checked > 400);
 });
 
@@ -73,7 +74,7 @@ test('`fits` only says that nothing was found, and what could not be looked up i
   const same = (await readChange(bench, { [SERVICE]: `${TREE[SERVICE]!}\n// nothing\n` })).brief;
   assert.deepEqual([same.rollout, same.compatibility.map((one) => `${one.verdict} ${one.evidence}`)], [{ order: 'none-needed', evidence: 'shown', steps: [] }, Array.from({ length: 4 }, () => 'fits shown')]);
 
-  for (const name of ['computed-column', 'computed-table']) { const { brief } = await readChange(bench, name); assert.equal(cell(brief, 'new', 'old'), 'at-risk unknown', name); assert.ok(brief.risks.some((risk) => risk.evidence === 'unknown' && /does not say whether it needs what the migration adds/.test(risk.text)), name); assert.ok(brief.unknowns.some((text) => /^1 finding could not be judged/.test(text))); }
+  for (const name of ['computed-column', 'computed-table']) { const { brief } = await readChange(bench, name); assert.equal(cell(brief, 'new', 'old'), 'at-risk unknown', name); assert.ok(brief.risks.some((risk) => risk.evidence === 'unknown' && /does not say whether it needs what the migration adds/.test(risk.text)), name); assert.ok(brief.unknowns.some((text) => /^2 findings could not be judged/.test(text))); }
   // A copy of a table with its plain columns is read. A column that it lacks is never `fits`, and SQLite refuses it.
   const copy = await readChange(bench, 'copied-table');
   assert.deepEqual([copy.impact.gaps, copy.brief.compatibility.map((one) => `${one.worker}/${one.schema} ${one.verdict}`)], [[], ['old/old fits', 'old/new fits', 'new/old breaks', 'new/new fits']]);
@@ -271,7 +272,7 @@ test('each risk and part says how it is known, and what stays open is counted', 
     const { brief, chains, impact } = await readChange(bench, name);
     assert.deepEqual([brief.chains.walks, brief.chains.complete, brief.chains.unresolved], [chains.counts.walks, chains.counts.complete, chains.counts.unresolved]);
     assert.ok([...brief.risks, ...brief.dependencies.parts].every((one) => ['shown', 'possible', 'unknown'].includes(one.evidence)));
-    for (const [cls, evidence] of [['definite', 'shown'], ['probable', 'possible'], ['unknown', 'unknown'], ['unsupported', 'unknown']] as const) if (impact.counts[cls]) assert.ok(brief.risks.some((risk) => risk.basis === 'schema' && risk.evidence === (name === 'made-by-worker' ? 'possible' : evidence)), `${name} ${cls}`);
+    for (const [cls, evidence] of [['definite', 'shown'], ['probable', 'possible'], ['unknown', 'unknown'], ['unsupported', 'unknown']] as const) if (impact.findings.some((item) => item.class === cls && (item.changes.length > 0 || item.consumer.kind !== 'statement'))) assert.ok(brief.risks.some((risk) => risk.basis === 'schema' && risk.evidence === (name === 'made-by-worker' ? 'possible' : evidence)), `${name} ${cls}`);
     const text = renderChangeBrief(brief);
     assert.doesNotMatch(text, /\bis safe\b|vulnerab|guarante|undefined|\[object/i);
     assert.match(text, /The full suite is always required/);
@@ -352,4 +353,79 @@ test('the sample of drops is the same each time and takes only what SQLite lets 
   const db = openDatabase(':memory:', { clock });
   for (const text of (sql + dropSql(drops)).split(';\n').filter(Boolean)) db.run(text);
   assert.throws(() => dropSample(schema, 0), code('INVALID_INPUT'));
+});
+
+/** The verdicts of a change of the schema, with statements that only the old or only the new Worker has. */
+const judged = async (change: { first?: string; sql: string; old?: string[]; new?: string[] }) => {
+  const body = (list: string[]): string => TREE[SERVICE]! + list.map((text, i) => `export async function extra${i}(env: Env, name: string): Promise<void> {\n  await env.DB.prepare(${text}).run();\n}\n`).join('');
+  const read = await readChange(bench, { [MIGRATION]: change.sql, [SERVICE]: body(change.new ?? []) }, {}, { ...TREE, [FIRST]: TREE[FIRST]! + (change.first ?? ''), [SERVICE]: body(change.old ?? []) });
+  return { ...read, cells: read.brief.compatibility.map((one) => `${one.verdict} ${one.evidence}`) };
+};
+const VIEW = 'CREATE VIEW v AS SELECT id, label FROM notes;\n';
+
+test('a view that a Worker reads and the migration drops or replaces is a break', async () => {
+  const read = "'SELECT label FROM v'";
+  const cells = async (sql: string): Promise<string[]> => (await judged({ first: VIEW, sql, old: [read] })).cells;
+  assert.deepEqual(await cells('DROP VIEW v;\n'), ['fits possible', 'breaks shown', 'fits possible', 'fits possible']);
+  assert.deepEqual(await cells('DROP VIEW v;\nCREATE VIEW v AS SELECT id FROM notes;\n'), ['fits possible', 'breaks shown', 'fits possible', 'fits possible']);
+  assert.deepEqual(await cells('DROP VIEW v;\nCREATE TABLE v (k INTEGER);\n').then((all) => all[1]), 'breaks shown');
+  // A file that the commit leaves as it is has to be found through the view.
+  assert.deepEqual((await judged({ first: VIEW, sql: 'DROP VIEW v;\n', old: [read], new: [read] })).cells, ['fits possible', 'breaks shown', 'fits possible', 'breaks shown']);
+  // The new Worker needs what the new view has.
+  assert.deepEqual((await judged({ first: 'CREATE VIEW v AS SELECT id FROM notes;\n', sql: `DROP VIEW v;\n${VIEW}`, new: [read] })).cells, ['fits possible', 'fits possible', 'breaks shown', 'at-risk possible']);
+});
+
+test('a write to a table whose parent goes is found, although the table itself does not change', async () => {
+  const write = ["'INSERT INTO q VALUES (1, 1)'"];
+  const { cells } = await judged({ first: 'CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE q (id INTEGER, p INTEGER REFERENCES p(id));\n', sql: 'DROP TABLE p;\n', old: write, new: write });
+  assert.deepEqual([cells[0], cells[2]], ['fits possible', 'fits possible']);
+  assert.deepEqual([cells[1], cells[3]], ['at-risk possible', 'at-risk possible'], 'the database decides whether it enforces keys');
+});
+
+test('a statement whose text was not read is counted, and leaves no `fits` where the schema lacks something or changed', async () => {
+  const UNTOLD = ['name', "['SELECT legacy_code', 'FROM notes'].join(' ')", "(() => { let q = 'SELECT legacy_code'; q += ' FROM notes'; return q; })()"];
+  const drop = await judged({ sql: 'ALTER TABLE notes DROP COLUMN legacy_code;\n', old: UNTOLD });
+  assert.deepEqual(drop.cells, ['fits possible', 'at-risk unknown', 'fits possible', 'fits possible']);
+  assert.match(drop.brief.compatibility[1]!.because.join(), /3 calls of prepare or exec whose SQL text was not read/);
+  assert.ok(drop.brief.risks.some((risk) => risk.evidence === 'unknown' && risk.text.startsWith('3 calls of prepare or exec in the old Worker')));
+  assert.equal(drop.impact.combinations[1]!.verdict, 'at-risk');
+  const add = await judged({ sql: 'CREATE TABLE note_events (id INTEGER PRIMARY KEY);\n', new: ['name'] });
+  assert.deepEqual(add.cells, ['fits possible', 'fits possible', 'at-risk unknown', 'at-risk unknown']);
+  // What a constant, a list or an object holds is read, and a regular expression runs no SQL.
+  const EXTRA = 'cloudflare-worker/src/extra.ts';
+  const text = "import type { Env } from './env.ts';\nimport { FAR } from './far.ts';\nconst ONE = 'SELECT id FROM notes';\nconst ALL = { a: 'SELECT id FROM users' };\nconst LIST = ['SELECT id FROM boards', ONE];\nexport async function all(env: Env, on: boolean): Promise<void> {\n  await env.DB.prepare(on ? ONE : ALL.a).run();\n  await env.DB.prepare(FAR).run();\n  for (const sql of LIST) await env.DB.prepare(sql).run();\n  await Promise.all(LIST.map((sql) => env.DB.prepare(sql).run()));\n  /a/.exec(String(on));\n}\n";
+  const change = (code_: string): Tree => ({ [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\n', [EXTRA]: code_, 'cloudflare-worker/src/far.ts': "export const FAR = 'SELECT role FROM users';\n" });
+  assert.equal((await readChange(bench, change(text))).impact.untold.length, 0);
+  // The nearest name counts, not the constant of the file.
+  assert.equal((await readChange(bench, change(text.replace('on: boolean', 'on: boolean, ONE: string').replace('const LIST = [', 'let LIST = [')))).impact.untold.length, 3);
+});
+
+test('a new statement that is wrong on both schemas is never `fits`, and one that was there before is not blamed on the change', async () => {
+  const sql = 'ALTER TABLE notes ADD COLUMN color TEXT;\n';
+  for (const text of ["'UPDATE notes SET colour = 1'", "'SELECT id FROM nowhere'", "'UPDATE boards SET colour = 1'"]) assert.deepEqual((await judged({ sql, new: [text] })).cells, ['fits possible', 'fits possible', 'at-risk possible', 'at-risk possible'], text);
+  const right = await judged({ sql, new: ["'UPDATE notes SET color = 1'"] });
+  assert.deepEqual(right.cells, ['fits possible', 'fits possible', 'breaks shown', 'fits possible']);
+  const same = ["'UPDATE notes SET colour = 1'"];
+  assert.deepEqual((await judged({ sql, old: same, new: same })).impact.findings, []);
+  // Also when no schema changes at all.
+  const none = await judged({ sql: '-- nothing\n', new: same });
+  assert.deepEqual([none.impact.changes, none.cells[3], none.brief.rollout.evidence], [[], 'at-risk possible', 'possible']);
+});
+
+test('a text put together at run time that may meet a new part is unknown on the new schema too', async () => {
+  for (const [sql, text] of [['CREATE TABLE note_events (id INTEGER PRIMARY KEY);\n', '`SELECT colour FROM ${name}`'], ['ALTER TABLE notes ADD COLUMN color TEXT;\n', '`UPDATE notes SET ${name} = 1`']] as const) assert.deepEqual((await judged({ sql, new: [text] })).cells, ['fits possible', 'fits possible', 'at-risk unknown', 'at-risk unknown'], text);
+});
+
+test('a test counts by what it does with the request, and one without a method does not count', async () => {
+  const CLOSE = 'cloudflare-worker/test/close.fixture.ts';
+  const { chains, brief } = await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', [CLOSE]: TREE[CLOSE]!.replace("method: 'POST'", 'method: process.env.HOW') });
+  const hops = chains.requests.flatMap((request) => request.hops).filter((hop) => hop.symbol === CLOSE && hop.id.startsWith('test:'));
+  assert.ok(hops.some((hop) => hop.sends === 'no-method'));
+  assert.equal(brief.tests.first.some((one) => one.path === CLOSE && one.why.some((why) => why.startsWith('POST '))), false);
+  // The words are for a person. Other words change nothing.
+  const { impact, chains: whole } = await readChange(bench, 'drop-with-reader');
+  const { digest: _, ...rest } = structuredClone(whole);
+  for (const request of rest.requests) for (const hop of request.hops) if (hop.stage === 'test') hop.text = 'other words';
+  const said = changeBrief({ impact, chains: { ...rest, digest: digestOf(rest) } }).tests.first;
+  assert.deepEqual(said.map((one) => one.path), changeBrief({ impact, chains: whole }).tests.first.map((one) => one.path));
 });

@@ -119,7 +119,7 @@ test('who needs what the migration adds: both Workers are asked, and only code t
 test('a statement that may need what the migration adds is not judged, and is told with its Worker and schema', async () => {
   for (const name of ['computed-column', 'computed-table']) {
     const { chains, tree } = await readChange(bench, name);
-    assert.deepEqual([chains.unjudged.map((item) => [item.class, item.worker, item.schema, item.changes]), chains.quiet, chains.walks.length], [[['unknown', 'candidate', 'base', chains.unjudged[0]!.changes]], [], 0], name);
+    assert.deepEqual([chains.unjudged.map((item) => [item.class, item.worker, item.schema, item.changes]), chains.quiet, chains.walks.length], [(['candidate', 'base'] as const).map((schema) => ['unknown', 'candidate', schema, chains.unjudged[0]!.changes]), [], 0], name);
     const { ref } = chains.unjudged[0]!;
     assert.equal(ref.commit, chains.candidate);
     assert.match(Buffer.from(tree[ref.path]!).subarray(ref.startByte, ref.endByte).toString(), /\$\{/);

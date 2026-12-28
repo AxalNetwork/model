@@ -157,6 +157,24 @@
     "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_copy AS SELECT * FROM notes;\n",
     "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nexport async function copied(env: Env): Promise<void> { await env.DB.prepare('SELECT legacy_code FROM note_copy').first(); }\n"
    }
+  },
+  "dropped-view": {
+   "about": "The old Worker reads a view that the migration drops, and the new one does not.",
+   "before": {
+    "cloudflare-worker/sql/migrations/001_notes.sql": "CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL);\nCREATE TABLE user_sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id));\nCREATE TABLE notes (id INTEGER PRIMARY KEY, owner_user_id INTEGER NOT NULL REFERENCES users(id), closed_at TEXT, pinned_at TEXT, label TEXT, legacy_code TEXT);\nCREATE TABLE boards (id INTEGER PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT);\nCREATE VIEW open_notes AS SELECT id, label FROM notes WHERE closed_at IS NULL;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nexport async function openNotes(env: Env): Promise<void> {\n  await env.DB.prepare('SELECT id, label FROM open_notes').run();\n}\n"
+   },
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "DROP VIEW open_notes;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   }
+  },
+  "wrong-by-itself": {
+   "about": "The new Worker names a column that neither schema has.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes ADD COLUMN color TEXT;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nexport async function paint(env: Env): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET colour = 1').run();\n}\n"
+   }
   }
  }
 }

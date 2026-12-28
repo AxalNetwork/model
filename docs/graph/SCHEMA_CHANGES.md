@@ -61,6 +61,9 @@ findings with the comparison quoted, and never hidden.
   a value without a parent is now refused. So are deletes of the parent, with what happens to the child rows now and before. This holds if the database enforces keys, as D1 does.
 - **Text that a condition chooses.** In `prepare(all ? A : B)`, and in `const text = all ? A : B`, both texts are checked against the database that runs them. A constant that two databases run stays `unknown`.
 - **Old and new.** All four combinations of Worker and schema are checked, and the release order follows from them.
+- **Views.** A statement that reads a view which is dropped, or made again without a column, does not fit. So does a write to a table whose key points to a table that went.
+- **New statements.** What only the candidate has is checked against both schemas. A fault that no change explains is a `probable` finding without a change, also when no schema changes.
+- **Text that was not read.** `untold` lists each call of `prepare` or `exec` whose SQL is not written where it can be read, with the schemas it may not fit. No combination with such a call is `fits`.
 - **Whole rows.** After `SELECT *`, reads of the column in the function and its callers, two steps up, are `probable`. If at most three
   tables have a column of that name, every other read of it in the Worker is listed as `unknown`.
 
@@ -74,7 +77,7 @@ findings with the comparison quoted, and never hidden.
 | 19,241 statements of its Worker against that schema | 13 do not fit. A person has to look at them |
 | Foreign keys of StudioOS at `2a85ae8` | 2,218 are read. None points to a table that is gone |
 | Statements whose binding is found beside them or through their constant, at `2a85ae8` | 15,322 of 19,279. Before constants were followed: 14,838 |
-| `f1bd610` to `2a85ae8`, a real change | One new table and its index. Old and new fit in all four combinations |
+| `f1bd610` to `2a85ae8`, a real change | One new table and its index. Nothing definite. No combination is `fits`, because 417 calls of the old Worker and 426 of the new one have a text that was not read. 14 statements of the new Worker need the table first |
 | `d442e70` to `f1bd610`, a real change | 2 definite: the new Worker needs the migration first. Nothing breaks for the old Worker |
 | What-if: rename `team_agents.sponsor_user_id` | 26 definite, 33 probable, 136 unknown. 14 of them decide who is let in |
 | The same, reading every statement instead of those near the table | The same findings |
@@ -88,6 +91,6 @@ A report takes about 20 s and 1.1 GB, or 42 s with guards.
 
 - It does not know the rows. Whether a new `NOT NULL` or unique key fits them has to be checked on a copy.
 - It lists index changes and says nothing about speed.
-- A clause that is put together at run time can join a changed table. That is not seen.
+- A clause that is put together at run time can join a changed table. That is not seen. More places where `fits` is said wrongly are in the [limits of the brief](../planning/CHANGE_BRIEFS.md#limits).
 - Python files that name a changed table are listed, not checked.
 - Dropping a trigger, a `PRAGMA` other than `legacy_alter_table` and `foreign_keys`, deferred keys and `ON UPDATE` are not modelled beyond what is named above. A rebuild of a table with a new key also fails if a row without a parent is there already.
