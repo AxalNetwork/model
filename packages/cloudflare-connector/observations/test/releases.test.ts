@@ -5,7 +5,7 @@ import { bindVersion, compareRelease, historyProblem, previousDeployment, valida
 
 const T = Date.parse('2026-12-20T00:00:00.000Z'); const at = (hour: number): string => toUtc(T + hour * 3_600_000);
 const d = (hour: number, ...versions: [string, number][]): Deployment => ({ at: at(hour), versions: versions.map(([ref, percentage]) => ({ ref, percentage })) });
-const read = (deployments: readonly Deployment[], over: object = {}): ReleaseHistory => ({ state: 'read', complete: true, deployments, ...over });
+const read = (deployments: readonly Deployment[], over: object = {}): ReleaseHistory => ({ state: 'read', complete: true, readAt: at(100), deployments, ...over });
 const window = (from: number, to: number) => ({ from: at(from), to: at(to) });
 const A = d(0, ['ver_a', 100]); const B = d(10, ['ver_b', 100]); const again = d(20, ['ver_a', 100]);
 /** A, then B, then A again. */
@@ -28,7 +28,7 @@ const UNBOUND: [string, [number, number], ReleaseHistory, UnboundReason][] = [
   ['with a share that is text', [12, 13], read([{ at: at(10), versions: [{ ref: 'ver_b', percentage: '100' as never }] }, A]), 'traffic_invalid'], ['with one version twice', [12, 13], read([d(10, ['ver_b', 50], ['ver_b', 50]), A]), 'version_repeated'],
   ['with an entry without versions', [12, 13], read([{ at: at(10), versions: [] }, A]), 'history_malformed'], ['with an entry without a time', [12, 13], read([{ at: 'yesterday', versions: B.versions }, A]), 'history_malformed'], ['with an empty entry', [12, 13], read([null as never]), 'history_malformed'], ['with a list that is none', [12, 13], read(null as never), 'history_malformed'],
   ['with a history that is not complete', [12, 13], read([B, A], { complete: false }), 'history_unknown'], ['without a history', [12, 13], { state: 'unknown', reason: 'gaps' }, 'history_unknown'], ['without a deployment', [12, 13], read([]), 'history_unknown'],
-  ['with a history read before the window ended', [12, 13], read([B, A], { readAt: at(12.5) }), 'history_outdated'], ['with a history read at no time', [12, 13], read([B, A], { readAt: 'x' }), 'history_malformed'],
+  ['with a history read before the window ended', [12, 13], read([B, A], { readAt: at(12.5) }), 'history_outdated'], ['with a history that does not say when it was read', [12, 13], read([B, A], { readAt: undefined }), 'history_undated'], ['with a history read at no time', [12, 13], read([B, A], { readAt: 'x' }), 'history_malformed'],
 ];
 for (const [name, [from, to], history, reason] of UNBOUND) test(`a window ${name} has no version, and never proves the current one`, () => {
   assert.deepEqual(bindVersion(window(from, to), history), { state: 'unbound', reason }); assert.equal(validatesCurrent(window(from, to), history), false);

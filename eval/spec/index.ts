@@ -7,4 +7,6 @@ export * from './stats.ts';
 export * from './graders.ts';
 export * from './score.ts';
 export * from './adjudicate.ts';
+export * from './stop-manifest.ts';
+export * from './abstention.ts';
 export * from './source.ts';

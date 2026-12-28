@@ -113,7 +113,8 @@ test('a pass after a failure on the same sealed set does not count, also when th
   assert.deepEqual(state(failed), ['insufficient', ['CONTRADICTED']]);
   assert.deepEqual(state(failed, { withdrawals: [{ target: 'run-0', at: OLD }] }), ['insufficient', ['CONTRADICTED']]);
   assert.deepEqual(state({ ...failed, gatesPassed: true }), ['qualified', []], 'two runs that agree');
-  for (const over of [{ modelDigest: D('other') }, { specialty: 'd1_sql' as const }, { packDigest: D('older pack') }, { hardwareTier: 'small-24' }]) assert.deepEqual(state({ ...failed, ...over }), ['qualified', []], JSON.stringify(over));
+  for (const over of [{ modelDigest: D('other') }, { specialty: 'd1_sql' as const }, { packDigest: D('older pack') }]) assert.deepEqual(state({ ...failed, ...over }), ['qualified', []], JSON.stringify(over));
+  assert.deepEqual(state({ ...failed, hardwareTier: 'small-24' }), ['insufficient', ['CONTRADICTED']], 'the set has been tried, whatever the machine');
 });
 
 test('a synthetic pass is visible in a test and nowhere else', () => {

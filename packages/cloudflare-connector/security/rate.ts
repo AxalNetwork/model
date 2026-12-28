@@ -6,15 +6,22 @@ import type { Environment, RateKind, RatePort, RateScope } from '../architecture
 import { parseRatePolicies, parseRatePolicy, RATE_WINDOW_MS, ratePolicyDigest, type RatePolicy } from './policy.ts';
 import { StateFile } from './state-file.ts';
 
-/** `Ratelimit: "default";r=0;t=30` says that nothing is left for 30 seconds. Otherwise 0. */
+/**
+ * `Ratelimit: "default";r=0;t=30` says that nothing is left for 30 seconds. Otherwise 0. The header is a list, and one
+ * limit without anything left stops the next request whatever the others allow, so the longest of those waits counts.
+ */
 export function exhaustedMs(headers: Readonly<Record<string, string>>): number {
-  const left = /;\s*r=(\d{1,9})\s*;\s*t=(\d{1,6})/.exec(headers['ratelimit'] ?? '');
-  return left && Number(left[1]) === 0 ? Number(left[2]) * 1000 : 0;
+  const of = (limit: string, name: 'r' | 't'): number | null => { const v = new RegExp(`;\\s*${name}=(\\d+)\\s*(?:;|$)`).exec(limit)?.[1]; return v === undefined ? null : Number(v); };
+  return Math.max(0, ...(headers['ratelimit'] ?? '').split(',').map((limit) => (of(limit, 'r') === 0 ? (of(limit, 't') ?? 0) * 1000 : 0)));
+}
+/** How long the answer asks to wait before another attempt, or null. A date is no answer that this reads. */
+export function adviceMs(headers: Readonly<Record<string, string>>): number | null {
+  const text = headers['retry-after']?.trim() ?? '';
+  return /^\d{1,6}$/.test(text) ? Number(text) * 1000 : null;
 }
 /** After a refusal for the rate. Without advice, wait as long as Cloudflare blocks a client that went over the limit. */
 export function refusedMs(headers: Readonly<Record<string, string>>): number {
-  const text = headers['retry-after'];
-  return Math.max(1000, text !== undefined && /^\d{1,6}$/.test(text.trim()) ? Number(text) * 1000 : RATE_WINDOW_MS);
+  return Math.max(1000, adviceMs(headers) ?? RATE_WINDOW_MS);
 }
 
 /** What all processes of one host must agree on, besides the rate. */
