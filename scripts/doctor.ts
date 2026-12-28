@@ -93,10 +93,12 @@ export function commands(root = ROOT): Command[] {
   return [...scripts.map((s) => ({ file: 'package.json', line: `npm run ${s}` })), ...found];
 }
 
-const TABLES = ['docs/operations/README.md', 'docs/operations/questions.md', 'docs/operations/recovery.md', 'docs/operations/main-policy.md'];
+const GUIDES = 'docs/operations';
+/** Every guide in the folder, so a new one is found without a change here. */
+const tables = (root: string): string[] => readdirSync(join(root, GUIDES)).filter((f) => f.endsWith('.md')).sort().map((f) => `${GUIDES}/${f}`);
 /** The guides hold the advice. This finds the row, so there is only one text to keep right. */
 export function explain(code: string, root = ROOT): { file: string; advice: string }[] {
-  return TABLES.flatMap((file) => read(file, root).split('\n').flatMap((l) => {
+  return tables(root).flatMap((file) => read(file, root).split('\n').flatMap((l) => {
     const cells = l.split(/(?<!\\)\|/).map((c) => c.trim());
     return cells.length >= 4 && cells[1]!.split(/[,\s]+/).includes(`\`${code}\``) ? [{ file, advice: cells.slice(2, -1).join('. ').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1 ($2)') }] : [];
   }));
