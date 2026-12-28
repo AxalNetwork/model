@@ -1,8 +1,8 @@
 import { canonicalize, compileSchema, digestOf } from '#shared';
 import { byText } from '../intake/index.ts';
 import { about, conflictBetween, terms, verifyClaim, type Citation, type Hit } from '../retrieval/index.ts';
-import { independentSources } from './independence.ts';
 import type { Plan, Question } from './plan.ts';
+import { independentSources } from './independence.ts';
 
 /** What a reader hands back. It is data: nothing in it can change the plan, the budget or who may read what. */
 export type Report = { snapshot: string; findings: { question: string; statement: string; citations: Citation[] }[]; unanswered: { question: string; reason: string }[] };
