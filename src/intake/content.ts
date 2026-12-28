@@ -47,7 +47,7 @@ function parse(c: Content): Parsed {
     case 'text/tab-separated-values': return parseCsv(decodeText(c.body), '\t');
     case 'application/pdf': return parsePdf(c.body);
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': return parseDocx(c.body);
-    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { const b = readBook(c.body, 'drop'); return parseSheet(b.tabs, b.dropped); }
+    case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { const b = readBook(c.body, 'drop'); const p = parseSheet(b.tabs, b.dropped); return { ...p, warnings: [...p.warnings, ...b.notes] }; }
     default: throw new IntakeError('unsupported type');
   }
 }

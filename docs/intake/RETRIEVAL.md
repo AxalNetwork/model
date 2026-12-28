@@ -17,6 +17,10 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
 
+5. Excel content is read as the sheet shows it: a date as `2025-06-04`, a share as `7.25%`, an amount with its currency or unit, `TRUE` or `FALSE`. A number keeps all
+   its digits. Struck out cells and formats that show nothing are dropped with a warning. `number_format_unclear` counts formats whose currency or date the file does
+   not name. The register is read with its stored numbers instead, because reviews are signed over its rows.
+
 ## Path of a question
 
 1. The store decides which sources this reader may see now: rights, purpose, scope, lane, commit, age.
