@@ -76,7 +76,7 @@ const CACHE: readonly Migration[] = [{
 /** What a cached value came from. Without it, a withdrawal could not find the copy. */
 export type CacheOrigin = {
   /** With the digest of the whole file, as `toRecords` returns it. A bare key counts as unknown bytes, so any withdrawal that names bytes hides the value. */
-  sources: (string | { key: string; file: string | null })[];
+  sources: (string | { key: string; file: string | null; /** The place in a document, as in `page 3`. Without it, a file with a held page hides the value. */ at?: string })[];
   lessons: string[];
 };
 const gone = (s: CacheOrigin['sources'][number], ledger: LedgerEntry[]): boolean => {
@@ -93,8 +93,11 @@ export class TaskCache {
     const body = canonicalize(value);
     this.#db.run('INSERT OR REPLACE INTO cache VALUES (?,?,?,?,?,?,?)', [this.#task, key, body, digestOf({ body, origin }), canonicalize(origin.sources), canonicalize(origin.lessons), toUtc(this.#clock.nowMs() + ttlMs)]);
   }
-  /** `standing` says whether a lesson is still served. A value built on one that is not counts as absent. */
-  get(key: string, read: () => LedgerEntry[], standing: (lesson: string) => boolean): { value: unknown; trust: 'unreviewed' } | null {
+  /**
+   * `standing` says whether a lesson is still served. A value built on one that is not counts as absent. `serves` says the same of a source, and the index
+   * answers it: a page can be held back later although nobody withdrew the file.
+   */
+  get(key: string, read: () => LedgerEntry[], standing: (lesson: string) => boolean, serves?: (source: { key: string; file: string | null; at?: string }) => boolean): { value: unknown; trust: 'unreviewed' } | null {
     const ledger = readLedger(read);
     this.#db.transaction(() => remember(this.#db, ledger));
     const r = this.#db.get('SELECT * FROM cache WHERE task=? AND key=?', [this.#task, key]);
@@ -102,6 +105,7 @@ export class TaskCache {
     const sources = JSON.parse(String(r['sources'])) as CacheOrigin['sources'], lessons = JSON.parse(String(r['lessons'])) as string[];
     if (digestOf({ body: String(r['body']), origin: { sources, lessons } }) !== r['digest']) return null;
     if (sources.some((s) => gone(s, ledger)) || !lessons.every(standing)) return null;
+    if (serves && !sources.every((s) => serves(typeof s === 'string' ? { key: s, file: null } : s))) return null;
     return { value: JSON.parse(String(r['body'])), trust: 'unreviewed' };
   }
   sweep(): number { return this.#db.run('DELETE FROM cache WHERE expires_at <= ?', [nowUtc(this.#clock)]).changes; }

@@ -47,7 +47,7 @@ Memory gives `boundGuard` the same scope and the number of published cases. The 
 ## Identity and authority (issue #4)
 
 Use `signedMemory`: it wires all of this. `Trust` has two fields that a hand-written one must now also have, `mayUse` for rights and
-`independent` for controllers. Leaving either out refuses every lesson.
+`independent` for controllers. It is asked about whoever reviews and about whoever admits. Leaving either out refuses every lesson.
 
 `signedTrust` in `src/memory/signed.ts` uses four things from `security/`: `isAuthentic`, `mayDecide`, `signatureRefusal` and the
 directory. All exist since [PR 56](https://github.com/AxalNetwork/model/pull/56), and the policy allows `memory.*`, `research.read`

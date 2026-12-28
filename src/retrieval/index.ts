@@ -11,7 +11,7 @@ export { evaluate, gives, needsOf, ratio, THRESHOLD, type Case, type CaseSet, ty
 export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, type FindResult, type Ranking, type Strategy } from './find.ts';
 export { MODEL_BOUNDS, RERANK, rerankDigest, type Features, type ModelBounds, type ModelFault, type Moved, type Reranked, type RerankConfig } from './rerank.ts';
 export { placesFor, type CodeGraph } from './graph.ts';
-export { toRecords, type RecordContext, type SourceKey } from './records.ts';
+export { toRecords, type Origin, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';
 export { ANSWER_BUDGET, EvidenceStore, type AnswerBudget, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
 export { syncResearch, type SyncReceipt } from './sync.ts';

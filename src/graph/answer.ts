@@ -26,11 +26,14 @@ export interface EngineeringAnswer {
 }
 /** Answers "what does this route check", which needs more than the graph. `src/workflows/map` has one. */
 export type RouteChecks = (method: string, path: string) => Promise<{ statements: Statement[]; missing: EngineeringAnswer['completeness']['missing'] }>;
+/** Answers "follow this request from the page to the tests". `src/workflows/map` has one too. */
+export type RequestChain = RouteChecks;
+export interface AnswerOptions { checks?: RouteChecks; chain?: RequestChain }
 type Part = Pick<QueryResult<unknown>, 'gaps' | 'truncated'> & { outcome?: QueryResult<unknown>['outcome']; statements: Statement[] };
 
 const NAME = "[`'\"]?([\\w$.#/~:@ -]+?)[`'\"]?";
 const METHOD = '(GET|POST|PUT|PATCH|DELETE)\\s+(/\\S*?)';
-interface Form { id: string; example: string; pattern: RegExp; run(graph: GraphQueries, match: string[], checks?: RouteChecks): Part | Promise<Part> }
+interface Form { id: string; example: string; pattern: RegExp; run(graph: GraphQueries, match: string[], options: AnswerOptions): Part | Promise<Part> }
 const say = (edge: GraphEdge, text: string): Statement => ({ text, symbol: edge.from.includes('#') ? edge.from : null, evidence: edge.ref });
 const from = <T>(result: QueryResult<T>, map: (item: T) => Statement): Part => ({ gaps: result.gaps, truncated: result.truncated, outcome: result.outcome, statements: result.results.map(map) });
 const define = (node: SymbolNode): Statement => ({ text: `${node.kind} ${node.qualifiedName} is defined in ${node.ref.path}${node.status === 'production' ? '' : ` (${node.status})`}`, symbol: node.id, evidence: node.ref });
@@ -46,11 +49,18 @@ function withSymbol(graph: GraphQueries, name: string, run: (id: string) => Part
 
 const FORMS: Form[] = [
   { id: 'route-checks', example: 'what does POST /api/x check', pattern: new RegExp(`^(?:what|who) (?:does|may call|can call|guards|protects) ${METHOD}(?: check| require| refuse)?$`, 'i'),
-    run: async (graph, [method, path], checks) => {
+    run: async (graph, [method, path], { checks }) => {
       const route = graph.route(method!, path!);
       if (!route.results.length || !checks) return { gaps: [...route.gaps, ...(checks ? [] : [{ reason: 'the workflow tracer is not connected, so the checks were not read', count: 1, examples: [] }])], truncated: false, outcome: 'not-found', statements: [] };
       const { statements, missing } = await checks(method!, path!);
       return { gaps: missing, truncated: false, statements };
+    } },
+  { id: 'evidence-chain', example: 'follow POST /api/x from the page to the tests', pattern: new RegExp(`^(?:follow|trace|explain) ${METHOD}(?: from (?:the )?(?:page|frontend|react) to (?:the )?(?:tests?|database))?$`, 'i'),
+    run: async (graph, [method, path], { chain }) => {
+      const route = graph.route(method!, path!);
+      if (!route.results.length || !chain) return { gaps: [...route.gaps, ...(chain ? [] : [{ reason: 'the workflow tracer is not connected, so the request was not followed', count: 1, examples: [] }])], truncated: false, outcome: 'not-found', statements: [] };
+      const { statements, missing } = await chain(method!, path!);
+      return { gaps: missing, truncated: missing.some((gap) => /limit|left out|time ran out/.test(gap.reason)), statements };
     } },
   { id: 'route', example: 'which route serves GET /api/x', pattern: new RegExp(`^(?:which|what) (?:route|handler|code) (?:serves|answers|handles) ${METHOD}$`, 'i'),
     run: (graph, [method, path]) => { const result = graph.route(method!, path!); return from(result, (view) => ({ text: `${view.path} is answered by ${view.route.qualifiedName}, behind ${view.middleware.length} middleware`, symbol: view.route.id, evidence: view.route.ref })); } },
@@ -65,12 +75,12 @@ const FORMS: Form[] = [
   { id: 'decisions', example: 'which decisions cover path/to/file.ts', pattern: new RegExp(`^(?:which|what) decisions (?:cover|name|apply to|explain) ${NAME}$`, 'i'), run: (graph, [path]) => from(graph.decisions(path!), (edge) => say(edge, `${edge.from} ${edge.kind} ${edge.to ?? edge.label}`)) },
   { id: 'table-keys', example: 'which keys does table projects have', pattern: /^(?:which|what) (?:keys|constraints|foreign keys) does (?:the )?table [`'"]?(\w+)[`'"]? have$/i, run: (graph, [table]) => from(graph.tableKeys(table!), (edge) => say(edge, `${edge.kind} on ${edge.from.slice(6)} ${edge.label}${edge.kind === 'foreign-key' ? ` to ${edge.to?.slice(6) ?? 'an unknown table'}` : ''}`)) },
   { id: 'table', example: 'which code writes table projects', pattern: /^(?:which|what) (code|migrations?) (?:writes?|reads?|changes?|creates?|uses?) (?:the )?table [`'"]?(\w+)[`'"]?$/i,
-    run: (graph, [who, table], _checks) => { const result = graph.tableHistory(table!); const ddl = /^migration/i.test(who!); return from({ ...result, outcome: undefined as never, results: result.results.filter((edge) => ['creates', 'alters', 'drops'].includes(edge.kind) === ddl) }, (edge) => say(edge, `${edge.from} ${edge.kind} ${table!.toLowerCase()}`)); } },
+    run: (graph, [who, table]) => { const result = graph.tableHistory(table!); const ddl = /^migration/i.test(who!); return from({ ...result, outcome: undefined as never, results: result.results.filter((edge) => ['creates', 'alters', 'drops'].includes(edge.kind) === ddl) }, (edge) => say(edge, `${edge.from} ${edge.kind} ${table!.toLowerCase()}`)); } },
   { id: 'tool', example: 'what does tool mail_draft require', pattern: new RegExp(`^what does (?:the )?tool ${NAME} (?:require|need)$`, 'i'), run: (graph, [name]) => { const result = graph.tools(name!); return { ...from(result, () => ({}) as Statement), statements: result.results.flatMap((view) => (view.requires.length ? view.requires.map((edge) => say(edge, `${view.tool.name} declares ${edge.to ?? edge.label}`)) : [{ text: `${view.tool.name} declares no scope or access level`, symbol: view.tool.id, evidence: view.tool.ref }])) }; } },
 ];
 export const QUESTION_FORMS: readonly { id: string; example: string }[] = FORMS.map(({ id, example }) => ({ id, example }));
 
-export async function answerQuestion(graph: GraphQueries, question: string, options: { checks?: RouteChecks } = {}): Promise<EngineeringAnswer> {
+export async function answerQuestion(graph: GraphQueries, question: string, options: AnswerOptions = {}): Promise<EngineeringAnswer> {
   const info = graph.info();
   const text = question.slice(0, 500).replace(/\s+/g, ' ').trim().replace(/[?.]+$/, '');
   const finish = (form: string | null, status: EngineeringAnswer['status'], part: Part): EngineeringAnswer => {
@@ -82,7 +92,7 @@ export async function answerQuestion(graph: GraphQueries, question: string, opti
     const match = form.pattern.exec(text);
     if (!match) continue;
     let part: Part;
-    try { part = await form.run(graph, match.slice(1), options.checks); } catch (error) {
+    try { part = await form.run(graph, match.slice(1), options); } catch (error) {
       if ((error as { code?: string }).code !== 'GRAPH_PATH_UNKNOWN') throw error;
       part = { gaps: [{ reason: 'the path is not in the tree at this commit', count: 1, examples: [] }], truncated: false, statements: [] };
     }

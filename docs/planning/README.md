@@ -35,6 +35,46 @@ and reversal, access rules, required tests, acceptance criteria, risk, effort, o
 - **StudioOS's rules are read at the pinned commit** from `AGENTS.md`, the coordinator script and the pull request template.
   A rule whose text is gone becomes an open question, and a proposal waits if the claim rules are missing.
 
+## Where a new route goes
+
+The planner used to guess the file from the path: `/api/deals/…` in `routes/deals.ts`. It now looks for the file that serves the nearest routes. One file is the place to write. Several are candidates and a question. With none, the guess stays.
+
+Measured on StudioOS at `f1bd61044f3288f71f9638a695113aa53749cb1c` by a script with the same rule, which left out each of its 5,026 Worker endpoints in turn:
+
+| | Endpoints | Right |
+| --- | --- | --- |
+| Guess from the path, before | 5,026 | 38% |
+| One file serves the nearest routes | 3,896 | 98% |
+| Several files do, and the first five are named as candidates | 1,102 | 83% hold the right one |
+| Nothing is near | 28 | Not measured |
+
+These routes exist already. How well it does on routes that people really add is not known.
+
+## Technical brief
+
+[`src/planning/technical/`](../../src/planning/technical/index.ts) turns a plan into what an engineer needs to start. It takes a feature request or an incident:
+
+- **Source:** files with the definitions that others use most, each with its line.
+- **Existing parts to build on**, with the reason. `here`: the file uses it already. `table`: it works on the same table. `beside`: a tenth of the files in that folder use it. `name`: only its name fits, which proves nothing.
+- **Dependencies and risks:** bindings, tables, packages, waiting issues, users of what changes, and rows whose [owner is not settled](../workflows/README.md#one-tenant-or-every-row).
+- **Steps** with their files, proof and undo, **tests** in the order worth running, acceptance, rollback, and what to look at after release.
+
+```ts
+import { technicalBrief, renderBrief } from '../technical/index.ts';
+
+console.log(renderBrief(technicalBrief({ request, facts, conventions, backlog, asOf, graph })));
+```
+
+**From an incident** (`from: { incident, record }`):
+
+- An incident is `verified` only with complete evidence of the failure itself. A lost signal gives a list of what is needed, and no plan.
+- A file is named to change only for a `supported` cause of a [diagnosis record](../diagnosis/README.md) of the same release. A `possible` cause gives no fix.
+- If the file changed since that release, the brief says that the fault may be gone.
+- Cloudflare evidence comes only through the incident contract. The tests use synthetic readings. Without a proven release, none is blamed.
+- No text of a tool, test name or message is copied into the request.
+
+Two made-up requests against the real commit took 3 to 5 s. The feature brief named the file that serves the neighbouring refund reviews, and existing functions for the same table. The author read both briefs, and nobody else has judged one.
+
 ## Proposals
 
 The result is `create`, `update`, `defer` or `no-op`. A blocked plan is deferred, and `intended` says what it would have been.
@@ -114,7 +154,7 @@ empty backlog.
 - **Not run on the real backlog.** This session cannot read StudioOS issues, claims or pull requests.
 - **Duplicates are found by title words, files and names.** Two issues that describe one problem in different words are not matched.
 - **A marker can be copied.** Somebody who copies one into another issue can make a request look already filed. The proposal names that issue, so a reviewer can see it.
-- **`plan/3` adds waves, `doneWhen` and kept refusals.** Plans saved by `plan/1` or `plan/2` have to be made again.
+- **`plan/4` puts a new route in the file that serves its neighbours.** Plans saved by an earlier version have to be made again.
 - **Access is not decided here.** Unless a [workflow trace](../workflows/README.md) supplies the guards of a route (`--trace FILE`), they are an open question.
 - **Packages** are read from `package.json` only.
 - **No person has reviewed** the cases or the expected results. The author of the rules wrote both.

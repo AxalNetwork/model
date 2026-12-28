@@ -12,6 +12,7 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
    fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
+   A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
@@ -416,6 +417,37 @@ exact quotation each. Every claim then passes `checkAnswer`. What does not hold 
 nothing holds, the plain quotation stands. The model cannot overrule a refusal because sources disagree, and if a source is withdrawn
 while it writes, nothing is released. No real model has been run with it.
 
+## Held pages
+
+The PDF reader does not draw a page. It follows what is painted before and after each letter, and holds the whole page if that does not settle what a
+reader sees. A held page gives no passage, so it is in no search, answer or record. The other pages of the file stay.
+
+| Disposition | Reason | What was found |
+|---|---|---|
+| `uncertain_visibility` | `text_painted_over` | A shape, image, gradient or thick line drawn later touches a letter |
+| | `text_matches_background` | The text has nearly the colour of what lies behind it |
+| | `text_over_image_or_pattern`, `text_colour_unknown` | The colour behind the text, or of the text, cannot be read from the file |
+| | `text_partly_clipped` | A clip or the edge of the page cuts a letter or a line |
+| | `text_struck_out`, `text_over_text`, `annotation_over_text` | A line through words, other letters in the same place, or a stamp, note or form field on top |
+| `unsupported_structure` | `drawn_font`, `font_maps_disagree`, `text_used_as_clip`, `blend_or_mask`, `layer_depends_on_viewer` | The file uses something that this reader does not follow |
+| | `reading_order_unclear`, `columns_interleaved` | Lines written in another order than they are read, or two columns written across |
+| `image_only` | `image_only` | A scan, also one with invisible recognised text |
+
+Everything else on a page is **verified**: text in a plain colour on white, on a plain rectangle or in a plain clip, with links, underlines and frames.
+
+**The whole file** is refused, as before, for encryption, damage, a font without a map, or too much work. New: an object that is defined twice with different
+contents counts only if the newest cross-reference table names the last version. Otherwise nobody can tell which one a viewer shows.
+
+**An older reader.** The index records which version of the reader made the text of a PDF. Text of another version is not served from the moment the program
+is updated: not in a search, not from a cached answer, and not through `serves` or `documentState`, which memory asks. The next import reads those files again.
+
+**How often this is wrong.** On 111 pages of 19 PDFs from Chromium, LibreOffice, pdfTeX, Google Docs and others, 103 keep exactly the text they had. 8 are held.
+On 6 of these a reader does lose something: on five pages text runs over the edge of the paper, and on one a heading is nearly invisible. The other 2 are a filled form and a
+page with text added later, which a person could release by exporting a clean file. Pages on a background image or in a scan are always held. On two reports of
+16 and 20 pages, reading takes about 0.5 seconds instead of 0.2 to 0.3.
+
+**Not detected:** letters whose font draws another shape than its map says, if the font has no names for them. Text inside images is not read.
+
 ## Known faults
 
 - A code line of more than 2,400 characters is kept in pieces. Each piece cites the whole line.
@@ -429,6 +461,5 @@ while it writes, nothing is released. No real model has been run with it.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.
-- The PDF reader has no OCR and does not detect text hidden by colour or covered by a shape. It clips to the box
-  around a path, not to its exact shape. It reads objects in file order, without the cross-reference table.
+- The PDF reader has no OCR and does not draw the page. It holds a page if it is in doubt, also some pages that a person would accept.
 - It refuses some valid files: those over a fixed amount of work, and those with a symbol font that has no map.
