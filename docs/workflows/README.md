@@ -20,6 +20,7 @@ Import from [`index.ts`](../../src/workflows/map/index.ts). The types are in [`c
 | `routeGuards`, `routeAccess` | | Give the [planner](../planning/README.md) the guards of routes that have a trace. `routeAccess` adds what is not shown about who may act |
 | `coverRoutes`, `joinCoverage`, `renderCoverage` | `cover`, `coverage` | Traces every route of the Worker, and reports by [part of the platform](#every-route) |
 | `isolationOf`, `standingOf` | `standing` | Whether each statement [stays with one tenant](#one-tenant-or-every-row), and what is built, planned or not known |
+| `rowTies`, `sweepRows` | `rows`, `sweep`, `swept` | Follows each value of a statement and says [whose value it is](#whose-value-it-is), for one route or for all |
 | `readClaims`, `checkClaims` | `claims` | Compares [what planning documents say](#planned-or-built) with the routes that exist |
 | `analyseWorkflow`, `admitAnalysis` | `analyse` | The [venture-workflow analyst](#venture-workflow-analyst): a cited analysis, and the check of one that somebody else made |
 | `routeChecks` | `ask` | Answers questions such as "what does POST /api/x check?" in the graph's question interface |
@@ -197,22 +198,83 @@ node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts standing POS
 - **Planned:** what the route map says about this route and no source has.
 - **Unknown at run time:** whether the commit is deployed, whether a switch is on, whom a row belongs to, and what the trace could not follow.
 
-**On StudioOS** at `f1bd61044f3288f71f9638a695113aa53749cb1c`, 240 changing routes were picked by a hash. They hold 735 updates and deletes:
+### Whose value it is
 
-| | Count |
+A column named `project_id` proves little if the value beside it came with the request. `rowTies` follows each value of a statement to where it comes from, through helpers, objects and rows, and compares it with what the checks compared:
+
+| Verdict | Meaning |
 | --- | --- |
-| `tied` | 298 |
-| Not tied, and the route reads the table first | 203 |
-| `role-only` | 75 |
-| `no-holder` | 103 |
-| `unknown` | 44 |
-| **Not tied, and nothing was read first** | **12, on 10 routes** |
+| `held` | A value that must match is the caller, something that a check compared, a secret, or new in this request. For a new row: everybody it names is |
+| `other-value` | A check of a person or project comes first, and this row is chosen by some other value |
+| `no-check` | No such check was found |
+| `role-only` | The only check is of a role |
+| `no-value` | The statement is chosen by fixed values only, such as a state or an age |
+| `unsettled` | A value could not be followed. `open` says why |
 
-The author read the source of these 12, and of 14 `tied` writes picked by a fixed rule. The columns were reported correctly in all of them. **None of the 12 is shown to be a fault**: they are mostly webhooks, log rows that the route
-has just made, and rows found by a key that is hard to guess. So it is a reading list, not a list of holes.
+`evidence` is `complete` only if nothing that was left unread could hold the missing check. So `other-value` with `incomplete` evidence is a question, not a finding.
 
-- **`tied` is not "safe".** The column is there. Whose value it is compared with is not shown.
-- The synthetic tests run the loose and the bound statement in SQLite. Only the loose one deletes a row of another project.
+```bash
+node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts rows POST /api/research/ask --graph graph.db --git-dir mirror.git
+```
+
+```bash
+node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts sweep 0/3 --graph graph.db --git-dir mirror.git > part-0.json
+```
+
+`swept part-*.json` joins the parts. The parts name routes, so they stay out of Git.
+
+### Every changing endpoint of StudioOS
+
+At `2a85ae8db3306a75749bc232564cf662d1b6e39a`: 2,804 endpoints of the production Worker that change something. 141 of them change no table that was found, and all could be traced. The report before this one had a sample of 240.
+Three parts side by side take four minutes. Each number is an update or a delete of one endpoint, so a statement in a shared function counts once for each endpoint that runs it.
+
+| Part of the platform | All | `held` | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fundraising | 1184 | 270 | 72 | 7 | 137 | 114 | 584 |
+| investor-relationships | 177 | 62 | 12 | 2 | 16 | 16 | 69 |
+| investor-matching | 135 | 28 | 6 | 20 | 5 | 16 | 60 |
+| due-diligence | 263 | 132 | 15 | 28 | 10 | 3 | 75 |
+| research | 703 | 266 | 25 | 19 | 65 | 47 | 281 |
+| venture-management | 1074 | 302 | 42 | 156 | 79 | 92 | 403 |
+| fund-operations | 215 | 43 | 14 | 17 | 23 | 14 | 104 |
+| teams | 479 | 102 | 7 | 6 | 24 | 65 | 275 |
+| ai-workflows | 256 | 54 | 23 | 48 | 11 | 25 | 95 |
+| advisors-and-partners | 640 | 189 | 26 | 107 | 52 | 42 | 224 |
+| community-and-growth | 584 | 131 | 25 | 94 | 35 | 85 | 214 |
+| administration | 808 | 70 | 91 | 322 | 4 | 19 | 302 |
+| account-and-platform | 791 | 313 | 47 | 11 | 11 | 79 | 330 |
+| **All updates and deletes** | 7309 | 1962 | 405 | 837 | 472 | 617 | 3016 |
+
+| Kind | All | `held` | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sets a status, stage, role or approval | 2451 | 549 | 219 | 339 | 193 | 253 | 898 |
+| Table that belongs to somebody | 6445 | 1934 | 72 | 800 | 470 | 595 | 2574 |
+| Different places in the source | 2949 | 991 | 71 | 446 | 173 | 301 | 967 |
+| New rows, by whom they name | 11697 | 3148 | 0 | 630 | 286 | 359 | 7274 |
+
+**Two changes of an owned row have complete evidence that nothing holds them, and neither is a fault.** The author read both: one counts visits of a public page, and one answers a signed message from an outside service. For the other 1,063
+changes under `other-value` and `no-check`, something was left unread that could hold the check:
+
+| Left unread | Updates and deletes |
+| --- | ---: |
+| an authorization refusal shows nothing that it compares | 1672 |
+| an answer whose status is computed | 1480 |
+| calls more than 5 steps from the handler were not followed | 1378 |
+| the result of a function that was not followed to its end | 943 |
+| a value that is worked out here | 737 |
+| a refusal is thrown, and its status is not known | 706 |
+| an authorization refusal runs on some ways only, or after a write | 690 |
+| the values of the statement are not written beside it | 629 |
+| a refusal reads this row, and what it compares was not recognized | 359 |
+| an object that is put together from others | 349 |
+
+**No vulnerability is claimed.** `other-value`, `no-check` and `unsettled` are places to read, and most of the middle column is what this tool cannot follow.
+
+- **Reading the results changed the tool.** The first full sweep gave five changes with complete evidence. Three were wrong: the row was checked, but under a longer name, as `territory_licences` and `licence_id`. A foreign key
+  between the two tables now settles it, and without one the verdict is `unsettled`. That moved 149 statements to `held`. Of 14 picked from those with a fixed seed, the author read six in the source, and all six are right.
+- **What is not measured.** `held` was read in a few dozen places by the author, not by another person. How many of the `unsettled` are held is not known.
+- **`held` is about the row, not the right.** A viewer of a project may still change what only an editor should.
+- The synthetic tests run each kind of statement in SQLite, and the row of another project is reached exactly where the verdict is not `held`. One of them checks one project and changes a record by an unrelated value.
 
 ## Planned or built
 

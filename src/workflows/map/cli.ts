@@ -10,6 +10,9 @@
  *   node src/workflows/map/cli.ts diff BEFORE.json AFTER.json                                (exit code 3 when a guard was weakened or must be read again)
  *   node src/workflows/map/cli.ts cover 0/4 --graph graph.db --git-dir mirror.git > part-0.json    (every route of the Worker, in four parts)
  *   node src/workflows/map/cli.ts coverage part-*.json --graph graph.db                         (the parts as one report; `--lists` also names routes without a found check)
+ *   node src/workflows/map/cli.ts rows POST /api/deals/1/export --graph graph.db --git-dir mirror.git      (where the values come from that choose each changed row)
+ *   node src/workflows/map/cli.ts sweep 0/4 --graph graph.db --git-dir mirror.git > rows-0.json    (the same for every changing endpoint, in four parts)
+ *   node src/workflows/map/cli.ts swept rows-*.json                                          (the parts as one report; `--lists` also names endpoints)
  *   node src/workflows/map/cli.ts claims documentation/architecture/route-map/canvases/ --graph graph.db --git-dir mirror.git    (what documents say, beside what is served)
  *   node src/workflows/map/cli.ts schema BASE_SHA CANDIDATE_SHA --out GRAPHS --git-dir mirror.git    (what a D1 schema change breaks, down to the guards of each route; `--json` for the record)
  */
@@ -24,6 +27,8 @@ import { boundaryReader } from './boundary.ts';
 import { checkClaims, readClaims, renderClaims, type CheckedClaim } from './claims.ts';
 import type { WorkflowTrace } from './contract.ts';
 import { isolationOf, standingOf } from './isolation.ts';
+import { rowTies } from './rows.ts';
+import { joinSweeps, renderSweep, sweepRows, type Sweep } from './sweep.ts';
 import { traceWorkflow } from './trace.ts';
 import { assertTrace, contractCases, diffTraces, routeChecks, validateTrace } from './verify.ts';
 
@@ -61,6 +66,13 @@ if (command === 'diff') {
   const [, part = '0', of = '1'] = /^(\d+)\/([1-9]\d*)$/.exec(first) ?? [];
   const graph = new Graph(need('graph'), systemClock);
   try { process.stdout.write(`${JSON.stringify(await coverRoutes({ graph, source: new ReadOnlyGit({ gitDir: need('git-dir') }), app: values.app, part: Number(part), of: Number(of), onRoute: (done, all) => { if (done % 100 === 0) process.stderr.write(`${done} of ${all}\n`); } }))}\n`); } finally { graph.close(); }
+} else if (command === 'sweep') {
+  const [, part = '0', of = '1'] = /^(\d+)\/([1-9]\d*)$/.exec(first) ?? [];
+  const graph = new Graph(need('graph'), systemClock);
+  try { process.stdout.write(`${JSON.stringify(await sweepRows({ graph, source: new ReadOnlyGit({ gitDir: need('git-dir') }), part: Number(part), of: Number(of), onRoute: (done, all) => { if (done % 100 === 0) process.stderr.write(`${done} of ${all}\n`); } }))}\n`); } finally { graph.close(); }
+} else if (command === 'swept') {
+  const sweep = joinSweeps(positionals.slice(1).map((path) => JSON.parse(readFileSync(path, 'utf8')) as Sweep));
+  console.log(renderSweep(sweep, { lists: values.lists ?? false }));
 } else if (command === 'coverage') {
   const coverage = joinCoverage(positionals.slice(1).map((path) => JSON.parse(readFileSync(path, 'utf8')) as RouteCoverage));
   const graph = new Graph(need('graph'), systemClock).at(coverage.commit);
@@ -68,14 +80,14 @@ if (command === 'diff') {
 } else if (command === 'claims') {
   const graph = new Graph(need('graph'), systemClock);
   try { const checked = await claimsIn(graph, new ReadOnlyGit({ gitDir: need('git-dir') }), first); if (values.json) print(checked); else console.log(renderClaims(checked, graph.info().commit)); } finally { graph.close(); }
-} else if (['trace', 'cases', 'standing', 'analyse', 'ask', 'check'].includes(command)) {
+} else if (['trace', 'cases', 'rows', 'standing', 'analyse', 'ask', 'check'].includes(command)) {
   const graph = new Graph(need('graph'), systemClock);
   const source = new ReadOnlyGit({ gitDir: need('git-dir') });
   try {
     if (command === 'ask') print(await answerQuestion(graph, first, { checks: routeChecks(graph, source) }));
     else if (command === 'check') { const check = await validateTrace(load(first), graph, source); print(check); if (check.status === 'stale') process.exitCode = 3; } else {
       const trace = await traceWorkflow({ method: first, path: second }, { graph, source });
-      if (command === 'standing') { const isolation = isolationOf(trace, graph); print({ standing: standingOf(trace, isolation, await claimsIn(graph, source, ROUTE_MAP)), isolation }); } else if (command === 'analyse') { const analysis = analyseWorkflow(trace, { overlap: null }); print({ analysis, reading: renderAnalysis(analysis, trace, { overlap: null }) }); } else print(command === 'trace' ? trace : contractCases(trace));
+      if (command === 'rows') print(await rowTies(trace, { graph, source })); else if (command === 'standing') { const isolation = isolationOf(trace, graph); print({ standing: standingOf(trace, isolation, await claimsIn(graph, source, ROUTE_MAP)), isolation }); } else if (command === 'analyse') { const analysis = analyseWorkflow(trace, { overlap: null }); print({ analysis, reading: renderAnalysis(analysis, trace, { overlap: null }) }); } else print(command === 'trace' ? trace : contractCases(trace));
     }
   } finally { graph.close(); }
-} else throw new Error('use trace, cases, standing, analyse, ask, check, diff, schema, cover, coverage or claims');
+} else throw new Error('use trace, cases, rows, sweep, swept, standing, analyse, ask, check, diff, schema, cover, coverage or claims');

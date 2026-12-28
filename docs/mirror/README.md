@@ -20,14 +20,14 @@ node --disable-warning=ExperimentalWarning src/mirror/cli.ts sync --git-dir DIR 
 
 ## StudioOS at the pinned commit
 
-Commit `f1bd61044f3288f71f9638a695113aa53749cb1c`, policy `studioos/2`, manifest
-`sha256:88ee0cc9e22ff605b8f95c0e3048dd985372ef83c262551efed39f3e5a6d93af`.
+Commit `2a85ae8db3306a75749bc232564cf662d1b6e39a`, policy `studioos/2`, manifest
+`sha256:5552dc3b11a4d0c29e4b44521ecc45f17c464a6ba5178340cc7cae956f45781c`.
 
 | Status | Paths | | Total | Paths |
 | --- | --- | --- | --- | --- |
-| production | 8,448 | | Admitted | 21,467 |
-| development-only | 13,509 | | Excluded | 2,831 |
-| generated | 1,954 | | **All paths** | **24,298** |
+| production | 8,455 | | Admitted | 21,485 |
+| development-only | 13,520 | | Excluded | 2,831 |
+| generated | 1,954 | | **All paths** | **24,316** |
 | archived | 253 | | | |
 | staged | 73 | | | |
 | disabled | 46 | | | |
@@ -40,23 +40,23 @@ A path can have a status and still be excluded, as most generated files are. So 
 Rule `brand-templates` now calls them development-only and vendored. It rests on a sentence in decision D8436 and one in the code of the landing templates. If either
 sentence goes, the paths are `unknown` again. A path that no rule covers is still `unknown`.
 
-Earlier pins, newest first: `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, `ff8f82596e4d0889904a74a712ec62a89900d7fb`, `920cb080b13989bc4eee25d7d8b5146d02b85971` and
+Earlier pins, newest first: `f1bd61044f3288f71f9638a695113aa53749cb1c`, `d442e70a6d4162e7dd23ccad332da65ebe646fb1`, `ff8f82596e4d0889904a74a712ec62a89900d7fb`, `920cb080b13989bc4eee25d7d8b5146d02b85971` and
 `cac104bc9730cf2c80942a48e9d924b1fb06a669`.
 
 ### What changed since the previous pin
 
 ```bash
-node --disable-warning=ExperimentalWarning src/mirror/cli.ts drift --git-dir DIR --out DIR --commit d442e70a6d4162e7dd23ccad332da65ebe646fb1
+node --disable-warning=ExperimentalWarning src/mirror/cli.ts drift --git-dir DIR --out DIR --commit f1bd61044f3288f71f9638a695113aa53749cb1c
 ```
 
-12 paths are new and 12 changed. None was removed or got another status, and no switch in a configuration changed.
+18 paths are new and 44 changed. None was removed or got another status, and no switch in a configuration changed.
 
 `drift` puts each path in one group, so that a reader sees at once whether a change touches what is shipped:
 
 | Group | Paths | New | Changed | Holds |
 | --- | --- | --- | --- | --- |
-| shipped | 8,448 | 4 | 8 | production |
-| development | 13,509 | 8 | 4 | development-only |
+| shipped | 8,455 | 7 | 28 | production |
+| development | 13,520 | 11 | 16 | development-only |
 | experimental | 88 | 0 | 0 | staged and preview |
 | deprecated | 299 | 0 | 0 | archived and disabled |
 | generated | 1,954 | 0 | 0 | generated |

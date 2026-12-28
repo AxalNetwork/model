@@ -247,8 +247,8 @@ export class Graph implements GraphQueries {
   private middleware(text: string): MiddlewareUse[] {
     return (JSON.parse(text) as Applied[]).map(([at, pattern, target, written, always]) => {
       const cut = at.lastIndexOf(':');
-      const line = Number(at.slice(cut + 1));
-      return { pattern, text: written, target, applies: always ? 'always' : 'maybe', ref: this.ref(at.slice(0, cut), [line, line, 0, 0]) };
+      const [line = 1, last = line, start = 0, end = 0] = at.slice(cut + 1).split(',').map(Number);
+      return { pattern, text: written, target, applies: always ? 'always' : 'maybe', ref: this.ref(at.slice(0, cut), [line, last, start, end]) };
     });
   }
 

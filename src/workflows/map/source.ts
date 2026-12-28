@@ -6,7 +6,7 @@
  * and a decision needs a condition that returns or throws it.
  */
 import ts from 'typescript';
-import { sqlClauses, type SqlClause } from '../../graph/index.ts';
+import { sqlClauses, sqlSlots, type SqlClause, type SqlSlot } from '../../graph/index.ts';
 
 /** `startByte-endByte` of a call, the key that joins the tree with the graph's `calls` edges. */
 export type CallKey = string;
@@ -18,6 +18,8 @@ export interface RefusalFact {
   code: string | null;
   /** The test that leads here, as written and shortened. Null when nothing guards it. */
   condition: string | null;
+  /** Part of the test is only about what the caller sends, as in `if (body.strict && !allowed)`. A request without it never meets the refusal. */
+  avoidable: boolean;
   /** Calls whose result the condition reads, directly or through a constant. */
   decidedBy: CallKey[];
   /** Those of them that are written in the condition itself. */
@@ -44,12 +46,29 @@ export interface RefusalFact {
   place: Place;
 }
 export interface CallFact { key: CallKey; /** The parameter that is called, as in `gate(row, user)`. */ param: string | null; args: ValueFact[]; /** Plain text arguments, null for any other. */ words: (string | null)[]; text: string; conditional: boolean; /** Inside a `try` whose `catch` answers or swallows by itself. */ caught: boolean; /** One of those catches lets the function go on, so what follows can still run. */ resumes: boolean; /** Functions that each enclosing `catch` hands the error to, innermost first. */ catchers: CallKey[]; /** It calls a function that this one was given. */ handed: boolean; /** Nobody waits for the result, so a rejected promise refuses nothing. */ floating: boolean; /** The caller returns this result, or a value read from it. */ returned: boolean; place: Place }
+/**
+ * The place a value was first given, inside one function. `path` is what is read from it, as in `row.project.id`.
+ * `sql` is a row that a statement found, named by the start of its text. `either` holds every value a name can have.
+ */
+export type Root =
+  /** `made` is a new key, as from `crypto.randomUUID()`. `time` is the clock, which chooses no particular row. */
+  | { from: 'asker' | 'literal' | 'made' | 'time' }
+  /** A binding or a setting of the Worker: `env.DB`. */
+  | { from: 'config'; name: string }
+  | { from: 'request'; name: string }
+  | { from: 'context'; name: string; path: string[] }
+  | { from: 'param'; index: number; path: string[] }
+  | { from: 'call'; key: CallKey; path: string[] }
+  | { from: 'sql'; at: number; path: string[] }
+  | { from: 'object'; fields: Record<string, Root> }
+  | { from: 'either'; of: Root[] }
+  | { from: 'unknown'; why: string };
 /** Where a value comes from: the person who asks, a parameter of this function, or one call. */
-export interface ValueFact { asker: boolean; param: string | null; call: CallKey | null; /** Start of the name itself, when the value is only a name. */ name: number | null }
+export interface ValueFact { asker: boolean; param: string | null; call: CallKey | null; /** Start of the name itself, when the value is only a name. */ name: number | null; root: Root }
 /** A record's holder compared with a value whose origin is not written in the comparison. */
-export interface TieFact { field: string; name: 'person' | 'project' | 'sponsor'; value: ValueFact; text: string; held: string | null; place: Place }
+export interface TieFact { field: string; name: 'person' | 'project' | 'sponsor'; value: ValueFact; text: string; held: string | null; /** Where the record comes from, with the field that is compared. */ on: Root; place: Place }
 export interface ExitFact { condition: string; /** 200 to 399 when the source shows it. */ status: number | null; /** It hands the request on, as `return next()` does. */ passes: boolean; /** In a `catch`. */ caught: boolean; /** Calls the returned value came from. */ via: CallKey[]; /** The refusal at the same place, which another function may write. */ at: number; /** Only one of several answers. */ mixed: boolean; place: Place }
-export interface SqlFactOf extends SqlClause { place: Place; /** Values given to the statement, in order; empty when they are not written beside it. */ binds: ValueFact[]; /** Calls whose text is put into the statement, as in `WHERE uid = ? AND ${scope.sql}`. */ holes: CallKey[]; /** Columns that tie a row to somebody, from the text those calls give. Filled in by the loader. */ scoped: string[] }
+export interface SqlFactOf extends SqlClause { place: Place; /** Start of the text where the statement is made. */ at: number; /** What each value of `binds` is for, in the same order. Null when that is not plain. */ slots: (SqlSlot & { value: ValueFact })[] | null; /** Values that go into a part made at run time, so their column is not known. */ unplaced: number; /** What `prepare` is called on. Null when no `prepare` was found. */ on: Root | null; /** Values given to the statement, in order; empty when they are not written beside it. */ binds: ValueFact[]; /** Calls whose text is put into the statement, as in `WHERE uid = ? AND ${scope.sql}`. */ holes: CallKey[]; /** Columns that tie a row to somebody, from the text those calls give. Filled in by the loader. */ scoped: string[] }
 export interface FunctionFacts {
   place: Place;
   /** Names of the parameters, null where one is taken apart. */
@@ -82,7 +101,9 @@ export interface FunctionFacts {
   /** `.role` tests: the literals compared with. */
   roles: { literals: string[]; place: Place }[];
   /** Who is asking, tested against a record or a setting. `held` names the constant that keeps the result. */
-  marks: { name: 'person' | 'project' | 'sponsor' | 'support-session' | 'feature-flag'; text: string; held: string | null; place: Place }[];
+  marks: { name: 'person' | 'project' | 'sponsor' | 'support-session' | 'feature-flag'; text: string; held: string | null; /** For a record that is compared with who asks. */ on: Root | null; /** What it is compared with. */ by: Root | null; place: Place }[];
+  /** Where the values it returns come from. Refusals, null and plain words are left out. */
+  returns: Root[];
   /** Answers whose status is not a number in the source. */
   computed: Place[];
   /** Calls that decide what this function returns: in a returned value, or in the test before it. */
@@ -109,7 +130,8 @@ const CHAT = new Set(['system', 'assistant', 'user', 'tool', 'developer']);
 const ASKER = /(?:^|\.)(?:user|me|viewer|actor|caller|member)[!?]*\.(?:id|uid|user_id|email|founder_id|partner_id|advisor_id|investor_id)$|^(?:userId|viewerId|actorId|callerId|meId)$/;
 /** Whose role counts: the person who asks, or their membership. The role of an agent or a message is not a permission. */
 const PERSON_OBJECT = /(?:^|[.'"_]|\b)(?:user|me|viewer|actor|caller|member|membership|requester|principal)(?:['"]\))?[?!]*$/i;
-const HOLDER = /(?:^|_)(?:id|uid|email|by)$|(?:user|owner|founder|reviewer|sender|member|author|creator|partner|advisor)(?:Id|Uid)$|^createdBy$/;
+/** `waived_by` and `saved_by` say who did something, which is no right to the record. */
+const HOLDER = /(?:^|_)(?:id|uid|email)$|(?:^|_)(?:created|owned|uploaded|submitted|requested)_by$|(?:user|owner|founder|reviewer|sender|member|author|creator|partner|advisor)(?:Id|Uid)$|^createdBy$/;
 /** A record that is the venture itself, so that its holder is the venture's own person. */
 const VENTURE = /(?:^|\.)(?:project|venture)[!?]*\.\w+$/i;
 
@@ -160,7 +182,7 @@ export class SourceFile {
     this.registration = false;
     const roots = this.find(startByte, endByte);
     if (!roots.length && !this.registration) return null;
-    const out: FunctionFacts = { words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [], throwing: [] };
+    const out: FunctionFacts = { returns: [], words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [], throwing: [] };
     for (const root of roots) this.read(root, out);
     return out;
   }
@@ -241,11 +263,24 @@ export class SourceFile {
     };
     /** Where the names of this function got their values. */
     const values = new Map<string, ts.Expression[]>();
+    /** Every value a name is given, with the fields read from it. Null for one that this function does not show. */
+    const sources = new Map<string, { value: { node: ts.Expression } | { index: number } | null; path: string[] }[]>();
+    const nameValue = (name: ts.BindingName, value: { node: ts.Expression } | { index: number } | null, path: string[]): void => {
+      if (ts.isIdentifier(name)) { sources.set(name.text, [...(sources.get(name.text) ?? []), { value, path }]); return; }
+      name.elements.forEach((element, i) => { if (ts.isBindingElement(element)) nameValue(element.name, element.dotDotDotToken ? null : value, [...path, ts.isArrayBindingPattern(name) ? String(i) : element.propertyName && !ts.isComputedPropertyName(element.propertyName) ? element.propertyName.text : ts.isIdentifier(element.name) ? element.name.text : '?']); });
+    };
     const collect = (node: ts.Node): void => {
       if (separate(node)) return;
       if (ts.isVariableDeclaration(node) && node.initializer && ts.isIdentifier(node.name)) values.set(node.name.text, [...(values.get(node.name.text) ?? []), node.initializer]);
-      if (ts.isVariableDeclaration(node) && node.initializer) bind(node.name, callsIn(node.initializer));
-      else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) bind(node.left, callsIn(node.right));
+      if (ts.isVariableDeclaration(node) && node.initializer) { bind(node.name, callsIn(node.initializer)); nameValue(node.name, { node: node.initializer }, []); }
+      else if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) { bind(node.left, callsIn(node.right)); nameValue(node.left, { node: node.right }, []); }
+      else if (ts.isForOfStatement(node) && ts.isVariableDeclarationList(node.initializer)) for (const item of node.initializer.declarations) nameValue(item.name, { node: node.expression }, ['[]']);
+      else if (isFunction(node) && node !== functionOf(root)) {
+        // `rows.map((row) => …)`: the first parameter is one of the rows. Any other callback gets a value from somewhere else.
+        const call = node.parent;
+        const list = ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && /^(?:map|forEach|filter|flatMap|some|every|find)$/.test(call.expression.name.text) ? call.expression.expression : null;
+        node.parameters.forEach((item, i) => nameValue(item.name, list && i === 0 ? { node: list } : null, ['[]']));
+      }
       ts.forEachChild(node, collect);
     };
     collect(root);
@@ -267,21 +302,166 @@ export class SourceFile {
 
     const names = ('parameters' in outer ? [...(outer as ts.FunctionLikeDeclaration).parameters] : []).map((item) => (ts.isIdentifier(item.name) ? item.name.text : null));
     out.params = names;
+    if ('parameters' in outer) (outer as ts.FunctionLikeDeclaration).parameters.forEach((item, index) => nameValue(item.name, item.dotDotDotToken ? null : { index }, []));
+    for (const one of own) if (one !== outer && ts.isFunctionLike(one)) one.parameters.forEach((item) => nameValue(item.name, null, []));
+    // A long function gives one name many values, which rest on each other. Each expression is worked out once.
+    const settled = new Map<ts.Node, Root>();
+    const open = new Set<ts.Node>();
+    const rootOf = (node: ts.Expression, depth = 12): Root => {
+      const value = same(node);
+      const known = settled.get(value);
+      if (known) return known;
+      if (open.has(value)) return { from: 'unknown', why: 'a value that is made from itself' };
+      open.add(value);
+      const found = workOut(value, depth);
+      open.delete(value);
+      const root: Root = (found.from === 'either' && found.of.length > 12) || ((found.from === 'object' || found.from === 'either') && JSON.stringify(found).length > 8_000) ? { from: 'unknown', why: 'a value with too many ways to follow' } : found;
+      settled.set(value, root);
+      return root;
+    };
+    const workOut = (value: ts.Expression, depth: number): Root => {
+      if (depth < 0) return { from: 'unknown', why: 'the value is passed on too often to follow' };
+      if (ts.isStringLiteralLike(value) || ts.isNumericLiteral(value) || [ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword, ts.SyntaxKind.NullKeyword].includes(value.kind) || (ts.isIdentifier(value) && value.text === 'undefined') || ts.isPrefixUnaryExpression(value)) return { from: 'literal' };
+      if (ts.isIdentifier(value)) {
+        const known = sources.get(value.text);
+        // Only a name that nothing here gives a value is taken at its word. `const userId = c.req.param('user')` is what the caller sent.
+        if (!known && ASKER.test(value.text)) return { from: 'asker' };
+        if (!known) return this.values().has(value.text) || this.constants().has(value.text) ? { from: 'literal' } : { from: 'unknown', why: `the name ${value.text} is not given a value here` };
+        return either(known.map((one) => (one.value === null ? { from: 'unknown' as const, why: `${value.text} is given by a caller that is not followed` } : readPath('index' in one.value ? { from: 'param', index: one.value.index, path: [] } : rootOf(one.value.node, depth - 1), one.path))));
+      }
+      if (ts.isPropertyAccessExpression(value)) {
+        const base = strip(value.expression);
+        const holder = ts.isPropertyAccessExpression(base) ? base.name.text : ts.isIdentifier(base) ? base.text : '';
+        if (holder === 'env' && /^[A-Z]/.test(value.name.text)) return { from: 'config', name: value.name.text };
+        const person = rootOf(value.expression, depth - 1);
+        if (ASKER.test(value.getText(source)) && !(person.from === 'either' ? person.of : [person]).some((one) => one.from === 'sql' || one.from === 'request')) return { from: 'asker' };
+        return readPath(person, [value.name.text]);
+      }
+      if (ts.isElementAccessExpression(value)) { const at = strip(value.argumentExpression); return readPath(rootOf(value.expression, depth - 1), [ts.isStringLiteralLike(at) || ts.isNumericLiteral(at) ? at.text : '[]']); }
+      if (ts.isBinaryExpression(value) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(value.operatorToken.kind)) return either([rootOf(value.left, depth - 1), rootOf(value.right, depth - 1)]);
+      if (ts.isConditionalExpression(value)) return either([rootOf(value.whenTrue, depth - 1), rootOf(value.whenFalse, depth - 1)]);
+      if (ts.isObjectLiteralExpression(value)) {
+        if (value.properties.some((item) => !ts.isPropertyAssignment(item) && !ts.isShorthandPropertyAssignment(item))) return { from: 'unknown', why: 'an object that is put together from others' };
+        return { from: 'object', fields: Object.fromEntries(value.properties.map((item) => (ts.isPropertyAssignment(item) ? [item.name.getText(source).replace(/^['"]|['"]$/g, ''), rootOf(item.initializer, depth - 1)] : [(item as ts.ShorthandPropertyAssignment).name.text, rootOf((item as ts.ShorthandPropertyAssignment).name, depth - 1)]))) };
+      }
+      if (ts.isNewExpression(value)) return value.expression.getText(source) === 'Date' ? { from: 'time' } : { from: 'unknown', why: 'an object that is made here' };
+      if (ts.isCallExpression(value)) {
+        const callee = strip(value.expression);
+        const text = callee.getText(source);
+        const word = value.arguments[0] && ts.isStringLiteralLike(strip(value.arguments[0])) ? (strip(value.arguments[0]) as ts.StringLiteralLike).text : null;
+        const asked = /(?:^|\.)req\.(param|query|header|json|valid|parseBody|formData|text)$/.exec(text)?.[1];
+        if (asked) return { from: 'request', name: ['param', 'query', 'header'].includes(asked) ? `${asked}:${word ?? '?'}` : 'body' };
+        if (/^(?:c|ctx|context)\.get$/.test(text) && word) return { from: 'context', name: word, path: [] };
+        if (/^(?:globalThis\.)?crypto\.randomUUID$|^(?:nanoid|uuid|uuidv4|ulid)$/.test(text)) return { from: 'made' };
+        if (/^(?:Date\.now|Math\.random)$/.test(text)) return { from: 'time' };
+        if (ts.isPropertyAccessExpression(callee)) {
+          const found = prepared(callee.expression);
+          const row = (path: string[]): Root => either(found!.map((at) => ({ from: 'sql', at, path })));
+          if (found !== null && callee.name.text === 'first') return row(word === null ? [] : [word]);
+          if (found !== null && callee.name.text === 'all') return row(['()']);
+          // What a write answers says which row it made or changed.
+          if (found !== null && callee.name.text === 'run') return row(['run()']);
+          if (/^(?:toISOString|getTime)$/.test(callee.name.text) && rootOf(callee.expression, depth - 1).from === 'time') return { from: 'time' };
+        }
+        return { from: 'call', key: this.key(value), path: [] };
+      }
+      // `await sql`SELECT …``: the rows of a tagged template.
+      if (ts.isTaggedTemplateExpression(value) && sqlClauses(textOf(value.template, this.constants())).length) return { from: 'sql', at: this.bytes[value.template.getStart(source)]!, path: ['()'] };
+      return { from: 'unknown', why: 'a value that is worked out here' };
+    };
+    /** `env.DB.prepare(TEXT).bind(…)`: where the text stands. */
+    const prepared = (node: ts.Expression): number[] | null => {
+      let at = strip(node);
+      for (let i = 0; i < 6; i += 1) {
+        if (ts.isIdentifier(at)) { const known = sources.get(at.text); const only = known?.length === 1 && known[0]!.path.length === 0 ? known[0]!.value : null; if (!only || !('node' in only)) return null; at = strip(only.node); continue; }
+        if (!ts.isCallExpression(at) || !ts.isPropertyAccessExpression(at.expression)) return null;
+        if (at.expression.name.text === 'prepare') return at.arguments[0] ? texts(at.arguments[0]).map((text) => this.bytes[text.getStart(source)]!) : null;
+        if (at.expression.name.text !== 'bind') return null;
+        at = strip(at.expression.expression);
+      }
+      return null;
+    };
+    /** The text a statement is made from. `const text = own ? A : B` can be either. */
+    const texts = (node: ts.Expression): ts.Expression[] => {
+      const value = strip(node);
+      if (ts.isConditionalExpression(value)) return [...texts(value.whenTrue), ...texts(value.whenFalse)];
+      const known = ts.isIdentifier(value) ? sources.get(value.text) : undefined;
+      return known?.length === 1 && known[0]!.path.length === 0 && known[0]!.value && 'node' in known[0]!.value ? texts(known[0]!.value.node) : [value];
+    };
     out.rest = 'parameters' in outer && (outer as ts.FunctionLikeDeclaration).parameters.at(-1)?.dotDotDotToken !== undefined;
+    /** The value is named like the person who asks, and nothing here shows that it is something else. */
+    const asks = (node: ts.Expression): boolean => { if (!ASKER.test(node.getText(source))) return false; const root = rootOf(node); return !(root.from === 'either' ? root.of : [root]).some((one) => one.from === 'sql' || one.from === 'request' || one.from === 'literal' || one.from === 'config'); };
     const valueOf = (node: ts.Expression): ValueFact => {
       const value = plain(node);
       let base: ts.Expression = value;
       while (ts.isPropertyAccessExpression(base)) base = strip(base.expression);
       const from = ts.isIdentifier(base) ? [...(origins.get(base.text)?.keys ?? [])] : ts.isCallExpression(base) ? [this.key(base)] : [];
       const param = ts.isIdentifier(value) && names.includes(value.text) && !from.length ? value.text : null;
-      return { asker: ASKER.test(value.getText(source)), param, call: from.length === 1 ? from[0]! : null, name: ts.isIdentifier(value) ? this.bytes[value.getStart(source)]! : null };
+      return { asker: asks(value), param, call: from.length === 1 ? from[0]! : null, name: ts.isIdentifier(value) ? this.bytes[value.getStart(source)]! : null, root: ts.isSpreadElement(node) ? { from: 'unknown', why: 'a list of values' } : rootOf(node) };
     };
+    /** `...common` as its own values, when `common` is one list that is written out. */
+    const spread = (list: readonly ts.Expression[], depth = 3): ts.Expression[] => list.flatMap((item) => {
+      if (!ts.isSpreadElement(item) || depth === 0) return [item];
+      const value = strip(item.expression);
+      const known = ts.isIdentifier(value) ? sources.get(value.text) : undefined;
+      const one = known?.length === 1 && known[0]!.path.length === 0 && known[0]!.value && 'node' in known[0]!.value ? strip(known[0]!.value.node) : value;
+      // A list that something is added to later is not the one that is written here.
+      const grows = ts.isIdentifier(value) && ['push', 'unshift', 'splice'].flatMap(later).some((call) => (call.expression as ts.PropertyAccessExpression).expression.getText(source) === value.text);
+      return ts.isArrayLiteralExpression(one) && !grows ? spread(one.elements, depth - 1) : [item];
+    });
     /** What `.bind(…)` or the holes of a tagged template give to the statement at `node`. */
     const bindsOf = (node: ts.Node): ValueFact[] => {
       const parent = node.parent;
       if (ts.isTaggedTemplateExpression(parent) && parent.template === node && ts.isTemplateExpression(node)) return node.templateSpans.map((span) => valueOf(span.expression));
+      if (!ts.isCallExpression(parent)) {
+        // `const text = own ? 'A' : 'B'; DB.prepare(text).bind(…)`, when only one statement is made from it.
+        let up: ts.Node = node;
+        while (ts.isParenthesizedExpression(up.parent) || (ts.isConditionalExpression(up.parent) && up.parent.condition !== up)) up = up.parent;
+        const name = ts.isVariableDeclaration(up.parent) && ts.isIdentifier(up.parent.name) ? up.parent.name.text : null;
+        const uses = name === null || (sources.get(name)?.length ?? 0) !== 1 ? [] : later('prepare').filter((call) => { const text = call.arguments[0] && strip(call.arguments[0]); return text && ts.isIdentifier(text) && text.text === name; });
+        return uses.length === 1 ? bindsOf(uses[0]!.arguments[0]!) : [];
+      }
       const method = ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text === 'prepare' ? parent.parent : null;
-      return method && ts.isPropertyAccessExpression(method) && method.name.text === 'bind' && ts.isCallExpression(method.parent) ? method.parent.arguments.map(valueOf) : [];
+      if (method && ts.isPropertyAccessExpression(method) && method.name.text === 'bind' && ts.isCallExpression(method.parent)) return spread(method.parent.arguments).map(valueOf);
+      // `const save = DB.prepare(…); await save.bind(…).run()`: one use only, or the values of one would stand for the other.
+      const kept = method?.parent && ts.isVariableDeclaration(method.parent) && ts.isIdentifier(method.parent.name) ? method.parent.name.text : null;
+      const uses = kept === null ? [] : later('bind').filter((call) => ts.isIdentifier(strip((call.expression as ts.PropertyAccessExpression).expression)) && (strip((call.expression as ts.PropertyAccessExpression).expression) as ts.Identifier).text === kept);
+      return uses.length === 1 ? spread(uses[0]!.arguments).map(valueOf) : [];
+    };
+    const listed = new Map<string, ts.CallExpression[]>();
+    /** Calls of a method with this name, anywhere in the function. */
+    const later = (method: string): ts.CallExpression[] => {
+      const known = listed.get(method);
+      if (known) return known;
+      const found: ts.CallExpression[] = [];
+      const look = (node: ts.Node): void => { if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === method) found.push(node); ts.forEachChild(node, look); };
+      look(root);
+      listed.set(method, found);
+      return found;
+    };
+    /** Joins each value to its column. A part made at run time can hold values too, so only the values outside of it are joined by place. */
+    const slotsOf = (text: string, binds: ValueFact[], template: boolean): SqlFactOf['slots'] => {
+      const read = sqlSlots(text, template);
+      if (!read) return null;
+      const { slots, around } = read;
+      if (!around) return slots.length === binds.length && !binds.some((value) => value.root.from === 'unknown' && value.root.why === 'a list of values') ? slots.map((slot, i) => ({ ...slot, value: binds[i]! })) : null;
+      if (binds.length < around.before + around.after || binds.some((value) => value.root.from === 'unknown' && value.root.why === 'a list of values')) return null;
+      return [...slots.slice(0, around.before).map((slot, i) => ({ ...slot, value: binds[i]! })), ...slots.slice(slots.length - around.after).map((slot, i) => ({ ...slot, value: binds[binds.length - around.after + i]! }))];
+    };
+    /** The database that a text is prepared on, when it is the argument of `prepare` or a constant that one `prepare` takes. */
+    const receiverOf = (node: ts.Node): Root | null => {
+      let up: ts.Node = node;
+      while (ts.isParenthesizedExpression(up.parent) || ts.isConditionalExpression(up.parent)) up = up.parent;
+      let call: ts.Node | undefined = up.parent;
+      if (ts.isVariableDeclaration(call) && ts.isIdentifier(call.name)) { const name = call.name.text; const uses = later('prepare').filter((one) => { const text = one.arguments[0] && strip(one.arguments[0]); return text && ts.isIdentifier(text) && text.text === name; }); call = uses.length === 1 ? uses[0] : undefined; }
+      return call && ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'prepare' ? rootOf(call.expression.expression) : null;
+    };
+    const statement = (text: string, at: ts.Node, stands: ts.Node, holes: CallKey[]): void => {
+      const clauses = sqlClauses(text);
+      if (!clauses.length) return;
+      const binds = bindsOf(at);
+      const slots = slotsOf(text, binds, ts.isTaggedTemplateExpression(at.parent));
+      for (const clause of clauses) out.sql.push({ ...clause, place: this.place(stands), at: this.bytes[at.getStart(source)]!, binds, slots, unplaced: slots ? binds.length - slots.length : 0, on: receiverOf(at), holes, scoped: [] });
     };
 
     const holesOf = (node: ts.Node): CallKey[] => {
@@ -290,9 +470,20 @@ export class SourceFile {
       return ts.isStringLiteralLike(node) ? [] : [...callsIn(node).keys].sort();
     };
 
+    /** `a && b` as its parts. */
+    const together = (node: ts.Expression): ts.Expression[] => { const test = strip(node); return ts.isBinaryExpression(test) && test.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ? [...together(test.left), ...together(test.right)] : [test]; };
+    /** The test reads the query, a header or the body, and nothing else. A part of the address is always there. */
+    const ofCaller = (node: ts.Expression): boolean => {
+      const test = strip(node);
+      if (ts.isPrefixUnaryExpression(test)) return ofCaller(test.operand);
+      const sides = ts.isBinaryExpression(test) && test.operatorToken.kind >= ts.SyntaxKind.LessThanToken && test.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken ? [test.left, test.right] : [test];
+      const roots = sides.map((side) => rootOf(ts.isTypeOfExpression(strip(side)) ? (strip(side) as ts.TypeOfExpression).expression : side));
+      return roots.some((root) => root.from === 'request' && !root.name.startsWith('param:')) && roots.every((root) => root.from === 'request' || root.from === 'literal');
+    };
     /** The nearest tests that lead to `node`, innermost last. */
-    const leading = (node: ts.Node): { text: string; full: string; names: string[]; keys: Origin; direct: Set<CallKey> } | null => {
+    const leading = (node: ts.Node): { text: string; full: string; names: string[]; keys: Origin; direct: Set<CallKey>; avoidable: boolean } | null => {
       const parts: string[] = [];
+      const all: ts.Expression[] = [];
       const names: string[] = [];
       const named = (inner: ts.Node): void => { if (ts.isIdentifier(inner) && !(ts.isPropertyAccessExpression(inner.parent) && inner.parent.name === inner)) names.push(inner.text); ts.forEachChild(inner, named); };
       const direct = new Set<CallKey>();
@@ -302,7 +493,7 @@ export class SourceFile {
       while (current !== root && current.parent) {
         const parent: ts.Node = current.parent;
         if (isFunction(parent) && !own.has(parent)) break;
-        const add = (test: ts.Expression, negated: boolean): void => { parts.unshift(negated ? `not (${test.getText(source)})` : test.getText(source)); merge(keys, callsIn(test)); written(test); named(test); };
+        const add = (test: ts.Expression, negated: boolean): void => { parts.unshift(negated ? `not (${test.getText(source)})` : test.getText(source)); merge(keys, callsIn(test)); written(test); named(test); if (!negated) all.push(...together(test)); };
         if (ts.isIfStatement(parent) && current !== parent.expression) add(parent.expression, current === parent.elseStatement);
         else if (ts.isConditionalExpression(parent) && current !== parent.condition) add(parent.condition, current === parent.whenFalse);
         else if (ts.isBinaryExpression(parent) && current === parent.right && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind)) add(parent.left, parent.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken);
@@ -310,7 +501,7 @@ export class SourceFile {
         else if (ts.isCaseClause(parent) && current !== parent.expression) add(parent.expression, false);
         current = parent;
       }
-      return parts.length ? { text: squeeze(parts.join(' && ')), full: parts.join(' && '), names, keys, direct } : null;
+      return parts.length ? { text: squeeze(parts.join(' && ')), full: parts.join(' && '), names, keys, direct, avoidable: all.some(ofCaller) && !all.every(ofCaller) } : null;
     };
     /** Whether each way through a block gives an answer or throws. */
     const ends = (statement: ts.Statement | undefined): boolean => statement !== undefined && (ts.isReturnStatement(statement) || ts.isThrowStatement(statement) || (ts.isBlock(statement) && ends(statement.statements.at(-1))) || (ts.isIfStatement(statement) && ends(statement.thenStatement) && ends(statement.elseStatement)));
@@ -397,7 +588,7 @@ export class SourceFile {
       for (const value of outcomes(expression)) {
         const written = refusalIn(value);
         const test = leading(value);
-        const base = { condition: test?.text ?? null, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, resumes, catchers }) => ({ caught, resumes, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
+        const base = { condition: test?.text ?? null, avoidable: test?.avoidable ?? false, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, resumes, catchers }) => ({ caught, resumes, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
         if (!thrown && !written) for (const word of wordsIn(value)) out.words.push({ ...base, status: null, code: null, via: [], word });
         if (written) {
           // `code: why` after `why === 'x'` is the code x. Any other name stays unknown.
@@ -459,32 +650,45 @@ export class SourceFile {
         const name = node.name.text;
         if (name === 'role' && names[0] && strip(node.expression).getText(source) === names[0]) out.givesRole = true;
         if (/^(?:role|roles|licences|licenses)$/.test(name) && PERSON_OBJECT.test(strip(node.expression).getText(source))) { const literals = compared(node).filter((text) => !CHAT.has(text)); if (literals.length) out.roles.push({ literals, place: this.place(node) }); }
-        else if (/^support_?session$/i.test(name)) out.marks.push({ name: 'support-session', text: name, held: held(node), place: this.place(node) });
-        else if (/^[A-Z][A-Z0-9_]+$/.test(name) && /(?:^|\.)env\)?$/.test(node.expression.getText(source)) && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind >= ts.SyntaxKind.EqualsEqualsToken && node.parent.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) out.marks.push({ name: 'feature-flag', text: name, held: held(node), place: this.place(node) });
+        else if (/^support_?session$/i.test(name)) out.marks.push({ name: 'support-session', text: name, held: held(node), on: null, by: null, place: this.place(node) });
+        else if (/^[A-Z][A-Z0-9_]+$/.test(name) && /(?:^|\.)env\)?$/.test(node.expression.getText(source)) && ts.isBinaryExpression(node.parent) && node.parent.operatorToken.kind >= ts.SyntaxKind.EqualsEqualsToken && node.parent.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) out.marks.push({ name: 'feature-flag', text: name, held: held(node), on: null, by: null, place: this.place(node) });
       }
       if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.EqualsEqualsToken && node.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) {
         for (const [one, other] of [[node.left, node.right], [node.right, node.left]] as const) {
           const field = plain(one);
           if (!ts.isPropertyAccessExpression(field) || !(HOLDER.test(field.name.text) || /sponsor/i.test(field.name.text))) continue;
-          if (!ASKER.test(plain(other).getText(source))) {
+          if (!asks(plain(other))) {
             const value = valueOf(other);
-            if (value.param !== null || value.call !== null) out.ties.push({ field: field.name.text, name: /sponsor/i.test(field.name.text) ? 'sponsor' : VENTURE.test(field.getText(source)) ? 'project' : 'person', value, text: squeeze(node.getText(source)), held: held(node), place: this.place(node) });
+            if (value.param !== null || value.call !== null) out.ties.push({ field: field.name.text, name: /sponsor/i.test(field.name.text) ? 'sponsor' : VENTURE.test(field.getText(source)) ? 'project' : 'person', value, text: squeeze(node.getText(source)), held: held(node), on: rootOf(field), place: this.place(node) });
             continue;
           }
-          out.marks.push({ name: /sponsor/i.test(field.name.text) ? 'sponsor' : VENTURE.test(field.getText(source)) ? 'project' : 'person', text: squeeze(node.getText(source)), held: held(node), place: this.place(node) });
+          out.marks.push({ name: /sponsor/i.test(field.name.text) ? 'sponsor' : VENTURE.test(field.getText(source)) ? 'project' : 'person', text: squeeze(node.getText(source)), held: held(node), on: rootOf(field), by: rootOf(other), place: this.place(node) });
           break;
         }
       }
+      if (returning(node)) { const value = ts.isReturnStatement(node) ? node.expression : (functionOf(root) as ts.ArrowFunction).body as ts.Expression; if (value) noteReturn(value); }
       if (ts.isReturnStatement(node) && node.expression) { const call = strip(node.expression); const status = ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && /^(?:json|text|body|html)$/.test(call.expression.name.text) && strip(call.expression.expression).getText(source) === 'c' ? call.arguments[1] : undefined; if (status && numeric(status) === null && !ts.isObjectLiteralExpression(strip(status))) out.computed.push(this.place(call)); }
       // A statement kept in a constant of the same file runs where the constant is used.
-      if (ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) { const kept = this.constants().get(node.text); if (kept && !within(node)) for (const clause of sqlClauses(textOf(kept, this.constants()))) out.sql.push({ ...clause, place: this.place(kept), binds: bindsOf(node), holes: holesOf(kept), scoped: [] }); }
+      if (ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) { const kept = this.constants().get(node.text); if (kept && !within(node)) statement(textOf(kept, this.constants()), node, kept, holesOf(kept)); }
       if ((ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || joined(node)) && !(node.parent && joined(node.parent))) {
         const text = textOf(node, this.constants());
         for (const match of text.matchAll(/\b([a-z]\w*)\s*(?:=|\bIN\b)\s*[?(]/g)) out.compared.push(match[1]!);
         out.joins.push(...holesOf(node));
-        for (const clause of sqlClauses(text)) out.sql.push({ ...clause, place: this.place(node), binds: bindsOf(node), holes: holesOf(node), scoped: [] });
+        statement(text, node, node, holesOf(node));
       }
       ts.forEachChild(node, visit);
+    };
+    /** A `return` of this function itself, and the body of an arrow that has no block. */
+    const returning = (node: ts.Node): boolean => {
+      if (node === root) { const itself = functionOf(root); return ts.isArrowFunction(itself) && !ts.isBlock(itself.body); }
+      if (!ts.isReturnStatement(node)) return false;
+      for (let up: ts.Node | undefined = node.parent; up; up = up.parent) if (ts.isFunctionLike(up)) return up === functionOf(root);
+      return false;
+    };
+    const noteReturn = (value: ts.Expression): void => {
+      if (refusalIn(value)) return;
+      const found = rootOf(value);
+      for (const one of found.from === 'either' ? found.of : [found]) if (one.from !== 'literal') out.returns.push(one);
     };
     /** The constant this test is kept in, as in `const sponsor = row.sponsor_user_id === user.id`. */
     const held = (node: ts.Node): string | null => {
@@ -534,6 +738,33 @@ function plain(node: ts.Expression): ts.Expression {
     else if (ts.isBinaryExpression(current) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(current.operatorToken.kind)) current = strip(current.left);
     else return current;
   }
+}
+/** The same value written another way. Unlike `plain`, it keeps `a ?? b`, since the value can be either. */
+function same(node: ts.Expression): ts.Expression {
+  let current = strip(node);
+  for (;;) {
+    if (ts.isCallExpression(current) && ts.isIdentifier(current.expression) && /^(?:Number|String|parseInt|normali[sz]eEmail)$/.test(current.expression.text) && current.arguments[0]) current = strip(current.arguments[0]);
+    else if (ts.isCallExpression(current) && ts.isPropertyAccessExpression(current.expression) && /^(?:toLowerCase|toUpperCase|trim|toString|slice|catch)$/.test(current.expression.name.text)) current = strip(current.expression.expression);
+    else return current;
+  }
+}
+export function readPath(root: Root, path: string[]): Root {
+  if (!path.length) return root;
+  switch (root.from) {
+    // A body is one thing that the caller sends. Its fields are different values.
+    case 'request': return { from: 'request', name: `${root.name}.${path.join('.')}` };
+    case 'context': case 'param': case 'call': case 'sql': return { ...root, path: [...root.path, ...path] };
+    case 'object': { const field = root.fields[path[0]!]; return field ? readPath(field, path.slice(1)) : { from: 'unknown', why: `a field ${path[0]} that the object does not show` }; }
+    case 'either': return either(root.of.map((one) => readPath(one, path)));
+    default: return root;
+  }
+}
+function either(list: Root[]): Root {
+  const seen = new Map(list.flatMap((one) => (one.from === 'either' ? one.of : [one])).map((one) => [JSON.stringify(one), one]));
+  // `row ?? null` is the row or nothing, and nothing selects no other row.
+  const all = [...seen.values()];
+  const told = all.filter((one) => one.from !== 'literal');
+  return told.length === 1 ? told[0]! : told.length ? { from: 'either', of: told } : all[0] ?? { from: 'unknown', why: 'no value is given' };
 }
 const numeric = (node: ts.Expression): number | null => { const value = strip(node); return ts.isNumericLiteral(value) ? Number(value.text) : null; };
 /** The constant stands inside a longer text, which is read as a whole. */

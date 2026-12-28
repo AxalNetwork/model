@@ -39,14 +39,14 @@ export interface IsolationRow {
 }
 export interface Isolation { route: string; rows: IsolationRow[]; /** Rows to read first: writes, then the least tied. */ review: string[] }
 
-const firm = (guard: Guard): boolean => guard.kind === 'authorization' && guard.basis.length > 0 && !guard.conditional && (guard.reaches === 'answered' || guard.stops === true);
+export const firm = (guard: Guard): boolean => guard.kind === 'authorization' && guard.basis.length > 0 && !guard.conditional && !guard.avoidable && (guard.reaches === 'answered' || guard.stops === true);
 const TENANT: AuthorityBasis[] = ['project', 'person', 'sponsor'];
 
 /** A token is held by one person, whoever that is. */
-const TOKEN = /(?:^|_)token(?:_hash)?$/;
+export const TOKEN = /(?:^|_)token(?:_hash)?$/;
 const known = new WeakMap<Graph, Map<string, Set<string>>>();
 /** Every table of the commit with its columns. */
-function columnsOf(graph: Graph): Map<string, Set<string>> {
+export function tableColumns(graph: Graph): Map<string, Set<string>> {
   const kept = known.get(graph);
   if (kept) return kept;
   const columns = new Map<string, Set<string>>();
@@ -56,7 +56,7 @@ function columnsOf(graph: Graph): Map<string, Set<string>> {
 }
 
 export function isolationOf(trace: WorkflowTrace, graph: Graph): Isolation {
-  const columns = columnsOf(graph);
+  const columns = tableColumns(graph);
   const read = new Set(trace.effects.filter((effect) => effect.op === 'select').map((effect) => effect.target));
   const checks = trace.guards.filter((guard) => firm(guard) && guard.beforeFirstWrite !== false && guard.basis.some((item) => TENANT.includes(item.kind))).map((guard) => ({ guard: guard.id, basis: [...new Set(guard.basis.map((item) => item.kind))].sort() }));
   const role = trace.guards.find((guard) => firm(guard) && guard.beforeFirstWrite !== false && guard.basis.some((item) => item.kind === 'role'));

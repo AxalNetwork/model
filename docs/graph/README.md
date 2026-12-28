@@ -123,7 +123,7 @@ The first hold-out run is the fairest figure. These points qualify the numbers:
 node --disable-warning=ExperimentalWarning src/graph/score.ts --graph DB --inventory fixtures/graph/holdout --misses
 ```
 
-`extract/12+link/10` gives the same symbols and dependencies as the "After fixes" rows, with the same precision.
+`extract/12+link/10` and `link/11` give the same symbols and dependencies as the "After fixes" rows, with the same precision.
 
 ### Agent tools and middleware
 
@@ -146,8 +146,29 @@ node --disable-warning=ExperimentalWarning src/graph/score-tools.ts --graph DB -
 
 ## StudioOS at the pinned commit
 
-Commit `f1bd61044f3288f71f9638a695113aa53749cb1c`, the newest on `main` on 27 December 2026, indexer `extract/12+link/10`, 20,453 files, digest
-`sha256:c51a84b66a6949099ced3b75ac902e0ea0556cd11c01e86abe0e4f32a6cc2a55`.
+Commit `2a85ae8db3306a75749bc232564cf662d1b6e39a`, the newest on `main` on 28 December 2026, indexer `extract/12+link/11`, 20,470 files, digest
+`sha256:cab5bd1c8ef331ea90d3ec378fc5390a4c57fcb527d309f92477a8ca0bb5950a`. Built from the graph of `f1bd610` and from nothing, the digest is the same.
+
+It has 20 commits and 62 changed files more than `f1bd610`, so the refresh was due:
+
+| | `f1bd610` | `2a85ae8` |
+| --- | --- | --- |
+| Functions and methods | 116,052 | 116,227 |
+| Routes written / after mounting | 5,731 / 44,088 | 5,737 / 44,127 |
+| Requests of the browser app that reach a route | 4,394 of 4,412 | 4,400 of 4,418 |
+| Tables / columns | 2,048 / 23,102 | 2,049 / 23,118 |
+| Table reads / writes with a known table | 38,348 / 51,923 | 38,420 / 52,003 |
+| Table reads and writes unresolved, all / outside tests | 553 / 180 | 558 / 182 |
+| Links from tests to what they test | 26,661 | 26,687 |
+
+The five new unresolved reads are three computed names in tests, and two reads of `links` in one service. `links` is no table: it is a `WITH` part that is held in another constant, and the index does not put the two together.
+All other unresolved counts are as in the table below.
+
+`link/11` changes no link. The bytes of a middleware now point at the call that installs it. Before, only the line did.
+
+### What is unresolved
+
+Counted at `f1bd61044f3288f71f9638a695113aa53749cb1c`:
 
 | Unresolved | Before | Now | Of these outside tests | Resolved | Main reasons |
 | --- | --- | --- | --- | --- | --- |
@@ -158,7 +179,7 @@ Commit `f1bd61044f3288f71f9638a695113aa53749cb1c`, the newest on `main` on 27 De
 | Requests | 18 | 18 | 18 | 4,394 | 9 have a computed URL, 2 a computed method, 4 could name several routes, 3 match no route |
 | Mounts | 68 | 68 | 0 | 2,516 | Tests that build a router in an expression |
 | Bindings and variables used | 1,379 | 320 | 277 | 19,226 | 176 in scripts that no workflow sets them for, 101 in no configuration and no `Env` type |
-| Table reads and writes | 634 | 553 | 179 | 90,271 | A computed name, or a name that no known table has |
+| Table reads and writes | 634 | 553 | 180 | 90,271 | A computed name, or a name that no known table has |
 | Workflow job order | 0 | 0 | 0 | 106 | |
 | Deployments | 3 | 3 | 3 | 8 | A computed or absent configuration file |
 | Decisions to files | 712 | 712 | 712 | 29,008 | 691 name a file that has since gone |

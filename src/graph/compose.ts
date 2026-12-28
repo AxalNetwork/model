@@ -10,7 +10,7 @@ import { commandPaths } from './extract/config.ts';
 import type { Answer, Edge, Head, World } from './link.ts';
 
 export interface Endpoint { app: string; method: string; path: string; route: string; seq: number; mounts: string[]; middleware: Applied[] }
-/** `path:line` of the `use`, its full pattern, the function, the call as written, and whether it surely covers the route. */
+/** The place of the `use` as `path:line,line,byte,byte`, its full pattern, the function, the call as written, and whether it surely covers the route. */
 export type Applied = [at: string, pattern: string | null, target: string | null, text: string, always: 0 | 1]
 export interface Located extends Edge { path: string }
 export interface Composed { edges: Located[]; endpoints: Endpoint[]; tables: string[] }
@@ -128,7 +128,7 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
         handled(path, head, from, mount.before ?? [], mount.span);
         if (parent[0] !== 'S') continue;
         const targets = (mount.before ?? []).map((target) => world.target(path, head, target)).map((answer) => (answer[0] === 'U' ? null : answer[0] === 'P' ? `pkg:${answer.slice(1)}` : answer.slice(1)));
-        for (const pattern of patterns(path, head, mount)) for (const target of targets.length ? targets : [null]) add(from, { seq: mount.at ?? mount.span[2], kind: 'middleware', path: pattern, target, text: mount.text ?? '', edge: `${path}:${mount.span[0]}` });
+        for (const pattern of patterns(path, head, mount)) for (const target of targets.length ? targets : [null]) add(from, { seq: mount.at ?? mount.span[2], kind: 'middleware', path: pattern, target, text: mount.text ?? '', edge: `${path}:${mount.span.join(',')}` });
         continue;
       }
       const child = routerOf(path, head, mount.child);
