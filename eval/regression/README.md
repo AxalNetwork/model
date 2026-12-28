@@ -34,9 +34,9 @@ The rows from Retrieval to Engine run the real modules of this repository. There
 part around the module, so these rows notice when a module or its use changes. The retrieval and diagnosis cases are
 public and were used for development. They show regressions and say nothing about quality on unseen cases.
 
-**One question of the retrieval set is refused although its source is there** (`a15`). The source uses other words,
-and a rule that fits only this question would prove nothing. So `RECORDED_REFUSALS` names it, and the refusal must
-still lead to that source. Any other missed question, and any answer without evidence, breaks its budget.
+**One refusal is accepted by name** (`a15`), and nothing uses that exception now. The source has other words than the question, and
+the owner accepted that the search refused it. Since `bea6f99` the search answers it with its source. A test fails if it is refused again, so
+the exception cannot hide a step back. It covers no other question. Any other missed question, and any answer without evidence, breaks its budget.
 
 **Diagnosis** runs all six opened case sets in `fixtures/diagnosis/`, 240 cases. Session 06 made the last two, and a second
 reader labelled those 80 again. `diagnosis/` holds the second labels, and a test compares the classifier with both readers.
@@ -74,6 +74,13 @@ If any part of this oracle is removed, a mutant survives, and a test proves that
 no check reaches and is part of every receipt. A mutation score is about these seeded defects only.
 
 ## Recorded run
+
+`receipts/2026-12-27-main.json` is for `main` at `bea6f99`, with a clean tree. All 58 seeded defects are found, all 37 critical ones block, and none of
+the 17 controls raises an alarm. All timed control cells are inside their budget, and the known slowdown is over it, cold and warm. The full check at
+this commit ran 1569 and 629 tests in two groups, and skipped none.
+
+- **Commands:** `npm run check` with `AXAL_REQUIRE_PYTHON=1`, its tests in two groups at once, and then alone `node eval/regression/measure.ts --out receipt.json`.
+- **Machine:** one shared Linux container with 4 processors and Node 22.24. Times say something about this container only. Nothing ran on Node 24 or on a Mac.
 
 `receipts/2026-12-27-integrated.json` is for the joined branch of the sixth wave. All 58 seeded defects are found, all 37 critical ones block,
 and none of the 17 controls raises an alarm. In the timed part, one control cell (the warm type check) is inconclusive: its band was

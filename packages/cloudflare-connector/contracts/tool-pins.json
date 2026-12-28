@@ -1,5 +1,5 @@
 {
-  "interfaceVersion": "3.0.0",
+  "interfaceVersion": "4.0.0",
   "tools": {
     "cloudflare_account_get": "sha256:328d05ca500a8f9f722fdbc9483ed3809105d981694b26bea5827c08426144d5",
     "cloudflare_ai_gateway_get": "sha256:7a3b65a8769b9bc146e1b5b5a943cabac9cec2ba09f4eabef245a74ff5e229b1",

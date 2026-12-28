@@ -3,6 +3,7 @@
 | File | Purpose |
 | --- | --- |
 | [MATRIX.md](MATRIX.md) | What should fit on which machine, and what an hour costs. Projections only |
+| [MIXED_LOAD.md](MIXED_LOAD.md) | Several kinds of work at once: refuse or wait? Simulated only |
 | `bench/hardware/inventory.ts` | Reads the hardware and runtimes of the machine it runs on |
 | `bench/hardware/tiers.json` | Machines, assumptions and the quoted price |
 | `bench/models/candidates.json` | Models and artifacts, with a commit and a SHA-256 for every weight file |

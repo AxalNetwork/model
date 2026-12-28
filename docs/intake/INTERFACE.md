@@ -47,7 +47,7 @@ Memory gives `boundGuard` the same scope and the number of published cases. The 
 ## Identity and authority (issue #4)
 
 Use `signedMemory`: it wires all of this. `Trust` has two fields that a hand-written one must now also have, `mayUse` for rights and
-`independent` for controllers. Leaving either out refuses every lesson.
+`independent` for controllers. It is asked about whoever reviews and about whoever admits. Leaving either out refuses every lesson.
 
 `signedTrust` in `src/memory/signed.ts` uses four things from `security/`: `isAuthentic`, `mayDecide`, `signatureRefusal` and the
 directory. All exist since [PR 56](https://github.com/AxalNetwork/model/pull/56), and the policy allows `memory.*`, `research.read`
@@ -61,7 +61,29 @@ The engine does not store reviews, so whoever collects a review also hands its s
 `gatewayEmbedder` and `gatewayReranker` from `src/inference` fit `Embedder` and `Reranker` here. Vectors are kept under the
 name and digest of the model, so new weights never meet old vectors.
 
+`Judge` in `src/retrieval/embed.ts` has no counterpart there yet. It needs a model that returns one number between 0 and 1 for a question and a
+passage, and a measured limit. [RETRIEVAL](RETRIEVAL.md#a-local-model-that-judges) says what it can and cannot decide.
+
 ## Budget (issue #12)
 
 `Meter` holds one research run within its slices. The task ledger should reserve `plan.total` before the run and
 settle `spent` afterwards. `unresolved` counts charges that never came back, and they are already included in full.
+
+# What other sessions can use from here
+
+For the questions of #93 and the rehearsal of #141. Everything is exported by `src/retrieval/index.ts`.
+
+| Export | Use | Holds |
+|---|---|---|
+| `new EvidenceStore(path, { readOnly: true })` | Open an index that exists | Writes nothing |
+| `ask(question, options)` | Quotes without a model, or a `reason` for a refusal | Rights are read before the search and again before the answer leaves |
+| `write(question, { ...options, writer })` | Lets a local model write claims, and checks each | Everything shown is read again under current rights at the end |
+| `checkAnswer(question, claims, options)` | Checks claims from elsewhere: `verified`, `partial` or `refused`, with a reason for each claim that is dropped | Keep only `kept`. `dropped[].text` is the refused claim, so do not repeat it |
+| `judge(claim, quote, question)` | One claim against one quotation, without rights | Not enough for an answer |
+
+- `now` and `ledger` in the options are functions. They are called again at every check, so pass live ones and not stored values.
+- Refusals: `needs_live_observation`, `conflicting_evidence`, `weak_evidence`, `insufficient_authorized_evidence`, `outdated_evidence`,
+  `unapproved_evidence`, `evidence_withdrawn`, `revocation_state_unavailable`, `question_too_vague`. A refusal for lack of rights never says that something is hidden.
+- With a code graph, give `graph` and `commit`. The graph of another commit is refused.
+- `checkAnswer` is strict about people, places, times, amounts, units and conditions. A claim should keep the words of its passage. True claims in free
+  wording are refused as well.

@@ -1,0 +1,988 @@
+{
+ "name": "venture-d",
+ "corpus": "synthetic",
+ "author": "a separate model session",
+ "independentReviewer": null,
+ "cases": [
+  {
+   "id": "vd-001",
+   "domain": "startup-operations",
+   "question": "What hourly rate does Veronti Legal charge for work outside the retainer?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-002",
+   "domain": "startup-operations",
+   "question": "I'm back from a trip this week. How long do I have to send in my receipts?",
+   "expect": [
+    "kf-021"
+   ],
+   "contains": "within 14 days of coming home",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd-003",
+   "domain": "ai-workflows",
+   "question": "How many cold messages can our outreach agent send in a day?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vd-004",
+   "domain": "ai-workflows",
+   "question": "Which workflow went over its monthly limit in the December model bill?",
+   "expect": [
+    "kf-037"
+   ],
+   "contains": "guest messages | 4,500 | 1,530 | 1,500",
+   "kind": "table"
+  },
+  {
+   "id": "vd-005",
+   "domain": "ai-workflows",
+   "question": "How much did Namikela alone spend on models in November 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-006",
+   "domain": "investor-research",
+   "question": "Which sectors does Pontia Development Bank exclude?",
+   "expect": [
+    "kf-017"
+   ],
+   "contains": "alcohol, gambling and coal",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-007",
+   "domain": "financial-research",
+   "question": "How many months does it take Turbeni to earn back an installation?",
+   "expect": [
+    "kf-033"
+   ],
+   "contains": "7.1 months",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-008",
+   "domain": "startup-operations",
+   "question": "What was Mtabari's cancellation rate in September 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-009",
+   "domain": "ai-workflows",
+   "question": "Model cost per conversation for the Mtabari guest agent?",
+   "expect": [
+    "kf-036"
+   ],
+   "contains": "GEL 0.34 in model use",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-010",
+   "domain": "funding",
+   "question": "What discount do holders of the Turbeni bridge note get at the next round?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vd-011",
+   "domain": "venture-formation",
+   "question": "How big is the technology chief's stake at Kbilora?",
+   "expect": [
+    "kf-004"
+   ],
+   "contains": "chief technology officer | 24%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-012",
+   "domain": "venture-formation",
+   "question": "Why did we settle for a smaller slice than normal in Keti's business?",
+   "expect": [
+    "kf-004"
+   ],
+   "contains": "Keti had already paid GEL 22,000 for the first prototype",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-013",
+   "domain": "startup-operations",
+   "question": "Do we pay into a pension for our staff?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-014",
+   "domain": "engineering",
+   "question": "How often are our databases backed up?",
+   "expect": [
+    "kf-041"
+   ],
+   "contains": "every four hours and kept for 35 days",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd-015",
+   "domain": "financial-research",
+   "question": "What does a family pay for one nurse visit through Movlaro?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-016",
+   "domain": "startup-operations",
+   "question": "What's my daily food budget on a work trip inside Georgia?",
+   "expect": [
+    "kf-021"
+   ],
+   "contains": "| Meals, per day | GEL 90",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd-017",
+   "domain": "startup-operations",
+   "question": "Do travellers get all their money back if a mountain road is snowed in?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-018",
+   "domain": "financial-research",
+   "question": "What eats most of what we spend looking after each hydro customer?",
+   "expect": [
+    "kf-033"
+   ],
+   "contains": "driving to remote valleys and staying the night",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-019",
+   "domain": "investor-research",
+   "question": "What makes the Greek insurer nervous about our people?",
+   "expect": [
+    "kf-019"
+   ],
+   "contains": "too much rests on Tamta",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-020",
+   "domain": "ai-workflows",
+   "question": "Could we paste what the nurses write up into some other firm's chatbot if we blank out who it's about?",
+   "expect": [
+    "kf-034"
+   ],
+   "contains": "may not be sent to any outside model, not even with names removed",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-021",
+   "domain": "engineering",
+   "question": "Which firmware version brought humidity readings?",
+   "expect": [
+    "kf-045"
+   ],
+   "contains": "| 4.2 | humidity readings",
+   "kind": "table"
+  },
+  {
+   "id": "vd-022",
+   "domain": "ai-workflows",
+   "question": "How much did Thilora's grading reports cost in model use in December 2025?",
+   "expect": [
+    "kf-037"
+   ],
+   "contains": "grading reports | 900 | 1,080",
+   "kind": "table"
+  },
+  {
+   "id": "vd-023",
+   "domain": "venture-formation",
+   "question": "How many letters of intent does a team need to get through Prove?",
+   "expect": [
+    "kf-001"
+   ],
+   "contains": "five signed letters of intent",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd-024",
+   "domain": "ai-workflows",
+   "question": "How many times will the bot chase somebody who doesn't write back to its first hello?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "vd-025",
+   "domain": "startup-operations",
+   "question": "What portion of Mtabari bookings was cancelled in November 2025?",
+   "expect": [
+    "kf-025"
+   ],
+   "contains": "Cancelled | 10.1%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-026",
+   "domain": "startup-operations",
+   "question": "How many guesthouses were active on Mtabari in October 2025?",
+   "expect": [
+    "kf-024"
+   ],
+   "contains": "Active guesthouses | 312",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-027",
+   "domain": "investor-research",
+   "question": "What's the best way to get hold of Rusudan, write or ring?",
+   "expect": [
+    "kf-015"
+   ],
+   "contains": "would much rather be phoned than sent an email",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-028",
+   "domain": "funding",
+   "question": "What was Thilora valued at before the new money in its last round?",
+   "expect": [
+    "kf-011"
+   ],
+   "contains": "at a value of GEL 9 million before the new money",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-029",
+   "domain": "startup-operations",
+   "question": "My cousin would be perfect for that opening. Is there anything in it for me if she joins?",
+   "expect": [
+    "kf-026"
+   ],
+   "contains": "gets GEL 1,500 once the newcomer has stayed four months",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-030",
+   "domain": "venture-formation",
+   "question": "Am I allowed to pitch my own baby to the board, or does somebody else have to stand up for it?",
+   "expect": [
+    "kf-001"
+   ],
+   "contains": "a different partner presents it",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-031",
+   "domain": "engineering",
+   "question": "What did it cost us to sort out the families who turned up to full houses?",
+   "expect": [
+    "kf-044"
+   ],
+   "contains": "came to GEL 8,900",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-032",
+   "domain": "financial-research",
+   "question": "How many people sort hazelnuts on one shift at a mid-sized Georgian plant?",
+   "expect": [
+    "kf-030"
+   ],
+   "contains": "11 people on each shift",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-033",
+   "domain": "startup-operations",
+   "question": "A winemaker rings and asks if his barrels have gone bad after a warm night. What do we tell him?",
+   "expect": [
+    "kf-023"
+   ],
+   "contains": "Say only which temperatures were recorded",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-034",
+   "domain": "startup-operations",
+   "question": "Which CRM system do the sales teams use?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-035",
+   "domain": "ai-workflows",
+   "question": "From which date does the Namikela delivery-paper agent run live?",
+   "expect": [
+    "kf-035"
+   ],
+   "contains": "Live from 12 January 2026",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-036",
+   "domain": "investor-research",
+   "question": "How old is Tamta?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vd-037",
+   "domain": "engineering",
+   "question": "How many days ahead do we have to tell Cirrovane that we want out?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vd-038",
+   "domain": "funding",
+   "question": "Why did Levan step out when we were talking about giving Mtabari more?",
+   "expect": [
+    "kf-013"
+   ],
+   "contains": "his brother-in-law lets rooms through the platform",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-039",
+   "domain": "funding",
+   "question": "What does Turbeni have to reach before its reserved money is released?",
+   "expect": [
+    "kf-014"
+   ],
+   "contains": "12 power stations under contract",
+   "kind": "table"
+  },
+  {
+   "id": "vd-040",
+   "domain": "startup-operations",
+   "question": "When does the Pellwick Audit contract come up for renewal?",
+   "expect": [
+    "kf-027"
+   ],
+   "contains": "GEL 96,000 | 1 July 2026",
+   "kind": "table"
+  },
+  {
+   "id": "vd-041",
+   "domain": "financial-research",
+   "question": "How many months of cash did Thilora have left at the end of September 2025?",
+   "expect": [
+    "kf-028"
+   ],
+   "contains": "2,700,000 | 150,000 | 18.0",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-042",
+   "domain": "investor-research",
+   "question": "Who on our side is leading the talks with Norrabuk Foundation?",
+   "expect": [
+    "kf-018"
+   ],
+   "contains": "first call | GEL 3 million | Nana",
+   "kind": "table"
+  },
+  {
+   "id": "vd-043",
+   "domain": "startup-operations",
+   "question": "When is the summer party this year and who's organising it?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-044",
+   "domain": "investor-research",
+   "question": "Which grant programme closes on 27 February 2026?",
+   "expect": [
+    "kf-020"
+   ],
+   "contains": "Green Rivers Facility",
+   "kind": "table"
+  },
+  {
+   "id": "vd-045",
+   "domain": "financial-research",
+   "question": "Has Nana got any kids?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vd-046",
+   "domain": "venture-formation",
+   "question": "If I leave eight months after starting a company with you, have I earned any of my stake yet?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vd-047",
+   "domain": "engineering",
+   "question": "That night the cellars got no warnings, how did we even find out?",
+   "expect": [
+    "kf-043"
+   ],
+   "contains": "Tsarapi Cellars rings the duty engineer",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-048",
+   "domain": "venture-formation",
+   "question": "How come mail from the tax people went missing at the dental company?",
+   "expect": [
+    "kf-006"
+   ],
+   "contains": "registered at a founder's flat",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-049",
+   "domain": "startup-operations",
+   "question": "What does Dato take home each month?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vd-050",
+   "domain": "venture-formation",
+   "question": "How much may a team spend in the Explore stage?",
+   "expect": [
+    "kf-001"
+   ],
+   "contains": "| Explore | GEL 35,000",
+   "kind": "superseded"
+  },
+  {
+   "id": "vd-051",
+   "domain": "funding",
+   "question": "What was Movlaro valued at when Fund II wrote its first cheque?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-052",
+   "domain": "ai-workflows",
+   "question": "How good does the bot have to get before it can talk to travellers on its own?",
+   "expect": [
+    "kf-036"
+   ],
+   "contains": "at least 95% acceptable",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-053",
+   "domain": "financial-research",
+   "question": "Would we ever take payment in crypto?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-054",
+   "domain": "venture-formation",
+   "question": "Say one of our CEOs quits. How long before they can go and join a rival?",
+   "expect": [
+    "kf-007"
+   ],
+   "contains": "for nine months",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-055",
+   "domain": "funding",
+   "question": "What hurdle rate does Fund II have to clear before carry?",
+   "expect": [
+    "kf-009"
+   ],
+   "contains": "20% above a hurdle of 6% a year",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-056",
+   "domain": "ai-workflows",
+   "question": "Until what date can Thilora use the hazelnut photographs for training?",
+   "expect": [
+    "kf-038"
+   ],
+   "contains": "31 August 2027",
+   "kind": "table"
+  },
+  {
+   "id": "vd-057",
+   "domain": "startup-operations",
+   "question": "Who pays the hospital if I break a leg on a work trip?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-058",
+   "domain": "investor-research",
+   "question": "What is the water family still grumpy with us about?",
+   "expect": [
+    "kf-015"
+   ],
+   "contains": "annual accounts for 2023 reached them seven weeks late",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-059",
+   "domain": "engineering",
+   "question": "Who do I ring at Cirrovane when everything falls over at three in the morning?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-060",
+   "domain": "venture-formation",
+   "question": "What happens to a founder's unvested shares when the company is sold?",
+   "expect": [
+    "kf-007"
+   ],
+   "contains": "Half of your unvested shares vest on the day of the sale",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-061",
+   "domain": "venture-formation",
+   "question": "How long is the cliff on founder shares?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vd-062",
+   "domain": "startup-operations",
+   "question": "How long is the trial period for new employees?",
+   "expect": [
+    "kf-026"
+   ],
+   "contains": "The trial period is three months",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-063",
+   "domain": "investor-research",
+   "question": "Is there any free money the nurse scheduling business could go for without putting in a tetri itself?",
+   "expect": [
+    "kf-020"
+   ],
+   "contains": "| Care at Home Pilot | GEL 250,000 | none",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-064",
+   "domain": "engineering",
+   "question": "How many Namikela sensors are online right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vd-065",
+   "domain": "engineering",
+   "question": "What is the smallest order Dartsel Instruments accepts, and how long does delivery take?",
+   "expect": [
+    "kf-045"
+   ],
+   "contains": "The smallest order is 500 units and delivery takes eight weeks",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-066",
+   "domain": "funding",
+   "question": "Have the backers of our older fund actually seen any cash come home?",
+   "expect": [
+    "kf-008"
+   ],
+   "contains": "GEL 2.1 million",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-067",
+   "domain": "financial-research",
+   "question": "If our currency takes a ten percent tumble, how much worse do the bills get?",
+   "expect": [
+    "kf-032"
+   ],
+   "contains": "by about GEL 410,000",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-068",
+   "domain": "startup-operations",
+   "question": "What does somebody earn extra for keeping the Namikela phone by the bed all week?",
+   "expect": [
+    "kf-023"
+   ],
+   "contains": "gets GEL 350 for it",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-069",
+   "domain": "investor-research",
+   "question": "Why did the Irish pensions crowd say no to us?",
+   "expect": [
+    "kf-018"
+   ],
+   "contains": "they never write a ticket below EUR 10 million",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-070",
+   "domain": "financial-research",
+   "question": "How large is the hazelnut harvest in Turkey?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-071",
+   "domain": "venture-formation",
+   "question": "What did we find out when we looked at electric scooter rental?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-072",
+   "domain": "startup-operations",
+   "question": "How many dental labs are paying Keti's company at the end of the year?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-073",
+   "domain": "startup-operations",
+   "question": "I drove myself to a customer in Telavi last week, what do I get back for that?",
+   "expect": [
+    "kf-021"
+   ],
+   "contains": "GEL 0.70 per kilometre",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-074",
+   "domain": "financial-research",
+   "question": "How many tonnes of hazelnuts does Azerbaijan harvest?",
+   "expect": [
+    "kf-031"
+   ],
+   "contains": "61,000 tonnes",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-075",
+   "domain": "startup-operations",
+   "question": "What do we pay Obolet Payroll per year?",
+   "expect": [
+    "kf-027"
+   ],
+   "contains": "GEL 42,000",
+   "kind": "table"
+  },
+  {
+   "id": "vd-076",
+   "domain": "funding",
+   "question": "Remind me why we passed on the scrap people?",
+   "expect": [
+    "kf-013"
+   ],
+   "contains": "a single buyer brings in 70% of revenue",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-077",
+   "domain": "engineering",
+   "question": "Can the guesthouse devs push something live on a Saturday?",
+   "expect": [
+    "kf-044"
+   ],
+   "contains": "No releases from Friday noon to Monday morning",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-078",
+   "domain": "financial-research",
+   "question": "How much money is in Turbeni's bank account this morning?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vd-079",
+   "domain": "funding",
+   "question": "What management fee did Fund I charge on commitments during its investment period?",
+   "expect": [
+    "kf-008"
+   ],
+   "contains": "2.5% of commitments in the investment period",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-080",
+   "domain": "venture-formation",
+   "question": "What's the most I can pay myself while we haven't raised properly yet?",
+   "expect": [
+    "kf-007"
+   ],
+   "contains": "at most GEL 6,500 a month",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-081",
+   "domain": "startup-operations",
+   "question": "How much time off do I get when my baby arrives?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-082",
+   "domain": "startup-operations",
+   "question": "Can I put a bottle of wine on the company when I take a client out to dinner?",
+   "expect": [
+    "kf-021"
+   ],
+   "contains": "Fines, minibar and alcohol, also when a guest is at the table",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-083",
+   "domain": "funding",
+   "question": "What do the Norwegians want to see before the rest of the cash lands at Namikela?",
+   "expect": [
+    "kf-010"
+   ],
+   "contains": "when 4,000 sensors are active in the field",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-084",
+   "domain": "engineering",
+   "question": "Did the cellar that lost its pallets stick with us afterwards?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-085",
+   "domain": "financial-research",
+   "question": "How much damage did the flood do at that power station that left us?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-086",
+   "domain": "ai-workflows",
+   "question": "What accuracy did the Kbilora order intake workflow reach in its test?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-087",
+   "domain": "ai-workflows",
+   "question": "How long are records of model inputs and outputs stored?",
+   "expect": [
+    "kf-034"
+   ],
+   "contains": "stored for 13 months",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-088",
+   "domain": "venture-formation",
+   "question": "What street does Irma Tsulaia live on?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "vd-089",
+   "domain": "investor-research",
+   "question": "What is the largest share of a fund that Tessaly Insurance is prepared to hold?",
+   "expect": [
+    "kf-019"
+   ],
+   "contains": "more than 15% of any fund",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-090",
+   "domain": "venture-formation",
+   "question": "Have we applied for any patents in the United States?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-091",
+   "domain": "startup-operations",
+   "question": "Why were guesthouse owners walking away from us in November?",
+   "expect": [
+    "kf-025"
+   ],
+   "contains": "their money reached them too late",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-092",
+   "domain": "venture-formation",
+   "question": "What percentage did Kvarti get when Movlaro was founded?",
+   "expect": [
+    "kf-003"
+   ],
+   "contains": "builder | 33%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "vd-093",
+   "domain": "venture-formation",
+   "question": "If a co-founder gets sick and has to stop, what do they get to hold on to?",
+   "expect": [
+    "kf-007"
+   ],
+   "contains": "keeps all vested shares",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-094",
+   "domain": "venture-formation",
+   "question": "How large is the option pool at Turbeni?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-095",
+   "domain": "engineering",
+   "question": "Why did we go with the pricier cloud company and not the cheap one?",
+   "expect": [
+    "kf-040"
+   ],
+   "contains": "offers help by email only",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-096",
+   "domain": "venture-formation",
+   "question": "why did we give up on that bread oven thing?",
+   "expect": [
+    "kf-005"
+   ],
+   "contains": "only 4 of the 23 would let a stranger near their oven",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-097",
+   "domain": "financial-research",
+   "question": "What's the lari trading at against the euro today?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vd-098",
+   "domain": "funding",
+   "question": "What percentage of Fund II is set aside for follow-on rounds?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "vd-099",
+   "domain": "engineering",
+   "question": "Which programming language should new backend services be written in?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-100",
+   "domain": "engineering",
+   "question": "Is the Mtabari site up at the moment?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "vd-101",
+   "domain": "financial-research",
+   "question": "What share of the group's spending is in foreign currency?",
+   "expect": [
+    "kf-032"
+   ],
+   "contains": "37% of their money in foreign currency",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-102",
+   "domain": "funding",
+   "question": "Who ended up buying Skivrio off us?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-103",
+   "domain": "funding",
+   "question": "What is the maximum Fund II can put into one company in total?",
+   "expect": [
+    "kf-014"
+   ],
+   "contains": "No company receives more than GEL 6 million",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-104",
+   "domain": "startup-operations",
+   "question": "Where can I lock up my bike at the office?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "vd-105",
+   "domain": "funding",
+   "question": "Who got the neutral fifth chair at Namikela?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "vd-106",
+   "domain": "ai-workflows",
+   "question": "May we train models on Turbeni's vibration recordings?",
+   "expect": [
+    "kf-038"
+   ],
+   "contains": "yes, if the owner has signed annex C",
+   "kind": "table"
+  },
+  {
+   "id": "vd-107",
+   "domain": "startup-operations",
+   "question": "Do applicants get anything for doing the exercise we set them?",
+   "expect": [
+    "kf-026"
+   ],
+   "contains": "we give each of them GEL 200 for it",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-108",
+   "domain": "engineering",
+   "question": "How long do the gadgets in the cellars run before someone has to swap the power cell, if nobody touches the settings?",
+   "expect": [
+    "kf-045"
+   ],
+   "contains": "a battery lasts 26 months",
+   "kind": "everyday"
+  },
+  {
+   "id": "vd-109",
+   "domain": "ai-workflows",
+   "question": "If a data owner withdraws permission, how quickly must the model be retrained?",
+   "expect": [
+    "kf-038"
+   ],
+   "contains": "within 90 days",
+   "kind": "plain"
+  },
+  {
+   "id": "vd-110",
+   "domain": "startup-operations",
+   "question": "How fast do we owe a first reply on an Amber ticket at Namikela?",
+   "expect": [
+    "kf-023"
+   ],
+   "contains": "one sensor is silent | 2 hours",
+   "kind": "table"
+  }
+ ]
+}

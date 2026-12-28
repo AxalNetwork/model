@@ -93,7 +93,7 @@ export class ReadOnlyGitHub {
   }
 
   /** `method` exists so that asking for anything but GET is an error here, not at GitHub. */
-  async request(method: string, path: string, query: Record<string, string | number> = {}): Promise<{ json: unknown; url: string }> {
+  async request(method: string, path: string, query: Record<string, string | number> = {}): Promise<{ json: unknown; url: string; /** GitHub names a next page. A page can be short and still not be the last. */ next: boolean }> {
     if (method !== 'GET') throw new AxalError('GITHUB_MUTATION_REFUSED', 'this adapter only reads');
     if (!PATHS.some((allowed) => allowed.test(path))) throw new AxalError('GITHUB_PATH_REFUSED', 'the path is not on the read list');
     const now = this.options.clock?.nowMs();
@@ -106,7 +106,7 @@ export class ReadOnlyGitHub {
     for (let attempt = 1; ; attempt += 1) {
       this.requests += 1;
       try {
-        return { json: await this.once(url, headers), url };
+        return { ...await this.once(url, headers), url };
       } catch (error) {
         if (!(error instanceof AxalError) || !error.retryable || attempt >= attempts) throw error;
         await this.options.wait?.(500 * 2 ** (attempt - 1));
@@ -114,7 +114,7 @@ export class ReadOnlyGitHub {
     }
   }
 
-  private async once(url: string, headers: Record<string, string>): Promise<unknown> {
+  private async once(url: string, headers: Record<string, string>): Promise<{ json: unknown; next: boolean }> {
     let response: WireResponse;
     // The cause is dropped on purpose: a network error can quote the request headers.
     try { response = await this.options.send({ method: 'GET', url, headers }); } catch { throw new ReadError('transport-error', 'the request did not complete', true); }
@@ -141,6 +141,7 @@ export class ReadOnlyGitHub {
     try { bytes = await readBounded(response.body, this.options.maxBytes ?? 8 * 2 ** 20, () => new ReadError('malformed', 'the answer is too large')); } catch (error) {
       throw error instanceof AxalError ? error : new ReadError('transport-error', 'the answer was cut off', true);
     }
-    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown; } catch { throw new ReadError('malformed', 'the answer is not JSON', true); }
+    const next = /;\s*rel="?next"?/.test(response.headers['link'] ?? '');
+    try { return { json: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as unknown, next }; } catch { throw new ReadError('malformed', 'the answer is not JSON', true); }
   }
 }

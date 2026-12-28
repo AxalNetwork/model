@@ -7,7 +7,8 @@ import { compileSchema } from '../contracts.ts';
 import { brokerRendering } from '../host/index.ts';
 import { sampleInput } from '../testing/cases.ts';
 import { ConnectorWorld, registry } from '../testing/world.ts';
-import { McpSession, serveStdio } from './server.ts';
+import { McpSession } from './server.ts';
+import { serveStdio } from './stdio.ts';
 import { functionTools, runFunctionCall, TARGETS_TOOL, toolName, toolsOf } from './tools.ts';
 
 type Rpc = { id?: unknown; result?: any; error?: { code: number; message: string; data?: unknown } } | null;
