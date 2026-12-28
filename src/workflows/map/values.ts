@@ -365,7 +365,7 @@ export function valuesIn(reading: Reading) {
     const args = value.arguments;
     const word = args[0] && ts.isStringLiteralLike(strip(args[0])) ? (strip(args[0]) as ts.StringLiteralLike).text : null;
     const asked = /(?:^|\.)req\.(param|query|header|json|valid|parseBody|formData|text)$/.exec(text)?.[1];
-    if (asked) return { from: 'request', name: ['param', 'query', 'header'].includes(asked) ? `${asked}:${word ?? '?'}` : 'body' };
+    if (asked) return { from: 'request', name: ['param', 'query', 'header'].includes(asked) ? `${asked}:${word ?? `?${args[0]?.getText(source) ?? ''}`}` : 'body' };
     if (/^(?:c|ctx|context)\.get$/.test(text) && word) return { from: 'context', name: word, path: [] };
     if (/^crypto\.(?:randomUUID|getRandomValues)$|^(?:nanoid|uuid|uuidv4|ulid)$/.test(text)) return { from: 'made' };
     if (/^(?:Date\.now|Math\.random)$/.test(text)) return { from: 'time' };

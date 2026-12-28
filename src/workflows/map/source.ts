@@ -12,7 +12,16 @@ import { functionOf, isAnswer, isFunction, namesAsker, strip, valuesIn, type Cal
 
 export type { CallKey, Place, Root } from './values.ts';
 
+/**
+ * What somebody was denied: a row that was not found, a comparison with its holder that failed, or a call that said no.
+ * `as` is how the call says it: with nothing, with `ok: false`, or with a word or an answer that tells why.
+ */
+export type Denied = { on: 'row' | 'mark'; at: number } | { on: 'call'; key: CallKey; as: No };
+export type No = 'nothing' | 'not-ok' | 'word';
+export interface Shown { /** Denied one of these, the request surely ends here. */ sure: Denied[]; /** Denied one of these, it may end here. */ open: Denied[] }
 export interface RefusalFact {
+  /** Worked out from the test itself, for whom it is true. */
+  shown: Shown;
   /** Null when the status is computed, or is chosen by the function that `via` names. */
   status: number | null;
   code: string | null;
@@ -51,7 +60,7 @@ export interface ValueFact { asker: boolean; param: string | null; call: CallKey
 /** A record's holder compared with a value whose origin is not written in the comparison. */
 export interface TieFact { field: string; name: 'person' | 'project' | 'sponsor'; value: ValueFact; text: string; held: string | null; /** Where the record comes from, with the field that is compared. */ on: Root; place: Place }
 export interface ExitFact { condition: string; /** 200 to 399 when the source shows it. */ status: number | null; /** It hands the request on, as `return next()` does. */ passes: boolean; /** In a `catch`. */ caught: boolean; /** Calls the returned value came from. */ via: CallKey[]; /** The refusal at the same place, which another function may write. */ at: number; /** Only one of several answers. */ mixed: boolean; place: Place }
-export interface SqlFactOf extends SqlClause { place: Place; /** Start of the text where the statement is made. */ at: number; /** Each mark of the text with its column and what it can get. Null when no values were found that fit the text. */ slots: (SqlSlot & { root: Root })[] | null; /** Values that go into a part made at run time, so their column is not known. */ unplaced: number; /** What `prepare` is called on. Null when no `prepare` was found. */ on: Root | null; /** Values given to the statement, in order; empty when they are not written beside it. */ binds: ValueFact[]; /** Calls whose text is put into the statement, as in `WHERE uid = ? AND ${scope.sql}`. */ holes: CallKey[]; /** Columns that tie a row to somebody, from the text those calls give. Filled in by the loader. */ scoped: string[] }
+export interface SqlFactOf extends SqlClause { place: Place; /** Start of the text where the statement is made. */ at: number; /** Each mark of the text with its column and what it can get. Null when no values were found that fit the text. */ slots: (SqlSlot & { root: Root; loose?: true })[] | null; /** Values that go into a part made at run time, so their column is not known. */ unplaced: number; /** What `prepare` is called on. Null when no `prepare` was found. */ on: Root | null; /** Values given to the statement, in order; empty when they are not written beside it. */ binds: ValueFact[]; /** Calls whose text is put into the statement, as in `WHERE uid = ? AND ${scope.sql}`. */ holes: CallKey[]; /** Columns that tie a row to somebody, from the text those calls give. Filled in by the loader. */ scoped: string[]; /** For an insert that can change a row that is there: the columns that find it, null when they are not written, and the condition on it. */ upsert: { key: string[] | null; where: string } | null }
 export interface FunctionFacts {
   place: Place;
   /** Where each function starts that these facts were read from. A route can name several. */
@@ -89,6 +98,10 @@ export interface FunctionFacts {
   roles: { literals: string[]; place: Place }[];
   /** Who is asking, tested against a record or a setting. `held` names the constant that keeps the result. */
   marks: { name: 'person' | 'project' | 'sponsor' | 'support-session' | 'feature-flag'; text: string; held: string | null; /** For a record that is compared with who asks. */ on: Root | null; /** What it is compared with. */ by: Root | null; place: Place }[];
+  /** What a call of this function gives to somebody who was denied one of these. */
+  says: { denied: Denied; as: No }[];
+  /** Calls whose result is used without waiting for it. */
+  unawaited: CallKey[];
   /** Where the values it returns come from. Refusals, null and plain words are left out. */
   returns: Root[];
   /** It can also give null, a plain word or another fixed value. Those are not in `returns`. */
@@ -169,7 +182,7 @@ export class SourceFile {
     this.registration = false;
     const roots = this.find(startByte, endByte);
     if (!roots.length && !this.registration) return null;
-    const out: FunctionFacts = { returns: [], fixed: false, handedTo: this.wrapperOf(roots.at(-1)), starts: roots.map((root) => this.bytes[root.getStart(this.source)]!), words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [], throwing: [] };
+    const out: FunctionFacts = { returns: [], says: [], unawaited: [], fixed: false, handedTo: this.wrapperOf(roots.at(-1)), starts: roots.map((root) => this.bytes[root.getStart(this.source)]!), words: [], compared: [], joins: [], rest: false, params: [], ties: [], roleCalls: [], givesRole: false, place: roots[0] ? this.place(roots[0]) : { startLine: 0, endLine: 0, startByte, endByte }, text: roots.map((root) => root.getText(this.source)).join('\n'), async: roots.some((root) => ts.canHaveModifiers(functionOf(root)) && (ts.getModifiers(functionOf(root) as ts.HasModifiers) ?? []).some((item) => item.kind === ts.SyntaxKind.AsyncKeyword)), constants: this.used(roots), loops: [], refusals: [], calls: [], sql: [], external: [], roles: [], marks: [], computed: [], gates: [], feeds: [], dynamic: 0, exits: [], leaves: [], throwing: [] };
     for (const root of roots) this.read(root, out);
     return out;
   }
@@ -373,7 +386,7 @@ export class SourceFile {
       const tagged = ts.isTaggedTemplateExpression(at.parent) && ts.isTemplateExpression(at);
       const ways = givenTo(at, read);
       const placed = slotsOf(tagged ? at.head.text + at.templateSpans.map((span) => `\u0001${span.literal.text}`).join('') : textOf(at, this.constants(), 3, (name) => read.onlyValue(name)), ways.length ? ways : [[]], ts.isTaggedTemplateExpression(at.parent));
-      for (const clause of clauses) out.sql.push({ ...clause, place: this.place(stands), at: this.bytes[at.getStart(source)]!, binds, slots: placed?.slots ?? null, unplaced: placed?.unplaced ?? 0, on: receiverOf(at), holes, scoped: [] });
+      for (const clause of clauses) out.sql.push({ ...clause, place: this.place(stands), at: this.bytes[at.getStart(source)]!, binds, slots: placed?.slots ?? null, unplaced: placed?.unplaced ?? 0, on: receiverOf(at), holes, scoped: [], upsert: clause.conflict === 'update' || clause.conflict === 'replace' ? upsertOf(text) : null });
     };
 
     const holesOf = (node: ts.Node): CallKey[] => {
@@ -393,8 +406,9 @@ export class SourceFile {
       return roots.some((root) => root.from === 'request' && !root.name.startsWith('param:')) && roots.every((root) => root.from === 'request' || root.from === 'literal');
     };
     /** The nearest tests that lead to `node`, innermost last. */
-    const leading = (node: ts.Node): { text: string; full: string; names: string[]; keys: Origin; direct: Set<CallKey>; avoidable: boolean } | null => {
+    const leading = (node: ts.Node): { tests: Test[]; text: string; full: string; names: string[]; keys: Origin; direct: Set<CallKey>; avoidable: boolean } | null => {
       const parts: string[] = [];
+      const tests: Test[] = [];
       const all: ts.Expression[] = [];
       const names: string[] = [];
       const named = (inner: ts.Node): void => { if (ts.isIdentifier(inner) && !(ts.isPropertyAccessExpression(inner.parent) && inner.parent.name === inner)) names.push(inner.text); ts.forEachChild(inner, named); };
@@ -405,15 +419,16 @@ export class SourceFile {
       while (current !== root && current.parent) {
         const parent: ts.Node = current.parent;
         if (isFunction(parent) && !own.has(parent)) break;
-        const add = (test: ts.Expression, negated: boolean): void => { parts.unshift(negated ? `not (${test.getText(source)})` : test.getText(source)); merge(keys, callsIn(test)); written(test); named(test); if (!negated) all.push(...together(test)); };
+        const add = (test: ts.Expression, negated: boolean): void => { tests.unshift({ test, is: !negated }); parts.unshift(negated ? `not (${test.getText(source)})` : test.getText(source)); merge(keys, callsIn(test)); written(test); named(test); if (!negated) all.push(...together(test)); };
         if (ts.isIfStatement(parent) && current !== parent.expression) add(parent.expression, current === parent.elseStatement);
         else if (ts.isConditionalExpression(parent) && current !== parent.condition) add(parent.condition, current === parent.whenFalse);
         else if (ts.isBinaryExpression(parent) && current === parent.right && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind)) add(parent.left, parent.operatorToken.kind !== ts.SyntaxKind.AmpersandAmpersandToken);
-        else if (ts.isCatchClause(parent)) { parts.unshift('an error was thrown'); }
-        else if (ts.isCaseClause(parent) && current !== parent.expression) add(parent.expression, false);
+        else if (ts.isCatchClause(parent)) { tests.unshift(null); parts.unshift('an error was thrown'); }
+        else if (ts.isCaseClause(parent) && current !== parent.expression) { add(parent.expression, false); tests[0] = null; }
+        else if (ts.isDefaultClause(parent) && current !== parent) tests.unshift(null);
         current = parent;
       }
-      return parts.length ? { text: squeeze(parts.join(' && ')), full: parts.join(' && '), names, keys, direct, avoidable: all.some(ofCaller) && !all.every(ofCaller) } : null;
+      return parts.length ? { tests, text: squeeze(parts.join(' && ')), full: parts.join(' && '), names, keys, direct, avoidable: all.some(ofCaller) && !all.every(ofCaller) } : null;
     };
     /** Whether each way through a block gives an answer or throws. */
     const ends = (statement: ts.Statement | undefined): boolean => statement !== undefined && (ts.isReturnStatement(statement) || ts.isThrowStatement(statement) || (ts.isBlock(statement) && ends(statement.statements.at(-1))) || (ts.isIfStatement(statement) && ends(statement.thenStatement) && ends(statement.elseStatement)));
@@ -431,7 +446,7 @@ export class SourceFile {
         if (ts.isAwaitExpression(parent)) waited = true;
         if (!waited && (ts.isExpressionStatement(parent) || ts.isVoidExpression(parent) || (ts.isCallExpression(parent) && current !== parent.expression && /(?:^|\.)waitUntil$/.test(parent.expression.getText(source))))) floating = true;
         if (ts.isStatement(parent) || (isFunction(parent) && !own.has(parent))) waited = true;
-        if ((ts.isIfStatement(parent) && current !== parent.expression) || (ts.isConditionalExpression(parent) && current !== parent.condition) || ts.isCatchClause(parent) || ts.isIterationStatement(parent, false) || (isFunction(parent) && !own.has(parent))
+        if ((ts.isIfStatement(parent) && current !== parent.expression) || (ts.isConditionalExpression(parent) && current !== parent.condition) || ts.isCatchClause(parent) || ts.isCaseOrDefaultClause(parent) || ts.isIterationStatement(parent, false) || (isFunction(parent) && !own.has(parent))
           || (ts.isBinaryExpression(parent) && current === parent.right && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind))) conditional = true;
         if (ts.isTryStatement(parent) && current === parent.tryBlock && parent.catchClause) { const by = passedOn(parent.catchClause); if (by) catchers.push(this.key(by)); else { caught = true; if (!ends(parent.catchClause.block)) resumes = true; } }
         if (ts.isPropertyAccessExpression(parent) && parent.name.text === 'catch' && ts.isCallExpression(parent.parent)) { caught = true; resumes = true; }
@@ -496,11 +511,15 @@ export class SourceFile {
       if (ts.isBinaryExpression(value) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(value.operatorToken.kind)) return [...outcomes(value.left), ...outcomes(value.right)];
       return [value];
     };
+    const waiting: { shown: Shown; tests: Test[] }[] = [];
     const refuse = (expression: ts.Expression, thrown: boolean): void => {
       for (const value of outcomes(expression)) {
         const written = refusalIn(value);
         const test = leading(value);
-        const base = { condition: test?.text ?? null, avoidable: test?.avoidable ?? false, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, resumes, catchers }) => ({ caught, resumes, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
+        const shown: Shown = { sure: [], open: [] };
+        // A `return` in a callback ends the callback, and a test in a `case` or a `catch` is met on some ways only.
+        waiting.push({ shown, tests: mine(value) ? test?.tests ?? [] : [null, ...(test?.tests ?? [])] });
+        const base = { shown, condition: test?.text ?? null, avoidable: test?.avoidable ?? false, decidedBy: [...(test?.keys.keys ?? [])].sort(), direct: [...(test?.direct ?? [])].sort(), inputs: [...(test?.keys.inputs ?? [])].sort(), codes: {}, message: null, thrown, reads: test ? [...new Set(test.names)].flatMap((name) => values.get(name) ?? []).map((item) => this.place(item)) : [], made: thrown ? (ts.isNewExpression(value) ? value.expression.getText(source) : ts.isCallExpression(value) ? 'Response' : null) : null, ...(({ caught, resumes, catchers }) => ({ caught, resumes, catchers }))(wrapped(value)), returnedAt: thrown ? null : this.place(expression.parent).startByte, place: this.place(value) };
         if (!thrown && !written) for (const word of wordsIn(value)) out.words.push({ ...base, status: null, code: null, via: [], word });
         if (written) {
           // `code: why` after `why === 'x'` is the code x. Any other name stays unknown.
@@ -630,8 +649,207 @@ export class SourceFile {
       return [];
     };
     visit(root);
+    this.deny(root, out, waiting, { read, own, asks, leading: (node) => leading(node)?.tests ?? [], refusal: (node) => refusalIn(node), mine });
+  }
+
+  /** Fills in for whom each refusal is met, and what the function gives to them. Only a test that is surely true counts as `sure`. */
+  private deny(root: ts.Node, out: FunctionFacts, waiting: readonly { shown: Shown; tests: Test[] }[], by: { read: Values; own: ReadonlySet<ts.Node>; asks(node: ts.Expression): boolean; leading(node: ts.Node): Test[]; refusal(node: ts.Node): { status: number | null } | null; mine(node: ts.Node): boolean }): void {
+    const { source } = this;
+    const { read } = by;
+    const byte = (node: ts.Node): number => this.bytes[node.getStart(source)]!;
+    const ends: { value: ts.Expression | null; tests: Test[] }[] = [];
+    const texts = new Map<number, { method: string; always: boolean }>();
+    const calls = new Map<CallKey, ts.CallExpression>();
+    const seek = (node: ts.Node): void => {
+      if (apart(node, root)) return;
+      if (ts.isReturnStatement(node) && by.mine(node)) ends.push({ value: node.expression ?? null, tests: by.leading(node) });
+      if (ts.isThrowStatement(node) && by.mine(node)) ends.push({ value: null, tests: by.leading(node) });
+      if (ts.isCallExpression(node)) {
+        calls.set(this.key(node), node);
+        const method = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : '';
+        if (['first', 'all', 'run', 'raw'].includes(method)) for (const at of read.prepared((node.expression as ts.PropertyAccessExpression).expression) ?? []) texts.set(at, { method, always: texts.get(at)?.always ?? false });
+      }
+      if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || joined(node) || ts.isIdentifier(node)) { const kept = ts.isIdentifier(node) ? this.constants().get(node.text) : node; const text = kept ? textOf(kept, this.constants()) : ''; if (alwaysThere(text)) texts.set(byte(node), { method: texts.get(byte(node))?.method ?? '', always: true }); }
+      ts.forEachChild(node, seek);
+    };
+    const fn = functionOf(root);
+    if (ts.isArrowFunction(fn) && !ts.isBlock(fn.body)) ends.push({ value: fn.body, tests: [] });
+    seek(root);
+    const always = (at: number): boolean => texts.get(at)?.always ?? false;
+
+    /** Somebody waits for the result: here, or where the name is used that keeps it. */
+    const waited = (node: ts.Node): boolean => {
+      for (let at = node; at.parent; at = at.parent) {
+        const up = at.parent;
+        if (ts.isAwaitExpression(up) || ts.isReturnStatement(up) || (ts.isArrowFunction(up) && up.body === at)) return true;
+        if (ts.isVariableDeclaration(up)) return ts.isIdentifier(up.name) && new RegExp(`await\\s+\\(?${up.name.text}\\b|await Promise\\.\\w+\\([^;]*\\b${up.name.text}\\b`).test(out.text);
+        if (ts.isStatement(up) || (ts.isFunctionLike(up) && !by.own.has(up))) return false;
+      }
+      return false;
+    };
+    for (const [key, node] of calls) if (!waited(node)) out.unawaited.push(key);
+
+    /** Where a value stands: its row, its call or the name in the request. */
+    const base = (node: ts.Expression): string[] => { const all = (one: Root): string[] => (one.from === 'sql' ? [`sql ${one.at}`] : one.from === 'call' ? [`call ${one.key}`] : one.from === 'request' ? [`request ${one.name}`] : one.from === 'param' ? [`param ${one.index}`] : one.from === 'either' ? one.of.flatMap(all) : one.from === 'outer' ? all(one.of).map((text) => `outer ${text}`) : []); return all(read.rootOf(node)); };
+    const about = (denied: Denied): ReadonlySet<string> => {
+      if (denied.on === 'call') return new Set((calls.get(denied.key)?.arguments ?? []).flatMap((one) => base(one)));
+      if (denied.on === 'row') return new Set([`sql ${denied.at}`, ...out.sql.filter((sql) => sql.at === denied.at).flatMap((sql) => sql.binds.flatMap((one) => (one.root.from === 'request' ? [`request ${one.root.name}`] : one.root.from === 'param' ? [`param ${one.root.index}`] : [])))]);
+      const mark = [...out.marks, ...out.ties].find((one) => one.place.startByte === denied.at)?.on;
+      return new Set(mark?.from === 'sql' ? [`sql ${mark.at}`] : mark?.from === 'call' ? [`call ${mark.key}`] : mark?.from === 'param' ? [`param ${mark.index}`] : []);
+    };
+    /** What an expression comes to for somebody who was denied. Any other right is taken as not held, and what is not known stays `null`. */
+    const value = (given: ts.Expression, denied: Denied, near: ReadonlySet<string>, depth = 12): Come => {
+      const node = strip(given);
+      if (depth < 0) return null;
+      const next = (one: ts.Expression): Come => value(one, denied, near, depth - 1);
+      if (denied.on === 'mark' && byte(node) === denied.at && ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.EqualsEqualsToken && node.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) return /^!/.test(node.operatorToken.getText(source)) ? 'yes' : 'no';
+      if (ts.isStringLiteralLike(node)) return node.text ? 'word' : 'null';
+      if (ts.isNumericLiteral(node)) return Number(node.text) ? 'yes' : 'zero';
+      if (node.kind === ts.SyntaxKind.TrueKeyword) return 'yes';
+      if (node.kind === ts.SyntaxKind.FalseKeyword) return 'no';
+      if (node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === 'undefined')) return 'null';
+      if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) { const is = holds(next(node.operand)); return is === null ? null : is ? 'no' : 'yes'; }
+      if (ts.isConditionalExpression(node)) { const is = holds(next(node.condition)); const [one, other] = [next(node.whenTrue), next(node.whenFalse)]; return is === null ? (one === other ? one : null) : is ? one : other; }
+      if (ts.isObjectLiteralExpression(node)) { const refused = by.refusal(node); const ok = node.properties.find((one): one is ts.PropertyAssignment => ts.isPropertyAssignment(one) && /^(?:ok|allowed)$/.test(one.name.getText(source))); return ok ? (holds(next(ok.initializer)) === false ? 'not-ok' : null) : refused ? 'word' : 'yes'; }
+      if (ts.isArrayLiteralExpression(node)) return 'yes';
+      if (ts.isBinaryExpression(node)) {
+        const kind = node.operatorToken.kind;
+        const [one, other] = [next(node.left), next(node.right)];
+        const [left, right] = [holds(one), holds(other)];
+        if (kind === ts.SyntaxKind.AmpersandAmpersandToken) return left === false ? one : left ? other : right === false ? 'no' : null;
+        if (kind === ts.SyntaxKind.BarBarToken) return left ? one : left === false ? other : right ? 'yes' : null;
+        if (kind === ts.SyntaxKind.QuestionQuestionToken) return one === 'null' ? other : one;
+        const sign = node.operatorToken.getText(source);
+        if (/^[!=]==?$/.test(sign)) {
+          const same = alike(one, other) ?? ((one === 'null' && by.asks(node.right)) || (other === 'null' && by.asks(node.left)) || mightRight(node.left) || mightRight(node.right) ? false : null);
+          return same === null ? null : same === (sign[0] === '=') ? 'yes' : 'no';
+        }
+        const [a, b] = [amount(node.left, one), amount(node.right, other)];
+        if (a === null || b === null) return null;
+        return (sign === '<' ? a < b : sign === '<=' ? a <= b : sign === '>' ? a > b : sign === '>=' ? a >= b : null) === null ? null : (sign === '<' ? a < b : sign === '<=' ? a <= b : sign === '>' ? a > b : a >= b) ? 'yes' : 'no';
+      }
+      if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+        const name = ts.isPropertyAccessExpression(node) ? node.name.text : '[]';
+        const on = next(node.expression);
+        if (on === 'null') return 'null';
+        if (on === 'counts') return 'zero';
+        if (on === 'answer') return name === 'results' ? 'empty' : null;
+        if (on === 'empty') return name === 'length' ? 'zero' : name === '[]' ? 'null' : null;
+        if (on === 'not-ok') return /^(?:ok|allowed)$/.test(name) ? 'no' : /^(?:status|code|error|reason|refused|response)$/.test(name) ? 'word' : null;
+        if (mightRight(node)) return 'no';
+        return fromRoot(node, denied, near);
+      }
+      if (ts.isIdentifier(node)) {
+        if (/^(?:user|me|viewer|actor|caller)$/.test(node.text) && !fromRoot(node, denied, near)) return 'yes';
+        const only = read.onlyValue(node);
+        return only ? next(only) : fromRoot(node, denied, near);
+      }
+      if (ts.isCallExpression(node)) {
+        if (denied.on === 'call' && this.key(node) === denied.key) return denied.as === 'nothing' ? 'null' : denied.as;
+        const text = node.expression.getText(source);
+        if (/^(?:Number|String|Boolean|parseInt)$/.test(text) && node.arguments[0]) { const inner = next(node.arguments[0]); return text === 'Boolean' ? (holds(inner) === null ? null : holds(inner) ? 'yes' : 'no') : text === 'String' ? (inner === 'word' ? inner : null) : inner === 'null' ? 'zero' : inner; }
+        if (text === 'Promise.all') return 'yes';
+        const method = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : '';
+        const on = method ? (node.expression as ts.PropertyAccessExpression).expression : null;
+        if (on && denied.on === 'row' && ['first', 'all', 'raw'].includes(method) && read.prepared(on)?.includes(denied.at)) {
+          if (!waited(node)) return null;
+          return method === 'all' ? (always(denied.at) ? null : 'answer') : method === 'raw' ? 'empty' : always(denied.at) ? (node.arguments.length ? 'zero' : 'counts') : 'null';
+        }
+        if (on && method === 'catch') return next(on);
+        if (on && !['first', 'all', 'raw', 'run'].includes(method)) {
+          const list = next(on);
+          if (list === 'empty') return /^(?:some|includes)$/.test(method) ? 'no' : /^(?:find|at|pop|shift|findLast)$/.test(method) ? 'null' : /^(?:map|filter|sort|slice|flatMap)$/.test(method) ? 'empty' : null;
+          if (list === 'null') return 'null';
+        }
+        const refused = by.refusal(node);
+        if (refused || isAnswer(node, source)) return refused ? 'word' : null;
+        return mightRight(node, near) ? 'no' : null;
+      }
+      if (ts.isNewExpression(node)) return by.refusal(node) ? 'word' : 'yes';
+      return null;
+    };
+    /** `user.role === 'admin'`, `isStaff(user)`: a right of who asks. One that looks at a record counts only when it is the record at hand. */
+    const mightRight = (given: ts.Expression, near?: ReadonlySet<string>): boolean => {
+      const node = strip(given);
+      if (ts.isPropertyAccessExpression(node)) return PERSON_OBJECT.test(strip(node.expression).getText(source)) && !/^(?:id|uid|user_id|email)$/.test(node.name.text) && !['sql', 'request'].includes(read.rootOf(node).from);
+      if (ts.isIdentifier(node)) { const only = read.onlyValue(node); return only !== null && mightRight(only, near); }
+      if (ts.isBinaryExpression(node) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(node.operatorToken.kind)) return mightRight(node.left, near);
+      if (!ts.isCallExpression(node)) return false;
+      const who = (one: ts.Expression): boolean => { const text = strip(one).getText(source); return /^(?:user|me|viewer|actor|caller)$/.test(text) || by.asks(one) || mightRight(one, near); };
+      const inside = ts.isPropertyAccessExpression(node.expression) ? node.expression.expression : null;
+      if (!node.arguments.some(who) && !(inside && who(inside))) return false;
+      return node.arguments.every((one) => who(one) || base(one).every((text) => near?.has(text) ?? false));
+    };
+    /** A name that is taken apart, as in `const { ok } = await check()` or `const [row] = …`. */
+    const fromRoot = (node: ts.Expression, denied: Denied, near: ReadonlySet<string>): Come => {
+      const found = read.rootOf(node);
+      if (denied.on === 'call' && found.from === 'call' && found.key === denied.key) return denied.as === 'nothing' ? 'null' : !found.path.length ? denied.as : /^(?:ok|allowed)$/.test(found.path.join('.')) && denied.as === 'not-ok' ? 'no' : null;
+      if (denied.on === 'row' && found.from === 'sql' && found.at === denied.at) {
+        if (found.path.includes('[]')) return null;
+        const kind = texts.get(denied.at);
+        if (kind?.method === 'all') return found.path.at(-1) === '()' ? 'answer' : found.path.at(-1) === 'results' ? 'empty' : null;
+        return kind?.method !== 'first' ? null : !kind.always ? 'null' : found.path.length ? 'zero' : 'counts';
+      }
+      // Compared with its holder, the row itself was found.
+      if (denied.on === 'mark' && (found.from === 'sql' || found.from === 'call' || found.from === 'param') && !found.path.length && near.has(found.from === 'sql' ? `sql ${found.at}` : found.from === 'call' ? `call ${found.key}` : `param ${found.index}`)) return 'yes';
+      return null;
+    };
+    const amount = (node: ts.Expression, come: Come): number | null => { const one = numeric(node); return one ?? (come === 'zero' ? 0 : null); };
+    /** Every test on the way holds: yes, no, or not known. */
+    const reached = (tests: readonly Test[], denied: Denied, near: ReadonlySet<string>): boolean | null => {
+      let sure = true;
+      for (const one of tests) { const is = one ? holds(value(one.test, denied, near)) : null; if (is !== null && is !== one!.is) return false; if (is === null) sure = false; }
+      return sure ? true : null;
+    };
+    const all: Denied[] = [...new Set(out.sql.filter((sql) => sql.op === 'select').map((sql) => sql.at))].map((at): Denied => ({ on: 'row', at }));
+    all.push(...[...new Set([...out.marks.filter((mark) => mark.on), ...out.ties].map((mark) => mark.place.startByte))].map((at): Denied => ({ on: 'mark', at })));
+    const deciding = new Set([...out.refusals, ...out.words].flatMap((one) => one.decidedBy).concat(out.gates));
+    for (const key of deciding) if (calls.has(key)) for (const as of ['nothing', 'not-ok', 'word'] as const) all.push({ on: 'call', key, as });
+    for (const denied of all) {
+      const near = about(denied);
+      for (const { shown, tests } of waiting) { if (!tests.length) continue; const is = reached(tests, denied, near); if (is === true) shown.sure.push(denied); else if (is === null && tests.some((one) => one !== null && value(one.test, denied, near) !== value(one.test, NOBODY, near))) shown.open.push(denied); }
+      // The ways out in their order. The first one that is surely taken ends the function.
+      const given = new Set<No | null>();
+      let ended = false;
+      for (const { value: end, tests } of ends) {
+        const is = reached(tests, denied, near);
+        if (is === false) continue;
+        const come = end ? value(end, denied, near) : 'null';
+        if (end || is === true) given.add(come === 'word' || come === 'not-ok' ? come : holds(come) === false ? 'nothing' : null);
+        if (is === true) { ended = true; break; }
+      }
+      if (!ended) given.add('nothing');
+      const [only, more] = [...given];
+      if (only && more === undefined) out.says.push({ denied, as: only });
+    }
   }
 }
+type Test = { test: ts.Expression; is: boolean } | null;
+/** What an expression comes to. `counts` is the one row of a count, `answer` what `.all()` gives, `empty` a list with nothing in it. */
+type Come = 'null' | 'zero' | 'no' | 'yes' | 'word' | 'not-ok' | 'counts' | 'answer' | 'empty' | null;
+const NOBODY: Denied = { on: 'mark', at: -1 };
+const holds = (come: Come): boolean | null => (come === null ? null : !['null', 'zero', 'no'].includes(come));
+/** Whether two values are the same one. A person or a text that is known to be there is not nothing. */
+const alike = (one: Come, other: Come): boolean | null => {
+  if (one === null || other === null) return null;
+  const plain = ['null', 'zero', 'no'];
+  if (plain.includes(one) || plain.includes(other)) return one === other;
+  return null;
+};
+/** `SELECT COUNT(*) …` and `SELECT EXISTS (…)` give a row to everybody. */
+export const alwaysThere = (text: string): boolean => {
+  let bare = text;
+  for (let before = ''; before !== bare;) { before = bare; bare = bare.replace(/\(\s*(?:SELECT|WITH)\b[^()]*(?:\([^()]*\)[^()]*)*\)/gi, '{}'); }
+  const list = /^\s*SELECT\b([\s\S]*?)(?:\bFROM\b|$)/i.exec(bare);
+  if (!list) return false;
+  if (!/\bFROM\b/i.test(bare)) return !/\bWHERE\b/i.test(bare);
+  return /\b(?:COUNT|SUM|TOTAL|AVG|MIN|MAX|GROUP_CONCAT)\s*\(/i.test(list[1]!) && !/\bOVER\b/i.test(list[1]!) && !/\bGROUP\s+BY\b/i.test(bare);
+};
+/** The columns that find the row an insert would change, and the condition on that row. */
+const upsertOf = (text: string): NonNullable<SqlFactOf['upsert']> => {
+  const found = /\bON\s+CONFLICT\s*(?:\(([^)]*)\))?[\s\S]*?\bDO\s+UPDATE\b([\s\S]*)$/i.exec(text);
+  return { key: found?.[1]?.split(',').map((one) => one.trim().toLowerCase()) ?? null, where: /\bWHERE\b([\s\S]*?)(?:\bRETURNING\b|$)/i.exec(found?.[2] ?? '')?.[1]?.trim() ?? '' };
+};
 
 /** A named inner function is a symbol of its own, so its body is not read as part of the one around it. */
 const apart = (node: ts.Node, root: ts.Node): boolean => node !== root && (ts.isFunctionDeclaration(node) || ts.isClassLike(node)
