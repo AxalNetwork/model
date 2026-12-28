@@ -193,9 +193,9 @@ test('sources that disagree are both kept and sent to a person', async () => {
 test('a person is asked about any open disagreement, any high-risk one and any high-risk silence', () => {
   const w = world(), text = 'The export queue keeps at most 5 jobs before it stops.', other = 'The export queue keeps at most 9 jobs before it stops.';
   const hit = (id: string, lane: 'research' | 'code', t: string) => ({ chunkId: id, sourceId: `s-${id}`, rightsKey: 'k', lane, revision: 'r1', title: 'T', reliability: 1, observedAt: corpus.now, text: t, digest: digestOf(t), fileDigest: digestOf(['file', id]), heading: [], locator: { kind: 'lines' as const, start: 1, end: 1 }, score: 1 });
-  const run = (hits: ReturnType<typeof hit>[], highRisk: boolean) => {
+  const run = (hits: ReturnType<typeof hit>[], highRisk: boolean, statement?: string, quotes: string[] = []) => {
     const plan = { ...w.plan, assignments: [{ ...w.plan.assignments[0]!, questions: [{ ...Q[0]!, text: 'How many jobs does the export queue keep?', highRisk }] }] };
-    const findings = hits.map((h) => ({ question: 'q1', statement: h.text, citations: [{ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator, quote: h.text, chunkDigest: h.digest, rightsKey: h.rightsKey, fileDigest: h.fileDigest }] }));
+    const findings = hits.map((h, i) => ({ question: 'q1', statement: statement ?? h.text, citations: [{ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator, quote: quotes[i] ?? h.text, chunkDigest: h.digest, rightsKey: h.rightsKey, fileDigest: h.fileDigest }] }));
     // One finding may cite several places that say the same thing.
     const joined = new Map(findings.map((f) => [f.statement, { ...f, citations: findings.filter((x) => x.statement === f.statement).flatMap((x) => x.citations) }]));
     return merge(plan, [{ reader: plan.assignments[0]!.reader, report: { snapshot: 's', findings: [...joined.values()], unanswered: [] } }], (id) => hits.find((h) => h.chunkId === id) ?? null);
@@ -207,4 +207,7 @@ test('a person is asked about any open disagreement, any high-risk one and any h
   // A copy under another name is the same evidence.
   const copies = run([hit('a', 'research', text), hit('b', 'research', text)], false).findings[0]!;
   assert.deepEqual([copies.citations.length, copies.distinctSources], [2, 1]);
+  // It stays one when the readers cut it in different places.
+  const said = 'queue keeps at most 5 jobs', cut = run([hit('a', 'research', text), hit('b', 'research', text)], false, said, ['export queue keeps at most 5 jobs', 'queue keeps at most 5 jobs before']).findings[0]!;
+  assert.deepEqual([cut.citations.length, cut.distinctSources], [2, 1]);
 });
