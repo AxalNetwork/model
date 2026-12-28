@@ -65,7 +65,8 @@ function byteLetters(): string[] {
 }
 
 export type RandomModels = { mlx: string; chat: string; embedding: string; reranker: string; lora: string };
-export function writeRandomModels(folder: string): RandomModels {
+/** `context` is what the chat models say they were trained for. llama.cpp serves no more than that. */
+export function writeRandomModels(folder: string, context = CONTEXT): RandomModels {
   const at: RandomModels = { mlx: join(folder, 'mlx'), chat: join(folder, 'chat.gguf'), embedding: join(folder, 'embedding.gguf'), reranker: join(folder, 'reranker.gguf'), lora: join(folder, 'lora.gguf') };
   mkdirSync(at.mlx, { recursive: true });
   const random = numbers(7), tokens = [...byteLetters(), '<|im_start|>', '<|im_end|>'], size = tokens.length, start = size - 2, end = size - 1;
@@ -78,17 +79,17 @@ export function writeRandomModels(folder: string): RandomModels {
   for (let i = 0; i < LAYERS; i += 1) for (const [a, b] of names) both(`model.layers.${i}.${a}`, `blk.${i}.${b}`, b.endsWith('norm') ? filled(1) : b === 'ffn_down' ? random(WIDTH, INNER) : b.startsWith('ffn') ? random(INNER, WIDTH) : random(WIDTH, WIDTH));
   const json = (name: string, value: unknown): void => writeFileSync(join(at.mlx, name), JSON.stringify(value));
   writeFileSync(join(at.mlx, 'model.safetensors'), safetensors(mlx));
-  json('config.json', { architectures: ['LlamaForCausalLM'], model_type: 'llama', hidden_size: WIDTH, intermediate_size: INNER, num_hidden_layers: LAYERS, num_attention_heads: HEADS, num_key_value_heads: HEADS, rms_norm_eps: 1e-5, vocab_size: size, rope_theta: 10000, max_position_embeddings: CONTEXT, tie_word_embeddings: false, bos_token_id: start, eos_token_id: end });
+  json('config.json', { architectures: ['LlamaForCausalLM'], model_type: 'llama', hidden_size: WIDTH, intermediate_size: INNER, num_hidden_layers: LAYERS, num_attention_heads: HEADS, num_key_value_heads: HEADS, rms_norm_eps: 1e-5, vocab_size: size, rope_theta: 10000, max_position_embeddings: context, tie_word_embeddings: false, bos_token_id: start, eos_token_id: end });
   json('tokenizer.json', {
     version: '1.0', truncation: null, padding: null, normalizer: null, post_processor: null,
     added_tokens: [start, end].map((id) => ({ id, content: tokens[id], single_word: false, lstrip: false, rstrip: false, normalized: false, special: true })),
     pre_tokenizer: { type: 'ByteLevel', add_prefix_space: false, trim_offsets: true, use_regex: true }, decoder: { type: 'ByteLevel', add_prefix_space: true, trim_offsets: true, use_regex: true },
     model: { type: 'BPE', dropout: null, unk_token: null, continuing_subword_prefix: null, end_of_word_suffix: null, fuse_unk: false, byte_fallback: false, ignore_merges: false, vocab: Object.fromEntries(tokens.slice(0, 256).map((t, i) => [t, i])), merges: [] },
   });
-  json('tokenizer_config.json', { tokenizer_class: 'PreTrainedTokenizerFast', bos_token: tokens[start], eos_token: tokens[end], add_bos_token: false, model_max_length: CONTEXT, chat_template: TEMPLATE });
+  json('tokenizer_config.json', { tokenizer_class: 'PreTrainedTokenizerFast', bos_token: tokens[start], eos_token: tokens[end], add_bos_token: false, model_max_length: context, chat_template: TEMPLATE });
   const frame = (arch: string, context: number): Record<string, Value> => ({ 'general.architecture': { text: arch }, 'general.name': { text: 'random' }, [`${arch}.context_length`]: { u32: context }, [`${arch}.embedding_length`]: { u32: WIDTH }, [`${arch}.block_count`]: { u32: LAYERS }, [`${arch}.feed_forward_length`]: { u32: INNER }, [`${arch}.attention.head_count`]: { u32: HEADS } });
   writeFileSync(at.chat, gguf({
-    ...frame('llama', CONTEXT), 'llama.attention.head_count_kv': { u32: HEADS }, 'llama.attention.layer_norm_rms_epsilon': { f32: 1e-5 }, 'llama.rope.dimension_count': { u32: WIDTH / HEADS }, 'llama.rope.freq_base': { f32: 10_000 }, 'llama.vocab_size': { u32: size },
+    ...frame('llama', context), 'llama.attention.head_count_kv': { u32: HEADS }, 'llama.attention.layer_norm_rms_epsilon': { f32: 1e-5 }, 'llama.rope.dimension_count': { u32: WIDTH / HEADS }, 'llama.rope.freq_base': { f32: 10_000 }, 'llama.vocab_size': { u32: size },
     'tokenizer.ggml.model': { text: 'gpt2' }, 'tokenizer.ggml.pre': { text: 'gpt-2' }, 'tokenizer.ggml.tokens': { texts: tokens }, 'tokenizer.ggml.token_type': { i32s: tokens.map((_, i) => (i < start ? 1 : 3)) },
     // llama.cpp wants a list. This merge can never apply, because its result is no token.
     'tokenizer.ggml.merges': { texts: ['a b'] },

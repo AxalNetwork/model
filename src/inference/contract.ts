@@ -52,6 +52,7 @@ export interface ModelAdapter {
   embed?(texts: readonly string[], signal: AbortSignal): Promise<{ vectors: number[][]; usage: RawUsage }>;
   /** One score for each document, in the order of the documents. */
   rerank?(query: string, documents: readonly string[], signal: AbortSignal): Promise<{ scores: number[]; usage: RawUsage }>;
+  /** Ends every open call, and with `managed` also frees the memory. The next call loads the model again, because an evicted model has to come back. */
   close(): Promise<void>;
 }
 

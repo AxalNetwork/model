@@ -24,7 +24,8 @@ import { compatibility, loadSpecs, type SpecRow } from './specs.ts';
 export type PrepareRequest = {
   specialty: Specialty; artifactId: string; hostId: string; seed: string;
   /** Where the operator put the files and, for llama.cpp, where the server will listen. Null: not there yet. Ollama names a model by its own manifest. */
-  local: { runtime: 'mlx-lm'; modelDirectory: string } | { runtime: 'llama.cpp'; weightFile: string; socketPath: string } | { runtime: 'ollama'; name: string } | null;
+  /** `python` is the interpreter of the environment that holds mlx-lm. Without it, `python3` of the PATH runs. */
+  local: { runtime: 'mlx-lm'; modelDirectory: string; python?: string } | { runtime: 'llama.cpp'; weightFile: string; socketPath: string } | { runtime: 'ollama'; name: string } | null;
   /** The decision about these exact files, and how much the run may cost. */
   approval: { approver: string; rightsDecisionId: string; expiresAt: string; maxCostMicros: number } | null;
   /** Commitment of a sealed set and the digest of its signed protocol. Its cases are never read here. */
@@ -41,19 +42,19 @@ export type Preparation = {
   /** A preparation never starts, permits or qualifies anything. */ grants: 'nothing'; digest: Sha256Digest;
 };
 
-const closed = (properties: Record<string, object>): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const closed = (properties: Record<string, object>, optional: Record<string, object> = {}): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties: { ...properties, ...optional } });
 const orNull = (...s: object[]): object => ({ anyOf: [{ type: 'null' }, ...s] });
 const path = { type: 'string', pattern: '^/[^\\u0000]{1,1000}$' }, id = { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,119}$' }, digest = { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' };
 const requestIssues = compileSchema(closed({
   specialty: { enum: [...SPECIALTIES] }, artifactId: id, hostId: id, seed: { type: 'string', minLength: 1, maxLength: 100 },
-  local: orNull(closed({ runtime: { const: 'mlx-lm' }, modelDirectory: path }), closed({ runtime: { const: 'llama.cpp' }, weightFile: path, socketPath: path }), closed({ runtime: { const: 'ollama' }, name: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._/:-]{0,200}$' } })),
+  local: orNull(closed({ runtime: { const: 'mlx-lm' }, modelDirectory: path }, { python: path }), closed({ runtime: { const: 'llama.cpp' }, weightFile: path, socketPath: path }), closed({ runtime: { const: 'ollama' }, name: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._/:-]{0,200}$' } })),
   approval: orNull(closed({ approver: { type: 'string', pattern: '^human:[a-z0-9-]+$' }, rightsDecisionId: { type: 'string', pattern: '^dec_[A-Za-z0-9]{8,64}$' }, expiresAt: { type: 'string' }, maxCostMicros: { type: 'integer', minimum: 1, maximum: 1e12 } })),
   sealed: orNull(closed({ pack: digest, protocol: digest })),
 }));
 export function parseRequest(value: unknown): PrepareRequest {
   // The message names no value, because a value could be a private path.
   if (requestIssues(value).length) throw new AxalError('REQUEST_INVALID', `the request does not have the expected form at ${requestIssues(value)[0]!.path || '/'}`);
-  const r = value as PrepareRequest, paths = !r.local || r.local.runtime === 'ollama' ? [] : r.local.runtime === 'mlx-lm' ? [r.local.modelDirectory] : [r.local.weightFile, r.local.socketPath];
+  const r = value as PrepareRequest, paths = !r.local || r.local.runtime === 'ollama' ? [] : r.local.runtime === 'mlx-lm' ? [r.local.modelDirectory, ...(r.local.python === undefined ? [] : [r.local.python])] : [r.local.weightFile, r.local.socketPath];
   if (paths.some((p) => !isAbsolute(p) || normalize(p) !== p)) throw new AxalError('REQUEST_INVALID', 'a path must be absolute and without detours');
   if (r.approval && !isUtc(r.approval.expiresAt)) throw new AxalError('REQUEST_INVALID', 'the approval ends at no valid time');
   return r;
@@ -123,7 +124,7 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
   const l = r.local;
   const config: RunConfig | null = state === 'blocked' || !l || l.runtime === 'ollama' || !r.approval ? null : {
     profile: r.hostId, seed: r.seed, approval: { approver: r.approval.approver, expiresAt: r.approval.expiresAt, maxCostMicros: r.approval.maxCostMicros, artifacts: [{ id: r.artifactId, rightsDecisionId: r.approval.rightsDecisionId }] },
-    subjects: [{ artifactId: r.artifactId, contextTokens: spec.contextTokens, parallel: 1, ...(besides ? { configDigest: besides } : {}), ...(l.runtime === 'mlx-lm' ? { mlx: { modelDirectory: l.modelDirectory } } : { llamaCpp: { socketPath: l.socketPath, weightFile: l.weightFile } }) }],
+    subjects: [{ artifactId: r.artifactId, contextTokens: spec.contextTokens, parallel: 1, ...(besides ? { configDigest: besides } : {}), ...(l.runtime === 'mlx-lm' ? { mlx: { modelDirectory: l.modelDirectory, ...(l.python === undefined ? {} : { python: l.python }) } } : { llamaCpp: { socketPath: l.socketPath, weightFile: l.weightFile } }) }],
     rounds: spec.repeats, contexts: [...new Set([8192, spec.contextTokens])], builds: [false], parallel: [1], callTimeoutMs: spec.longestCallMs * 2,
   };
   return { report: { ...body, digest: digestOf(body) }, config };

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { digestOf, openDatabase, type Decision } from '#shared';
+import { AxalError, digestOf, openDatabase, type Decision } from '#shared';
 import { HOUR } from '../../security/testing.ts';
 import { readTree } from '../../eval/spec/calibration/cases.ts';
 import { profileDigest } from '../../eval/spec/index.ts';
@@ -34,6 +34,12 @@ test('from the questions to the four files for a reviewer, and nothing on the wa
   assert.throws(() => { g.save(b); }, code('FILE_EXISTS'));
   assert.equal(f.state.started, f.seen.length, 'grading asked no model');
   assert.ok(!existsSync(join(f.graderHome, 'checking.db')), 'the copy of the state is gone');
+});
+
+test('a benchmark in which no question got an answer did not complete anything', async (t) => {
+  const f = world(t); await f.ready('benchmark'); f.state.onChat = () => { throw new AxalError('CONTEXT_EXCEEDED', 'too long'); };
+  const { receipt } = await f.with((h) => h.run('benchmark')), c = receipt.counts;
+  assert.ok(c.planned > 0); assert.deepEqual([c.completed, c.failed], [0, c.planned]);
 });
 
 test('prepare names what is missing, starts nothing and permits nothing', async (t) => {

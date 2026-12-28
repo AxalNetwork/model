@@ -61,6 +61,13 @@ checks what the files say. It cannot see whether one person plays two parts.
 node adapters/local/interop/check.ts --mlx-python <venv>/bin/python
 ```
 
+   Then the whole path once with the same random model: request, test signature, benchmark, questions, receipt, hand-over and grade.
+   It has to end with `Every part ran: true`. For llama.cpp, give `--llama-server <llama-server>` instead.
+
+```bash
+node test/integration/first-run-real.ts --mlx-python <venv>/bin/python
+```
+
 4. Read off `runtimeVersion` for `host.json`, and the files that will be signed. It loads no model.
 
 ```bash

@@ -186,6 +186,11 @@ test('MLX: the backend runs in the worker protocol and reports measured usage', 
   await assert.rejects(says('a <|x|> b'), (e: Error & { code?: string }) => e.code === 'CONTROL_TOKEN' && !e.message.includes('<|x|>'));
   assert.equal(await says('a <tool> b'), 4);
   await assert.rejects(adapter.chat(request({ images: [{}] as never }), signal), { code: 'UNSUPPORTED_CAPABILITY' });
+  // An evicted model has to come back, but not for a call that was already there.
+  const running = Promise.allSettled([adapter.chat(request({ seed: 2000 }), signal), adapter.chat(request(), signal), adapter.describe(signal)]);
+  await adapter.close();
+  assert.deepEqual((await running).map((x) => (x.status === 'rejected' ? (x.reason as { code: string }).code : 'answered')), ['CANCELLED', 'CANCELLED', 'CANCELLED']);
+  assert.equal((await adapter.chat(request(), signal)).text, r.text);
 });
 
 test('MLX: a repository name or a missing directory is refused, so nothing can be downloaded', { skip }, async () => {
@@ -244,7 +249,7 @@ test('a prompt that is too long says so, and is no fault of the runtime', async 
 });
 
 test('the random models have one exact form, so a check of a runtime can be repeated', (t) => {
-  const [one, two] = [directory(t, {}), directory(t, {})].map(writeRandomModels), bytes = (p: string): string => sha256(readFileSync(p));
+  const [one, two] = [directory(t, {}), directory(t, {})].map((d) => writeRandomModels(d)), bytes = (p: string): string => sha256(readFileSync(p));
   for (const k of ['chat', 'embedding', 'reranker', 'lora'] as const) { assert.equal(bytes(one![k]), bytes(two![k]), k); assert.equal(readFileSync(one![k]).subarray(0, 4).toString(), 'GGUF'); }
   const raw = readFileSync(join(one!.mlx, 'model.safetensors')), size = Number(raw.readBigUInt64LE()), header = JSON.parse(raw.subarray(8, 8 + size).toString()) as Record<string, { data_offsets?: [number, number] }>;
   assert.equal(Math.max(...Object.values(header).map((x) => x.data_offsets?.[1] ?? 0)), raw.length - 8 - size, 'the file ends where the last weight ends');

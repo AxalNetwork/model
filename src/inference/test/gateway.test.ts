@@ -111,7 +111,7 @@ test('a repeated request does not run or pay twice', async () => {
 
 test('weights, version, template or context that differ from the registry never generate', async () => {
   const e = entry('small', { templateDigest: digestOf('template') });
-  for (const identity of [{ weightsDigest: digestOf('other') }, { weightsDigest: null }, { runtimeVersion: '2' }, { templateDigest: null }, { locality: 'hosted' as const }]) {
+  for (const identity of [{ weightsDigest: digestOf('other') }, { weightsDigest: null }, { runtimeVersion: '2' }, { templateDigest: null }, { locality: 'hosted' as const }, { configDigest: digestOf('another tokenizer') }]) {
     const adapter = new SyntheticModel(e, () => 'x', { identity });
     const g = gateway({ models: [{ entry: e, adapter }] });
     const r = await g.gw.run(g.request());
@@ -122,6 +122,9 @@ test('weights, version, template or context that differ from the registry never 
   const l = local();
   const g = gateway({ models: [{ entry: l, adapter: new SyntheticModel(l, () => 'x', { identity: { contextTokens: 999 } }) }] });
   assert.equal(code(await g.gw.run(g.request())), 'MODEL_MISMATCH');
+  // Registered with its tokenizer: a runtime that cannot show it is refused as well.
+  const c = entry('small', { configDigest: digestOf('tokenizer') }), h = gateway({ models: [{ entry: c, adapter: new SyntheticModel(c, () => 'x', { identity: { configDigest: null } }) }] });
+  assert.equal(code(await h.gw.run(h.request())), 'MODEL_MISMATCH');
 });
 
 test('the exact token count is checked before generation', async () => {

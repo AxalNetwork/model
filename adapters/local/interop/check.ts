@@ -78,6 +78,7 @@ async function mlxChecks(check: Check, m: RandomModels, python: string, folder: 
       return [code, (await a.chat(ask({ maxOutputTokens: 3 }), limit())).finishReason];
     });
     await check('closing ends the process', true, async () => { const pid = pidIn(folder); await a.close(); return gone(pid); });
+    await check('a closed model loads again', 'length', async () => (await a.chat(ask({ maxOutputTokens: 3 }), limit())).finishReason);
     for (const [file, from, to] of [['config.json', '"rope_theta":10000', '"rope_theta":3'], ['tokenizer.json', '"h":104', '"h":101'], ['tokenizer_config.json', 'add_bos_token":false', 'add_bos_token":true']] as const) {
       await check(`another ${file} is another model`, [true, true], async () => {
         const other = join(folder, `other-${file}`); cpSync(m.mlx, other, { recursive: true });
@@ -99,7 +100,11 @@ async function start(program: string, args: string[], env: Record<string, string
   await end(child);
   throw new AxalError('TIMEOUT', 'the runtime did not become ready');
 }
-async function end(child: ChildProcess): Promise<void> { if (child.exitCode !== null || child.signalCode !== null) return; const done = new Promise((r) => child.once('exit', r)); child.kill('SIGKILL'); await done; }
+/** Asks first, because Ollama ends its own runner only then. */
+async function end(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const done = new Promise((r) => child.once('exit', r)), force = setTimeout(() => child.kill('SIGKILL'), 5000); child.kill('SIGTERM'); await done; clearTimeout(force);
+}
 
 async function llamaChecks(check: Check, m: RandomModels, program: string, folder: string): Promise<void> {
   let n = 0;

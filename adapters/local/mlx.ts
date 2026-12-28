@@ -24,21 +24,26 @@ export class MlxAdapter implements ModelAdapter {
   readonly managed = true;
   readonly streams = true;
   readonly #o: MlxOptions;
-  readonly #worker: PythonAdapter;
+  #worker: PythonAdapter;
   constructor(options: MlxOptions) {
     if (!isAbsolute(options.modelDirectory)) throw new AxalError('ADAPTER_UNAVAILABLE', 'give the absolute path of a local model directory. Nothing is downloaded');
     this.#o = options;
+    this.#worker = this.#fresh();
+  }
+  #fresh(): PythonAdapter {
+    const options = this.#o;
     // The gateway owns the time limit. This one only catches a worker that nobody waits for.
-    this.#worker = new PythonAdapter({ backend: options.backend ?? BACKEND, timeoutMs: 3_600_000, ...(options.python ? { python: options.python } : {}), env: { AXAL_MLX_MODEL: options.modelDirectory, AXAL_MLX_CONTEXT: String(options.contextTokens) } });
+    return new PythonAdapter({ backend: options.backend ?? BACKEND, timeoutMs: 3_600_000, ...(options.python ? { python: options.python } : {}), env: { AXAL_MLX_MODEL: options.modelDirectory, AXAL_MLX_CONTEXT: String(options.contextTokens) } });
   }
   async describe(signal: AbortSignal): Promise<RuntimeIdentity> {
-    const dir = this.#o.modelDirectory;
+    // Closed while the files are read: then this call ends too, and no model starts for it.
+    const dir = this.#o.modelDirectory, worker = this.#worker;
     let files: string[];
     try { files = safetensorsIn(dir); } catch { throw new AxalError('ADAPTER_UNAVAILABLE', 'the model directory is missing. Nothing is downloaded'); }
     // Hash first: weights that do not match must not be loaded and run.
     const weightsDigest = await hashWeights(files, signal);
     const configDigest = await configDigestIn(dir, signal);
-    const id = await this.#worker.describe(signal);
+    const id = await worker.describe(signal);
     return { runtime: 'mlx-lm', runtimeVersion: id.revision, weightsDigest, templateDigest: templateDigestIn(dir), contextTokens: this.#o.contextTokens, locality: 'local', configDigest };
   }
   async countTokens(messages: readonly Message[], signal: AbortSignal): Promise<number> {
@@ -55,7 +60,8 @@ export class MlxAdapter implements ModelAdapter {
     const known = x.usage.measured === true;
     return { text: x.text, finishReason: x.finishReason, usage: { inputTokens: known ? x.usage.inputTokens : null, cachedInputTokens: known ? 0 : null, outputTokens: known ? x.usage.outputTokens : null }, timeToFirstTokenMs: after === null || after > totalMs ? null : totalMs - after, peakMemoryBytes: count(x.axal?.peakMemoryBytes) };
   }
-  close(): Promise<void> { return this.#worker.close(); }
+  /** Ends the worker, its running call and all waiting ones. A later call loads the model again. */
+  close(): Promise<void> { const ended = this.#worker; this.#worker = this.#fresh(); return ended.close(); }
   #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };

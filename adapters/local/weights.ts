@@ -32,6 +32,8 @@ async function hashFiles(paths: readonly string[], signal: AbortSignal, nameOf: 
   }
   return files;
 }
+/** One weight file as a catalogue pins it. For small files only, because it reads the file at once. */
+export const hashedFile = (path: string): { name: string; size: number; sha256: string } => { const b = readFileSync(path); return { name: basename(path), size: b.length, sha256: createHash('sha256').update(b).digest('hex') }; };
 /** Nothing loads these, and an edited description is no other model. */
 const PROSE = /^(?:\..*|readme.*|licen[cs]e.*|notice.*|.*\.md)$/i;
 /**

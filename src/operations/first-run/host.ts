@@ -235,8 +235,10 @@ export class FirstRunHost {
   async #measure(l: Loaded, approval: SignedApproval, adapter: ModelAdapter, signal: AbortSignal) {
     const { clock, runtime } = this.#o;
     const options = await runtime.openBench(l.config, { authority: this.#authority(approval), db: this.#db, clock, adapter, sample: runtime.sample }, signal), report = await runBenchmark(options, signal);
-    const cells = report.cells, stopped = (c: (typeof cells)[number]): boolean => c.status === 'refused' && signal.aborted;
-    const counts: Counts = { planned: cells.length, completed: cells.filter((c) => c.status === 'run').length, refused: cells.filter((c) => c.status === 'refused' && !stopped(c)).length, failed: cells.filter((c) => c.status === 'failed').length, timedOut: 0, stopped: 0, notRun: cells.filter(stopped).length, lost: 0 };
+    const answered = new Set(report.observations.filter((x) => x.status === 'completed').map((x) => x.cellId));
+    // A cell also ends well when no call in it got an answer. Such a cell measured nothing.
+    const cells = report.cells, ran = (c: (typeof cells)[number]): boolean => c.status === 'run' && answered.has(c.id), stopped = (c: (typeof cells)[number]): boolean => c.status === 'refused' && signal.aborted;
+    const counts: Counts = { planned: cells.length, completed: cells.filter(ran).length, refused: cells.filter((c) => c.status === 'refused' && !stopped(c)).length, failed: cells.filter((c) => c.status === 'failed' || (c.status === 'run' && !ran(c))).length, timedOut: 0, stopped: 0, notRun: cells.filter(stopped).length, lost: 0 };
     return { counts, known: cells.reduce((a, c) => a + (c.costMicros ?? 0), 0), unknown: cells.filter((c) => c.status !== 'refused' && c.costMicros === null).length, result: report };
   }
   /** What the ledger still knows about a run that left no result. */

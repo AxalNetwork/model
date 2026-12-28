@@ -3,7 +3,7 @@ import { hostSampler } from '../../../bench/hardware/sampler.ts';
 import { systemExec, systemRead } from '../../../bench/hardware/inventory.ts';
 import { loadTiers, modelBytesAllowed } from '../../../bench/hardware/plan.ts';
 import type { AuthorityOptions, BenchScope } from '../../../bench/models/authority.ts';
-import { loadCatalogue } from '../../../bench/models/catalogue.ts';
+import { loadCatalogue, type Catalogue } from '../../../bench/models/catalogue.ts';
 import type { BenchOptions, HostSample } from '../../../bench/models/harness.ts';
 import { draftScope, listModels, openRun, type Machine as Runtimes, type RunConfig } from '../../../bench/models/run.ts';
 import { prepareMeasurement, type Preparation, type PrepareOptions, type PrepareRequest } from '../../../bench/qualification/prepare.ts';
@@ -26,12 +26,12 @@ export type HostRuntime = {
 };
 
 /** The model files that the owner put on this computer, through the two local runtimes. It downloads nothing and speaks to no other computer. */
-export function localRuntime(): HostRuntime {
-  const catalogue = loadCatalogue(), tiers = loadTiers(), sample = hostSampler(process.platform, systemExec, systemRead, null);
+export function localRuntime(o: { /** For the check with random numbers. The commands always use the pinned one. */ catalogue?: Catalogue } = {}): HostRuntime {
+  const catalogue = o.catalogue ?? loadCatalogue(), tiers = loadTiers(), sample = hostSampler(process.platform, systemExec, systemRead, null);
   const subject = (c: RunConfig): RunConfig['subjects'][number] => { const s = c.subjects[0]; if (!s || c.subjects.length !== 1) throw new AxalError('CONFIG_INVALID', 'one model at a time'); return s; };
   return {
     origin: 'measured', sample, effects: null,
-    check: (request, signal, host) => prepareMeasurement(request, { signal, ...(host ? { host } : {}) }),
+    check: (request, signal, host) => prepareMeasurement(request, { signal, catalogue, ...(host ? { host } : {}) }),
     model: (c, clock) => { subject(c); const { rateCard, listed } = listModels(c, catalogue, tiers, clock); return { entry: listed[0]!.entry, rateCard }; },
     adapter: (c) => {
       const s = subject(c);
