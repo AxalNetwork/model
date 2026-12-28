@@ -41,6 +41,10 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
   1,000 or more. No rows at all stays unknown, because an idle site and an unread one look the same. A site that is quiet
   at night needs a rule of its own. The record of the incident engine has no signal for it yet, so it is not a default and
   `handOver` counts it as `no-signal`.
+- **A history belongs to one Worker of one environment.** The key of `releases` has no environment. A history that was
+  read for something else counts as not read. After a change, one that names no resource proves no recovery.
+- **One hour counts once.** Verdicts that arrive again, or in another order, change no answer. Where two looks at one hour
+  differ, the worse one counts.
 - **Conflicting reads are unknown.** If one read of a window said "too much" and a later one says "all is well", the
   answer is `CONFLICTING`.
 - **A release is blamed** only if the live version had all traffic in the window, and the same signal was normal under

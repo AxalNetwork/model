@@ -1,6 +1,7 @@
 import { parseUtc } from '#shared';
 import { historyProblem, type ReleaseHistory } from '../observations/index.ts';
 import type { Incident, Topology } from './classify.ts';
+import { historyOf } from './detect.ts';
 
 /**
  * One difference between two inventories, as a portable record. Nobody knows the moment of the change, only that it
@@ -31,8 +32,8 @@ export function surroundings(incident: Incident, at: { topology: Topology; relea
   };
   const workers = new Set([...incident.alarms.filter((a) => a.rule.startsWith('worker.')).map((a) => a.resource), ...[...family].filter((r) => Object.hasOwn(at.releases, `${incident.account}/${r}`))]);
   for (const resource of [...workers].sort()) {
-    const key = `${incident.account}/${resource}`; const h = Object.hasOwn(at.releases, key) ? at.releases[key] : undefined;
-    if (!h || h.state === 'unknown') { unread.push(`deployments of ${resource}: ${h ? 'history_unknown' : 'not_read'}`); continue; }
+    const h = historyOf(at.releases, { account: incident.account, resource, environment: incident.environment });
+    if (!h || h.state === 'unknown') { unread.push(`deployments of ${resource}: ${!h ? 'not_read' : h.reason === 'history_of_another_resource' ? h.reason : 'history_unknown'}`); continue; }
     const problem = historyProblem(h.deployments); if (problem) { unread.push(`deployments of ${resource}: ${problem}`); continue; }
     // The list has to reach over the whole time, and not only over one window of a metric.
     const oldest = h.deployments.at(-1); if (!h.complete || !oldest || parseUtc(oldest.at) > start) unread.push(`deployments of ${resource}: history_too_short`);

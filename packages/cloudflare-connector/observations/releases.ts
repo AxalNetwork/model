@@ -1,13 +1,15 @@
 import { deriveId, parseUtc } from '../contracts.ts';
 import type { TimeWindow } from './observation.ts';
+import type { ResourceRef } from './scope.ts';
 
 /** One deployment. Version ids become references, because the ids name private resources. */
 export type Deployment = { at: string; versions: readonly { ref: string; percentage: number }[] };
 /**
  * Newest first. `complete` means the list reaches back before the window and did not change while it was read.
  * `readAt` is when the read began: the list says nothing about deployments after it.
+ * `resource` is the Worker that was read. The versions of another one, or of another environment, say nothing about it.
  */
-export type ReleaseHistory = { state: 'read'; deployments: readonly Deployment[]; complete: boolean; readAt?: string } | { state: 'unknown'; reason: string };
+export type ReleaseHistory = { state: 'read'; deployments: readonly Deployment[]; complete: boolean; readAt?: string; resource?: ResourceRef } | { state: 'unknown'; reason: string };
 /** Why a list of deployments cannot be used at all. */
 export type HistoryProblem =
   | 'history_malformed' // a time or a list is not one
@@ -24,6 +26,9 @@ export type UnboundReason =
   | HistoryProblem;
 /** `since` names the deployment and not only the version: after A, B and A again there are three of them. Times are unique in a valid history. */
 export type VersionBinding = { state: 'bound'; ref: string; since: string } | { state: 'unbound'; reason: UnboundReason };
+
+/** One resource: the account, the alias, the environment and the kind together. */
+export const sameResource = (a: ResourceRef, b: ResourceRef): boolean => a.account === b.account && a.alias === b.alias && a.environment === b.environment && a.kind === b.kind;
 
 export const versionRef = (account: string, worker: string, versionId: string): string => deriveId('ver', account, worker, versionId);
 

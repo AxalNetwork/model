@@ -19,7 +19,7 @@ const waiting = (value: number | Measured): Observation => point({ signal: 'queu
 const slow = (last: number | Measured): Observation[] => [...[10, 12, 11, 9, 10, 11].map((value, i) => point({ signal: 'd1.activity', metric: 'query_p90', resource: 'main-db', unit: 'milliseconds', value, hoursAgo: 7 - i })), point({ signal: 'd1.activity', metric: 'query_p90', resource: 'main-db', unit: 'milliseconds', value: last })];
 const edge = (bad: number | Measured): Observation[] => [point({ signal: 'http.status', metric: 'requests', resource: 'site-host', value: 5_000 }), point({ signal: 'http.status', metric: 'requests', labels: { class: '5xx' }, resource: 'site-host', value: bad })];
 const version = (name: string, hoursAgo: number) => ({ at: h(hoursAgo), versions: [{ ref: `ver_${name}`, percentage: 100 }] });
-const live = (...deployments: ReturnType<typeof version>[]): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), deployments }); const old = version('a', 90);
+const live = (...deployments: ReturnType<typeof version>[]): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), resource: { account: ACCOUNT, alias: 'site-dev', environment: 'development', kind: 'worker' }, deployments }); const old = version('a', 90);
 const change = (resource: string, what: InfrastructureChange['what'], from: number, to: number): InfrastructureChange => ({ account: ACCOUNT, resource, what, notBefore: h(from), notAfter: h(to), evidence: `sha256:${'1'.repeat(64)}` });
 type Infrastructure = { from: string; to: string; changes: InfrastructureChange[] } | null; const seen = (...changes: InfrastructureChange[]): Infrastructure => ({ from: h(24), to: toUtc(NOW), changes });
 
@@ -28,7 +28,7 @@ export type MultiService = {
   expect: { classes: IncidentClass[]; surroundings: 'candidates' | 'none_seen' | 'unknown' | null; events: [string, string, string][]; /** Has to appear among what is missing or unread. */ says?: string };
 };
 const s = (id: string, title: string, observations: Observation[], expect: MultiService['expect'], releases: Record<string, ReleaseHistory> = { 'site-dev': live(old) }, infrastructure: Infrastructure = seen()): MultiService =>
-  ({ id, title, origin: 'authored-synthetic', observations, expect, infrastructure, releases: Object.fromEntries(Object.entries(releases).map(([k, v]) => [`${ACCOUNT}/${k}`, v])) });
+  ({ id, title, origin: 'authored-synthetic', observations, expect, infrastructure, releases: Object.fromEntries(Object.entries(releases).map(([k, v]) => [`${ACCOUNT}/${k}`, v.state === 'read' && v.resource ? { ...v, resource: { ...v.resource, alias: k } } : v])) });
 
 export const MULTI_SERVICE: readonly MultiService[] = [
   s('multi-1', 'a release breaks the Worker, and its queue and host follow', [...calm(), ...worker('site-dev', 900), dead(40), ...edge(900)], { classes: ['release-regression'], surroundings: 'candidates', events: [['deployment', 'site-dev', 'before']] }, { 'site-dev': live(version('b', 1), old) }),

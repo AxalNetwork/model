@@ -9,12 +9,12 @@ type P = { account?: string; metric?: string; hoursAgo?: number; value: number |
 const at = (p: P): Observation => {
   const to = NOW - ((p.hoursAgo ?? 1) - 1) * HOUR; const window = { from: toUtc(to - HOUR), to: toUtc(to) };
   return seal({
-    signal: 'worker.invocations', metric: p.metric ?? 'errors', labels: {}, window, value: typeof p.value === 'number' ? observed(p.value) : p.value, unit: 'requests', aggregate: p.aggregate ?? 'sum', series: [], sampling: { state: 'unsampled' }, completeness: { state: 'complete', expectedBuckets: 1, seenBuckets: 1 }, attribution: { state: 'direct' }, caveats: [],
+    signal: 'worker.invocations', metric: p.metric ?? 'errors', labels: {}, window, value: typeof p.value === 'number' ? observed(p.value) : p.value, unit: p.metric === 'requests' ? 'requests' : 'errors', aggregate: p.aggregate ?? 'sum', series: [], sampling: { state: 'unsampled' }, completeness: { state: 'complete', expectedBuckets: 1, seenBuckets: 1 }, attribution: { state: 'direct' }, caveats: [],
     resource: { alias: p.resource ?? 'site', kind: 'worker', environment: 'production', account: p.account ?? 'one' }, freshness: freshness(NOW - (p.readHoursAgo ?? 0) * HOUR, window.to, HOUR), provenance: { template: 't', dataset: 'd', requestDigest: `sha256:${'0'.repeat(64)}`, responseDigest: null, requests: 1, verification: 'mock-only', documentation: 'x' },
   });
 };
 const clock = new ManualClock(NOW);
-const want = (over: Partial<Wanted> = {}): Wanted => ({ account: 'one', resource: 'site', signal: 'worker.invocations', metric: 'errors', maxLagMs: 3 * HOUR, ...over });
+const want = (over: Partial<Wanted> = {}): Wanted => ({ account: 'one', resource: 'site', environment: 'production', kind: 'worker', signal: 'worker.invocations', metric: 'errors', maxLagMs: 3 * HOUR, ...over });
 
 test('only a young number counts as current, and what nobody read is named', () => {
   const state = (o: Observation[], w = want()) => { const c = coverageOf([w], o, clock); return [c.items[0]?.state, c.items[0]?.reason, c.complete]; };
@@ -25,10 +25,11 @@ test('only a young number counts as current, and what nobody read is named', () 
   assert.equal(coverageOf([], [], clock).complete, false, 'nothing wanted is no proof of anything');
 });
 test('the same alias in two accounts is two resources', () => {
-  const c = coverageOf([want(), want({ account: 'two' })], [at({ value: 3 })], clock); assert.deepEqual(c.counts, { current: 1, stale: 0, unknown: 0, missing: 1 }); assert.equal(c.complete, false);
+  const c = coverageOf([want(), want({ account: 'two' })], [at({ value: 3 })], clock); assert.deepEqual(c.counts, { current: 1, stale: 0, unknown: 0, conflicting: 0, missing: 1, ambiguous: 0 }); assert.equal(c.complete, false);
 });
 
-const history = (over: Partial<Extract<ReleaseHistory, { state: 'read' }>> = {}): ReleaseHistory => ({ state: 'read', complete: true, deployments: [{ at: toUtc(NOW - 3.5 * HOUR), versions: [{ ref: 'new', percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: 'old', percentage: 100 }] }], ...over });
+const history = (over: Partial<Extract<ReleaseHistory, { state: 'read' }>> = {}): ReleaseHistory => ({ state: 'read', complete: true, resource: SITE, deployments: [{ at: toUtc(NOW - 3.5 * HOUR), versions: [{ ref: 'new', percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: 'old', percentage: 100 }] }], ...over });
+const SITE = { alias: 'site', kind: 'worker', environment: 'production', account: 'one' } as const;
 const hours = [1, 2, 3, 4, 5, 6, 7]; const errors = hours.map((h) => at({ hoursAgo: h, value: h <= 3 ? 50 : 1 })); const requests = hours.map((h) => at({ hoursAgo: h, value: 1_000, metric: 'requests' }));
 test('a release is compared only over windows with one version, and the cause stays open', () => {
   const r = compareRelease(errors, history(), { of: requests }); assert.ok(r.state === 'compared');

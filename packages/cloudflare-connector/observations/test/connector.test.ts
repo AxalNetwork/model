@@ -117,7 +117,7 @@ test('the documents of the connector are the ones of the reader, with a fixed ro
 });
 
 test('a reading for the incident engine keeps unknown values and mixed versions unknown', () => {
-  const at = (metric: string, value: Observation['value'], environment = 'production', signal = 'worker.invocations') => ({ signal, metric, value, labels: {}, sampling: { state: 'unknown' }, resource: { alias: 'site', kind: 'worker', environment, account: 'main' }, window: { from: '2026-12-24T10:00:00.000Z', to: '2026-12-24T11:00:00.000Z' }, freshness: { readAt: '2026-12-24T11:20:00.000Z' } }) as unknown as Observation;
+  const at = (metric: string, value: Observation['value'], environment = 'production', signal = 'worker.invocations') => ({ signal, metric, value, labels: {}, unit: metric, aggregate: 'sum', sampling: { state: 'unknown' }, resource: { alias: 'site', kind: 'worker', environment, account: 'main' }, window: { from: '2026-12-24T10:00:00.000Z', to: '2026-12-24T11:00:00.000Z' }, freshness: { readAt: '2026-12-24T11:20:00.000Z' } }) as unknown as Observation;
   const facts = { repository: 'AxalNetwork/StudioOS', service: 'studioos', host: 'app.example.test', releaseSha: 'a'.repeat(40), servedSha: 'a'.repeat(40) };
   const seen = (value: number) => ({ state: 'observed' as const, value }); const requests = at('requests', seen(1_000));
   const bad = toReading(at('errors', seen(50)), facts, 0.02, requests)!; assert.deepEqual([bad.status, bad.measure.value, bad.measure.samples, bad.gap], ['failed', 0.05, 1_000, null]);

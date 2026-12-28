@@ -1,7 +1,7 @@
 import { parseUtc } from '#shared';
 import { bindVersion, historyProblem, type ReleaseHistory } from '../observations/index.ts';
 import type { Incident } from './classify.ts';
-import { resourceKey, type Verdict } from './detect.ts';
+import { historyIsAbout, resourceKey, windowsOf, type Verdict } from './detect.ts';
 
 /** How the last deployment before an incident fits to it in time. It is never the proof of a cause. */
 export type Correlation = {
@@ -19,7 +19,7 @@ export function correlate(incident: Incident, history: ReleaseHistory | undefine
   const say = (state: Correlation['state'], reason: Correlation['reason'], deployment: Correlation['deployment'] = null): Correlation => ({ state, reason, deployment, cause: 'not_established' });
   const rules = new Set(incident.alarms.filter((a) => resourceKey(a) === resourceKey(incident) && /^worker\./.test(a.rule)).map((a) => a.rule));
   if (rules.size === 0) return say('inconclusive', 'NOT_A_WORKER');
-  if (history?.state !== 'read' || !history.complete) return say('inconclusive', 'HISTORY_UNKNOWN');
+  if (history?.state !== 'read' || !history.complete || historyIsAbout(history, incident) === 'no') return say('inconclusive', 'HISTORY_UNKNOWN');
   const [from, to] = [parseUtc(incident.firstWindow), parseUtc(incident.lastWindow)];
   if (historyProblem(history.deployments)) return say('inconclusive', 'HISTORY_INVALID');
   if (history.readAt !== undefined && parseUtc(history.readAt) < to) return say('inconclusive', 'HISTORY_OUTDATED');
@@ -31,11 +31,12 @@ export function correlate(incident: Incident, history: ReleaseHistory | undefine
   if (!previous) return say('inconclusive', 'NO_EARLIER_DEPLOYMENT', deployment);
   if (previous.versions.length === 1 && previous.versions[0]?.ref === only.ref) return say('inconclusive', 'SAME_VERSION', deployment);
   // Newest first. A window that no single version had to itself says nothing about either.
-  const earlier = before.filter((v) => rules.has(v.rule) && resourceKey(v) === resourceKey(incident) && v.environment === incident.environment && v.window.to <= incident.firstWindow && v.state !== 'unknown').sort((a, b) => (a.window.to < b.window.to ? 1 : -1)).map((v) => ({ v, bound: bindVersion(v.window, history) }));
+  const earlier = windowsOf(before.filter((v) => rules.has(v.rule) && resourceKey(v) === resourceKey(incident) && v.environment === incident.environment && v.window.to <= incident.firstWindow)).filter((v) => v.state !== 'unknown').map((v) => ({ v, bound: bindVersion(v.window, history) }));
   const mine = earlier.filter(({ bound }) => bound.state === 'bound' && bound.since === last.at); const old = earlier.filter(({ bound }) => bound.state === 'bound' && bound.since === previous.at);
   // Every alarm of this incident has to have been normal. One rule that was fine says nothing about another.
-  const normal = [...rules].every((rule) => old.find(({ v }) => v.rule === rule)?.v.state === 'normal');
+  const fine = (v: Verdict | undefined): boolean => v?.state === 'normal' && v.contested.length === 0;
+  const normal = [...rules].every((rule) => fine(old.find(({ v }) => v.rule === rule)?.v));
   if ([...rules].some((rule) => old.find(({ v }) => v.rule === rule)?.v.state === 'anomaly')) return say('contradicts', 'ALREADY_BAD_BEFORE', deployment);
-  if ([...rules].every((rule) => mine.filter(({ v }) => v.rule === rule && v.state === 'normal').length >= ENOUGH)) return say('contradicts', 'NORMAL_UNDER_THIS_VERSION', deployment);
+  if ([...rules].every((rule) => mine.filter(({ v }) => v.rule === rule && fine(v)).length >= ENOUGH)) return say('contradicts', 'NORMAL_UNDER_THIS_VERSION', deployment);
   return normal ? say('supports', 'NORMAL_BEFORE_BAD_AFTER', deployment) : say('inconclusive', 'NO_EARLIER_READING', deployment);
 }

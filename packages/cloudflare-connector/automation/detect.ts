@@ -1,5 +1,5 @@
 import { digestOf, parseUtc, type Clock } from '#shared';
-import { examineReadings, isStale, requireCurrent, type Conflict, type Observation, type Reconciled, type Unit } from '../observations/index.ts';
+import { examineReadings, isStale, requireCurrent, type Conflict, type Observation, type Reconciled, type ReleaseHistory, type Unit } from '../observations/index.ts';
 
 /**
  * One rule for one number. `limit` compares with a fixed value, `baseline` with the median of earlier
@@ -32,6 +32,29 @@ export type Verdict = {
   /** Contradictions that name a piece of this evidence. The verdict still warns, and it proves neither health nor recovery. */
   contested: Conflict['code'][];
 };
+
+/** How little a verdict allows: a bad hour first, then an open one, then a contested one. */
+const severity = (v: Verdict): number => (v.state === 'anomaly' ? 0 : v.state === 'unknown' ? 1 : v.contested.length > 0 ? 2 : 3);
+const seriesText = (v: Verdict): string => JSON.stringify([v.rule, v.signal, v.metric, v.account, v.resource, v.environment, v.window.from, v.window.to]);
+/** Newest window first, then the least favourable verdict, then by content, so that equal input in any order stays equal. */
+export const newestFirst = (a: Verdict, b: Verdict): number => compare(b.window.to, a.window.to) || severity(a) - severity(b) || compare(seriesText(a), seriesText(b)) || compare(contentText(a), contentText(b));
+const contentText = (v: Verdict): string => JSON.stringify([v.reason, v.value, v.contested, v.evidence.map((o) => o.id).sort()]);
+/**
+ * One verdict for each rule, resource and window: newest first, and the least favourable one where several looks
+ * differ. So the order of arrival decides nothing, and an hour that was delivered three times is one hour.
+ */
+export function windowsOf(verdicts: readonly Verdict[]): Verdict[] {
+  const kept = new Map<string, Verdict>(); for (const v of [...verdicts].sort(newestFirst)) { const key = seriesText(v); if (!kept.has(key)) kept.set(key, v); }
+  return [...kept.values()];
+}
+/** Whether a history was read for this resource in this environment. One that names no resource says nothing either way. */
+export const historyIsAbout = (history: ReleaseHistory, r: ResourceId): 'yes' | 'no' | 'not_named' => (history.state !== 'read' || !history.resource ? 'not_named'
+  : history.resource.kind === 'worker' && history.resource.account === r.account && history.resource.alias === r.resource && history.resource.environment === r.environment ? 'yes' : 'no');
+/** The deployments of one resource. The key has no environment, so a history that was read for another one is not used. */
+export function historyOf(releases: Readonly<Record<string, ReleaseHistory>>, r: ResourceId): ReleaseHistory | undefined {
+  const history = Object.hasOwn(releases, resourceKey(r)) ? releases[resourceKey(r)] : undefined;
+  return history && historyIsAbout(history, r) === 'no' ? { state: 'unknown', reason: 'history_of_another_resource' } : history;
+}
 
 export const RULES: readonly DetectionRule[] = [
   { id: 'worker.error_share', signal: 'worker.invocations', metric: 'errors', labels: {}, kind: 'share', of: 'requests', threshold: 0.02, minimum: 20 },

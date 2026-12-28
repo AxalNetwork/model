@@ -1,7 +1,7 @@
 import { deriveId } from '#shared';
 import type { EvidenceItem } from '../../../src/diagnosis/index.ts';
 import { bindVersion, previousDeployment, toEvidence, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
-import { resourceKey, type ResourceId, type Verdict } from './detect.ts';
+import { historyOf, resourceKey, windowsOf, type ResourceId, type Verdict } from './detect.ts';
 
 export const INCIDENT_CLASSES = ['release-regression', 'resource-exhaustion', 'worker-errors', 'edge-errors', 'traffic-loss', 'queue-delivery', 'queue-backlog', 'database-slow', 'build-failure', 'workflow-failure', 'storage-growth', 'cost'] as const;
 export type IncidentClass = (typeof INCIDENT_CLASSES)[number];
@@ -56,15 +56,15 @@ export function classify(verdicts: readonly Verdict[], context: { topology: Topo
 }
 
 function describe(head: IncidentClass, first: Verdict, mine: Verdict[], family: Verdict[], context: Parameters<typeof classify>[1]): Incident {
-  const history = Object.hasOwn(context.releases, resourceKey(first)) ? context.releases[resourceKey(first)] : undefined;
-  const bound = history ? bindVersion(first.window, history) : { state: 'unbound' as const, reason: 'history_unknown' };
+  const history = historyOf(context.releases, first);
+  const bound = !history ? { state: 'unbound' as const, reason: 'history_unknown' } : history.state === 'unknown' && history.reason === 'history_of_another_resource' ? { state: 'unbound' as const, reason: history.reason } : bindVersion(first.window, history);
   const onlyLive = history !== undefined && validatesCurrent(first.window, history);
   // A regression needs three things: the live version alone in the window, and the same rule normal under another version just before.
-  const earlier = context.before.filter((v) => v.rule === first.rule && resourceKey(v) === resourceKey(first) && v.environment === first.environment && v.window.to <= first.window.from).sort((a, b) => (a.window.to < b.window.to ? 1 : -1))[0];
+  const [earlier] = windowsOf(context.before.filter((v) => v.rule === first.rule && resourceKey(v) === resourceKey(first) && v.environment === first.environment && v.window.to <= first.window.from));
   const earlierBound = earlier && history ? bindVersion(earlier.window, history) : null;
   // A deployment in between that nobody measured could be the cause as well.
   const adjacent = history !== undefined && bound.state === 'bound' && earlierBound?.state === 'bound' && previousDeployment(history, bound.since)?.at === earlierBound.since;
-  const regression = (head === 'worker-errors' || head === 'resource-exhaustion') && onlyLive && bound.state === 'bound' && earlier?.state === 'normal' && adjacent && earlierBound?.state === 'bound' && earlierBound.ref !== bound.ref;
+  const regression = (head === 'worker-errors' || head === 'resource-exhaustion') && onlyLive && bound.state === 'bound' && earlier?.state === 'normal' && earlier.contested.length === 0 && adjacent && earlierBound?.state === 'bound' && earlierBound.ref !== bound.ref;
   const kind: IncidentClass = regression ? 'release-regression' : head;
   return {
     id: deriveId('art', 'cloudflare-incident', head, first.account, first.resource, first.environment), class: kind, account: first.account, resource: first.resource, environment: first.environment,

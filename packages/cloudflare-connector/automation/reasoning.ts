@@ -2,7 +2,7 @@ import { digestOf, parseUtc, type Sha256Digest } from '#shared';
 import { unsupportedSignal, type Observation, type ReleaseHistory } from '../observations/index.ts';
 import type { Incident, Topology } from './classify.ts';
 import { correlate } from './correlate.ts';
-import { resourceKey, type Verdict } from './detect.ts';
+import { historyOf, resourceKey, windowsOf, type Verdict } from './detect.ts';
 import type { Recovery } from './recovery.ts';
 import { surroundings, type Nearby } from './surroundings.ts';
 
@@ -54,7 +54,7 @@ export function reasonAbout(input: ReasoningInput): Reasoning {
   // Nobody may read the silence about failed queries as an absence of failures.
   const failed = unsupportedSignal('d1.failed_queries'); if (failed) for (const name of databases) say('missing_evidence', 'UNSUPPORTED_SIGNAL', name, `${failed.signal}: ${failed.why}`);
 
-  const near = surroundings(incident, { topology, releases, infrastructure }); const link = correlate(incident, Object.hasOwn(releases, resourceKey(incident)) ? releases[resourceKey(incident)] : undefined, input.before);
+  const near = surroundings(incident, { topology, releases, infrastructure }); const link = correlate(incident, historyOf(releases, incident), input.before);
   for (const u of near.unread) say('missing_evidence', 'NOT_READ', null, u);
   for (const m of incident.missing.filter((x) => x.startsWith('version of '))) say('missing_evidence', 'NO_VERSION', incident.resource, m);
   const judged = near.events.map((e) => ({ e, ...weigh(e, incident, link, input.before) }));
@@ -81,7 +81,7 @@ export function reasonAbout(input: ReasoningInput): Reasoning {
 /** What earlier verdicts say about one change: whether every alarm was normal before it, and whether something speaks against it. */
 function weigh(e: Nearby, incident: Incident, link: ReturnType<typeof correlate>, before: readonly Verdict[]): { normalBefore: boolean; against: string | null } {
   if (e.kind === 'deployment' && e.resource === incident.resource && link.deployment?.at === e.notBefore) return { normalBefore: link.state === 'supports', against: link.state === 'contradicts' || link.reason === 'SAME_VERSION' ? link.reason : null };
-  const history = incident.alarms.map((a) => before.filter((v) => v.rule === a.rule && resourceKey(v) === resourceKey(a) && v.environment === a.environment && v.contested.length === 0 && v.window.to <= incident.firstWindow).sort((x, y) => (x.window.to < y.window.to ? 1 : -1)));
+  const history = incident.alarms.map((a) => windowsOf(before.filter((v) => v.rule === a.rule && resourceKey(v) === resourceKey(a) && v.environment === a.environment && v.window.to <= incident.firstWindow)).filter((v) => v.contested.length === 0));
   // The newest answer before the change counts. An old quiet hour says nothing when a bad one followed.
   const last = history.map((list) => list.find((v) => v.state !== 'unknown' && parseUtc(v.window.to) <= parseUtc(e.notBefore))?.state ?? null);
   if (last.some((s) => s === 'anomaly')) return { normalBefore: false, against: 'ALREADY_BAD_BEFORE' };
