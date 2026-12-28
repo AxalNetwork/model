@@ -2,7 +2,7 @@ import { IntakeError, byText, digestOf } from './canonical.ts';
 import { classify, scoreReliability, type Reliability, type SourceClass } from './classify.ts';
 import { canonicalLocator, sourceKeyOf } from './locator.ts';
 import { verifyProvenance, type Scope } from './provenance.ts';
-import type { Reconciliation } from './reconcile.ts';
+import { earliest, type Reconciliation } from './reconcile.ts';
 import { ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 import { evaluateRights, isRevoked, type RightsVerdict } from './rights.ts';
 import { USES, type Observation, type RegisterRow, type RightsDecision, type RowRef, type Use } from './types.ts';
@@ -12,6 +12,7 @@ export type ManifestEntry = {
   revision: string; contentDigest: string | null;
   resourceRef: RowRef; evidenceRefs: RowRef[];
   /** Digests of the reviews that joined rows with different ids. Left out if every id is the same. */ linkedBy?: string[];
+  /** When the first of these reviews ends. After that nothing says that this file is the one in the register. */ linkedUntil?: string;
   sourceClass: SourceClass; reliability: Reliability;
   grants: Record<Use, RightsVerdict>;
 };
@@ -68,7 +69,8 @@ export function buildManifest(input: {
   };
   for (const o of rec.outcomes) if (o.disposition !== 'exact_match' && o.disposition !== 'adjudicated_match') hold(keyOf(o.row), [o.row.ref], [o.disposition]);
 
-  const reviewsOf = new Map<RegisterRow, Set<string>>();
+  const reviewsOf = new Map<RegisterRow, Set<string>>(), untilOf = new Map<RegisterRow, string>();
+  for (const l of rec.links) if (l.until) untilOf.set(l.resource, earliest([l.until, untilOf.get(l.resource) ?? l.until]));
   for (const l of rec.links) for (const r of l.reviews ?? []) reviewsOf.set(l.resource, (reviewsOf.get(l.resource) ?? new Set()).add(r));
   const byResource = new Map<RegisterRow, RegisterRow[]>();
   for (const l of rec.links) byResource.set(l.resource, [...(byResource.get(l.resource) ?? []), l.evidence]);
@@ -93,7 +95,7 @@ export function buildManifest(input: {
     entries.push({
       sourceKey: key, entryId: resource.entryId, locator: canonicalLocator(resource.locator)!, title: resource.title, mimeType: o.mimeType,
       revision: o.revision, contentDigest: o.contentDigest ?? null, resourceRef: resource.ref, evidenceRefs: evidence.map((e) => e.ref),
-      ...(linkedBy.length ? { linkedBy } : {}),
+      ...(linkedBy.length ? { linkedBy } : {}), ...(untilOf.has(resource) ? { linkedUntil: untilOf.get(resource)! } : {}),
       sourceClass, reliability: scoreReliability({ sourceClass, provenance: 'verified', observedAt: o.capturedAt, asOf }), grants,
     });
   }

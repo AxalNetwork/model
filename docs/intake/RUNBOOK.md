@@ -81,6 +81,9 @@ keys, and the lists `revokedKeys`, `revokedPrincipals` and `withdrawnReviews`. T
 **To correct or withdraw** a review, the reviewer signs `pairWithdrawalOf(review)` with the purpose `revocation`. Add it as `withdrawal` beside the
 proof, then sign a new review. The operator can also list the digest in `withdrawnReviews`. The next import holds the pair again.
 
+**When a review ends**, its document is not shown from that moment, also if no import runs. The next import deletes the text. Sign a new review before that
+date, and import once, to keep the document without a gap.
+
 | Reason | Meaning |
 |---|---|
 | `unsigned` | An entry without a signature, such as the old `adjudications` in the config |
