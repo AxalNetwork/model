@@ -66,12 +66,14 @@ export function readLedger(read: () => LedgerEntry[]): LedgerEntry[] {
 
 /** Checked in full on every read: evidence, review, admission, expiry, withdrawal, scope and current code. */
 function usable(b: Bundle, q: Query, ledger: LedgerEntry[], t: Trust): boolean {
+  // First the cheap question, whether the lesson is about this place at all. It can only leave lessons out, so nothing below is skipped for one that is shown.
+  if (b.lesson.scope.repository !== q.code.repository || !overlaps(b.lesson.scope.paths, q.paths)) return false;
   try {
     checkEvidence(b.lesson, b.records, t.project);
     // The policy may have moved on since admission. What matters now is that the decision still stands.
     checkAdmission(b, t, q.now, b.decision.policyVersion);
   } catch { return false; }
-  return b.lesson.scope.repository === q.code.repository && overlaps(b.lesson.scope.paths, q.paths) && !isWithdrawn(b.lesson, b.records, ledger) && staleReason(b.lesson, q.code, b.records) === null;
+  return !isWithdrawn(b.lesson, b.records, ledger) && staleReason(b.lesson, q.code, b.records) === null;
 }
 
 const RANK = { high: 2, medium: 1, low: 0 };
