@@ -39,6 +39,8 @@ export interface Guard {
   beforeFirstWrite: boolean | null;
   /** It only runs in some branch of its caller, so a request can pass without it. */
   conditional: boolean;
+  /** What the caller sends decides whether the check runs, as in `if (body.strict && !allowed)`. Absent when that was not found. */
+  avoidable?: true;
   ref: SourceRef;
   /** Calls from the handler to this function. Empty for the handler itself. */
   chain: SourceRef[];

@@ -442,3 +442,12 @@ test('a call that was given up is not sent when the vault answers later', async 
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([t.server.calls('tools/call'), t.server.effects.length], [1, 1]);
 });
+
+test('an attempt that never reached the tool is not billed', async () => {
+  const t = new ToolWorld((r) => (r.id === REPO ? { ...r, cost: { currency: 'USD', micros: 100 } } : r));
+  let failures = 1;
+  t.server.behaviour = ({ method }) => (method === 'tools/list' && failures-- > 0 ? { status: 503 } : null);
+  const a = await t.broker.call(t.call(REPO));
+  assert.ok(a.ok);
+  assert.deepEqual([t.server.calls('tools/call'), a.receipt.attempt, a.receipt.cost.billedMicros], [1, 2, 100]);
+});

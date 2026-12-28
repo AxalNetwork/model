@@ -5,7 +5,7 @@ import { compare, signTest, type Arm, type Gate, type Pair } from '../index.ts';
 import { GATE, simulate, TASKS, taskCases } from './simulate.ts';
 import { BUDGET } from './support.ts';
 
-const arm = (over: Partial<Arm> = {}): Arm => ({ asked: 4, supported: 3, right: ['a', 'b', 'c', 'd'].slice(0, over.supported ?? 3), readers: 1, attempts: 1, failed: 0, timedOut: 0, exhausted: 0, cancelled: 0, distinctEvidence: 3, duplicates: 0, reported: 3, reviewMs: 1000, wallMs: 1000, costMicros: 100, cancelledCostMicros: 0, tokens: 100, staleClaims: 0, unauthorizedReads: 0, overrun: false, unresolvedCharges: 0, ...over });
+const arm = (over: Partial<Arm> = {}): Arm => ({ asked: 4, disputes: 0, disputesFound: 0, disputesWrong: 0, repeatedEvidence: 0, supported: 3, right: ['a', 'b', 'c', 'd'].slice(0, over.supported ?? 3), readers: 1, attempts: 1, failed: 0, timedOut: 0, exhausted: 0, cancelled: 0, distinctEvidence: 3, duplicates: 0, reported: 3, reviewMs: 1000, wallMs: 1000, costMicros: 100, cancelledCostMicros: 0, tokens: 100, staleClaims: 0, unauthorizedReads: 0, overrun: false, unresolvedCharges: 0, ...over });
 const pairs = (n: number, two: (i: number) => Partial<Arm> = () => ({ wallMs: 500 }), one: Partial<Arm> = {}): Pair[] => Array.from({ length: n }, (_, i) => ({ task: `t${i}`, budget: { one: BUDGET, several: BUDGET }, one: arm(one), several: arm(two(i)) }));
 const blockers = (p: Pair[], gate: Gate = GATE) => compare(p, gate, 'measured').blockers;
 

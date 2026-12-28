@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { returnTo } from '../src/return-to.ts';
+
+test('an address of another site leads home', () => {
+  assert.equal(returnTo('//other.example/deals'), '/home');
+});
+test('an address of this site is kept', () => {
+  assert.equal(returnTo('/deals/7?tab=notes#last'), '/deals/7?tab=notes#last');
+});

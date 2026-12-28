@@ -1,0 +1,5 @@
+/** Asks for the problems of one run. */
+export default async function ask(q, load) {
+  const { verdict } = await load('src/verdict.ts');
+  return verdict(q.status, q.rows);
+}

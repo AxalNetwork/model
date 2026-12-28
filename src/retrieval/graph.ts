@@ -1,3 +1,4 @@
+import { digestOf } from '#shared';
 import { RetrievalError } from './error.ts';
 import { identifiers } from './text.ts';
 
@@ -5,11 +6,37 @@ type Ref = { commit: string; path: string; startLine: number; endLine: number };
 type Found<T> = { commit: string; outcome: string; results: T[] };
 /** The part of `GraphQueries` from `src/graph` that retrieval uses. Any implementation of that interface fits. */
 export interface CodeGraph {
-  info(): { commit: string };
+  /** Besides the commit, what `GraphInfo` says about how this graph was made. Without all of it an answer is given but never kept. */
+  info(): { commit: string } & Partial<Record<(typeof LABEL)[number], string>>;
   definition(q: { name: string; limit?: number }): Found<{ id: string; ref: Ref }>;
   callers(symbolId: string, limit?: number): Found<{ ref: Ref }>;
   route?(method: string, path: string): Found<{ route: { ref: Ref }; handlers: { to: string | null; ref: Ref }[] }>;
   tableHistory?(table: string): Found<{ kind: string; ref: Ref }>;
+}
+const LABEL = ['schemaVersion', 'repository', 'manifestDigest', 'indexerVersion', 'digest'] as const;
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
+/**
+ * Holds one question to one graph. Commit and label are read before anything else and again around every use, so a graph that is replaced on the way
+ * cannot answer for the one the question began with. `identity` is null if the graph does not say enough to be told apart from a rebuilt one.
+ */
+export function pinGraph(graph: CodeGraph, commit: string | undefined): { graph: CodeGraph; identity: string | null; steady: () => void } {
+  const read = () => {
+    let i: Record<string, unknown>;
+    try { i = graph.info() as Record<string, unknown>; if (!i || typeof i !== 'object') throw new Error(); } catch { throw new RetrievalError('code graph cannot be read'); }
+    if (!commit || i['commit'] !== commit) throw new RetrievalError('code graph is for another commit');
+    const whole = LABEL.every((k) => typeof i[k] === 'string' && i[k] !== '') && DIGEST.test(String(i['digest'])) && DIGEST.test(String(i['manifestDigest']));
+    return { label: digestOf([commit, ...LABEL.map((k) => (typeof i[k] === 'string' ? i[k] : null))]), whole };
+  };
+  const { label, whole } = read();
+  const steady = () => { if (read().label !== label) throw new RetrievalError('the code graph changed while the question was being answered'); };
+  const held = <A extends unknown[], T>(f: (...a: A) => T) => (...a: A): T => { steady(); const r = f(...a); steady(); return r; };
+  return {
+    identity: whole ? label : null, steady,
+    graph: {
+      info: () => { steady(); return { commit: commit! }; }, definition: held((q) => graph.definition(q)), callers: held((id, limit) => graph.callers(id, limit)),
+      ...(graph.route ? { route: held((m: string, p: string) => graph.route!(m, p)) } : {}), ...(graph.tableHistory ? { tableHistory: held((t: string) => graph.tableHistory!(t)) } : {}),
+    },
+  };
 }
 export type Place = { path: string; startLine: number; endLine: number };
 

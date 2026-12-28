@@ -16,13 +16,15 @@ export type Finding = {
   provenance: Provenance;
   remediation: string; validation: string;
 };
-export type ControlResult = { control: string; severity: Severity; state: 'passed' | 'violated' | 'excepted' | 'unknown'; reason: string | null };
+export type ControlResult = { control: string; severity: Severity; state: 'passed' | 'violated' | 'excepted' | 'unknown'; /** Also set for a violation when more could be hidden. */ reason: string | null };
 /** How much of one area was answered. A control that the owner does not ask for is no answer. */
 export type AreaCoverage = { area: string; asked: number; answered: number; notAsked: number; unread: string[] };
 /** An exception that did nothing. It is named by its place in the baseline, because its resource can be private. */
 export type ExceptionNote = { index: number; control: string; problem: ExceptionProblem };
 export type PostureReport = {
   schemaVersion: typeof POSTURE_SCHEMA; readAt: string; baseline: string; captureDigest: string;
+  /** Reference of the zone, so that reports of two zones are never compared. */ zone: string; /** The version is only a name. Two baselines with one version differ here. */ baselineDigest: string;
+  /** Digest of each section that was read completely, so that two scans can say whether the configuration changed. */ sections: Partial<Record<SectionName, string>>;
   results: ControlResult[]; findings: Finding[]; exceptions: { control: string; resource: string; approvedBy: string; expiresAt: string; verdict: 'accepted_risk' | 'false_positive' }[];
   idleExceptions: ExceptionNote[];
   /** Findings by standing and severity. A speculative one is a question and not a result. */
@@ -34,14 +36,14 @@ export type PostureReport = {
 };
 
 const VOLATILE = new Set(['last_used_on']);
-/** Order of a list and the time of last use are not configuration, so they do not count as drift. */
-function settle(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(settle).map((v) => [digestOf(v), v] as const).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v);
+/** Order of a list and the time of last use are not configuration, so they do not count as drift. The order of `rules` decides in Cloudflare, so it counts. */
+function settle(value: unknown, key = ''): unknown {
+  if (Array.isArray(value)) { const list = value.map((v) => settle(v)); return key === 'rules' ? list : list.map((v) => [digestOf(v), v] as const).sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v); }
   if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).filter(([k]) => !VOLATILE.has(k)).map(([k, v]) => [k, settle(v)]));
+  return Object.fromEntries(Object.entries(value).filter(([k]) => !VOLATILE.has(k)).map(([k, v]) => [k, settle(v, k)]));
 }
-/** What the owner approves for drift. Rule order decides in Cloudflare, so rulesets keep their order. */
-export const sectionDigest = (name: SectionName, value: unknown): string => digestOf([name, name === 'rulesets' ? value : settle(value)]);
+/** What the owner approves for drift. */
+export const sectionDigest = (name: SectionName, value: unknown): string => digestOf([name, settle(value)]);
 
 /** Compares one capture with the owner's baseline. The same input always gives the same report. */
 export function checkPosture(capture: Capture, baseline: Baseline): PostureReport {
@@ -99,7 +101,7 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
       evidence: { section: hit.section, field: hit.field, saw: hit.saw, digest: evidenceDigest(hit.section) }, occurrences,
       provenance: { readAt: capture.readAt, reads: SECTION_READS[hit.section], complete: capture[hit.section].state === 'read' && (capture[hit.section] as { complete: boolean }).complete, baselineDigest }, remediation: controlOf(control.id).remediation, validation: control.validation,
     });
-    if (open.length > 0) return { ...base, state: 'violated', reason: null };
+    if (open.length > 0) return { ...base, state: 'violated', reason: undecided ?? null };
     if (undecided !== undefined) return { ...base, state: 'unknown', reason: undecided };
     return { ...base, state: hits.length > 0 ? 'excepted' : 'passed', reason: null };
   });
@@ -118,5 +120,6 @@ export function checkPosture(capture: Capture, baseline: Baseline): PostureRepor
     const own = results.filter((r) => r.control.startsWith(`${area}.`)); const asked = own.filter((r) => r.reason !== 'NOT_WANTED'); const open = asked.filter((r) => r.state === 'unknown');
     return { area, asked: asked.length, answered: asked.length - open.length, notAsked: own.length - asked.length, unread: open.map((r) => `${r.control}: ${r.reason ?? ''}`) };
   });
-  return { schemaVersion: POSTURE_SCHEMA, readAt: capture.readAt, baseline: baseline.version, captureDigest: digestOf(capture), results, findings, exceptions, idleExceptions, standing, counts, coverage, clean: counts.violated === 0 && counts.unknown === 0 };
+  const sections: PostureReport['sections'] = Object.fromEntries((Object.keys(SECTION_READS) as SectionName[]).flatMap((name) => { const s = capture[name]; return s.state === 'read' && s.complete ? [[name, evidenceDigest(name)]] : []; }));
+  return { schemaVersion: POSTURE_SCHEMA, readAt: capture.readAt, baseline: baseline.version, captureDigest: digestOf(capture), zone: deriveId('zone', capture.zone.toLowerCase().replace(/\.$/, '')), baselineDigest, sections, results, findings, exceptions, idleExceptions, standing, counts, coverage, clean: counts.violated === 0 && counts.unknown === 0 };
 }
