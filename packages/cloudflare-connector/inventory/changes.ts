@@ -1,4 +1,5 @@
 import { AxalError, digestOf, parseUtc, type Clock } from '../contracts.ts';
+import type { Environment } from '../architecture/types.ts';
 import { absences, assertComparable, edgeChanges, fieldChanges, sideOf, type Absence, type NodeChange, type Side } from './compare.ts';
 import { bindingsOf, UNSUPPORTED_PRODUCTS } from './coverage.ts';
 import type { Inventory, InventoryEdge, InventoryNode, NodeKind } from './inventory.ts';
@@ -153,17 +154,17 @@ export function assessChanges(before: Inventory, after: Inventory, rules: Change
 }
 
 /** One change for somebody who only knows observations, such as `surroundings` in the automation module. It holds no provider id and no field. */
-export type ChangeRecord = { account: string; resource: string; what: 'added' | 'changed' | 'missing' | 'unproven'; notBefore: string; notAfter: string; evidence: string };
+export type ChangeRecord = { account: string; resource: string; /** Two environments can use one name, so a record without it could explain an incident of the other one. */ environment: Environment; what: 'added' | 'changed' | 'missing' | 'unproven'; notBefore: string; notAfter: string; evidence: string };
 /**
- * Turns a report into portable records. `aliasOf` maps a node to the account and the name that observations use. What it does not
+ * Turns a report into portable records. `aliasOf` maps a node to the account, the name and the environment that observations use. What it does not
  * know, and what the session may not see, is only counted. The time of a change is never known: it lies between two reads.
  */
-export function changeRecords(report: ChangeReport, aliasOf: (node: string) => { account: string; resource: string } | null): { from: string; to: string; changes: ChangeRecord[]; unnamed: number } {
+export function changeRecords(report: ChangeReport, aliasOf: (node: string) => { account: string; resource: string; environment: Environment } | null): { from: string; to: string; changes: ChangeRecord[]; unnamed: number } {
   const { digest, ...body } = report; if (digestOf(body) !== digest) throw new AxalError('REPORT_INVALID', 'the report does not match its digest');
   const { before, after } = report;
   const what: Record<ChangeClass, ChangeRecord['what']> = { added: 'added', changed: 'changed', confirmed_missing: 'missing', removal_candidate: 'unproven', coverage_lost: 'unproven', conflicting: 'unproven', unknown: 'unproven' };
   const changes: ChangeRecord[] = []; let unnamed = 0;
-  for (const c of report.changes) { const alias = c.node === null ? null : aliasOf(c.node); if (alias) changes.push({ ...alias, what: what[c.class], notBefore: before.startedAt, notAfter: after.finishedAt, evidence: digestOf([report.digest, c]) }); else unnamed += c.count; }
+  for (const c of report.changes) { const alias = c.node === null ? null : aliasOf(c.node); if (alias) changes.push({ account: alias.account, resource: alias.resource, environment: alias.environment, what: what[c.class], notBefore: before.startedAt, notAfter: after.finishedAt, evidence: digestOf([report.digest, c]) }); else unnamed += c.count; }
   // A change during the first read can already be in it, so what the pair sees begins when that read ended.
   return { from: before.finishedAt, to: after.startedAt, changes, unnamed };
 }
