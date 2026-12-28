@@ -1,9 +1,14 @@
 /** What can happen between a plan, its approval, its run and the look afterwards. */
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { openDatabase, RecordStore } from '#shared';
+import { POLICY, SOURCE_SHA } from '#test-support/records';
 import { finish, lab, type Lab } from '../../testing/exercises.ts';
 import { approvalOf, buildArtifact, fullChange, QUEUE } from '../../testing/platform.ts';
-import { configurationDiff, driftSince, dryRun, OperationEngine, PLAN_MAX_AGE_MS, stateDigest, verifyRemediation, type AfterCheck, type Change, type OperationResult, type Plan } from '../index.ts';
+import { configurationDiff, driftSince, dryRun, OperationEngine, PLAN_MAX_AGE_MS, receiptOf, stateDigest, verifyRemediation, type AfterCheck, type Change, type OperationResult, type Plan } from '../index.ts';
 
 const refuses = (code: string) => (e: unknown): boolean => (e as { code?: string }).code === code;
 const next: Change = { kind: 'worker.deploy', artifact: buildArtifact('next') };
@@ -74,4 +79,14 @@ test('a look from before the end of a change proves nothing, whatever end the ca
   const check = (from: string): AfterCheck => ({ name: 'errors', state: 'good', from, evidenceDigest: 'x' }); const look = (from: string, r = result) => verifyRemediation({ result: r, finishedAt: start, required: ['errors'], checks: [check(from)], recheck, clock: s.clock });
   assert.deepEqual(look('2026-12-24T12:00:30.000Z').reasons, ['CHECK_BEFORE_CHANGE:errors']); assert.equal(look('2026-12-24T12:01:30.000Z').verdict, 'verified');
   assert.deepEqual(look('2026-12-24T12:01:30.000Z', { ...result, state: 'unknown', finishedAt: null }).reasons, ['OPERATION_UNKNOWN'], 'an uncertain result is no success');
+});
+test('a receipt in the shared store survives a restart, a repeat adds nothing, and another story is refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'receipts-')); const path = join(dir, 'receipts.db');
+  try {
+    const l = lab(); const plan = await l.plan({ kind: 'worker.deploy', artifact: buildArtifact('next') }); const decision = approvalOf(l.who, plan); const eng = l.engine(); eng.submit(plan, decision); const result = await eng.run(plan.id); assert.equal(result.state, 'succeeded');
+    const at = { startedAt: '2026-12-24T12:00:00.000Z', finishedAt: '2026-12-24T12:01:00.000Z', policyVersion: POLICY, sourceSha: SOURCE_SHA }; const receipt = receiptOf(plan, result, decision, at);
+    let db = openDatabase(path, { clock: l.clock }); assert.equal(new RecordStore(db, plan.project).put(receipt), 'inserted'); db.close();
+    db = openDatabase(path, { clock: l.clock }); const store = new RecordStore(db, plan.project); assert.equal(store.put(receiptOf(plan, eng.result(plan.id), decision, at)), 'duplicate'); assert.deepEqual(store.get('OperationReceipt', receipt.id), receipt);
+    const other = receiptOf(plan, { ...result, steps: [] }, decision, at); assert.equal(other.id, receipt.id); assert.throws(() => store.put(other), { code: 'DIGEST_CONFLICT' }); assert.throws(() => db.run("UPDATE records SET body = '{}'"), /append-only/); db.close();
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

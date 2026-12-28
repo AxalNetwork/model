@@ -161,6 +161,16 @@ approval, its run and the look afterwards. `withdrawn.test.ts` holds permissions
 The digest stands for a synthetic build. No Worker was built or uploaded, so these runs show the logic and not that
 Cloudflare behaves this way.
 
+**Receipts.** `receiptOf` gives the shared record of one end of an operation. Keep it with `RecordStore` from `#shared`:
+
+```ts
+new RecordStore(db, plan.project).put(receiptOf(plan, engine.result(plan.id), decision, times));
+```
+
+The store never changes a receipt. The same one again is a `duplicate`, and another content under its id is refused with
+`DIGEST_CONFLICT`. An operation that is still unknown has a receipt that says so. Its later end is a second receipt. The
+engine stores no receipt by itself.
+
 ## Not covered
 
 - A request that arrives after the two minutes. The next plan then sees `STALE_STATE`.
