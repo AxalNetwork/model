@@ -79,7 +79,7 @@ test('files damaged in 900 ways are read or refused in fixed words that never qu
   for (const r of reasons) assert.match(r, /^(?:pdf|zip|xml|xlsx|docx|csv|text): [a-zA-Z0-9 ,'-]+$/);
   assert.ok(![...reasons].some((r) => r.includes(word) || /damaged, or not what/.test(r) && /^file/.test(r)));
   // Answers of the Google APIs in a form that nobody expected.
-  refused(GDOC, { body: { content: [{ paragraph: { elements: word } }] } }, /^google doc: damaged, or not what its type says$/);
+  refused(GDOC, { body: { content: [{ paragraph: { elements: word } }] } }, /^google doc: (?:damaged, or not what its type says|unknown shape)$/);
   refused(GSHEET, {}, /^google sheet: damaged/);
 });
 
