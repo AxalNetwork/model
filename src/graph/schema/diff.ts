@@ -1,9 +1,10 @@
 /** What is different between two schemas of one database, each with the statement that made the difference. */
-import { affinity, type Attached, type Column, type Origin, type Schema } from './history.ts';
+import { affinity, type Attached, type Column, type Origin, type Schema, type Table } from './history.ts';
 
 export type SchemaChangeKind =
   | 'table-added' | 'table-dropped' | 'table-renamed'
   | 'column-added' | 'column-dropped' | 'column-renamed' | 'type-changed' | 'not-null-added' | 'not-null-removed' | 'default-removed'
+  | 'foreign-key-added' | 'foreign-key-dropped' | 'foreign-key-changed'
   | 'unique-added' | 'unique-dropped' | 'index-added' | 'index-dropped' | 'trigger-added' | 'trigger-dropped' | 'trigger-changed' | 'view-added' | 'view-dropped' | 'view-changed';
 export interface SchemaDifference { kind: SchemaChangeKind; table: string; /** Column, or name of the index, trigger or view. */ name: string | null; to: string | null; detail: string; /** The statement that made the difference. */ origin: Origin; /** Where it was defined before. */ was: Origin | null }
 
@@ -44,6 +45,18 @@ export function diffSchemas(from: Schema, to: Schema): SchemaDifference[] {
     const [old, fresh] = [uniques(from, name), uniques(to, now.name)];
     for (const key of fresh) if (!old.some((other) => keyOf(other.columns, other.partial) === keyOf(key.columns, key.partial))) add('unique-added', name, key.columns.join(', '), `${now.name} allows one row for each ${key.columns.join(', ')}${key.partial ? ', for some rows' : ''}`, key.origin);
     for (const key of old) if (!fresh.some((other) => keyOf(other.columns, other.partial) === keyOf(key.columns, key.partial))) add('unique-dropped', name, key.columns.join(', '), `${name} no longer has a unique key on ${key.columns.join(', ')}`, ('name' in key && to.dropped.get(`index:${key.name}`)) || (now.origin.path === table.origin.path && now.origin.at.start === table.origin.at.start ? key.origin : now.origin), key.origin);
+    // The parent's name in the base, so that a renamed parent is no change of the key.
+    const wasNamed = new Map([...nowNamed].map(([before, after]) => [after, before]));
+    const owner = (key: Table['foreign'][number]): string => key.columns.map((one) => back.get(one) ?? one).join(', ');
+    const primary = (schema: Schema, key: Table['foreign'][number]): string => (key.keys ?? [...(schema.tables.get(key.to)?.columns.values() ?? [])].filter((one) => one.primaryKey).map((one) => one.name)).join(', ') || 'its key';
+    const says = (schema: Schema, key: Table['foreign'][number]): string => `${key.to} (${primary(schema, key)})${key.onDelete === 'NO ACTION' ? '' : ` ON DELETE ${key.onDelete}`}${key.onUpdate === 'NO ACTION' ? '' : ` ON UPDATE ${key.onUpdate}`}`;
+    const parentWas = (key: Table['foreign'][number]): string => wasNamed.get(key.to) ?? key.to;
+    for (const key of now.foreign) {
+      const old = table.foreign.find((other) => other.columns.join(', ') === owner(key));
+      if (!old) add('foreign-key-added', name, key.columns.join(', '), `${now.name}.${key.columns.join(', ')} must now be in ${says(to, key)}`, key.origin, null, key.to);
+      else if (old.to !== parentWas(key) || old.onDelete !== key.onDelete || old.onUpdate !== key.onUpdate || (old.to === key.to && primary(from, old) !== primary(to, key) && !to.tables.get(key.to)?.columns.get(primary(to, key))?.was)) add('foreign-key-changed', name, key.columns.join(', '), `${now.name}.${key.columns.join(', ')} pointed to ${says(from, old)} and points to ${says(to, key)}`, key.origin, old.origin, key.to);
+    }
+    for (const key of table.foreign) if (!now.foreign.some((other) => owner(other) === key.columns.join(', '))) add('foreign-key-dropped', name, key.columns.join(', '), `${name}.${key.columns.join(', ')} no longer points to ${says(from, key)}`, now.origin, key.origin, key.to);
   }
   for (const [name, table] of to.tables) if (!taken.has(name) || (!from.tables.has(name) && ![...nowNamed.values()].includes(name))) add('table-added', name, null, `${name} is new`, table.origin);
   const same = (a: Attached, b: Attached): boolean => a.body === b.body && a.columns.join() === b.columns.join() && a.table === b.table && a.unique === b.unique && a.partial === b.partial;
