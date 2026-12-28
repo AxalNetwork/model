@@ -303,6 +303,11 @@ test('a posture report verifies a fix, but an exception, an unread section or a 
   assert.equal(postureCheck({ ...before, schemaVersion: 'axal.cloudflare.posture/1' as unknown as typeof before.schemaVersion }, checkPosture(base.capture, base.baseline), 'dns.origin_exposed', 'app').state, 'unknown');
   assert.equal(check(() => {}), 'good'); assert.equal(check(expose), 'bad'); assert.equal(check(expose, 'admin'), 'unknown'); assert.equal(check((c) => { c.dns = { state: 'unknown', reason: 'permission_denied' }; }), 'unknown');
   assert.equal(check((c, b) => { expose(c); b.exceptions = [{ control: 'dns.origin_exposed', resource: 'app', reason: 'x', approvedBy: 'human:owner-1', expiresAt: '2027-01-01T00:00:00.000Z' }]; }), 'bad');
+  // Somebody accepted the risk of another host, before the repair and after it. That says nothing about this one.
+  const both = structuredClone(base); both.baseline.exceptions = [{ control: 'dns.origin_exposed', resource: 'admin', reason: 'x', approvedBy: 'human:owner-1', expiresAt: '2027-01-01T00:00:00.000Z' }];
+  const host = (c: any, alias: string) => c.dns.value.records.find((r: any) => both.baseline.hosts[r.name]?.alias === alias && ['A', 'AAAA', 'CNAME'].includes(r.type)); host(both.capture, 'admin').proxied = false; const open = structuredClone(both.capture); host(open, 'app').proxied = false;
+  const [first, fixed] = [checkPosture(open, both.baseline), checkPosture(both.capture, both.baseline)]; assert.equal(fixed.results.find((r) => r.control === 'dns.origin_exposed')?.state, 'excepted');
+  assert.deepEqual(['app', 'admin'].map((r) => postureCheck(first, fixed, 'dns.origin_exposed', r).state), ['good', 'bad']);
   const { capture, baseline } = structuredClone(base); baseline.dnssec = false; assert.equal(postureCheck(before, checkPosture(capture, baseline), 'dns.dnssec_off', 'zone').state, 'unknown', 'nobody asked for it');
 });
 test('a configuration that breaks the Wrangler rules of StudioOS is named', () => {

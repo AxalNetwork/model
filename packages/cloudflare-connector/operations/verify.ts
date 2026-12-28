@@ -51,6 +51,8 @@ export function postureCheck(before: PostureReport, report: PostureReport, contr
   const r = report.results.find((x) => x.control === control); const here = report.findings.some((f) => f.control === control && f.resource === resource);
   // With a violation elsewhere the report does not say whether the whole section was read, so this resource stays open.
   const same = before.zone === report.zone && before.baselineDigest === report.baselineDigest && before.schemaVersion === report.schemaVersion && before.findings.some((f) => f.control === control && f.resource === resource);
-  const state = here || r?.state === 'excepted' ? 'bad' : same && r?.state === 'passed' && r.reason !== 'NOT_WANTED' ? 'good' : 'unknown';
+  // `excepted` means that everything was read and each problem that is left was accepted. Only an exception for this resource is about it.
+  const accepted = report.exceptions.some((e) => e.control === control && e.resource === resource);
+  const state = here || accepted ? 'bad' : same && (r?.state === 'passed' || r?.state === 'excepted') && r.reason === null ? 'good' : 'unknown';
   return { name: `posture:${control}`, state, from: report.readAt, evidenceDigest: report.captureDigest };
 }
