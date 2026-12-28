@@ -1,5 +1,5 @@
 /** Everything other modules may use from intake. */
-export { runExport, runIntake, type IntakeConfig } from './cli.ts';
+export { openPairReviews, runExport, runIntake, type IntakeConfig, type PairReviews } from './cli.ts';
 export { GoogleContentReader, type Content, type ContentReader } from './content.ts';
 export { DriveAccessError, GoogleReader, walkApproved, type FetchLike } from './drive.ts';
 export { openExport, readInside, type Authority, type ExportIndex, type FileReader, type OpenedExport } from './export.ts';
@@ -9,6 +9,7 @@ export { sourceKeyOf } from './locator.ts';
 export { byText, canonicalJson, deriveId, digestOf, IntakeError, sha256, utcMs } from './canonical.ts';
 export { buildManifest, deletionManifest, sanitizedSummary, verifyManifest, type DeletionItem, type Manifest, type ManifestEntry, type QuarantineEntry } from './manifest.ts';
 export { changeSummary, compareManifests, type SourceChange } from './changes.ts';
+export { draftPairReview, openTrust, pairPacket, pairWithdrawalOf, registerDigest, scopeDigest, sealPairReview, verifyPairReviews, type PairPacket, type PairRefusal, type PairReview, type PairTrust, type SignedPairReview, type TrustFile, type VerifiedPairs } from './pair-review.ts';
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 export { evaluateRights, isRevoked, validateDecision, type RightsQuery, type RightsVerdict } from './rights.ts';
 export { chunkBlocks, type Chunk } from './chunk.ts';

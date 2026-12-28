@@ -19,7 +19,7 @@ The graphs of both commits must be built first. The exit code is 3 when somethin
 | `definite` | SQLite refuses the statement on that schema | `WHERE sponsor_user_id = ?` after a rename |
 | `probable` | It runs, or an unknown part may save it, and what it gives can differ | `SELECT *`, then `agent.sponsor_user_id === user.id` |
 | `unknown` | The text does not say whether it meets the change | The table name is computed, or the binding is not written beside the query |
-| `unsupported` | The change itself could not be read | `CREATE TABLE … AS SELECT …` |
+| `unsupported` | The change itself could not be read | `CREATE TABLE … AS SELECT count(*) …` |
 
 Every finding cites the statement that changed the schema and the place that uses it, by commit, blob, line and byte.
 `definite` is about the schema the files declare. What production holds is not known here.
@@ -48,7 +48,12 @@ findings with the comparison quoted, and never hidden.
   before one that is there already is a gap, and nothing that rests on an edited file is definite.
 - **Databases.** A rule names each database, its bindings and its migrations. Two tables with the same name in two databases are two
   tables. A statement whose binding is not written goes to `unknown`, unless the Worker has one database.
+- **Snapshots.** `CREATE TABLE a AS SELECT *` or a list of plain columns from one table gets the names and types that SQLite gives it, without keys, defaults and `NOT NULL`. A join, a union, a subquery, `DISTINCT` or an
+  expression stays `unsupported`.
 - **SQL.** Names are looked up as SQLite does it: aliases, subqueries, `WITH`, views, `excluded`, `new` and `old`.
+- **Foreign keys.** A key that is added, dropped, points to another table or gets another `ON DELETE` is a change. Inserts and updates of its column are `probable` findings, because
+  a value without a parent is now refused. So are deletes of the parent, with what happens to the child rows now and before. This holds if the database enforces keys, as D1 does.
+- **Text that a condition chooses.** In `prepare(all ? A : B)`, and in `const text = all ? A : B`, both texts are checked against the database that runs them. A constant that two databases run stays `unknown`.
 - **Old and new.** All four combinations of Worker and schema are checked, and the release order follows from them.
 - **Whole rows.** After `SELECT *`, reads of the column in the function and its callers, two steps up, are `probable`. If at most three
   tables have a column of that name, every other read of it in the Worker is listed as `unknown`.
@@ -59,7 +64,11 @@ findings with the comparison quoted, and never hidden.
 | --- | --- |
 | 4,000 made statements, against `node:sqlite` | The same answer every time, in both directions |
 | Schema of StudioOS at `f1bd610` | 914 files, 1,473 tables, 17,163 columns; no statement fails to apply |
+| The 34 snapshots in the migrations at `2a85ae8` | All read. Before, all 34 were `unsupported` and 33 tables had an uncertain shape |
 | 19,055 statements of its Worker against that schema | 14 do not fit. A person has to look at them |
+| Foreign keys of StudioOS at `2a85ae8` | 2,218 are read. None points to a table that is gone |
+| Statements whose binding is found beside them or through their constant, at `2a85ae8` | 15,322 of 19,279. Before constants were followed: 14,838 |
+| `f1bd610` to `2a85ae8`, a real change | One new table and its index. Old and new fit in all four combinations |
 | `d442e70` to `f1bd610`, a real change | 2 definite: the new Worker needs the migration first. Nothing breaks for the old Worker |
 | What-if: rename `team_agents.sponsor_user_id` | 26 definite, 33 probable, 136 unknown. 14 of them decide who is let in |
 | The same, reading every statement instead of those near the table | The same findings |
@@ -75,4 +84,4 @@ A report takes about 20 s and 1.1 GB, or 42 s with guards.
 - It lists index changes and says nothing about speed.
 - A clause that is put together at run time can join a changed table. That is not seen.
 - Python files that name a changed table are listed, not checked.
-- Dropping a trigger, `PRAGMA` and foreign key actions are not modelled beyond what is named above.
+- Dropping a trigger, `PRAGMA`, deferred keys and `ON UPDATE` are not modelled beyond what is named above. A rebuild of a table with a new key also fails if a row without a parent is there already.

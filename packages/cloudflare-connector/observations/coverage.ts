@@ -1,6 +1,6 @@
 import { parseUtc, type Clock } from '../contracts.ts';
 import { isStale, type Observation } from './observation.ts';
-import { bindVersion, validatesCurrent, type ReleaseHistory } from './releases.ts';
+import { bindVersion, historyProblem, validatesCurrent, type ReleaseHistory } from './releases.ts';
 
 /** One number that somebody relies on. `account` matters: two accounts can use the same resource alias. */
 export type Wanted = { account: string; resource: string; signal: string; metric: string; labels?: Readonly<Record<string, string>>; /** How old the end of the window may be. */ maxLagMs: number };
@@ -30,7 +30,7 @@ export function coverageOf(wanted: readonly Wanted[], observations: readonly Obs
 export type Side = { version: string; windows: number; value: number };
 export type ReleaseComparison =
   | { state: 'compared'; before: Side; after: Side; difference: number; skipped: { mixed: number; unknown: number }; /** A change after a deployment is a coincidence in time until somebody explains it. */ cause: 'not_established' }
-  | { state: 'unknown'; reason: 'HISTORY_UNKNOWN' | 'NO_EARLIER_VERSION' | 'SAME_VERSION' | 'TOO_FEW_WINDOWS' | 'NOT_COMPARABLE'; skipped: { mixed: number; unknown: number } };
+  | { state: 'unknown'; reason: 'HISTORY_UNKNOWN' | 'HISTORY_INVALID' | 'NO_EARLIER_VERSION' | 'SAME_VERSION' | 'TOO_FEW_WINDOWS' | 'NOT_COMPARABLE'; skipped: { mixed: number; unknown: number } };
 
 /**
  * Compares one number before and after the live deployment. Only windows in which one version had all
@@ -41,6 +41,7 @@ export function compareRelease(observations: readonly Observation[], history: Re
   const skipped = { mixed: 0, unknown: 0 }; const min = o.minWindows ?? 3;
   const no = (reason: Extract<ReleaseComparison, { state: 'unknown' }>['reason']): ReleaseComparison => ({ state: 'unknown', reason, skipped });
   if (history.state !== 'read' || !history.complete) return no('HISTORY_UNKNOWN');
+  if (historyProblem(history.deployments)) return no('HISTORY_INVALID');
   const [live, previous] = history.deployments;
   if (!live || live.versions.length !== 1) return no('HISTORY_UNKNOWN');
   if (!previous || previous.versions.length !== 1) return no('NO_EARLIER_VERSION');

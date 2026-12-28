@@ -184,8 +184,8 @@ test('no client can reach a host-only operation: not by name, tool, registry, gr
   assert.throws(() => createHostRegistry([op('workers.list')]), { code: 'OPERATION_INVALID' });
   assert.throws(() => w.open(profile, grant, { registry: hostRegistry }), { code: 'REGISTRY_INVALID' });
   const port: AuthorizationPort = { project: profile.project, binding: '', authorize: () => ({ allowed: false, code: 'X' }), recheck: () => null, visible: () => false, record: () => '' };
-  assert.throws(() => createHostReader({ registry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota }), { code: 'REGISTRY_INVALID' });
-  assert.throws(() => createConnector({ registry: hostRegistry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota }), { code: 'REGISTRY_INVALID' });
+  assert.throws(() => createHostReader({ registry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota, rate: w.rate }), { code: 'REGISTRY_INVALID' });
+  assert.throws(() => createConnector({ registry: hostRegistry, profile, authorization: port, credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota, rate: w.rate }), { code: 'REGISTRY_INVALID' });
   assert.equal(w.mock.sent.length, 0);
   // An agent does not get the capability, whoever signs the grant.
   let read: { ok: boolean; code?: string } | null = null;
@@ -269,7 +269,7 @@ test('an audit port of the host gets counts and digests, and its failure withhol
 });
 test('one operation cannot use up the whole limit of a credential, and one group is one limit', async () => {
   const w = new ConnectorWorld();
-  const { connector } = w.connect({ limits: { requestsPerOperation: 2, requestsPerWindow: 3 } });
+  const { connector } = w.connect({ rate: { requestsPerOperation: 2, requestsPerWindow: 3, graphqlPerWindow: 3 } });
   const go = async (id: string) => code(await connector.invoke(id, { target: 'main' }));
   assert.deepEqual([await go('workers.list'), await go('workers.list'), await go('workers.list'), await go('zones.list'), await go('zones.list')], ['OK', 'OK', 'RATE_LIMITED', 'OK', 'RATE_LIMITED']);
 });

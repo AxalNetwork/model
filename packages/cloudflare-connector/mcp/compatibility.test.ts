@@ -31,7 +31,7 @@ test('the tool list keeps to what Claude Code, Codex and local runtimes accept',
     assert.equal(t.inputSchema['type'], 'object');
     for (const key of ['oneOf', 'anyOf', 'allOf', '$ref', '$defs']) assert.ok(!(key in t.inputSchema), `${t.name} ${key}`);
     assert.equal(t.inputSchema['additionalProperties'], false);
-    assert.equal(t.outputSchema['type'], 'object');
+    assert.equal(t.outputSchema?.['type'], 'object');
     // A chat template of a local model knows simple types only, so no input uses a union or a reference.
     for (const n of nodes(t.inputSchema['properties'])) assert.ok(!('anyOf' in n || '$ref' in n || Array.isArray(n['type'])), t.name);
     for (const p of Object.values(t.inputSchema['properties'] as Record<string, { description?: string }>)) assert.ok((p.description ?? '').length > 0, `${t.name}: every input has a description`);

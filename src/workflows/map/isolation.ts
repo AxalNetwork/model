@@ -14,7 +14,9 @@ export type Holder = 'person' | 'project' | 'sponsor' | 'party';
 const HOLDERS: [Holder, RegExp][] = [
   ['sponsor', /sponsor/], ['person', /^(?:user_id|uid_user|owner_id|member_id|created_by|.*_user_id)$/], ['project', /^(?:project_id|venture_id|company_id|org_id|team_id|room_id)$/], ['party', /(?:^|_)(?:founder|advisor|partner|investor)_id$/],
 ];
-export const holderOf = (column: string): Holder | null => HOLDERS.find(([, pattern]) => pattern.test(column.toLowerCase()))?.[0] ?? null;
+/** `updated_by_user_id`, `actor_id`: who did something to the row, which is no sign of whose it is. */
+export const ACTOR = /^(?!(?:created|owned|submitted|requested|uploaded|added)_by)(?:.*_by(?:_user)?(?:_id)?|(?:.*_)?(?:actor|admin|operator)(?:_user)?(?:_id)?)$/;
+export const holderOf = (column: string): Holder | null => ACTOR.test(column.toLowerCase()) ? null : HOLDERS.find(([, pattern]) => pattern.test(column.toLowerCase()))?.[0] ?? null;
 
 /**
  * `tied`: the statement names a column that holds the row to somebody. `checked-elsewhere`: a check comes before it, and the row is
@@ -42,8 +44,8 @@ export interface Isolation { route: string; rows: IsolationRow[]; /** Rows to re
 export const firm = (guard: Guard): boolean => guard.kind === 'authorization' && guard.basis.length > 0 && !guard.conditional && !guard.avoidable && (guard.reaches === 'answered' || guard.stops === true);
 const TENANT: AuthorityBasis[] = ['project', 'person', 'sponsor'];
 
-/** A token is held by one person, whoever that is. */
-export const TOKEN = /(?:^|_)token(?:_hash)?$/;
+/** A token is held by one person, whoever that is. One that marks a page, a form or a device is no secret of that kind. */
+export const TOKEN = /^(?!(?:.*_)?(?:page|sync|csrf|device|cursor|next|continuation)_token)(?:.*_)?token(?:_hash)?$/;
 const known = new WeakMap<Graph, Map<string, Set<string>>>();
 /** Every table of the commit with its columns. */
 export function tableColumns(graph: Graph): Map<string, Set<string>> {

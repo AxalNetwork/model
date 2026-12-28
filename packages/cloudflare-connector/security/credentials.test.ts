@@ -4,14 +4,15 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { ManualClock, systemClock, toUtc } from '../contracts.ts';
-import type { RestTransport } from '../architecture/types.ts';
+import { systemClock, toUtc } from '../contracts.ts';
+import type { RatePort, RestTransport } from '../architecture/types.ts';
 import { ownerKeys, signedManifest } from '../testing/credentials.ts';
 import { id32, json } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, READ_GROUPS, targetOf } from '../testing/world.ts';
 import { syntheticKey } from '../../../security/testing.ts';
 import { CredentialHost, type CredentialHostOptions, type PermissionEvidence } from './credentials.ts';
-import { MemoryCredentialState, MemoryRate, RATE_WINDOW_MS, SharedState } from './rate.ts';
+import { RATE_WINDOW_MS } from './policy.ts';
+import { MemoryCredentialState, MemoryRate, SharedState } from './rate.ts';
 import { credentialBinding, RequestQuota } from './quota.ts';
 import { commandVault } from './vault.ts';
 import { vaultProblems } from '../testing/vault-contract.ts';
@@ -32,9 +33,9 @@ function setup(options: Partial<CredentialHostOptions> = {}) {
   const quota = new RequestQuota(':memory:', w.clock);
   const limit = (maxRequests: number, ref = REF) => quota.open({ project: 'project-a', accountId: w.alpha.id, environment: 'production', binding: credentialBinding(ref) }, maxRequests);
   if (!options.budget) limit(1000);
-  const make = (more: Partial<CredentialHostOptions> = {}) => new CredentialHost({ budget: quota, store: { read: async (name) => { reads += 1; return vault.get(name) ?? Promise.reject(new Error(`no ${name}`)); } }, rest: w.mock, owners: ownerKeys, clock: w.clock, audit: (e) => { log.push(e); }, ...options, ...more });
+  const make = (more: Partial<CredentialHostOptions> = {}) => new CredentialHost({ budget: quota, rate: w.rate, store: { read: async (name) => { reads += 1; return vault.get(name) ?? Promise.reject(new Error(`no ${name}`)); } }, rest: w.mock, owners: ownerKeys, clock: w.clock, audit: (e) => { log.push(e); }, ...options, ...more });
   const host = make();
-  const connect = (credentials = host) => w.connect({ host: { credentials } }).connector;
+  const connect = (credentials = host, rate: RatePort = w.rate) => w.connect({ host: { credentials, rate } }).connector;
   return { w, vault, log, quota, limit, host, make, connect, reads: () => reads, verifications: () => w.mock.sent.filter((s) => s.path.endsWith('/tokens/verify')).length };
 }
 const list = async (c: ReturnType<ReturnType<typeof setup>['connect']>, id = 'workers.list', input = {}) => { const a = await c.invoke(id, { target: 'main', ...input }); return a.ok ? 'OK' : a.code; };
@@ -125,6 +126,11 @@ test('a lease ends, is renewed once for many calls, and holds through a fault bu
   await assert.rejects(s.host.withCredential(REF, async () => assert.fail('an expired lease lends nothing')), { code: 'CREDENTIAL_UNAVAILABLE' });
   assert.equal(await list(c), 'CREDENTIAL_UNAVAILABLE', 'the lease has ended');
   s.w.mock.fault = null;
+  // Right after a failure nothing is sent. The second failure in a row makes it two seconds.
+  const sent = s.verifications();
+  s.w.clock.advance(1999);
+  assert.deepEqual([await list(c), s.verifications()], ['CREDENTIAL_UNAVAILABLE', sent]);
+  s.w.clock.advance(1);
   assert.equal(await list(c), 'OK');
   s.w.clock.advance(8 * MIN);
   s.w.mock.tokens.set(SECRET, { id: id32('token', '1'), status: 'disabled' });
@@ -245,74 +251,77 @@ test('a revocation by another process counts while the vault is still reading', 
   await assert.rejects(host.withCredential(REF, async () => assert.fail('the token was lent')), { code: 'CREDENTIAL_UNAVAILABLE' });
 });
 
-test('both rate states count in the same way: window, several keys at once, and blocks', () => {
-  for (const kind of ['memory', 'shared'] as const) {
-    const clock = new ManualClock('2026-12-26T00:00:00.000Z');
-    const r = kind === 'memory' ? new MemoryRate(clock) : new SharedState(':memory:', clock);
-    const both = [{ key: 'a', max: 3 }, { key: 'b', max: 2 }];
-    assert.deepEqual([r.reserve(both), r.reserve(both)], [0, 0], kind);
-    clock.advance(1000);
-    assert.equal(r.reserve(both), RATE_WINDOW_MS - 1000, `${kind}: the strictest key decides`);
-    assert.equal(r.reserve([{ key: 'a', max: 3 }]), 0, `${kind}: a refused request took nothing from the other key`);
-    assert.ok(r.waitMs([{ key: 'a', max: 3 }]) > 0);
-    clock.advance(RATE_WINDOW_MS - 1000);
-    assert.equal(r.waitMs(both), 0, `${kind}: the first two have left the window`);
-    r.block('a', 5000); r.block('a', 10);
-    assert.equal(r.reserve(both), 5000, `${kind}: a shorter block does not end a longer one`);
-    assert.equal(r.reserve([{ key: 'b', max: 2 }]), 0);
-    clock.advance(5000);
-    assert.equal(r.reserve(both), 0);
-  }
+test('one policy decides about window, group and operation, and pauses add up to the longest', () => {
+  const w = new ConnectorWorld(), r = new MemoryRate(w.clock, w.policies({ requestsPerWindow: 3, graphqlPerWindow: 2, requestsPerOperation: 2 }));
+  const scope = r.scope(w.alpha.id, 'production'), beta = r.scope(w.beta.id, 'production');
+  assert.deepEqual([scope.reserve('rest', 'a'), scope.reserve('rest', 'a')], [0, 0]);
+  w.clock.advance(1000);
+  assert.equal(scope.reserve('rest', 'a'), RATE_WINDOW_MS - 1000, 'the operation is full');
+  assert.equal(scope.reserve('graphql', 'b'), 0, 'a refused request took nothing from the group');
+  assert.equal(scope.reserve('check', 'credential.verify'), RATE_WINDOW_MS - 1000, 'the group is full, also for a check');
+  assert.ok(scope.waitMs('rest', 'c') > 0);
+  assert.equal(beta.waitMs('rest', 'a'), 0, 'another group has its own window');
+  w.clock.advance(RATE_WINDOW_MS - 1000);
+  assert.equal(scope.waitMs('rest', 'a'), 0, 'the first two have left the window');
+  scope.block(5000); scope.block(10);
+  assert.equal(scope.reserve('rest', 'a'), 5000, 'a shorter pause does not end a longer one');
+  assert.equal(beta.reserve('rest', 'a'), 0);
+  w.clock.advance(5000);
+  assert.equal(scope.reserve('graphql', 'b'), 0);
+  assert.equal(r.scope(w.alpha.id, 'staging').reserve('graphql', 'b'), 0, 'another environment counts operations apart');
+  assert.ok(r.scope(w.alpha.id, 'staging').reserve('graphql', 'c') > 0, 'but the queries of the group together');
 });
 
 test('eight processes share one limit, one revocation and one revision', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'connector-rate-'));
   const path = join(dir, 'state.db');
   try {
-    const state = new SharedState(path, systemClock);
+    const w = new ConnectorWorld(), policies = w.policies({ requestsPerWindow: 300, graphqlPerWindow: 1, requestsPerOperation: 3 });
+    const state = new SharedState(path, systemClock, policies);
     assert.equal(statSync(path).mode & 0o777, 0o600);
     assert.equal(state.advance('ref', 5), true);
     const script = join(dir, 'worker.mjs');
     writeFileSync(script, `import { SharedState } from ${JSON.stringify(new URL('./rate.ts', import.meta.url).href)};
-      const s = new SharedState(${JSON.stringify(path)}, { nowMs: () => Date.now() });
-      // All start at one moment, and race for three places under each of 100 keys.
+      const s = new SharedState(${JSON.stringify(path)}, { nowMs: () => Date.now() }, ${JSON.stringify(policies)}), a = s.scope(${JSON.stringify(w.alpha.id)}, 'production');
+      // All start at one moment, and race for three places of each of 110 operations, and for 300 of the group.
       process.stdout.write('ready\\n'); await new Promise((r) => process.stdin.once('data', r)); process.stdin.pause();
-      let taken = 0; for (let i = 0; i < 100; i += 1) if (s.reserve([{ key: 'group' + i, max: 3 }, { key: 'operation', max: 1000 }]) === 0) taken += 1;
+      let taken = 0; for (let i = 0; i < 110; i += 1) if (a.reserve('rest', 'operation' + i) === 0) taken += 1;
       if (process.argv[2] === '0') s.revoke('token');
       console.log(JSON.stringify([taken, s.advance('ref', 4), s.revision('ref')]));`);
     let ready = 0;
     const children = Array.from({ length: 8 }, (_, i) => spawn(process.execPath, ['--no-warnings', script, String(i)], { stdio: ['pipe', 'pipe', 'inherit'] }));
     const run = (p: (typeof children)[number]) => new Promise<[number, boolean, number]>((resolve, reject) => { let out = ''; p.stdout.on('data', (d) => { out += d; if (String(d).startsWith('ready') && (ready += 1) === children.length) for (const c of children) c.stdin.end('go'); }); p.on('close', (c) => (c === 0 ? resolve(JSON.parse(out.replace('ready\n', ''))) : reject(new Error(`exit ${c}`)))); });
     const results = await Promise.all(children.map(run));
-    assert.equal(results.reduce((n, [taken]) => n + taken, 0), 300, '800 attempts, and exactly the limit got through');
+    assert.equal(results.reduce((n, [taken]) => n + taken, 0), 300, '880 attempts, and exactly the limit got through');
     assert.ok(results.every(([, older, revision]) => !older && revision === 5));
     assert.equal(state.isRevoked('token'), true);
+    const scope = state.scope(w.alpha.id, 'production');
     state.close();
-    assert.throws(() => state.reserve([{ key: 'x', max: 1 }]), 'a state that cannot be used lets nothing through');
+    assert.throws(() => scope.reserve('rest', 'x'), 'a state that cannot be used lets nothing through');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('two hosts with one state: a revocation or rotation in one counts in the other', async () => {
   const w = setup();
-  const state = new SharedState(':memory:', w.w.clock);
+  const state = new SharedState(':memory:', w.w.clock, w.w.policies());
   const [a, b] = [w.make({ state, rate: state }), w.make({ state, rate: state })];
   await a.install(signedManifest(w.w, REF)); await b.install(signedManifest(w.w, REF));
   await a.install(signedManifest(w.w, REF, { revision: 2 }));
   assert.equal(b.status()[0]?.state, 'superseded');
-  assert.equal(await list(w.connect(b)), 'CREDENTIAL_UNAVAILABLE');
-  assert.equal(await list(w.connect(a)), 'OK');
+  assert.equal(await list(w.connect(b, state)), 'CREDENTIAL_UNAVAILABLE');
+  assert.equal(await list(w.connect(a, state)), 'OK');
   await b.install(signedManifest(w.w, REF, { revision: 2 }));
   // A third one that never saw revision 1 does not even verify it.
   const before = w.verifications();
   await assert.rejects(w.make({ state, rate: state }).install(signedManifest(w.w, REF)), { code: 'MANIFEST_INVALID' });
   assert.equal(w.verifications(), before);
   a.revoke(REF);
-  assert.equal(await list(w.connect(b)), 'CREDENTIAL_UNAVAILABLE');
+  assert.equal(await list(w.connect(b, state)), 'CREDENTIAL_UNAVAILABLE');
 });
 
 test('a state that fails stops the read before the transport', async () => {
   const s = setup();
-  const state = new SharedState(':memory:', s.w.clock);
+  const state = new SharedState(':memory:', s.w.clock, s.w.policies());
   const { connector } = s.w.connect({ host: { rate: state } });
   state.close();
   assert.equal(await list(connector), 'INTERNAL');
@@ -366,11 +375,11 @@ test('a credential serves one project and one environment, and a rotation cannot
 
 test('a token is ended by its id alone, for every host with the same state', async () => {
   const s = setup();
-  const state = new SharedState(':memory:', s.w.clock);
+  const state = new SharedState(':memory:', s.w.clock, s.w.policies());
   const [serving, operator] = [s.make({ state, rate: state }), s.make({ state, rate: state })];
   await serving.install(signedManifest(s.w, REF));
   operator.revokeToken(id32('token', '1'));
-  assert.equal(await list(s.connect(serving)), 'CREDENTIAL_UNAVAILABLE');
+  assert.equal(await list(s.connect(serving, state)), 'CREDENTIAL_UNAVAILABLE');
   assert.equal(serving.status()[0]?.state, 'revoked');
   await assert.rejects(serving.install(signedManifest(s.w, REF, { revision: 2 })), { code: 'MANIFEST_INVALID' });
   assert.throws(() => operator.revokeToken('all'), { code: 'TOKEN_ID_INVALID' });
