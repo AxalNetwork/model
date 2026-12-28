@@ -110,9 +110,18 @@ export class FirstRunWorld {
   giveQuestions(): void { this.grader().questions(this.pack, this.by); copy(join(this.graderHome, 'out/questions.json'), join(this.home, 'questions.json')); }
   async handOver(taskId: string, purpose: Purpose): Promise<void> { const from = join(this.home, await this.with((h) => h.handover(taskId))); mkdirSync(join(this.graderHome, 'in', purpose), { recursive: true, mode: 0o700 }); for (const n of ['result.json', 'receipt.json', 'approval.json', 'rights.json', 'gates.json', 'state.db'].filter((x) => existsSync(join(from, x)))) copy(join(from, n), join(this.graderHome, 'in', purpose, n)); }
 }
+import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 const readText = (p: string): string => readFileSync(p, 'utf8');
 export const copy = (from: string, to: string): void => { copyFileSync(from, to); };
+/** Starts a run in another program and kills that program while the model works. `f` holds the same keys and clock. The caller removes both folders. */
+export async function killedRun(before: (at: Killed) => Promise<void> = async () => {}): Promise<{ f: FirstRunWorld; at: Killed }> {
+  const child = spawn(process.execPath, ['--no-warnings', 'test/integration/first-run-crash.ts'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] });
+  const at = await new Promise<Killed>((done, fail) => { child.stdout.once('data', (b: Buffer) => { done(JSON.parse(b.toString('utf8')) as Killed); }); child.once('exit', () => { fail(new Error('it ended too early')); }); });
+  try { await before(at); } finally { const dead = new Promise((r) => { child.once('exit', r); }); child.kill('SIGKILL'); await dead; }
+  return { f: new FirstRunWorld(), at };
+}
+export type Killed = { top: string; home: string; taskId: string };
 export const LOAD = { contextTokens: 8192, parallel: 1, build: false };
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

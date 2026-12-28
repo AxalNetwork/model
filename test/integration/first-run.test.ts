@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -10,7 +10,7 @@ import { profileDigest } from '../../eval/spec/index.ts';
 import { RIGHT } from '../../eval/specialty/test/candidate.support.ts';
 import { HostMemory, SyntheticModel, type SyntheticReply } from '../../src/inference/index.ts';
 import { FirstRunGrader, FirstRunHost, type RunReceipt, type SignedReceipt } from '../../src/operations/first-run/index.ts';
-import { copy, FirstRunWorld, LOAD, ROOT, TIER } from './first-run-world.ts';
+import { copy, FirstRunWorld, killedRun, LOAD, ROOT, TIER } from './first-run-world.ts';
 
 const code = (c: string) => (e: unknown): boolean => { assert.equal((e as { code?: string }).code, c, String((e as Error).message)); return true; };
 const world = (t: TestContext, replies?: readonly SyntheticReply[]): FirstRunWorld => { const f = new FirstRunWorld(replies); t.after(() => { f.end(); }); return f; };
@@ -156,12 +156,9 @@ test('when the ledger cannot write, the run is broken and what happened stays un
 });
 
 test('after kill -9 the run gets its receipt, the approval stays used, and a person confirms that the model ended', { timeout: 60_000 }, async (t) => {
-  const child = spawn(process.execPath, ['--no-warnings', 'test/integration/first-run-crash.ts'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'inherit'] });
-  const at = await new Promise<{ top: string; home: string; taskId: string }>((done, fail) => { child.stdout.once('data', (b: Buffer) => { done(JSON.parse(b.toString('utf8')) as never); }); child.once('exit', () => { fail(new Error('it ended too early')); }); });
-  t.after(() => { rmSync(at.top, { recursive: true, force: true }); });
-  const f = world(t), open = <T>(use: (h: FirstRunHost) => T | Promise<T>): Promise<T> => f.with(use, { home: at.home });
-  await assert.rejects(open((h) => h.recover()), code('RUN_ACTIVE'));
-  const dead = new Promise((r) => { child.once('exit', r); }); child.kill('SIGKILL'); await dead;
+  const own = world(t), { f, at } = await killedRun(async (x) => { await assert.rejects(own.with((h) => h.recover(), { home: x.home }), code('RUN_ACTIVE')); });
+  t.after(() => { f.end(); rmSync(at.top, { recursive: true, force: true }); });
+  const open = <T>(use: (h: FirstRunHost) => T | Promise<T>): Promise<T> => f.with(use, { home: at.home });
   assert.ok((await open((h) => h.prepare())).findings.some((x) => x.code === 'RUN_INTERRUPTED'));
   await assert.rejects(open((h) => h.run('candidate')), (e) => ['MODEL_BUSY', 'RUN_INTERRUPTED'].includes((e as { code: string }).code));
   const { receipt } = (await open((h) => h.recover()))!;

@@ -134,6 +134,8 @@ npm run first-run -- runtime-ended --id <n> --by human:<you> --home <folder>
 
 4. Ask for a new approval.
 
+`npm run drills` rehearses this as `interrupted-model-run`, with a script as the model.
+
 ## Grade
 
 The operator collects a finished run. The folder `handover/<id>` holds the questions and answers, so hand it over privately.
