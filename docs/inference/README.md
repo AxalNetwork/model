@@ -193,6 +193,19 @@ So does the end of the approval, which every entry needs. An answer that arrives
 Long lists are embedded in several calls. A ranking that is too long is refused, because its parts would not be
 comparable.
 
+## No Rust or other native code of our own
+
+Measured on 2026-12-28 in a Linux container with 4 cores and no GPU. The worker was a stub, so no model time is in it.
+
+| Work | Measured | Native |
+| --- | --- | --- |
+| Hash 1 GiB of weights, median of 5 | 1,072 MB/s | `openssl` 1,002 MB/s, `sha256sum` 1,038 MB/s |
+| One call to the Python worker and back, median of 30 | 0.11 ms | - |
+| 1,000 streamed pieces, compared with the same text at once | 4 µs for each piece | - |
+
+Node.js hashes with native code already, and an unchanged file is hashed once for each program. The runtimes do the slow work, and they are
+native. Measure again on the Mac before anybody writes a native part.
+
 ## Which runtimes are there
 
 An operator writes down where each approved model runs. `parseRuntimeSettings` checks that list, `openRuntime` makes
