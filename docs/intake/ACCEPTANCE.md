@@ -21,6 +21,7 @@ npm run check
 | Mass removal suspends sources and deletes nothing; explicit withdrawals go first | Met on synthetic data | `src/retrieval/test/sync.test.ts` |
 | Interrupted, partial and repeated imports | Met on synthetic data | `sync.test.ts` |
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
+| Kept answers have a limit in number and in bytes (**new**) | Met on synthetic data | `src/retrieval/test/answer-budget.test.ts`, [SCALE](SCALE.md) |
 | No retrieval across projects, not even as a place to look (**new**) | Met on synthetic data | `src/retrieval/test/venture.test.ts` |
 | Live register read by this code | **Unavailable** | No access to Drive here. The 500, 500, 400 and 100 come from an earlier inspection |
 | The 100 unmatched pairs, and rights for each document | **Open** | Needs reviewers |
