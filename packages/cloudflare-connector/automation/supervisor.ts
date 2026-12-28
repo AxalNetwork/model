@@ -130,9 +130,16 @@ export class Supervisor {
     const now = this.get(episode);
     if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
     const r = this.recovery(episode, verdicts, releases);
-    if (r.state === 'not_recovered') this.#remember(now, r);
-    if (r.state === 'not_recovered') return now.state === 'verifying' ? this.#move(episode, 'blocked', 'NOT_REPAIRED', 'blocked') : this.get(episode);
-    return r.state === 'recovered' ? this.#move(episode, 'closed', null, 'closed', 'EVERY_SIGNAL_NORMAL') : now;
+    const written = this.#o.db.transaction(() => {
+      // Another process can have added an alarm since the look. Then the answer is about an incident that is no more.
+      if (JSON.stringify(this.get(episode)) !== JSON.stringify(now)) return false;
+      if (r.state === 'not_recovered') this.#remember(now, r);
+      if (r.state === 'not_recovered' && now.state === 'verifying') this.#set(episode, 'blocked', 'NOT_REPAIRED', 'blocked', 'NOT_REPAIRED');
+      if (r.state === 'recovered') this.#set(episode, 'closed', null, 'closed', 'EVERY_SIGNAL_NORMAL');
+      return true;
+    });
+    if (!written) return this.verify(episode, verdicts, releases);
+    this.flush(); return this.get(episode);
   }
   /** A bad hour that was seen stays seen. Only a later one can show that the signal is normal. */
   #remember(now: Episode, r: Recovery): void {

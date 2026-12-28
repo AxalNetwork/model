@@ -1,6 +1,8 @@
 /** What closes an incident after a change that did not help, or that was taken back (#36, #40). All synthetic. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { toUtc } from '#shared';
+import type { Verdict } from '../index.ts';
 import { approved, desk, regression } from '../../testing/drills.ts';
 
 const HOUR = 3_600_000;
@@ -33,4 +35,13 @@ test('an open incident remembers the last bad hour that it was shown', () => {
   const d = desk(); const s = d.open(); const [e] = s.take(regression()); d.clock.advance(3 * HOUR); const bad = d.later(900); const hour = bad.verdicts[0]!.window;
   const seen = s.verify(e!.episode, bad.verdicts); assert.equal(seen.state, 'open'); assert.deepEqual(seen.incident.alarms.map((a) => a.until), [hour.to]);
   assert.equal(s.verify(e!.episode, d.later(5).verdicts).state, 'open'); d.clock.advance(HOUR); assert.equal(s.verify(e!.episode, d.later(5).verdicts).state, 'closed');
+});
+
+test('an alarm that another process reports while one looks is not lost', () => {
+  for (const errors of [5, 900]) {
+    const d = desk(); const [s, other] = [d.open(), d.open()]; const [i] = regression(); const [e] = s.take([i!]); d.clock.advance(3 * HOUR); const { verdicts } = d.later(errors); const cpu = { ...i!.alarms[0]!, rule: 'worker.cpu' }; const later = { ...i!.alarms[0]!, until: toUtc(d.clock.nowMs() + HOUR) };
+    // The other process speaks at the moment in which this one judges the evidence.
+    let spoken = false; const slow = new Proxy(verdicts, { get: (list, key, self) => { if (!spoken) { spoken = true; other.take([{ ...i!, alarms: [cpu, later] }]); } return Reflect.get(list, key, self) as unknown; } }) as readonly Verdict[];
+    const end = s.verify(e!.episode, slow); assert.equal(end.state, 'open'); assert.deepEqual(end.incident.alarms.map((a) => [a.rule, a.until]), [['worker.cpu', cpu.until], ['worker.error_share', later.until]]); assert.equal(end.repeats, 1);
+  }
 });
