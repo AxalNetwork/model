@@ -106,6 +106,8 @@ export function changeBrief({ impact, chains, causal }: ChangeBriefInput): Chang
 const unique = <T>(values: T[]): T[] => [...new Set(values)];
 
 type Finding = SchemaImpact['findings'][number];
+/** A statement of the migration that the rows of the database, or an option of it, can stop. It says nothing about a Worker. */
+const byRows = (item: Finding): boolean => item.class === 'probable' && item.consumer.kind === 'migration';
 /** Whether a statement in the source of the Worker makes everything that is missing there. Whether it runs first is not known. */
 const madeBy = (chains: ChangeChains, worker: 'base' | 'candidate', schema: 'base' | 'candidate', changes: readonly string[]): boolean => changes.length > 0 && changes.every((id) => chains.makes.some((one) => one.worker === worker && one.schema === schema && one.change === id));
 const madeFor = (chains: ChangeChains, item: Finding): boolean => (item.worker === 'both' ? (['base', 'candidate'] as const) : [item.worker]).every((worker) => madeBy(chains, worker, item.schema, item.changes));
@@ -121,13 +123,18 @@ function compatibilityOf(impact: SchemaImpact, chains: ChangeChains): Compatibil
     const [worker, schema] = [one.worker, one.schema].map((side) => (side === 'base' ? 'old' : 'new')) as ['old' | 'new', 'old' | 'new'];
     const here = <T extends { worker: string }>(list: readonly T[]): T[] => list.filter((item) => item.worker === one.worker || item.worker === 'both');
     const list = here(impact.findings).filter((item) => item.schema === one.schema);
-    const count = (cls: FindingClass): number => list.filter((item) => item.class === cls).length;
+    const count = (cls: FindingClass): number => list.filter((item) => item.class === cls && !byRows(item)).length;
     const made = list.filter((item) => item.class === 'definite' && madeBy(chains, one.worker, one.schema, item.changes)).length;
     const refused = count('definite') - made;
     const needed = schema === 'old' ? here(chains.needs) : [];
     const [later, needs] = [true, false].map((itself) => unique(needed.filter((need) => madeBy(chains, one.worker, one.schema, [need.change]) === itself).map((need) => `${need.symbol} ${need.table}`)).length) as [number, number];
     const missed = count('probable') + (schema === 'old' ? here(chains.onOld).length : 0);
-    const unjudged = here(chains.unjudged).filter((item) => item.schema === one.schema && item.class === 'unknown').length;
+    const texts = here(chains.unjudged).filter((item) => item.schema === one.schema && item.class === 'unknown');
+    const own = texts.filter((item) => item.itself).length;
+    const unjudged = texts.length - own;
+    // A migration that stops half way leaves a schema that neither Worker was checked on.
+    const stops = schema === 'new' ? impact.findings.filter(byRows).length : 0;
+    const unfit = schema === 'new' ? new Set(here(chains.unfit).map((need) => `${need.symbol} ${need.ref.startByte}`)).size : 0;
     const near = chains.readNear.filter((gap) => gap.schema === one.schema);
     // The new Worker was written for a migration that could not be read, so what it needs from it is not known either.
     const unread = schema === 'new' || worker === 'new' ? blind.length : 0;
@@ -135,16 +142,19 @@ function compatibilityOf(impact: SchemaImpact, chains: ChangeChains): Compatibil
       ...(refused ? [`${many(refused, 'finding')} that SQLite refuses`] : []),
       ...(needs ? [`${many(needs, 'function')} of the ${worker} Worker name${needs === 1 ? 's' : ''} a table or view that only the new schema has`] : []),
       ...(made + later ? [`${many(made + later, 'place')} that fail${made + later === 1 ? 's' : ''} unless the Worker first makes what is missing. Its source has a statement that does, and whether it runs before was not followed`] : []),
-      ...(missed ? [`${many(missed, 'finding')} that run and can give another result`] : []),
+      ...(missed ? [`${many(missed, 'finding')} that can be refused, or give another result`] : []),
+      ...(own ? [`${many(own, 'statement')} by which the Worker itself makes what that schema lacks`] : []),
+      ...(stops ? [`${many(stops, 'statement')} of the migrations that SQLite refuses or takes by the rows and options of the database`] : []),
       ...(unjudged ? [`${many(unjudged, 'statement')} or field reads whose text does not say whether they meet the change`] : []),
+      ...(unfit ? [`${many(unfit, 'statement')} on a new table or view that ${unfit === 1 ? 'was' : 'were'} not shown to fit it`] : []),
       ...(near.length ? ['reads of a column whose name many tables have, which were looked up only near the query'] : []),
       ...(unread ? [`${many(unread, 'part')} of the migrations could not be read or does not apply`] : []),
       ...(schema === 'new' && drift.length ? [`${many(drift.length, 'migration')} edited, removed or out of order, so an existing database may differ from the files`] : []),
     ];
     if (refused || needs) return { worker, schema, verdict: 'breaks', evidence: 'shown', because };
     if (unread) return { worker, schema, verdict: 'not-known', evidence: 'unknown', because };
-    if (unjudged || near.length) return { worker, schema, verdict: 'at-risk', evidence: 'unknown', because };
-    if (made + later + missed) return { worker, schema, verdict: 'at-risk', evidence: 'possible', because };
+    if (unjudged || unfit || near.length) return { worker, schema, verdict: 'at-risk', evidence: 'unknown', because };
+    if (made + later + missed + own + stops) return { worker, schema, verdict: 'at-risk', evidence: 'possible', because };
     return { worker, schema, verdict: 'fits', evidence: impact.changes.length || drift.length ? 'possible' : 'shown', because: [...because, impact.changes.length ? 'no statement was found that meets the change' : 'the declared schema is the same'] };
   });
 }
@@ -219,6 +229,9 @@ function partsOf(impact: SchemaImpact, chains: ChangeChains): ChangeBrief['depen
   return { parts, counts, notListed: all.length - parts.length };
 }
 
+/** How the chain tells a test that sends the request. One that only imports the route, or whose case is skipped, shows nothing when it runs. */
+const SENDS = /^(?:"|it sends )/;
+const REFUSES = /^".*" sends this request and expects \d{3}(?: \(|$|, and )/s;
 function testsOf(impact: SchemaImpact, chains: ChangeChains): ChangeBrief['tests'] {
   const requests = new Map(chains.requests.map((one) => [one.id, one]));
   const list = new Map<string, { path: string; why: Set<string>; ref: SourceRef | null; score: number }>();
@@ -229,8 +242,8 @@ function testsOf(impact: SchemaImpact, chains: ChangeChains): ChangeBrief['tests
     if (!request) continue;
     const name = `${request.method} ${request.path}`;
     // Only the old Worker is read at the base commit, and its tests are not those that will run.
-    if (walk.worker === 'candidate') for (const hop of request.hops) if (hop.stage === 'test' && hop.text.startsWith('it names')) add(hop.symbol, `${hop.text.replace(/^it names this request/, `it names ${name}`)}${walk.decides ? '. A guard of that request rests on the change' : ''}`, hop.ref, (walk.decides ? 4 : 0) + (walk.class === 'probable' ? 0 : 2) + (/refusal/.test(hop.text) ? 1 : 0) + 1);
-    if (walk.worker === 'candidate' && request.stages.find((stage) => stage.stage === 'test')!.state !== 'shown') write.add(`Send ${name} on the new schema, and see its answer and one refusal. No test was found that names both.`);
+    if (walk.worker === 'candidate') for (const hop of request.hops) if (hop.stage === 'test' && SENDS.test(hop.text)) add(hop.symbol, `${name}: ${hop.text}${walk.decides ? '. A guard of that request rests on the change' : ''}`, hop.ref, (walk.decides ? 4 : 0) + (walk.class === 'probable' ? 0 : 2) + (REFUSES.test(hop.text) ? 1 : 0) + 1);
+    if (walk.worker === 'candidate' && request.stages.find((stage) => stage.stage === 'test')!.state !== 'shown') write.add(`Send ${name} on the new schema, and expect one refusal. No test was found that shows both.`);
   }
   const ranks = new Map(impact.tests.first.map((test) => [test.path, test.rank]));
   for (const test of impact.tests.first) add(test.path, test.reasons[0]?.text ?? test.evidence, test.reasons[0]?.chain.at(-1)?.ref ?? null, 0);
@@ -245,15 +258,18 @@ function risksOf(impact: SchemaImpact, chains: ChangeChains, rollback: ChangeBri
   const out: ChangeRisk[] = [];
   const refs = (list: { ref: SourceRef }[]): SourceRef[] => list.slice(0, SHOWN.refs).map((one) => one.ref);
   const sides = { base: 'old', candidate: 'new', both: 'old and new' };
-  const kinds: Record<FindingClass, [EvidenceKind, string]> = { definite: ['shown', 'SQLite refuses it'], probable: ['possible', 'it runs, and what it gives can differ'], unknown: ['unknown', 'the text does not say whether it meets the change'], unsupported: ['unknown', 'the change could not be read'] };
+  const kinds: Record<FindingClass, [EvidenceKind, string]> = { definite: ['shown', 'SQLite refuses it'], probable: ['possible', 'it can be refused, or give another result'], unknown: ['unknown', 'the text does not say whether it meets the change'], unsupported: ['unknown', 'the change could not be read'] };
   const groups = new Map<string, SchemaImpact['findings']>();
-  for (const item of impact.findings) { const key = JSON.stringify([item.class, item.worker, item.schema, item.class === 'definite' && madeFor(chains, item)]); groups.set(key, [...(groups.get(key) ?? []), item]); }
+  const stops = impact.findings.filter(byRows);
+  if (stops.length) out.push({ text: `${many(stops.length, 'statement')} of the migrations: the rows of the database, or an option of it, decide whether SQLite refuses. Then the migration stops there.`, evidence: 'possible', basis: 'schema', refs: refs(stops.map((item) => item.consumer)) });
+  for (const item of impact.findings) if (!byRows(item)) { const key = JSON.stringify([item.class, item.worker, item.schema, item.class === 'definite' && madeFor(chains, item)]); groups.set(key, [...(groups.get(key) ?? []), item]); }
   for (const list of groups.values()) { const [{ class: cls, worker, schema }] = list as [Finding]; const [evidence, text] = cls === 'definite' && madeFor(chains, list[0]!) ? LATER : kinds[cls]; out.push({ text: `${many(list.length, 'place')} of the ${sides[worker]} Worker on the ${sides[schema]} schema: ${text}.`, evidence, basis: 'schema', refs: refs(list.map((item) => item.consumer)) }); }
   for (const worker of ['candidate', 'base'] as const) for (const itself of [false, true]) {
     const list = [...new Map(chains.needs.filter((need) => need.worker === worker && madeBy(chains, worker, 'base', [need.change]) === itself).map((need) => [`${need.symbol} ${need.ref.startByte}`, need])).values()];
     if (list.length) out.push({ text: `${many(list.length, 'statement')} of the ${sides[worker]} Worker name${list.length === 1 ? 's' : ''} a table or view that the old schema lacks and the migration makes${itself ? `. The Worker has a statement that makes it too, and whether it runs before was not followed` : ''}.`, evidence: itself ? 'possible' : 'shown', basis: 'schema', refs: refs(list) });
   }
-  const unread = chains.unjudged.filter((item) => item.schema === 'base');
+  if (chains.unfit.length) out.push({ text: `${many(new Set(chains.unfit.map((need) => `${need.worker} ${need.symbol} ${need.ref.startByte}`)).size, 'statement')} on a table or view that the migration makes: it was not shown that the columns fit.`, evidence: 'unknown', basis: 'schema', refs: refs(chains.unfit) });
+  const unread = chains.unjudged.filter((item) => item.schema === 'base' && !item.itself);
   if (unread.length) out.push({ text: `${many(unread.length, 'place')} on the old schema: the text does not say whether it needs what the migration adds.`, evidence: 'unknown', basis: 'schema', refs: refs(unread) });
   if (chains.onOld.length) out.push({ text: `${many(chains.onOld.length, 'read')} of a value that a row of the old schema does not have.`, evidence: 'possible', basis: 'schema', refs: refs(chains.onOld) });
   const guards = impact.findings.filter((item) => item.decides.length);

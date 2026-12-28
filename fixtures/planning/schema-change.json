@@ -9,10 +9,10 @@
   "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n",
   "cloudflare-worker/src/routes/notes.ts": "import { Hono } from 'hono';\nimport { requireAuth } from '../auth.ts';\nimport type { Env } from '../env.ts';\nimport { closeNote, labelNote, noteById, pinNote } from '../services/notes.ts';\n\nconst notes = new Hono<Env>();\nnotes.post('/:note/close', async (c) => {\n  const user = await requireAuth(c);\n  const note = await noteById(c.env, c.req.param('note'));\n  if (!note) return c.json({ code: 'note_not_found' }, 404);\n  if (note.owner_user_id !== user.id) return c.json({ code: 'not_the_owner' }, 403);\n  await closeNote(c.env, note.id);\n  return c.json({ ok: true });\n});\n/** The check comes after the write. */\nnotes.post('/:note/pin', async (c) => {\n  const user = await requireAuth(c);\n  await pinNote(c.env, c.req.param('note'));\n  const note = await noteById(c.env, c.req.param('note'));\n  if (note?.owner_user_id !== user.id) return c.json({ code: 'not_the_owner' }, 403);\n  return c.json({ ok: true });\n});\n/** Nothing in the frontend sends this. */\nnotes.post('/:note/label', async (c) => {\n  const user = await requireAuth(c);\n  const note = await noteById(c.env, c.req.param('note'));\n  if (!note) return c.json({ code: 'note_not_found' }, 404);\n  if (note.owner_user_id !== user.id) return c.json({ code: 'not_the_owner' }, 403);\n  const { label } = await c.req.json();\n  await labelNote(c.env, note.id, label);\n  return c.json({ ok: true });\n});\nexport default notes;\n",
   "cloudflare-worker/src/routes/boards.ts": "import { Hono } from 'hono';\nimport { requireAuth } from '../auth.ts';\nimport type { Env } from '../env.ts';\n\nconst boards = new Hono<Env>();\n/** Only the page hides this from members. The Worker lets everybody in who is signed in. */\nboards.post('/:board/archive', async (c) => {\n  await requireAuth(c);\n  await c.env.DB.prepare(\"UPDATE boards SET archived_at = datetime('now') WHERE id = ?\").bind(c.req.param('board')).run();\n  return c.json({ ok: true });\n});\nexport default boards;\n",
-  "cloudflare-worker/test/close.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/notes/7/close', { method: 'POST' });\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
-  "cloudflare-worker/test/pin.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/notes/7/pin', { method: 'POST' });\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
-  "cloudflare-worker/test/label.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/notes/7/label', { method: 'POST' });\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
-  "cloudflare-worker/test/boards.fixture.ts": "import app from '../src/routes/boards.ts';\ntest('archives', async () => {\n  const answer = await app.request('/boards/7/archive', { method: 'POST' });\n  assert.equal(answer.status, 200);\n});\n",
+  "cloudflare-worker/test/close.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/7/close', { method: 'POST' });\n  assert.equal(answer.status, 403);\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
+  "cloudflare-worker/test/pin.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/7/pin', { method: 'POST' });\n  assert.equal(answer.status, 403);\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
+  "cloudflare-worker/test/label.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/7/label', { method: 'POST' });\n  assert.equal(answer.status, 403);\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
+  "cloudflare-worker/test/boards.fixture.ts": "import app from '../src/routes/boards.ts';\ntest('archives', async () => {\n  const answer = await app.request('/7/archive', { method: 'POST' });\n  assert.equal(answer.status, 200);\n});\n",
   "frontend/src/lib/api.js": "const BASE = '/api';\nexport async function request(path, options = {}) { return fetch(`${BASE}${path}`, options); }\nexport const api = {\n  closeNote: (id) => request(`/notes/${id}/close`, { method: 'POST' }),\n  pinNote: (id) => request(`/notes/${id}/pin`, { method: 'POST' }),\n  archiveBoard: (id) => request(`/boards/${id}/archive`, { method: 'POST' }),\n};\n",
   "frontend/src/pages/NotePage.jsx": "import { api } from '../lib/api.js';\nexport function NotePage({ id }) {\n  const close = () => api.closeNote(id);\n  const pin = () => api.pinNote(id);\n  return <div><button onClick={close}>Close</button><button onClick={pin}>Pin</button></div>;\n}\n",
   "frontend/src/pages/BoardPage.jsx": "import { api } from '../lib/api.js';\nexport function BoardPage({ id, user }) {\n  if (user.role !== 'admin') return <p>Only an admin can archive a board.</p>;\n  const archive = () => api.archiveBoard(id);\n  return <button onClick={archive}>Archive</button>;\n}\n",
@@ -84,9 +84,9 @@
    }
   },
   "unsupported": {
-   "about": "The migration makes a table out of a query, which the reader of SQL does not follow.",
+   "about": "The migration makes a table out of a query with a sum, whose columns the reader of SQL does not follow.",
    "change": {
-    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_copy AS SELECT * FROM notes;\n"
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_counts AS SELECT owner_user_id, count(*) AS n FROM notes GROUP BY owner_user_id;\n"
    }
   },
   "computed-column": {
@@ -149,6 +149,13 @@
    "about": "The migration drops a column that is not there, so SQLite refuses it.",
    "change": {
     "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN nope;\n"
+   }
+  },
+  "copied-table": {
+   "about": "The migration copies a table with its plain columns, and the new Worker reads one of them.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_copy AS SELECT * FROM notes;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nexport async function copied(env: Env): Promise<void> { await env.DB.prepare('SELECT legacy_code FROM note_copy').first(); }\n"
    }
   }
  }

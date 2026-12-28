@@ -21,7 +21,9 @@ test('the order of release follows from how old and new fit together', async () 
     // Nothing breaks either way, so what takes something away comes last.
     'drop-unused': ['worker-first', 'possible', 'worker migration'],
     additive: ['migration-first', 'possible', 'migration worker'], 'additive-used': ['migration-first', 'possible', 'migration worker'], 'new-table': ['migration-first', 'possible', 'migration worker'],
-    'computed-column': ['migration-first', 'possible', 'migration worker'], 'computed-table': ['migration-first', 'possible', 'migration worker'], 'made-by-worker': ['migration-first', 'possible', 'migration worker'], 'used-before': ['migration-first', 'possible', 'migration worker'],
+    'computed-column': ['migration-first', 'possible', 'migration worker'], 'computed-table': ['migration-first', 'possible', 'migration worker'], 'used-before': ['migration-first', 'possible', 'migration worker'],
+    // Its own ADD COLUMN is refused where the migration has run, and whether the Worker takes that is not known.
+    'made-by-worker': ['migration-first', 'unknown', 'settle migration worker'], 'copied-table': ['migration-first', 'possible', 'migration worker'],
     'required-column': ['in-steps', 'shown', 'expand switch contract'], 'common-column': ['worker-first', 'unknown', 'settle worker migration'], 'does-not-apply': ['blocked', 'shown', 'repair'],
     'drop-after-reader': ['worker-first', 'unknown', 'settle worker migration'],
     rename: ['in-steps', 'shown', 'expand switch contract'], unsupported: ['not-known', 'unknown', 'read'],
@@ -72,6 +74,21 @@ test('`fits` only says that nothing was found, and what could not be looked up i
   assert.deepEqual([same.rollout, same.compatibility.map((one) => `${one.verdict} ${one.evidence}`)], [{ order: 'none-needed', evidence: 'shown', steps: [] }, Array.from({ length: 4 }, () => 'fits shown')]);
 
   for (const name of ['computed-column', 'computed-table']) { const { brief } = await readChange(bench, name); assert.equal(cell(brief, 'new', 'old'), 'at-risk unknown', name); assert.ok(brief.risks.some((risk) => risk.evidence === 'unknown' && /does not say whether it needs what the migration adds/.test(risk.text)), name); assert.ok(brief.unknowns.some((text) => /^1 finding could not be judged/.test(text))); }
+  // A copy of a table with its plain columns is read. A column that it lacks is never `fits`, and SQLite refuses it.
+  const copy = await readChange(bench, 'copied-table');
+  assert.deepEqual([copy.impact.gaps, copy.brief.compatibility.map((one) => `${one.worker}/${one.schema} ${one.verdict}`)], [[], ['old/old fits', 'old/new fits', 'new/old breaks', 'new/new fits']]);
+  const lacks = (await readChange(bench, { [MIGRATION]: copy.tree[MIGRATION]!, [SERVICE]: copy.tree[SERVICE]!.replace('SELECT legacy_code FROM note_copy', 'SELECT color FROM note_copy') })).brief;
+  assert.deepEqual([cell(lacks, 'new', 'new'), lacks.rollout.steps[0]!.id], ['at-risk unknown', 'settle']);
+  assert.deepEqual(lacks.compatibility.filter((one) => /not shown to fit it/.test(one.because.join())).map((one) => `${one.worker}/${one.schema}`), ['new/new']);
+  assert.ok(lacks.risks.some((risk) => risk.evidence === 'unknown' && /not shown that the columns fit/.test(risk.text)));
+  // The old Worker can name the new table wrongly too, and the text can be joined from parts.
+  const events = await readChange(bench, 'used-before');
+  const wrong = (await readChange(bench, { [MIGRATION]: events.tree[MIGRATION]!.replace('note_id', 'other_id') }, {}, { ...TREE, [SERVICE]: events.before[SERVICE]! })).brief;
+  assert.deepEqual([cell(wrong, 'old', 'new'), cell(wrong, 'new', 'new')], ['at-risk unknown', 'at-risk unknown']);
+  const onCopy = async (sql: string, copied = copy.tree[MIGRATION]!): Promise<string> => cell((await readChange(bench, { [MIGRATION]: copied, [SERVICE]: copy.tree[SERVICE]!.replace("'SELECT legacy_code FROM note_copy'", sql) })).brief, 'new', 'new');
+  assert.deepEqual([await onCopy("'SELECT legacy_code FROM note_copy' + ' WHERE color = 1'"), await onCopy("'SELECT not_there(legacy_code) FROM note_copy'"), await onCopy('`SELECT legacy_code FROM note_copy WHERE ${1}`')], Array.from({ length: 3 }, () => 'at-risk unknown'));
+  // A key to a table of an earlier migration is no fault.
+  assert.equal(await onCopy("'INSERT INTO note_copy (note_id) VALUES (1)'", 'CREATE TABLE note_copy (id INTEGER PRIMARY KEY, note_id INTEGER REFERENCES notes(id));\n'), 'fits possible');
   // SQL that was not read can make what the new Worker needs.
   const unread = (await readChange(bench, 'unsupported')).brief;
   assert.deepEqual([cell(unread, 'new', 'old'), cell(unread, 'old', 'old')], ['not-known unknown', 'fits possible']);
@@ -96,7 +113,13 @@ test('a table or column that the Worker makes itself is a possible break, and on
   const { brief, chains } = await readChange(bench, 'made-by-worker');
   assert.deepEqual([cell(brief, 'new', 'old'), chains.makes.map((one) => [one.worker, one.schema, one.table])], ['at-risk possible', [['candidate', 'base', 'note_events'], ['candidate', 'base', 'notes']]]);
   assert.match(brief.compatibility.find((one) => one.worker === 'new' && one.schema === 'old')!.because.join(), /^2 places that fail unless the Worker first makes what is missing/);
-  assert.ok(brief.risks.filter((risk) => risk.basis === 'schema').every((risk) => risk.evidence === 'possible'));
+  assert.match(brief.compatibility.find((one) => one.worker === 'new' && one.schema === 'old')!.because.join(), /2 statements by which the Worker itself makes what that schema lacks/);
+  // On the new schema the column is there, and SQLite refuses to add it again.
+  assert.equal(cell(brief, 'new', 'new'), 'at-risk unknown');
+  assert.deepEqual(brief.risks.filter((risk) => risk.basis === 'schema').map((risk) => [risk.evidence, / on the new schema: the text does not say/.test(risk.text)]), [['possible', false], ['possible', false], ['unknown', true]]);
+  // The DDL alone is never `fits`, and next to another statement or a part that is put in it stays unknown.
+  const ddl = async (code_: string): Promise<string> => cell((await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\n', [SERVICE]: `${TREE[SERVICE]!}export async function make(env: Env, kind: string): Promise<void> { await env.DB.prepare(${code_}).run(); }\n` })).brief, 'new', 'old');
+  assert.deepEqual([await ddl("'ALTER TABLE notes ADD COLUMN color TEXT'"), await ddl("'ALTER TABLE notes ADD COLUMN color TEXT; ALTER TABLE notes ADD COLUMN tint TEXT'"), await ddl('`ALTER TABLE notes ADD COLUMN color ${kind}`'), await ddl("'ALTER TABLE notes ADD COLUMN tint TEXT'")], ['at-risk possible', 'at-risk unknown', 'at-risk unknown', 'at-risk unknown']);
   // One of the two is made, and the other still breaks.
   const half = (await readChange(bench, { [MIGRATION]: 'CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\nALTER TABLE notes ADD COLUMN color TEXT;\n', [SERVICE]: (await readChange(bench, 'made-by-worker')).tree[SERVICE]!.replace('ADD COLUMN color', 'ADD COLUMN tint') })).brief;
   assert.equal(cell(half, 'new', 'old'), 'breaks shown');
@@ -140,7 +163,7 @@ test('what a list leaves out is counted', async () => {
   assert.ok(brief.unknowns[0]!.startsWith('What production holds is not known'));
   assert.match(renderChangeBrief(brief), new RegExp(`- ${open - 20} more, not listed here`));
   // Each statement that could not be read is a risk of its own.
-  const unread = (await readChange(bench, { [MIGRATION]: `ALTER TABLE notes DROP COLUMN closed_at;\n${Array.from({ length: 60 }, (_, i) => `CREATE TABLE copy_${i} AS SELECT * FROM notes;\n`).join('')}` })).brief;
+  const unread = (await readChange(bench, { [MIGRATION]: `ALTER TABLE notes DROP COLUMN closed_at;\n${Array.from({ length: 60 }, (_, i) => `CREATE TABLE copy_${i} AS SELECT count(*) AS n FROM notes;\n`).join('')}` })).brief;
   assert.equal(unread.risks.length, 40);
   assert.ok(unread.risksNotListed >= 20 && unread.risks.some((risk) => risk.evidence === 'shown') && unread.risks.some((risk) => risk.basis === 'gap'));
   assert.match(renderChangeBrief(unread), new RegExp(`- ${unread.risksNotListed} more, not listed here`));
@@ -150,7 +173,7 @@ test('what a list leaves out is counted', async () => {
   assert.ok(cut.risks.some((risk) => risk.basis === 'reach' && risk.evidence === 'unknown' && /^0 walks left out, and 1 statement whose uses/.test(risk.text)));
   // One test that names many requests gives three reasons and the number of the others, and so does the list of what stays open.
   const names = ['close', 'x0', 'x1', 'x2', 'x3'];
-  const wide = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', [ROUTES]: TREE[ROUTES]!.replace('export default notes', `${names.slice(1).map((name) => `notes.post('/:note/${name}', async (c) => { await closeNote(c.env, 1); return c.json({ ok: true }); });\n`).join('')}export default notes`), 'cloudflare-worker/test/all.fixture.ts': `import app from '../src/routes/notes.ts';\n${names.map((name) => `test('${name}', async () => { assert.equal((await app.request('/notes/7/${name}', { method: 'POST' })).status, 200); });\n`).join('')}` })).brief;
+  const wide = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', [ROUTES]: TREE[ROUTES]!.replace('export default notes', `${names.slice(1).map((name) => `notes.post('/:note/${name}', async (c) => { await closeNote(c.env, 1); return c.json({ ok: true }); });\n`).join('')}export default notes`), 'cloudflare-worker/test/all.fixture.ts': `import app from '../src/routes/notes.ts';\n${names.map((name) => `test('${name}', async () => { assert.equal((await app.request('/7/${name}', { method: 'POST' })).status, 200); });\n`).join('')}` })).brief;
   assert.deepEqual(wide.tests.first.find((one) => one.path.endsWith('all.fixture.ts'))!.why.slice(3), ['and 2 more reasons']);
   const reasons = Array.from({ length: 18 }, (_, i) => ({ stage: 'test' as const, code: 'test-open' as const, detail: `doubt ${i}`, walks: 1 }));
   assert.match(renderChangeBrief({ ...wide, chains: { ...wide.chains, reasons } }), /doubt 14 \(1\)\n- 3 more, not listed here/);
@@ -174,8 +197,25 @@ test('the rollback says that the Worker going back leaves the schema, what is lo
   assert.deepEqual([refused.afterMigration.verdict, refused.afterMigration.evidence], ['not-known', 'unknown']);
   assert.match(refused.afterMigration.text, /The migration does not apply as it is written, so there is no new schema/);
   // Beside SQL that nobody could read, no change has a way back that is known.
-  const both = await of({ [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\nCREATE TABLE note_copy AS SELECT * FROM notes;\n' });
+  const both = await of({ [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\nCREATE TABLE note_counts AS SELECT count(*) AS n FROM notes;\n' });
   assert.deepEqual([...new Set(both.schema.map((item) => `${item.undo} ${item.evidence}`))], ['not-known unknown']);
+});
+
+test('a migration that its rows can stop is said for both Workers, and leaves no `fits` on the new schema', async () => {
+  for (const sql of ['ALTER TABLE boards ADD COLUMN size TEXT NOT NULL;\n', 'INSERT INTO boards (id) SELECT id FROM notes;\nALTER TABLE notes ADD COLUMN color TEXT;\n']) {
+    const { impact, brief } = await readChange(bench, { [MIGRATION]: sql });
+    assert.deepEqual(impact.gaps.map((gap) => gap.code), ['may-not-apply']);
+    assert.deepEqual(brief.compatibility.map((one) => `${one.worker}/${one.schema} ${one.verdict} ${one.evidence}`), ['old/old fits possible', 'old/new at-risk possible', 'new/old fits possible', 'new/new at-risk possible']);
+    assert.deepEqual(brief.compatibility.filter((one) => one.schema === 'new').map((one) => one.because), Array.from({ length: 2 }, () => ['1 statement of the migrations that SQLite refuses or takes by the rows and options of the database']));
+    assert.deepEqual(brief.risks.filter((risk) => risk.basis === 'schema').map((risk) => [risk.evidence, risk.text.split(':')[0]]), [['possible', '1 statement of the migrations']]);
+    // SQLite takes it while the tables are empty, and refuses it when each has a row.
+    for (const rows of [false, true]) {
+      const db = openDatabase(':memory:', { clock });
+      for (const text of (TREE[FIRST]! + (rows ? "INSERT INTO users VALUES (1, 'member');\nINSERT INTO notes (id, owner_user_id) VALUES (1, 1);\nINSERT INTO boards (id, title) VALUES (9, 'a');\n" : '')).split(';\n').filter((one) => one.trim())) db.run(text);
+      const apply = (): void => { for (const text of sql.split(';\n').filter(Boolean)) db.run(text); };
+      if (rows) assert.throws(apply, /NOT NULL/); else apply();
+    }
+  }
 });
 
 test('an edited migration weakens what is said about the new schema', async () => {
@@ -193,7 +233,17 @@ test('the tests to run first name the request, a guard that rests on the change 
   const { brief } = await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes RENAME COLUMN owner_user_id TO holder_user_id;\n' });
   assert.deepEqual([brief.tests.scope, brief.tests.maySkip], ['full-suite', false]);
   assert.deepEqual(brief.tests.first.slice(0, 3).map((one) => one.path.split('/').at(-1)), ['close.fixture.ts', 'label.fixture.ts', 'pin.fixture.ts']);
-  assert.match(brief.tests.first[0]!.why[0]!, /names POST .* and names the refusal not_the_owner\. A guard of that request rests on the change/);
+  assert.match(brief.tests.first[0]!.why[0]!, /^POST .*: "refuses another person" sends this request and expects 403 \(not_the_owner\)\. A guard of that request rests on the change$/);
+  assert.deepEqual(brief.tests.write, []);
+  // A test that only imports the route, or whose case is skipped, shows nothing about the request.
+  const CLOSE = 'cloudflare-worker/test/close.fixture.ts';
+  const listed = async (text: string): Promise<[boolean, number]> => { const { tests } = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', [CLOSE]: text })).brief; return [tests.first.some((one) => one.path === CLOSE && one.why.some((why) => why.startsWith('POST '))), tests.write.length]; };
+  assert.deepEqual(await listed(TREE[CLOSE]!), [true, 0]);
+  assert.deepEqual(await listed(TREE[CLOSE]!.replace("'/7/close'", "'/7/pin'")), [false, 1]);
+  assert.deepEqual(await listed(TREE[CLOSE]!.replace("test('", "test.skip('")), [false, 1]);
+  assert.deepEqual(await listed(TREE[CLOSE]!.replace('403', '200').replace("'not_the_owner'", "'ok'")), [true, 1], 'it sends the request, and expects no refusal');
+  const two = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', 'cloudflare-worker/test/answers.fixture.ts': TREE[CLOSE]!.replace('403', '200').replace("'not_the_owner'", "'ok'") })).brief.tests.first;
+  assert.deepEqual(two.slice(0, 2).map((one) => one.path.split('/').at(-1)), ['close.fixture.ts', 'answers.fixture.ts'], 'the one that expects a refusal comes first');
   const guard = brief.risks.find((risk) => risk.basis === 'guard')!;
   assert.equal(guard.evidence, 'shown');
   assert.match(guard.text, /was not run/);
