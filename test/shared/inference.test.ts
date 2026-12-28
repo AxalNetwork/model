@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,4 +66,31 @@ test('a closed adapter answers nothing, not even a call that was waiting', { ski
   await adapter.close();
   for (const r of await calls) assert.equal(r.status === 'rejected' && (r.reason as { code: string }).code, 'CANCELLED');
   await assert.rejects(adapter.describe(), { code: 'CANCELLED' });
+});
+
+/** The number of the worker, as the worker says it. */
+const PID = backend(`import subprocess\n    ${answer('str(os.getpid())')}`);
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test('close resolves only when the process has ended', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  for (let i = 0; i < 5; i += 1) {
+    const adapter = adapterWith(t, PID), pid = Number((await adapter.generate(request('x'))).text);
+    assert.equal(alive(pid), true); await adapter.close(); assert.equal(alive(pid), false); await adapter.close();
+  }
+});
+
+test('after a cancelled call, the next worker starts only when the last one has ended', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const started: { pid: number; besides: number }[] = [];
+  const seen = (message: unknown): void => { const pid = (message as { process: { pid?: number } }).process.pid ?? 0; started.push({ pid, besides: started.filter((x) => alive(x.pid)).length }); };
+  subscribe('child_process', seen); t.after(() => { unsubscribe('child_process', seen); });
+  const adapter = adapterWith(t, backend(`if p["messages"][0]["content"] == "hang": time.sleep(60)\n    ${answer('"ok"')}`));
+  for (let i = 0; i < 4; i += 1) {
+    const stop = new AbortController(), hanging = adapter.generate(request('hang'), stop.signal), next = adapter.generate(request('x'));
+    setTimeout(() => stop.abort(), 60); await assert.rejects(hanging, { code: 'CANCELLED' }); assert.equal((await next).text, 'ok');
+  }
+  assert.deepEqual(started.map((x) => x.besides), [0, 0, 0, 0, 0]);
+});
+
+test('a worker that never started leaves nothing to wait for', async () => {
+  const adapter = new PythonAdapter({ python: '/nonexistent/python' }); await assert.rejects(adapter.describe(), { code: 'ADAPTER_UNAVAILABLE' }); await adapter.close();
 });

@@ -12,6 +12,8 @@ export type PythonAdapterOptions = {
   /** `synthetic`, or the path of a backend file (see python/inference_worker.py). */
   backend?: string;
   timeoutMs?: number;
+  /** How long a killed worker may take to end. After that, `close` fails and no new worker starts. */
+  exitMs?: number;
   /** Extra variables for the backend. Nothing else is inherited except PATH, HOME and the locale. */
   env?: Readonly<Record<string, string>>;
 };
@@ -30,6 +32,8 @@ export class PythonAdapter implements InferenceAdapter {
   #sequence = 0;
   #closed = false;
   #queue: Promise<unknown> = Promise.resolve();
+  /** Workers that were told to end and have not ended. Their memory is still in use. */
+  readonly #ending = new Set<Promise<void>>();
 
   constructor(options: PythonAdapterOptions = {}) { this.#options = options; }
 
@@ -46,11 +50,25 @@ export class PythonAdapter implements InferenceAdapter {
     return r;
   }
 
-  /** Final. The running call and every waiting one end with CANCELLED, and no worker starts again. */
-  async close(): Promise<void> { this.#closed = true; this.#stop(new AxalError('CANCELLED', 'the adapter was closed')); }
+  /**
+   * Final. The running call and every waiting one end with CANCELLED, and no worker starts again. It resolves when the
+   * process has ended, not when it was told to. It fails when the process does not end, and can then be called again.
+   */
+  async close(): Promise<void> { this.#closed = true; this.#stop(new AxalError('CANCELLED', 'the adapter was closed')); await this.#ended(); }
+
+  async #ended(): Promise<void> {
+    if (this.#ending.size === 0) return;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new AxalError('ADAPTER_UNAVAILABLE', 'the inference worker did not end', { retryable: true })), this.#options.exitMs ?? 10_000); });
+    try { await Promise.race([Promise.all(this.#ending), late]); } finally { clearTimeout(timer); }
+  }
 
   #call(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
-    const next = this.#queue.then(() => this.#send(method, params, signal));
+    const next = this.#queue.then(async () => {
+      // Two workers would hold two copies of the model.
+      if (!this.#closed && !signal?.aborted) await this.#ended();
+      return this.#send(method, params, signal);
+    });
     this.#queue = next.catch(() => undefined);
     return next;
   }
@@ -107,6 +125,10 @@ export class PythonAdapter implements InferenceAdapter {
     this.#child = null;
     this.#buffer = '';
     this.#pending?.reject(error);
-    child?.kill('SIGKILL');
+    // Without a number, it never started.
+    if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+    const end = new Promise<void>((resolve) => { child.once('exit', () => resolve()); }).then(() => { this.#ending.delete(end); });
+    this.#ending.add(end);
+    child.kill('SIGKILL');
   }
 }

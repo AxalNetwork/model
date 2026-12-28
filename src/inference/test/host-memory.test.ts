@@ -311,3 +311,63 @@ test('several programs at once never pass the capacity, and a killed one stays c
   h.recover(h.residents()[0]!.id, 'human:owner');
   held(h.claim(model('z', 60), synthetic(model('z', 60))));
 });
+
+/** A runtime that ends when the test says so. */
+class Slow extends SyntheticModel {
+  end!: () => void; fail!: (e: Error) => void; asked = 0;
+  override close(): Promise<void> { this.asked += 1; return new Promise<void>((done, broke) => { this.end = done; this.fail = broke; }); }
+}
+const inTime = async <T>(work: Promise<T>): Promise<T> => { let t: NodeJS.Timeout | undefined; try { return await Promise.race([work, new Promise<never>((_, no) => { t = setTimeout(() => no(new Error('it hangs')), 3000); })]); } finally { clearTimeout(t); } };
+
+test('a model that does not end holds up nobody longer than the limit, and stays charged', async () => {
+  const host = opened(), a = model('a', 60), b = model('b', 60), x = new Slow(a, () => 'ok'), y = synthetic(b);
+  const g = gateway({ models: [{ entry: a, adapter: x, qualify: { acceptedPpm: 900_000 } }, { entry: b, adapter: y }], options: { host } });
+  const forB = (over: object = {}) => g.request({ exclude: ['a'], ...over });
+  assert.equal(code(await g.gw.run(g.request())), 'completed');
+  const late = await inTime(g.gw.run(forB({ wallMs: 100 }))); assert.deepEqual([code(late), late.status, late.reservationId], ['TIMEOUT', 'refused', null]);
+  const stop = new AbortController(), left = g.gw.run(forB(), stop.signal); await settle(); stop.abort(); assert.notEqual(code(await inTime(left)), 'completed');
+  assert.deepEqual([y.calls, host.residents().map((r) => r.modelId), x.asked], [0, ['a'], 1], 'nothing started beside it, and it is asked once');
+  assert.equal(code(await g.gw.run(g.request())), 'MODEL_BUSY', 'no call goes into a model that is ending');
+  // It ends at last, although nobody waits.
+  x.end(); await settle(); assert.equal(host.usedBytes(), 0); assert.equal(code(await g.gw.run(forB())), 'completed');
+});
+
+test('a model that says late that it did not end can be used again, and stays charged', async () => {
+  const a = model('a', 60), b = model('b', 60), x = new Slow(a, () => 'ok'), host = opened(), governor = new MemoryGovernor(100, undefined, host), stop = new AbortController();
+  (await governor.acquire(a, x) as () => void)(); const waiting = governor.acquire(b, synthetic(b), stop.signal); await settle(); stop.abort(); assert.equal(await waiting, 'INSUFFICIENT_MEMORY');
+  assert.equal(await governor.acquire(a, x), 'MODEL_BUSY'); x.fail(new Error('still there')); await settle();
+  assert.deepEqual([host.usedBytes(), governor.residentBytes()], [60, 60]); assert.equal(typeof await governor.acquire(a, x), 'function');
+});
+
+test('of two models that have to end, the second is left alone when nobody waits any more', async () => {
+  const a = model('a', 30), c = model('c', 30), x = new Slow(a, () => 'ok'), z = synthetic(c), host = opened(), governor = new MemoryGovernor(100, undefined, host), stop = new AbortController();
+  for (const [m, y] of [[a, x], [c, z]] as const) (await governor.acquire(m, y) as () => void)();
+  const waiting = governor.acquire(model('b', 90), synthetic(model('b', 90)), stop.signal); await settle(); stop.abort(); assert.equal(await waiting, 'INSUFFICIENT_MEMORY');
+  assert.equal(z.closed, 0); assert.equal(typeof await governor.acquire(c, z), 'function'); x.end(); await settle(); assert.deepEqual([host.usedBytes(), governor.residentBytes()], [30, 30]);
+});
+
+test('a call that reached its limit is answered and settled once, also when its runtime does not end', async () => {
+  const a = model('a', 60), x = new Slow(a, () => 'ok'), host = opened(); x.chat = () => new Promise(() => {});
+  const g = on(host, a, x), r = await inTime(g.gw.run(g.request({ wallMs: 100 }))); assert.deepEqual([code(r), r.status], ['TIMEOUT', 'failed']);
+  assert.deepEqual([g.ledger.attempts().map((r) => r.billedMicros !== null), host.usedBytes()], [[true], 60]);
+  assert.equal(code(await g.gw.run(g.request())), 'MODEL_BUSY');
+});
+
+test('one model that hangs does not keep the others in memory at the end', async () => {
+  const a = model('a', 30), c = model('c', 30), x = new Slow(a, () => 'ok'), z = synthetic(c), host = opened(), governor = new MemoryGovernor(100, undefined, host);
+  for (const [m, y] of [[a, x], [c, z]] as const) (await governor.acquire(m, y) as () => void)();
+  assert.deepEqual(await inTime(governor.unloadIdle(AbortSignal.timeout(50))), ['a']); assert.deepEqual(host.residents().map((r) => r.modelId), ['a']);
+  x.end(); await settle(); assert.equal(host.usedBytes(), 0);
+});
+
+test('a charge that the file could not take back can still be ended', async () => {
+  for (const broken of ['INSERT INTO resident', 'COMMIT'] as const) {
+    const clock = new ManualClock(T1), db = openDatabase(':memory:', { clock }), host = new HostMemory(db, { hostId: 'test-host', capacityBytes: 100, clock }), governor = new MemoryGovernor(100, undefined, host);
+    const a = model('a', 60), b = model('b', 60), x = synthetic(a), y = synthetic(b); (await governor.acquire(a, x) as () => void)();
+    const { get, transaction } = db; let once = true; const busy = (): never => { once = false; throw new AxalError('STORAGE_BUSY', 'the file is locked'); };
+    if (broken === 'COMMIT') db.transaction = (work) => transaction(() => { const r = work(); return once ? busy() : r; }); else db.get = (sql, p) => (once && sql.startsWith(broken) ? busy() : get(sql, p));
+    await assert.rejects(governor.acquire(b, y), { code: 'STORAGE_BUSY' });
+    assert.deepEqual([host.usedBytes(), governor.residentBytes()], [0, 0], 'a has ended, and b did not start');
+    assert.equal(typeof await governor.acquire(b, y), 'function', broken); assert.deepEqual(host.residents().map((r) => r.modelId), ['b']);
+  }
+});

@@ -137,6 +137,8 @@ await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a
 | Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
 | A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
 | A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
+| A model has to end for another one, and does not | The caller gets `TIMEOUT` or `CANCELLED` at its own limit. The old model stays charged and takes no calls until it is known what became of it |
+| The account cannot be written | The new model does not start. What has ended leaves the account, or stays charged and can be ended again |
 | Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
 | Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
 | Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |

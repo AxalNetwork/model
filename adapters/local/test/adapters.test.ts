@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from '#shared';
-import type { ChatRequest } from '../../../src/inference/index.ts';
+import { MemoryGovernor, type ChatRequest, type ModelEntry } from '../../../src/inference/index.ts';
 import { hashWeights, LlamaCppAdapter, localTransport, MlxAdapter, OllamaAdapter, weightsDigest, type Transport } from '../index.ts';
 
 const signal = new AbortController().signal;
@@ -169,6 +169,37 @@ test('MLX: the backend runs in the worker protocol and reports measured usage', 
   assert.ok(late! >= 700 && late! - early! >= 300, `${early} and ${late} ms`);
   await assert.rejects(adapter.chat(request({ maxOutputTokens: 9 }), signal), { code: 'ADAPTER_PROTOCOL' });
   await assert.rejects(adapter.chat(request({ images: [{}] as never }), signal), { code: 'UNSUPPORTED_CAPABILITY' });
+});
+
+test('MLX: a model that was ended loads again, and two calls to end it are one', { skip }, async (t) => {
+  const dir = directory(t, { 'model.safetensors': 'synthetic', 'chat_template.jinja': 'T', 'stub.py': `${STUBS}\nexec(compile(open(${JSON.stringify(BACKEND)}).read(), "mlx_backend.py", "exec"))\n` });
+  const adapter = new MlxAdapter({ modelDirectory: dir, contextTokens: 10, backend: join(dir, 'stub.py') }); t.after(() => adapter.close());
+  for (let i = 0; i < 3; i += 1) { assert.equal((await adapter.chat(request(), signal)).text, 'w1 w2 w3 w4 w5 '); await Promise.all([adapter.close(), adapter.close()]); }
+  const once = adapter.close(); assert.equal(adapter.close(), once); await once;
+  // A call that was already waiting ends, and one that comes during the end waits for it.
+  const running = adapter.chat(request({ seed: 5000 }), signal); await new Promise((r) => { setTimeout(r, 50); });
+  const ending = adapter.close(), next = adapter.chat(request(), signal); await assert.rejects(running, { code: 'CANCELLED' }); await ending; assert.equal((await next).text, 'w1 w2 w3 w4 w5 ');
+});
+
+test('MLX: two models take turns in one memory, and their processes never live at the same time', { skip }, async (t) => {
+  // Each process holds the lock while it lives, as it holds its memory.
+  const dir = directory(t, { 'model.safetensors': 'synthetic', 'chat_template.jinja': 'T', 'stub.py': `import fcntl, os\nheld = open(os.path.join(os.path.dirname(__file__), "lock"), "w"); fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)\n${STUBS}\nexec(compile(open(${JSON.stringify(BACKEND)}).read(), "mlx_backend.py", "exec"))\n` });
+  const both = ['a', 'b'].map((id) => ({ entry: { id, parallel: 1, memory: { peakBytes: 60 } } as ModelEntry, adapter: new MlxAdapter({ modelDirectory: dir, contextTokens: 10, backend: join(dir, 'stub.py') }) }));
+  t.after(() => Promise.all(both.map((m) => m.adapter.close()))); const governor = new MemoryGovernor(100);
+  for (let i = 0; i < 8; i += 1) {
+    const m = both[i % 2]!, release = await governor.acquire(m.entry, m.adapter); assert.equal(typeof release, 'function');
+    assert.equal((await m.adapter.chat(request(), signal)).text, 'w1 w2 w3 w4 w5 ', `turn ${i}`); (release as () => void)(); assert.equal(governor.residentBytes(), 60);
+  }
+});
+
+test('MLX: a process that does not end in time keeps the next one from starting', { skip }, async (t) => {
+  const dir = directory(t, { 'model.safetensors': 'synthetic', 'chat_template.jinja': 'T', 'stub.py': `${STUBS}\nexec(compile(open(${JSON.stringify(BACKEND)}).read(), "mlx_backend.py", "exec"))\n` });
+  const adapter = new MlxAdapter({ modelDirectory: dir, contextTokens: 10, backend: join(dir, 'stub.py'), exitMs: 1 }); await adapter.chat(request(), signal);
+  // The time runs out before Node.js can hear of the end.
+  const late = adapter.close(); for (const until = performance.now() + 20; performance.now() < until;); await assert.rejects(late, { code: 'ADAPTER_UNAVAILABLE' });
+  await assert.rejects(adapter.chat(request(), signal), { code: 'ADAPTER_UNAVAILABLE' });
+  await new Promise((r) => { setTimeout(r, 300); }); await adapter.close(); assert.equal((await adapter.chat(request(), signal)).text, 'w1 w2 w3 w4 w5 ');
+  await new Promise((r) => { setTimeout(r, 0); }); await adapter.close().catch(() => undefined);
 });
 
 test('MLX: a repository name or a missing directory is refused, so nothing can be downloaded', { skip }, async () => {
