@@ -1,0 +1,93 @@
+{
+ "tree": {
+  "wrangler.toml": "name = \"notes-fixture\"\nmain = \"cloudflare-worker/src/index.ts\"\n[[d1_databases]]\nbinding = \"DB\"\n",
+  "cloudflare-worker/sql/migrations/001_notes.sql": "CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL);\nCREATE TABLE user_sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id));\nCREATE TABLE notes (id INTEGER PRIMARY KEY, owner_user_id INTEGER NOT NULL REFERENCES users(id), closed_at TEXT, pinned_at TEXT, label TEXT, legacy_code TEXT);\nCREATE TABLE boards (id INTEGER PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT);\n",
+  "cloudflare-worker/src/env.ts": "export interface Statement { bind(...values: (string | number | null)[]): Statement; first<T>(): Promise<T | null>; run(): Promise<{ meta: { changes: number } }> }\nexport interface Env { DB: { prepare(sql: string): Statement } }\nexport interface User { id: number; role: 'member' | 'admin' }\nexport interface Note { id: number; owner_user_id: number }\n",
+  "cloudflare-worker/src/auth.ts": "import type { Context } from 'hono';\nimport type { Env, User } from './env.ts';\n\nexport async function currentUser(c: Context<Env>): Promise<User | null> {\n  const token = c.req.header('x-session');\n  if (!token) return null;\n  return c.env.DB.prepare('SELECT u.id, u.role FROM user_sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?').bind(token).first<User>();\n}\nexport async function requireAuth(c: Context<Env>): Promise<User> {\n  const user = await currentUser(c);\n  if (!user) throw new Error('Unauthorized');\n  return user;\n}\n",
+  "cloudflare-worker/src/index.ts": "import { Hono } from 'hono';\nimport type { Env } from './env.ts';\nimport boards from './routes/boards.ts';\nimport notes from './routes/notes.ts';\nimport { AUTH_ERROR_STATUSES } from './util/authErrors.ts';\n\nconst app = new Hono<Env>();\napp.route('/api/notes', notes);\napp.route('/api/boards', boards);\napp.onError((error, c) => c.json({ code: error.message }, AUTH_ERROR_STATUSES[error.message] ?? 500));\nexport default app;\n",
+  "cloudflare-worker/src/util/authErrors.ts": "export const AUTH_ERROR_STATUSES: Record<string, 401 | 403> = { Unauthorized: 401 };\n",
+  "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n",
+  "cloudflare-worker/src/routes/notes.ts": "import { Hono } from 'hono';\nimport { requireAuth } from '../auth.ts';\nimport type { Env } from '../env.ts';\nimport { closeNote, labelNote, noteById, pinNote } from '../services/notes.ts';\n\nconst notes = new Hono<Env>();\nnotes.post('/:note/close', async (c) => {\n  const user = await requireAuth(c);\n  const note = await noteById(c.env, c.req.param('note'));\n  if (!note) return c.json({ code: 'note_not_found' }, 404);\n  if (note.owner_user_id !== user.id) return c.json({ code: 'not_the_owner' }, 403);\n  await closeNote(c.env, note.id);\n  return c.json({ ok: true });\n});\n/** The check comes after the write. */\nnotes.post('/:note/pin', async (c) => {\n  const user = await requireAuth(c);\n  await pinNote(c.env, c.req.param('note'));\n  const note = await noteById(c.env, c.req.param('note'));\n  if (note?.owner_user_id !== user.id) return c.json({ code: 'not_the_owner' }, 403);\n  return c.json({ ok: true });\n});\n/** Nothing in the frontend sends this. */\nnotes.post('/:note/label', async (c) => {\n  const user = await requireAuth(c);\n  const note = await noteById(c.env, c.req.param('note'));\n  if (!note) return c.json({ code: 'note_not_found' }, 404);\n  if (note.owner_user_id !== user.id) return c.json({ code: 'not_the_owner' }, 403);\n  const { label } = await c.req.json();\n  await labelNote(c.env, note.id, label);\n  return c.json({ ok: true });\n});\nexport default notes;\n",
+  "cloudflare-worker/src/routes/boards.ts": "import { Hono } from 'hono';\nimport { requireAuth } from '../auth.ts';\nimport type { Env } from '../env.ts';\n\nconst boards = new Hono<Env>();\n/** Only the page hides this from members. The Worker lets everybody in who is signed in. */\nboards.post('/:board/archive', async (c) => {\n  await requireAuth(c);\n  await c.env.DB.prepare(\"UPDATE boards SET archived_at = datetime('now') WHERE id = ?\").bind(c.req.param('board')).run();\n  return c.json({ ok: true });\n});\nexport default boards;\n",
+  "cloudflare-worker/test/close.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/notes/7/close', { method: 'POST' });\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
+  "cloudflare-worker/test/pin.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/notes/7/pin', { method: 'POST' });\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
+  "cloudflare-worker/test/label.fixture.ts": "import app from '../src/routes/notes.ts';\ntest('refuses another person', async () => {\n  const answer = await app.request('/notes/7/label', { method: 'POST' });\n  assert.equal((await answer.json()).code, 'not_the_owner');\n});\n",
+  "cloudflare-worker/test/boards.fixture.ts": "import app from '../src/routes/boards.ts';\ntest('archives', async () => {\n  const answer = await app.request('/boards/7/archive', { method: 'POST' });\n  assert.equal(answer.status, 200);\n});\n",
+  "frontend/src/lib/api.js": "const BASE = '/api';\nexport async function request(path, options = {}) { return fetch(`${BASE}${path}`, options); }\nexport const api = {\n  closeNote: (id) => request(`/notes/${id}/close`, { method: 'POST' }),\n  pinNote: (id) => request(`/notes/${id}/pin`, { method: 'POST' }),\n  archiveBoard: (id) => request(`/boards/${id}/archive`, { method: 'POST' }),\n};\n",
+  "frontend/src/pages/NotePage.jsx": "import { api } from '../lib/api.js';\nexport function NotePage({ id }) {\n  const close = () => api.closeNote(id);\n  const pin = () => api.pinNote(id);\n  return <div><button onClick={close}>Close</button><button onClick={pin}>Pin</button></div>;\n}\n",
+  "frontend/src/pages/BoardPage.jsx": "import { api } from '../lib/api.js';\nexport function BoardPage({ id, user }) {\n  if (user.role !== 'admin') return <p>Only an admin can archive a board.</p>;\n  const archive = () => api.archiveBoard(id);\n  return <button onClick={archive}>Archive</button>;\n}\n",
+  "frontend/src/App.jsx": "import { Route, Routes } from 'react-router-dom';\nimport { BoardPage } from './pages/BoardPage.jsx';\nimport { NotePage } from './pages/NotePage.jsx';\nexport default function App({ user }) {\n  return (<Routes>\n    <Route path=\"/notes/:id\" element={<NotePage />} />\n    <Route path=\"/boards/:id\" element={<BoardPage user={user} />} />\n  </Routes>);\n}\n"
+ },
+ "cases": {
+  "drop-with-reader": {
+   "about": "A column is dropped, and the running and the new Worker still write it. The request is followed from the page to its test.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN closed_at;\n"
+   }
+  },
+  "missing-client": {
+   "about": "Nothing in the frontend sends the request.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN label;\n"
+   }
+  },
+  "late-guard": {
+   "about": "The owner is compared after the row was changed.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN pinned_at;\n"
+   }
+  },
+  "ui-only-guard": {
+   "about": "Only the page looks at the role.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE boards DROP COLUMN archived_at;\n"
+   }
+  },
+  "drop-unused": {
+   "about": "No statement names the column.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN legacy_code;\n"
+   }
+  },
+  "additive": {
+   "about": "A new column that nobody uses yet.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes ADD COLUMN color TEXT;\n"
+   }
+  },
+  "additive-used": {
+   "about": "A new column, and the new Worker writes it.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes ADD COLUMN closed_reason TEXT;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now'), closed_reason = 'done' WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   }
+  },
+  "new-table": {
+   "about": "A new table, and the new Worker writes it.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare('INSERT INTO note_events (note_id) VALUES (?)').bind(id).run();\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   }
+  },
+  "drop-after-reader": {
+   "about": "The new Worker no longer writes the column that goes.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN label;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET closed_at = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   }
+  },
+  "rename": {
+   "about": "A column gets another name, and the new Worker uses that name.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes RENAME COLUMN closed_at TO finished_at;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET finished_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   }
+  },
+  "unsupported": {
+   "about": "The migration makes a table out of a query, which the reader of SQL does not follow.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_copy AS SELECT * FROM notes;\n"
+   }
+  }
+ }
+}

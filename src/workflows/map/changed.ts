@@ -1,0 +1,268 @@
+/**
+ * From a schema change back to the page (#98, #135): the statement that meets it, the route that runs the statement, the
+ * guards in force, the client method, the component, the page and the tests that name the request.
+ *
+ * `schemaImpact` finds the statements and their routes, and `evidenceChain` reads one request. This module joins the two for
+ * every statement of a change. A stage that was not settled keeps its reason, and a walk that a limit left out is counted.
+ * A walk of the old Worker is read from the base commit, and one of the new Worker from the candidate. They are never mixed.
+ */
+import { AxalError, digestOf, type Clock } from '#shared';
+import { STUDIOOS_DATABASES, type DatabaseRule, type Graph, type SchemaFinding, type SchemaImpact } from '../../graph/index.ts';
+import type { CommitSha, Digest, SourceRef } from '../../mirror/index.ts';
+import { evidenceChain, type ChainLimits, type ChainQuestion, type ChainStep, type EvidenceChain } from './chain.ts';
+import type { BlobReader } from './trace.ts';
+
+export const CHANGE_CHAINS = 'axal.change-chains/1' as const;
+export type ChangeStage = 'statement' | 'route' | 'guard' | 'client' | 'action' | 'page' | 'test';
+export const CHANGE_STAGES: ChangeStage[] = ['statement', 'route', 'guard', 'client', 'action', 'page', 'test'];
+export type ReasonCode =
+  | 'no-caller' // nothing outside of tests uses the function
+  | 'no-route' // something uses it, and no route was reached
+  | 'by-reference' // a step names the function and does not call it, so it may not run
+  | 'several-routes' | 'other-route' // the address has more than one route, or another one answers it
+  | 'guard-open' | 'client-open' | 'test-open' // the request was read, and `detail` says what stands open
+  | 'no-client' | 'no-action' | 'no-page'
+  | 'earlier-stage' // a stage before it is open, so there was nothing to follow
+  | 'limit'; // `detail` names it
+export interface StageReason { code: ReasonCode; detail: string }
+/** `shown`: nothing that was left unread could change it. `partial`: links were found, and something stands open. `open`: no link. */
+export interface StageReading { stage: ChangeStage; state: 'shown' | 'partial' | 'open'; hops: string[]; because: StageReason[] }
+export interface ChangeHop { id: string; stage: ChangeStage | 'change'; from: string | null; edge: string; symbol: string; text: string; /** Other targets this link could have. */ ambiguity: number; ref: SourceRef }
+/** What was read of one request in one commit. Several walks can end in it. */
+export interface RequestReading { id: string; worker: 'base' | 'candidate'; commit: CommitSha; method: string; path: string; route: string; hops: ChangeHop[]; stages: StageReading[]; /** Digest of the evidence chain it comes from. Null when it was not read. */ chain: Digest | null }
+export interface ChangeWalk {
+  id: string; changes: string[]; findings: string[];
+  /** The class of the finding. `new-use`: the statement of the new Worker names a table that only the new schema has. */
+  class: 'definite' | 'probable' | 'new-use';
+  worker: 'base' | 'candidate'; commit: CommitSha;
+  /** Id in `requests`. Null when no route was reached. */
+  request: string | null;
+  /** The change, the statement, and the uses up to the route. */
+  hops: ChangeHop[];
+  stages: StageReading[];
+  /** A guard of the route rests on this statement. */
+  decides: boolean;
+  complete: boolean;
+}
+export interface ChangeLimits { /** Uses followed from a statement up to its route. */ depth: number; /** Routes of one statement. */ fanOut: number; walks: number; /** Requests that are read. */ requests: number; hops: number; milliseconds: number }
+export const CHANGE_LIMITS: ChangeLimits = { depth: 10, fanOut: 20, walks: 2_000, requests: 250, hops: 20_000, milliseconds: 600_000 };
+export interface ChangeChains {
+  schemaVersion: typeof CHANGE_CHAINS; repository: string; base: CommitSha; candidate: CommitSha; impact: Digest;
+  requests: RequestReading[]; walks: ChangeWalk[];
+  /** Findings that could not be judged, so there is no statement to walk from. */
+  unjudged: { finding: string; class: 'unknown' | 'unsupported'; changes: string[]; what: string; ref: SourceRef }[];
+  /** Findings in the schema itself: a view, a trigger or a migration. What fires or reads them is not followed. */
+  inSchema: { finding: string; what: string; ref: SourceRef }[];
+  /** Changes that no statement was found to meet. That is no proof that none does. */
+  quiet: string[];
+  counts: {
+    statements: number; walks: number; complete: number; unresolved: number; requests: number; completeRequests: number;
+    stages: Record<ChangeStage, Record<StageReading['state'], number>>;
+    /** Walks that each reason stands in, without `earlier-stage`. */
+    reasons: { stage: ChangeStage; code: ReasonCode; detail: string; walks: number }[];
+  };
+  limits: ChangeLimits; reached: (keyof ChangeLimits)[]; /** Walks that a limit left out. They count as unresolved. */ leftOut: number;
+  digest: Digest;
+}
+export interface ChangeSide { graph: Graph; source: BlobReader }
+export interface ChangeOptions { base: ChangeSide; candidate: ChangeSide; clock: Clock; databases?: readonly DatabaseRule[]; limits?: Partial<ChangeLimits>; /** Limits of one request. */ chain?: Partial<ChainLimits> }
+
+interface Seed { worker: 'base' | 'candidate'; class: ChangeWalk['class']; symbol: string; ref: SourceRef; text: string; changes: Set<string>; findings: Set<string>; routes: SchemaFinding['routes']; decides: Set<string> }
+const RANK: ChangeWalk['class'][] = ['definite', 'new-use', 'probable'];
+const REST: ChangeStage[] = ['guard', 'client', 'action', 'page', 'test'];
+/** A use that names a function without calling it. */
+const WEAK = new Set(['references', 'imports', 'exports']);
+const STAGE_OF: Partial<Record<ChainStep, ChangeStage>> = { middleware: 'guard', guard: 'guard', client: 'client', action: 'action', page: 'page', test: 'test' };
+const earlier = (stage: ChangeStage): StageReading => ({ stage, state: 'open', hops: [], because: [{ code: 'earlier-stage', detail: 'a stage before it is open' }] });
+const stateOf = (hops: string[], because: StageReason[]): StageReading['state'] => (!hops.length ? 'open' : because.length ? 'partial' : 'shown');
+
+export async function changeChains(impact: SchemaImpact, options: ChangeOptions): Promise<ChangeChains> {
+  const limits: ChangeLimits = { ...CHANGE_LIMITS, ...options.limits };
+  for (const [name, value] of Object.entries(limits)) if (!Number.isSafeInteger(value) || value < 1 || value > (CHANGE_LIMITS[name as keyof ChangeLimits] ?? 0) * 4) throw new AxalError('CHANGE_LIMIT', `${name} must be a whole number from 1 to ${(CHANGE_LIMITS[name as keyof ChangeLimits] ?? 0) * 4}`);
+  const { digest, ...rest } = impact;
+  if (digestOf(rest) !== digest) throw new AxalError('CHANGE_IMPACT_INVALID', 'the schema report does not fit its digest');
+  for (const side of ['base', 'candidate'] as const) { const info = options[side].graph.info(); if (info.commit !== impact[side].commit || info.digest !== impact[side].graphDigest || info.repository !== impact.repository) throw new AxalError('CHANGE_COMMIT_MIXED', `the ${side} graph is not the one that the schema report was made from`); }
+  const started = options.clock.nowMs();
+  const late = (): boolean => options.clock.nowMs() - started > limits.milliseconds;
+  const reached = new Set<keyof ChangeLimits>();
+  let leftOut = 0;
+  let room = limits.hops;
+
+  // --- Statements that meet a change --------------------------------------
+  const seeds = new Map<string, Seed>();
+  const unjudged: ChangeChains['unjudged'] = [];
+  const inSchema: ChangeChains['inSchema'] = [];
+  const plant = (seed: Omit<Seed, 'changes' | 'findings' | 'decides'>, changes: string[], finding: string | null, decides: string[]): void => {
+    const key = JSON.stringify([seed.worker, seed.symbol, seed.text]);
+    const known = seeds.get(key) ?? { ...seed, changes: new Set<string>(), findings: new Set<string>(), decides: new Set<string>() };
+    if (RANK.indexOf(seed.class) < RANK.indexOf(known.class)) { known.class = seed.class; known.ref = seed.ref; }
+    for (const id of changes) known.changes.add(id);
+    if (finding) known.findings.add(finding);
+    for (const id of decides) known.decides.add(id);
+    seeds.set(key, known);
+  };
+  for (const item of impact.findings) {
+    if (item.class === 'unknown' || item.class === 'unsupported') { unjudged.push({ finding: item.id, class: item.class, changes: item.changes, what: item.what, ref: item.consumer.ref }); continue; }
+    if (item.consumer.kind !== 'statement' && item.consumer.kind !== 'field') { inSchema.push({ finding: item.id, what: item.what, ref: item.consumer.ref }); continue; }
+    const worker = item.worker === 'base' ? 'base' : 'candidate';
+    plant({ worker, class: item.class, symbol: item.consumer.symbol, ref: item.consumer.ref, text: `${item.consumer.text ?? ''}${item.consumer.kind === 'field' ? ` ${item.consumer.ref.startByte}` : ''}`, routes: item.routes }, item.changes, item.id, item.decides.map((one) => `${one.method} ${one.path}`));
+  }
+  // The schema report compares statements with changed tables. A table that is new breaks nobody old, and the new Worker still needs it first.
+  const rules = options.databases ?? STUDIOOS_DATABASES;
+  for (const change of impact.changes) if (change.kind === 'table-added' || change.kind === 'view-added') {
+    const table = change.kind === 'view-added' ? change.name ?? change.table : change.table;
+    const roots = rules.filter((rule) => rule.database === change.database).flatMap((rule) => rule.bindings.map((binding) => binding.sources));
+    for (const use of options.candidate.graph.usersOf(`table:${table}`, 1_000).results) if (!use.test && (use.kind === 'reads' || use.kind === 'writes') && use.from.includes('#') && roots.some((root) => use.path.startsWith(root))) plant({ worker: 'candidate', class: 'new-use', symbol: use.from, ref: use.ref, text: `${use.kind} ${table}`, routes: routesFrom(options.candidate.graph, use.from, limits) }, [change.id], null, []);
+  }
+
+  // --- One request ---------------------------------------------------------
+  const requests = new Map<string, RequestReading>();
+  const read = async (worker: 'base' | 'candidate', route: { method: string; path: string; route: string }): Promise<RequestReading> => {
+    const id = `${worker} ${route.method} ${route.path}`;
+    const known = requests.get(id);
+    if (known) return known;
+    const side = options[worker];
+    const commit = impact[worker].commit;
+    const stop = requests.size >= limits.requests ? 'requests' : room <= 0 ? 'hops' : late() ? 'milliseconds' : null;
+    const out: RequestReading = { id, worker, commit, method: route.method, path: route.path, route: route.route, hops: [], stages: [], chain: null };
+    if (stop) { reached.add(stop); out.stages = REST.map((stage) => ({ stage, state: 'open', hops: [], because: [{ code: 'limit', detail: stop }] })); return out; }
+    requests.set(id, out);
+    const chain = await evidenceChain({ method: route.method, path: route.path }, { graph: side.graph, source: side.source, clock: options.clock, commit, ...(options.databases ? { databases: options.databases } : {}), ...(options.chain ? { limits: options.chain } : {}) });
+    out.chain = chain.digest;
+    let cut = false;
+    const kept = new Set<string>();
+    for (const hop of chain.hops) {
+      const stage = STAGE_OF[hop.step];
+      if (!stage || (hop.from !== null && hop.from !== 'route' && !kept.has(hop.from))) continue;
+      if (room <= 0) { cut = true; reached.add('hops'); continue; }
+      room -= 1;
+      kept.add(hop.id);
+      out.hops.push({ id: hop.id, stage, from: hop.from, edge: hop.edge, symbol: hop.symbol, text: hop.text, ambiguity: hop.ambiguity, ref: hop.ref });
+    }
+    out.stages = stagesOf(chain, out, cut);
+    return out;
+  };
+
+  // --- Walks ---------------------------------------------------------------
+  const walks: ChangeWalk[] = [];
+  const views = new Map(impact.changes.map((change) => [change.id, change]));
+  const sorted = [...seeds.values()].sort((a, b) => RANK.indexOf(a.class) - RANK.indexOf(b.class) || order(`${a.worker} ${a.symbol} ${String(a.ref.startByte).padStart(9, '0')} ${a.text}`, `${b.worker} ${b.symbol} ${String(b.ref.startByte).padStart(9, '0')} ${b.text}`));
+  for (const seed of sorted) {
+    const commit = impact[seed.worker].commit;
+    if (seed.routes.length > limits.fanOut) { reached.add('fanOut'); leftOut += seed.routes.length - limits.fanOut; }
+    for (const route of seed.routes.length ? seed.routes.slice(0, limits.fanOut) : [null]) {
+      if (walks.length >= limits.walks) { reached.add('walks'); leftOut += 1; continue; }
+      const changes = [...seed.changes].sort();
+      const hops: ChangeHop[] = changes.map((id) => { const view = views.get(id)!; return { id: `change:${id}`, stage: 'change', from: null, edge: 'changes', symbol: `${view.table}${view.name ? `.${view.name}` : ''}`, text: view.detail, ambiguity: 0, ref: view.definition }; });
+      hops.push({ id: 'statement', stage: 'statement', from: hops[0]!.id, edge: 'meets', symbol: seed.symbol, text: seed.class === 'new-use' ? `${seed.symbol.split('#')[1]} ${seed.text}, which is new` : `${seed.symbol.split('#')[1] ?? seed.symbol} ${seed.class === 'definite' ? 'fails on one of the two schemas' : 'runs, and what it gives can differ'}`, ambiguity: 0, ref: seed.ref });
+      const stages: StageReading[] = [{ stage: 'statement', state: 'shown', hops: ['statement'], because: [] }];
+      let request: RequestReading | null = null;
+      if (!route) {
+        const users = options[seed.worker].graph.usersOf(seed.symbol).results.some((use) => !use.test);
+        stages.push({ stage: 'route', state: 'open', hops: [], because: [users ? { code: 'no-route', detail: 'the function is used, and no route was reached: a timer, a queue, or a use that was not resolved' } : { code: 'no-caller', detail: 'no use of the function was found outside of tests' }] }, ...REST.map(earlier));
+      } else if (route.chain.length > limits.depth) {
+        reached.add('depth');
+        stages.push({ stage: 'route', state: 'open', hops: [], because: [{ code: 'limit', detail: 'depth' }] }, ...REST.map(earlier));
+      } else {
+        const up: string[] = [];
+        for (const [i, step] of route.chain.entries()) { const id = `use:${i}`; hops.push({ id, stage: 'route', from: up.at(-1) ?? 'statement', edge: step.edge, symbol: step.at, text: `${step.at.split('#')[1] ?? step.at} ${step.edge} it`, ambiguity: 0, ref: step.ref }); up.push(id); }
+        if (!up.length) up.push('statement');
+        request = await read(seed.worker, route);
+        const because: StageReason[] = route.chain.some((step) => WEAK.has(step.edge)) ? [{ code: 'by-reference', detail: 'a step names it and does not call it' }] : [];
+        const answers = options[seed.worker].graph.route(route.method, route.path).results.map((one) => one.route.id);
+        if (new Set(answers).size > 1) because.push({ code: 'several-routes', detail: 'more than one route can answer the address' });
+        if (!answers.includes(route.route)) because.push({ code: 'other-route', detail: 'the address leads to another route' });
+        stages.push({ stage: 'route', state: stateOf(up, because), hops: up, because }, ...request.stages);
+      }
+      const own = hops.filter((hop) => hop.stage !== 'change').map((hop) => hop.ref.commit).concat(request?.hops.map((hop) => hop.ref.commit) ?? []);
+      if (own.some((one) => one !== commit)) throw new AxalError('CHANGE_COMMIT_MIXED', 'the links of one walk cite two commits');
+      walks.push({ id: digestOf([seed.worker, seed.symbol, seed.text, changes, route?.method ?? null, route?.path ?? null]).slice(7, 19), changes, findings: [...seed.findings].sort(), class: seed.class, worker: seed.worker, commit, request: request && requests.has(request.id) ? request.id : null, hops, stages, decides: route !== null && seed.decides.has(`${route.method} ${route.path}`), complete: stages.every((stage) => stage.state === 'shown') });
+    }
+  }
+
+  const stages = Object.fromEntries(CHANGE_STAGES.map((stage) => [stage, { shown: 0, partial: 0, open: 0 }])) as ChangeChains['counts']['stages'];
+  const reasons = new Map<string, ChangeChains['counts']['reasons'][number]>();
+  for (const walk of walks) for (const stage of walk.stages) {
+    stages[stage.stage][stage.state] += 1;
+    for (const why of stage.because) if (why.code !== 'earlier-stage') { const key = JSON.stringify([stage.stage, why.code, why.detail]); const known = reasons.get(key); if (known) known.walks += 1; else reasons.set(key, { stage: stage.stage, ...why, walks: 1 }); }
+  }
+  const complete = walks.filter((walk) => walk.complete).length;
+  const met = new Set([...walks.flatMap((walk) => walk.changes), ...unjudged.flatMap((item) => item.changes), ...impact.findings.flatMap((item) => item.changes)]);
+  const body: Omit<ChangeChains, 'digest'> = {
+    schemaVersion: CHANGE_CHAINS, repository: impact.repository, base: impact.base.commit, candidate: impact.candidate.commit, impact: digest,
+    requests: [...requests.values()].sort((a, b) => order(a.id, b.id)), walks, unjudged, inSchema, quiet: impact.changes.filter((change) => !met.has(change.id)).map((change) => change.id),
+    counts: {
+      statements: seeds.size, walks: walks.length, complete, unresolved: walks.length - complete + leftOut, requests: requests.size, completeRequests: [...requests.values()].filter((one) => one.stages.every((stage) => stage.state === 'shown')).length, stages,
+      reasons: [...reasons.values()].sort((a, b) => b.walks - a.walks || CHANGE_STAGES.indexOf(a.stage) - CHANGE_STAGES.indexOf(b.stage) || order(a.code + a.detail, b.code + b.detail)),
+    },
+    limits, reached: [...reached].sort(), leftOut,
+  };
+  return { ...body, digest: digestOf(body) };
+}
+/** What the chain says about its own limits holds a number, which would make each of them a reason of its own. */
+const LEFT = /were left out (?:by a limit|because of the size)/;
+const unique = (list: StageReason[]): StageReason[] => [...new Map(list.map((why) => [`${why.code} ${why.detail}`, why])).values()];
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The stages of one request, from the answers of its chain. */
+function stagesOf(chain: EvidenceChain, reading: RequestReading, cut: boolean): StageReading[] {
+  const hops = (stage: ChangeStage): string[] => reading.hops.filter((hop) => hop.stage === stage).map((hop) => hop.id);
+  const because = (question: ChainQuestion, code: ReasonCode): StageReason[] => unique(chain.answers.find((answer) => answer.question === question)!.because.map((detail) => (LEFT.test(detail) ? { code: 'limit', detail: `links of the request were left out: ${/further (\w+) link/.exec(detail)?.[1] ?? 'size'}` } : { code, detail })));
+  const limit: StageReason[] = cut ? [{ code: 'limit', detail: 'hops' }] : [];
+  // Middleware runs before the handler, and does not say by itself that it refuses anybody.
+  const guards = reading.hops.filter((hop) => hop.stage === 'guard' && hop.edge === 'guards').map((hop) => hop.id);
+  const action = hops('action');
+  const page = hops('page');
+  // A component that sends the request itself is client and action in one.
+  const client = hops('client').length ? hops('client') : action;
+  // One question of the chain covers three stages here, so each doubt goes to the stage it is about.
+  const doubts = because('action', 'client-open');
+  const about = (why: StageReason): ChangeStage => (/out: page$/.test(why.detail) ? 'page' : /out: action$|^the page that uses/.test(why.detail) ? 'action' : 'client');
+  const [open, unshown, hidden] = (['client', 'action', 'page'] as const).map((stage) => doubts.filter((why) => about(why) === stage)) as [StageReason[], StageReason[], StageReason[]];
+  const missing = (list: string[], reason: StageReason): StageReason[] => (list.length ? [] : [reason]);
+  const parts: [ChangeStage, string[], StageReason[]][] = [
+    ['guard', guards, because('authorization', 'guard-open')],
+    ['client', client, client.length ? open : [{ code: 'no-client', detail: open.find((why) => why.code !== 'limit')?.detail ?? 'no request of the frontend was found' }]],
+    ['action', action, client.length ? [...unshown.filter((why) => why.code === 'limit'), ...missing(action, { code: 'no-action', detail: 'nothing was found that uses the client method' })] : earlier('action').because],
+    ['page', page, action.length ? [...hidden, ...missing(page, { code: 'no-page', detail: 'no address of the browser app was found that shows it' })] : earlier('page').because],
+    ['test', hops('test'), because('tests', 'test-open')],
+  ];
+  return parts.map(([stage, list, why]) => ({ stage, hops: list, because: [...why, ...(why.some((one) => one.code === 'earlier-stage') ? [] : limit)], state: stateOf(list, [...why, ...limit]) }));
+}
+
+/** Uses from a function up to the routes that lead to it, breadth first, as the schema report follows them. */
+function routesFrom(graph: Graph, symbol: string, limits: ChangeLimits): SchemaFinding['routes'] {
+  let served = SERVED.get(graph);
+  if (!served) { served = new Map(); for (const end of graph.endpoints('/', 1_000_000).results) served.set(end.route, [...(served.get(end.route) ?? []), { method: end.method, path: end.path }]); SERVED.set(graph, served); }
+  const chains = new Map<string, SchemaFinding['routes'][number]['chain']>([[symbol, []]]);
+  const out: SchemaFinding['routes'] = [];
+  let level = [symbol];
+  // One step further than the limit, so that a walk which is too long is told and not lost.
+  for (let step = 0; step <= limits.depth && level.length && chains.size < 3_000; step += 1) {
+    const next: string[] = [];
+    for (const id of level) {
+      for (const end of served.get(id) ?? []) out.push({ ...end, route: id, chain: chains.get(id)!, frontend: [] });
+      if (served.has(id)) continue;
+      for (const use of graph.usersOf(id).results) if (!use.test && !chains.has(use.from) && use.from.includes('#') && !['requests', 'reads', 'writes'].includes(use.kind)) { chains.set(use.from, [...chains.get(id)!, { at: use.from, edge: use.kind, ref: use.ref }]); next.push(use.from); }
+    }
+    level = next;
+  }
+  for (const id of level) for (const end of served.get(id) ?? []) out.push({ ...end, route: id, chain: chains.get(id)!, frontend: [] });
+  return out.sort((a, b) => order(`${a.path} ${a.method}`, `${b.path} ${b.method}`));
+}
+const SERVED = new WeakMap<Graph, Map<string, { method: string; path: string }[]>>();
+
+/** Checks a record that came from somewhere else before it is used. */
+export function assertChangeChains(chains: ChangeChains): void {
+  const fail = (why: string): never => { throw new AxalError('CHANGE_CHAINS_INVALID', why); };
+  const { digest, ...body } = chains;
+  if (chains.schemaVersion !== CHANGE_CHAINS) fail('another schema version');
+  if (digestOf(body) !== digest) fail('the digest does not fit');
+  const requests = new Map(chains.requests.map((one) => [one.id, one]));
+  for (const walk of chains.walks) {
+    const request = walk.request === null ? null : requests.get(walk.request);
+    if (request === undefined || (request && (request.commit !== walk.commit || request.worker !== walk.worker))) fail(`${walk.id} ends in a request that is not of its commit`);
+    if (walk.hops.some((hop) => hop.stage !== 'change' && hop.ref.commit !== walk.commit) || request?.hops.some((hop) => hop.ref.commit !== walk.commit)) fail(`${walk.id} cites two commits`);
+    if (walk.complete && walk.stages.some((stage) => !stage.hops.length || stage.because.length)) fail(`${walk.id} is complete without proof`);
+  }
+}
