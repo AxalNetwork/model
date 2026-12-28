@@ -156,7 +156,7 @@ function within(claim: Token[], say: Token[], capital: (w: string) => boolean, a
     if (ci === c.length) { const d = anotherTime(claim, say, pairs) ? 'time_differs' : dropped(say.slice(0, first), say.slice(at), amount, capital, asked, say.slice(0, at).some((x) => CONDITION.test(x.t))); if (d) why = d; return !d; }
     for (let i = at, skipped: Token[] = []; i < say.length; i++) {
       if (say[i]!.t === c[ci]) {
-        const real = skipped.filter((x) => x.t), fair = real.every((x) => asked.has(x.t) && !LIMITS.test(x.t) && !/^#|^and$/.test(x.t)) || (ci > 0 && /^(?:and|but)$/.test(real.at(-1)!.w) && !skipped.some((x) => /^[;.]$/.test(x.w)) && !real.some((x) => /^(?:only|unless|except|if)$/.test(x.t)));
+        const real = skipped.filter((x) => x.t), fair = real.every((x) => asked.has(x.t) && !LIMITS.test(x.t) && !/^#|^and$/.test(x.t)) || (ci > 0 && /^(?:and|but)$/.test(real.at(-1)!.w) && !skipped.some((x) => /^(?:[,;.:(]|while|whereas|which|who|that|because)$/.test(x.w)) && !real.some((x) => /^(?:only|unless|except|if)$/.test(x.t)));
         if (ci === 0 || fair) { pairs.push([at0[ci]!, i]); if (walk(ci + 1, i + 1, ci === 0 ? i : first)) return true; pairs.pop(); }
         if (ci > 0 && !fair && real.length < 4 && ci > c.length / 2) why = real.some((x) => LIMITS.test(x.t)) ? 'condition_or_qualifier_dropped' : why;
       }

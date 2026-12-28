@@ -21,6 +21,30 @@ const RIGHT: [claim: string, quote: string][] = [
 test('a claim that shares its words with the quote and not its meaning is refused', () => {
   for (const [claim, quote] of WRONG) assert.notEqual(judge(claim, quote).verdict, 'supported', `${claim} << ${quote}`);
 });
+test('what limits a statement counts wherever it stands', () => {
+  const no = (claim: string, quote: string, question = '') => assert.notEqual(judge(claim, quote, question).verdict, 'supported', `${claim} << ${quote}`);
+  no('Staff may smoke', 'In Norway, staff may smoke.');
+  no('Tarvo agrees', 'Unless the board objects and Tarvo agrees, nothing is paid.');
+  no('Logs are kept for 30 days', 'Logs are kept for 30 days in staging.');
+  no('Guests can open the report', 'Only guests can open the report.', 'Can only guests open the report?');
+  no('The file is deleted after a day', 'The file is written by the job. It is deleted after a day.');
+  no('The job stops', 'The job reads files; the worker waits and stops.');
+  no('The job stops', 'The job reads files, while the worker waits and stops.');
+  const plans = '| Plan | Seats |\n| --- | --- |\n| Harbour | 14 |\n| Quay | 30 |';
+  no('Harbour has 14', plans); no('Harbour has 30 seats', plans);
+  assert.equal(judge('Harbour has 14 seats', plans).verdict, 'supported');
+});
+test('a claim that denies its quote is told apart from one that is only not shown', () => {
+  assert.equal(judge('The nightly job deletes files', 'The nightly job never deletes files.').verdict, 'contradicted');
+  assert.equal(judge('The nightly job deletes files', 'The nightly job never deletes files. The queue does not stop.').verdict, 'contradicted');
+  assert.equal(judge('Analysts may export the list', 'Analysts must not export the list. Partners are not asked.').verdict, 'contradicted');
+  assert.equal(judge('The nightly job deletes files', 'The nightly job deletes temporary files.').verdict, 'unsupported');
+});
+test('many repeated words do not make the check slow', () => {
+  const from = performance.now();
+  judge(`${'job and '.repeat(14)}stops`, `The ${'job and '.repeat(60)}waits.`);
+  assert.ok(performance.now() - from < 2000);
+});
 test('an honest rewording is accepted', () => {
   for (const [claim, quote] of RIGHT) assert.deepEqual([judge(claim, quote).verdict, claim], ['supported', claim]);
 });
