@@ -123,9 +123,9 @@ export function reconcile(stored: readonly string[], receipts: readonly SignedRe
   return { ...answer, digest: digestOf(answer) };
 }
 
-/** Refuses records of another version. Use it wherever an answer rests on an observation. */
-export function requireCurrent(observations: readonly { schemaVersion: string }[]): void {
-  if (observations.some((o) => o.schemaVersion !== OBSERVATION_SCHEMA)) throw new AxalError('IDENTITY_OUTDATED', 'stored observations have to go through reconcile first');
+/** Refuses records that name another version. Use it wherever an answer rests on an observation. The types already ask for a version. */
+export function requireCurrent(observations: readonly { schemaVersion?: string }[]): void {
+  if (observations.some((o) => o.schemaVersion !== undefined && o.schemaVersion !== OBSERVATION_SCHEMA)) throw new AxalError('IDENTITY_OUTDATED', 'stored observations have to go through reconcile first');
 }
 
 /** What a stored reference such as `obs_…` means today. An old identifier with two meanings has none. */
