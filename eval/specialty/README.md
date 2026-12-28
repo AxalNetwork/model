@@ -96,3 +96,24 @@ A sealed set uses `ventureSuite(prompts, labels, digests, false)` and stays outs
 `runLocal` cannot ask it, because the gateway refuses it. `runCandidate` can, for one frozen set of questions and with a signed approval for
 exactly that. It gets no labels, answers nobody but `gradeCandidate`, and writes to no registry. It serves only `codebase_reasoning`
 so far. [FIRST_RUN.md](../../docs/qualification/FIRST_RUN.md) has the steps, and says what is still missing.
+
+## Causes of failures
+
+Bug diagnosis and CI are asked like the codebase: closed facts with citations. Two things are different.
+
+- **The evidence is a log or a report.** The model gets it as `material/<name>` with line numbers, and cites it like a file. It belongs to
+  one question, and a file of the repository with the same name is refused.
+- **The cause comes from a closed list** in the form of the fact, for example `one of: code-error, runner-capacity, typecheck-failure`.
+
+A right cause without the line that shows it does not pass, because it can be a guess. The line `exit 2` shows that something failed and not
+why. If the log does not decide, only an abstention with a reason passes. The model proposes no rerun and no release.
+
+### Venture documents
+
+Venture research, investor intelligence and venture operations use the same path, with documents in place of logs. Their questions get no file
+of the repository. They ask for the facts as they stand and never for a result, because code does the calculation. The public cases of
+`dossier.ts` keep their own form and scoring. They tell an unknown from a refusal. This path counts both as an abstention, so a sealed
+question that has to be refused has no answer here. Those three routes stay disabled.
+
+There are no sealed questions of this kind, nobody has approved the gates, and no model was asked. The cases in the tests are invented and
+practise the tooling. The sets in `fixtures/diagnosis` are records for the rules of `src/diagnosis`, and they are open.

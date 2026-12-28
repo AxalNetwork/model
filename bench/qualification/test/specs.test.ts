@@ -35,7 +35,7 @@ test('every kind of work has one comparable specification', () => {
 });
 
 test('a specification that contradicts the gateway or hides a gap is refused', () => {
-  const f = file(), at = (id: string) => f.specs.findIndex((s) => s.id === id), patch = at('d1_sql'), gap = at('bug_diagnosis'), off = at('venture_workflow'), json = at('security_review');
+  const f = file(), at = (id: string) => f.specs.findIndex((s) => s.id === id), patch = at('d1_sql'), gap = at('engineering_planning'), off = at('venture_workflow'), json = at('security_review');
   const wrong: [string, (x: SpecFile) => void][] = [
     ['a missing row', (x) => { x.specs.pop(); }], ['another order', (x) => { x.specs.reverse(); }], ['a status that nobody gave', (x) => { (x as { status: string }).status = 'approved'; }],
     ['prose instead of a patch', (x) => { x.specs[patch]!.answer = 'json'; }], ['a grader that does not exist', (x) => { x.specs[json]!.form = 'eval/specialty/none.ts'; }],
@@ -116,7 +116,8 @@ test('each missing step is named, and the settings exist only when speed and mem
   const cases: [Partial<PrepareRequest>, string[], Preparation['state']][] = [
     [{ sealed: null }, ['sealed_set:SEALED_SET_MISSING'], 'benchmark_only'],
     [{ sealed: { pack: digestOf('another'), protocol: digestOf('protocol') } }, ['sealed_set:PACK_CHANGED'], 'benchmark_only'],
-    [{ specialty: 'venture_research' }, ['grader:GRADER_MISSING', 'route:ROUTE_DISABLED'], 'benchmark_only'],
+    [{ specialty: 'venture_workflow' }, ['grader:GRADER_MISSING', 'route:ROUTE_DISABLED'], 'benchmark_only'],
+    [{ specialty: 'venture_research' }, ['route:ROUTE_DISABLED'], 'benchmark_only'],
     [{ approval: null }, ['rights:RIGHTS_MISSING', 'files:FILES_NOT_CHECKED'], 'blocked'],
     [{ approval: { ...request().approval!, expiresAt: '2026-12-27T00:00:00.000Z' } }, ['rights:RIGHTS_EXPIRED', 'files:FILES_NOT_CHECKED'], 'blocked'],
     [{ local: null }, ['files:FILES_MISSING'], 'blocked'],
@@ -126,7 +127,8 @@ test('each missing step is named, and the settings exist only when speed and mem
     [{ hostId: 'existing-mac' }, ['memory:MEMORY_UNKNOWN'], 'blocked'],
     [{ hostId: 'no-such-host' }, ['candidate:NOT_FOR_THIS_WORK', 'memory:MEMORY_UNKNOWN'], 'blocked'],
     [{ artifactId: 'somebodys-model' }, ['candidate:NOT_PINNED', 'memory:MEMORY_UNKNOWN', 'files:NOT_PINNED'], 'blocked'],
-    [{ specialty: 'bug_diagnosis' }, ['form:ANSWER_FORM_MISSING', 'grader:GRADER_MISSING', 'candidate:NOT_FOR_THIS_WORK', 'memory:MEMORY_UNKNOWN'], 'blocked'],
+    [{ specialty: 'engineering_planning' }, ['form:ANSWER_FORM_MISSING', 'grader:GRADER_MISSING'], 'benchmark_only'],
+    [{ specialty: 'bug_diagnosis' }, ['candidate:NOT_FOR_THIS_WORK', 'memory:MEMORY_UNKNOWN'], 'blocked'],
   ];
   for (const [over, expected, state] of cases) {
     const { report, config } = await run(over);

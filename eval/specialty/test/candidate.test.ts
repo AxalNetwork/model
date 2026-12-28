@@ -43,7 +43,7 @@ test('the candidate gets questions and pinned files, and no label', async () => 
   assert.throws(() => freezeQuestions({ ...h.plan, questions: [q, q] }), { code: 'PLAN_INVALID' });
   assert.throws(() => freezeQuestions({ ...h.plan, questions: [q, { ...q, prompt: { ...q.prompt, caseId: 'dev-other', split: 'development' } }] }), { code: 'SPLIT_MISMATCH' });
   assert.throws(() => freezeQuestions({ ...h.plan, repeats: 0 }), { code: 'PLAN_INVALID' });
-  assert.throws(() => freezeQuestions({ ...h.plan, specialty: 'venture_research' as never }), { code: 'SPECIALTY_UNSUPPORTED' });
+  assert.throws(() => freezeQuestions({ ...h.plan, specialty: 'venture_workflow' as never }), { code: 'SPECIALTY_UNSUPPORTED' });
 });
 
 test('without a verified approval for exactly this run the candidate never starts', async () => {
