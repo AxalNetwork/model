@@ -10,7 +10,7 @@ import { resourceKey, type Verdict } from './detect.ts';
 export type ResourceObservation = {
   schemaVersion: 'axal.resource-observation/1';
   project: string; account: string; resource: string; resourceKind: string; environment: Verdict['environment'];
-  signal: ResourceSignal; comparison: Verdict['kind']; status: 'normal' | 'anomaly' | 'unknown';
+  signal: ResourceSignal; comparison: Exclude<Verdict['kind'], 'drop'>; status: 'normal' | 'anomaly' | 'unknown';
   value: number | null; lowerBound: number | null; threshold: number | null; /** Stored rows behind the value. Null when the source does not say. */ samples: number | null;
   windowFrom: string; windowTo: string; receivedAt: string; staleAt: string;
   ruleDigest: string; evidenceDigest: Sha256Digest; completeness: 'complete' | 'partial'; gap: ResourceGap | null; attribution: 'direct' | 'shared'; source: 'cloudflare-metric' | 'cloudflare-billing';
@@ -38,7 +38,8 @@ export type ReleaseContext = { releases: Readonly<Record<string, ReleaseHistory>
 /** Null when the rule has no place in the record. Nothing else is dropped: development, shared and unbound resources have one here. */
 export function toResourceObservation(v: Verdict, project: string, context: ReleaseContext): ResourceObservation | null {
   const signal = Object.hasOwn(SIGNAL, v.rule) ? SIGNAL[v.rule] : undefined; const [now] = v.evidence;
-  if (!signal || !now) return null;
+  // The shared record has no comparison for a drop, so `traffic.lost` stays here and is counted as `no-signal`.
+  if (!signal || !now || v.kind === 'drop') return null;
   const gap = v.state === 'unknown' ? GAP[v.reason as keyof typeof GAP] ?? 'result-unusable' : now.value.state === 'unknown' ? GAP[now.value.reason.toUpperCase() as keyof typeof GAP] : null;
   return {
     schemaVersion: 'axal.resource-observation/1', project, account: v.account, resource: v.resource, resourceKind: v.resourceKind, environment: v.environment, signal, comparison: v.kind, status: v.state,
