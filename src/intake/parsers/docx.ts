@@ -1,7 +1,7 @@
 import { IntakeError } from '../canonical.ts';
 import { kid, kids, parseXml, walk, type XmlNode } from '../xml.ts';
 import { readZip } from '../zip.ts';
-import { HeadingTrail, type Block, type Parsed } from './types.ts';
+import { HeadingTrail, type Block, type Parsed, type TableRow } from './types.ts';
 
 const TRACKED = new Set(['w:ins', 'w:del', 'w:moveFrom', 'w:moveTo', 'w:rPrChange', 'w:pPrChange']);
 const on = (n: XmlNode | undefined) => !!n && !['0', 'false', 'none'].includes(n.attrs['w:val'] ?? '');
@@ -60,8 +60,8 @@ export function parseDocx(bytes: Uint8Array): Parsed {
   };
 
   const blocks: Block[] = [], trail = new HeadingTrail();
-  let para = 0;
-  const add = (t: string) => { para++; if (t.trim()) blocks.push({ text: t.trim(), heading: trail.path, locator: { kind: 'section', heading: trail.path.at(-1) ?? '', start: para, end: para } }); };
+  let para = 0, table = 0;
+  const add = (t: string, at?: TableRow, columns?: string) => { para++; if (t.trim()) blocks.push({ text: t.trim(), heading: trail.path, locator: { kind: 'section', heading: trail.path.at(-1) ?? '', start: para, end: para, ...(at ? { rows: { from: at, to: at } } : {}) }, ...(columns ? { columns } : {}) }); };
   const visit = (container: XmlNode) => {
     for (const n of kids(container)) {
       if (n.name === 'w:p') {
@@ -70,7 +70,14 @@ export function parseDocx(bytes: Uint8Array): Parsed {
         const t = text(n);
         if (l && t.trim()) { trail.enter(l, t.trim()); para = 0; } else add(t);
       } else if (n.name === 'w:tbl') {
-        for (const r of kids(n, 'w:tr')) add(kids(r, 'w:tc').map((c) => [...walk(c)].filter((x) => x.name === 'w:p').map((x) => text(x)).join(' ').trim()).join(' | '));
+        table++;
+        let row = 0, columns = '';
+        for (const r of kids(n, 'w:tr')) {
+          const t = kids(r, 'w:tc').map((c) => [...walk(c)].filter((x) => x.name === 'w:p').map((x) => text(x)).join(' ').trim()).join(' | '), pr = kid(r, 'w:trPr');
+          add(t, { table, row: ++row }, columns);
+          // Only a row that the author marked as header names the columns. A first row can just as well hold values.
+          if (row === 1 && on(pr && kid(pr, 'w:tblHeader'))) columns = t;
+        }
       } else if (n.name === 'w:sdt') { const c = kid(n, 'w:sdtContent'); if (c) visit(c); }
     }
   };

@@ -1,6 +1,6 @@
 import { IntakeError } from '../canonical.ts';
 import type { Tab } from '../register.ts';
-import { HeadingTrail, type Block, type Parsed } from './types.ts';
+import { HeadingTrail, type Block, type Parsed, type TableRow } from './types.ts';
 
 /** A `documents.get` response, read with suggestions hidden. */
 export function parseGoogleDoc(doc: any): Parsed {
@@ -11,19 +11,26 @@ export function parseGoogleDoc(doc: any): Parsed {
     if (e.inlineObjectElement) warnings.add('image_not_indexed');
     return e.textRun?.content ?? '';
   }).join('');
+  let table = 0;
   const body = (content: any[], tab: string) => {
     const trail = new HeadingTrail();
     if (tab) trail.enter(1, tab);
     const shift = tab ? 1 : 0;
     let para = 0;
-    const add = (t: string) => { para++; if (t.trim()) blocks.push({ text: t.trim(), heading: trail.path, locator: { kind: 'section', heading: trail.path.at(-1) ?? '', start: para, end: para } }); };
+    const add = (t: string, at?: TableRow, columns?: string) => { para++; if (t.trim()) blocks.push({ text: t.trim(), heading: trail.path, locator: { kind: 'section', heading: trail.path.at(-1) ?? '', start: para, end: para, ...(at ? { rows: { from: at, to: at } } : {}) }, ...(columns ? { columns } : {}) }); };
     for (const c of content) {
       if (c.paragraph) {
         const t = paragraph(c.paragraph), style = c.paragraph.paragraphStyle?.namedStyleType ?? '';
         const l = style === 'TITLE' ? 1 : Number(/^HEADING_(\d)$/.exec(style)?.[1] ?? 0);
         if (l && t.trim()) { trail.enter(l + shift, t.trim()); para = 0; } else add(t);
       } else if (c.table) {
-        for (const r of c.table.tableRows ?? []) add((r.tableCells ?? []).map((cell: any) => (cell.content ?? []).map((x: any) => (x.paragraph ? paragraph(x.paragraph) : '')).join(' ').trim()).join(' | '));
+        table++;
+        let row = 0, columns = '';
+        for (const r of c.table.tableRows ?? []) {
+          const t = (r.tableCells ?? []).map((cell: any) => (cell.content ?? []).map((x: any) => (x.paragraph ? paragraph(x.paragraph) : '')).join(' ').trim()).join(' | ');
+          add(t, { table, row: ++row }, columns);
+          if (row === 1 && r.tableRowStyle?.tableHeader === true) columns = t;
+        }
       }
     }
   };

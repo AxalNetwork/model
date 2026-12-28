@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ask, type Answer } from '../index.ts';
+import { bestRow, sameTable } from '../quote.ts';
+import { build } from './corpus.ts';
+import { studio } from './venture.ts';
+
+const NAMES = ['Alder', 'Birch', 'Cedar', 'Elm', 'Fir', 'Hazel', 'Juniper', 'Larch', 'Maple', 'Oak', 'Pine', 'Rowan', 'Spruce', 'Willow', 'Yew', 'Aspen', 'Beech', 'Linden', 'Poplar', 'Sorrel'], NOTE = 'closed to new investors, with a side letter for early backers';
+/** An invented table of 60 rows, long enough to be cut into several passages. */
+const ROWS = NAMES.flatMap((n, i) => ['North', 'South', 'West'].map((s, j) => [`${n} ${s}`, `${1 + (i % 3)}.${j + 1}%`, `${15 + (i % 5)}%`, `${2019 + j + (i % 4)}`, NOTE]));
+const TEXT = ['# Funds', '', '| Fund | Management fee | Carried interest | Vintage | Notes |', '|---|---|---|---|---|', ...ROWS.map((r) => `| ${r.join(' | ')} |`), '', '## Meetings', '', 'Early backers meet the committee in March.'].join('\n');
+const { options } = build(':memory:', [{ id: 'funds', lane: 'research', title: 'Funds', text: TEXT }]);
+const quotes = (a: Answer) => a.claims.flatMap((c) => c.citations.map((x) => x.quote)).join('\n');
+
+test('each row of a long table answers for itself, also where the table was cut', async () => {
+  // A shorter table keeps its header row in the quote, where the column names could outweigh the row.
+  const few = ROWS.slice(0, 36).map((r) => [r[0]!, r[1]!, r[2]!, NOTE]), short = ['# Funds', '', '| Fund | Management fee | Carried interest | Notes |', '|---|---|---|---|', ...few.map((r) => `| ${r.join(' | ')} |`)].join('\n');
+  for (const [rows, o] of [[ROWS, options], [few, build(':memory:', [{ id: 'funds', lane: 'research', title: 'Funds', text: short }]).options]] as const) for (const column of ['management fee', 'carried interest']) for (const r of rows) {
+    const a = await ask(`What is the ${column} of ${r[0]}?`, o);
+    assert.equal(a.status, 'answered', `${column} of ${r[0]}`);
+    assert.ok(quotes(a).includes(`| ${r[0]} | ${r[1]} | ${r[2]} |`), `${column} of ${r[0]}`);
+  }
+});
+
+test('a row or a column that the table does not have is not made up, and prose beside it still answers', async () => {
+  for (const q of ['What is the management fee of Walnut North?', 'What is the hurdle rate of Elm South?']) assert.equal((await ask(q, options)).status, 'abstained', q);
+  // Rows of the table hold some of these words too. A passage without a table is not measured by them.
+  assert.match(quotes(await ask('When do early backers meet the committee?', options)), /in March/);
+});
+
+test('a better row in another document does not silence this one', async () => {
+  // The same columns, and a row with more words of the question. Two documents disagree, and a reader has to see both.
+  const terms = '# Terms\n\n| Fund | Management fee | Carried interest | Vintage | Notes |\n|---|---|---|---|---|\n| Rowan South | 9.9% | 18% | 2021 | management fee under review |';
+  const a = await ask('What is the management fee of Rowan South?', build(':memory:', [{ id: 'funds', lane: 'research', title: 'Funds', text: TEXT }, { id: 'terms', lane: 'research', title: 'Terms', text: terms }]).options);
+  assert.deepEqual([a.reason, a.conflicts.map((c) => [c.a.sourceId, c.b.sourceId].sort())], ['conflicting_evidence', [['funds', 'terms']]]);
+});
+
+test('another table of the same document does not silence this one', async () => {
+  // In studio a, the table of Workers holds more words of this question in one row than the table of queues, which has the figure and contradicts the guide.
+  const { options: o } = studio('a'), a = await ask('How often is an intake-events message retried before it goes to the dead letter queue?', o);
+  assert.deepEqual([a.status, a.reason, a.conflicts.map((c) => [c.a.sourceId, c.b.sourceId])], ['abstained', 'conflicting_evidence', [['v-queue-runbook', 'v-worker-inventory']]]);
+});
+
+test('a quote that starts at a table takes its column names in', async () => {
+  assert.match(quotes(await ask('What percentage of salary does the company pay into the pension?', studio('b').options)), /^(?!\| ?---)[\s\S]*\| Benefit \| What you get \| From when \|\n/);
+});
+
+test('pieces of one table are known by their column names, and a header row is no answer', () => {
+  const first = { heading: ['Funds'], text: '| Fund | Fee |\n|---|---|\n| Alder | 1% |' }, next = { heading: ['Funds', '| Fund | Fee |'], text: '| Birch | 2% |' }, other = { heading: ['Funds', '| Fund | Owner |'], text: '| Alder | Ada |' }, prose = { heading: ['Funds'], text: 'Fund Alder is closed.' };
+  assert.deepEqual([[first, next], [next, first], [next, next], [first, other], [other, next], [first, prose], [next, prose], [prose, prose]].map(([a, b]) => sameTable(a!, b!)), [true, true, true, false, false, false, false, false]);
+  const weights = new Map([['fund', 1], ['fee', 1], ['alder', 3]]);
+  assert.deepEqual([bestRow('fee fund', first.text, weights), bestRow('alder fee', first.text, weights), bestRow('alder', prose.text, weights)], [0, 3, 0]);
+});

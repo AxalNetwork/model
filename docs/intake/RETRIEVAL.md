@@ -13,6 +13,9 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
    fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
    A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
+   Rows of a table in DOCX and Google Docs also carry the number of the table and the row, such as `Fees ¶2-7 (table 1 rows 1-6)`.
+   A long table is cut into passages. One that begins inside the table has the column names in its heading, if the file marks the header row.
+   The passage and the quote are chosen by the row that holds most of the question, not by words spread over several rows.
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
