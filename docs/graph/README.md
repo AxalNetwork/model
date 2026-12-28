@@ -260,6 +260,8 @@ the index parsed 104 files and linked 122 of 20,441 in 10.5 s in all, with `extr
 repeats this comparison over 25 random edits with a fixed seed. A cold build peaks at about 2.5 GB of memory, the
 database is 251 MB, and a query takes 2 to 5 s from the command line, including opening the file.
 
+These are the figures of the versions named. [`PERFORMANCE.md`](PERFORMANCE.md) has the present ones, before and after, with what was slow.
+
 ## Limits
 
 - A static edge does not say that code runs. Calls through values, dependency injection and reflection are not followed.

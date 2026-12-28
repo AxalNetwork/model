@@ -2,7 +2,7 @@
 import { AxalError, openDatabase, type Clock, type Database } from '#shared';
 import type { SourceRef } from '../mirror/index.ts';
 import { SOURCE_REF_SCHEMA } from '../mirror/index.ts';
-import { matchPath, type Applied } from './compose.ts';
+import { matchPath, PathIndex, type Applied } from './compose.ts';
 import { GRAPH_SCHEMA, type ApplicableTest, type EdgeKind, type EndpointView, type GraphEdge, type MiddlewareUse, type PageView, type RouteView, type ToolView, type GraphInfo, type GraphQueries, type ImpactedFile, type QueryResult, type SymbolNode, type SymbolUse, type SymbolQuery } from './contract.ts';
 import { EDGE_KINDS, EDGE_SELECT, edgeRow, type EdgeRow } from './store.ts';
 
@@ -11,6 +11,7 @@ const DEFAULT_LIMIT = 500;
 type Gap = QueryResult<never>['gaps'][number];
 /** One file that uses another, and the first place where it does. */
 interface FileHit { path: number; kind: EdgeKind; span: EdgeRow['span']; at: string }
+interface FileFact { path: string; status: ImpactedFile['status']; role: string; dynamicCalls: number }
 
 export class Graph implements GraphQueries {
   private readonly db: Database;
@@ -79,9 +80,30 @@ export class Graph implements GraphQueries {
     }
     return [...found].map(([reason, { count, rows }]) => ({ reason, count, examples: rows.map((row) => this.edge(row).ref) })).sort((x, y) => y.count - x.count || (x.reason < y.reason ? -1 : 1));
   }
-  private excluded(): Gap[] {
+  private sourceGaps: { excluded: number; broken: number } | null = null;
+  /** Files that every traversal lacks. They are the same for each question, so they are counted once. */
+  private missing(): NonNullable<Graph['sourceGaps']> {
+    if (this.sourceGaps) return this.sourceGaps;
     const row = this.db.get("SELECT count(*) AS n FROM files WHERE exclusion IS NOT NULL AND status IN ('production', 'staged', 'unknown') AND language IN ('typescript', 'tsx', 'javascript', 'jsx', 'python', 'sql')")!;
-    return Number(row['n']) ? [{ reason: 'source files excluded from the index', count: Number(row['n']), examples: [] }] : [];
+    const broken = this.db.get("SELECT count(*) AS n FROM files WHERE problems LIKE '%\"syntax-error\"%' OR problems LIKE '%\"parser-unavailable\"%' OR problems LIKE '%\"too-deep\"%'")!;
+    return this.sourceGaps = { excluded: Number(row['n']), broken: Number(broken['n']) };
+  }
+  private excluded(): Gap[] {
+    const { excluded } = this.missing();
+    return excluded ? [{ reason: 'source files excluded from the index', count: excluded, examples: [] }] : [];
+  }
+  private facts: Map<number, FileFact> | null = null;
+  /** What a traversal asks of each file it reaches, read once. */
+  private file(id: number): FileFact {
+    if (!this.facts) {
+      this.facts = new Map();
+      for (const row of this.db.all('SELECT f.path AS id, n.text AS path, f.blob, f.status, f.role, f.dynamic_calls FROM files f JOIN names n ON n.id = f.path')) {
+        const path = row['path'] as string;
+        this.blobs.set(path, row['blob'] as string);
+        this.facts.set(Number(row['id']), { path, status: row['status'] as FileFact['status'], role: row['role'] as string, dynamicCalls: Number(row['dynamic_calls']) });
+      }
+    }
+    return this.facts.get(id)!;
   }
   private knownFile(path: string): number {
     const row = this.db.get('SELECT f.path AS id FROM files f JOIN names n ON n.id = f.path WHERE n.text = ?', [path]);
@@ -126,8 +148,7 @@ export class Graph implements GraphQueries {
   private links: { users: Map<number, FileHit[]>; tests: Map<number, FileHit[]> } | null = null;
   private fileLinks(): NonNullable<Graph['links']> {
     if (this.links) return this.links;
-    const names = new Map(this.db.all('SELECT n.id, n.text FROM files f JOIN names n ON n.id = f.path').map((row) => [Number(row['id']), row['text'] as string]));
-    const hit = (row: Record<string, unknown>): FileHit => ({ path: Number(row['path']), kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: names.get(Number(row['path']))! });
+    const hit = (row: Record<string, unknown>): FileHit => ({ path: Number(row['path']), kind: EDGE_KINDS[Number(row['kind'])]!, span: [Number(row['l1']), Number(row['l2']), Number(row['b1']), Number(row['b2'])], at: this.file(Number(row['path'])).path });
     const group = (rows: Record<string, unknown>[], by: string): Map<number, FileHit[]> => {
       const out = new Map<number, FileHit[]>();
       for (const row of rows) { const key = Number(row[by]); const list = out.get(key); if (list) list.push(hit(row)); else out.set(key, [hit(row)]); }
@@ -158,14 +179,13 @@ export class Graph implements GraphQueries {
 
   private reach(paths: string[], maxDistance: number): { found: Map<number, ImpactedFile>; cut: Gap[] } {
     const found = new Map<number, ImpactedFile>();
-    const status = (id: number): ImpactedFile['status'] => this.db.get('SELECT status FROM files WHERE path = ?', [id])!['status'] as ImpactedFile['status'];
     let frontier: number[] = [];
-    for (const path of [...new Set(paths)].sort()) { const id = this.knownFile(path); found.set(id, { path, status: status(id), distance: 0, via: [] }); frontier.push(id); }
+    for (const path of [...new Set(paths)].sort()) { const id = this.knownFile(path); found.set(id, { path, status: this.file(id).status, distance: 0, via: [] }); frontier.push(id); }
     for (let distance = 1; distance <= maxDistance && frontier.length; distance += 1) {
       const next: number[] = [];
       for (const id of frontier) for (const hit of this.dependants(id)) {
         if (found.has(hit.path)) continue;
-        found.set(hit.path, { path: hit.at, status: status(hit.path), distance, via: [...found.get(id)!.via, { path: hit.at, edge: hit.kind, ref: this.ref(hit.at, hit.span) }] });
+        found.set(hit.path, { path: hit.at, status: this.file(hit.path).status, distance, via: [...found.get(id)!.via, { path: hit.at, edge: hit.kind, ref: this.ref(hit.at, hit.span) }] });
         next.push(hit.path);
       }
       frontier = next;
@@ -178,10 +198,10 @@ export class Graph implements GraphQueries {
   private reachGaps(paths: string[]): Gap[] {
     // Tests are results here, so what their imports hide matters as well.
     const gaps = [...this.gaps(k('imports'), null, true), ...this.excluded()];
-    const broken = Number(this.db.get("SELECT count(*) AS n FROM files WHERE problems LIKE '%\"syntax-error\"%' OR problems LIKE '%\"parser-unavailable\"%' OR problems LIKE '%\"too-deep\"%'")!['n']);
+    const { broken } = this.missing();
     if (broken) gaps.push({ reason: 'files that could not be parsed completely', count: broken, examples: [] });
     let dynamic = 0;
-    for (const path of paths) dynamic += Number(this.db.get('SELECT dynamic_calls AS n FROM files WHERE path = ?', [this.knownFile(path)])!['n']);
+    for (const path of paths) dynamic += this.file(this.knownFile(path)).dynamicCalls;
     if (dynamic) gaps.push({ reason: 'calls inside the changed files on values whose type is not stated', count: dynamic, examples: [] });
     return gaps;
   }
@@ -196,7 +216,7 @@ export class Graph implements GraphQueries {
     const { found: reached, cut } = this.reach(paths, Math.max(0, maxDistance - 1));
     const out = new Map<string, ApplicableTest>();
     for (const [id, file] of [...reached].sort((a, b) => a[1].distance - b[1].distance)) {
-      if (this.db.get("SELECT 1 FROM files WHERE path = ? AND role = 'test'", [id]) && !out.has(file.path)) out.set(file.path, { path: file.path, relation: file.distance <= 1 ? 'direct' : 'transitive', distance: file.distance, ref: file.via.at(-1)?.ref ?? this.ref(file.path, [1, 1, 0, 0]), via: file.via });
+      if (this.file(id).role === 'test' && !out.has(file.path)) out.set(file.path, { path: file.path, relation: file.distance <= 1 ? 'direct' : 'transitive', distance: file.distance, ref: file.via.at(-1)?.ref ?? this.ref(file.path, [1, 1, 0, 0]), via: file.via });
       for (const hit of this.fileLinks().tests.get(id) ?? []) {
         const distance = file.distance + 1;
         const known = out.get(hit.at);
@@ -302,10 +322,12 @@ export class Graph implements GraphQueries {
     return this.result(config === undefined ? edges : edges.filter((edge) => edge.to === config), DEFAULT_LIMIT, config !== undefined && lost.length ? [{ reason: 'deployments whose configuration is computed or absent', count: lost.length, examples: lost.slice(0, 3).map((edge) => edge.ref) }] : []);
   }
 
-  private served: Record<string, unknown>[] | null = null;
+  private served: PathIndex<Record<string, unknown>> | null = null;
   route(method: string, path: string): QueryResult<RouteView> {
     const wanted = method.toUpperCase();
-    const rows = this.served ??= this.db.all('SELECT a.text AS app, EXISTS (SELECT 1 FROM nodes an JOIN files af ON af.path = an.path WHERE an.id = e.app AND af.role = \'test\') AS testing, e.method, e.path, e.route, e.mounts, e.middleware, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq');
+    const served = this.served ??= new PathIndex(this.db.all('SELECT a.text AS app, EXISTS (SELECT 1 FROM nodes an JOIN files af ON af.path = an.path WHERE an.id = e.app AND af.role = \'test\') AS testing, e.method, e.path, e.route, e.mounts, e.middleware, r.text AS route_id FROM endpoints e JOIN names a ON a.id = e.app JOIN names r ON r.id = e.route JOIN files f ON f.path = (SELECT path FROM nodes WHERE id = e.route) WHERE f.role != \'test\' ORDER BY a.text, e.seq'), (row) => row['path'] as string);
+    // Only these can surely match, so the many thousand others are not compared.
+    const rows = served.surely(path);
     // A test may mount a production router in an app of its own. That app is an answer only when no other has the route.
     const ships = rows.filter((row) => !row['testing']);
     const others = [...new Set(rows.filter((row) => matchPath(row['path'] as string, path) === 2).map((row) => row['method'] as string))].sort();
