@@ -2,7 +2,7 @@ import { AxalError, digestOf, nowUtc, type Clock } from '../contracts.ts';
 import { credentialGap, profileGaps } from '../security/access.ts';
 import { CursorBox, type PageState } from '../security/cursor.ts';
 import { jurisdictionsOf, parseProfile, resolve, scopeOf, type Resolved } from '../security/profile.ts';
-import { exhaustedMs, refusedMs } from '../security/rate.ts';
+import { adviceMs, exhaustedMs, refusedMs } from '../security/rate.ts';
 import { at, checkContent, isObject, itemsOf, parseBody, Refusal } from '../security/response.ts';
 import { assertAudience, inputSchemaOf, outputSchemaOf, validatorsOf, type Registry } from './define.ts';
 import { HostRecords, type HostAnswer, type HostReader } from './host-records.ts';
@@ -126,6 +126,7 @@ function createEngine(options: ConnectorOptions): Connector {
       },
       answered() { if (!over) outcome = 'answered'; },
       end() {
+        if (over) return;
         over = true;
         if (outcome === 'unknown') used.unknown += 1;
         // A request that cannot be settled stays counted, which is the safe side.
@@ -213,7 +214,7 @@ function createEngine(options: ConnectorOptions): Connector {
     let answer: Record<string, unknown>;
     try { answer = parseBody(body); } catch (error) {
       if (status === 429) return limited([]);
-      if (status >= 500) return refuse('PROVIDER_UNAVAILABLE');
+      if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', adviceMs(headers) || null);
       throw error;
     }
     const errors = Array.isArray(answer['errors']) ? answer['errors'] : [];
@@ -222,7 +223,7 @@ function createEngine(options: ConnectorOptions): Connector {
     if (status === 401 || codes.includes(10000)) credentials.rejected?.(credentialRef);
     if (status === 401 || status === 403 || codes.includes(10000)) return refuse('PROVIDER_AUTH', null, codes);
     if (status === 404) return refuse('NOT_FOUND', null, codes);
-    if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', null, codes);
+    if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', adviceMs(headers) || null, codes);
     if (status >= 400) return refuse('PROVIDER_REFUSED', null, codes);
     if (status !== 200) return refuse('RESPONSE_MALFORMED');
     if (op.request.protocol === 'graphql') {
@@ -272,7 +273,7 @@ function createEngine(options: ConnectorOptions): Connector {
     return next;
   }
 
-  async function run(op: Operation, r: Resolved, receipt: string, start: PageState, context: unknown, given: Record<string, unknown>, signal: AbortSignal | undefined, used: Used): Promise<{ data: OperationData; withheld: number }> {
+  async function run(op: Operation, r: Resolved, receipt: string, start: PageState, context: unknown, given: Record<string, unknown>, signal: AbortSignal | undefined, used: Used, first: Ticket): Promise<{ data: OperationData; withheld: number }> {
     // Time passes between requests. What was allowed before may not be now, so this runs before and after each one.
     const check = (): void => {
       if (authorization.recheck(receipt) !== null) refuse('AUTHORITY_ENDED');
@@ -292,7 +293,7 @@ function createEngine(options: ConnectorOptions): Connector {
     let state: PageState | null = start;
     do {
       const page = state.page;
-      const answer = await send(op, r, pageQuery(op, state, size), signal, check, (attempt) => takeTicket(op, r, receipt, page, attempt, used));
+      const answer = await send(op, r, pageQuery(op, state, size), signal, check, (attempt) => (page === start.page && attempt === 1 ? first : takeTicket(op, r, receipt, page, attempt, used)));
       check();
       const got = itemsOf(op, answer, r, own);
       items.push(...got.items); withheld += got.withheld;
@@ -334,8 +335,14 @@ function createEngine(options: ConnectorOptions): Connector {
       if (!verdict.allowed) return refuse(authorityCode(verdict.code));
       entry = { ...entry, authorization: verdict.receipt };
       running += 1; held = true;
-      await prepare(r.target.credentialRef, signal);
-      const { data, withheld } = await run(op, r, verdict.receipt, start, context, given, signal, used);
+      // Before the credential, whose check would take a place that others need for a task that may send nothing.
+      const first = takeTicket(op, r, verdict.receipt, start.page, 1, used);
+      let done: { data: OperationData; withheld: number };
+      try {
+        await prepare(r.target.credentialRef, signal);
+        done = await run(op, r, verdict.receipt, start, context, given, signal, used, first);
+      } finally { first.end(); }
+      const { data, withheld } = done;
       if (signal?.aborted) refuse('CANCELLED');
       // The number of withheld items stays in the audit log. It would tell the caller that they exist.
       const receipt = audit.record({ ...entry, outcome: 'OK', items: data.items.length, withheld, ...spent(used), answerDigest: digestOf(data) });
