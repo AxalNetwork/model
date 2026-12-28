@@ -21,6 +21,7 @@ Import from [`index.ts`](../../src/workflows/map/index.ts). The types are in [`c
 | `coverRoutes`, `joinCoverage`, `renderCoverage` | `cover`, `coverage` | Traces every route of the Worker, and reports by [part of the platform](#every-route) |
 | `isolationOf`, `standingOf` | `standing` | Whether each statement [stays with one tenant](#one-tenant-or-every-row), and what is built, planned or not known |
 | `rowTies`, `sweepRows` | `rows`, `sweep`, `swept` | Follows each value of a statement and says [whose value it is](#whose-value-it-is), for one route or for all |
+| `evidenceChain`, `requestChain` | `chain`, `chains`, `chained` | [From the page to the tests](CHAINS.md): five questions, each with its evidence and what to read next |
 | `readClaims`, `checkClaims` | `claims` | Compares [what planning documents say](#planned-or-built) with the routes that exist |
 | `analyseWorkflow`, `admitAnalysis` | `analyse` | The [venture-workflow analyst](#venture-workflow-analyst): a cited analysis, and the check of one that somebody else made |
 | `routeChecks` | `ask` | Answers questions such as "what does POST /api/x check?" in the graph's question interface |

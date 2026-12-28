@@ -5,7 +5,7 @@ export { STUDIOOS_CONVENTIONS, type Conventions } from './conventions.ts';
 export { Graph } from './query.ts';
 export { sqlClauses, type SqlClause } from './extract/sql.ts';
 export { sqlSlots, type SqlSlot, type SqlSlots } from './extract/slots.ts';
-export { ANSWER_SCHEMA, answerQuestion, QUESTION_FORMS, type EngineeringAnswer, type RouteChecks, type Statement } from './answer.ts';
+export { ANSWER_SCHEMA, answerQuestion, QUESTION_FORMS, type AnswerOptions, type EngineeringAnswer, type RequestChain, type RouteChecks, type Statement } from './answer.ts';
 export { RECOMMENDATION_SCHEMA, recommendTests, type Change, type RecommendedTest, type TestRecommendation } from './recommend.ts';
 export { changedSymbols, type ChangedSymbols } from './changed.ts';
 export { directoryScans, type DirectoryScan, type DirectoryScans } from './scans.ts';

@@ -13,3 +13,4 @@ export { checkClaims, CLAIM_STATUSES, CLAIM_VERDICTS, readClaims, renderClaims, 
 export { holderOf, isolationOf, standingOf, type Holder, type Isolation, type IsolationRow, type Standing, type Tie } from './isolation.ts';
 export { rowTies, type RowTie, type RowTies, type RowValue, type RowVerdict, type ValueStanding } from './rows.ts';
 export { joinSweeps, places, renderSweep, sweepRows, SWEEP_SCHEMA, type Sweep, type SweepRow } from './sweep.ts';
+export { assertChain, CHAIN_LIMITS, CHAIN_SCHEMA, evidenceChain, renderChain, requestChain, requestsOf, type ChainAnswer, type ChainLimits, type ChainOptions, type ChainQuestion, type ChainStep, type EvidenceChain, type Hop, type NextEvidence } from './chain.ts';
