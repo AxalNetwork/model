@@ -1,0 +1,25 @@
+{
+  "schemaVersion": "axal.integration-order/1",
+  "batches": [
+    { "id": "repair", "title": "1. Repair main", "pulls": [185] },
+    { "id": "foundation", "title": "2. Policy, planner, operations and the checks for them", "pulls": [142, 148, 189, 162, 168, 146, 157, 187] },
+    { "id": "answers", "title": "3. Questions with cited answers", "pulls": [181, 194, 155, 193, 195, 172] },
+    { "id": "candidate", "title": "4. The way to a first measured model", "pulls": [167, 184, 186, 209, 197, 201, 210] },
+    { "id": "evaluation", "title": "5. Evaluation and repair cases", "pulls": [150, 154, 160, 163, 173, 204, 207] },
+    { "id": "research", "title": "6. Research, search and memory", "pulls": [156, 158, 177, 180, 182, 183, 188, 198, 200, 202] },
+    { "id": "code", "title": "7. Code graph, workflows and briefs", "pulls": [166, 171, 174, 175, 176, 178, 179, 203, 205, 206, 208] },
+    { "id": "connector", "title": "8. Cloudflare connector", "pulls": [147, 153, 164, 169, 199, 211, 212] },
+    { "id": "observations", "title": "9. Cloudflare inventory, posture and operations", "pulls": [159, 161, 165, 170, 190, 191, 192, 196] }
+  ],
+  "keepBoth": [
+    { "path": "docs/operations/README.md", "owner": "S01", "stated": "The status comment on #1: 148, 155 and 187 each add a row" },
+    { "path": "eval/spec/index.ts", "owner": "S06", "stated": "The packet of S06 on #1, 28 December 2026: both sides only add lines, and both are kept" }
+  ],
+  "requiredTests": [
+    "security/engine.test.ts", "security/threats.test.ts", "security/vectors.test.ts",
+    "src/sandbox/judges-agree.test.ts", "src/sandbox/isolation.test.ts", "src/operations/status.test.ts",
+    "test/integration/answer-rehearsal.test.ts", "test/integration/crash.test.ts", "test/integration/handoff-claim.test.ts", "test/integration/knowledge.test.ts",
+    "test/integration/model-admission.test.ts", "test/integration/packages.test.ts", "test/integration/planner-crash.test.ts", "test/integration/restore.test.ts",
+    "test/integration/review.test.ts", "test/integration/seams.test.ts", "test/integration/stop.test.ts", "packages/cloudflare-connector/testing/boundary.test.ts"
+  ]
+}

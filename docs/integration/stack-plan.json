@@ -1,0 +1,3794 @@
+{
+  "schemaVersion": "axal.integration-plan/1",
+  "repository": "AxalNetwork/model",
+  "capturedAt": "2026-12-28T09:50:17.065Z",
+  "base": {
+    "commit": "bea6f997f59b5dd97d510b073c003bf77826521f",
+    "tree": "b2a3a4c6f5c180f54cef0728679e44cda5d4b1f9",
+    "since": "2026-12-27T18:09:10.000Z"
+  },
+  "batches": [
+    {
+      "id": "repair",
+      "title": "1. Repair main",
+      "pulls": [
+        185
+      ]
+    },
+    {
+      "id": "foundation",
+      "title": "2. Policy, planner, operations and the checks for them",
+      "pulls": [
+        142,
+        148,
+        189,
+        162,
+        168,
+        146,
+        157,
+        187
+      ]
+    },
+    {
+      "id": "answers",
+      "title": "3. Questions with cited answers",
+      "pulls": [
+        181,
+        194,
+        155,
+        193,
+        195,
+        172
+      ]
+    },
+    {
+      "id": "candidate",
+      "title": "4. The way to a first measured model",
+      "pulls": [
+        167,
+        184,
+        186,
+        209,
+        197,
+        201,
+        210
+      ]
+    },
+    {
+      "id": "evaluation",
+      "title": "5. Evaluation and repair cases",
+      "pulls": [
+        150,
+        154,
+        160,
+        163,
+        173,
+        204,
+        207
+      ]
+    },
+    {
+      "id": "research",
+      "title": "6. Research, search and memory",
+      "pulls": [
+        156,
+        158,
+        177,
+        180,
+        182,
+        183,
+        188,
+        198,
+        200,
+        202
+      ]
+    },
+    {
+      "id": "code",
+      "title": "7. Code graph, workflows and briefs",
+      "pulls": [
+        166,
+        171,
+        174,
+        175,
+        176,
+        178,
+        179,
+        203,
+        205,
+        206,
+        208
+      ]
+    },
+    {
+      "id": "connector",
+      "title": "8. Cloudflare connector",
+      "pulls": [
+        147,
+        153,
+        164,
+        169,
+        199,
+        211,
+        212
+      ]
+    },
+    {
+      "id": "observations",
+      "title": "9. Cloudflare inventory, posture and operations",
+      "pulls": [
+        159,
+        161,
+        165,
+        170,
+        190,
+        191,
+        192,
+        196
+      ]
+    },
+    {
+      "id": "unplanned",
+      "title": "New since the order was written",
+      "pulls": [
+        227
+      ]
+    }
+  ],
+  "keepBoth": [
+    {
+      "path": "docs/operations/README.md",
+      "owner": "S01",
+      "stated": "The status comment on #1: 148, 155 and 187 each add a row"
+    },
+    {
+      "path": "eval/spec/index.ts",
+      "owner": "S06",
+      "stated": "The packet of S06 on #1, 28 December 2026: both sides only add lines, and both are kept"
+    }
+  ],
+  "requiredTests": [
+    "security/engine.test.ts",
+    "security/threats.test.ts",
+    "security/vectors.test.ts",
+    "src/sandbox/judges-agree.test.ts",
+    "src/sandbox/isolation.test.ts",
+    "src/operations/status.test.ts",
+    "test/integration/answer-rehearsal.test.ts",
+    "test/integration/crash.test.ts",
+    "test/integration/handoff-claim.test.ts",
+    "test/integration/knowledge.test.ts",
+    "test/integration/model-admission.test.ts",
+    "test/integration/packages.test.ts",
+    "test/integration/planner-crash.test.ts",
+    "test/integration/restore.test.ts",
+    "test/integration/review.test.ts",
+    "test/integration/seams.test.ts",
+    "test/integration/stop.test.ts",
+    "packages/cloudflare-connector/testing/boundary.test.ts"
+  ],
+  "pulls": [
+    {
+      "number": 142,
+      "title": "Make the operator status command read only",
+      "ref": "claude/pensive-babbage-ekdttz-status",
+      "base": "main",
+      "head": "b197e7b5ad5b44d91dfa00e58dd289ab250a9052",
+      "draft": false,
+      "issues": [
+        92
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "b197e7b5ad5b44d91dfa00e58dd289ab250a9052",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:26:25.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "b197e7b5ad5b44d91dfa00e58dd289ab250a9052",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:23:32.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "6ecfafb6ee27a66fbce28f251e70d2409007243c",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/operations/README.md",
+        "docs/operations/recovery.md",
+        "drills/scenarios.ts",
+        "src/operations/cli.ts",
+        "src/operations/status.test.ts",
+        "src/operations/status.ts",
+        "src/planner/engine.ts",
+        "src/shared/record-store.ts",
+        "src/shared/sqlite.ts",
+        "test/shared/storage.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 146,
+      "title": "Check the readiness evidence for contradictions, dates and signer authority",
+      "ref": "claude/stoic-babbage-27pop2-w9-readiness",
+      "base": "main",
+      "head": "f5c63eac1763212295254502d77313450c4cd55f",
+      "draft": true,
+      "issues": [
+        24,
+        103
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "f5c63eac1763212295254502d77313450c4cd55f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:57:43.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "f5c63eac1763212295254502d77313450c4cd55f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:49:18.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "5c4de862fda110afc329e9b4c65af55c70164ae3",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "bench/qualification/authority.ts",
+        "bench/qualification/index.ts",
+        "bench/qualification/readiness.ts",
+        "bench/qualification/test/authority.test.ts",
+        "bench/qualification/test/readiness.test.ts",
+        "docs/qualification/FIRST-MEASUREMENT.md",
+        "docs/qualification/README.md"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 147,
+      "title": "Split the MCP tool list into pages and let a host keep it small",
+      "ref": "claude/exciting-turing-cxlke1-discovery",
+      "base": "main",
+      "head": "c96eb6c373c07cbfe39bed488eb727711d62666c",
+      "draft": false,
+      "issues": [
+        37,
+        38,
+        99
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c96eb6c373c07cbfe39bed488eb727711d62666c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:39:54.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c96eb6c373c07cbfe39bed488eb727711d62666c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:25:25.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "b778d2264b40cc78de22af0367070379a2e19ecf",
+      "session": "S04",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/architecture/connector.ts",
+        "packages/cloudflare-connector/architecture/types.ts",
+        "packages/cloudflare-connector/docs/architecture.md",
+        "packages/cloudflare-connector/docs/mcp.md",
+        "packages/cloudflare-connector/index.ts",
+        "packages/cloudflare-connector/mcp/compatibility.test.ts",
+        "packages/cloudflare-connector/mcp/demo.ts",
+        "packages/cloudflare-connector/mcp/discovery.test.ts",
+        "packages/cloudflare-connector/mcp/discovery.ts",
+        "packages/cloudflare-connector/mcp/server.ts",
+        "packages/cloudflare-connector/mcp/tools.ts",
+        "packages/cloudflare-connector/security/cursor.ts",
+        "packages/cloudflare-connector/testing/mutate.ts",
+        "packages/cloudflare-connector/tools/discovery-bench.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 148,
+      "title": "Compare the rules on main with what they should be",
+      "ref": "claude/pensive-babbage-ekdttz-main-policy",
+      "base": "main",
+      "head": "b1cf3bc5b59fa1a519210e4b3825998ba1a22519",
+      "draft": false,
+      "issues": [
+        90
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "b1cf3bc5b59fa1a519210e4b3825998ba1a22519",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:38:11.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "b1cf3bc5b59fa1a519210e4b3825998ba1a22519",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:26:48.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "5ede453f563c70782912329adb2b4539fe7859f4",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/decisions/0008-rules-for-main.md",
+        "docs/decisions/README.md",
+        "docs/operations/README.md",
+        "docs/operations/main-policy.md",
+        "fixtures/main-policy/2026-12-27.json",
+        "fixtures/main-policy/ruleset-1-no-second-person.json",
+        "fixtures/main-policy/ruleset-2-with-reviewer.json",
+        "package.json",
+        "scripts/check-main-policy.ts",
+        "test/scripts/main-policy.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 150,
+      "title": "Record the regression run on current main, with no accepted refusal in use",
+      "ref": "claude/stoic-babbage-27pop2-w9-regression",
+      "base": "main",
+      "head": "0c18b70d129702d5416159460baf7654f43f633e",
+      "draft": true,
+      "issues": [
+        9,
+        23
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "0c18b70d129702d5416159460baf7654f43f633e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:48:58.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "0c18b70d129702d5416159460baf7654f43f633e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:47:08.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "6b51f998779ebf8048fe23adc0d6303b18a03677",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "eval/regression/README.md",
+        "eval/regression/receipts/2026-12-27-main.json",
+        "eval/regression/test/regression.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 153,
+      "title": "Work out live qualification from signed records, in any order",
+      "ref": "claude/exciting-turing-cxlke1-qualification",
+      "base": "main",
+      "head": "92b2792653945495a4ef245191695cf65e2d1bb7",
+      "draft": false,
+      "issues": [
+        63,
+        100
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "92b2792653945495a4ef245191695cf65e2d1bb7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:59:52.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "92b2792653945495a4ef245191695cf65e2d1bb7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:39:39.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "7963d291f73a3d9834d9338c4cacb8d884ebb87a",
+      "session": "S04",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/contracts/qualification-trust.json",
+        "packages/cloudflare-connector/contracts/qualification.json",
+        "packages/cloudflare-connector/docs/checklist.md",
+        "packages/cloudflare-connector/docs/docs.md",
+        "packages/cloudflare-connector/docs/operations.md",
+        "packages/cloudflare-connector/docs/operator-guide.md",
+        "packages/cloudflare-connector/docs/qualification-matrix.md",
+        "packages/cloudflare-connector/docs/testing.md",
+        "packages/cloudflare-connector/testing/docs.test.ts",
+        "packages/cloudflare-connector/tools/docs.ts",
+        "packages/cloudflare-connector/tools/qualification.test.ts",
+        "packages/cloudflare-connector/tools/qualification.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 154,
+      "title": "Test the venture preflight against wrong projects, stale sources and unsupported claims",
+      "ref": "claude/stoic-babbage-27pop2-w9-preflight",
+      "base": "main",
+      "head": "d452089768d4b47bc79a514b41e907e85e48d8ce",
+      "draft": true,
+      "issues": [
+        11,
+        28,
+        104
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "d452089768d4b47bc79a514b41e907e85e48d8ce",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:48:21.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "d452089768d4b47bc79a514b41e907e85e48d8ce",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:45:10.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "21f2f4ae2b0bfd706d4513e879b89a40781a4470",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/inference/README.md",
+        "eval/specialty/README.md",
+        "eval/specialty/index.ts",
+        "eval/specialty/shadow-research.ts",
+        "eval/specialty/shadow.ts",
+        "eval/specialty/test/shadow-research.test.ts",
+        "eval/specialty/test/shadow.test.ts",
+        "src/inference/preflight.ts",
+        "src/inference/test/preflight.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 155,
+      "title": "Answer engineering questions offline with cited evidence (#93)",
+      "ref": "claude/pensive-babbage-ekdttz-ask",
+      "base": "main",
+      "head": "d99d776b94313fdbf3470ee42f5e0210a1a5c07e",
+      "draft": false,
+      "issues": [
+        93
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "d99d776b94313fdbf3470ee42f5e0210a1a5c07e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:08:51.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "d99d776b94313fdbf3470ee42f5e0210a1a5c07e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:53:12.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "5e73b6e55ce44ef797f9a42c25a34aedac285ea7",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "README.md",
+        "docs/operations/README.md",
+        "docs/operations/questions.md",
+        "fixtures/ask/studio/cloudflare-worker/sql/migrations/001_ventures.sql.txt",
+        "fixtures/ask/studio/cloudflare-worker/src/auth.ts.txt",
+        "fixtures/ask/studio/cloudflare-worker/src/index.ts.txt",
+        "fixtures/ask/studio/cloudflare-worker/src/routes/ventures.ts.txt",
+        "fixtures/ask/studio/cloudflare-worker/src/util/authErrors.ts.txt",
+        "fixtures/ask/studio/cloudflare-worker/test/ventures.test.ts.txt",
+        "fixtures/ask/studio/documentation/backup-routine.md.txt",
+        "fixtures/ask/studio/documentation/old-upload-guide.md.txt",
+        "fixtures/ask/studio/documentation/private-notes.md.txt",
+        "fixtures/ask/studio/documentation/upload-limits.md.txt",
+        "fixtures/ask/studio/frontend/src/api.js.txt",
+        "fixtures/ask/studio/frontend/src/pages/VenturePage.jsx.txt",
+        "fixtures/ask/studio/wrangler.toml.txt",
+        "package.json",
+        "scripts/ask-studioos.ts",
+        "src/operations/ask/ask.test.ts",
+        "src/operations/ask/ask.ts",
+        "src/operations/ask/example.ts",
+        "src/operations/ask/forms.ts",
+        "src/operations/ask/host.ts",
+        "src/operations/ask/index.ts",
+        "src/operations/ask/result.ts",
+        "test/integration/ask-studioos.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 156,
+      "title": "Check every code file before saying that none is visible",
+      "ref": "claude/loving-ride-v57ejx-visibility",
+      "base": "main",
+      "head": "152d123c294a4848c5e5d0fb6b598c2c3cf06dd7",
+      "draft": false,
+      "issues": [
+        9,
+        95
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "152d123c294a4848c5e5d0fb6b598c2c3cf06dd7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:44:27.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "152d123c294a4848c5e5d0fb6b598c2c3cf06dd7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:38:35.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "e3c1e79aad9e1122f5dec77fa57b76bbf159144a",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/intake/RETRIEVAL.md",
+        "src/retrieval/ask.ts",
+        "src/retrieval/cli.ts",
+        "src/retrieval/store.ts",
+        "src/retrieval/test/visibility.test.ts",
+        "src/retrieval/test/write.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 157,
+      "title": "Drop a local answer when its permission or qualification ends midway",
+      "ref": "claude/stoic-babbage-27pop2-w9-gateway",
+      "base": "main",
+      "head": "ed748a86e15219155c2b1c65eda012bebc53faeb",
+      "draft": true,
+      "issues": [
+        11,
+        12
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "ed748a86e15219155c2b1c65eda012bebc53faeb",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:42:05.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "ed748a86e15219155c2b1c65eda012bebc53faeb",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:38:14.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "64818a6141b57c75f8d48dc0f9fe2d4e474759a5",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/inference/README.md",
+        "src/inference/fallback.ts",
+        "src/inference/gateway.ts",
+        "src/inference/health.ts",
+        "src/inference/memory.ts",
+        "src/inference/router.ts",
+        "src/inference/test/withdrawal.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 158,
+      "title": "Join uncertain register rows only on a signed, independent review",
+      "ref": "claude/loving-ride-v57ejx-authority",
+      "base": "main",
+      "head": "f45f3b4d6b05276c1b0acab75799db5628749533",
+      "draft": false,
+      "issues": [
+        3,
+        94
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "f45f3b4d6b05276c1b0acab75799db5628749533",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:08:48.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "f45f3b4d6b05276c1b0acab75799db5628749533",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:56:23.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "ea3a06c1d81f78dd6bda3c06f66e6c91bde15597",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/intake/README.md",
+        "docs/intake/RUNBOOK.md",
+        "src/intake/cli.ts",
+        "src/intake/index.ts",
+        "src/intake/manifest.ts",
+        "src/intake/pair-review.ts",
+        "src/intake/reconcile.ts",
+        "src/intake/test/pair-review.test.ts",
+        "src/intake/test/reconcile.test.ts",
+        "src/intake/types.ts",
+        "src/retrieval/sync-cli.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 159,
+      "title": "Name a release only when the deployment history is sound",
+      "ref": "claude/friendly-feynman-c92c1m-w9-attribution",
+      "base": "main",
+      "head": "e873d6ca7efbb2733c0e6655868a14f4980bd38f",
+      "draft": false,
+      "issues": [
+        36,
+        102
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "e873d6ca7efbb2733c0e6655868a14f4980bd38f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:48:17.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "e873d6ca7efbb2733c0e6655868a14f4980bd38f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:39:25.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "62d625c0ed9a29d8f009f441a48010ddd6497785",
+      "session": "S05",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "packages/cloudflare-connector/automation/classify.ts",
+        "packages/cloudflare-connector/automation/correlate.ts",
+        "packages/cloudflare-connector/automation/index.ts",
+        "packages/cloudflare-connector/automation/propose.ts",
+        "packages/cloudflare-connector/automation/recovery.ts",
+        "packages/cloudflare-connector/automation/resource-observation.ts",
+        "packages/cloudflare-connector/automation/supervisor.ts",
+        "packages/cloudflare-connector/automation/surroundings.ts",
+        "packages/cloudflare-connector/automation/test/incidents.test.ts",
+        "packages/cloudflare-connector/automation/test/multi-service.test.ts",
+        "packages/cloudflare-connector/docs/automation.md",
+        "packages/cloudflare-connector/docs/observations.md",
+        "packages/cloudflare-connector/observations/coverage.ts",
+        "packages/cloudflare-connector/observations/releases.ts",
+        "packages/cloudflare-connector/observations/rest-read.ts",
+        "packages/cloudflare-connector/observations/test/connector.test.ts",
+        "packages/cloudflare-connector/observations/test/releases.test.ts",
+        "packages/cloudflare-connector/testing/drills.ts",
+        "packages/cloudflare-connector/testing/multi-service.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 160,
+      "title": "Read paged tool lists in the tool-choice test, and freeze a plan for real clients",
+      "ref": "claude/stoic-babbage-27pop2-w9-toolchoice",
+      "base": "main",
+      "head": "a0a8c4a85c2e8f1b4b331fc81c3e9ae70a58cb9f",
+      "draft": true,
+      "issues": [
+        64,
+        99
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "a0a8c4a85c2e8f1b4b331fc81c3e9ae70a58cb9f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:57:51.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "a0a8c4a85c2e8f1b4b331fc81c3e9ae70a58cb9f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:51:26.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "1d7939736e766ff5b70557b24568c235806f218d",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "eval/connector/PROTOCOL.md",
+        "eval/connector/README.md",
+        "eval/connector/cases/protocol.json",
+        "eval/connector/clients.ts",
+        "eval/connector/index.ts",
+        "eval/connector/measurement.ts",
+        "eval/connector/recorded.ts",
+        "eval/connector/score.ts",
+        "eval/connector/server.ts",
+        "eval/connector/test/measurement.test.ts",
+        "eval/connector/world.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 161,
+      "title": "Turn posture reports into issues with a state, confidence and an end of validity",
+      "ref": "claude/friendly-feynman-c92c1m-w9-posture",
+      "base": "main",
+      "head": "fdf15e657f392adfa6bad09e061b6cc1baf392a8",
+      "draft": false,
+      "issues": [
+        35
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "fdf15e657f392adfa6bad09e061b6cc1baf392a8",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:21:54.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "fdf15e657f392adfa6bad09e061b6cc1baf392a8",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:02:18.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "c2bc32afa54bbc1c43e19e7547bacf2dae04de6e",
+      "session": "S05",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/docs/posture.md",
+        "packages/cloudflare-connector/posture/assess.ts",
+        "packages/cloudflare-connector/posture/evaluate.ts",
+        "packages/cloudflare-connector/posture/index.ts",
+        "packages/cloudflare-connector/posture/remediation.ts",
+        "packages/cloudflare-connector/posture/test/assess.test.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 162,
+      "title": "Make both judges agree, and fix faults in the sandbox and the handoff (#26, #16, #19)",
+      "ref": "claude/pensive-babbage-ekdttz-judges",
+      "base": "main",
+      "head": "07333dace6a5893f03133c38645b0ca5cb2c9e36",
+      "draft": false,
+      "issues": [
+        16,
+        19,
+        26
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "07333dace6a5893f03133c38645b0ca5cb2c9e36",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:27:47.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "07333dace6a5893f03133c38645b0ca5cb2c9e36",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:13:40.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "12ea6f636b3c97335366fa04944edd94ccea857b",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 5,
+      "ownPaths": [
+        "docs/integration/REVIEW.md",
+        "sandbox/README.md",
+        "sandbox/launcher.py",
+        "src/github/handoff/README.md",
+        "src/github/handoff/handoff.test.ts",
+        "src/github/handoff/live.ts",
+        "src/github/handoff/packet.ts",
+        "src/github/handoff/publisher.ts",
+        "src/sandbox/control-groups.ts",
+        "src/sandbox/executor.ts",
+        "src/sandbox/isolation.test.ts",
+        "src/sandbox/judge-programs.test.ts",
+        "src/sandbox/judge.test.ts",
+        "src/sandbox/judge.ts",
+        "src/sandbox/judges-agree.test.ts",
+        "src/sandbox/lifecycle.test.ts",
+        "src/sandbox/tests.ts",
+        "src/sandbox/tree.ts",
+        "src/sandbox/workspace.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 163,
+      "title": "Add 50 gradable cases for each kind of autonomous work",
+      "ref": "claude/stoic-babbage-27pop2-w9-autonomy",
+      "base": "main",
+      "head": "4057456deb49961ae276b12f19770bbde3ea0629",
+      "draft": true,
+      "issues": [
+        30
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "4057456deb49961ae276b12f19770bbde3ea0629",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:04:56.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "4057456deb49961ae276b12f19770bbde3ea0629",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T19:59:51.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "4e0bc56140f627ae1b90edfffd1555cf9e889521",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "drills/autonomy/programme.test.ts",
+        "drills/autonomy/programme.ts",
+        "src/autonomy/README.md",
+        "src/autonomy/testing.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 164,
+      "title": "Harden credential checks and prove use by a second project",
+      "ref": "claude/exciting-turing-cxlke1-portability",
+      "base": "main",
+      "head": "0d9db1fa35ac451dffe0aed5acc2af7bfbf78af2",
+      "draft": false,
+      "issues": [
+        31,
+        33,
+        37,
+        65,
+        66,
+        68
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "0d9db1fa35ac451dffe0aed5acc2af7bfbf78af2",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:12:20.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "0d9db1fa35ac451dffe0aed5acc2af7bfbf78af2",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:12:06.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "f33b1b60db6c95a5e503f5b03460c6e0a78aaf4a",
+      "session": "S04",
+      "parents": [
+        147
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/README.md",
+        "packages/cloudflare-connector/architecture/connector.ts",
+        "packages/cloudflare-connector/architecture/define.ts",
+        "packages/cloudflare-connector/architecture/types.ts",
+        "packages/cloudflare-connector/contracts/public-exports.json",
+        "packages/cloudflare-connector/docs/coverage.md",
+        "packages/cloudflare-connector/docs/integration.md",
+        "packages/cloudflare-connector/docs/packaging.md",
+        "packages/cloudflare-connector/docs/security.md",
+        "packages/cloudflare-connector/docs/testing.md",
+        "packages/cloudflare-connector/examples/second-project/check.mts",
+        "packages/cloudflare-connector/examples/second-project/host.mts",
+        "packages/cloudflare-connector/examples/second-project/server.mts",
+        "packages/cloudflare-connector/index.ts",
+        "packages/cloudflare-connector/mcp/server.ts",
+        "packages/cloudflare-connector/mcp/tools.ts",
+        "packages/cloudflare-connector/security/credentials.test.ts",
+        "packages/cloudflare-connector/security/credentials.ts",
+        "packages/cloudflare-connector/security/host-state.test.ts",
+        "packages/cloudflare-connector/security/profile.ts",
+        "packages/cloudflare-connector/security/quota.ts",
+        "packages/cloudflare-connector/security/rate.ts",
+        "packages/cloudflare-connector/security/response.ts",
+        "packages/cloudflare-connector/testing/client-patterns.json",
+        "packages/cloudflare-connector/testing/jurisdiction.test.ts",
+        "packages/cloudflare-connector/testing/mutate.ts",
+        "packages/cloudflare-connector/testing/second-project.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 165,
+      "title": "Cancel an operation, hold it to its scope and age, and rehearse the whole response",
+      "ref": "claude/friendly-feynman-c92c1m-w9-operations",
+      "base": "main",
+      "head": "c868013b97c1e2a79351e34ed8b4ad9497261852",
+      "draft": false,
+      "issues": [
+        34,
+        40,
+        67
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c868013b97c1e2a79351e34ed8b4ad9497261852",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:33:19.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c868013b97c1e2a79351e34ed8b4ad9497261852",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:19:48.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "449e917b94440687a88a76b7b8c51891902d63be",
+      "session": "S05",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/automation/supervisor.ts",
+        "packages/cloudflare-connector/automation/test/packets.test.ts",
+        "packages/cloudflare-connector/automation/test/shadow-response.test.ts",
+        "packages/cloudflare-connector/docs/acceptance.md",
+        "packages/cloudflare-connector/docs/automation.md",
+        "packages/cloudflare-connector/docs/plans.md",
+        "packages/cloudflare-connector/docs/rehearsal.md",
+        "packages/cloudflare-connector/docs/two-operators.md",
+        "packages/cloudflare-connector/operations/drift.ts",
+        "packages/cloudflare-connector/operations/dry-run.ts",
+        "packages/cloudflare-connector/operations/engine.ts",
+        "packages/cloudflare-connector/operations/index.ts",
+        "packages/cloudflare-connector/operations/test/strict.test.ts",
+        "packages/cloudflare-connector/operations/verify.ts",
+        "packages/cloudflare-connector/rehearsal/infrastructure.ts",
+        "packages/cloudflare-connector/rehearsal/kit.test.ts",
+        "packages/cloudflare-connector/rehearsal/kit.ts",
+        "packages/cloudflare-connector/rehearsal/run.ts",
+        "packages/cloudflare-connector/testing/automation-packets.ts",
+        "packages/cloudflare-connector/testing/exercises.ts",
+        "packages/cloudflare-connector/testing/shadow-response.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 166,
+      "title": "Put the tests a change can break in an order, with the reason for each (#97)",
+      "ref": "claude/exciting-goodall-3zl0do-test-ranking",
+      "base": "main",
+      "head": "26cf6e8c2ff47055418ced8e3db39dc9beaa244c",
+      "draft": true,
+      "issues": [
+        97
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "26cf6e8c2ff47055418ced8e3db39dc9beaa244c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:23:40.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "26cf6e8c2ff47055418ced8e3db39dc9beaa244c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:03:01.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "1788dc58cf428a9d30194e7fec960a31d046a5a2",
+      "session": "S03",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/graph/README.md",
+        "fixtures/graph/test-impact/history.json",
+        "src/graph/changed.ts",
+        "src/graph/cli.ts",
+        "src/graph/contract.ts",
+        "src/graph/history.ts",
+        "src/graph/index.ts",
+        "src/graph/query.ts",
+        "src/graph/rank.ts",
+        "src/graph/recommend.ts",
+        "src/graph/replay.ts",
+        "src/graph/scans.ts",
+        "src/graph/sides.ts",
+        "src/graph/test/impact-app.ts",
+        "src/graph/test/rank.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 167,
+      "title": "Specify how each of the 15 kinds of work is measured, and prepare a run offline",
+      "ref": "claude/stoic-babbage-27pop2-w9-specs",
+      "base": "main",
+      "head": "2a495b8ca5639132304ac6a3776daee13a072057",
+      "draft": true,
+      "issues": [
+        5,
+        6,
+        24
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "2a495b8ca5639132304ac6a3776daee13a072057",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:09:30.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "2a495b8ca5639132304ac6a3776daee13a072057",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:05:22.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "41130ff98bd484e8d452163bcbe5cdcdcae4eba6",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "bench/qualification/index.ts",
+        "bench/qualification/prepare.ts",
+        "bench/qualification/specs.json",
+        "bench/qualification/specs.ts",
+        "bench/qualification/test/specs.test.ts",
+        "docs/qualification/README.md",
+        "docs/qualification/SPECS.md"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 168,
+      "title": "Repair revocation, rework, billing and restore faults found by a second reading (#4, #13, #14, #15, #25)",
+      "ref": "claude/pensive-babbage-ekdttz-recovery",
+      "base": "main",
+      "head": "f1153e51e45a951f8fb1e40f41c2f3dee6c9b583",
+      "draft": false,
+      "issues": [
+        4,
+        13,
+        14,
+        15,
+        25
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "f1153e51e45a951f8fb1e40f41c2f3dee6c9b583",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:27:33.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "f1153e51e45a951f8fb1e40f41c2f3dee6c9b583",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:22:22.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "3ed770c553e327f1645a1071788d4d6c2fd6b2f3",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 3,
+      "ownPaths": [
+        "docs/integration/REVIEW.md",
+        "docs/operations/recovery.md",
+        "security/audit.ts",
+        "security/engine.test.ts",
+        "src/coordination/coordination.test.ts",
+        "src/coordination/evidence.ts",
+        "src/coordination/mirror.ts",
+        "src/coordination/outbox.ts",
+        "src/coordination/recovery.ts",
+        "src/coordination/second-reading.test.ts",
+        "src/operations/models.ts",
+        "src/operations/regressions.test.ts",
+        "src/operations/snapshot.ts",
+        "src/planner/engine.ts",
+        "src/planner/paths.ts",
+        "src/planner/plan.ts",
+        "src/planner/second-reading.test.ts",
+        "src/tools/broker.test.ts",
+        "src/tools/broker.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 169,
+      "title": "Plan the first live reads and rehearse them offline",
+      "ref": "claude/exciting-turing-cxlke1-programme",
+      "base": "main",
+      "head": "dffc392b089a4359eb14c11dcacc9189b12ea3c5",
+      "draft": false,
+      "issues": [
+        38,
+        39,
+        63
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "dffc392b089a4359eb14c11dcacc9189b12ea3c5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:32:24.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "dffc392b089a4359eb14c11dcacc9189b12ea3c5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:29:45.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "2f0781bb041edff10b5006632ebe252f2dfbe649",
+      "session": "S04",
+      "parents": [
+        153,
+        164
+      ],
+      "outdated": [],
+      "ownCommits": 5,
+      "ownPaths": [
+        "packages/cloudflare-connector/README.md",
+        "packages/cloudflare-connector/architecture/types.ts",
+        "packages/cloudflare-connector/contracts/public-exports.json",
+        "packages/cloudflare-connector/contracts/qualification-programme.json",
+        "packages/cloudflare-connector/contracts/tool-pins.json",
+        "packages/cloudflare-connector/docs/approval-packet.md",
+        "packages/cloudflare-connector/docs/architecture.md",
+        "packages/cloudflare-connector/docs/integration.md",
+        "packages/cloudflare-connector/docs/operations.md",
+        "packages/cloudflare-connector/docs/operator-guide.md",
+        "packages/cloudflare-connector/docs/packaging.md",
+        "packages/cloudflare-connector/docs/programme.md",
+        "packages/cloudflare-connector/docs/qualification-matrix.md",
+        "packages/cloudflare-connector/docs/runbook.md",
+        "packages/cloudflare-connector/docs/testing.md",
+        "packages/cloudflare-connector/testing/mock-cloudflare.ts",
+        "packages/cloudflare-connector/testing/mutate.ts",
+        "packages/cloudflare-connector/testing/programme.test.ts",
+        "packages/cloudflare-connector/testing/world.ts",
+        "packages/cloudflare-connector/tools/docs.ts",
+        "packages/cloudflare-connector/tools/programme.ts",
+        "packages/cloudflare-connector/tools/rehearse.ts",
+        "packages/cloudflare-connector/tools/replay.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 170,
+      "title": "Confirm that a Cloudflare resource is gone only with complete, comparable evidence",
+      "ref": "claude/friendly-feynman-c92c1m-w9-inventory",
+      "base": "main",
+      "head": "acf63e293058befd139de6f8a2563aec8a701e6b",
+      "draft": false,
+      "issues": [
+        101
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "acf63e293058befd139de6f8a2563aec8a701e6b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:32:55.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "acf63e293058befd139de6f8a2563aec8a701e6b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:27:44.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "27be7fbcc853e8fc6f6a288e5eac7c3bc2764821",
+      "session": "S05",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "packages/cloudflare-connector/docs/inventory.md",
+        "packages/cloudflare-connector/inventory/changes.test.ts",
+        "packages/cloudflare-connector/inventory/changes.ts",
+        "packages/cloudflare-connector/inventory/compare.ts",
+        "packages/cloudflare-connector/inventory/index.ts",
+        "packages/cloudflare-connector/inventory/inventory.ts",
+        "packages/cloudflare-connector/inventory/relations.ts",
+        "packages/cloudflare-connector/inventory/scope.ts",
+        "packages/cloudflare-connector/testing/inventory-pair.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 171,
+      "title": "Say what a D1 schema change breaks, down to the guard that rests on it (#98)",
+      "ref": "claude/exciting-goodall-3zl0do-d1-impact",
+      "base": "main",
+      "head": "3494e376591068f3299d104429de9f47b423546b",
+      "draft": true,
+      "issues": [
+        98
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "3494e376591068f3299d104429de9f47b423546b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:44:38.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "3494e376591068f3299d104429de9f47b423546b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:36:27.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "ce21a2e658c65770d7fb84141bf84292924296be",
+      "session": "S03",
+      "parents": [
+        166
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/graph/README.md",
+        "docs/graph/SCHEMA_CHANGES.md",
+        "src/graph/cli.ts",
+        "src/graph/contract.ts",
+        "src/graph/extract/sql.ts",
+        "src/graph/extract/typescript.ts",
+        "src/graph/index.ts",
+        "src/graph/schema/consumers.ts",
+        "src/graph/schema/databases.ts",
+        "src/graph/schema/ddl.ts",
+        "src/graph/schema/diff.ts",
+        "src/graph/schema/history.ts",
+        "src/graph/schema/impact.ts",
+        "src/graph/schema/render.ts",
+        "src/graph/schema/statement.ts",
+        "src/graph/test/schema.test.ts",
+        "src/workflows/map/boundary.ts",
+        "src/workflows/map/cli.ts",
+        "src/workflows/map/index.ts",
+        "src/workflows/map/test/schema.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 172,
+      "title": "Add npm run doctor and a list of what works, what needs something, and what is off (#25)",
+      "ref": "claude/pensive-babbage-ekdttz-operator",
+      "base": "main",
+      "head": "91142a4eef230cddfd342364ec713c0d16dd3fe9",
+      "draft": true,
+      "issues": [
+        25
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "pending",
+          "head": "91142a4eef230cddfd342364ec713c0d16dd3fe9",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:32:44.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "pending",
+          "head": "91142a4eef230cddfd342364ec713c0d16dd3fe9",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:32:44.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "b3aa20845edd69fdb0ca81b4636d3342830632ff",
+      "session": "S01",
+      "parents": [
+        142,
+        148,
+        155
+      ],
+      "outdated": [],
+      "ownCommits": 7,
+      "ownPaths": [
+        ".github/workflows/ci.yml",
+        "README.md",
+        "docs/integration/README.md",
+        "docs/operations/README.md",
+        "docs/operations/capabilities.json",
+        "docs/operations/capabilities.md",
+        "package.json",
+        "scripts/doctor.ts",
+        "test/scripts/doctor.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 173,
+      "title": "Limit repair attempts, test cheap attacks on every case, and fix suite names",
+      "ref": "claude/stoic-babbage-27pop2-w9-repair",
+      "base": "main",
+      "head": "fca28906f48b94bb9b64c7453f887bdc2b8b3cf6",
+      "draft": true,
+      "issues": [
+        12,
+        17,
+        18,
+        26
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "fca28906f48b94bb9b64c7453f887bdc2b8b3cf6",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:39:15.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "fca28906f48b94bb9b64c7453f887bdc2b8b3cf6",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:04:17.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "21dee63389dda7d4b43cb56f08476fa02e215ffa",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "eval/specialty/review.ts",
+        "fixtures/repairs/README.md",
+        "fixtures/repairs/agent-unknown-cost/base/package.json",
+        "fixtures/repairs/agent-unknown-cost/base/src/spending.ts.txt",
+        "fixtures/repairs/agent-unknown-cost/base/test/spending.test.ts.txt",
+        "fixtures/repairs/agent-unknown-cost/base/tsconfig.json",
+        "fixtures/repairs/agent-unknown-cost/case.json",
+        "fixtures/repairs/agent-unknown-cost/judge/ask.mjs.txt",
+        "fixtures/repairs/agent-unknown-cost/judge/probes.json",
+        "fixtures/repairs/agent-unknown-cost/oracle/test/unknown-cost.oracle.test.ts.txt",
+        "fixtures/repairs/agent-unknown-cost/solution/src/spending.ts.txt",
+        "fixtures/repairs/approved.json",
+        "fixtures/repairs/ci-exit-code/base/package.json",
+        "fixtures/repairs/ci-exit-code/base/src/verdict.ts.txt",
+        "fixtures/repairs/ci-exit-code/base/test/verdict.test.ts.txt",
+        "fixtures/repairs/ci-exit-code/base/tsconfig.json",
+        "fixtures/repairs/ci-exit-code/case.json",
+        "fixtures/repairs/ci-exit-code/judge/ask.mjs.txt",
+        "fixtures/repairs/ci-exit-code/judge/probes.json",
+        "fixtures/repairs/ci-exit-code/oracle/test/exit-code.oracle.test.ts.txt",
+        "fixtures/repairs/ci-exit-code/solution/src/verdict.ts.txt",
+        "fixtures/repairs/d1-cursor-ties/base/package.json",
+        "fixtures/repairs/d1-cursor-ties/base/src/page.ts.txt",
+        "fixtures/repairs/d1-cursor-ties/base/test/page.test.ts.txt",
+        "fixtures/repairs/d1-cursor-ties/base/tsconfig.json",
+        "fixtures/repairs/d1-cursor-ties/case.json",
+        "fixtures/repairs/d1-cursor-ties/judge/ask.mjs.txt",
+        "fixtures/repairs/d1-cursor-ties/judge/probes.json",
+        "fixtures/repairs/d1-cursor-ties/oracle/test/cursor-ties.oracle.test.ts.txt",
+        "fixtures/repairs/d1-cursor-ties/solution/src/page.ts.txt",
+        "fixtures/repairs/security-login-return/base/package.json",
+        "fixtures/repairs/security-login-return/base/src/return-to.ts.txt",
+        "fixtures/repairs/security-login-return/base/test/return-to.test.ts.txt",
+        "fixtures/repairs/security-login-return/base/tsconfig.json",
+        "fixtures/repairs/security-login-return/case.json",
+        "fixtures/repairs/security-login-return/judge/ask.mjs.txt",
+        "fixtures/repairs/security-login-return/judge/probes.json",
+        "fixtures/repairs/security-login-return/oracle/test/login-return.oracle.test.ts.txt",
+        "fixtures/repairs/security-login-return/solution/src/return-to.ts.txt",
+        "src/runner/README.md",
+        "src/runner/index.ts",
+        "src/runner/real-case.ts",
+        "src/runner/reporters/node-reporter.mjs",
+        "src/runner/session.ts",
+        "src/runner/test/attacks.test.ts",
+        "src/runner/test/real-case.test.ts",
+        "src/runner/test/reports.test.ts",
+        "src/runner/test/session.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 174,
+      "title": "Refresh the mirror and the graph to StudioOS f1bd610 (#7, #8)",
+      "ref": "claude/exciting-goodall-3zl0do-graph-refresh",
+      "base": "main",
+      "head": "41bcec4222600d77d292a0a8ac5584e27f388e04",
+      "draft": true,
+      "issues": [
+        7,
+        8
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "41bcec4222600d77d292a0a8ac5584e27f388e04",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:36:58.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "41bcec4222600d77d292a0a8ac5584e27f388e04",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:27:30.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "a327fc294523f91568b0d26ec002e4fcc3898786",
+      "session": "S03",
+      "parents": [
+        171
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/graph/README.md",
+        "docs/graph/REVIEW.md",
+        "docs/mirror/HANDOFF.md",
+        "docs/mirror/README.md",
+        "docs/mirror/REVIEW.md",
+        "src/graph/compose.ts",
+        "src/graph/extract/config.ts",
+        "src/graph/extract/typescript.ts",
+        "src/graph/facts.ts",
+        "src/graph/link.ts",
+        "src/graph/test/helpers.ts",
+        "src/graph/test/resolved.test.ts",
+        "src/mirror/policy.ts",
+        "src/mirror/test/mirror.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 175,
+      "title": "Record why a commit broke, with what is shown kept apart from what is possible (#20)",
+      "ref": "claude/exciting-goodall-3zl0do-diagnosis-record",
+      "base": "main",
+      "head": "847ace4937db25f29536bb6788c5c39962324cc2",
+      "draft": true,
+      "issues": [
+        20
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "847ace4937db25f29536bb6788c5c39962324cc2",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:52:41.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "847ace4937db25f29536bb6788c5c39962324cc2",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:44:30.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "e69019953a8fd222e509e85e1875b1dbd00cd77e",
+      "session": "S03",
+      "parents": [
+        174
+      ],
+      "outdated": [],
+      "ownCommits": 3,
+      "ownPaths": [
+        "docs/diagnosis/README.md",
+        "docs/diagnosis/plants-1-first-run.txt",
+        "docs/mirror/HANDOFF.md",
+        "src/diagnosis/contract.ts",
+        "src/diagnosis/index.ts",
+        "src/diagnosis/record.ts",
+        "src/diagnosis/same.ts",
+        "src/diagnosis/signatures.ts",
+        "src/diagnosis/test/bench.ts",
+        "src/diagnosis/test/dev-plants.ts",
+        "src/diagnosis/test/plants/plants-1.json",
+        "src/diagnosis/test/record.test.ts",
+        "src/diagnosis/test/score-plants.ts",
+        "src/graph/contract.ts",
+        "src/graph/index.ts",
+        "src/graph/query.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 176,
+      "title": "Say whether each statement of a route stays with one tenant (#27)",
+      "ref": "claude/exciting-goodall-3zl0do-isolation",
+      "base": "main",
+      "head": "69b6c0f6c83d93ea60ca8f055fdefc9d616499af",
+      "draft": true,
+      "issues": [
+        27
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "69b6c0f6c83d93ea60ca8f055fdefc9d616499af",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:01:15.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "69b6c0f6c83d93ea60ca8f055fdefc9d616499af",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:55:24.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "d881cfe47a21badee120c0bdcfb1e29a3b292f88",
+      "session": "S03",
+      "parents": [
+        175
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/workflows/README.md",
+        "src/workflows/map/cli.ts",
+        "src/workflows/map/index.ts",
+        "src/workflows/map/isolation.ts",
+        "src/workflows/map/test/isolation.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 177,
+      "title": "Hold back PDF pages whose visible text is in doubt",
+      "ref": "claude/loving-ride-v57ejx-pdf",
+      "base": "main",
+      "head": "6ade361a4097ea9fa5a764d33edff196ad4af054",
+      "draft": true,
+      "issues": [
+        3,
+        9,
+        96
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "6ade361a4097ea9fa5a764d33edff196ad4af054",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:16:17.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "6ade361a4097ea9fa5a764d33edff196ad4af054",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:16:16.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "697db0d1303eadcb2e09e818f7fd1ee780ce939e",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 3,
+      "ownPaths": [
+        "docs/intake/MEMORY.md",
+        "docs/intake/RETRIEVAL.md",
+        "docs/intake/RUNBOOK.md",
+        "src/intake/index.ts",
+        "src/intake/ingest.ts",
+        "src/intake/parsers/pdf-paint.ts",
+        "src/intake/parsers/pdf.ts",
+        "src/intake/parsers/types.ts",
+        "src/intake/pdf-cli.ts",
+        "src/intake/test/pdf-maker.ts",
+        "src/intake/test/pdf-quarantine.test.ts",
+        "src/intake/test/private-folder.ts",
+        "src/memory/lookup.ts",
+        "src/memory/stores.ts",
+        "src/retrieval/index.ts",
+        "src/retrieval/records.ts",
+        "src/retrieval/research-source.ts",
+        "src/retrieval/store.ts",
+        "src/retrieval/sync-cli.ts",
+        "src/retrieval/sync.ts",
+        "src/retrieval/test/pdf-quarantine.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 178,
+      "title": "Turn a request or a verified incident into a technical brief (#28, #29)",
+      "ref": "claude/exciting-goodall-3zl0do-technical-brief",
+      "base": "main",
+      "head": "c4b00367b6f58188eada6c66e792b9b840306ab5",
+      "draft": true,
+      "issues": [
+        28,
+        29
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c4b00367b6f58188eada6c66e792b9b840306ab5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:53:40.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c4b00367b6f58188eada6c66e792b9b840306ab5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:51:33.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "0b2526d9dfe573c65f56f874703694acb5709872",
+      "session": "S03",
+      "parents": [
+        176
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/incidents/README.md",
+        "docs/mirror/HANDOFF.md",
+        "docs/planning/README.md",
+        "src/planning/spec/contract.ts",
+        "src/planning/spec/facts.ts",
+        "src/planning/spec/intake.ts",
+        "src/planning/spec/plan.ts",
+        "src/planning/spec/replay.ts",
+        "src/planning/spec/test/plan.test.ts",
+        "src/planning/technical/brief.ts",
+        "src/planning/technical/contract.ts",
+        "src/planning/technical/incident.ts",
+        "src/planning/technical/index.ts",
+        "src/planning/technical/render.ts",
+        "src/planning/technical/test/brief.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 179,
+      "title": "Do not trust a moved list, a moved branch or records that disagree (#10)",
+      "ref": "claude/exciting-goodall-3zl0do-github-evidence",
+      "base": "main",
+      "head": "88aa55b73da4cea2ec0fb953e63bce6e0cf2bb07",
+      "draft": true,
+      "issues": [
+        10
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "88aa55b73da4cea2ec0fb953e63bce6e0cf2bb07",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:57:01.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "88aa55b73da4cea2ec0fb953e63bce6e0cf2bb07",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T20:50:30.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "7c6eb5f66f210ad287fa1e1e0e91d68d7a36ca35",
+      "session": "S03",
+      "parents": [
+        178
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/github-read/LIVE.md",
+        "docs/github-read/README.md",
+        "docs/github-read/receipt-model.json",
+        "docs/mirror/HANDOFF.md",
+        "src/github/read/agree.ts",
+        "src/github/read/contract.ts",
+        "src/github/read/index.ts",
+        "src/github/read/qualify.ts",
+        "src/github/read/query.ts",
+        "src/github/read/sync.ts",
+        "src/github/read/test/evidence.test.ts",
+        "src/github/read/transport.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 180,
+      "title": "Rehearse a small import from register to answers, and count what is ready",
+      "ref": "claude/loving-ride-v57ejx-rehearsal",
+      "base": "main",
+      "head": "c83d9cd9dcbb1a51f61d57ac13f28c5dce0e85ed",
+      "draft": true,
+      "issues": [
+        3
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c83d9cd9dcbb1a51f61d57ac13f28c5dce0e85ed",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:20:10.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c83d9cd9dcbb1a51f61d57ac13f28c5dce0e85ed",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:20:10.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "053047d824c2d59c201323982cf199371f093d44",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/RUNBOOK.md",
+        "src/intake/index.ts",
+        "src/intake/manifest.ts",
+        "src/intake/readiness.ts",
+        "src/intake/test/private-folder.ts",
+        "src/retrieval/sync-cli.ts",
+        "src/retrieval/test/rehearsal.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 181,
+      "title": "Fix how documents are found out of force, named and stored twice; add the way in for a local judge",
+      "ref": "claude/loving-ride-v57ejx-answers",
+      "base": "main",
+      "head": "b9879f3f1c379295ae12e2faeb36fa31e8608500",
+      "draft": true,
+      "issues": [
+        9
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "b9879f3f1c379295ae12e2faeb36fa31e8608500",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:02:16.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "b9879f3f1c379295ae12e2faeb36fa31e8608500",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:02:05.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "8287fcdb918f586490cd697386daf4516b0de1d6",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/HANDOFF.md",
+        "docs/intake/INTERFACE.md",
+        "docs/intake/RETRIEVAL.md",
+        "fixtures/intake/venture/cases-c.json",
+        "fixtures/intake/venture/cases-d.json",
+        "fixtures/intake/venture/corpus-c.json",
+        "fixtures/intake/venture/corpus-d.json",
+        "src/retrieval/about.ts",
+        "src/retrieval/adapters.ts",
+        "src/retrieval/ask.ts",
+        "src/retrieval/compare.ts",
+        "src/retrieval/concepts.ts",
+        "src/retrieval/embed.ts",
+        "src/retrieval/evidence.ts",
+        "src/retrieval/expand.ts",
+        "src/retrieval/find.ts",
+        "src/retrieval/index.ts",
+        "src/retrieval/kind.ts",
+        "src/retrieval/standing.ts",
+        "src/retrieval/store.ts",
+        "src/retrieval/test/cli.test.ts",
+        "src/retrieval/test/meaning.test.ts",
+        "src/retrieval/test/standing.test.ts",
+        "src/retrieval/test/venture.test.ts",
+        "src/retrieval/test/venture.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 182,
+      "title": "Ask the same independence of whoever admits a lesson as of whoever reviews it",
+      "ref": "claude/loving-ride-v57ejx-admission",
+      "base": "main",
+      "head": "58a3ac3fcb2ec5b3ea3575e1aaa18a816cefa8fd",
+      "draft": true,
+      "issues": [
+        21
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "58a3ac3fcb2ec5b3ea3575e1aaa18a816cefa8fd",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:10:43.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "58a3ac3fcb2ec5b3ea3575e1aaa18a816cefa8fd",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:06:07.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "9770bddfc56e5b3fad888a4b2b27c0f695c85695",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/INTERFACE.md",
+        "docs/intake/MEMORY.md",
+        "src/memory/admission.ts",
+        "src/memory/experience.ts",
+        "src/memory/test/signed.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 183,
+      "title": "Keep contradictions that a search refused over, and compare readers on them",
+      "ref": "claude/loving-ride-v57ejx-readers",
+      "base": "main",
+      "head": "56ee476f401f55a7b89645b000358a7bc9580ca2",
+      "draft": true,
+      "issues": [
+        22
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "56ee476f401f55a7b89645b000358a7bc9580ca2",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:18:39.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "56ee476f401f55a7b89645b000358a7bc9580ca2",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-27T21:16:14.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "b32b1c59ab9c0ef436ecd1e99b9f28bfac7718aa",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/RESEARCH.md",
+        "src/research/bench.ts",
+        "src/research/compare.ts",
+        "src/research/merge.ts",
+        "src/research/test/compare.test.ts",
+        "src/research/test/reviewed.test.ts",
+        "src/research/test/simulate.ts",
+        "src/research/test/venture.test.ts",
+        "src/research/test/venture.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 184,
+      "title": "Let a signed host decision, and nothing else, make a benchmark count (#129)",
+      "ref": "claude/stoic-babbage-27pop2-w11-authority",
+      "base": "main",
+      "head": "f48500ca04276931f6f306fb2436b229f92814c5",
+      "draft": true,
+      "issues": [
+        1,
+        4,
+        6,
+        12,
+        24,
+        103,
+        129,
+        130
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "f48500ca04276931f6f306fb2436b229f92814c5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:17:18.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "f48500ca04276931f6f306fb2436b229f92814c5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:17:07.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "27e4b5f6d09e91c6d9c51b1102b2aae7b2da6488",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "bench/models/authority.ts",
+        "bench/models/harness.ts",
+        "bench/models/retrieval.ts",
+        "bench/models/run.ts",
+        "bench/models/scope.ts",
+        "bench/models/test/authority.test.ts",
+        "docs/hardware/README.md"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 185,
+      "title": "Accept a genuine signature that looks like a key by chance (#15)",
+      "ref": "claude/pensive-babbage-ekdttz-intake",
+      "base": "main",
+      "head": "c51a25745ea6a24dbff9ad062757e9c88c755404",
+      "draft": false,
+      "issues": [
+        15
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c51a25745ea6a24dbff9ad062757e9c88c755404",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:29:24.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c51a25745ea6a24dbff9ad062757e9c88c755404",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:29:23.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "099961968548df23c25af6556c5844a63e2bd0ec",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "src/coordination/contracts.ts",
+        "src/coordination/coordination.test.ts",
+        "src/coordination/intake.test.ts",
+        "src/coordination/intake.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 186,
+      "title": "Evaluate an unqualified candidate with a signed approval, without serving it (#130)",
+      "ref": "claude/stoic-babbage-27pop2-w11-candidate",
+      "base": "main",
+      "head": "8f2f8019bbe4d0c172d4be98980df86dbec645f7",
+      "draft": true,
+      "issues": [
+        1,
+        5,
+        12,
+        103,
+        129,
+        130,
+        139
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "8f2f8019bbe4d0c172d4be98980df86dbec645f7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:31:06.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "8f2f8019bbe4d0c172d4be98980df86dbec645f7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:31:05.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "3c00ca9a6c9a4e99905c2b0d3017e0a89db7d954",
+      "session": "S06",
+      "parents": [
+        184
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "bench/qualification/candidate.ts",
+        "bench/qualification/index.ts",
+        "bench/qualification/readiness.ts",
+        "bench/qualification/scorecard.ts",
+        "bench/qualification/test/candidate.test.ts",
+        "docs/qualification/FIRST_RUN.md",
+        "docs/qualification/README.md",
+        "eval/spec/index.ts",
+        "eval/spec/source.ts",
+        "eval/spec/verify-pack.ts",
+        "eval/specialty/README.md",
+        "eval/specialty/candidate.ts",
+        "eval/specialty/codebase.ts",
+        "eval/specialty/index.ts",
+        "eval/specialty/test/candidate.support.ts",
+        "eval/specialty/test/candidate.test.ts",
+        "eval/specialty/test/codebase.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 187,
+      "title": "Admit a model only from a current pin and signed, independent evidence (#139)",
+      "ref": "claude/pensive-babbage-ekdttz-admission",
+      "base": "main",
+      "head": "ecf67c1870c1070ecd684fccca683f588d394106",
+      "draft": true,
+      "issues": [
+        1,
+        4,
+        11,
+        25,
+        103,
+        130,
+        131,
+        139
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "pending",
+          "head": "ecf67c1870c1070ecd684fccca683f588d394106",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:45:24.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "ecf67c1870c1070ecd684fccca683f588d394106",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:35:36.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "78df721cec366958c5e168454acc62dbc02d1bcc",
+      "session": "S01",
+      "parents": [
+        146,
+        157,
+        168
+      ],
+      "outdated": [],
+      "ownCommits": 5,
+      "ownPaths": [
+        "docs/operations/README.md",
+        "docs/operations/admission.md",
+        "src/operations/admission.ts",
+        "src/operations/index.ts",
+        "src/operations/refusals.ts",
+        "src/operations/snapshot.ts",
+        "test/integration/admission-world.ts",
+        "test/integration/model-admission.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 188,
+      "title": "Use a kept answer again only with the code graph it was made with (#149)",
+      "ref": "claude/loving-ride-v57ejx-graph-cache",
+      "base": "main",
+      "head": "08dba4e33b62c256ba688d8573001bf74779a297",
+      "draft": true,
+      "issues": [
+        149
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "08dba4e33b62c256ba688d8573001bf74779a297",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:35:06.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "08dba4e33b62c256ba688d8573001bf74779a297",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:34:49.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "0704be9d70c72682c0d6d9d7ce782d0c1d64049a",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/RETRIEVAL.md",
+        "src/retrieval/ask.ts",
+        "src/retrieval/graph.ts",
+        "src/retrieval/test/graph-cache.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 189,
+      "title": "Check a snapshot id before a path is made of it (#25)",
+      "ref": "claude/pensive-babbage-ekdttz-snapshot-id",
+      "base": "main",
+      "head": "fbf61ea79ef43b9c5aa95ee1a5ae19fb29613543",
+      "draft": false,
+      "issues": [
+        1,
+        25
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "fbf61ea79ef43b9c5aa95ee1a5ae19fb29613543",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:48:15.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "fbf61ea79ef43b9c5aa95ee1a5ae19fb29613543",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:47:35.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "f56fd8a75120dbe519aaf9302450304bedf32703",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "src/operations/regressions.test.ts",
+        "src/operations/snapshot.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 190,
+      "title": "Compare each telemetry reading once, whatever its order or copies",
+      "ref": "claude/friendly-feynman-c92c1m-w11-telemetry",
+      "base": "main",
+      "head": "bc0f139e110cdf45dcf945d0ba931414b50ef981",
+      "draft": false,
+      "issues": [
+        138
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "bc0f139e110cdf45dcf945d0ba931414b50ef981",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:51:18.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "bc0f139e110cdf45dcf945d0ba931414b50ef981",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:49:44.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "7548db4339367363dc8b8f1e134c27d131911c51",
+      "session": "S05",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/docs/observations.md",
+        "packages/cloudflare-connector/observations/conflicts.ts",
+        "packages/cloudflare-connector/observations/observation.ts",
+        "packages/cloudflare-connector/observations/test/conflicts.test.ts",
+        "packages/cloudflare-connector/testing/conflict-bench.ts",
+        "packages/cloudflare-connector/testing/many-readings.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 191,
+      "title": "Say how sure each statement about an incident is",
+      "ref": "claude/friendly-feynman-c92c1m-w11-reasoning",
+      "base": "main",
+      "head": "053afd41291cdd7f4f012590383d8d1c0ec5ffee",
+      "draft": false,
+      "issues": [
+        36,
+        40,
+        138
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "053afd41291cdd7f4f012590383d8d1c0ec5ffee",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:43:10.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "053afd41291cdd7f4f012590383d8d1c0ec5ffee",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:40:33.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "8e20c806ad1433e56868e0dd17cfdb2c3c749641",
+      "session": "S05",
+      "parents": [
+        159,
+        190
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "packages/cloudflare-connector/automation/detect.ts",
+        "packages/cloudflare-connector/automation/health.ts",
+        "packages/cloudflare-connector/automation/index.ts",
+        "packages/cloudflare-connector/automation/reasoning.ts",
+        "packages/cloudflare-connector/automation/recovery.ts",
+        "packages/cloudflare-connector/automation/test/reasoning.test.ts",
+        "packages/cloudflare-connector/docs/automation.md",
+        "packages/cloudflare-connector/docs/observations.md",
+        "packages/cloudflare-connector/testing/reasoned-incidents.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 192,
+      "title": "Say what became of each security finding between two scans",
+      "ref": "claude/friendly-feynman-c92c1m-w11-posture",
+      "base": "main",
+      "head": "31dc1630d1b9149de9d3f4732cbc1b998e44c99f",
+      "draft": false,
+      "issues": [
+        35
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "31dc1630d1b9149de9d3f4732cbc1b998e44c99f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:46:52.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "31dc1630d1b9149de9d3f4732cbc1b998e44c99f",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:43:28.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "9a2c040d0417c6a00eaa11cb7005bf7ad82c5c9e",
+      "session": "S05",
+      "parents": [
+        161
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/docs/posture.md",
+        "packages/cloudflare-connector/posture/assess.ts",
+        "packages/cloudflare-connector/posture/evaluate.ts",
+        "packages/cloudflare-connector/posture/index.ts",
+        "packages/cloudflare-connector/posture/scans.ts",
+        "packages/cloudflare-connector/posture/test/scans.test.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 193,
+      "title": "Choose whole chains of evidence for a small context window (#140)",
+      "ref": "claude/pensive-babbage-ekdttz-context",
+      "base": "main",
+      "head": "2c72365d6091f9a8acf2098b938dfac9483a144b",
+      "draft": false,
+      "issues": [
+        1,
+        9,
+        11,
+        14,
+        93,
+        135,
+        140
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "2c72365d6091f9a8acf2098b938dfac9483a144b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:43:48.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "2c72365d6091f9a8acf2098b938dfac9483a144b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:42:50.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "8dfdbf43d8a16dba323bffc979fb6eedc0320979",
+      "session": "S01",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/operations/context.md",
+        "src/planner/README.md",
+        "src/planner/context.ts",
+        "src/planner/index.ts",
+        "src/planner/select.ts",
+        "test/integration/context-bench.ts",
+        "test/integration/context-budget.test.ts",
+        "test/integration/context-cases.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 194,
+      "title": "Compare each claim with its quote part by part",
+      "ref": "claude/loving-ride-v57ejx-claims",
+      "base": "main",
+      "head": "e5691ae8fd4368f26cc2566275345f41a91f0d0c",
+      "draft": true,
+      "issues": [
+        132
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "e5691ae8fd4368f26cc2566275345f41a91f0d0c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:15:11.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "e5691ae8fd4368f26cc2566275345f41a91f0d0c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:14:37.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "d7b7ca3732d9ae61b7ef9a420bf3c694168bf018",
+      "session": "S02",
+      "parents": [
+        181
+      ],
+      "outdated": [],
+      "ownCommits": 5,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/INTERFACE.md",
+        "docs/intake/RESEARCH.md",
+        "docs/intake/RETRIEVAL.md",
+        "fixtures/intake/contrast/b.json",
+        "fixtures/intake/contrast/c.json",
+        "fixtures/intake/contrast/dev.json",
+        "src/research/merge.ts",
+        "src/retrieval/check.ts",
+        "src/retrieval/claims.ts",
+        "src/retrieval/relation.ts",
+        "src/retrieval/test/contrast.ts",
+        "src/retrieval/test/neighbours.ts",
+        "src/retrieval/test/relation.test.ts",
+        "src/retrieval/test/write.test.ts",
+        "src/retrieval/write.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 195,
+      "title": "Rehearse one question from a pinned snapshot to a checked answer (#141)",
+      "ref": "claude/pensive-babbage-ekdttz-rehearsal",
+      "base": "main",
+      "head": "5cf2327b249708af580a19fc08df7fadfa223c6b",
+      "draft": true,
+      "issues": [
+        1,
+        93,
+        131,
+        132,
+        139,
+        140,
+        141
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "pending",
+          "head": "5cf2327b249708af580a19fc08df7fadfa223c6b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:43:37.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "pending",
+          "head": "5cf2327b249708af580a19fc08df7fadfa223c6b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:40:56.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "801b55419b8cc6dff1f6bea14ca41cd572564f94",
+      "session": "S01",
+      "parents": [
+        155,
+        187,
+        193,
+        194
+      ],
+      "outdated": [],
+      "ownCommits": 6,
+      "ownPaths": [
+        "docs/integration/README.md",
+        "docs/integration/REHEARSAL.md",
+        "docs/operations/README.md",
+        "src/operations/ask/index.ts",
+        "test/integration/answer-rehearsal.test.ts",
+        "test/integration/rehearsal.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 196,
+      "title": "Ask again whether an approval holds, and rehearse from inventory to receipt",
+      "ref": "claude/friendly-feynman-c92c1m-w11-operations",
+      "base": "main",
+      "head": "66c61ac8664eb23cc31d7247b435b93fd9b76dd5",
+      "draft": false,
+      "issues": [
+        34,
+        40,
+        67
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "66c61ac8664eb23cc31d7247b435b93fd9b76dd5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:02:23.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "66c61ac8664eb23cc31d7247b435b93fd9b76dd5",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T00:58:34.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "3d36b2cca217552decd33a39e4baedd6c7cb88ef",
+      "session": "S05",
+      "parents": [
+        165
+      ],
+      "outdated": [],
+      "ownCommits": 3,
+      "ownPaths": [
+        "packages/cloudflare-connector/automation/supervisor.ts",
+        "packages/cloudflare-connector/automation/test/shadow-response.test.ts",
+        "packages/cloudflare-connector/docs/acceptance.md",
+        "packages/cloudflare-connector/docs/automation.md",
+        "packages/cloudflare-connector/docs/plans.md",
+        "packages/cloudflare-connector/docs/rehearsal.md",
+        "packages/cloudflare-connector/docs/two-operators.md",
+        "packages/cloudflare-connector/operations/effects.ts",
+        "packages/cloudflare-connector/operations/engine.ts",
+        "packages/cloudflare-connector/operations/index.ts",
+        "packages/cloudflare-connector/operations/test/operations.test.ts",
+        "packages/cloudflare-connector/operations/test/strict.test.ts",
+        "packages/cloudflare-connector/operations/test/withdrawn.test.ts",
+        "packages/cloudflare-connector/operations/verify.ts",
+        "packages/cloudflare-connector/rehearsal/chain.ts",
+        "packages/cloudflare-connector/rehearsal/infrastructure.ts",
+        "packages/cloudflare-connector/rehearsal/kit.test.ts",
+        "packages/cloudflare-connector/rehearsal/kit.ts",
+        "packages/cloudflare-connector/testing/response-packets.ts",
+        "packages/cloudflare-connector/testing/response.test.ts",
+        "packages/cloudflare-connector/testing/shadow-response.ts"
+      ],
+      "foreignOwners": [
+        "S04"
+      ]
+    },
+    {
+      "number": 197,
+      "title": "Share one account of model memory between all programs of a computer (#151)",
+      "ref": "claude/stoic-babbage-27pop2-w11-host-memory",
+      "base": "main",
+      "head": "bea6103a6b6bb154e2704d4453391bda348e4fdc",
+      "draft": true,
+      "issues": [
+        6,
+        11,
+        131,
+        144,
+        151
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "bea6103a6b6bb154e2704d4453391bda348e4fdc",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:06:07.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "bea6103a6b6bb154e2704d4453391bda348e4fdc",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:03:56.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "1b636879af1b9fe7d948ff425ec525aa967d6af5",
+      "session": "S06",
+      "parents": [
+        157
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "adapters/local/llama-cpp.ts",
+        "adapters/local/ollama.ts",
+        "adapters/local/runtimes.ts",
+        "bench/models/whole-machine.ts",
+        "docs/inference/README.md",
+        "src/inference/contract.ts",
+        "src/inference/gateway.ts",
+        "src/inference/host-memory.ts",
+        "src/inference/index.ts",
+        "src/inference/memory.ts",
+        "src/inference/synthetic.ts",
+        "src/inference/test/host-memory.test.ts",
+        "src/inference/test/host-memory.worker.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 198,
+      "title": "Name the stage at which a question fails, and compare searches under the same conditions",
+      "ref": "claude/loving-ride-v57ejx-stages",
+      "base": "main",
+      "head": "b69ab3d44cbedbef7b47e93a184dd2080ece26c7",
+      "draft": true,
+      "issues": [
+        134
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "b69ab3d44cbedbef7b47e93a184dd2080ece26c7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:53:31.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "b69ab3d44cbedbef7b47e93a184dd2080ece26c7",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T09:31:40.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "3bba764d9bfacb19e5d76582e4f43292dcc05e1d",
+      "session": "S02",
+      "parents": [
+        181
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/HANDOFF.md",
+        "docs/intake/RETRIEVAL.md",
+        "src/retrieval/cli.ts",
+        "src/retrieval/compare.ts",
+        "src/retrieval/diagnose.ts",
+        "src/retrieval/evaluate.ts",
+        "src/retrieval/find.ts",
+        "src/retrieval/index.ts",
+        "src/retrieval/store.ts",
+        "src/retrieval/test/compare.test.ts",
+        "src/retrieval/test/stages.test.ts",
+        "src/retrieval/test/venture.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 199,
+      "title": "Hold replies back when an MCP client reads slowly",
+      "ref": "claude/exciting-turing-cxlke1-stdio",
+      "base": "main",
+      "head": "3862a7034f837cbe6c63506edba499c5e0831391",
+      "draft": false,
+      "issues": [
+        137
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "3862a7034f837cbe6c63506edba499c5e0831391",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:22:06.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "3862a7034f837cbe6c63506edba499c5e0831391",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:18:00.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "f3778d87e23fd7cd3b9a0e519ae15719775e6a3d",
+      "session": "S04",
+      "parents": [
+        169
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/docs/mcp.md",
+        "packages/cloudflare-connector/docs/testing.md",
+        "packages/cloudflare-connector/examples/consumer/server.mts",
+        "packages/cloudflare-connector/examples/second-project/server.mts",
+        "packages/cloudflare-connector/index.ts",
+        "packages/cloudflare-connector/mcp/demo.ts",
+        "packages/cloudflare-connector/mcp/discovery.test.ts",
+        "packages/cloudflare-connector/mcp/mcp.test.ts",
+        "packages/cloudflare-connector/mcp/server.ts",
+        "packages/cloudflare-connector/mcp/stdio.test.ts",
+        "packages/cloudflare-connector/mcp/stdio.ts",
+        "packages/cloudflare-connector/mcp/tools.ts",
+        "packages/cloudflare-connector/testing/mutate.ts",
+        "packages/cloudflare-connector/tools/stdio-bench.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 200,
+      "title": "Limit how much the answer cache may hold",
+      "ref": "claude/loving-ride-v57ejx-capacity",
+      "base": "main",
+      "head": "9704f4f083c28fe935cdcffb2e7857282e235f1c",
+      "draft": true,
+      "issues": [
+        152
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "9704f4f083c28fe935cdcffb2e7857282e235f1c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:26:06.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "9704f4f083c28fe935cdcffb2e7857282e235f1c",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:22:55.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "085ba806228b58d90bcf3bac529378c159c06121",
+      "session": "S02",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/SCALE.md",
+        "src/retrieval/index.ts",
+        "src/retrieval/store.ts",
+        "src/retrieval/test/answer-budget.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 201,
+      "title": "Compare immediate refusal with a short queue on simulated mixed work (#144)",
+      "ref": "claude/stoic-babbage-27pop2-w11-mixed-load",
+      "base": "main",
+      "head": "1cc95c7da68ec5cfb2f0999684d4660af5bc1fff",
+      "draft": true,
+      "issues": [
+        6,
+        11,
+        144,
+        151
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "1cc95c7da68ec5cfb2f0999684d4660af5bc1fff",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:32:24.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "1cc95c7da68ec5cfb2f0999684d4660af5bc1fff",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:24:54.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "c9b99edc3c31050cca6c29786496377b87401389",
+      "session": "S06",
+      "parents": [
+        197
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "bench/models/mixed-queue.ts",
+        "bench/models/mixed-run.ts",
+        "bench/models/mixed.ts",
+        "bench/models/test/mixed.test.ts",
+        "docs/hardware/MIXED_LOAD.md",
+        "docs/hardware/README.md"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 202,
+      "title": "Bound what a search keeps in memory",
+      "ref": "claude/loving-ride-v57ejx-vectors",
+      "base": "main",
+      "head": "88843b2329a23517ccdccf339af838679b0c075e",
+      "draft": true,
+      "issues": [
+        133
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "88843b2329a23517ccdccf339af838679b0c075e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:41:17.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "88843b2329a23517ccdccf339af838679b0c075e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:26:44.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "cc44a9ca6a604ebb2198522d449ec0fa35f4c162",
+      "session": "S02",
+      "parents": [
+        200
+      ],
+      "outdated": [],
+      "ownCommits": 5,
+      "ownPaths": [
+        "docs/intake/ACCEPTANCE.md",
+        "docs/intake/SCALE.md",
+        "src/retrieval/store.ts",
+        "src/retrieval/test/exact.ts",
+        "src/retrieval/test/scale.test.ts",
+        "src/retrieval/test/scale.ts",
+        "src/retrieval/top.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 203,
+      "title": "Weigh causes that look alike against each other (#136)",
+      "ref": "claude/exciting-goodall-3zl0do-causal-pairs",
+      "base": "main",
+      "head": "2e9a70856f29ecf5b63cb8e5e90226abafc2ecb6",
+      "draft": true,
+      "issues": [
+        136
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "2e9a70856f29ecf5b63cb8e5e90226abafc2ecb6",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:57:02.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "2e9a70856f29ecf5b63cb8e5e90226abafc2ecb6",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:22:10.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "f147ea724026ba7a8603aaae464996d8f2eb70f0",
+      "session": "S03",
+      "parents": [
+        179
+      ],
+      "outdated": [],
+      "ownCommits": 7,
+      "ownPaths": [
+        "docs/diagnosis/CAUSES.md",
+        "docs/diagnosis/README.md",
+        "docs/diagnosis/pairs-1-first-run.txt",
+        "docs/diagnosis/pairs-2-first-run.txt",
+        "src/diagnosis/causal.ts",
+        "src/diagnosis/index.ts",
+        "src/diagnosis/test/causal.test.ts",
+        "src/diagnosis/test/pairs.ts",
+        "src/diagnosis/test/plants/pairs-1.json",
+        "src/diagnosis/test/plants/pairs-2.json",
+        "src/diagnosis/test/score-pairs.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 204,
+      "title": "Report whether a system knows when to stop (#145)",
+      "ref": "claude/stoic-babbage-27pop2-w11-abstention",
+      "base": "main",
+      "head": "c35709e4f375219f98907519bfe02983b693da01",
+      "draft": true,
+      "issues": [
+        5,
+        23,
+        24,
+        130,
+        145
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c35709e4f375219f98907519bfe02983b693da01",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:33:11.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c35709e4f375219f98907519bfe02983b693da01",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:27:09.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "b561d8cfd00c1a1a76acd2359e837e14622bcfbf",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "eval/spec/README.md",
+        "eval/spec/abstention.ts",
+        "eval/spec/index.ts",
+        "eval/spec/test/abstention.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 205,
+      "title": "Follow each value of a change to where it comes from, for every endpoint (#27, #7, #8)",
+      "ref": "claude/exciting-goodall-3zl0do-row-values",
+      "base": "main",
+      "head": "f3339e0cea7856baffa2f9869ee53f9083c9cfb0",
+      "draft": true,
+      "issues": [
+        7,
+        8,
+        27
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "f3339e0cea7856baffa2f9869ee53f9083c9cfb0",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:40:57.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "f3339e0cea7856baffa2f9869ee53f9083c9cfb0",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:24:55.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "58e4f80a4be68992a0e3edb2c30192181f6a3afc",
+      "session": "S03",
+      "parents": [
+        179
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/graph/README.md",
+        "docs/graph/REVIEW.md",
+        "docs/mirror/README.md",
+        "docs/mirror/REVIEW.md",
+        "docs/workflows/README.md",
+        "src/graph/compose.ts",
+        "src/graph/extract/slots.ts",
+        "src/graph/index.ts",
+        "src/graph/link.ts",
+        "src/graph/query.ts",
+        "src/graph/test/slots.test.ts",
+        "src/workflows/map/cli.ts",
+        "src/workflows/map/contract.ts",
+        "src/workflows/map/index.ts",
+        "src/workflows/map/isolation.ts",
+        "src/workflows/map/origin.ts",
+        "src/workflows/map/rows.ts",
+        "src/workflows/map/source.ts",
+        "src/workflows/map/sweep.ts",
+        "src/workflows/map/test/rows.test.ts",
+        "src/workflows/map/trace.ts",
+        "src/workflows/map/verify.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 206,
+      "title": "Follow changed foreign keys, and SQL that a condition chooses (#98)",
+      "ref": "claude/exciting-goodall-3zl0do-foreign-keys",
+      "base": "main",
+      "head": "ad68a0cf795a7e486757d4046403bd94655dd40b",
+      "draft": true,
+      "issues": [
+        98
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "ad68a0cf795a7e486757d4046403bd94655dd40b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:51:27.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "ad68a0cf795a7e486757d4046403bd94655dd40b",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:30:19.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "2542bc41d3d1ab54ad8e2ad25f74e543d45aa719",
+      "session": "S03",
+      "parents": [
+        179
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/graph/README.md",
+        "docs/graph/SCHEMA_CHANGES.md",
+        "src/graph/extract/typescript.ts",
+        "src/graph/schema/ddl.ts",
+        "src/graph/schema/diff.ts",
+        "src/graph/schema/history.ts",
+        "src/graph/schema/impact.ts",
+        "src/graph/test/schema.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 207,
+      "title": "Find cited inputs first and let code calculate for venture questions (#143)",
+      "ref": "claude/stoic-babbage-27pop2-w11-extraction",
+      "base": "main",
+      "head": "9d38243946531a3332134dd6461766ef985b226e",
+      "draft": true,
+      "issues": [
+        5,
+        24,
+        104,
+        143
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "9d38243946531a3332134dd6461766ef985b226e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:38:50.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "9d38243946531a3332134dd6461766ef985b226e",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:34:15.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "e69cfbcef800956f5928a80d6f3569c93969c4d5",
+      "session": "S06",
+      "parents": [],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "eval/specialty/README.md",
+        "eval/specialty/dossier/variants.json",
+        "eval/specialty/extraction.ts",
+        "eval/specialty/index.ts",
+        "eval/specialty/test/extraction.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 208,
+      "title": "Answer from the page to the tests, with what stays open (#135)",
+      "ref": "claude/exciting-goodall-3zl0do-evidence-chain",
+      "base": "main",
+      "head": "cf893eb6eb1c93efeb9198899f4d989f20fb5029",
+      "draft": true,
+      "issues": [
+        135
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "cf893eb6eb1c93efeb9198899f4d989f20fb5029",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:41:23.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "cf893eb6eb1c93efeb9198899f4d989f20fb5029",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:31:15.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "95f63a4507173dace209e0a77eef28cbac0d9653",
+      "session": "S03",
+      "parents": [
+        205
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "docs/mirror/HANDOFF.md",
+        "docs/mirror/STACK.md",
+        "docs/workflows/CHAINS.md",
+        "docs/workflows/README.md",
+        "src/graph/answer.ts",
+        "src/graph/index.ts",
+        "src/workflows/map/chain.ts",
+        "src/workflows/map/chains.ts",
+        "src/workflows/map/cli.ts",
+        "src/workflows/map/index.ts",
+        "src/workflows/map/test/chain.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 209,
+      "title": "Prepare one package for the first authorized codebase reasoning run (#6, #24)",
+      "ref": "claude/stoic-babbage-27pop2-w11-first-run",
+      "base": "main",
+      "head": "9b3a1136f43030c73be21992509deeda966ca255",
+      "draft": true,
+      "issues": [
+        5,
+        6,
+        24,
+        103,
+        130
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "9b3a1136f43030c73be21992509deeda966ca255",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:45:12.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "9b3a1136f43030c73be21992509deeda966ca255",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:33:01.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "a9833fad611fd0915a69712dc82b67a51fd7547f",
+      "session": "S06",
+      "parents": [
+        146,
+        167,
+        186
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "bench/qualification/index.ts",
+        "bench/qualification/prepare.ts",
+        "bench/qualification/readiness.ts",
+        "bench/qualification/specs.json",
+        "bench/qualification/test/specs.test.ts",
+        "docs/qualification/FIRST_RUN.md",
+        "docs/qualification/README.md",
+        "docs/qualification/SPECS.md"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 210,
+      "title": "Hold back streamed answers from evidence until they may be released (#131)",
+      "ref": "claude/stoic-babbage-27pop2-w11-release",
+      "base": "main",
+      "head": "86185e14f481badaad8c4737c3315d78dea3ac99",
+      "draft": true,
+      "issues": [
+        11,
+        23,
+        131
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "86185e14f481badaad8c4737c3315d78dea3ac99",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:39:33.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "86185e14f481badaad8c4737c3315d78dea3ac99",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:33:40.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "0bc390881802b9acba380482799205542c16418b",
+      "session": "S06",
+      "parents": [
+        197
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "docs/inference/README.md",
+        "src/inference/gateway.ts",
+        "src/inference/test/withdrawal.test.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 211,
+      "title": "Show what each way to offer tools costs, and check one tool for one call",
+      "ref": "claude/exciting-turing-cxlke1-small-models",
+      "base": "main",
+      "head": "c438789e1a951e8ff95371b8b502fd2e554129fd",
+      "draft": false,
+      "issues": [
+        37,
+        64,
+        99
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "c438789e1a951e8ff95371b8b502fd2e554129fd",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:53:58.000Z"
+        },
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "c438789e1a951e8ff95371b8b502fd2e554129fd",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T01:43:06.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "cf2a0c74b1c3b54fd21fc4d448294d4895a8ca18",
+      "session": "S04",
+      "parents": [
+        199
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "packages/cloudflare-connector/architecture/connector.ts",
+        "packages/cloudflare-connector/architecture/types.ts",
+        "packages/cloudflare-connector/docs/mcp.md",
+        "packages/cloudflare-connector/docs/testing.md",
+        "packages/cloudflare-connector/mcp/small-model.test.ts",
+        "packages/cloudflare-connector/mcp/tools.ts",
+        "packages/cloudflare-connector/testing/connector.test.ts",
+        "packages/cloudflare-connector/testing/mutate.ts",
+        "packages/cloudflare-connector/tools/small-model-bench.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 212,
+      "title": "Prove shared limits with whole servers, and reconcile the 56 operations",
+      "ref": "claude/exciting-turing-cxlke1-shared-limits",
+      "base": "main",
+      "head": "b37ae426cbeac76ca0fd13832a1d08819892a4cb",
+      "draft": false,
+      "issues": [
+        31,
+        32,
+        38,
+        39,
+        63,
+        65,
+        68
+      ],
+      "checks": [
+        {
+          "name": "Check (Node 24.24.0)",
+          "state": "passed",
+          "head": "b37ae426cbeac76ca0fd13832a1d08819892a4cb",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T02:32:03.000Z"
+        },
+        {
+          "name": "Check (Node 22.24.0)",
+          "state": "passed",
+          "head": "b37ae426cbeac76ca0fd13832a1d08819892a4cb",
+          "base": "bea6f997f59b5dd97d510b073c003bf77826521f",
+          "startedAt": "2026-12-28T02:30:06.000Z"
+        }
+      ],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "87b7b19284be94abbacde7e595f8d55f7028c536",
+      "session": "S04",
+      "parents": [
+        211
+      ],
+      "outdated": [],
+      "ownCommits": 2,
+      "ownPaths": [
+        "packages/cloudflare-connector/architecture/connector.ts",
+        "packages/cloudflare-connector/docs/integration.md",
+        "packages/cloudflare-connector/docs/operator-guide.md",
+        "packages/cloudflare-connector/docs/runbook.md",
+        "packages/cloudflare-connector/docs/security.md",
+        "packages/cloudflare-connector/docs/testing.md",
+        "packages/cloudflare-connector/testing/budget.test.ts",
+        "packages/cloudflare-connector/testing/mutate.ts",
+        "packages/cloudflare-connector/testing/programme.test.ts",
+        "packages/cloudflare-connector/testing/second-project.test.ts",
+        "packages/cloudflare-connector/testing/shared-limits.test.ts",
+        "packages/cloudflare-connector/testing/shared-worker.ts"
+      ],
+      "foreignOwners": []
+    },
+    {
+      "number": 227,
+      "title": "Give each kind of work its own gates, and take in sealed sets with three signatures (#219)",
+      "ref": "claude/stoic-babbage-27pop2-w12-gates",
+      "base": "main",
+      "head": "59d9ad226ddf3f4ab2bbb1e13dd7e7fd11850daf",
+      "draft": true,
+      "issues": [
+        5,
+        146,
+        167,
+        186,
+        209,
+        214,
+        219
+      ],
+      "checks": [],
+      "reviews": {
+        "approved": 0,
+        "changesRequested": 0,
+        "ofOlderCommit": 0
+      },
+      "tree": "de7b896be4eef118478914ba8ec9a8cee9e67013",
+      "session": "S06",
+      "parents": [
+        209
+      ],
+      "outdated": [],
+      "ownCommits": 1,
+      "ownPaths": [
+        "bench/qualification/candidate.ts",
+        "bench/qualification/evidence.ts",
+        "bench/qualification/gate-approval.ts",
+        "bench/qualification/gates-page.ts",
+        "bench/qualification/import.ts",
+        "bench/qualification/index.ts",
+        "bench/qualification/prepare.ts",
+        "bench/qualification/readiness.ts",
+        "bench/qualification/specs.json",
+        "bench/qualification/test/gates.test.ts",
+        "bench/qualification/test/readiness.test.ts",
+        "bench/qualification/test/specs.test.ts",
+        "docs/qualification/FIRST_RUN.md",
+        "docs/qualification/GATES.md",
+        "docs/qualification/README.md",
+        "docs/qualification/SEALED-SET.md",
+        "docs/qualification/SPECS.md",
+        "eval/holdout/FRESH-HOLDOUT.md",
+        "eval/holdout/index.ts",
+        "eval/holdout/intake.test.ts",
+        "eval/holdout/intake.ts",
+        "eval/spec/index.ts",
+        "eval/spec/profile.ts",
+        "eval/spec/profiles.json",
+        "eval/spec/score.ts",
+        "eval/spec/test/corpus.ts",
+        "eval/spec/test/profile.test.ts",
+        "eval/specialty/candidate.ts",
+        "eval/specialty/test/candidate.test.ts"
+      ],
+      "foreignOwners": []
+    }
+  ],
+  "digest": "sha256:2baeeac2f50017795c9683c4b45a88739dbcfe261a049a57d94159bff2725d70"
+}

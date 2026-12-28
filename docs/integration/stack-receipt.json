@@ -1,0 +1,1053 @@
+{
+  "schemaVersion": "axal.integration-receipt/1",
+  "planDigest": "sha256:2baeeac2f50017795c9683c4b45a88739dbcfe261a049a57d94159bff2725d70",
+  "base": {
+    "commit": "bea6f997f59b5dd97d510b073c003bf77826521f",
+    "tree": "b2a3a4c6f5c180f54cef0728679e44cda5d4b1f9",
+    "since": "2026-12-27T18:09:10.000Z"
+  },
+  "batches": [
+    "repair",
+    "foundation",
+    "answers",
+    "candidate",
+    "evaluation",
+    "research",
+    "code",
+    "connector",
+    "observations",
+    "unplanned"
+  ],
+  "joined": [
+    {
+      "pull": 185,
+      "head": "c51a25745ea6a24dbff9ad062757e9c88c755404",
+      "result": "merged",
+      "commit": "8cccc7f0cddaca2f7cd3df811d0820a3c44319d5",
+      "tree": "099961968548df23c25af6556c5844a63e2bd0ec",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 142,
+      "head": "b197e7b5ad5b44d91dfa00e58dd289ab250a9052",
+      "result": "merged",
+      "commit": "1771e9a9137c0f794d37cf71ed4b218bde6049cd",
+      "tree": "057c4d26dc2371e75bd60d88be5c7fe2f2e24211",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 148,
+      "head": "b1cf3bc5b59fa1a519210e4b3825998ba1a22519",
+      "result": "merged",
+      "commit": "72ab131e700687c3d5da71c3ccc145bc46e18891",
+      "tree": "029ae3e3b770833d4cf85735765536ca00614a9d",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 189,
+      "head": "fbf61ea79ef43b9c5aa95ee1a5ae19fb29613543",
+      "result": "merged",
+      "commit": "3375f7b19a545d867bf70bf64f9b2db3adc29531",
+      "tree": "8f463995b62ec5cf9c89e5a5743ed0791b2fe7fa",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 162,
+      "head": "07333dace6a5893f03133c38645b0ca5cb2c9e36",
+      "result": "merged",
+      "commit": "1c6ef423d41cecc78478290c90739108d88a2db2",
+      "tree": "6ff421edc0eaecd4f94085324946b6e722f562bc",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 168,
+      "head": "f1153e51e45a951f8fb1e40f41c2f3dee6c9b583",
+      "result": "merged",
+      "commit": "3bf8d72c6a1051d8b85a23d9f877a56f2112e1ba",
+      "tree": "f25142b84eea8fa9496da6edd16b1db0739a2895",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 146,
+      "head": "f5c63eac1763212295254502d77313450c4cd55f",
+      "result": "merged",
+      "commit": "8463dfbe8316bd92f35aea59b5a11fe3fffe46dd",
+      "tree": "69d04d42437a62cdeee5e2bf05eeffd505a5ba9e",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 157,
+      "head": "ed748a86e15219155c2b1c65eda012bebc53faeb",
+      "result": "merged",
+      "commit": "9e74e6c475c73561da93d8f8276c348d87fb24a7",
+      "tree": "c2908d9960765726faa1811d4be0c5129008185d",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 187,
+      "head": "ecf67c1870c1070ecd684fccca683f588d394106",
+      "result": "merged",
+      "commit": "ad1d78ea3d3b3f2426350efaae23428643dd21e8",
+      "tree": "f9a5268166551b0b243237a1c92302c9efa99d32",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 181,
+      "head": "b9879f3f1c379295ae12e2faeb36fa31e8608500",
+      "result": "merged",
+      "commit": "e33484e4c194d9c48d36b474f694a313793889e9",
+      "tree": "5ff4f617604f8af95c115888f62459f1bedb1185",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 194,
+      "head": "e5691ae8fd4368f26cc2566275345f41a91f0d0c",
+      "result": "merged",
+      "commit": "0a5333d81d05bd09c126859966ff6765f085e5fe",
+      "tree": "ce97e5df7273c515007883e4bd8f5be89a735874",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 155,
+      "head": "d99d776b94313fdbf3470ee42f5e0210a1a5c07e",
+      "result": "merged",
+      "commit": "0f0a6a43f3cad4ebbcf295b52cc07ffdd9b25bf0",
+      "tree": "0599762a41aa89b07bc8c61ebf206cff82be5cab",
+      "conflicts": [
+        {
+          "path": "docs/operations/README.md",
+          "owner": "S01",
+          "additive": true,
+          "kept": true
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 193,
+      "head": "2c72365d6091f9a8acf2098b938dfac9483a144b",
+      "result": "merged",
+      "commit": "ceedb58f2bdece1329e0c762bb44549056c70fea",
+      "tree": "0492b6ed501e79ea7391d1fa64f33f1297eb3764",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 195,
+      "head": "5cf2327b249708af580a19fc08df7fadfa223c6b",
+      "result": "merged",
+      "commit": "4ce1c3dfa698a9b4977e8290ad4e54309d2773a2",
+      "tree": "5488e7d4b36b08ef9d3d2ff4d1fce5d9f7cbd0bb",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 172,
+      "head": "91142a4eef230cddfd342364ec713c0d16dd3fe9",
+      "result": "merged",
+      "commit": "15bd42bc6e1061edfeb9552d753d3453845055c9",
+      "tree": "f76d38c3d0207b93754f02aa802b0cc7e0b5420c",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 167,
+      "head": "2a495b8ca5639132304ac6a3776daee13a072057",
+      "result": "merged",
+      "commit": "91dc2db13826a88a4fe0eaf84e567acfea046986",
+      "tree": "e336de61b1eeaa7af2204824b65b764044d081c1",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 184,
+      "head": "f48500ca04276931f6f306fb2436b229f92814c5",
+      "result": "merged",
+      "commit": "d76a8cc8155710f9c17bd34777a2a99a2b5971b3",
+      "tree": "51c2d128b880f265c00259cf0b084a368f8cf06c",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 186,
+      "head": "8f2f8019bbe4d0c172d4be98980df86dbec645f7",
+      "result": "contained",
+      "commit": "4ec4878e536f325bf7653e63e9f3dc6f9b7b6560",
+      "tree": "5c4e0cd1213127a2ea5341ffa04429b2dab323a4",
+      "conflicts": [
+        {
+          "path": "bench/qualification/index.ts",
+          "owner": "S06",
+          "additive": true,
+          "kept": false
+        },
+        {
+          "path": "docs/qualification/README.md",
+          "owner": null,
+          "additive": true,
+          "kept": false
+        }
+      ],
+      "through": 209,
+      "because": []
+    },
+    {
+      "pull": 209,
+      "head": "9b3a1136f43030c73be21992509deeda966ca255",
+      "result": "merged",
+      "commit": "4ec4878e536f325bf7653e63e9f3dc6f9b7b6560",
+      "tree": "5c4e0cd1213127a2ea5341ffa04429b2dab323a4",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 197,
+      "head": "bea6103a6b6bb154e2704d4453391bda348e4fdc",
+      "result": "merged",
+      "commit": "4426f400402e3d1933b1b7700521cc136fe9c533",
+      "tree": "e8c269649fa3af2c91b864f8c680cadab0e84acd",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 201,
+      "head": "1cc95c7da68ec5cfb2f0999684d4660af5bc1fff",
+      "result": "merged",
+      "commit": "8c3f0a45fa115ca278c0851c6d0762e9c2d30379",
+      "tree": "331bdc91e6d391af0ec3a3b77c2c4fa1f224ffbf",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 210,
+      "head": "86185e14f481badaad8c4737c3315d78dea3ac99",
+      "result": "merged",
+      "commit": "504b26184421b0e1dfd71d88227c141eea41e9a4",
+      "tree": "9e8eef083036b2c2ac69bd99f071e2abdac88e38",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 150,
+      "head": "0c18b70d129702d5416159460baf7654f43f633e",
+      "result": "merged",
+      "commit": "88c539534ac545c03a1409621d843770b647a73b",
+      "tree": "808c2b46d02148b2bb3b2490e2df7607377cb0bf",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 154,
+      "head": "d452089768d4b47bc79a514b41e907e85e48d8ce",
+      "result": "merged",
+      "commit": "a72e053b49480e66ff74a541fe0e2d1e6c5e836e",
+      "tree": "063d936b4d74f9c22ea61acf4c83f8cbdb64c023",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 160,
+      "head": "a0a8c4a85c2e8f1b4b331fc81c3e9ae70a58cb9f",
+      "result": "merged",
+      "commit": "7da41ed63b9e8bcdfebc274f3ffa2d97068bbfdd",
+      "tree": "6960074c9a336abfefd36379db4cbd1e949529f2",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 163,
+      "head": "4057456deb49961ae276b12f19770bbde3ea0629",
+      "result": "merged",
+      "commit": "352fe6290155634759ccaf661f1320106e2fa782",
+      "tree": "d669a70c3d18f31b81ba1612cbd71ab495d7fddf",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 173,
+      "head": "fca28906f48b94bb9b64c7453f887bdc2b8b3cf6",
+      "result": "merged",
+      "commit": "1353e3c279cfe2dc5ffa3e823c15be7e0ca25107",
+      "tree": "2544d6c008ef0d9b83309635dbfd24ed926cdd86",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 204,
+      "head": "c35709e4f375219f98907519bfe02983b693da01",
+      "result": "merged",
+      "commit": "032376928a764c7f69cfdfff7700565d800018b6",
+      "tree": "b387c296559146ca0534352e8eae6f35af619883",
+      "conflicts": [
+        {
+          "path": "eval/spec/index.ts",
+          "owner": "S06",
+          "additive": true,
+          "kept": true
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 207,
+      "head": "9d38243946531a3332134dd6461766ef985b226e",
+      "result": "merged",
+      "commit": "d39715c238c74b0cf41249851bb659e8d92adb59",
+      "tree": "15d2ceb6124daaf172538fb925a09e5c7d723a84",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 156,
+      "head": "152d123c294a4848c5e5d0fb6b598c2c3cf06dd7",
+      "result": "merged",
+      "commit": "ca2d6c390529459eb1dd44d93d416a5c27f0b35b",
+      "tree": "081f73a8d6cd0708d0186c4eef9cd7338e08a2f7",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 158,
+      "head": "f45f3b4d6b05276c1b0acab75799db5628749533",
+      "result": "merged",
+      "commit": "d34c6569e7b920991c250f6b1f0e2a0a74eea957",
+      "tree": "67823d0004807193c540272a6f5cf7ecac3ec920",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 177,
+      "head": "6ade361a4097ea9fa5a764d33edff196ad4af054",
+      "result": "conflict",
+      "commit": null,
+      "tree": null,
+      "conflicts": [
+        {
+          "path": "src/retrieval/store.ts",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 180,
+      "head": "c83d9cd9dcbb1a51f61d57ac13f28c5dce0e85ed",
+      "result": "conflict",
+      "commit": null,
+      "tree": null,
+      "conflicts": [
+        {
+          "path": "docs/intake/ACCEPTANCE.md",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        },
+        {
+          "path": "src/intake/index.ts",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        },
+        {
+          "path": "src/retrieval/sync-cli.ts",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 182,
+      "head": "58a3ac3fcb2ec5b3ea3575e1aaa18a816cefa8fd",
+      "result": "merged",
+      "commit": "ef0f57e49f6e380789e0849e1347054412f3354f",
+      "tree": "086a058ab7b751e45db159a5dea81041db8c2558",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 183,
+      "head": "56ee476f401f55a7b89645b000358a7bc9580ca2",
+      "result": "merged",
+      "commit": "f86c93d03d8903ad413e70d260a90f8c324177f5",
+      "tree": "9fa8b4c069ef0fe247673233050f4579ae9df084",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 188,
+      "head": "08dba4e33b62c256ba688d8573001bf74779a297",
+      "result": "conflict",
+      "commit": null,
+      "tree": null,
+      "conflicts": [
+        {
+          "path": "docs/intake/ACCEPTANCE.md",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        },
+        {
+          "path": "src/retrieval/ask.ts",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 198,
+      "head": "b69ab3d44cbedbef7b47e93a184dd2080ece26c7",
+      "result": "conflict",
+      "commit": null,
+      "tree": null,
+      "conflicts": [
+        {
+          "path": "docs/intake/ACCEPTANCE.md",
+          "owner": "S02",
+          "additive": true,
+          "kept": false
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 200,
+      "head": "9704f4f083c28fe935cdcffb2e7857282e235f1c",
+      "result": "conflict",
+      "commit": null,
+      "tree": null,
+      "conflicts": [
+        {
+          "path": "docs/intake/ACCEPTANCE.md",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        },
+        {
+          "path": "src/retrieval/store.ts",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        }
+      ],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 202,
+      "head": "88843b2329a23517ccdccf339af838679b0c075e",
+      "result": "blocked",
+      "commit": null,
+      "tree": null,
+      "conflicts": [
+        {
+          "path": "docs/intake/ACCEPTANCE.md",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        },
+        {
+          "path": "src/retrieval/store.ts",
+          "owner": "S02",
+          "additive": false,
+          "kept": false
+        }
+      ],
+      "through": null,
+      "because": [
+        200
+      ]
+    },
+    {
+      "pull": 166,
+      "head": "26cf6e8c2ff47055418ced8e3db39dc9beaa244c",
+      "result": "merged",
+      "commit": "d75fe272449fe35b30e8e9904771a83bc4a7f38b",
+      "tree": "01ccf9741a263e9bd86259ee944e3f4176bab65e",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 171,
+      "head": "3494e376591068f3299d104429de9f47b423546b",
+      "result": "merged",
+      "commit": "0e26f14cc3b5cc4fe791fd245a85b4ac7d20ba97",
+      "tree": "4cda52ac7642a1bd3a51b3b108ec5e8c56273895",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 174,
+      "head": "41bcec4222600d77d292a0a8ac5584e27f388e04",
+      "result": "merged",
+      "commit": "fd4595eb1360627e9ce160352c526a4319d03488",
+      "tree": "c3ef17feb8b639870e1e9facac5ea0e7f104d80e",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 175,
+      "head": "847ace4937db25f29536bb6788c5c39962324cc2",
+      "result": "merged",
+      "commit": "1812bb42e02628a568f727abe06a96a6ceb865b4",
+      "tree": "9e39c0dcfb6d98385c080ff8df49161e56134b50",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 176,
+      "head": "69b6c0f6c83d93ea60ca8f055fdefc9d616499af",
+      "result": "merged",
+      "commit": "d6b963cefe9ef95c7f633160c3bb1b2b4133712d",
+      "tree": "4197268c7eb5054a8e19a41e00d893ee94f010aa",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 178,
+      "head": "c4b00367b6f58188eada6c66e792b9b840306ab5",
+      "result": "merged",
+      "commit": "7e118c333376bb7570a2cb8f0942edc98c51780e",
+      "tree": "e58fc18926dcf21a2d3244c8c0c2e54486e948fa",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 179,
+      "head": "88aa55b73da4cea2ec0fb953e63bce6e0cf2bb07",
+      "result": "merged",
+      "commit": "1abb68cfc12413248de996a65478e5f16aea4c7f",
+      "tree": "62bd8f3f9c2793186d4e857990d0b41aabf5b421",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 203,
+      "head": "2e9a70856f29ecf5b63cb8e5e90226abafc2ecb6",
+      "result": "merged",
+      "commit": "bee404ad9edbab67e1b8f34515e219ed0dd6f94e",
+      "tree": "9514ef57bdf8184b934534c020c7c7ca389c09d3",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 205,
+      "head": "f3339e0cea7856baffa2f9869ee53f9083c9cfb0",
+      "result": "merged",
+      "commit": "8cfda5d8a66f83725802b6cbf2bed20ce04b42a8",
+      "tree": "6c32c2ea364368b2d688f62746e28f5f7006cca5",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 206,
+      "head": "ad68a0cf795a7e486757d4046403bd94655dd40b",
+      "result": "merged",
+      "commit": "86b0b525901e612beee0d21ecceb59273c6e0a10",
+      "tree": "2df5a017b9734de966d44f320f47f05e51398a9c",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 208,
+      "head": "cf893eb6eb1c93efeb9198899f4d989f20fb5029",
+      "result": "merged",
+      "commit": "cd05907d34ecafb76453090d13813664e94de14e",
+      "tree": "8f17616f39ab2af5df9ba049f6d3cda41eab4214",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 147,
+      "head": "c96eb6c373c07cbfe39bed488eb727711d62666c",
+      "result": "merged",
+      "commit": "0193dde56fecaa7860389ec7df3d5449e497e1dd",
+      "tree": "87ac8dc2823f03dbabdd6afd225ab123d5eb297b",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 153,
+      "head": "92b2792653945495a4ef245191695cf65e2d1bb7",
+      "result": "merged",
+      "commit": "f92ab15bfc5ca1c69bb6bb4c33196513eb1b449e",
+      "tree": "b7adc27466b1ac2c095922ddd6f56cf65da45480",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 164,
+      "head": "0d9db1fa35ac451dffe0aed5acc2af7bfbf78af2",
+      "result": "merged",
+      "commit": "dcd9d6d87cfb053afd0ff5478259d184ae5044e3",
+      "tree": "488c5c7e3dad229d6616ccef9ba494793334b1de",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 169,
+      "head": "dffc392b089a4359eb14c11dcacc9189b12ea3c5",
+      "result": "merged",
+      "commit": "9a93b2a944ae4092c0991d4b10fbf9d3d4d46d1d",
+      "tree": "f1327048fe4f17d0f5a309a9a9a9b40f19b8e4aa",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 199,
+      "head": "3862a7034f837cbe6c63506edba499c5e0831391",
+      "result": "merged",
+      "commit": "19a04b9d23445de629824572fd59cf230f4debce",
+      "tree": "8525cd1ca740ceec09bbd55a29548ddbfb7733d8",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 211,
+      "head": "c438789e1a951e8ff95371b8b502fd2e554129fd",
+      "result": "merged",
+      "commit": "0c8d31124f7efc2eee57edfca5fe04368493cd47",
+      "tree": "c58a89150e64e0bf67da13af6af185f65692278c",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 212,
+      "head": "b37ae426cbeac76ca0fd13832a1d08819892a4cb",
+      "result": "merged",
+      "commit": "3d41e34df1e5694f79130ce2aca7ffa47c5aa6ba",
+      "tree": "ac1c5603000b98f93373ff17532cf5450db2482b",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 159,
+      "head": "e873d6ca7efbb2733c0e6655868a14f4980bd38f",
+      "result": "merged",
+      "commit": "f9260082cca92236ebccbfeb167526cf9ed1b991",
+      "tree": "eadbb93c5d1577c2d4cf7389f5839e5694d87421",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 161,
+      "head": "fdf15e657f392adfa6bad09e061b6cc1baf392a8",
+      "result": "merged",
+      "commit": "1ef0a0e25876d990a3fbac654e46932453099299",
+      "tree": "afddda151e7420b93744db1df485b882630a1703",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 165,
+      "head": "c868013b97c1e2a79351e34ed8b4ad9497261852",
+      "result": "merged",
+      "commit": "00217c3977bf05e06a6d5cb86fd878313fd52c13",
+      "tree": "5281bf2e9bb8895d1bbe9f18db72e559e7dcfd8b",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 170,
+      "head": "acf63e293058befd139de6f8a2563aec8a701e6b",
+      "result": "merged",
+      "commit": "5a670b3a4a4e6128f65b96fea194c92093d93815",
+      "tree": "1acafdccae69201c6a706e93371c6a7884577d4e",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 190,
+      "head": "bc0f139e110cdf45dcf945d0ba931414b50ef981",
+      "result": "merged",
+      "commit": "d9c17a373ec142df54210acf50b0cde0f05ac4ed",
+      "tree": "3a87aeb83c3371de792453effae9925cef432e93",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 191,
+      "head": "053afd41291cdd7f4f012590383d8d1c0ec5ffee",
+      "result": "merged",
+      "commit": "baf8528f147e628a80fdd84be3abbffe1a605609",
+      "tree": "dd4f8fe57d6374a4c702b95c7ee40876060eb5f5",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 192,
+      "head": "31dc1630d1b9149de9d3f4732cbc1b998e44c99f",
+      "result": "merged",
+      "commit": "9311374ebcef0183057a73012c8069f62ce7a3ab",
+      "tree": "38743a94550c311e7e37d0926fe2e2f9b3a54393",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 196,
+      "head": "66c61ac8664eb23cc31d7247b435b93fd9b76dd5",
+      "result": "merged",
+      "commit": "cc0f954b9b53d47411c95152c5b3948ee9f445cd",
+      "tree": "fd577010939945921b7e4e81b1f35db20e9fb6e7",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    },
+    {
+      "pull": 227,
+      "head": "59d9ad226ddf3f4ab2bbb1e13dd7e7fd11850daf",
+      "result": "merged",
+      "commit": "b74a928f802732005bd9cca3cdf108983301249e",
+      "tree": "5567b68f7d3c537ccefd033558827f3e9d186b9c",
+      "conflicts": [],
+      "through": null,
+      "because": []
+    }
+  ],
+  "result": {
+    "commit": "b74a928f802732005bd9cca3cdf108983301249e",
+    "tree": "5567b68f7d3c537ccefd033558827f3e9d186b9c"
+  },
+  "steps": [
+    {
+      "id": "install",
+      "node": "22.24.0",
+      "command": "npm ci",
+      "state": "passed",
+      "exit": 0,
+      "ms": 539,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "validate",
+      "node": "22.24.0",
+      "command": "npm run validate",
+      "state": "passed",
+      "exit": 0,
+      "ms": 1044,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "fixtures",
+      "node": "22.24.0",
+      "command": "npm run fixtures",
+      "state": "passed",
+      "exit": 0,
+      "ms": 355,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "typecheck",
+      "node": "22.24.0",
+      "command": "npm run typecheck",
+      "state": "passed",
+      "exit": 0,
+      "ms": 15555,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "test",
+      "node": "22.24.0",
+      "command": "npm test",
+      "state": "passed",
+      "exit": 0,
+      "ms": 547697,
+      "tests": {
+        "files": 271,
+        "passed": 3015,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "digest": "sha256:e5cafeff98496956f46eb8670e8214676deef09a7d384ffde7bb745c454b8733"
+      },
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "isolation",
+      "node": "22.24.0",
+      "command": "the isolation step of ci.yml",
+      "state": "passed",
+      "exit": 0,
+      "ms": 128919,
+      "tests": {
+        "files": 22,
+        "passed": 249,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "digest": "sha256:121df1a7f6cbbe265b573ff5f6e853559f3a4e625d8c1707f2d91cae3c11dc0b"
+      },
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "offline",
+      "node": "22.24.0",
+      "command": "npm test, without a network interface",
+      "state": "passed",
+      "exit": 0,
+      "ms": 677688,
+      "tests": {
+        "files": 271,
+        "passed": 3015,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "digest": "sha256:e5cafeff98496956f46eb8670e8214676deef09a7d384ffde7bb745c454b8733"
+      },
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "drills",
+      "node": "22.24.0",
+      "command": "npm run drills -- --operator ci",
+      "state": "passed",
+      "exit": 0,
+      "ms": 11000,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "clean",
+      "node": "22.24.0",
+      "command": "git status --porcelain",
+      "state": "passed",
+      "exit": 0,
+      "ms": 20,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "install",
+      "node": "24.24.0",
+      "command": "npm ci",
+      "state": "passed",
+      "exit": 0,
+      "ms": 2013,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "validate",
+      "node": "24.24.0",
+      "command": "npm run validate",
+      "state": "passed",
+      "exit": 0,
+      "ms": 1431,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "fixtures",
+      "node": "24.24.0",
+      "command": "npm run fixtures",
+      "state": "passed",
+      "exit": 0,
+      "ms": 593,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "typecheck",
+      "node": "24.24.0",
+      "command": "npm run typecheck",
+      "state": "passed",
+      "exit": 0,
+      "ms": 18085,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "test",
+      "node": "24.24.0",
+      "command": "npm test",
+      "state": "passed",
+      "exit": 0,
+      "ms": 769681,
+      "tests": {
+        "files": 271,
+        "passed": 3015,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "digest": "sha256:e5cafeff98496956f46eb8670e8214676deef09a7d384ffde7bb745c454b8733"
+      },
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "isolation",
+      "node": "24.24.0",
+      "command": "the isolation step of ci.yml",
+      "state": "passed",
+      "exit": 0,
+      "ms": 161916,
+      "tests": {
+        "files": 22,
+        "passed": 249,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "digest": "sha256:121df1a7f6cbbe265b573ff5f6e853559f3a4e625d8c1707f2d91cae3c11dc0b"
+      },
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "offline",
+      "node": "24.24.0",
+      "command": "npm test, without a network interface",
+      "state": "passed",
+      "exit": 0,
+      "ms": 484458,
+      "tests": {
+        "files": 271,
+        "passed": 3015,
+        "failed": 0,
+        "skipped": 0,
+        "cancelled": 0,
+        "todo": 0,
+        "digest": "sha256:e5cafeff98496956f46eb8670e8214676deef09a7d384ffde7bb745c454b8733"
+      },
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "drills",
+      "node": "24.24.0",
+      "command": "npm run drills -- --operator ci",
+      "state": "passed",
+      "exit": 0,
+      "ms": 8258,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    },
+    {
+      "id": "clean",
+      "node": "24.24.0",
+      "command": "git status --porcelain",
+      "state": "passed",
+      "exit": 0,
+      "ms": 11,
+      "tests": null,
+      "reasons": [],
+      "silent": []
+    }
+  ],
+  "startedAt": "2026-12-28T09:50:35.517Z",
+  "finishedAt": "2026-12-28T10:37:49.663Z",
+  "verdict": "red",
+  "reasons": [
+    "CONFLICT_177",
+    "CONFLICT_180",
+    "CONFLICT_188",
+    "CONFLICT_198",
+    "CONFLICT_200",
+    "BLOCKED_202"
+  ],
+  "versions": [
+    "22.24.0",
+    "24.24.0"
+  ],
+  "grants": "nothing",
+  "digest": "sha256:30ba7db57141203f1ec30a6a8db32eb8f3d5b5b9c6d53074e3d38aa85e003e19"
+}
