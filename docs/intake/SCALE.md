@@ -94,3 +94,33 @@ A stored vector of another length, or one that is not made of numbers, stops the
 rebuilt when the index changes.
 
 To go back, revert the change. The file is the same.
+
+## Among thousands of near copies
+
+The corpus above has invented words and 50 rights keys, so it hid two things. `crowd.ts` puts a published set of venture documents among copies of the
+other sets, with other names and amounts in each copy, and every document has its own approvals as real ones do.
+
+```bash
+node src/retrieval/test/crowd.ts 10000 d     # passages, set a to d, and optionally linked, stated or reranked
+```
+
+**Time.** The approvals of a source were found by reading all approvals, once for each source. An index on `decision(rights_key)` ends that. It is added
+when a file is opened for writing; a read-only store works without it, slowly. 10,190 passages, 19 questions of set d, one process: `ask` took p50 1,780 ms
+and p95 2,148 ms before, and 232 and 529 ms after, with the same outcome for every question. To go back: `DROP INDEX decision_key`.
+
+**Quality.** Default order, sets A to D, 270 questions with an answer and 150 without:
+
+| | Alone (41 to 269 passages) | Among about 10,000 |
+|---|---|---|
+| Right passage first | 153 of 270 | 140 |
+| In the first 5 | 221 | 175 |
+| In the first 20 | 251 | 176 |
+| Right answers | 98 | 80 |
+| Answers that are wrong | 16 | 26 |
+| Right refusals, of 150 | 136 | 130 |
+
+CROWD100K
+
+So the figures measured on small archives are too good for a large one, and an answer from a crowded archive is wrong more often. The passage is mostly lost
+before ranking can help: 75 of 270 are no longer in the first 20, where up to 200 copies of one sentence take the places. A real archive has recurring reports, though hardly this
+many copies of each, so this is a hard case and not a forecast. The questions are published, and the rules were made while looking at them.

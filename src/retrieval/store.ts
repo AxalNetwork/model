@@ -77,6 +77,7 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS source(id INTEGER PRIMARY KEY, rights_key TEXT NOT NULL, source_id TEXT NOT NULL, lane TEXT NOT NULL, scope TEXT NOT NULL, revision TEXT NOT NULL,
         digest TEXT NOT NULL, title TEXT NOT NULL, reliability INTEGER NOT NULL, observed_at TEXT NOT NULL, UNIQUE(source_id, revision)) STRICT;
       CREATE TABLE IF NOT EXISTS decision(id TEXT NOT NULL, rights_key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(id, rights_key)) STRICT;
+      CREATE INDEX IF NOT EXISTS decision_key ON decision(rights_key, id);
       CREATE TABLE IF NOT EXISTS chunk(id INTEGER PRIMARY KEY, source INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE, chunk_id TEXT NOT NULL UNIQUE,
         text TEXT NOT NULL, digest TEXT NOT NULL, heading TEXT NOT NULL, locator TEXT NOT NULL, length INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS chunk_source ON chunk(source);
