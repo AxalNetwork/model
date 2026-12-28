@@ -40,4 +40,6 @@ export type Related = (term: string) => string[];
 export const related: Related = (term) => [...(CODE.get(term) ?? [])];
 /** The same for documents alone. Among code these words mean other things, so there they cost more than they find. */
 export const businessRelated: Related = (term) => [...(BUSINESS.get(term) ?? [])];
-export const relatedFor = (f: { commit?: string; reader: { lanes: readonly string[] } }): Related => (f.commit && f.reader.lanes.includes('code') ? related : businessRelated);
+/** Whether a question goes to documents and not to code. Then the rules for documents apply. */
+export const amongDocuments = (f: { commit?: string; reader: { lanes: readonly string[] } }): boolean => !(f.commit && f.reader.lanes.includes('code'));
+export const relatedFor = (f: { commit?: string; reader: { lanes: readonly string[] } }): Related => (amongDocuments(f) ? businessRelated : related);

@@ -13,6 +13,10 @@ returns `completed`, `refused` (nothing ran), `failed` (it ran and was paid for)
 6. The loaded weights, runtime version and chat template equal the registry entry.
 7. The output matches its schema. A tool call is only a proposal and is never executed here.
 
+Permission, rights, license, qualification and evidence are asked again when the model is loaded, and once more when it
+has answered. If one of them ended meanwhile, the caller gets no answer, and the work is still billed. Pieces that were
+already streamed cannot be taken back.
+
 ## Kinds of work
 
 A request may name a `specialty`. Then only a model that was qualified for exactly that kind of work may
@@ -65,10 +69,37 @@ qualification or the rights of the model has the same effect without a change of
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
 Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, because its worker answers once.
 
+### What is released, and when
+
+Permission, rights to the model, its qualification and the evidence are checked before the model starts and again when its
+answer is there. An answer that fails the second check is not returned. What it used is paid, and it does not count as a
+failure of the runtime.
+
+| What the caller gets | Without evidence | With evidence |
+| --- | --- | --- |
+| Returned text, JSON, vectors, ranking | After the second check | After the second check |
+| Pieces for `onText` | While the model answers. The next piece is held back when the permission or the right to the model ended | One piece, after the second check |
+
+Pieces that were shown before a withdrawal cannot be taken back. A caller that must not show them does not use `onText`.
+A change of the qualification is seen at the end only.
+
+| Time | Before #131, answer from evidence | Now |
+| --- | --- | --- |
+| Model writes the first words | Shown | Held |
+| Somebody withdraws the evidence | More words are shown | Held |
+| Model has finished | `EVIDENCE_REFUSED`, but the words were seen | `EVIDENCE_REFUSED`, and nothing was seen |
+
+Codes: `NOT_AUTHORIZED`, `RIGHTS_MISSING`, `RIGHTS_EXPIRED`, `UNQUALIFIED`, `EVIDENCE_REFUSED`. The evidence is read three
+times for each call: for the request, before the model starts and before the release. There is no second reservation.
+
+```bash
+node --import ./test/support/offline.ts --test src/inference/test/withdrawal.test.ts
+```
+
 ## Health
 
 After three failures of a runtime in a row the gateway leaves it alone for a minute, then allows one more
-try. Wrong answers and cancelled calls do not count. `gateway.health()` asks each local runtime whether it
+try. Other calls wait for the result of that one. Wrong answers and cancelled calls do not count. `gateway.health()` asks each local runtime whether it
 answers; that loads no model and costs nothing. A runtime that answers but fails to generate stays paused.
 A request for a paused model is refused with `MODEL_UNHEALTHY`. No other model takes over unless the caller
 excludes the paused one.
@@ -81,6 +112,49 @@ the call. One that the runtime does not mention is unknown and does not.
 
 `result.route.considered` lists every registered model with all the reasons that ruled it out. Among the
 eligible models the cheapest wins, then the fastest, then the most accurate, then the lowest id.
+
+## When memory runs short
+
+The gateway plans with `capacityBytes` and the peak of each model. Other programs use memory too, so a host can also give
+`freeBytes`, a reading of what is free now. A model that the gateway has to load is then refused with
+`INSUFFICIENT_MEMORY` if its peak is not free, or if nobody can read it. Idle models leave first. A model that is loaded
+already goes on, and so does a server that an operator started, because its memory is already taken.
+
+## Several programs on one computer
+
+Each gateway counts the memory of its own models. Two gateways that do not know of each other can load twice what fits,
+so every host with a second gateway, a benchmark or a server of its operator opens one `HostMemory` and hands it to all:
+
+```ts
+const host = new HostMemory(openDatabase(file, { clock }), { hostId, capacityBytes, clock }); // one file on a local disk
+host.declare(entry, adapter);                      // each server that the operator starts
+new InferenceGateway({ ...options, host });        // each gateway, in this or another process
+await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a measurement gets all or nothing
+```
+
+| Case | What happens |
+| --- | --- |
+| Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
+| A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
+| A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
+| Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
+| Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
+| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |
+| The same model id on two runtimes that a gateway starts | Two charges |
+| Another host name or capacity for the same file | `HOST_CONFLICT`. No request can name either |
+| The file is locked or broken | The call is refused |
+
+**Time frees nothing.** A charge has no end date, because an expired one would not prove that the model is gone.
+
+### After a crash
+
+A killed program can leave its runtime behind, so its charge stays. `host.residents()` lists each charge and says whether
+its owner is `running`, `gone` or `unknown`. A person looks for the runtime, ends it, and calls `host.recover(id, 'human:...')`.
+That is refused while the owner runs. A restart of the computer ends the charges of managed models by itself. Servers of
+the operator stay charged, because they may start again by themselves.
+
+Processes in two containers cannot see each other. There the owner is `unknown`, and a restart of a container does not free
+its charges. **Back:** leave `host` out. Then a computer may run only one gateway, and no benchmark beside it.
 
 ## Offline by default
 
@@ -98,6 +172,9 @@ all. The caller opts in for each request. It goes on only when the runtime or th
 refusal, a cancelled call or a wrong answer. Each try needs its own permission, qualification and reservation. It
 stops when somebody already read part of an answer, and it never applies to embeddings or rankings, because the
 vectors of two models cannot be compared. The caller gets every model that failed, with its code.
+
+All tries together get the `wallMs` of the request. After a timeout nothing is left of it, so somebody who wants a second
+try then has to give `totalMs`. `authorize` learns how much time the next try has.
 
 ## Models for retrieval
 

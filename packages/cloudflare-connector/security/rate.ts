@@ -7,6 +7,25 @@ import type { RateKey, RatePort } from '../architecture/types.ts';
 export const RATE_WINDOW_MS = 5 * 60_000;
 const longest = (waits: number[]): number => Math.max(0, ...waits);
 
+/** `Ratelimit: "default";r=0;t=30` says that nothing is left for 30 seconds. Otherwise 0. */
+export function exhaustedMs(headers: Readonly<Record<string, string>>): number {
+  const left = /;\s*r=(\d{1,9})\s*;\s*t=(\d{1,6})/.exec(headers['ratelimit'] ?? '');
+  return left && Number(left[1]) === 0 ? Number(left[2]) * 1000 : 0;
+}
+/** After a refusal for the rate. Without advice, wait as long as Cloudflare blocks a client that went over the limit. */
+export function refusedMs(headers: Readonly<Record<string, string>>): number {
+  const text = headers['retry-after'];
+  return Math.max(1000, text !== undefined && /^\d{1,6}$/.test(text.trim()) ? Number(text) * 1000 : RATE_WINDOW_MS);
+}
+
+/** The form of the files below. A file of a later version is not opened, because its rules are not known here. */
+const STATE_VERSION = 1;
+export function claimVersion(db: DatabaseSync): void {
+  const found = Number(Object.values(db.prepare('PRAGMA user_version').get() ?? {})[0]);
+  if (found > STATE_VERSION) throw new Error('written by a later version');
+  if (found < STATE_VERSION) db.exec(`PRAGMA user_version = ${STATE_VERSION}`);
+}
+
 /** Counts in this process only. Enough for one host process with its own credential. */
 export class MemoryRate implements RatePort {
   readonly #clock: Clock;
@@ -61,6 +80,7 @@ export class SharedState implements RatePort, CredentialState {
     this.#db = new DatabaseSync(path, { allowExtension: false });
     try {
       this.#db.exec('PRAGMA busy_timeout = 2000; PRAGMA trusted_schema = OFF;');
+      claimVersion(this.#db);
       if (path !== ':memory:') { chmodSync(path, 0o600); this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;'); }
       this.#db.exec(`
         CREATE TABLE IF NOT EXISTS sent (key TEXT NOT NULL, at INTEGER NOT NULL) STRICT;

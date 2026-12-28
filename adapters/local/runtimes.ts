@@ -1,5 +1,5 @@
 import { isAbsolute, normalize } from 'node:path';
-import { AxalError, compileSchema } from '#shared';
+import { AxalError, compileSchema, digestOf } from '#shared';
 import { CAPABILITIES, checkIdentity, type Capability, type Discovered, type ModelAdapter, type ModelEntry } from '../../src/inference/index.ts';
 import { localTransport, type LocalTarget, type Transport } from './http.ts';
 import { LlamaCppAdapter } from './llama-cpp.ts';
@@ -40,9 +40,11 @@ export function openRuntime(entry: ModelEntry, s: RuntimeSetting, connect: (at: 
     if (mode !== 'chat') throw new AxalError('UNSUPPORTED_CAPABILITY', 'MLX-LM serves text models only');
     return new MlxAdapter({ modelDirectory: s.modelDirectory, contextTokens: entry.contextTokens, ...(s.python ? { python: s.python } : {}) });
   }
-  if (s.runtime === 'llama.cpp') return new LlamaCppAdapter({ transport: connect(s.at), weightFiles: s.weightFiles, mode });
+  // A digest, because the account of the host must not hold a local path. One server of llama.cpp holds one model, and Ollama holds several.
+  const residence = digestOf([s.runtime, s.at, s.runtime === 'ollama' ? s.name : null]);
+  if (s.runtime === 'llama.cpp') return new LlamaCppAdapter({ residence, transport: connect(s.at), weightFiles: s.weightFiles, mode });
   if (mode === 'reranking') throw new AxalError('UNSUPPORTED_CAPABILITY', 'Ollama has no API for reranking');
-  return new OllamaAdapter({ transport: connect(s.at), model: s.name, contextTokens: entry.contextTokens, mode });
+  return new OllamaAdapter({ residence, transport: connect(s.at), model: s.name, contextTokens: entry.contextTokens, mode });
 }
 
 /** `not_started`: MLX-LM runs only during calls, so asking it would load the model. */
