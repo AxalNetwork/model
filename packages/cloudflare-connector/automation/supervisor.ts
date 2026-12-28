@@ -72,7 +72,7 @@ export class Supervisor {
     const diagnosis = this.#o.timeline.diagnosis(episode);
     const proposal = propose(now.incident, { clock: this.#o.clock, diagnosis, previousArtifact });
     const exact = proposal.change ? await plan(proposal) : null;
-    if (exact && (JSON.stringify(exact.change) !== JSON.stringify(proposal.change) || exact.target.environment !== 'development')) throw new AxalError('PLAN_MISMATCH', 'the plan does something else than the proposal says');
+    if (exact && (JSON.stringify(exact.change) !== JSON.stringify(proposal.change) || exact.target.environment !== 'development' || exact.target.account !== now.incident.account || exact.target.resource !== now.incident.resource)) throw new AxalError('PLAN_MISMATCH', 'the plan does something else than the proposal says');
     if (exact) { const look = await preview(exact, this.#o.port); if (look.verdict === 'blocked') return this.#move(episode, 'blocked', `PREVIEW:${look.blockers[0] ?? 'UNKNOWN'}`, 'blocked'); }
     this.#o.db.transaction(() => {
       this.#o.db.run('UPDATE cf_episodes SET proposal = ?, plan = ? WHERE episode = ?', [JSON.stringify(proposal), exact ? JSON.stringify(exact) : null, episode]);
