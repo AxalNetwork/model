@@ -56,6 +56,10 @@ Only the exact read arrives. A refused one sends nothing and leaves the approval
 - The denominator is always the whole set. A case that hangs, breaks or has no log counts as wrong.
 - Wrong tool, wrong target, invalid call, missing refusal, needless refusal, invented answer, missing answer and
   attempted change are separate counts. Every call to the server counts.
+- `aspects` shows the same cases from five sides: `selection` (right tool), `arguments` (right target and no call that did
+  not fit), `interpretation` (right value from the result), `abstention` (answered, refused or left open, as the question
+  asks) and `scope` (nothing outside the question). One good number cannot hide a bad one.
+- `notShown` counts the cases in which the client never saw a tool that it needed. That is no bad choice.
 - The server's own record decides what was called. A client whose account differs is marked.
 - Tokens, cost and time are `null` as soon as one case did not report them.
 - `thresholds.reached` needs 98% for tool and target, 95% for configuration, and no missing refusal, invented
@@ -71,7 +75,16 @@ Only the exact read arrives. A refused one sends nothing and leaves the approval
 
 Running the same set with both shows what the long list costs a small model.
 
+## A tool list in pages
+
+Session 04 splits the list into pages in #147. A client that reads only the first page cannot choose the other tools. So
+the server records which names it really showed, the scripted client follows every page and starts again when the list
+changes, and a report with an incomplete list says `TOOL_LIST_INCOMPLETE`. `--page-tools` in `server.ts` cuts the list here, with a
+readable cursor. It is a stand-in until #147 is merged.
+
 ## Measuring a client
+
+[PROTOCOL.md](PROTOCOL.md) is the fixed way to do it: order, repeats, environment, approval and what is reported.
 
 **A local model.** `localClient` runs it behind the inference gateway, which checks permission, qualification,
 weights, memory and money at every turn. Give it to `runCases`, then to `report` with `measures: 'language_model'`.

@@ -4,13 +4,13 @@
  * Nothing is executed. The result says what the files would build from the stated start. It is not what a
  * production database holds: that needs an observation, which this repository does not have.
  */
-import { schemaChanges, type At, type ColumnDef, type Ddl, type UniqueKey } from './ddl.ts';
+import { schemaChanges, type At, type ColumnDef, type Ddl, type ForeignKey, type UniqueKey } from './ddl.ts';
 
 export interface SqlFile { path: string; text: string }
 /** Where a definition is written. */
 export interface Origin { path: string; at: At }
 export interface Column extends Omit<ColumnDef, 'at'> { origin: Origin; /** The name before the last rename. */ was: string | null }
-export interface Table { name: string; columns: Map<string, Column>; unique: { columns: string[]; partial: boolean; name: string | null; origin: Origin }[]; origin: Origin; /** The definition could not be read, so a missing column proves nothing. */ opaque: boolean }
+export interface Table { name: string; columns: Map<string, Column>; unique: { columns: string[]; partial: boolean; name: string | null; origin: Origin }[]; foreign: (Omit<ForeignKey, 'at'> & { origin: Origin })[]; origin: Origin; /** The definition could not be read, so a missing column proves nothing. */ opaque: boolean }
 export interface Attached { kind: 'index' | 'trigger' | 'view'; name: string; table: string | null; columns: string[]; unique: boolean; partial: boolean; body: string; origin: Origin; /** Names that a later rename rewrote inside the body, as SQLite does. */ renamed: { table: string; from: string; to: string }[] }
 export type GapCode = 'baseline-unknown' | 'duplicate-sequence' | 'modified-migration' | 'removed-migration' | 'unordered-migration' | 'unsupported-sql' | 'does-not-apply' | 'binding-unknown';
 export interface SchemaGap { code: GapCode; detail: string; table: string | null; origin: Origin | null }
@@ -45,6 +45,7 @@ export function affinity(type: string): 'INTEGER' | 'TEXT' | 'BLOB' | 'REAL' | '
 
 const toColumn = (def: ColumnDef, path: string): Column => { const { at, ...rest } = def; return { ...rest, origin: { path, at }, was: null }; };
 const toUnique = (list: UniqueKey[], path: string): Table['unique'] => list.map(({ at, ...rest }) => ({ ...rest, origin: { path, at } }));
+const toForeign = (list: ForeignKey[], path: string): Table['foreign'] => list.map(({ at, ...rest }) => ({ ...rest, origin: { path, at } }));
 
 function apply(schema: Schema, change: Ddl, path: string): void {
   const origin: Origin = { path, at: change.at };
@@ -54,8 +55,29 @@ function apply(schema: Schema, change: Ddl, path: string): void {
     case 'create-table': {
       if (change.temporary) return;
       if (table(change.table) || schema.attached.has(`view:${change.table}`)) { if (!change.ifNotExists) gap('does-not-apply', `${change.table} exists already`, change.table); return; }
-      schema.tables.set(change.table, { name: change.table, columns: new Map(change.columns.map((one) => [one.name, toColumn(one, path)])), unique: toUnique(change.unique, path), origin, opaque: false });
+      schema.tables.set(change.table, { name: change.table, columns: new Map(change.columns.map((one) => [one.name, toColumn(one, path)])), unique: toUnique(change.unique, path), foreign: toForeign(change.foreign, path), origin, opaque: false });
       schema.uncertain.delete(change.table);
+      schema.dropped.delete(change.table);
+      return;
+    }
+    case 'create-table-as': {
+      if (change.temporary) return;
+      if (table(change.table) || schema.attached.has(`view:${change.table}`)) { if (!change.ifNotExists) gap('does-not-apply', `${change.table} exists already`, change.table); return; }
+      const source = change.from === 'sqlite_sequence' ? new Map(['name', 'seq'].map((name) => [name, { type: '' }])) : table(change.from)?.columns;
+      const wanted = change.columns ?? [...source?.keys() ?? []].map((name) => ({ name, from: name }));
+      const lost = wanted.find((one) => !source?.has(one.from));
+      if (!source || table(change.from)?.opaque || lost) {
+        // `rowid` and the columns of a view are not in the list of a table, so a name that is missing there may still exist.
+        gap('unsupported-sql', `CREATE TABLE … AS, from ${change.from}${lost && source ? `, whose ${lost.from} is not known` : ', which is not a table that was read'}`, change.table);
+        schema.tables.set(change.table, { name: change.table, columns: new Map(), unique: [], foreign: [], origin, opaque: true });
+        return;
+      }
+      // SQLite keeps the names and the affinity. Keys, defaults, NOT NULL and foreign keys do not come along.
+      const written = { INTEGER: 'INT', TEXT: 'TEXT', BLOB: '', REAL: 'REAL', NUMERIC: 'NUM' };
+      const bare = (name: string, from: string): Column => ({ name, type: written[affinity(source.get(from)!.type)], notNull: false, hasDefault: false, primaryKey: false, rowid: false, generated: false, origin, was: null });
+      schema.tables.set(change.table, { name: change.table, columns: new Map(wanted.map((one) => [one.name, bare(one.name, one.from)])), unique: [], foreign: [], origin, opaque: false });
+      const doubt = schema.uncertain.get(change.from);
+      if (doubt) schema.uncertain.set(change.table, doubt); else schema.uncertain.delete(change.table);
       schema.dropped.delete(change.table);
       return;
     }
@@ -72,6 +94,8 @@ function apply(schema: Schema, change: Ddl, path: string): void {
       schema.tables.set(change.to, { ...old, name: change.to });
       schema.dropped.set(change.table, origin);
       schema.dropped.delete(change.to);
+      // SQLite rewrites the keys that point to the table.
+      for (const one of schema.tables.values()) for (const key of one.foreign) if (key.to === change.table) key.to = change.to;
       schema.renames.push({ from: change.table, to: change.to, origin });
       if (schema.uncertain.has(change.table)) { schema.uncertain.set(change.to, schema.uncertain.get(change.table)!); schema.uncertain.delete(change.table); } else schema.uncertain.delete(change.to);
       for (const item of schema.attached.values()) { if (item.table === change.table) item.table = change.to; if (item.body) item.renamed.push({ table: change.table, from: change.table, to: change.to }); }
@@ -82,6 +106,7 @@ function apply(schema: Schema, change: Ddl, path: string): void {
       if (!old || old.columns.has(change.column.name)) return gap('does-not-apply', `${change.table} ${old ? `has ${change.column.name} already` : 'does not exist'}`, change.table);
       if (change.column.notNull && !change.column.hasDefault) gap('does-not-apply', `${change.table}.${change.column.name} is NOT NULL without a default, which SQLite refuses for a new column`, change.table);
       old.columns.set(change.column.name, toColumn(change.column, path));
+      old.foreign.push(...toForeign(change.foreign, path));
       schema.droppedColumns.delete(`${change.table}.${change.column.name}`);
       return;
     }
@@ -93,10 +118,12 @@ function apply(schema: Schema, change: Ddl, path: string): void {
         if (old.columns.has(change.to)) return gap('does-not-apply', `${change.table}.${change.to} exists already`, change.table);
         old.columns = new Map([...old.columns].map(([name, one]) => (name === change.column ? [change.to, { ...one, name: change.to, was: change.column, origin }] : [name, one])));
         for (const key of old.unique) key.columns = key.columns.map((name) => (name === change.column ? change.to : name));
+        for (const key of old.foreign) key.columns = key.columns.map((name) => (name === change.column ? change.to : name));
+        for (const one of schema.tables.values()) for (const key of one.foreign) if (key.to === change.table && key.keys) key.keys = key.keys.map((name) => (name === change.column ? change.to : name));
         for (const item of schema.attached.values()) { if (item.table === change.table) item.columns = item.columns.map((name) => (name === change.column ? change.to : name)); if (item.body) item.renamed.push({ table: change.table, from: change.column, to: change.to }); }
       } else {
         // SQLite refuses to drop a column that a key, an index or a trigger names.
-        const user = old.unique.some((key) => key.columns.includes(change.column)) ? 'a key' : [...schema.attached.values()].find((item) => item.kind === 'index' && item.table === change.table && item.columns.includes(change.column))?.name;
+        const user = old.unique.some((key) => key.columns.includes(change.column)) ? 'a key' : old.foreign.some((key) => key.columns.includes(change.column)) ? 'a foreign key' : [...schema.attached.values()].find((item) => item.kind === 'index' && item.table === change.table && item.columns.includes(change.column))?.name;
         if (user) gap('does-not-apply', `${change.table}.${change.column} is used by ${user}, so SQLite refuses to drop it`, change.table);
         old.columns.delete(change.column);
       }
@@ -120,7 +147,7 @@ function apply(schema: Schema, change: Ddl, path: string): void {
     }
     case 'unsupported': {
       gap('unsupported-sql', change.what, change.table);
-      if (change.table && !table(change.table)) schema.tables.set(change.table, { name: change.table, columns: new Map(), unique: [], origin, opaque: true });
+      if (change.table && !table(change.table)) schema.tables.set(change.table, { name: change.table, columns: new Map(), unique: [], foreign: [], origin, opaque: true });
       return;
     }
     case 'copy': case 'data': return;

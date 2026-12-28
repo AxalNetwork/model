@@ -10,7 +10,10 @@ export { RECOMMENDATION_SCHEMA, recommendTests, type Change, type RecommendedTes
 export { changedSymbols, type ChangedSymbols } from './changed.ts';
 export { directoryScans, type DirectoryScan, type DirectoryScans } from './scans.ts';
 export { RANKING_SCHEMA, rankTests, suiteOrder, TEST_EVIDENCE, type ObservedRegression, type RankedChange, type RankedTest, type RankOptions, type Reason, type TestEvidence, type TestRanking } from './rank.ts';
-export { REPLAY_SCHEMA, scoreReplay, type LabelKind, type ReplayCase, type ReplayScore } from './replay.ts';
+export { compareArms, REPLAY_LIMITS, REPLAY_PAIR_SCHEMA, REPLAY_SCHEMA, scoreReplay, validateCases, type LabelKind, type ReplayCase, type ReplayLabel, type ReplayPair, type ReplayScore, type SerialCost } from './replay.ts';
+export { COMPLETE_RUN_SCHEMA, runDurations, runLabel, verifyRun, type CompleteRun } from './replay-run.ts';
+export { importRun, openBundle, RUN_BUNDLE_SCHEMA, RUN_STATEMENT_SCHEMA, type RunBundle, type RunStatement } from './replay-import.ts';
+export { replayRuns, RUN_ARMS, RUN_REPLAY_SCHEMA, type Population, type ReplayedRun, type RunReplay, type RunSource } from './replay-runs.ts';
 export { changesBetween, replayHistory, type HistoryPin, type HistoryReplay } from './history.ts';
 export { STUDIOOS_DATABASES } from './schema/databases.ts';
 export { orderMigrations, replaySchema, type DatabaseRule, type Schema, type SchemaGap } from './schema/history.ts';
