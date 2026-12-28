@@ -71,7 +71,7 @@ Budget: settled, 1 call(s), 752 micros, 661 in, 91 out
 Steps: baseline abstained 0 > evidence found 8 > selection complete 8 > model completed 2 > check kept 1
 Receipt: sha256:0d127a4afca3
 
-Not complete yet: #93 (the question command is not in main; this uses pull request 155); #131 (dropping an answer whose permission ended is not in main; this uses pull request 157); #132 (a quotation about a sponsor still carries a claim about an investor).
+Not complete yet: #93 (the question command is not in main; this uses pull request 155); #131 (dropping an answer whose permission ended is not in main; this uses pull request 157); #132 (the repaired check of claims is not in main; this uses pull request 194).
 ```
 
 The same command gives the same receipts each time.
@@ -98,7 +98,7 @@ Every receipt lists the issues without which this is no verdict about the whole:
 | --- | --- | --- |
 | #93 | Uses pull request 155 at `d99d776b94` | It is not in `main` |
 | #131 | Uses pull request 157 at `ed748a86e1`. Withdrawal of a source, of the admission and of the project during a call is tested, with one settlement each | It is not in `main` |
-| #132 | **Fails.** A claim about "an investor" passes with a quotation about "a sponsor". One test records this fault and fails as soon as it is repaired | The repair |
+| #132 | Uses pull request 194 at `e5691ae8fd`. A claim about "an investor" with a quotation about "a sponsor" is held back | It is not in `main` |
 
 Also open, and not replaced by this:
 

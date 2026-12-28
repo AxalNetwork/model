@@ -216,11 +216,12 @@ test('the ordinary command stays without a model, and nothing outside the tests 
   for (const f of globSync('src/operations/ask/*.ts', { cwd: ROOT })) assert.doesNotMatch(readFileSync(join(ROOT, f), 'utf8'), /inference\/|ledger\/|security\/testing/, f);
 });
 
-test('OUTSTANDING #132: a quotation about a sponsor still carries a claim about an investor', async () => {
-  // This records a fault and is no acceptance. When #132 repairs the check, this fails: then expect a refusal here and take the issue off the list.
+test('a quotation about a sponsor carries no claim about an investor', async () => {
   const wrong = 'Only an investor of the deal may read its status';
-  assert.equal(judge(wrong, `${ONLY}.`).verdict, 'supported');
+  assert.notEqual(judge(wrong, `${ONLY}.`).verdict, 'supported');
   const a = await (await host({ script: says([{ text: wrong, quote: `${ONLY}.` }]) })).ask(QUESTIONS.answered);
-  assert.deepEqual([a.status, said(a), a.outstanding], ['partial', [wrong], [93, 131, 132]], 'every receipt says that the integration is not complete');
+  assert.deepEqual([said(a).includes(wrong), a.budget.calls], [false, 1], 'the call is paid, and the wrong claim is not shown');
+  assert.notEqual(a.status, 'answered');
+  assert.deepEqual(a.outstanding, [93, 131, 132], 'every receipt says that the integration is not complete');
   assert.deepEqual(OUTSTANDING.map((o) => o.issue), [93, 131, 132]);
 });

@@ -312,7 +312,7 @@ function cite(h: Hit, quote: string): Citation | null {
 export const OUTSTANDING = [
   { issue: 93, what: 'the question command is not in main; this uses pull request 155' },
   { issue: 131, what: 'dropping an answer whose permission ended is not in main; this uses pull request 157' },
-  { issue: 132, what: 'a quotation about a sponsor still carries a claim about an investor' },
+  { issue: 132, what: 'the repaired check of claims is not in main; this uses pull request 194' },
 ] as const;
 
 export function render(r: Receipt): string {
