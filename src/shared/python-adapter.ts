@@ -15,7 +15,7 @@ export type PythonAdapterOptions = {
   /** Extra variables for the backend. Nothing else is inherited except PATH, HOME and the locale. */
   env?: Readonly<Record<string, string>>;
 };
-type Pending = { id: string; resolve: (value: unknown) => void; reject: (error: Error) => void };
+type Pending = { id: string; onText: ((piece: string) => void) | undefined; resolve: (value: unknown) => void; reject: (error: Error) => void };
 
 /**
  * Runs a local Python worker. One request at a time. The parent environment is not inherited, so
@@ -39,23 +39,26 @@ export class PythonAdapter implements InferenceAdapter {
     return r;
   }
 
-  async generate(request: InferenceRequest, signal?: AbortSignal): Promise<InferenceResult> {
-    const r = await this.#call('generate', request, signal) as InferenceResult;
+  /** With `onText`, the pieces arrive while the worker generates. Together they have to be exactly the text of the result. */
+  async generate(request: InferenceRequest, signal?: AbortSignal, onText?: (piece: string) => void): Promise<InferenceResult> {
+    let heard = '';
+    const r = await (onText ? this.#call('generate', { ...request, stream: true }, signal, (piece) => { heard += piece; onText(piece); }) : this.#call('generate', request, signal)) as InferenceResult;
     const count = (n: unknown): boolean => Number.isSafeInteger(n) && (n as number) >= 0;
     if (r?.requestId !== request.requestId || typeof r.text !== 'string' || (r.finishReason !== 'stop' && r.finishReason !== 'length') || !count(r.usage?.inputTokens) || !count(r.usage.outputTokens)) throw new AxalError('ADAPTER_PROTOCOL', 'invalid inference result');
+    if (onText && heard !== r.text) throw new AxalError('ADAPTER_PROTOCOL', 'the pieces are not the text of the result');
     return r;
   }
 
   /** Final. The running call and every waiting one end with CANCELLED, and no worker starts again. */
   async close(): Promise<void> { this.#closed = true; this.#stop(new AxalError('CANCELLED', 'the adapter was closed')); }
 
-  #call(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
-    const next = this.#queue.then(() => this.#send(method, params, signal));
+  #call(method: string, params: unknown, signal?: AbortSignal, onText?: (piece: string) => void): Promise<unknown> {
+    const next = this.#queue.then(() => this.#send(method, params, signal, onText));
     this.#queue = next.catch(() => undefined);
     return next;
   }
 
-  #send(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+  #send(method: string, params: unknown, signal?: AbortSignal, onText?: (piece: string) => void): Promise<unknown> {
     if (this.#closed) return Promise.reject(new AxalError('CANCELLED', 'the adapter was closed'));
     if (signal?.aborted) return Promise.reject(new AxalError('CANCELLED', 'inference was cancelled'));
     const child = this.#start();
@@ -64,7 +67,7 @@ export class PythonAdapter implements InferenceAdapter {
       const onAbort = (): void => this.#stop(new AxalError('CANCELLED', 'inference was cancelled'));
       const timer = setTimeout(() => this.#stop(new AxalError('TIMEOUT', 'the inference worker timed out', { retryable: true })), this.#options.timeoutMs ?? 120_000);
       const done = (): void => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); this.#pending = null; };
-      this.#pending = { id, resolve: (v) => { done(); resolve(v); }, reject: (e) => { done(); reject(e); } };
+      this.#pending = { id, onText, resolve: (v) => { done(); resolve(v); }, reject: (e) => { done(); reject(e); } };
       signal?.addEventListener('abort', onAbort, { once: true });
       child.stdin.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
     });
@@ -93,10 +96,16 @@ export class PythonAdapter implements InferenceAdapter {
     for (let end = this.#buffer.indexOf('\n'); end >= 0; end = this.#buffer.indexOf('\n')) {
       const line = this.#buffer.slice(0, end);
       this.#buffer = this.#buffer.slice(end + 1);
-      let message: { v?: unknown; id?: unknown; ok?: unknown; result?: unknown; error?: { code?: unknown; message?: unknown } };
+      let message: { v?: unknown; id?: unknown; ok?: unknown; piece?: unknown; result?: unknown; error?: { code?: unknown; message?: unknown } };
       try { message = JSON.parse(line) as typeof message; } catch { return this.#stop(new AxalError('ADAPTER_PROTOCOL', 'the worker sent invalid JSON')); }
       const pending = this.#pending;
       if (!pending || message?.v !== 1 || message.id !== pending.id) return this.#stop(new AxalError('ADAPTER_PROTOCOL', 'the worker sent an unexpected message'));
+      if (message.piece !== undefined) {
+        if (typeof message.piece !== 'string' || !pending.onText) return this.#stop(new AxalError('ADAPTER_PROTOCOL', 'the worker sent an unexpected message'));
+        // A reader that fails must not leave a model running for a call that nobody can finish.
+        try { pending.onText(message.piece); } catch (e) { return this.#stop(e instanceof Error ? e : new Error('the reader failed')); }
+        continue;
+      }
       if (message.ok === true) pending.resolve(message.result);
       else pending.reject(new AxalError(typeof message.error?.code === 'string' ? message.error.code : 'ADAPTER_PROTOCOL', typeof message.error?.message === 'string' ? message.error.message : 'the worker failed'));
     }

@@ -6,4 +6,6 @@ export * from './split.ts';
 export * from './stats.ts';
 export * from './graders.ts';
 export * from './score.ts';
+export * from './profile.ts';
 export * from './adjudicate.ts';
+export * from './source.ts';

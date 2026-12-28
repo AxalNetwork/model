@@ -1,6 +1,6 @@
 import {
-  AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, RecordStore, toUtc, validateRecord,
-  type Clock, type Database, type Decision, type Link, type Migration, type OperationReceipt, type Review, type TaskState,
+  AxalError, canonicalize, decisionRefusal, deriveId, digestOf, nowUtc, RecordStore, schemaState, toUtc, validateRecord,
+  type Clock, type Database, type Decision, type Link, type Migration, type OperationReceipt, type Review, type SchemaState, type TaskState,
 } from '#shared';
 import { Leases, type Lease } from './leases.ts';
 import { coveredBy, overlaps } from './paths.ts';
@@ -331,10 +331,7 @@ export class PlannerEngine {
   }
 
   /** The halt in force, if any. */
-  haltId(): string | null {
-    const row = this.#db.get('SELECT id FROM planner_halts WHERE cleared_by IS NULL');
-    return row ? String(row['id']) : null;
-  }
+  haltId(): string | null { return readHalt(this.#db); }
 
   /** Lifts the halt named by the decision. It resumes nothing: every plan still needs a new authorization. */
   clearHalt(input: { requestId: string; decision: Decision }): Outcome<null> {
@@ -350,7 +347,7 @@ export class PlannerEngine {
     });
   }
 
-  planIds(): string[] { return this.#db.all('SELECT id FROM planner_plans ORDER BY rowid').map((r) => String(r['id'])); }
+  planIds(): string[] { return readPlanIds(this.#db); }
   isCancelled(planId: string): boolean { return this.#plan(planId)?.cancelled ?? false; }
   /** Every record whose text a plan rests on or repeats: its sources, claims and tasks. */
   recordsOf(planId: string): string[] { const plan = this.#plan(planId)?.plan; return plan ? [...plan.sources.map((l) => l.id), ...plan.claims.map((c) => c.claim.id), plan.rootTaskId, ...plan.steps.map((s) => s.task.id)] : []; }
@@ -375,13 +372,7 @@ export class PlannerEngine {
     return row ? this.#steps(row.plan).map((s) => this.#status(s)) : [];
   }
 
-  planState(planId: string): TaskState | null {
-    const states = this.status(planId).map((s) => s.state);
-    if (states.length === 0) return null;
-    // The state that most needs attention wins.
-    for (const state of ['unknown', 'running', 'awaiting_review', 'authorized', 'proposed', 'refused'] as const) if (states.includes(state)) return state;
-    return 'complete';
-  }
+  planState(planId: string): TaskState | null { return readPlanState(this.#db, planId); }
 
   events(planId: string): { taskId: string; at: string; from: string; to: string; reason: string | null; attempt: number }[] {
     return this.#db.all('SELECT * FROM planner_events WHERE plan_id = ? ORDER BY seq', [planId]).map((r) => ({ taskId: String(r['task_id']), at: String(r['at']), from: String(r['from_state']), to: String(r['to_state']), reason: r['reason'] === null ? null : String(r['reason']), attempt: Number(r['attempt']) }));
@@ -645,27 +636,8 @@ export class PlannerEngine {
     try { return this.#step(taskId); } catch { return undefined; }
   }
 
-  #plan(id: string): PlanRow | undefined {
-    const row = this.#db.get('SELECT * FROM planner_plans WHERE id = ?', [id]);
-    if (!row) return undefined;
-    let plan: Plan;
-    try { plan = JSON.parse(String(row['body'])) as Plan; } catch { throw new AxalError('STORAGE_CORRUPT', `plan ${id} is not readable`); }
-    if (planDigest(plan) !== (row['erased'] ?? plan.digest) || row['digest'] !== plan.digest) throw new AxalError('STORAGE_CORRUPT', `plan ${id} does not match its digest`);
-    return { plan, decisionId: row['decision_id'] === null ? null : String(row['decision_id']), cancelled: row['cancelled'] === 1, reauthorizeAfter: String(row['reauthorize_after']) };
-  }
-
-  #steps(plan: Plan): StepRow[] {
-    return this.#db.all('SELECT * FROM planner_steps WHERE plan_id = ? ORDER BY position', [plan.id]).map((r) => {
-      const step = plan.steps[Number(r['position'])];
-      if (!step || step.task.id !== r['task_id']) throw new AxalError('STORAGE_CORRUPT', `the steps of ${plan.id} do not match the plan`);
-      const text = (name: string): string | null => (r[name] === null ? null : String(r[name]));
-      return {
-        plan, step, key: step.key, taskId: step.task.id, state: r['state'] as TaskState, reason: text('reason'), attempt: Number(r['attempt']), outputDigest: text('output_digest'), receiptId: text('receipt_id'), changedAt: String(r['changed_at']),
-        fence: r['fence'] === null ? null : Number(r['fence']), decisionId: text('decision_id'), startedMs: Number(r['started_ms'] ?? 0),
-        spent: { costMicros: Number(r['spent_cost']), inputTokens: Number(r['spent_input']), outputTokens: Number(r['spent_output']), wallMs: Number(r['spent_wall']) },
-      };
-    });
-  }
+  #plan(id: string): PlanRow | undefined { return readPlan(this.#db, id); }
+  #steps(plan: Plan): StepRow[] { return readSteps(this.#db, plan); }
 
   #step(taskId: string): StepRow | undefined {
     const planId = this.#db.get('SELECT plan_id FROM planner_steps WHERE task_id = ?', [taskId])?.['plan_id'];
@@ -681,3 +653,43 @@ export class PlannerEngine {
 /** Writers of one plan share one tree, so they share one lease. */
 const resourceOf = (s: { plan: Plan; step: PlanStep }): string => (s.step.role === 'write' ? `tree:${s.plan.id}` : `task:${s.step.task.id}`);
 const outputId = (s: { taskId: string; outputDigest: string | null }): string => deriveId('art', 'output', s.taskId, s.outputDigest);
+
+// ── Reading only. Shared with the engine, so a diagnosis and the engine agree ──
+
+function readPlan(db: Database, id: string): PlanRow | undefined {
+  const row = db.get('SELECT * FROM planner_plans WHERE id = ?', [id]);
+  if (!row) return undefined;
+  let plan: Plan;
+  try { plan = JSON.parse(String(row['body'])) as Plan; } catch { throw new AxalError('STORAGE_CORRUPT', `plan ${id} is not readable`); }
+  if (planDigest(plan) !== (row['erased'] ?? plan.digest) || row['digest'] !== plan.digest) throw new AxalError('STORAGE_CORRUPT', `plan ${id} does not match its digest`);
+  return { plan, decisionId: row['decision_id'] === null ? null : String(row['decision_id']), cancelled: row['cancelled'] === 1, reauthorizeAfter: String(row['reauthorize_after']) };
+}
+
+function readSteps(db: Database, plan: Plan): StepRow[] {
+  return db.all('SELECT * FROM planner_steps WHERE plan_id = ? ORDER BY position', [plan.id]).map((r) => {
+    const step = plan.steps[Number(r['position'])];
+    if (!step || step.task.id !== r['task_id']) throw new AxalError('STORAGE_CORRUPT', `the steps of ${plan.id} do not match the plan`);
+    const text = (name: string): string | null => (r[name] === null ? null : String(r[name]));
+    return {
+      plan, step, key: step.key, taskId: step.task.id, state: r['state'] as TaskState, reason: text('reason'), attempt: Number(r['attempt']), outputDigest: text('output_digest'), receiptId: text('receipt_id'), changedAt: String(r['changed_at']),
+      fence: r['fence'] === null ? null : Number(r['fence']), decisionId: text('decision_id'), startedMs: Number(r['started_ms'] ?? 0),
+      spent: { costMicros: Number(r['spent_cost']), inputTokens: Number(r['spent_input']), outputTokens: Number(r['spent_output']), wallMs: Number(r['spent_wall']) },
+    };
+  });
+}
+
+const readHalt = (db: Database): string | null => { const row = db.get('SELECT id FROM planner_halts WHERE cleared_by IS NULL'); return row ? String(row['id']) : null; };
+const readPlanIds = (db: Database): string[] => db.all('SELECT id FROM planner_plans ORDER BY rowid').map((r) => String(r['id']));
+function readPlanState(db: Database, planId: string): TaskState | null {
+  const row = readPlan(db, planId);
+  const states = row ? readSteps(db, row.plan).map((s) => s.state) : [];
+  if (states.length === 0) return null;
+  // The state that most needs attention wins.
+  for (const state of ['unknown', 'running', 'awaiting_review', 'authorized', 'proposed', 'refused'] as const) if (states.includes(state)) return state;
+  return 'complete';
+}
+
+export type PlannerInspection = { haltId: string | null; plans: { id: string; state: TaskState | null }[] };
+export const plannerSchema = (db: Database): SchemaState => schemaState(db, 'planner', MIGRATIONS);
+/** For a diagnosis: needs a current schema and no engine, whose constructor would migrate. Works on a read-only database. */
+export const inspectPlanner = (db: Database): PlannerInspection => ({ haltId: readHalt(db), plans: readPlanIds(db).map((id) => ({ id, state: readPlanState(db, id) })) });

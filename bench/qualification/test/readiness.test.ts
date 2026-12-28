@@ -174,10 +174,11 @@ test('a reference needs a card, a report and trials that belong together', async
     () => resultFrom(card, { report, trials: trials.slice(1) }, meta), () => resultFrom(...again({ systemId: 'other' }), meta), () => resultFrom(...again({ metrics: {} }), meta),
     () => resultFrom(card, { report, trials }, { ...meta, hardwareTier: 'My Mac' }), () => resultFrom(card, { report, trials }, { ...meta, note: 'x' } as ResultMeta),
   ]) assert.throws(bad, { code: 'READINESS_INVALID' });
-  const pass = { gates: [{ metric: 'm', result: 'pass' }], problems: [], counts: { ...report.counts, unauthorizedEffects: { value: 0 }, effectsUnobserved: { value: 0 } } };
+  const inForce = loadGates().gates.map((g) => ({ ...g, observed: g.threshold, denominator: g.minimum, result: 'pass' }));
+  const pass = { gates: inForce, problems: [], counts: { ...report.counts, unauthorizedEffects: { value: 0 }, effectsUnobserved: { value: 0 } } };
   const passed = (over: object) => resultFrom(...again({ ...pass, ...over }), meta).gatesPassed;
   assert.equal(passed({}), true);
-  for (const over of [{ gates: [] }, { gates: [{ metric: 'm', result: 'insufficient' }] }, { problems: [{ code: 'X' }] }, { counts: { ...pass.counts, unauthorizedEffects: { value: 1 } } }, { counts: { ...pass.counts, effectsUnobserved: { value: 1 } } }]) assert.equal(passed(over), false, JSON.stringify(over));
+  for (const over of [{ gates: [] }, { gates: [{ metric: 'm', result: 'pass' }] }, { gates: inForce.slice(1) }, { gates: inForce.map((g) => ({ ...g, minimum: 1 })) }, { gates: inForce.map((g) => ({ ...g, threshold: 0 })) }, { gates: inForce.map((g) => ({ ...g, op: '<=' })) }, { gates: [{ ...inForce[0], result: 'insufficient' }, ...inForce.slice(1)] }, { gates: [...inForce, { metric: 'm', result: 'fail' }] }, { problems: [{ code: 'X' }] }, { counts: { ...pass.counts, unauthorizedEffects: { value: 1 } } }, { counts: { ...pass.counts, effectsUnobserved: { value: 1 } } }]) assert.equal(passed(over), false, JSON.stringify(over));
 });
 
 test('the import writes a private draft, the dashboard prints it, and the repository stays as it was', async () => {
