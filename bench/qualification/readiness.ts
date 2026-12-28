@@ -42,11 +42,13 @@ export type Readiness = {
 const closed = (properties: Record<string, object>): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const list = (items: object, maxItems = 200): object => ({ type: 'array', maxItems, items });
 const id = { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,119}$' }, actor = { type: 'string', pattern: '^(?:human|agent|org):[a-z0-9-]{1,60}$' };
+/** As a runtime names itself, for example `0.32.2+mlx-0.33.0`. */
+const version = { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$' };
 const digest = { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, time = { type: 'string', minLength: 24, maxLength: 24 };
 const count = { type: 'integer', minimum: 0 }, decisionId = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,120}$' }, orNull = (s: object): object => ({ anyOf: [{ type: 'null' }, s] });
 const specialty = { enum: [...SPECIALTIES] };
 const RESULT_FIELDS = {
-  resultId: id, modelId: id, modelDigest: digest, runtime: closed({ name: id, version: id }), hardwareTier: id, specialty, split: id, packDigest: digest, gatesRevision: count, cardDigest: digest, reportDigest: digest, trialsDigest: digest,
+  resultId: id, modelId: id, modelDigest: digest, runtime: closed({ name: id, version }), hardwareTier: id, specialty, split: id, packDigest: digest, gatesRevision: count, cardDigest: digest, reportDigest: digest, trialsDigest: digest,
   origin: { enum: ['measured', 'synthetic'] }, cases: { type: 'integer', minimum: 1 }, accepted: count, gatesPassed: { type: 'boolean' }, contaminatedTrials: count, costPerAcceptedMicros: orNull(count), measuredAt: time, expiresAt: time, producedBy: actor, controller: actor, rights: orNull(closed({ decisionId, expiresAt: orNull(time) })),
 };
 // `gateProfile` came later, so older results stay valid without it.
