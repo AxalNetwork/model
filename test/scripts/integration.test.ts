@@ -9,7 +9,7 @@ import { Git } from '../../scripts/integration/git.ts';
 import { issuesOf, reviewsOf, takeSnapshot, type Get } from '../../scripts/integration/github.ts';
 import { readOwners } from '../../scripts/integration/owners.ts';
 import { buildPlan, checkProblem, gitProblems, liveProblems, readiness, readPlan, readSnapshot, REQUIRED_CHECKS, structureProblems, type Check, type LivePull, type Order, type Plan, type Snapshot } from '../../scripts/integration/plan.ts';
-import { clean, NODES, readReceipt, Rehearsal, rehearsedFrom, sealReceipt, STEPS, verdictOf, type Receipt, type Step } from '../../scripts/integration/rehearse.ts';
+import { clean, isolationGlobs, NODES, readReceipt, Rehearsal, rehearsedFrom, sealReceipt, STEPS, verdictOf, type Receipt, type Step } from '../../scripts/integration/rehearse.ts';
 import { renderReport } from '../../scripts/integration/report.ts';
 import { judgeTests, type FileLine, type TestLine } from '../../scripts/integration/results.ts';
 
@@ -304,6 +304,22 @@ test('a conflict blocks its own pull request and not the others, and a failed st
   assert.equal(clash.verdict, 'red');
   assert.deepEqual(states(clash), ['', 'REHEARSAL_CONFLICT']);
   for (const state of ['failed', 'incomplete', 'unavailable'] as const) assert.deepEqual(states(remade({ steps: r.steps.map((s, i) => (i ? s : { ...s, state })) })), ['REHEARSAL_NOT_GREEN', 'REHEARSAL_NOT_GREEN'], state);
+});
+
+test('a pull request may go into the branch of one it rests on, can be reviewed, and does not count as ready for main', (t) => {
+  const w = new World(t); w.pull(1, { 'one.md': '1' }); w.pull(2, { 'two.md': '2' }, [1]); w.pull(3, { 'three.md': '3' }, [2]); w.pull(4, { 'four.md': '4' });
+  const into = (number: number, of: number): string[] => { for (const x of w.pulls) x.base = 'main'; w.pulls[number - 1]!.base = w.pulls[of - 1]!.ref; return codes(gitProblems(w.plan(), w.git)); };
+  assert.deepEqual([into(3, 2), into(3, 1)], [[], []], 'a parent, or the parent of a parent');
+  assert.deepEqual(into(3, 4), ['OTHER_TARGET'], 'it does not rest on 4'); assert.deepEqual(into(3, 3), ['OTHER_TARGET']); assert.deepEqual(into(1, 2), ['OTHER_TARGET'], 'the other way round');
+  into(3, 2); const p = w.plan(), state = readiness({ ...p, pulls: p.pulls.map((x) => ({ ...x, parents: [] })) }, rehearsedFrom(green(p)));
+  assert.equal(state[0]!.state, 'ready_to_merge'); assert.equal(state[2]!.state, 'ready_for_review');
+  const real = readiness(p, rehearsedFrom(green(p)))[2]!; assert.deepEqual([real.state, real.reasons], ['ready_for_review', ['NEEDS_2', 'GOES_INTO_2']]);
+});
+
+test('the isolation tests are those that CI requires, and the step without a network keeps only loopback', () => {
+  const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'), line = (part: string): string => ci.split('\n').find((x) => x.includes(part)) ?? '';
+  assert.deepEqual([...line('AXAL_REQUIRE_SANDBOX=1').matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1]), isolationGlobs);
+  assert.match(line('unshare --net'), /^ +run: sudo unshare --net -- sh -c 'python3 -I scripts\/loopback\.py && exec sudo -u /);
 });
 
 test('an old, skipped, cancelled, open or missing check is not green', () => {

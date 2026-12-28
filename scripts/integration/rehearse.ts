@@ -24,7 +24,9 @@ export const STEPS: readonly StepId[] = ['install', 'validate', 'fixtures', 'typ
 export const NODES = ['22.24.0', '24.24.0'] as const;
 const REPORTER = fileURLToPath(new URL('./reporter.mjs', import.meta.url));
 const TREE = 'tree', JOURNAL = 'journal.json';
-const isolationGlobs = ['src/sandbox/**/*.test.ts', 'src/github/handoff/**/*.test.ts', 'src/runner/**/*.test.ts'];
+const LOOPBACK = fileURLToPath(new URL('../loopback.py', import.meta.url));
+/** The same files as in the isolation step of ci.yml. A test compares them. */
+export const isolationGlobs = ['src/sandbox/**/*.test.ts', 'src/github/handoff/**/*.test.ts', 'src/runner/**/*.test.ts', 'adapters/local/**/confine*.test.ts'];
 
 export type RehearseOptions = {
   repository: string; folder: string; plan: Plan; owners: Owners; clock: Clock;
@@ -173,7 +175,7 @@ export class Rehearsal {
     const commands: Record<StepId, [shown: string, real: string]> = {
       install: ['npm ci', 'npm ci --prefer-offline --no-audit --no-fund'], validate: ['npm run validate', 'npm run validate'], fixtures: ['npm run fixtures', 'npm run fixtures'], typecheck: ['npm run typecheck', 'npm run typecheck'],
       test: ['npm test', testing], isolation: ['the isolation step of ci.yml', `${sudo}env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test ${[...reporting, ...isolationGlobs].map(quoted).join(' ')}`],
-      offline: ['npm test, without a network interface', root ? `unshare --net -- sh -c ${quoted(testing)}` : `sudo -n unshare --net -- sudo -n -u "$USER" env "PATH=$PATH" AXAL_REQUIRE_PYTHON=1 sh -c ${quoted(testing)}`],
+      offline: ['npm test, without a network interface', root ? `unshare --net -- sh -c ${quoted(`python3 -I ${quoted(LOOPBACK)} && ${testing}`)}` : `sudo -n unshare --net -- sh -c 'python3 -I "$1" && exec sudo -n -u "$2" env "PATH=$3" AXAL_REQUIRE_PYTHON=1 sh -c "$4"' sh ${quoted(LOOPBACK)} "$USER" "$PATH" ${quoted(testing)}`],
       drills: ['npm run drills -- --operator ci', 'npm run drills -- --operator ci'], clean: ['git status --porcelain', 'test -z "$(git status --porcelain)"'],
     };
     const isTest = s.id === 'test' || s.id === 'isolation' || s.id === 'offline';

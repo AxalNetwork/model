@@ -55,7 +55,7 @@ and are not for Git.
 | `PARENT_MISSING`, `PARENT_CYCLE`, `PARENT_NOT_CONTAINED`, `PARENT_UNDECLARED`, `DUPLICATE_*` | The plan contradicts itself or Git | Make a new plan. Do not edit it |
 | `ORDER_INVALID` | The order puts something before what it rests on | Change `stack-order.json` |
 | `REPEATED_CHANGE` | Two pull requests hold copies of one commit | Their owners decide which one keeps it |
-| `UNRELATED_BRANCH`, `OTHER_TARGET` | The branch does not start from `main`, or does not go there | Ask its owner |
+| `UNRELATED_BRANCH`, `OTHER_TARGET` | The branch shares no history with `main`, or it goes neither into `main` nor into the branch of a pull request it rests on | Ask its owner |
 | `PLAN_CHANGED`, `RECEIPT_CHANGED`, `OTHER_PLAN`, `OTHER_TREE` | A file was edited, or belongs to other commits | Make it again |
 
 ## Conflicts

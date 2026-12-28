@@ -2,7 +2,7 @@ import { readiness, type Plan, type PlannedPull } from './plan.ts';
 import { rehearsedFrom, type Receipt } from './rehearse.ts';
 
 const WORDS: [RegExp, (n: string) => string][] = [
-  [/^NEEDS_(\d+)$/, (n) => `after ${n}`], [/^HOLDS_OLD_(\d+)$/, (n) => `holds an older ${n}`], [/^CHECK_(\w+)$/, (n) => `CI ${n.toLowerCase()}`], [/^REHEARSAL_NOT_GREEN$/, () => 'joined checks not green'],
+  [/^NEEDS_(\d+)$/, (n) => `after ${n}`], [/^HOLDS_OLD_(\d+)$/, (n) => `holds an older ${n}`], [/^CHECK_(\w+)$/, (n) => `CI ${n.toLowerCase()}`], [/^GOES_INTO_(\d+)$/, (n) => `goes into the branch of ${n}, not into main`], [/^REHEARSAL_NOT_GREEN$/, () => 'joined checks not green'],
   [/^REHEARSAL_(\w+)$/, (n) => `rehearsal: ${n.toLowerCase()}`], [/^NOT_REHEARSED$/, () => 'not rehearsed'], [/^CHANGES_REQUESTED$/, () => 'changes requested'], [/^DRAFT$/, () => 'draft'], [/^REVIEW_OF_OLDER_COMMIT$/, () => 'approval is for an older commit'], [/^NO_INDEPENDENT_REVIEW$/, () => 'no independent review'],
 ];
 export const inWords = (reason: string): string => { for (const [form, say] of WORDS) { const m = form.exec(reason); if (m) return say(m[1] ?? ''); } return reason; };

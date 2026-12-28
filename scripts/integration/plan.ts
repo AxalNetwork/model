@@ -118,6 +118,13 @@ export function structureProblems(p: Plan): Problem[] {
   for (const x of p.pulls) for (const q of x.parents) if (sequence.includes(x.number) && sequence.indexOf(q) > sequence.indexOf(x.number)) add('ORDER_INVALID', x.number, `${q} has to come before it`);
   return out;
 }
+/** The pull request into whose branch this one goes, when it rests on that one. */
+export function targetOf(p: Plan, x: PlannedPull): number | null {
+  const at = new Map(p.pulls.map((y) => [y.number, y])), below = new Set<number>();
+  const visit = (n: number): void => { const y = at.get(n); for (const q of y ? [...y.parents, ...y.outdated] : []) if (!below.has(q)) { below.add(q); visit(q); } };
+  visit(x.number); below.delete(x.number);
+  return p.pulls.find((y) => below.has(y.number) && y.ref === x.base)?.number ?? null;
+}
 /** Whether Git agrees with the plan. `refs` also compares with the branches that were fetched last. */
 export function gitProblems(p: Plan, git: Git, options: { refs: boolean } = { refs: true }): Problem[] {
   const out: Problem[] = [], add = (code: string, pull: number | null, why: string): void => { out.push({ code, pull, why }); };
@@ -131,7 +138,7 @@ export function gitProblems(p: Plan, git: Git, options: { refs: boolean } = { re
     here.add(x.number);
     if (git.tree(x.head) !== x.tree) add('TREE_CHANGED', x.number, 'its tree is another one');
     if (!git.mergeBase(p.base.commit, x.head)) add('UNRELATED_BRANCH', x.number, 'it shares no history with main');
-    if (x.base !== 'main') add('OTHER_TARGET', x.number, 'it does not go into main');
+    if (x.base !== 'main' && targetOf(p, x) === null) add('OTHER_TARGET', x.number, 'it goes neither into main nor into the branch of one it rests on');
     const now = options.refs ? git.commit(`refs/remotes/origin/${x.ref}`) : null;
     if (now && now !== x.head) add('HEAD_MOVED', x.number, 'its branch has another commit now');
   }
@@ -187,11 +194,13 @@ export function readiness(p: Plan, rehearsed: Rehearsed | null): Readiness[] {
     if (!own || !joined || joined === 'waiting') reasons.push('NOT_REHEARSED'); else if (joined !== 'merged' && joined !== 'contained') reasons.push(`REHEARSAL_${joined.toUpperCase()}`); else if (!own.green) reasons.push('REHEARSAL_NOT_GREEN');
     if (x.reviews.changesRequested) reasons.push('CHANGES_REQUESTED');
     const blocked = reasons.length > 0;
+    // Merged now, it would only change the branch of another pull request.
+    if (x.base !== 'main') reasons.push(`GOES_INTO_${targetOf(p, x) ?? x.base}`);
     if (x.draft) reasons.push('DRAFT');
     if (!x.reviews.approved) reasons.push(x.reviews.ofOlderCommit ? 'REVIEW_OF_OLDER_COMMIT' : 'NO_INDEPENDENT_REVIEW');
     // A review can start while a parent is open. Everything else first has to be repaired or tested.
     const waits = reasons.filter((r) => /^NEEDS_/.test(r)).length;
-    return { number: n, state: !reasons.length ? 'ready_to_merge' : !blocked || waits === reasons.filter((r) => !/^(?:DRAFT|NO_IND|REVIEW_OF)/.test(r)).length ? 'ready_for_review' : 'blocked', reasons };
+    return { number: n, state: !reasons.length ? 'ready_to_merge' : !blocked || waits === reasons.filter((r) => !/^(?:DRAFT|GOES_INTO|NO_IND|REVIEW_OF)/.test(r)).length ? 'ready_for_review' : 'blocked', reasons };
   });
 }
 export const ageMs = (at: string, nowMs: number): number => nowMs - (parseUtc(at) ?? 0);
