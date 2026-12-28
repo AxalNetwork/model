@@ -1,0 +1,39 @@
+{
+ "cases": 30,
+ "firstCauseRight": 18,
+ "everyFaultNamed": 28,
+ "withSupportedCause": 16,
+ "supportedAndInnocent": 0,
+ "faultRuledOut": 1,
+ "noSymptomRead": 0
+}
+p01 first all supported=[src/auth/roles.ts]
+p02 first NOT-ALL supported=[src/lib/text.ts]
+p03 NOT-FIRST all supported=[]
+p04 NOT-FIRST NOT-ALL supported=[] RULED-OUT=[migrations/004_index_deal_owner.sql]
+p05 first all supported=[src/agents/types.ts]
+p06 NOT-FIRST all supported=[]
+p07 first all supported=[]
+p08 NOT-FIRST all supported=[]
+p09 first all supported=[src/auth/session.ts]
+p10 first all supported=[src/usage/report.ts]
+p11 NOT-FIRST all supported=[]
+p12 first all supported=[src/index.ts]
+p13 first all supported=[]
+p14 first all supported=[]
+p15 first all supported=[migrations/004_rename_share.sql]
+p16 first all supported=[src/auth/can.ts]
+p17 first all supported=[]
+p18 NOT-FIRST all supported=[]
+p19 NOT-FIRST all supported=[]
+p20 first all supported=[src/intake/queue.ts]
+p21 first all supported=[src/lib/clock.ts]
+p22 NOT-FIRST all supported=[]
+p23 first all supported=[]
+p24 NOT-FIRST all supported=[]
+p25 NOT-FIRST all supported=[]
+p26 first all supported=[src/notices/build.ts]
+p27 NOT-FIRST all supported=[]
+p28 NOT-FIRST all supported=[]
+p29 first all supported=[src/funds/types.ts]
+p30 first all supported=[]

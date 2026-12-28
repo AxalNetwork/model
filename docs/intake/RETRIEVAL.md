@@ -12,6 +12,7 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
    fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
+   A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
@@ -105,21 +106,38 @@ parts work together. No Drive document has been indexed.
 
 ### Venture documents
 
-The real Axal VC research cannot be read here, so two invented venture studios stand in for it. Both have questions in ten fields, from
-fundraising to Cloudflare. **All of it is offline evidence on invented text and qualifies nothing.**
+The real Axal VC research cannot be read here, so four invented venture studios stand in for it. They cover venture formation, funding,
+investor research, startup operations, financial research, AI workflows and engineering. **All of it is offline evidence on invented text and
+qualifies nothing.**
 
-- **Set A**: 50 documents, 70 questions with an answer and 40 without. It was used to set the rules for documents.
-- **Set B**: 40 documents, 65 and 35 questions. Another session wrote it without sight of the program or of set A. It was measured once
-  with the rules frozen at `7456d7f`. It is published here, so it is spent and only guards against regressions.
+| Set | Documents | Questions with and without an answer | How it was used |
+|---|---|---|---|
+| A | 50 | 70 and 40 | To set the rules |
+| B | 40 | 65 and 35 | Measured once with the rules of `7456d7f` frozen, then spent |
+| C | 42 | 65 and 35 | To choose between methods |
+| D | 45 | 70 and 40 | Measured once with the rules of `af871f2` frozen, then spent |
 
-| | A before | A now | B before | B now |
-|---|---|---|---|---|
-| Quotations that hold | 12/41 (29%) | 19/24 (79%) | 26/52 (50%) | **24/28 (86%)** |
-| Right refusals | 22/40 (55%) | 37/40 (93%) | 16/35 (46%) | **32/35 (91%)** |
-| Right answers | 12/70 (17%) | 19/70 (27%) | 26/65 (40%) | **24/65 (37%)** |
-| Questions in everyday words answered | 2/30 | 6/30 | 0/25 | **0/25** |
+Separate model sessions of one account wrote B, C and D without sight of the program or of another set. No person has reviewed them.
 
-"Before" is `main` at `7cb4aa7`. Repeat the figures, by field and by kind of question, with:
+Two ways to read documents were compared. `linked` is the default. `stated` judges a passage by its best single statement: whether it means what
+was asked, is the right kind of answer (a price, a date, a name) and leaves no important part of the question out.
+
+| Set | Search | Passage in 5 | Quotations that hold | Right answers | Right refusals |
+|---|---|---|---|---|---|
+| A | before | 64/70 | 19/24 | 19/70 | 37/40 |
+| A | `linked` | 64/70 | 20/25 | 20/70 | 37/40 |
+| A | `stated` | 68/70 | 36/37 | 36/70 | 39/40 |
+| B | before | 54/65 | 24/28 | 24/65 | 32/35 |
+| B | `linked` | 54/65 | 24/27 | 24/65 | 32/35 |
+| B | `stated` | 53/65 | 27/32 | 27/65 | 31/35 |
+| C | before | 47/65 | 22/28 | 22/65 | 30/35 |
+| C | `linked` | 47/65 | 23/28 | 23/65 | 31/35 |
+| C | `stated` | 49/65 | 26/28 | 26/65 | 34/35 |
+| **D** | before | 56/70 | 27/31 | 27/70 | 36/40 |
+| **D** | `linked` | 56/70 | 27/31 | 27/70 | 36/40 |
+| **D** | `stated` | 57/70 | 29/34 | 29/70 | 35/40 |
+
+"Before" is `main` at `bea6f99`. The index of a set takes 0.3 to 0.4 MB, and an answer about 0.05 s at the median. Repeat the other rows, with every field and kind of question, with:
 
 ```bash
 node src/retrieval/test/venture.ts
@@ -127,12 +145,28 @@ node src/retrieval/test/venture.ts
 
 What this says:
 
-- On documents it was wrong as often as right. The old certainty, set on code, told right from wrong like a coin (AUC 0.48).
-- It now says far fewer wrong things, at the cost of two right answers on set B. It still falls short of 98% on every measure.
-- The right passage is among the first five for 54 of 65 questions of set B, and only 24 are answered. Questions in everyday words are found and then refused, because
-  shared words do not show that a passage answers. A model that compares meaning is needed, and none is approved.
-- The questions were written by model sessions of one account and no person has reviewed them.
+- **`stated` did not prove itself.** On set D, which it had never seen, it put 9 questions right and 8 wrong. Its large gain on set A comes from rules
+  that were written with set A in view. It stays a choice and is not the default. It also takes about 1.4 times as long.
+- **The smaller fixes hold.** They put 3 questions right on sets A and C and none wrong on any set: more ways in which a document says that it no longer
+  applies or is a draft, also in its title, and regions and short names such as NPS that a text writes differently.
+  A file that is stored twice also no longer counts as a rival to itself. None of the sets holds such a pair.
+- **98% is far away on every measure**, and 38 to 41% of the questions of set D were answered.
+- **Everyday wording is the wall.** `linked` answered 3 of 32 such questions on set D, and `stated` 2. "The builders' paperwork startup" for a company that
+  writes tenders needs knowledge that shared words do not hold. More phrases would only fit the next set.
 - On the 210 development questions about code nothing changed: every figure in the table above stayed the same.
+
+### A local model that judges
+
+A `Judge` is the way in for a model that compares meaning. It says for each passage how likely it answers, between 0 and 1. **None is approved, and none
+was measured.** Pass one as `judge` to `ask`, for documents without code. This holds whatever the model says:
+
+- It sees only passages this reader may read, after the checks on names, periods, drafts and replaced documents.
+- It can turn a `weak_evidence` refusal into a quotation. It cannot lift another refusal, settle a disagreement or write text.
+- Rights and withdrawals are read again after it has run.
+- If it fails, or returns anything but one number between 0 and 1 for each passage, the word rules decide and a note says so.
+- What it decided is not cached, because its approval can end.
+- The host's list of adapters has to name its lowest value that counts, above 0.5, and the digest of the report that measured it. The gateway and
+  the shelf of `src/inference` offer no judge yet.
 
 Tried on development questions and left out, because cross-validation showed no gain:
 
@@ -197,9 +231,66 @@ measured**: no weights are approved.
 | Sources disagree, or the code or an observation says otherwise | `sources_disagree`, `the_code_says_otherwise`, `an_observation_says_otherwise` |
 | It is about now, and no fresh observation says so | `needs_live_observation` |
 
-On development questions it accepted 90 of 106 true citations and 6 of 526 quotations picked from unrelated questions. It
-cannot tell a near miss: 94 of 106 quotations from the right area that miss the fact were accepted. Up to one word in five of a
-claim may be missing from its quotation, unless it is a name, a number or an environment. So an invented adverb, or a name in small letters, can pass.
+### Whether the quotation says what the claim says
+
+Sharing words is not enough: "A bought B" and "B bought A" share all of them. So each sentence of a claim has to be found in one statement of
+its quotation, in order, by `entails` in `src/retrieval/relation.ts`. Active and passive, a phrase moved to the front, number words, units,
+currencies and a short list of plain synonyms count as the same. Nothing is taken from a second source to complete a claim. What cannot be
+shown is dropped, with one of these reasons:
+
+| Reason | What is wrong with the claim |
+|---|---|
+| `relation_not_in_quote`, `word_order_differs` | It joins two facts, or swaps who does what |
+| `condition_or_qualifier_dropped` | It leaves out "only if", "unless", "at most", "planned", or half of a condition |
+| `scope_dropped` | It says of all what is said of some, or leaves out a place, or who said it |
+| `quote_is_about_another_environment` | It leaves out that the statement is about one environment |
+| `unit_dropped`, `unit_not_in_quote` | It leaves out "a month", or gives another unit |
+| `time_differs` | It says that something is so, and the quotation says that it was |
+| `opposite_polarity` | It denies what the quotation says, or says may for may not |
+| `subject_not_in_quote` | The row of the table is about something else |
+| `claim_is_another_kind_of_answer` | It gives no person for "who", no amount of money for "how much", and so on |
+
+What the question names already may be left out, except a condition or a limit. Lines of code have no grammar to go by, so there the words, names,
+numbers and units have to agree, as before. In documents, whether a quotation is about the question is now counted with words of the same meaning.
+
+### How it was measured
+
+`node src/retrieval/test/contrast.ts [dev|b|c] [--failures]` reads sets in which four claims share a passage: one in its own words, one
+rewording and two that change a single thing. There are 13 such things, such as the actor, the currency or the condition.
+`node src/retrieval/test/neighbours.ts` takes each answerable question of the four invented studios and compares the sentence that answers with the
+closest sentence of another document. "Before" is commit `b9879f3`.
+
+| Accepted | Before | Now |
+|---|---|---|
+| **Set B, unseen when measured:** false claims | 62/130 | **1/130** |
+| true claims in the passage's words | 40/65 | 50/65 |
+| true claims, freely reworded | 0/65 | 0/65 |
+| **Set C, unseen when measured, after the last change:** false claims | 57/104 | **0/104** |
+| true claims in the passage's words | 34/52 | 29/52 |
+| true claims, reworded | 6/52 | 0/52 |
+| Development set: false claims | 69/104 | 0/104 |
+| true claims in the passage's words, and reworded | 47/52, 9/52 | 49/52, 41/52 |
+| Questions of the studios: the sentence that answers | 176/267 | 190/267 |
+| the closest sentence of another document | 193/270 | 117/270 |
+| Engineering questions: true citations | 90/106 | 90/106 |
+| quotations from unrelated questions | 6/526 | 6/526 |
+| **quotations from the right area that miss the fact** | **94/106** | **94/106** |
+
+What follows from it:
+
+- **False claims are stopped, at a price.** On the two unseen sets together the true claims that pass went from 80 to 79 of 234. On set C alone
+  they fell from 40 to 29 of 104.
+- **It does not understand a free rewording.** Not one of 117 passed. A model has to stay with the words of the passage, and it is told so. Most
+  others that fail need "it" traced over two sentences, or a table put into prose. Rules that guess there let false claims in.
+- **Near misses among code and repository documents are not better.** The new rule for the kind of answer turned away 18 of the 94, but also 20 of the 90
+  true citations, so it is not used there.
+- All sets are published now, so none of them can qualify anything. One session's helpers wrote them, and no second person checked the labels.
+  The 98% target for citations is not shown to be met.
+
+Answers without a model are quotations, and they are the same as before on all four studios. A kept answer passes the same check
+again before it is shown. A check takes 0.14 ms (95%: 0.36 ms), and took 0.04 ms (0.08 ms).
+
+**To go back**, revert the change. Nothing stored depends on it.
 
 ## Let a local model word the answer
 
@@ -207,6 +298,37 @@ claim may be missing from its quotation, unless it is a name, a number or an env
 exact quotation each. Every claim then passes `checkAnswer`. What does not hold is dropped and counted by reason. If the model fails or
 nothing holds, the plain quotation stands. The model cannot overrule a refusal because sources disagree, and if a source is withdrawn
 while it writes, nothing is released. No real model has been run with it.
+
+## Held pages
+
+The PDF reader does not draw a page. It follows what is painted before and after each letter, and holds the whole page if that does not settle what a
+reader sees. A held page gives no passage, so it is in no search, answer or record. The other pages of the file stay.
+
+| Disposition | Reason | What was found |
+|---|---|---|
+| `uncertain_visibility` | `text_painted_over` | A shape, image, gradient or thick line drawn later touches a letter |
+| | `text_matches_background` | The text has nearly the colour of what lies behind it |
+| | `text_over_image_or_pattern`, `text_colour_unknown` | The colour behind the text, or of the text, cannot be read from the file |
+| | `text_partly_clipped` | A clip or the edge of the page cuts a letter or a line |
+| | `text_struck_out`, `text_over_text`, `annotation_over_text` | A line through words, other letters in the same place, or a stamp, note or form field on top |
+| `unsupported_structure` | `drawn_font`, `font_maps_disagree`, `text_used_as_clip`, `blend_or_mask`, `layer_depends_on_viewer` | The file uses something that this reader does not follow |
+| | `reading_order_unclear`, `columns_interleaved` | Lines written in another order than they are read, or two columns written across |
+| `image_only` | `image_only` | A scan, also one with invisible recognised text |
+
+Everything else on a page is **verified**: text in a plain colour on white, on a plain rectangle or in a plain clip, with links, underlines and frames.
+
+**The whole file** is refused, as before, for encryption, damage, a font without a map, or too much work. New: an object that is defined twice with different
+contents counts only if the newest cross-reference table names the last version. Otherwise nobody can tell which one a viewer shows.
+
+**An older reader.** The index records which version of the reader made the text of a PDF. Text of another version is not served from the moment the program
+is updated: not in a search, not from a cached answer, and not through `serves` or `documentState`, which memory asks. The next import reads those files again.
+
+**How often this is wrong.** On 111 pages of 19 PDFs from Chromium, LibreOffice, pdfTeX, Google Docs and others, 103 keep exactly the text they had. 8 are held.
+On 6 of these a reader does lose something: on five pages text runs over the edge of the paper, and on one a heading is nearly invisible. The other 2 are a filled form and a
+page with text added later, which a person could release by exporting a clean file. Pages on a background image or in a scan are always held. On two reports of
+16 and 20 pages, reading takes about 0.5 seconds instead of 0.2 to 0.3.
+
+**Not detected:** letters whose font draws another shape than its map says, if the font has no names for them. Text inside images is not read.
 
 ## Known faults
 
@@ -219,6 +341,5 @@ while it writes, nothing is released. No real model has been run with it.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.
-- The PDF reader has no OCR and does not detect text hidden by colour or covered by a shape. It clips to the box
-  around a path, not to its exact shape. It reads objects in file order, without the cross-reference table.
+- The PDF reader has no OCR and does not draw the page. It holds a page if it is in doubt, also some pages that a person would accept.
 - It refuses some valid files: those over a fixed amount of work, and those with a symbol font that has no map.
