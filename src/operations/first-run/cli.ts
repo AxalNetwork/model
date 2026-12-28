@@ -6,10 +6,10 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { AxalError, systemClock } from '#shared';
+import { AxalError, digestOf, systemClock } from '#shared';
 import { gitRevision } from '../../../bench/models/authority.ts';
-import { gitReader, type PrivatePack, type SplitManifest } from '../../../eval/spec/index.ts';
-import { casesSummary, codebaseCases, type Labelled } from '../../../eval/specialty/index.ts';
+import { gitReader, loadProfiles, type CaseClasses, type PrivatePack, type SplitManifest } from '../../../eval/spec/index.ts';
+import { casesSummary, codebaseCases, type GradingInput, type Labelled } from '../../../eval/specialty/index.ts';
 import { FirstRunGrader, FirstRunHost, localRuntime, PURPOSES, type Purpose, type SignedReceipt } from './index.ts';
 
 const USAGE = `Usage: npm run first-run -- <command> --home <private folder> [options]
@@ -38,10 +38,15 @@ const stop = new AbortController(); for (const s of ['SIGINT', 'SIGTERM'] as con
 const host = async <T>(use: (h: FirstRunHost) => T | Promise<T>): Promise<T> => { const h = new FirstRunHost({ home: resolve(need('home')), repository: ROOT, clock: systemClock, runtime: localRuntime(), revision: () => gitRevision(ROOT) }); try { return await use(h); } finally { h.close(); } };
 /** A run that was stopped is another exit code than one that never began. */
 const ended = (s: SignedReceipt | null): unknown => { if (s && s.receipt.state !== 'finished') process.exitCode = 3; return s?.receipt ?? { runs: 'none is open' }; };
-function graded<T>(use: (g: FirstRunGrader, cases: Labelled[], read: ReturnType<typeof gitReader>) => T): T {
+function graded<T>(use: (g: FirstRunGrader, cases: Labelled[], read: ReturnType<typeof gitReader>, by: GradingInput | undefined) => T): T {
   const g = new FirstRunGrader({ folder: resolve(need('home')), repository: ROOT, clock: systemClock }), read = gitReader(g.settings.source);
-  const manifest = JSON.parse(readFileSync(new URL(`../../../eval/spec/manifests/${g.settings.split}.json`, import.meta.url), 'utf8')) as SplitManifest;
-  return use(g, codebaseCases(manifest, g.folder.json('pack.json') as PrivatePack, g.folder.json('selection.json'), read), read);
+  // A fresh sealed set brings its own public manifest.
+  const manifest = (g.folder.has('manifest.json') ? g.folder.json('manifest.json') : JSON.parse(readFileSync(new URL(`../../../eval/spec/manifests/${g.settings.split}.json`, import.meta.url), 'utf8'))) as SplitManifest;
+  const pack = g.folder.json('pack.json') as PrivatePack, selection = g.folder.json('selection.json'), id = g.settings.profileId, profile = id === null ? null : loadProfiles().get(id);
+  if (profile === undefined) throw new AxalError('GATE_PROFILE_MISSING', 'no gates have this id');
+  const classes = profile ? g.folder.json('classes.json') as CaseClasses : null;
+  const by = profile && classes ? { binding: { profile, pack: manifest.packCommitment, selection: digestOf(selection), classes: digestOf(classes) }, classes, sealed: { manifest, pack } } : undefined;
+  return use(g, codebaseCases(manifest, pack, selection, read), read, by);
 }
 const commands: Record<string, () => unknown> = {
   prepare: () => host(async (h) => { const r = await h.prepare(stop.signal); if (!r.runnable.length) process.exitCode = 1; return r; }),
@@ -53,9 +58,9 @@ const commands: Record<string, () => unknown> = {
   loaded: () => host((h) => h.loaded(stop.signal)),
   'runtime-ended': () => host(async (h) => { await h.runtimeEnded(whole(need('id')), need('by'), stop.signal); return { recorded: true }; }),
   handover: () => host(async (h) => ({ folder: await h.handover(need('id')) })),
-  questions: () => graded((g, cases) => ({ file: 'out/questions.json', digest: g.questions(cases), summary: casesSummary(cases) })),
-  grade: () => graded((g, cases, read) => { const { grade } = g.grade(cases, read), { metrics, gates } = grade.report; return { planned: grade.planned, unconfirmed: grade.unconfirmed, evidence: grade.evidence, metrics, gates, grants: 'nothing' }; }),
-  bundle: () => graded((g, cases, read) => { const b = g.bundle(cases, read, { contextTokens: whole(v.context), parallel: 1, build: false }); g.save(b); return { files: `out/${b.digest.slice(7, 19)}`, origin: b.result.origin, gatesPassed: b.result.gatesPassed, next: 'A person with another controller reviews the four files' }; }),
+  questions: () => graded((g, cases, _read, by) => ({ file: 'out/questions.json', digest: g.questions(cases, by), summary: casesSummary(cases) })),
+  grade: () => graded((g, cases, read, by) => { const { grade } = g.grade(cases, read, by), { metrics, gates } = grade.report; return { planned: grade.planned, unconfirmed: grade.unconfirmed, evidence: grade.evidence, profile: grade.profile, metrics, gates, grants: 'nothing' }; }),
+  bundle: () => graded((g, cases, read, by) => { const b = g.bundle(cases, read, { contextTokens: whole(v.context), parallel: 1, build: false }, by); g.save(b); return { files: `out/${b.digest.slice(7, 19)}`, origin: b.result.origin, gatesPassed: b.result.gatesPassed, next: 'A person with another controller reviews these files' }; }),
 };
 try {
   const run = Object.hasOwn(commands, positionals[0] ?? '') ? commands[positionals[0] as string] : undefined;

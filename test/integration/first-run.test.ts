@@ -6,6 +6,7 @@ import test, { type TestContext } from 'node:test';
 import { digestOf, openDatabase, type Decision } from '#shared';
 import { HOUR } from '../../security/testing.ts';
 import { readTree } from '../../eval/spec/calibration/cases.ts';
+import { profileDigest } from '../../eval/spec/index.ts';
 import { RIGHT } from '../../eval/specialty/test/candidate.support.ts';
 import { HostMemory, SyntheticModel, type SyntheticReply } from '../../src/inference/index.ts';
 import { FirstRunGrader, FirstRunHost, type RunReceipt, type SignedReceipt } from '../../src/operations/first-run/index.ts';
@@ -24,7 +25,7 @@ test('from the questions to the four files for a reviewer, and nothing on the wa
   assert.deepEqual([r.state, r.origin, r.grants, r.code, r.filesAfter], ['finished', 'synthetic', 'nothing', null, 'same']);
   assert.deepEqual(r.counts, { planned: 3, completed: 2, refused: 0, failed: 1, timedOut: 0, stopped: 0, notRun: 0, lost: 0 });
   assert.deepEqual([r.cost.unknown, r.verification.taskId, f.seen.length - before], [1, a.task.id, 3], 'the cost of a crash is unknown, and it says so');
-  assert.ok(r.open.includes('INDEPENDENT_REVIEW_MISSING') && r.open.includes('GATES_DO_NOT_FIT'));
+  assert.ok(r.open.includes('INDEPENDENT_REVIEW_MISSING') && r.open.includes('GATES_NOT_APPROVED'));
   await f.handOver(bench.verification.taskId, 'benchmark'); await f.handOver(a.task.id, 'candidate');
   const g = f.grader(), { grade } = g.grade(f.pack, readTree);
   assert.deepEqual([grade.unconfirmed, grade.planned, grade.report.metrics['passRate']!.numerator], [[], 3, 1]);
@@ -207,7 +208,7 @@ test('labels never reach the model or its folder', async (t) => {
   const labels = f.pack.flatMap((c) => c.gold.facts.flatMap((x) => x.spans.map((s) => String(s.digest)))); assert.ok(labels.length);
   const kept = ['questions.json', ...readdirSync(join(f.home, 'runs')).flatMap((d) => [`runs/${d}/result.json`, `runs/${d}/receipt.json`])].map((n) => readFileSync(join(f.home, n), 'utf8')).join('');
   for (const l of labels) { assert.ok(!JSON.stringify(f.seen).includes(l)); assert.ok(!kept.includes(l)); }
-  const g = world(t); await g.ready(); g.put('host', 'questions.json', { schemaVersion: 'axal.first-run-questions/1', questions: g.pack }); await refused(g, 'QUESTION_INVALID');
+  const g = world(t); await g.ready(); g.put('host', 'questions.json', { schemaVersion: 'axal.first-run-questions/1', questions: g.pack, binding: null }); await refused(g, 'QUESTION_INVALID');
   g.put('host', 'pack.json', g.pack); assert.throws(() => g.host(), code('UNEXPECTED_FILE'));
 });
 
@@ -238,6 +239,31 @@ test('the receipt of one run does not fit another', async (t) => {
   f.w.clock.advance(1000); f.put('host', 'host.json', { ...f.settings, plan: { ...(f.settings['plan'] as object), repeats: 2 } }); const two = await f.sign('candidate'); await run(f);
   rmSync(join(f.graderHome, 'in'), { recursive: true }); await f.handOver(two.task.id, 'candidate'); writeFileSync(join(f.graderHome, 'in/candidate/receipt.json'), old, { mode: 0o600 });
   assert.throws(() => f.grader().grade(f.pack, readTree), code('RECEIPT_OF_ANOTHER_RUN'));
+});
+
+test('sealed questions need signed gates and a signed intake, and one set is asked once', async (t) => {
+  const f = world(t); f.seal(); const a = await f.ready();
+  const bad = async (name: string, value: unknown, c: string): Promise<void> => { const was = JSON.parse(readFileSync(join(f.home, name), 'utf8')) as unknown; if (value === null) rmSync(join(f.home, name)); else f.put('host', name, value); await refused(f, c); f.put('host', name, was); };
+  const json = <T>(n: string): T => JSON.parse(readFileSync(join(f.home, n), 'utf8')) as T, q = json<{ questions: unknown[]; binding: object }>('questions.json'), intake = json<{ statement: object; attestations: object }>('intake.json');
+  await bad('questions.json', { ...q, binding: null }, 'GATES_NOT_APPROVED');
+  await bad('questions.json', { ...q, binding: { ...q.binding, profile: { ...(q.binding as { profile: object }).profile, gates: [] } } }, 'GATE_PROFILE_MISSING');
+  await bad('questions.json', { ...q, binding: { ...q.binding, classes: digestOf('other classes') } }, 'PACK_CHANGED'); await bad('questions.json', { ...q, binding: { ...q.binding, selection: digestOf('another choice') } }, 'PLAN_CHANGED');
+  await bad('gates.json', null, 'GATES_NOT_APPROVED'); await bad('intake.json', null, 'INTAKE_MISSING'); await bad('manifest.json', null, 'INTAKE_MISSING');
+  await bad('intake.json', { ...intake, attestations: {} }, 'NOT_SIGNED');
+  const gates = json('gates.json'); f.signGates({}, 'agent:reviewer-1'); await refused(f, 'GATES_NOT_APPROVED'); f.put('host', 'gates.json', gates);
+  const p = await f.with((h) => h.prepare()); assert.deepEqual(p.runnable, ['candidate']); assert.ok(!p.findings.some((x) => /gates|sealed|cases|runner/.test(x.step) && !x.ready), JSON.stringify(p.findings.filter((x) => !x.ready)));
+  const r = await run(f); assert.deepEqual([r.state, r.counts.planned, r.counts.completed, r.gates !== null], ['finished', 180, 180, true]);
+  await f.handOver(a.task.id, 'candidate'); const g = f.grader(), { grade } = g.grade(f.pack, f.read, f.by);
+  assert.deepEqual([grade.unconfirmed, grade.planned, grade.profile!.profile], [[], 180, profileDigest(f.by!.binding.profile)]);
+  assert.throws(() => g.grade(f.pack, f.read), code('GATES_CHANGED'), 'other gates after the run');
+  rmSync(join(f.graderHome, 'in/candidate/gates.json')); assert.throws(() => f.grader().grade(f.pack, f.read, f.by), code('GATES_NOT_APPROVED'));
+  // Another approval does not make the same sealed set fresh again.
+  f.w.clock.advance(1000); await f.sign('candidate'); const before = f.seen.length; await assert.rejects(f.with((h) => h.run('candidate')), code('PACK_SPENT')); assert.equal(f.seen.length, before);
+});
+
+test('gates that are withdrawn during the run stop it', async (t) => {
+  const f = world(t); f.seal(); await f.ready(); f.state.onChat = (n) => { if (n === 3) { f.w.revoke({ type: 'decision', id: 'dec_gates0001' }); f.put('host', 'revocations/gates.json', f.w.revocation({ type: 'decision', id: 'dec_gates0001' })); const h = f.host(); h.revoke('gates'); h.close(); for (const work of f.state.tick) work(); } };
+  const r = await run(f); assert.deepEqual([r.state, r.code, r.counts.completed, r.counts.planned], ['stopped', 'GATES_APPROVAL_REVOKED', 2, 180]);
 });
 
 test('nobody watched the runtime: the receipt says so, and no gate can count it', async (t) => {

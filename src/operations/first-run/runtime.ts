@@ -6,7 +6,7 @@ import type { AuthorityOptions, BenchScope } from '../../../bench/models/authori
 import { loadCatalogue } from '../../../bench/models/catalogue.ts';
 import type { BenchOptions, HostSample } from '../../../bench/models/harness.ts';
 import { draftScope, listModels, openRun, type Machine as Runtimes, type RunConfig } from '../../../bench/models/run.ts';
-import { prepareMeasurement, type Preparation, type PrepareRequest } from '../../../bench/qualification/prepare.ts';
+import { prepareMeasurement, type Preparation, type PrepareOptions, type PrepareRequest } from '../../../bench/qualification/prepare.ts';
 import { LlamaCppAdapter, localTransport, MlxAdapter } from '../../../adapters/local/index.ts';
 import type { TrialRecord } from '../../../eval/spec/index.ts';
 import type { RateCard } from '../../ledger/index.ts';
@@ -15,7 +15,7 @@ import type { Machine, ModelAdapter, ModelEntry } from '../../inference/index.ts
 /** Everything about the model and the computer. Tests give a scripted one, which can only make synthetic receipts. */
 export type HostRuntime = {
   origin: 'synthetic' | 'measured';
-  /** Checks files, memory and rights with the program of #129. It loads no model. */ check(request: PrepareRequest, signal: AbortSignal): Promise<{ report: Preparation; config: RunConfig | null }>;
+  /** Checks files, memory and rights with the program of #129. It loads no model. */ check(request: PrepareRequest, signal: AbortSignal, host?: PrepareOptions['host']): Promise<{ report: Preparation; config: RunConfig | null }>;
   model(c: RunConfig, clock: Clock): { entry: ModelEntry; rateCard: RateCard };
   /** Makes the object that can start the runtime. Making it starts nothing. */ adapter(c: RunConfig): ModelAdapter;
   sample(): HostSample; modelBytesAllowed(totalBytes: number): number | null;
@@ -31,7 +31,7 @@ export function localRuntime(): HostRuntime {
   const subject = (c: RunConfig): RunConfig['subjects'][number] => { const s = c.subjects[0]; if (!s || c.subjects.length !== 1) throw new AxalError('CONFIG_INVALID', 'one model at a time'); return s; };
   return {
     origin: 'measured', sample, effects: null,
-    check: (request, signal) => prepareMeasurement(request, { signal }),
+    check: (request, signal, host) => prepareMeasurement(request, { signal, ...(host ? { host } : {}) }),
     model: (c, clock) => { subject(c); const { rateCard, listed } = listModels(c, catalogue, tiers, clock); return { entry: listed[0]!.entry, rateCard }; },
     adapter: (c) => {
       const s = subject(c);

@@ -14,9 +14,14 @@ import { planOf } from '../../bench/models/run.ts';
 import { benchPlanDigest } from '../../bench/models/scope.ts';
 import { ANSWERS } from '../../bench/models/synthetic.ts';
 import { prepareMeasurement } from '../../bench/qualification/prepare.ts';
-import { candidate, CARD, PACK, SHA, THREE } from '../../eval/specialty/test/candidate.support.ts';
+import { candidate, CARD, FILES, PACK, SHA, THREE } from '../../eval/specialty/test/candidate.support.ts';
 import { readTree } from '../../eval/spec/calibration/cases.ts';
-import type { Labelled } from '../../eval/specialty/index.ts';
+import { corpus, readPin } from '../../eval/spec/test/corpus.ts';
+import { perfectTrial } from '../../eval/spec/verify-pack.ts';
+import { loadGates, profileDigest, profileFor, type SourceReader } from '../../eval/spec/index.ts';
+import { inspectPack, INTAKE_ROLES } from '../../eval/holdout/index.ts';
+import type { GateApproval } from '../../bench/qualification/index.ts';
+import type { GradingInput, Labelled } from '../../eval/specialty/index.ts';
 import { BudgetLedger, rateCardDigest } from '../../src/ledger/index.ts';
 import { SyntheticModel, type ChatRequest, type ModelEntry, type SyntheticReply } from '../../src/inference/index.ts';
 import { FirstRunHost, type HostOptions } from '../../src/operations/first-run/host.ts';
@@ -31,7 +36,7 @@ const GiB = 1024 ** 3;
 export class FirstRunWorld {
   readonly w = new World(); readonly top: string; readonly home: string; readonly graderHome: string; readonly models: string;
   readonly state = { sha: SHA, clean: true, files: 'same' as 'same' | 'changed', availableBytes: 40 * GiB as number | null, totalBytes: 64 * GiB as number | null, started: 0, onChat: (_n: number, _r: ChatRequest): void => {}, tick: [] as (() => void)[] };
-  readonly seen: ChatRequest[] = []; replies: readonly SyntheticReply[]; settings: Record<string, unknown>; pack: readonly Labelled[] = PACK; #n = 0; entry: ModelEntry | null = null;
+  readonly seen: ChatRequest[] = []; replies: readonly SyntheticReply[]; settings: Record<string, unknown>; pack: readonly Labelled[] = PACK; by: GradingInput | undefined; #n = 0; entry: ModelEntry | null = null;
 
   constructor(replies: readonly SyntheticReply[] = THREE) {
     this.replies = replies; this.top = realpathSync(mkdtempSync(join(tmpdir(), 'axal-first-run-')));
@@ -44,14 +49,34 @@ export class FirstRunWorld {
     };
     this.put('host', 'host.json', this.settings); this.put('host', 'principals.json', directoryDocument()); this.put('grader', 'principals.json', directoryDocument());
     writeFileSync(join(this.home, 'kernel.key'), syntheticKey('policy:kernel').export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
-    this.put('grader', 'grader.json', { schemaVersion: 'axal.first-run-grader/1', grader: 'human:observer-1', resultId: 'rehearsal-1', expiresAt: this.w.now(20 * 24 * HOUR), reviewMicros: 30, split: 'development', source: join(this.top, 'source'), packDigest: digestOf('synthetic pack') });
+    this.put('grader', 'grader.json', { schemaVersion: 'axal.first-run-grader/1', grader: 'human:observer-1', resultId: 'rehearsal-1', expiresAt: this.w.now(20 * 24 * HOUR), reviewMicros: 30, split: 'development', profileId: null, source: join(this.top, 'source'), packDigest: digestOf('synthetic pack') });
   }
   end(): void { rmSync(this.top, { recursive: true, force: true }); }
   put(who: 'host' | 'grader', name: string, value: unknown): void { const p = join(who === 'host' ? this.home : this.graderHome, name); mkdirSync(dirname(p), { recursive: true, mode: 0o700 }); writeFileSync(p, `${JSON.stringify(value)}\n`, { mode: 0o600 }); }
 
+  read: SourceReader = readTree;
+  /** Invented cases that are enough for the sealed gates, and a script that knows every answer. Signs the gates and the intake. */
+  seal(size = 60): void {
+    const profile = profileFor('codebase_reasoning', { split: 'qualification', evidence: 'supplied' }), made = corpus(profile, size), { w } = this;
+    this.pack = made.pack.cases.map((c): Labelled => ({ prompt: c.prompt, gold: c.gold, files: FILES })); this.read = readPin;
+    this.replies = this.pack.map((c) => { const s = perfectTrial(c.prompt, c.gold).submission!; return JSON.stringify({ abstained: s.abstained, reason: s.abstentionReason, facts: s.facts.map((f) => ({ key: f.key, value: f.value, citations: f.citations.map(({ path, startLine, endLine }) => ({ path, startLine, endLine })) })) }); });
+    this.by = { binding: { profile, pack: made.manifest.packCommitment, selection: digestOf('selection'), classes: digestOf(made.classes) }, classes: made.classes, sealed: { manifest: made.manifest, pack: made.pack } };
+    this.settings = { ...this.settings, plan: { ...(this.settings['plan'] as object), repeats: 3 }, request: { ...(this.settings['request'] as object), sealed: { pack: made.manifest.packCommitment, protocol: digestOf('protocol') } } }; this.put('host', 'host.json', this.settings);
+    this.put('grader', 'grader.json', { ...JSON.parse(readText(join(this.graderHome, 'grader.json'))) as object, split: 'qualification', profileId: profile.id });
+    this.signGates();
+    const roles = { author: 'system:publisher-1', custodian: 'tool:test-runner', reviewer: 'agent:reviewer-1' } as const, seen = inspectPack({ project: 'studioos-engineering', profile, manifest: made.manifest, pack: made.pack, classes: made.classes, roles, known: [], used: [], development: null, read: readPin, readable: [], clock: w.clock });
+    if (!seen.statement) throw new Error(JSON.stringify(seen));
+    this.put('host', 'manifest.json', made.manifest);
+    this.put('host', 'intake.json', { statement: seen.statement, attestations: Object.fromEntries(INTAKE_ROLES.map((r) => [r, w.sign(roles[r], 'review', digestOf(seen.statement))])) });
+  }
+  signGates(over: Partial<GateApproval> = {}, by = 'human:approver-1'): void {
+    const approval: GateApproval = { schemaVersion: 'axal.gate-approval/1', approvalId: 'dec_gates0001', project: 'studioos-engineering', profile: profileDigest(this.by!.binding.profile), base: digestOf(loadGates()), by, at: this.w.now(), expiresAt: this.w.now(48 * HOUR), ...over };
+    this.put('host', 'gates.json', { approval, attestation: this.w.sign(by, 'decision', digestOf(approval)) });
+  }
+
   readonly runtime: HostRuntime = {
     origin: 'synthetic',
-    check: (request) => { const a = loadCatalogue().artifacts.find((x) => x.id === ARTIFACT)!; return prepareMeasurement(request, { clock: this.w.clock, files: async () => ({ weights: this.state.files === 'same' ? digestOfArtifact(a) : digestOf('other'), template: a.templateDigest }) }); },
+    check: (request, _signal, host) => { const a = loadCatalogue().artifacts.find((x) => x.id === ARTIFACT)!; return prepareMeasurement(request, { clock: this.w.clock, ...(host ? { host } : {}), files: async () => ({ weights: this.state.files === 'same' ? digestOfArtifact(a) : digestOf('other'), template: a.templateDigest }) }); },
     model: (c) => { const a = c.approval.artifacts[0]!, entry: ModelEntry = { ...candidate, runtime: { name: 'synthetic', version: c.subjects[0]!.runtimeVersion! }, license: { ...candidate.license, decisionId: a.rightsDecisionId, expiresAt: a.rightsExpiresAt ?? null } }; this.entry = entry; return { entry, rateCard: CARD(START, c.approval.expiresAt) }; },
     // Benchmark cases have a name with a slash. Everything else is a question of the pack.
     adapter: () => new SyntheticModel(this.entry!, (r) => { this.state.started += 1; this.seen.push(r); this.state.onChat(this.seen.length, r); return r.requestId.includes('/') ? JSON.stringify(ANSWERS[r.requestId.split('/').at(-1)!]) : this.replies[this.#n++ % this.replies.length]!; }),
@@ -65,7 +90,7 @@ export class FirstRunWorld {
     effects: () => [], every: (work) => { this.state.tick.push(work); return () => { this.state.tick = this.state.tick.filter((x) => x !== work); }; },
   };
   readonly revision = (): Revision => ({ sha: this.state.sha, clean: this.state.clean });
-  host(over: Partial<HostOptions> = {}): FirstRunHost { return new FirstRunHost({ home: this.home, repository: ROOT, clock: this.w.clock, runtime: this.runtime, revision: this.revision, read: readTree, ...over }); }
+  host(over: Partial<HostOptions> = {}): FirstRunHost { return new FirstRunHost({ home: this.home, repository: ROOT, clock: this.w.clock, runtime: this.runtime, revision: this.revision, read: this.read, ...over }); }
   async with<T>(use: (h: FirstRunHost) => Promise<T> | T, over: Partial<HostOptions> = {}): Promise<T> { const h = this.host(over); try { return await use(h); } finally { h.close(); } }
   grader(): FirstRunGrader { return new FirstRunGrader({ folder: this.graderHome, repository: ROOT, clock: this.w.clock }); }
 
@@ -82,10 +107,10 @@ export class FirstRunWorld {
   }
   /** The grader gives the questions without the answers, and the owner signs the rights and one run. */
   async ready(purpose: Purpose = 'candidate'): Promise<SignedApproval> { this.giveQuestions(); await this.signRights(); return this.sign(purpose); }
-  giveQuestions(): void { this.grader().questions(this.pack); copy(join(this.graderHome, 'out/questions.json'), join(this.home, 'questions.json')); }
-  async handOver(taskId: string, purpose: Purpose): Promise<void> { const from = join(this.home, await this.with((h) => h.handover(taskId))); mkdirSync(join(this.graderHome, 'in', purpose), { recursive: true, mode: 0o700 }); for (const n of ['result.json', 'receipt.json', 'approval.json', 'rights.json', 'state.db']) copy(join(from, n), join(this.graderHome, 'in', purpose, n)); }
+  giveQuestions(): void { this.grader().questions(this.pack, this.by); copy(join(this.graderHome, 'out/questions.json'), join(this.home, 'questions.json')); }
+  async handOver(taskId: string, purpose: Purpose): Promise<void> { const from = join(this.home, await this.with((h) => h.handover(taskId))); mkdirSync(join(this.graderHome, 'in', purpose), { recursive: true, mode: 0o700 }); for (const n of ['result.json', 'receipt.json', 'approval.json', 'rights.json', 'gates.json', 'state.db'].filter((x) => existsSync(join(from, x)))) copy(join(from, n), join(this.graderHome, 'in', purpose, n)); }
 }
-import { copyFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 const readText = (p: string): string => readFileSync(p, 'utf8');
 export const copy = (from: string, to: string): void => { copyFileSync(from, to); };
 export const LOAD = { contextTokens: 8192, parallel: 1, build: false };

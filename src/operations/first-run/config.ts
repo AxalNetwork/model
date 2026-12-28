@@ -92,3 +92,6 @@ export function readSigned<K extends 'approval' | 'rights'>(home: PrivateFolder,
   if (typeof v !== 'object' || v === null || Object.keys(v).sort().join() !== wanted || Object.values(v).some((x) => typeof x !== 'object' || x === null)) throw new AxalError('APPROVAL_INVALID', 'a signed file does not have the expected form');
   return v as never;
 }
+
+/** Questions that may be asked again and again. Every other split counts as sealed, also one that is new here. */
+export const isPractice = (split: string | undefined): boolean => split === 'development' || split === 'calibration';

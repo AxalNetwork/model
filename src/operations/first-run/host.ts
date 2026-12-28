@@ -12,12 +12,14 @@ import { authorizeBench, scopeTask, type BenchAuthority, type BenchScope, type R
 import { runBenchmark } from '../../../bench/models/harness.ts';
 import type { RunConfig } from '../../../bench/models/run.ts';
 import { onWholeMachine } from '../../../bench/models/whole-machine.ts';
-import type { Preparation } from '../../../bench/qualification/prepare.ts';
-import { candidatePlanDigest, candidateScope, runCandidate, systemIdOf, type CandidatePlan, type Question } from '../../../eval/specialty/index.ts';
-import { gitReader, type SourceReader } from '../../../eval/spec/index.ts';
+import type { Preparation, PrepareOptions } from '../../../bench/qualification/prepare.ts';
+import { gateRefusal, type SignedGates } from '../../../bench/qualification/index.ts';
+import { intakeRefusals, type SignedIntake } from '../../../eval/holdout/index.ts';
+import { candidatePlanDigest, candidateScope, runCandidate, systemIdOf, type CandidateBinding, type CandidatePlan, type Question } from '../../../eval/specialty/index.ts';
+import { gitReader, loadProfiles, profileDigest, profileFor, type GateProfile, type SourceReader, type SplitManifest } from '../../../eval/spec/index.ts';
 import { HostMemory, type HostResident, type ModelAdapter, type ModelEntry } from '../../inference/index.ts';
 import { BudgetLedger, rateCardDigest, type RateCard } from '../../ledger/index.ts';
-import { hostEngine, PURPOSE, PURPOSES, readSettings, readSigned, rightsRefusal, rightsSubject, type HostSettings, type Purpose, type SignedApproval } from './config.ts';
+import { hostEngine, isPractice, PURPOSE, PURPOSES, readSettings, readSigned, rightsRefusal, rightsSubject, type HostSettings, type Purpose, type SignedApproval } from './config.ts';
 import { PrivateFolder } from './folder.ts';
 import { RunJournal, type RunRow } from './journal.ts';
 import { sealReceipt, type Counts, type RunReceipt, type SignedReceipt } from './receipt.ts';
@@ -28,7 +30,7 @@ export type Finding = { step: string; ready: boolean; code: string | null; needs
 export type Readiness = { origin: 'synthetic' | 'measured'; findings: Finding[]; /** Which runs could start now. */ runnable: Purpose[]; grants: 'nothing' };
 
 /** All that the owner or this program puts into the folder. Labels, packs and grades have no place here. */
-const KNOWN = /^(?:host\.json|principals\.json|kernel\.key|rights\.json|questions\.json|approvals|revocations|requests|runs|handover|(?:state|memory)\.db(?:-(?:wal|shm|journal))?|\.partial-[0-9a-f-]+)$/;
+const KNOWN = /^(?:host\.json|principals\.json|kernel\.key|rights\.json|questions\.json|gates\.json|intake\.json|manifest\.json|approvals|revocations|requests|runs|handover|(?:state|memory)\.db(?:-(?:wal|shm|journal))?|\.partial-[0-9a-f-]+)$/;
 const codeOf = (e: unknown): string => (e instanceof AxalError ? e.code : 'UNEXPECTED');
 type Loaded = { controller: string; settings: HostSettings; settingsDigest: Sha256Digest; config: RunConfig; preparation: Preparation; entry: ModelEntry; rateCard: RateCard; totalBytes: number };
 type Planned = { scope: BenchScope; planned: number; candidate: CandidatePlan | null };
@@ -52,7 +54,7 @@ export class FirstRunHost {
   // ── What is there ──
 
   async #load(signal: AbortSignal): Promise<Loaded> {
-    const { runtime, clock } = this.#o, { settings, digest } = readSettings(this.#home), { report, config } = await runtime.check(settings.request, signal);
+    const { runtime, clock } = this.#o, { settings, digest } = readSettings(this.#home), { report, config } = await runtime.check(settings.request, signal, this.#answers(settings));
     if (!config || report.state === 'blocked') throw new AxalError(report.steps.find((s) => ['candidate', 'memory', 'rights', 'files'].includes(s.step) && !s.ready)?.code ?? 'NOT_READY', 'a step before the run is missing. See `prepare`');
     const rights = readSigned(this.#home, 'rights.json', 'rights');
     const full: RunConfig = { ...config, approval: { ...config.approval, notBefore: settings.notBefore, artifacts: config.approval.artifacts.map((a) => ({ ...a, ...(rights.decision.expiresAt === null ? {} : { rightsExpiresAt: rights.decision.expiresAt }) })) }, subjects: config.subjects.map((s) => ({ ...s, runtimeVersion: settings.runtimeVersion })) };
@@ -62,6 +64,31 @@ export class FirstRunHost {
     return { controller: this.#controller(settings.operator), settings, settingsDigest: digest, config: full, preparation: report, entry, rateCard, totalBytes };
   }
   #rights(l: Loaded): string | null { return rightsRefusal(this.#engine, readSigned(this.#home, 'rights.json', 'rights'), l.entry, l.settings.request.hostId, this.#o.clock); }
+  /** What `prepare` of S06 cannot know by itself: the signatures under the gates and under the sealed set. */
+  #answers(s: HostSettings): NonNullable<PrepareOptions['host']> {
+    const signed = this.#home.has('intake.json') && this.#home.has('manifest.json') ? this.#home.json('intake.json') as SignedIntake : null;
+    return { runner: true, gates: (p) => this.#gatesOf(p, s, null), intake: signed?.statement ? { statement: signed.statement, refusals: this.#intake(profileFor(s.request.specialty, { split: 'qualification', evidence: 'supplied' }), s, null) } : null };
+  }
+  #gatesOf(p: GateProfile, s: HostSettings, startedAt: string | null): string | null {
+    return gateRefusal(p, this.#home.has('gates.json') ? this.#home.json('gates.json', 100_000) as SignedGates : null, { builder: s.operator, startedAt }, { engine: this.#engine, clock: this.#o.clock });
+  }
+  #intake(p: GateProfile, s: HostSettings, own: string | null): string[] {
+    if (!this.#home.has('intake.json') || !this.#home.has('manifest.json')) return ['INTAKE_MISSING'];
+    // A sealed set that a run has read is used, however that run ended.
+    const used = this.runs.filter((r) => r.taskId !== own).flatMap((r) => { const { pack } = r.plan as { pack?: Sha256Digest | null }; return pack ? [pack] : []; });
+    return intakeRefusals(this.#home.json('intake.json') as SignedIntake, { profile: p, manifest: this.#home.json('manifest.json') as SplitManifest, used, builder: s.operator }, { engine: this.#engine, clock: this.#o.clock });
+  }
+  /** Practice questions may be asked under the general gates. Sealed ones can be asked once, so everything about them has to be signed before. */
+  #sealed(plan: CandidatePlan | null, l: Loaded, run: { taskId: string; startedAt: string } | null): string | null {
+    if (!plan) return null;
+    const b = plan.binding, split = plan.questions[0]?.prompt.split;
+    if (!b) return isPractice(split) ? null : 'GATES_NOT_APPROVED';
+    const wrong = this.#gatesOf(b.profile, l.settings, run?.startedAt ?? null); if (wrong) return wrong;
+    if (isPractice(split)) return null;
+    const first = this.#intake(b.profile, l.settings, run?.taskId ?? null)[0]; if (first) return first.split(' ')[0]!;
+    const { statement } = this.#home.json('intake.json') as SignedIntake;
+    return statement!.pack !== b.pack || statement!.classes !== b.classes ? 'PACK_CHANGED' : null;
+  }
   #room(l: Loaded): string | null {
     const allowed = this.#o.runtime.modelBytesAllowed(l.totalBytes), free = this.#o.runtime.sample().availableBytes, need = l.entry.memory.peakBytes;
     return allowed === null || free === null ? 'MEMORY_UNKNOWN' : need > allowed || need > free ? 'INSUFFICIENT_MEMORY' : null;
@@ -81,9 +108,10 @@ export class FirstRunHost {
       const scope = this.#o.runtime.benchScope(l.config, { totalBytes: l.totalBytes, sourceSha, clock: this.#o.clock }), c = l.config;
       return { scope, candidate: null, planned: (c.rounds ?? 0) * (c.contexts?.length ?? 0) * (c.parallel?.length ?? 0) * (c.builds?.length ?? 0) };
     }
-    const file = this.#home.json('questions.json') as { schemaVersion?: unknown; questions?: Question[] };
-    if (file?.schemaVersion !== 'axal.first-run-questions/1' || Object.keys(file).sort().join() !== 'questions,schemaVersion' || !Array.isArray(file.questions)) throw new AxalError('QUESTION_INVALID', 'questions.json does not have the expected form');
-    const candidate: CandidatePlan = { specialty: 'codebase_reasoning', questions: file.questions, ...l.settings.plan }, { notBefore, expiresAt, maxCostMicros } = l.config.approval;
+    const file = this.#home.json('questions.json') as { schemaVersion?: unknown; questions?: Question[]; binding?: CandidateBinding | null };
+    if (file?.schemaVersion !== 'axal.first-run-questions/1' || Object.keys(file).sort().join() !== 'binding,questions,schemaVersion' || !Array.isArray(file.questions)) throw new AxalError('QUESTION_INVALID', 'questions.json does not have the expected form');
+    if (file.binding && ![...loadProfiles().values()].some((p) => profileDigest(p) === digestOf(file.binding!.profile))) throw new AxalError('GATE_PROFILE_MISSING', 'these gates are not in this commit');
+    const candidate: CandidatePlan = { specialty: 'codebase_reasoning', questions: file.questions, ...l.settings.plan, ...(file.binding ? { binding: file.binding } : {}) }, { notBefore, expiresAt, maxCostMicros } = l.config.approval;
     const scope = candidateScope(candidate, this.#read(l), { entry: l.entry, hardware: { profile: l.settings.request.hostId, totalBytes: l.totalBytes }, rateCardDigest: rateCardDigest(l.rateCard), maxCostMicros, sourceSha, notBefore: notBefore!, expiresAt });
     return { scope, candidate, planned: file.questions.length * candidate.repeats };
   }
@@ -102,7 +130,7 @@ export class FirstRunHost {
     const look = async <T>(step: string, needs: string, work: () => T | Promise<T>): Promise<T | null> => { try { const v = await work(); add(step, null, needs); return v; } catch (e) { add(step, codeOf(e), needs); return null; } };
     const say = (step: string, needs: string, f: () => string | null): boolean => { try { return add(step, f(), needs); } catch (e) { return add(step, codeOf(e), needs); } };
     const settings = await look('settings', 'host.json, with every field', () => readSettings(this.#home).settings);
-    if (settings) for (const s of (await look('model_report', 'A readable request', async () => (await this.#o.runtime.check(settings.request, signal)).report))?.steps ?? []) findings.push({ ...s, step: `model_${s.step}` });
+    if (settings) for (const s of (await look('model_report', 'A readable request', async () => (await this.#o.runtime.check(settings.request, signal, this.#answers(settings))).report))?.steps ?? []) findings.push({ ...s, step: `model_${s.step}` });
     const l = await look('model', 'The steps above', () => this.#load(signal));
     const source = await look('source', 'A clean checkout of the approved commit', () => this.#revision());
     const history = say('history', 'Run `recover` for the run that ended without a receipt', () => { const open = this.runs.find((r) => r.state === 'running'); return open ? open.owner === 'gone' ? 'RUN_INTERRUPTED' : 'RUN_ACTIVE' : null; });
@@ -114,7 +142,8 @@ export class FirstRunHost {
     for (const purpose of PURPOSES) {
       const plan = l && source && await look(`${purpose}_plan`, purpose === 'candidate' ? 'questions.json from the grader, and the clone with their files' : 'The settings above', () => this.#plan(purpose, l, source.sha));
       const signed = plan && say(`${purpose}_approval`, `approvals/${purpose}.json: the signed answer to \`request --purpose ${purpose}\``, () => { const a = readSigned(this.#home, `approvals/${purpose}.json`, 'approval'), wrong = this.#approve(purpose, a, plan.scope).refusal(); return wrong ?? (this.#journal.get(a.task.id) ? 'APPROVAL_SPENT' : null); });
-      if (signed && rights && room && account && history) runnable.push(purpose);
+      const sealed = plan && say(`${purpose}_gates`, 'gates.json, and for sealed questions also intake.json and manifest.json, signed by the right people', () => this.#sealed(plan.candidate, l, null));
+      if (signed && sealed && rights && room && account && history) runnable.push(purpose);
     }
     return { origin: this.#o.runtime.origin, findings, runnable, grants: 'nothing' };
   }
@@ -145,13 +174,14 @@ export class FirstRunHost {
     const { clock, runtime } = this.#o, l = await this.#load(signal), rev = this.#revision(), plan = this.#plan(purpose, l, rev.sha), approval = readSigned(this.#home, `approvals/${purpose}.json`, 'approval');
     const stop = (code: string | null, why: string): void => { if (code) throw new AxalError(code, why); };
     stop(this.#rights(l), 'the rights decision does not cover this model here');
+    stop(this.#sealed(plan.candidate, l, null), 'the gates or the sealed questions are not signed as they have to be');
     stop(this.#room(l), 'the model does not fit into the memory that is free now');
     const authority = this.#approve(purpose, approval, plan.scope); stop(authority.refusal(), 'the approval does not hold');
     if (signal.aborted) throw new AxalError('CANCELLED', 'stopped before it began');
     const m = this.#memory(l), adapter = runtime.adapter(l.config), taskId = approval.task.id, startedAt = nowUtc(clock);
     // Also while the model works, a withdrawal ends the run at once and not after the next answer.
     const own = new AbortController(), either = AbortSignal.any([signal, own.signal]); let stoppedBy: string | null = null;
-    const still = (): string | null => { try { return authority.refusal() ?? this.#rights(l); } catch (e) { return codeOf(e); } };
+    const still = (): string | null => { try { return authority.refusal() ?? this.#rights(l) ?? this.#sealed(plan.candidate, l, { taskId, startedAt }); } catch (e) { return codeOf(e); } };
     const every = runtime.every ?? ((work) => { const t = setInterval(work, 1000); return () => { clearInterval(t); }; });
     let done: { counts: Counts; known: number; unknown: number; result: { digest: Sha256Digest } } | null = null, broken: string | null = null, began = false, unwatch = (): void => undefined;
     try {
@@ -175,13 +205,13 @@ export class FirstRunHost {
     const { entry } = l;
     return {
       schemaVersion: 'axal.first-run-receipt/1' as const, purpose, origin: this.#o.runtime.origin, producedBy: l.settings.operator, controller: l.controller, verification, settingsDigest: l.settingsDigest, hardwareProfile: plan.scope.hardware.profile, totalBytes: l.totalBytes,
-      model: { id: entry.id, digest: digestOf(entry), weightsDigest: entry.weightsDigest, runtime: { ...entry.runtime } }, rightsDecisionId: entry.license.decisionId!, effects: this.#o.runtime.effects ? 'observed' as const : 'not_observed' as const,
+      model: { id: entry.id, digest: digestOf(entry), weightsDigest: entry.weightsDigest, runtime: { ...entry.runtime } }, rightsDecisionId: entry.license.decisionId!, gates: plan.candidate?.binding ? profileDigest(plan.candidate.binding.profile) : null, effects: this.#o.runtime.effects ? 'observed' as const : 'not_observed' as const,
       open: [...l.preparation.steps.flatMap((s) => (s.code ? [s.code] : [])), ...(this.#o.runtime.effects ? [] : ['EFFECTS_NOT_OBSERVED']), 'INDEPENDENT_REVIEW_MISSING'],
     };
   }
   /** Enough to write a receipt for a run whose program died. It names no question and no path. */
   #remember(l: Loaded, plan: Planned, verification: Verification) {
-    return { facts: this.#facts(plan.candidate ? 'candidate' : 'benchmark', l, plan, verification), planned: plan.planned, maxMicros: plan.scope.maxCostMicros, systemId: plan.candidate ? systemIdOf(l.entry, candidatePlanDigest(plan.candidate, this.#read(l))) : null };
+    return { facts: this.#facts(plan.candidate ? 'candidate' : 'benchmark', l, plan, verification), planned: plan.planned, maxMicros: plan.scope.maxCostMicros, pack: plan.candidate?.binding?.pack ?? null, systemId: plan.candidate ? systemIdOf(l.entry, candidatePlanDigest(plan.candidate, this.#read(l))) : null };
   }
   #finish(taskId: string, body: Parameters<typeof sealReceipt>[0]): SignedReceipt {
     const signed = sealReceipt(body, this.#signer, this.#engine.project, this.#o.clock);
@@ -259,6 +289,7 @@ export class FirstRunHost {
     this.#home.folder(folder);
     if (this.#home.has(`runs/${taskId}/result.json`)) this.#home.write(`${folder}/result.json`, this.#home.json(`runs/${taskId}/result.json`, 2 ** 30));
     this.#home.write(`${folder}/approval.json`, approval); this.#home.write(`${folder}/rights.json`, readSigned(this.#home, 'rights.json', 'rights'));
+    if (signed.receipt.gates) this.#home.write(`${folder}/gates.json`, this.#home.json('gates.json', 100_000));
     await this.#db.backupTo(this.#home.at(`${folder}/state.db`));
     this.#home.write(`${folder}/receipt.json`, signed);
     return folder;

@@ -37,6 +37,8 @@ checks what the files say. It cannot see whether one person plays two parts.
 | `principals.json` | Who may sign what, with the public keys ([policy engine](../../security/README.md)) |
 | `kernel.key` | The private key of `policy:kernel` in PEM. It signs receipts and can approve nothing |
 | `questions.json` | From the grader, for the candidate run |
+| `gates.json` | The [signed gates](../qualification/GATES.md) for this kind of work, when `questions.json` names them |
+| `intake.json`, `manifest.json` | For sealed questions: the [signed statement](../qualification/SEALED-SET.md) of three people about the set, and its public manifest |
 | `rights.json`, `approvals/<what>.json` | The signed answers, see below |
 
 ```json
@@ -140,15 +142,18 @@ The operator collects a finished run. The folder `handover/<id>` holds the quest
 npm run first-run -- handover --id <id> --home <folder>
 ```
 
-The grader has another private folder with `grader.json`, `principals.json`, `pack.json` (the cases with their answers) and `selection.json` (the
-files of each question). `questions` writes `out/questions.json` for the operator. After the run, the files of the hand-over go into `in/benchmark/` and `in/candidate/`.
+The grader has another private folder with `grader.json`, `principals.json`, `pack.json` (the cases with their answers), `selection.json` (the
+files of each question), and with `profileId` also `classes.json` and, for a new set, its `manifest.json`. `questions` writes `out/questions.json` for the operator. After the run, the files of the hand-over go into `in/benchmark/` and `in/candidate/`.
 
 ```json
 {
   "schemaVersion": "axal.first-run-grader/1", "grader": "human:grader", "resultId": "first-run-1", "expiresAt": "2027-02-01T00:00:00.000Z",
-  "reviewMicros": null, "split": "development", "source": "<clone of StudioOS>", "packDigest": "sha256:…"
+  "reviewMicros": null, "split": "development", "profileId": null, "source": "<clone of StudioOS>", "packDigest": "sha256:…"
 }
 ```
+
+`profileId` names the gates for this kind of work. With `null` the general gates count. They cannot be passed here, so this is for practice only.
+Sealed questions need `profileId`. Practise first: a sealed set is used up by the first run that reads it, however that run ends.
 
 ```bash
 npm run first-run -- questions --home <folder of the grader>
@@ -163,7 +168,7 @@ npm run first-run -- bundle --home <folder of the grader>
 ```
 
 Grading trusts only the keys in the folder of the grader. It checks the receipt, the approval, the rights and the ledger again, and starts no model.
-`bundle` writes four files for a reviewer with another controller. Only after that review can [an approval](admission.md) let a gateway use the model.
+`bundle` writes four files, and with `profileId` also the verdict under the gates, for a reviewer with another controller. Only after that review can [an approval](admission.md) let a gateway use the model.
 
 ## What this does not do
 
@@ -186,6 +191,9 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 | `SCOPE_CHANGED`, `PLAN_CHANGED`, `PURPOSE_MISMATCH`, `HARDWARE_MISMATCH`, `MODEL_MISMATCH`, `RATE_CARD_MISMATCH`, `SETTINGS_MISMATCH`, `BUDGET_MISMATCH` | Something differs from what was signed. Undo it, or make a new request |
 | `AUTHORIZATION_NOT_VERIFIED`, `AUTHORIZATION_MISMATCH`, `APPROVAL_INVALID`, `APPROVAL_MISSING`, `DECIDER_NOT_ALLOWED`, `ACTION_NOT_GRANTED`, `EXPIRED` | The approval has no good signature, or does not cover this. Get a new one |
 | `RIGHTS_NOT_VERIFIED`, `RIGHTS_INVALID`, `RIGHTS_NOT_APPROVED`, `RIGHTS_ACTION_NOT_GRANTED`, `RIGHTS_DECIDER_NOT_ALLOWED`, `RIGHTS_SUBJECT_CHANGED`, `RIGHTS_MISMATCH`, `RIGHTS_EXPIRED`, `RIGHTS_WITHDRAWN` | The rights decision does not cover these files here and now. Ask the rights owner. Do not run |
+| `GATES_NOT_APPROVED`, `GATES_NOT_SIGNED`, `GATES_INVALID`, `GATES_CHANGED`, `GATES_APPROVER_NOT_ALLOWED`, `GATES_APPROVER_NOT_INDEPENDENT`, `GATES_DATED_WRONG`, `GATES_APPROVED_TOO_LATE`, `GATES_APPROVAL_EXPIRED`, `GATES_APPROVAL_REVOKED`, `GATE_PROFILE_MISSING`, `PROFILE_MISMATCH` | Somebody with another controller than the operator signs the gates of this commit, before the run. Gates that are signed after a result do not count |
+| `INTAKE_MISSING`, `INTAKE_INVALID`, `INTAKE_EXPIRED`, `NOT_SIGNED`, `PACK_CHANGED`, `CONTROLLERS_NOT_DISTINCT` | The sealed set needs a current statement with three signatures, about exactly this set |
+| `PACK_SPENT` | A run has read these sealed questions. Only a new set helps |
 | `REVOKED` | The approval, a person or the project was withdrawn. Ask why before anything else |
 | `APPROVAL_SPENT` | This approval had its run. Make a new request |
 | `RUN_ENDED` | The run has its receipt already. Do nothing |

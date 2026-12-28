@@ -13,7 +13,7 @@ export type RunReceipt = {
   /** Who ran it, and who controls them. */ producedBy: string; controller: string;
   verification: Verification; settingsDigest: Sha256Digest; hardwareProfile: string; totalBytes: number;
   model: { id: string; digest: Sha256Digest; weightsDigest: Sha256Digest; runtime: { name: string; version: string } };
-  /** The rights decision, checked again after the run. */ rightsDecisionId: string; filesAfter: 'same' | 'changed' | 'not_checked';
+  /** The rights decision, checked again after the run. */ rightsDecisionId: string; /** The signed gates for this kind of work. Null: the general ones, which it cannot pass. */ gates: Sha256Digest | null; filesAfter: 'same' | 'changed' | 'not_checked';
   counts: Counts; cost: { currency: 'USD'; knownMicros: number; /** Parts that ran and whose cost nobody knows. */ unknown: number; maxMicros: number };
   /** Whether somebody saw which network and files the runtime used. */ effects: 'observed' | 'not_observed';
   /** Digest of the full result, which stays in the private folder. */ resultDigest: Sha256Digest | null;
