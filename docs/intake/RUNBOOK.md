@@ -68,6 +68,21 @@ The register has no column for the owner of a document, so `owner` always says `
 **Start small.** Take about ten approved files first, ask one question for each, then replace one and withdraw another. `src/retrieval/test/rehearsal.test.ts`
 does exactly that with invented files in six fields of venture work, through the real command and with a new start after each step.
 
+**After an update of the PDF reader**, PDFs are not served until the import has run again. Run the same import command with a new `asOf`. It reads the PDFs again
+although they did not change. Do not edit the index by hand to avoid this.
+
+**Held pages.** The import counts them in `heldPages`, by reason. `held.json` next to the index names the source key, revision, file digest, reader version, pages
+and reasons, without any text. To look at one file:
+
+```bash
+node src/intake/pdf-cli.ts --file ~/axal-private/export/files/study.pdf --revision "<revision in the register>" --private-out ~/axal-private/review
+```
+
+`pdf-review.json` then holds the text that was found on each held page, with the exact file digest and revision. Open the PDF beside it. No command releases a
+held page, and this review gives no right to store, publish or train. If the page is sound, get a clean version of the file from its author: export it again
+without the overlay, or flatten the form. That is a new revision, so it needs its own rights decision. The reasons are explained in
+[RETRIEVAL.md](RETRIEVAL.md#held-pages).
+
 ## 3. Ask, and check what a model says
 
 ```bash

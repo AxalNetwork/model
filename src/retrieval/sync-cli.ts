@@ -39,10 +39,13 @@ async function main(argv: string[]): Promise<number> {
       run = runIntake(tabs, { ...cfg, observations: await walkApproved(g, cfg.scope, now()) }); reader = new GoogleContentReader(g);
     }
     const changes = since(dir, run.manifest);
-    const receipt = await syncResearch({ store, manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
+    const held: ReturnType<EvidenceStore['heldPages']> = [];
+    const receipt = await syncResearch({ store, onHeld: (x) => held.push(x), manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
     receipt.removed += denied;
     // Kept only once it was applied, so the next run is compared with what the index really holds.
     writePrivate(dir, 'manifest.json', run.manifest);
+    // For the reviewer: which pages no answer may use, and why. No text of them is kept anywhere.
+    writePrivate(dir, 'held.json', [...held, ...store.heldPages()]);
     console.log(JSON.stringify({ register: run.summary, readiness: readiness(run.manifest, authority.decisions()), ...(run.notOpened ? { notOpened: run.notOpened } : {}), changes, sync: receipt }, null, 2));
     return receipt.status === 'complete' ? 0 : 3;
   } finally { store.close(); }

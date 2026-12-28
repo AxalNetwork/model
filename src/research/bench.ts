@@ -8,7 +8,7 @@ import type { Report } from './merge.ts';
 import { planResearch, type Plan, type PlanInput, type Question } from './plan.ts';
 
 /** `needs` is what a right answer rests on. Without any, the right answer is to say that nothing was found. */
-export type BenchQuestion = Question & { needs: Need[] };
+export type BenchQuestion = Question & { needs: Need[]; /** The sources contradict each other here. Only a report that says so is right: silence hides it, and one side of it misleads. */ disputed?: true };
 export type BenchTask = { id: string; task: Task; decision: Decision; questions: BenchQuestion[] };
 export type BenchOptions = Omit<RunOptions, 'plan' | 'reader' | 'enough'> & Pick<PlanInput, 'policyVersion' | 'isAuthentic'> & {
   gate: Gate; reader: ReaderFn;
@@ -39,16 +39,19 @@ export const quotingReader: ReaderFn = async (x) => {
 function score(t: BenchTask, plan: Plan, r: ResearchResult, o: BenchOptions): Arm {
   const reported = new Set(r.outcomes.filter((x) => x.status === 'reported').map((x) => x.reader));
   const right = (q: BenchQuestion) => {
+    if (q.disputed) return r.disputed.includes(q.id);
     const f = r.findings.filter((x) => x.question === q.id);
     // Silence is right only when the reader looked and handed in a report.
     if (!q.needs.length) return !f.length && r.status !== 'stale' && plan.assignments.some((a) => reported.has(a.reader) && a.questions.some((x) => x.id === q.id));
     return q.needs.every((n) => f.some((x) => x.citations.some((c) => gives(n, c, c.quote))));
   };
   const b = plan.total, now = () => new Date(o.timer.nowMs()).toISOString(), read = o.ledger();
+  const disputes = t.questions.filter((q) => q.disputed).length, disputesFound = t.questions.filter((q) => q.disputed && r.disputed.includes(q.id)).length;
   const ids = t.questions.filter(right).map((q) => q.id), ended = (s: Outcome['status']) => r.outcomes.filter((x) => x.status === s).length;
   return {
     asked: t.questions.length, supported: ids.length, right: ids, readers: r.outcomes.length, attempts: r.outcomes.reduce((n, x) => n + x.attempts, 0),
     failed: ended('failed'), timedOut: ended('timed_out'), exhausted: ended('exhausted'), cancelled: ended('cancelled'), distinctEvidence: r.counts.distinctEvidence, duplicates: r.counts.duplicates, reported: r.counts.reported,
+    disputes, disputesFound, disputesWrong: r.disputed.length - disputesFound, repeatedEvidence: r.findings.reduce((n, f) => n + f.citations.length, 0) - r.counts.distinctEvidence,
     reviewMs: r.findings.length * o.reviewMs.finding + r.contradictions.length * o.reviewMs.conflict, wallMs: Math.round(r.wallMs), costMicros: r.spent.costMicros, tokens: r.spent.inputTokens + r.spent.outputTokens,
     cancelledCostMicros: r.outcomes.filter((x) => x.status !== 'reported').reduce((n, x) => n + x.spent.costMicros, 0), staleClaims: r.status === 'stale' ? r.findings.length : 0,
     // Read again without the reader's own limits on lanes: what may not be read at all must not be in a finding.
@@ -95,7 +98,7 @@ export async function benchmark(tasks: readonly BenchTask[], o: BenchOptions): P
     if (r.outcomes.some((x) => !x.spent.outputTokens && r.findings.some((f) => f.readers.includes(x.reader)))) silent = true;
     return arm;
   };
-  const planFor = (t: BenchTask, readers: 1 | 2 | 3) => planResearch({ task: t.task, decision: t.decision, questions: t.questions.map(({ needs: _hidden, ...q }) => q), readers, policyVersion: o.policyVersion, now: new Date(o.timer.nowMs()).toISOString(), isAuthentic: o.isAuthentic });
+  const planFor = (t: BenchTask, readers: 1 | 2 | 3) => planResearch({ task: t.task, decision: t.decision, questions: t.questions.map(({ needs: _hidden, disputed: _too, ...q }) => q), readers, policyVersion: o.policyVersion, now: new Date(o.timer.nowMs()).toISOString(), isAuthentic: o.isAuthentic });
   await run(tasks[0]!, planFor(tasks[0]!, 1));
   // The warm-up says nothing about the reader.
   silent = false; spoken = 0;
