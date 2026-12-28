@@ -182,6 +182,24 @@ Tried on development questions and left out, because cross-validation showed no 
 Single failures that were looked at: `a35` quotes a document that names the right module, and its label lists other places. In `a38` the quotation reaches its
 length limit three lines before the answer. `a39` finds the place and is not sure enough. `dq13` quotes the table row next to the right one.
 
+## A question with several parts
+
+`ask` looks for one passage that answers the question. Of "What did A raise, and how long is the notice period?" it answers one half and does not say which.
+`askParts` in `parts.ts` splits such a question by fixed rules into at most four and sends each through `ask`. All parts are read again under the rights of the last moment.
+The status is `partial` if a part is missing, and `open` names that part with its reason. It concludes nothing from the parts together: "which is larger" stays for the reader.
+
+Measured on 170 questions made by joining two published ones of the sets A to D with "and", so the form is the one the rules expect:
+
+| | `ask` | `askParts` | Each question alone |
+|---|---|---|---|
+| Right facts, of 205 | 13 | 80 | 79 |
+| Quotations that answer neither part | 5 | 15 | not counted |
+| Answers that miss a part and do not say so | 18 | 7 | |
+| Time for all, s | 11.3 | 17.2 | |
+
+It makes no part better than the question alone, and wrong quotations rise with the number of answers. So nothing calls it unless a host does, and `ask` is unchanged.
+Names are only separated if they are compared or have one form, such as Fund I and Fund II. "The Netherlands and Flanders" stays one market.
+
 ## Compare searches
 
 ```bash

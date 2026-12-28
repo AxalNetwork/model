@@ -466,8 +466,24 @@ export class EvidenceStore {
   }
 
   cacheKey(question: string, f: Filter, extra: unknown): string {
-    const { now: _now, ledger, ...rest } = f;
-    return digestOf({ question, ...rest, extra, head: ledgerHead(ledger), generation: this.generation });
+    const { now, ledger, ...rest } = f;
+    return digestOf({ question, ...rest, extra, head: ledgerHead(ledger), generation: this.generation, rights: this.#turns(utcMs(now)) });
+  }
+  #turning: { generation: number; at: number[] } | null = null;
+  /**
+   * How many approvals had begun or ended by this moment. A right can begin by the clock alone, and an answer kept from before would then hide what the new
+   * source says against it. The moments are read once for each state of the index.
+   */
+  #turns(now: number): number {
+    const generation = this.generation;
+    if (this.#turning?.generation !== generation) {
+      const at = this.#db.prepare("SELECT json_extract(json,'$.decidedAt') a, json_extract(json,'$.expiresAt') b FROM decision").all().flatMap((r) => [r.a, r.b]).flatMap((t) => { try { return [utcMs(t as string)]; } catch { return []; } });
+      this.#turning = { generation, at: at.sort((x, y) => x - y) };
+    }
+    const { at } = this.#turning;
+    let low = 0, high = at.length;
+    while (low < high) { const mid = (low + high) >> 1; if (at[mid]! <= now) low = mid + 1; else high = mid; }
+    return low;
   }
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
   /** Kept answers in UTF-8 bytes. The file is larger, and keeps its size after answers are removed until `purge`. */

@@ -77,6 +77,7 @@ For the questions of #93 and the rehearsal of #141. Everything is exported by `s
 |---|---|---|
 | `new EvidenceStore(path, { readOnly: true })` | Open an index that exists | Writes nothing |
 | `ask(question, options)` | Quotes without a model, or a `reason` for a refusal | Rights are read before the search and again before the answer leaves |
+| `askParts(question, options)` | Asks each part of a question on its own. `answered`, `partial` or `abstained`, and `open` names each part without an answer | Every part has all checks of `ask`, and all are read again at the end. Off unless a host calls it |
 | `write(question, { ...options, writer })` | Lets a local model write claims, and checks each | Everything shown is read again under current rights at the end |
 | `checkAnswer(question, claims, options)` | Checks claims from elsewhere: `verified`, `partial` or `refused`, with a reason for each claim that is dropped | Keep only `kept`. `dropped[].text` is the refused claim, so do not repeat it |
 | `judge(claim, quote, question)` | One claim against one quotation, without rights | Not enough for an answer |

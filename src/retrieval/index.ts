@@ -5,6 +5,7 @@ export { about, checkAnswer, type Checked, type CheckOptions } from './check.ts'
 export { arms, compareSearch, table, type Gauge, type SearchArm, type SearchComparison, type Unavailable } from './compare.ts';
 export { conflictBetween, judge, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 export { askedTwin } from './twins.ts';
+export { askParts, splitQuestion, type Part, type PartsAnswer } from './parts.ts';
 export { sourcesFromGit, type Chunking, type CodeOptions } from './code-source.ts';
 export { OverlapReranker, TrigramEmbedder, type Embedder, type Judge, type Reranker } from './embed.ts';
 export { diagnose, STAGES, stageTable, type Stage, type Trace } from './diagnose.ts';

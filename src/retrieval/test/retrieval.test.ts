@@ -111,6 +111,20 @@ test('an expiry reached after caching is honoured', async () => {
   assert.equal((await ask(Q, b.options)).status, 'abstained');
 });
 
+test('an approval that begins after an answer was kept is seen, and what it opens can contradict that answer', async () => {
+  const d = (id: string, text: string) => ({ id, lane: 'research' as const, title: id, text }), docs = [d('plan', 'The harbour fund keeps its logs for 30 days in the vault.\n'), d('memo', 'The harbour fund keeps its logs for 60 days in the vault.\n'), ...[1, 2, 3, 4].map((i) => d(`k${i}`, `Kitchen shelf ${i} holds ${i + 3} crates of plums.\n`))];
+  const store = new EvidenceStore(':memory:'), other = 'another purpose', q = 'For how many days does the harbour fund keep its logs in the vault?';
+  store.putDecisions(docs.flatMap((x) => decide(rights(x), 'r1').map((y) => (x.id === 'memo' ? { ...y, purpose: other } : y))));
+  store.putDecisions(decide('src_memo', 'r1').map((y) => ({ ...y, id: `${y.id}-later`, decidedAt: '2026-01-20T00:00:00Z' })));
+  for (const x of docs) store.putSource(toSource(x), { purpose: x.id === 'memo' ? other : PURPOSE, now: '2026-01-15T00:00:00Z', ledger: [] });
+  let now = '2026-01-16T00:00:00Z'; const o = { store, reader, commit: corpus.commit, now: () => now, ledger: () => [], minCertainty: 0.1 };
+  assert.deepEqual(cited(await ask(q, o)), ['plan']); const kept = store.cachedAnswers;
+  // The clock alone does not make it ask again.
+  now = '2026-01-19T00:00:00Z'; assert.deepEqual(cited(await ask(q, o)), ['plan']); assert.equal(store.cachedAnswers, kept);
+  now = '2026-01-21T00:00:00Z'; assert.equal((await ask(q, o)).reason, 'conflicting_evidence');
+  store.close();
+});
+
 test('unresolved research conflicts abstain and show both sides; code wins over a document', async () => {
   const b = build();
   const c = await ask('What is the reader budget limit per task?', b.options);
