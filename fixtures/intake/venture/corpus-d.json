@@ -1,0 +1,365 @@
+{
+ "synthetic": true,
+ "documents": [
+  {
+   "id": "kf-001",
+   "domain": "venture-formation",
+   "title": "Stage-gate policy, version 3",
+   "text": "# Stage-gate policy, version 3\nIn force from 1 September 2025. Replaces version 2. Owner: Tamta Gurjiani, managing partner of Kvarti Foundry.\n\nEvery idea passes three gates before it becomes a company. The table gives the limits for each one.\n\n| Gate | Spending cap | Longest time | What must be shown |\n|---|---|---|---|\n| Explore | GEL 35,000 | 10 weeks | 20 interviews with people who hold the budget |\n| Prove | GEL 160,000 | 26 weeks | five signed letters of intent |\n| Found | GEL 420,000 | 40 weeks | two paying customers and a chief executive in post |\n\n## How decisions are made\n- The venture board has three partners and one outside member. Two votes against are enough to stop a venture.\n- The sponsor of an idea never puts it to the vote; a different partner presents it.\n- A team that misses its gate may ask for one extension of four weeks. There is no second one.\n\n## When an idea is closed\n- Unspent budget returns to the shared pool the same week.\n- The sponsor writes a closing note within ten working days and files it with the interview records.\n- People on the team are offered to the other ventures first, before any outside hiring starts.\n\nThe caps include salaries of borrowed staff, charged at cost. They do not include the time of the partners.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-002",
+   "domain": "venture-formation",
+   "title": "Stage-gate policy, version 2",
+   "text": "# Stage-gate policy, version 2\n**Superseded. This version no longer applies since 1 September 2025. Use version 3.**\n\nEvery idea passes three gates before it becomes a company. The table gives the limits for each one.\n\n| Gate | Spending cap | Longest time | What must be shown |\n|---|---|---|---|\n| Explore | GEL 25,000 | 12 weeks | 12 interviews |\n| Prove | GEL 120,000 | 30 weeks | three signed letters of intent |\n| Found | GEL 300,000 | 40 weeks | one paying customer |\n\n## How decisions are made\n- The venture board has three partners. A single vote against is enough to stop a venture.\n- A team that misses its gate may ask for one extension of eight weeks.\n\n## When an idea is closed\n- The sponsor writes a closing note within 30 days.\n- The board discusses the note at its next ordinary meeting.\n\nThe caps leave out salaries of borrowed staff. Finance reports those separately at the end of each quarter, and the venture board looks at both figures together when it decides on the next gate.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-003",
+   "domain": "venture-formation",
+   "title": "Decision record: founding shares at Movlaro",
+   "text": "# Decision record: founding shares at Movlaro\nDecided 4 June 2025 by the venture board. Movlaro plans the rounds of nurses who visit patients at home.\n\n| Holder | Role | Share |\n|---|---|---|\n| Irma Tsulaia | chief executive | 36% |\n| Beso Khurtava | chief technology officer | 19% |\n| Kvarti Foundry | builder | 33% |\n| Option pool | future staff | 12% |\n\n**Why this split.** Kvarti worked on the idea for 14 months and won the first two clinic contracts before Irma joined, so its share is above our usual level. Beso works four days a week until spring because he still teaches at the technical university.\n\n**What else we looked at.** An equal split between the two founders. The board turned it down because Irma carries the licence and the personal guarantee on the office lease.\n\n**When we look again.** If Beso moves to full time before 31 March 2026, he receives three more points, taken from Kvarti's share.\n\nPapers were prepared by Veronti Legal. The share register was updated on 11 June 2025.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-004",
+   "domain": "venture-formation",
+   "title": "Decision record: founding shares at Kbilora",
+   "text": "# Decision record: founding shares at Kbilora\nDecided 20 February 2025 by the venture board. Kbilora takes orders from dentists for crowns and bridges and passes them to dental laboratories.\n\n| Holder | Role | Share |\n|---|---|---|\n| Keti Abzhara | chief executive | 41% |\n| Zaza Mirotadze | chief technology officer | 24% |\n| Kvarti Foundry | builder | 25% |\n| Option pool | future staff | 10% |\n\n**Why this split.** Keti was a dental technician for eleven years and brought contacts at nine laboratories. Kvarti accepted less than usual because Keti had already paid GEL 22,000 for the first prototype out of her own savings.\n\n**What else we looked at.** A 30% share for Kvarti with a larger budget in the Prove stage. Keti preferred to keep the shares and take less money.\n\n**When we look again.** There is no review date. Any change needs the agreement of all shareholders.\n\nPapers were prepared by Veronti Legal. The share register was updated on 3 March 2025.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-005",
+   "domain": "venture-formation",
+   "title": "Closing note: Project Purnelo",
+   "text": "# Closing note: Project Purnelo\nSponsor: Levan Okropidze. Closed at the Explore gate on 12 December 2025. Spent: GEL 29,400.\n\n**The idea.** Small bakeries use their ovens from three in the morning until noon. Purnelo would rent out the empty afternoon hours to home cooks and caterers in Tbilisi and Kutaisi.\n\n**What we learned**\n- We spoke to 23 bakery owners and 31 caterers. The caterers were keen.\n- The owners were not: only 4 of the 23 would let a stranger near their oven. That is what ended the project.\n- Food inspectors want every user registered by name for each address, which takes about three weeks.\n- Afternoon gas and electricity cost less than we feared, around GEL 11 an hour.\n\n**What is worth keeping**\n- The list of caterers, who agreed to be contacted again.\n- The energy price model, now used by the Turbeni team.\n\n**What would make us reopen it.** The inspectorate accepting one registration for a whole group of users. Levan checks this once a year.\n\nTwo people from the team moved to Movlaro and one returned to her studies.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-006",
+   "domain": "venture-formation",
+   "title": "Run book: setting up a new company",
+   "text": "# Run book: setting up a new company\nFor the partner who takes a venture through the Found gate. The whole list usually takes 19 working days.\n\n1. **Name check.** Veronti Legal searches the company and trademark registers. Allow two working days.\n2. **Founders' agreement.** Signed before registration, never after. Use the standard text: shares vest over four years with a six-month cliff.\n3. **Registration.** Limited liability company, with the Kvarti office as its legal address.\n4. **Bank account.** Payments above GEL 10,000 need two signatures.\n5. **Transfer of rights.** All code, designs and interview records made before founding pass from Kvarti to the company for a price of GEL 1.\n6. **Trademark.** File in Georgia first. File abroad only when a customer there has signed.\n7. **Share register.** Kept by Veronti Legal, with a copy to the finance lead.\n8. **Insurance.** Liability cover from the first day with a customer on site.\n\n## Mistakes we have made\n- Kbilora was registered at a founder's flat. She moved, and two letters from the tax office were lost.\n- One team hired its first employee before the bank account was open, so a partner paid the salary by card.\n- A logo was printed on 400 boxes before the name check came back.\n\nReport anything that took longer than planned to Maia Chkoniani, who keeps this list up to date.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-007",
+   "domain": "venture-formation",
+   "title": "Guide to the founders' agreement",
+   "text": "# Guide to the founders' agreement\nA plain-language guide for new founders. The signed agreement always prevails. Reviewed November 2025.\n\n**Vesting.** Your shares vest over four years in equal monthly parts, after a cliff of twelve months.\n\n**Leaving**\n- A good leaver (illness, or a departure agreed with the board) keeps all vested shares.\n- A bad leaver (fraud, or walking out without notice) sells everything back at nominal value.\n- After leaving you may not work for or start a competing business in Georgia for nine months.\n\n**Pay.** Until the first priced round, a founder's salary is at most GEL 6,500 a month before tax. The board sets it above that level only after the round has closed.\n\n**If the company is sold.** Half of your unvested shares vest on the day of the sale. The rest carries on under the terms agreed with the buyer.\n\n**What you create.** Anything you make for the venture belongs to the company, including work done in the evening or on your own laptop.\n\n**Disagreements.** We try mediation in Tbilisi first. Only when that fails after 45 days does either side go to court.\n\nAsk your own lawyer to read the agreement before you sign. Kvarti pays up to GEL 1,500 of that lawyer's bill, because we want nobody to sign something they do not understand.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-008",
+   "domain": "funding",
+   "title": "Fact sheet: Kvarti Seed Fund I",
+   "text": "# Fact sheet: Kvarti Seed Fund I\nPosition at 31 December 2025.\n\n| Item | Value |\n|---|---|\n| First close | March 2021 |\n| Size | GEL 18 million |\n| Investors | 14 |\n| Largest investor | Ardeni Family Office, GEL 4.5 million |\n| Investment period | ended 31 March 2025, follow-ons only since then |\n| Life | ten years, with two possible extensions of one year |\n| Management fee | 2.5% of commitments in the investment period, then 2.0% of invested cost |\n| Carried interest | 20% above a hurdle of 8% a year |\n| Typical first cheque | GEL 600,000 |\n| Called so far | 91% |\n\n**Companies held:** Namikela, Thilora and Mtabari.\n\n**Money returned.** Investors have received GEL 2.1 million, all of it from the sale of Skivrio in 2024. Skivrio made a till system for market traders. Two other early companies were written off in full.\n\n**Reporting.** Quarterly letter within 45 days, audited accounts by the end of June. The auditor is Pellwick Audit.\n\nQuestions go to Nana Zhorzholi, finance lead.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-009",
+   "domain": "funding",
+   "title": "Fact sheet: Kvarti Venture Fund II",
+   "text": "# Fact sheet: Kvarti Venture Fund II\nPosition at 31 December 2025.\n\n| Item | Value |\n|---|---|\n| First close | May 2024 |\n| Size | GEL 46 million |\n| Investors | 22 |\n| Largest investor | Pontia Development Bank, GEL 12 million |\n| Investment period | until 31 May 2029 |\n| Life | ten years, with one possible extension of one year |\n| Management fee | 2.0% of commitments in the investment period, then 1.5% of invested cost |\n| Carried interest | 20% above a hurdle of 6% a year |\n| Typical first cheque | GEL 1.2 million |\n| Kept back for follow-on rounds | 45% of the fund |\n| Called so far | 38% |\n\n**Companies held:** Turbeni, Kbilora and Movlaro.\n\n**Money returned.** None yet, as expected at this age.\n\n**Reporting.** Quarterly letter within 45 days, audited accounts by the end of June. Pontia Development Bank also receives a half-yearly sheet on jobs outside Tbilisi.\n\nQuestions go to Nana Zhorzholi, finance lead.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-010",
+   "domain": "funding",
+   "title": "Namikela Series A: summary of terms",
+   "text": "# Namikela Series A: summary of terms\nClosed 9 October 2025. Namikela makes temperature sensors for wine cellars, cold stores and lorries.\n\n- **Amount:** GEL 9.5 million, at a value of GEL 28 million before the new money.\n- **Who invested:** Halvorsund Capital leads with GEL 5.5 million, Rhevenn Partners adds GEL 2.5 million and Kvarti Seed Fund I GEL 1.5 million.\n- **Two payments:** GEL 6.0 million arrived at closing. The other GEL 3.5 million follows when 4,000 sensors are active in the field.\n- **If the company is sold for less:** new shares get their price back once, with no further participation.\n- **Protection against a lower round:** broad-based weighted average.\n- **Board:** five seats. Two for the founders, one for Halvorsund, one for Kvarti and one independent.\n- **Option pool:** raised to 14%.\n- **Reports to investors:** monthly, by the 15th.\n\n**Use of the money.** Sales offices in Armenia and Turkey, a second production batch, and a team of four for the reading of delivery papers.\n\n**Points that took longest to agree.** Halvorsund wanted a veto over the yearly budget. It settled for a veto over any plan that spends more than 20% above the approved one.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-011",
+   "domain": "funding",
+   "title": "Thilora seed round: summary of terms",
+   "text": "# Thilora seed round: summary of terms\nClosed 27 June 2025. Thilora grades hazelnuts with cameras placed above the sorting belt.\n\n- **Amount:** GEL 3.2 million, at a value of GEL 9 million before the new money.\n- **Who invested:** Rhevenn Partners leads with GEL 1.8 million, Kvarti Seed Fund I adds GEL 0.9 million and Ardeni Family Office GEL 0.5 million.\n- **One payment:** the whole sum arrived at closing.\n- **If the company is sold for less:** new shares get their price back once, with no further participation.\n- **Board:** three seats. One for the founder, one for Rhevenn and one for Kvarti.\n- **Option pool:** 11%.\n- **Reports to investors:** quarterly, within 30 days.\n\n**Use of the money.** Forty more cameras before the 2026 harvest, a field engineer in Zugdidi, and the first tests outside Georgia.\n\n**Promise by the founder.** Giorgi Meskhaya will not sell any of his shares for three years.\n\n**Points that took longest to agree.** Rhevenn asked for the photographs taken at the plants to belong to Thilora. The plants refused, and the round closed on the condition that the plants keep them and give a licence.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-012",
+   "domain": "funding",
+   "title": "DRAFT: bridge note for Turbeni",
+   "text": "# DRAFT: bridge note for Turbeni\n**Draft for discussion, not approved by anyone. Figures will change.** Written by Levan Okropidze, 7 January 2026.\n\nTurbeni needs time to sign the stations in the upper valleys before it raises a full round. A convertible note is one way to give it that time.\n\nTerms put forward for discussion:\n- Amount: GEL 1.4 million, all from Kvarti Venture Fund II or shared with one outside investor.\n- Interest: 8% a year, added to the note and not paid in cash.\n- Discount at the next round: 20%.\n- Valuation cap: GEL 16 million.\n- Repayment date: 18 months after signing.\n\nOpen questions:\n1. Would an outside investor want a board seat for a note of this size?\n2. Is a grant for river projects enough to make the note smaller?\n3. Should part of the money wait until the spring melt, when stations decide on maintenance?\n\nThe founders have not seen this text yet. Do not forward it. Comments to Levan before the committee papers go out.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-013",
+   "domain": "funding",
+   "title": "Investment committee minutes, 18 November 2025",
+   "text": "# Investment committee minutes, 18 November 2025\nPresent: Tamta Gurjiani (chair), Levan Okropidze, Salome Birtveli, Nana Zhorzholi (minutes), outside member Otar Sulava.\n\n**1. Mtabari, follow-on money.** The company asked for GEL 800,000. The committee approved GEL 500,000 from Fund I, to be paid once cancellations stay under 9% of bookings for two months in a row. Levan left the room for this item, since his brother-in-law lets rooms through the platform.\n\n**2. Movlaro, second half of the first cheque.** GEL 600,000 released from Fund II. The clinic in Rustavi has renewed for a year.\n\n**3. Ferrumbak, outside deal.** An online exchange for scrap metal. Declined: a single buyer brings in 70% of revenue and can leave with a month's notice. Otar would look again when that figure is under 40%.\n\n**4. Board seats.** Salome takes over the Kvarti seat at Kbilora from Tamta, who now sits on five boards and wants to be on three.\n\n**5. Any other business.** Papers must reach members five working days before a meeting. Two sets came late this time and the chair will not accept that again.\n\nNext meeting: 20 January 2026.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-014",
+   "domain": "funding",
+   "title": "Fund II reserves plan",
+   "text": "# Fund II reserves plan\nPrepared by Nana Zhorzholi, December 2025, for the partners.\n\nHalf of Kvarti Venture Fund II, GEL 23.0 million or 50%, is held back for later rounds in companies we already own. The table shows how it is divided. Amounts are in millions of lari.\n\n| Company | First cheque | Reserved | What releases it |\n|---|---|---|---|\n| Turbeni | 1.2 | 3.0 | 12 power stations under contract |\n| Kbilora | 1.2 | 2.4 | 60 laboratories paying |\n| Movlaro | 1.2 | 3.6 | a care licence for a second region |\n| New companies (five planned) | 6.0 | 14.0 | set for each company when it joins |\n\nRules\n- No company receives more than GEL 6 million from the fund in total, first cheque included.\n- A reserve is a plan and not a promise. Founders are told so in writing.\n- We join a later round only when a new outside investor sets the price.\n- Reserves are looked at twice a year, in June and December.\n- When a company is closed, its reserve moves to the line for new companies.\n\nThe most likely call in 2026 is Movlaro. The least likely is Kbilora, which wants to grow from its own income.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-015",
+   "domain": "investor-research",
+   "title": "Investor profile: Ardeni Family Office",
+   "text": "# Investor profile: Ardeni Family Office\nWritten by Levan Okropidze, updated October 2025.\n\n**Background.** The family sold its bottled water business in 2016. The daughter, Rusudan Ardeni, now runs the money with one analyst from a flat above the old shop in Tbilisi.\n\n**What they like.** Food, farming and anything with a machine they can go and see. They have GEL 4.5 million in our first fund and joined the Thilora round directly.\n\n**What they avoid.** Health care, and any business that depends on a government licence.\n\n**Size and speed.** Between GEL 0.5 million and GEL 5 million. An answer takes about five weeks. There is no committee: the family talks it over at lunch on the last Sunday of the month.\n\n**How to work with them**\n- Rusudan would much rather be phoned than sent an email. Calls before ten in the morning go best.\n- Two pages at most. Put the photographs first.\n- Do not bring a lawyer to the first meeting.\n\n**History.** They were annoyed when our annual accounts for 2023 reached them seven weeks late, and Rusudan still brings it up. They stayed out of Fund II because their cash was tied up in a building project in Batumi.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-016",
+   "domain": "investor-research",
+   "title": "Investor profile: Halvorsund Capital",
+   "text": "# Investor profile: Halvorsund Capital\nWritten by Salome Birtveli, updated October 2025.\n\n**Background.** A private firm in Bergen, Norway, investing from its third fund. Our contact is Sigrun Aalvik, who has worked in Yerevan and knows the region.\n\n**What they like.** Cleaner supply chains, less waste in food, equipment with a software income on top.\n\n**What they avoid.** Consumer apps, and companies with less than EUR 500,000 of yearly revenue.\n\n**Size and speed.** Between EUR 1 million and EUR 4 million. They only invest as lead and always ask for a board seat. An answer takes about eleven weeks, in two rounds, and the partners meet every second Thursday.\n\n**How to work with them**\n- Send the numbers as a spreadsheet and not as slides. They rebuild every model themselves.\n- Expect at least six customer calls. They choose the customers from the full list.\n- Once a year every company fills in an emissions sheet, which takes about two days.\n\n**History.** They led the Series A of Namikela. They looked at Turbeni in the summer of 2025 and found it too early, but asked to hear from us when revenue passes their minimum.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-017",
+   "domain": "investor-research",
+   "title": "Investor profile: Pontia Development Bank",
+   "text": "# Investor profile: Pontia Development Bank\nWritten by Tamta Gurjiani, updated September 2025.\n\n**Background.** A regional bank owned by the state. It invests in funds and never directly in a company. Our contact is Murman Jikhvadze in the private equity department.\n\n**What they like.** Jobs away from the capital, and companies led by women.\n\n**What they exclude.** Their list names alcohol, gambling and coal. A supplier to a winery is allowed; a winery is not.\n\n**Size and speed.** Between GEL 5 million and GEL 15 million. Allow six months at the very least, and longer in an election year.\n\n**Conditions in Fund II**\n- At least one third of the invested money goes to companies with their main office outside Tbilisi.\n- A sheet on jobs every half year.\n- Audit visits with ten days' notice. There have been two so far, both without findings.\n\n**How to work with them**\n- Everything on paper, in Georgian, with a stamp.\n- Murman cannot decide alone, but he tells you early when something will fail.\n- Never announce their money before the bank does. Another fund did so and lost its place.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-018",
+   "domain": "investor-research",
+   "title": "Fund III: early conversations, January 2026",
+   "text": "# Fund III: early conversations, January 2026\nList kept by Tamta Gurjiani. Position at 9 January 2026. We hope for a first close of GEL 40 million late in 2026.\n\n| Investor | Country | Where we are | Possible amount | Who leads | Next step |\n|---|---|---|---|---|---|\n| Pontia Development Bank | Georgia | informal yes | GEL 15 million | Tamta | wait for the new director |\n| Tessaly Insurance | Greece | second meeting held | GEL 6 million | Salome | their board meets in March |\n| Norrabuk Foundation | Sweden | first call | GEL 3 million | Nana | send the impact report |\n| Ardeni Family Office | Georgia | paused | GEL 2 million | Levan | call after Easter |\n| Kestrane Teachers' Pension | Ireland | declined | none | Salome | none |\n\nNotes\n- Kestrane liked the team, but we are too small for them: they never write a ticket below EUR 10 million.\n- Amounts are our own guesses. No investor has confirmed a figure in writing.\n- Nobody sends the fund presentation without telling Tamta first. In November two people sent different versions to the same foundation.\n- We do not speak to new names in August or in the two weeks around New Year.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-019",
+   "domain": "investor-research",
+   "title": "Meeting note: Tessaly Insurance, Athens",
+   "text": "# Meeting note: Tessaly Insurance, Athens\n3 December 2025. For them: Eleni Voskari, head of investments, and a colleague from risk. For us: Salome Birtveli. This was the second meeting.\n\n**What they said**\n- They have never put money into venture funds. Property and bonds make up nearly everything.\n- Fund accounts would have to be in euros, as they do not want to explain the lari to their supervisor.\n- They will not hold more than 15% of any fund.\n- Their worry about the team: too much rests on Tamta. They want a clause that stops new investments if she leaves.\n- Eleni asked twice how our companies treat customer data when they use AI models.\n\n**What we said**\n- Losses are part of the work, and we will show them all, company by company.\n- We can report in euros next to lari at little cost.\n\n**To do**\n1. Salome sends the history of losses and the rules on AI use by 19 December.\n2. Nana checks what a second set of figures in euros would cost.\n3. Tamta joins the next call, so that they see more than one of us.\n\n**Impression.** Serious but slow. Their board decides on new types of investment once a year, in March.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-020",
+   "domain": "investor-research",
+   "title": "Grants open to our companies, first half of 2026",
+   "text": "# Grants open to our companies, first half of 2026\nCollected by Salome Birtveli, 5 January 2026.\n\n| Programme | Most you can get | Own contribution | Closing date | Best fit |\n|---|---|---|---|---|\n| Green Rivers Facility | GEL 750,000 | 30% | 27 February 2026 | Turbeni |\n| Terrazova Caucasus | GEL 400,000 | 20% | 13 March 2026 | Thilora |\n| Care at Home Pilot | GEL 250,000 | none | 30 April 2026 | Movlaro |\n| Digital Export Voucher | GEL 60,000 | 50% | open all year | Namikela |\n\nWhat to know before you apply\n- All four pay after the work is done, against invoices. Plan the cash for at least five months.\n- The same cost cannot go into two applications. The offices compare lists.\n- We pay outside writers a fixed fee. A share of the grant is forbidden by all four programmes.\n- Thilora was refused by Terrazova in 2024, as its accounts had not been audited. They are audited now.\n\nEach application needs a named person at the company who has at least one day a week for it. Without that we do not start. Tell Salome by the end of January which ones you want to try.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-021",
+   "domain": "startup-operations",
+   "title": "Travel and expenses policy 2026",
+   "text": "# Travel and expenses policy 2026\nIn force from 1 January 2026 for Kvarti Foundry and all its companies. Replaces the 2024 policy.\n\n| Item | In Georgia | Abroad |\n|---|---|---|\n| Meals, per day | GEL 90 | EUR 65 |\n| Hotel, per night | GEL 280 | EUR 150 |\n\n**Before you go.** A partner approves any trip that costs more than GEL 2,500. Below that your team lead is enough.\n\n**Getting there**\n- Trains and minibuses first, flights when they save half a day.\n- Economy class. On flights longer than six hours you may book extra legroom.\n- With your own car you receive GEL 0.70 per kilometre, fuel included.\n\n**What we do not refund.** Fines, minibar and alcohol, also when a guest is at the table.\n\n**Afterwards**\n- Hand in your receipts within 14 days of coming home.\n- No receipt is needed for amounts below GEL 30.\n- Refunds go out with the Friday payment run.\n\nLate claims are paid only with a note from a partner. Ask Maia Chkoniani when something is unclear, preferably before you spend the money.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-022",
+   "domain": "startup-operations",
+   "title": "Travel and expenses policy 2024",
+   "text": "# Travel and expenses policy 2024\n**No longer valid. Replaced on 1 January 2026 by the 2026 policy.** Kept for claims about trips made before that date.\n\n| Item | In Georgia | Abroad |\n|---|---|---|\n| Meals, per day | GEL 60 | EUR 50 |\n| Hotel, per night | GEL 200 | EUR 110 |\n\n**Before you go.** A partner approves any trip that costs more than GEL 1,500. Below that your team lead is enough.\n\n**Getting there**\n- Trains and minibuses first, flights when they save half a day.\n- Economy class on every flight.\n- With your own car you receive GEL 0.50 per kilometre, fuel included.\n\n**Afterwards**\n- Hand in your receipts within 30 days of coming home.\n- No receipt is needed for amounts below GEL 10.\n- Refunds go out with the salary at the end of the month.\n\nClaims that arrive late are not paid. Questions go to the office manager, who also keeps the paper forms in the grey cabinet beside the kitchen.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-023",
+   "domain": "startup-operations",
+   "title": "Namikela support playbook",
+   "text": "# Namikela support playbook\nFor everyone who answers customers. Version of November 2025.\n\n| Level | Example | First reply | Solved within |\n|---|---|---|---|\n| Red | temperature alarms are not arriving | 15 minutes | 4 hours |\n| Amber | one sensor is silent | 2 hours | next working day |\n| Green | question about an invoice or a report | 1 working day | 5 working days |\n\n**Nights and weekends.** One engineer is on duty for a week at a time and gets GEL 350 for it, whether the phone rings or not. Nobody does two weeks in a row.\n\n**What you may decide alone**\n- Replace a broken sensor free of charge in its first 24 months.\n- Give the customer back up to GEL 1,000. Above that, ask the head of support.\n\n**What you never say**\n- Never judge whether a wine or a load of fruit is spoiled. Say only which temperatures were recorded and when.\n- Never promise a date for a new feature.\n\n**Languages.** Georgian, English and Russian every day; Armenian on Tuesdays and Thursdays.\n\n**During the harvest.** From 1 September to 31 October two people cover each shift, and holidays in the support team are agreed before June.\n\nClose a ticket only after the customer has confirmed. A silent customer gets one reminder after three days.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-024",
+   "domain": "startup-operations",
+   "title": "Mtabari operating review, October 2025",
+   "text": "# Mtabari operating review, October 2025\nMtabari lets travellers book rooms in mountain guesthouses. Report by Nika Dolidzhe, operations.\n\n| Measure | October 2025 |\n|---|---|\n| Bookings | 1,940 |\n| Cancelled | 12.4% |\n| Active guesthouses | 312 |\n| Average value of a booking | GEL 186 |\n| Support tickets | 268 |\n| Commission income | GEL 54,000 |\n\n**What went well.** Autumn colours in Svaneti filled the first half of the month. Thirty-one guesthouses joined after the harvest.\n\n**What went badly.** The weekend of 25 October, when rooms were sold twice. Early snow also closed one pass for six days and caused a wave of cancellations.\n\n**Decisions**\n- Send road news to guests two days before they travel.\n- Ask every guesthouse for a second phone number.\n- Hire one more person for support from December to March.\n\n**Question for the board.** Hosts want to set their own cancellation rules. Nika thinks this will confuse guests and proposes two fixed choices instead.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-025",
+   "domain": "startup-operations",
+   "title": "Mtabari operating review, November 2025",
+   "text": "# Mtabari operating review, November 2025\nMtabari lets travellers book rooms in mountain guesthouses. Report by Nika Dolidzhe, operations.\n\n| Measure | November 2025 |\n|---|---|\n| Bookings | 1,310 |\n| Cancelled | 10.1% |\n| Active guesthouses | 327 |\n| Average value of a booking | GEL 201 |\n| Support tickets | 149 |\n| Commission income | GEL 39,500 |\n\n**What went well.** Ski bookings for January started three weeks earlier than last winter. Tickets fell by almost half.\n\n**What went badly.** Six hosts left us this month. Five of them gave the same reason: their money reached them too late.\n\n**Decisions**\n- From 1 December hosts are paid 5 days after check-out. Until now it was 14 days.\n- In December we try a deposit of 20% on bookings of more than three nights.\n- The road news message stays, as guests liked it.\n\n**Question for the board.** Do we want tour companies as customers? One in Kutaisi asked for 60 rooms on a single weekend, which would leave no space for ordinary guests.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-026",
+   "domain": "startup-operations",
+   "title": "Run book: hiring and the first weeks",
+   "text": "# Run book: hiring and the first weeks\nFor team leads at Kvarti Foundry and all its companies. Kept by Maia Chkoniani.\n\n**Before the interviews**\n1. Publish the pay range in the advertisement. No range, no advertisement.\n2. Ask staff for names. Whoever recommends a person we hire gets GEL 1,500 once the newcomer has stayed four months.\n\n**Choosing**\n3. Two people hold each interview, and they write down their view before they speak to each other.\n4. Finalists do a small piece of real work. It takes at most three hours and we give each of them GEL 200 for it.\n5. Phone two former managers.\n6. Never ask about children, health or marriage.\n\n**The offer**\n7. Send it within three working days after the last interview.\n8. The trial period is three months. During that time either side can stop with one week's notice.\n9. Everyone gets 26 days of holiday a year, from the first year on.\n\n**The first weeks**\n10. Order the laptop from Sarkvo Office ten working days ahead.\n11. Name a buddy from another team.\n12. Have a talk after 30 days, with three questions: what surprised you, what is missing, what would you change?\n\nIf a hire does not work out, the team lead writes half a page on what we missed. It goes to Maia and not into the person's file.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-027",
+   "domain": "startup-operations",
+   "title": "Shared suppliers and contracts, 2026",
+   "text": "# Shared suppliers and contracts, 2026\nList kept by Maia Chkoniani. Checked on 6 January 2026.\n\n| Supplier | What we buy | Cost per year | Renews on | Notice to leave | Contact here |\n|---|---|---|---|---|---|\n| Cirrovane | hosting | GEL 310,000 | 1 August 2026 | 90 days | Dato Kverna |\n| Quillvanta | language models | by use | 1 April 2026 | 30 days | Dato Kverna |\n| Obolet Payroll | salaries | GEL 42,000 | 1 January 2027 | 60 days | Nana Zhorzholi |\n| Pellwick Audit | yearly audit | GEL 96,000 | 1 July 2026 | 120 days | Nana Zhorzholi |\n| Veronti Legal | legal retainer | GEL 60,000 | 1 March 2026 | 30 days | Tamta Gurjiani |\n| Sarkvo Office | laptops, furniture | by order | no fixed term | none | Maia Chkoniani |\n\nHow we use this list\n- Contracts above GEL 50,000 a year need two competing offers before they are signed or renewed.\n- The contact gets a reminder 30 days before the last day on which notice can be given.\n- Suppliers used by a single company, such as Dartsel Instruments for Namikela, stay on that company's own list.\n- Costs are shared among the companies by number of staff, except hosting and models, which follow actual use.\n\nTell Maia about price changes in the week you hear of them.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-028",
+   "domain": "financial-research",
+   "title": "Portfolio cash report, third quarter 2025",
+   "text": "# Portfolio cash report, third quarter 2025\nPosition at 30 September 2025. Prepared by Nana Zhorzholi.\n\n| Company | Cash, GEL | Spent per month, net, GEL | Months left |\n|---|---|---|---|\n| Namikela | 1,104,000 | 240,000 | 4.6 |\n| Thilora | 2,700,000 | 150,000 | 18.0 |\n| Mtabari | 840,000 | 105,000 | 8.0 |\n| Turbeni | 1,000,000 | 125,000 | 8.0 |\n| Kbilora | 810,000 | 90,000 | 9.0 |\n| Movlaro | 660,000 | 110,000 | 6.0 |\n\nRemarks\n- Namikela is below six months, but its Series A is about to close. The figure leaves that money out.\n- Thilora has just received its seed round and has hired more slowly than planned.\n- Movlaro is waiting for the second half of its first cheque.\n\nA company with fewer than six months left moves to a weekly cash call with Nana. The spending figure is the average of the last three months after income from customers. One-off purchases above GEL 50,000 are taken out and named in the company's own report.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-029",
+   "domain": "financial-research",
+   "title": "Portfolio cash report, fourth quarter 2025",
+   "text": "# Portfolio cash report, fourth quarter 2025\nPosition at 31 December 2025. Prepared by Nana Zhorzholi.\n\n| Company | Cash, GEL | Spent per month, net, GEL | Months left |\n|---|---|---|---|\n| Namikela | 6,300,000 | 350,000 | 18.0 |\n| Thilora | 2,240,000 | 160,000 | 14.0 |\n| Mtabari | 600,000 | 80,000 | 7.5 |\n| Turbeni | 620,000 | 124,000 | 5.0 |\n| Kbilora | 528,000 | 88,000 | 6.0 |\n| Movlaro | 900,000 | 120,000 | 7.5 |\n\nRemarks\n- Namikela has received the first part of its Series A. The second part is not counted.\n- Mtabari cut its advertising. The follow-on money approved in November is not counted, since its condition has not been met.\n- Turbeni is below six months and moves to a weekly cash call from 12 January.\n- Kbilora sits exactly on the line. Nana will ask for a plan in January.\n\nThe spending figure is the average of the last three months after income from customers. One-off purchases above GEL 50,000 are taken out and named in the company's own report.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-030",
+   "domain": "financial-research",
+   "title": "Market size: hazelnut grading in Georgia",
+   "text": "# Market size: hazelnut grading in Georgia\nStudy for Thilora, September 2025.\n\n| Measure | Value |\n|---|---|\n| Harvest, in shell | 38,000 tonnes |\n| Processing plants | 64 |\n| Plants handling more than 200 tonnes | 29 |\n| Price Thilora can ask per plant and year | GEL 48,000 |\n| Reachable market per year | GEL 1.39 million |\n\n**How grading works today.** By hand. A mid-sized plant has 11 people on each shift during the season, which runs from late August to October. Buyers in Europe take 6% off the price on average for mixed quality.\n\n**Who decides.** The owner of the plant, usually after seeing the camera at a neighbour's.\n\n**What could go wrong**\n- A poor harvest: plants stop all purchases within days.\n- Two plants in Samegrelo have bought an optical sorter from Italy and are content with it.\n\n**How solid the figures are.** The tonnage comes from a survey by the growers' association that only four in ten members answered. Everything else we counted ourselves on visits to 22 plants.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-031",
+   "domain": "financial-research",
+   "title": "Market size: hazelnut grading in Azerbaijan",
+   "text": "# Market size: hazelnut grading in Azerbaijan\nStudy for Thilora, October 2025.\n\n| Measure | Value |\n|---|---|\n| Harvest, in shell | 61,000 tonnes |\n| Processing plants | 41 |\n| Plants handling more than 200 tonnes | 33 |\n| Price Thilora can ask per plant and year | GEL 55,000 |\n| Reachable market per year | GEL 1.82 million |\n\n**How grading works today.** By hand. A mid-sized plant has 17 people on each shift during the season, which runs from late August to November. Plants are larger and fewer than in Georgia.\n\n**Who decides.** A purchasing manager, with the owner's signature. Tenders are common.\n\n**What could go wrong**\n- Cameras are taxed at 15% when they enter the country.\n- Foreign suppliers sell through a local distributor, who keeps around a quarter of the price.\n\n**How solid the figures are.** Less solid than those for Georgia. The price rests on one long conversation with a distributor in Zaqatala. We have been inside only three plants.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-032",
+   "domain": "financial-research",
+   "title": "Memo: what a weaker lari does to our costs",
+   "text": "# Memo: what a weaker lari does to our costs\nFrom Nana Zhorzholi to the partners, 24 November 2025.\n\n**Where we stand.** Taken together, the six companies and the Foundry spend 37% of their money in foreign currency. Hosting and sensors are paid in euros, language models in dollars.\n\n**What a fall would mean.** If the lari dropped by 10%, our yearly costs would rise by about GEL 410,000. That is more than Kbilora spends in four months.\n\n**Who is safe and who is not**\n- Namikela sends 55% of its invoices in euros, so income and costs move together.\n- Mtabari is the most exposed: it earns only lari and pays for maps and hosting in euros.\n- Thilora buys cameras once a year. The date of the order matters more than anything else.\n\n**What I propose, and the partners accepted**\n1. Buy euros three months ahead for hosting and sensors.\n2. No derivatives. Nobody here can check the price of one.\n3. New customer contracts outside Georgia are written in euros.\n\n**What I looked at and left out.** Borrowing in euros. It would only move the risk from the costs to the debt.\n\nI will report again in May, or earlier if the lari moves by more than 5% in one month.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-033",
+   "domain": "financial-research",
+   "title": "Turbeni: what one power station earns us",
+   "text": "# Turbeni: what one power station earns us\nAnalysis by Nana Zhorzholi, December 2025. Turbeni plans maintenance for small hydropower stations by listening to the vibration of their turbines.\n\n| Per station | GEL |\n|---|---|\n| One-off cost to install | 18,000 |\n| Subscription per month | 4,200 |\n| Service cost per month | 1,650 |\n| Left over per month | 2,550 |\n\nThe installation is earned back in 7.1 months.\n\n**Where the service cost goes.** GEL 900 of the monthly 1,650 is driving to remote valleys and staying the night. Data and hosting take 300 and the engineer's hours the rest.\n\n**Customers.** Nine stations are under contract. One customer has left so far, after a flood destroyed its turbine hall. From first call to signature takes seven months on average, as many stations are owned by several families.\n\n**What would break the sums**\n- More than two visits per month to the same station.\n- A discount above 15%, which some owners of several stations ask for.\n\n**Advice.** Sell to stations in the same valley one after the other. Two neighbours on one trip save more than any price rise we could ask for.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-034",
+   "domain": "ai-workflows",
+   "title": "Rules for AI models in our ventures",
+   "text": "# Rules for AI models in our ventures\nIn force from 1 October 2025 for the Foundry and all companies. Owner: Dato Kverna, head of engineering.\n\n| Class | Example | What is needed before use |\n|---|---|---|\n| Low | drafts that a colleague reads first | agreement of the team lead |\n| Medium | replies that go to customers | a test on at least 200 cases, then 50 samples checked each month |\n| High | money, health or safety | a named person approves every single action |\n\n**For all classes**\n- The person who built a workflow does not judge its test. Somebody from another team does.\n- When the supplier brings out a new model version, run the test again before you switch.\n- Records of what went in and came out are stored for 13 months.\n- Keys for the models are never shared between companies.\n\n**Personal data**\n- Movlaro's notes about patients may not be sent to any outside model, not even with names removed.\n- Other customer data may be sent only if the register of data rights allows it.\n\n**When something goes wrong.** Tell Dato within 24 hours. The workflow stays off until he has looked at it. We do not look for somebody to blame; we want to hear about it early.\n\nExceptions are written down, with an end date of at most three months.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-035",
+   "domain": "ai-workflows",
+   "title": "Test report: Namikela agent for delivery papers",
+   "text": "# Test report: Namikela agent for delivery papers\nDecember 2025. Judge: Lika Samkhari, who did not build the agent.\n\n**What it does.** It reads the papers that travel with a load and copies sender, goods, weight and dates into the customer's record.\n\n**Test set.** 400 papers from the last harvest, checked by two people.\n\n| Group | Fields read correctly |\n|---|---|\n| All papers | 96.5% |\n| Printed, Georgian or English | 98.8% |\n| Handwritten | 71% |\n\n**When a person steps in.** The agent gives a certainty for each paper. Below 0.85 it goes to a colleague. That happened with 18% of the papers.\n\n**What it saves.** A paper took nine minutes by hand and now takes two. Each paper costs GEL 0.21 in model use.\n\n**Mistakes worth knowing**\n- Dates written the American way were turned around four times.\n- A coffee stain was read as a decimal point once, which made a load ten times lighter.\n\n**Decision.** Live from 12 January 2026 for printed papers in Georgian and English. Handwritten papers stay with people. The next test is planned for April.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-036",
+   "domain": "ai-workflows",
+   "title": "Test report: Mtabari agent for guest messages",
+   "text": "# Test report: Mtabari agent for guest messages\nDecember 2025. Judge: Lika Samkhari, who did not build the agent.\n\n**What it does.** It writes answers to guests who ask about rooms, roads and meals.\n\n**Test set.** 250 conversations from the summer, each judged by two people.\n\n| Result | Share |\n|---|---|\n| Acceptable | 88% |\n| Correct but unfriendly | 5% |\n| Wrong | 7% |\n\nWe ask for at least 95% acceptable before an agent writes to customers without a person in between.\n\n**When a person steps in.** Always. The agent proposes an answer and a colleague presses send.\n\n**What it saves.** A reply took six minutes by hand and now takes three. Each conversation costs GEL 0.34 in model use.\n\n**Mistakes worth knowing**\n- In seven conversations it made up a parking place that does not exist.\n- Three times it promised money back, which only the support lead may do.\n\n**Decision.** Not released. It stays a helper for the staff. The team adds the list of facts per guesthouse, and we test again in February 2026.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-037",
+   "domain": "ai-workflows",
+   "title": "Model costs, December 2025",
+   "text": "# Model costs, December 2025\nReport by Dato Kverna. All amounts in GEL. Supplier: Quillvanta.\n\n| Company | Workflow | Runs | Cost | Monthly limit |\n|---|---|---|---|---|\n| Namikela | delivery papers | 6,200 | 1,302 | 2,000 |\n| Mtabari | guest messages | 4,500 | 1,530 | 1,500 |\n| Thilora | grading reports | 900 | 1,080 | 2,500 |\n| Kbilora | order intake | 2,100 | 630 | 1,000 |\n| Kvarti Foundry | research agent | 310 | 2,480 | 3,000 |\n| **Total** | | 14,010 | 7,022 | 10,000 |\n\nRemarks\n- The total was 5,910 in November. Nearly all of the increase comes from Namikela, which ran its agent beside the staff as a trial.\n- The research agent is by far the dearest for each run, because it reads whole reports from the first page to the last. From January it reads a summary first and opens only the chapters it needs.\n- Turbeni and Movlaro use no language models at present.\n\nHow the limits work: at 80% the team lead gets a message, and at 120% the workflow stops until Dato raises the limit. Nobody reached 120% in December.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-038",
+   "domain": "ai-workflows",
+   "title": "Register of data rights",
+   "text": "# Register of data rights\nKept by Dato Kverna with help from Veronti Legal. Checked every quarter, last on 15 December 2025.\n\n| Data | Company | Belongs to | May we train models on it? | Until |\n|---|---|---|---|---|\n| Hazelnut photographs | Thilora | the plants | yes, mixed together and without plant names | 31 August 2027 |\n| Temperature records | Namikela | the exporters | only for that exporter's own alarms | end of contract |\n| Guest messages | Mtabari | the guests | no | deleted after 18 months |\n| Turbine vibration recordings | Turbeni | the station owners | yes, if the owner has signed annex C | end of contract |\n| Laboratory order forms | Kbilora | the laboratories | yes, once patient names are removed | 30 June 2028 |\n| Home visit notes | Movlaro | the patients | no | as the health law requires |\n\nRules\n- Data that is not in this table may not be used for training.\n- An owner can withdraw permission at any time. The model must then be trained again without that data within 90 days.\n- Two laboratories withdrew in October 2025. Kbilora finished the new training on 28 November.\n- Buying data from a broker needs the agreement of two partners.\n\nIf you are unsure who owns something, assume that it is the customer.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-039",
+   "domain": "ai-workflows",
+   "title": "DRAFT 0.3: rules for the outreach agent",
+   "text": "# DRAFT 0.3: rules for the outreach agent\n**Draft, not agreed and not in force. The agent has not been switched on.** Author: Salome Birtveli, 8 January 2026.\n\nWe are thinking about an agent that writes the first message to possible customers and investors. Before it is built we should agree on what it may do.\n\nProposed rules:\n1. It sends at most 40 messages a day for each company.\n2. Every message says that a machine wrote it.\n3. If a person does not answer, it writes at most two reminders and then stops for good.\n4. A partner reads the first 100 messages before they leave.\n5. It never writes to a private address, only to addresses at work.\n\nNot settled yet:\n- Dato thinks that the limit is too high and that rule 2 belongs in the first line.\n- Tamta does not want investors on the list at all.\n- We do not know which class of the AI rules this falls into.\n\nPlease write remarks into the text by the end of January. Until there is a final version, all first messages are written and sent by people.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-040",
+   "domain": "engineering",
+   "title": "Decision record: shared hosting with Cirrovane",
+   "text": "# Decision record: shared hosting with Cirrovane\nDecided 14 July 2025 by Dato Kverna with the technical leads of all companies.\n\n**Decision.** All companies move from the servers in the Tbilisi office to Cirrovane, in its data centre in Vienna.\n\n**Why**\n- The office lost power eleven times in the first half of 2025.\n- One contract for all is cheaper than six small ones.\n- Halvorsund asked for a certified data centre before it would invest in Namikela.\n\n**What else we looked at.** Nebrisk was 12% cheaper, but offers help by email only. Buying new servers for the office would have cost more than two years of rent.\n\n**Terms.** One year from 1 August 2025, renewed each year. To leave we must give 60 days' notice.\n\n**Exception.** Movlaro's patient notes stay on a locked server in Tbilisi, as the clinics demand it.\n\n**Consequences**\n- Each company gets its own account and sees its own bill.\n- Once a year we test whether we could leave, by loading one company's full export somewhere else.\n- The move took nine weeks. Mtabari went first and Namikela last, after the harvest alarms had been doubled.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-041",
+   "domain": "engineering",
+   "title": "Run book: backup and restore, version 2",
+   "text": "# Run book: backup and restore, version 2\nIn force from 3 November 2025. Replaces version 1. Owner: Dato Kverna.\n\n**What is saved**\n- A copy of every database is made every four hours and kept for 35 days.\n- One copy per month is kept for a year.\n- A second set goes to Nebrisk in Warsaw, so that one supplier's failure cannot take both.\n\n**Targets.** At most four hours of data lost. Service back within 90 minutes.\n\n**Restoring, step by step**\n1. Tell the duty lead and open an incident page. Do not work alone.\n2. Stop all writing to the damaged database.\n3. Pick the last good copy and note its time on the page.\n4. Load it into a new, empty database. Never write over the damaged one, since we need it to find the cause.\n5. Run the count check: rows per table must match the note that comes with the copy.\n6. Point the service to the new database and watch it for 30 minutes.\n\n**Keys.** The copies are encrypted. Dato Kverna and Lika Samkhari each hold a key, and either one is enough.\n\n**Practice.** On the first Tuesday of each month we restore one company's database for real, chosen by lot. The result goes on the team page, also when it fails.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-042",
+   "domain": "engineering",
+   "title": "Run book: backup and restore, version 1",
+   "text": "# Run book: backup and restore, version 1\n**Out of date. Replaced by version 2 on 3 November 2025. Do not follow these steps.**\n\n**What is saved**\n- A copy of every database is made once a night, at 02:00, and kept for 14 days.\n- Copies are stored on the second server in the Tbilisi office.\n\n**Targets.** At most 24 hours of data lost. Service back within six hours.\n\n**Restoring, step by step**\n1. Call the head of engineering.\n2. Stop the service.\n3. Load last night's copy over the damaged database.\n4. Start the service and look at three records by hand.\n\n**Keys.** The copies are encrypted. The only key is in the office safe.\n\n**Practice.** We restore one database for real twice a year, in January and July.\n\n**Known weaknesses.** Everything is in one building. The person with the safe code can be on holiday. Step 3 destroys the evidence of what went wrong. These points are the reason why a new version was written after the hosting move.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-043",
+   "domain": "engineering",
+   "title": "Incident review: Namikela alarms silent, 14 September 2025",
+   "text": "# Incident review: Namikela alarms silent, 14 September 2025\nWritten by Lika Samkhari. No blame, only causes.\n\n**What happened.** For 3 hours and 40 minutes no temperature alarm reached any customer. 1,150 sensors kept measuring, but the gateway refused their messages.\n\n**Who was hit.** 17 customers. One of them, Tsarapi Cellars, lost two pallets of young wine. We paid GEL 12,400 in compensation.\n\n**Timeline**\n- 01:10 The certificate of the gateway expires.\n- 04:05 Tsarapi Cellars rings the duty engineer. That call is how we learned of it; our own monitoring showed green all night.\n- 04:20 The cause is found.\n- 04:50 A new certificate is in place and alarms flow again.\n\n**Why.** The certificate was renewed by hand once a year. The colleague who did it had left in June and the task was on nobody's list.\n\n**What we change**\n1. A warning 30 days before any certificate ends. Done.\n2. Automatic renewal. Done on 2 October.\n3. If the gateway hears nothing for ten minutes, the duty engineer gets a text message. Done.\n4. A list of yearly tasks for each person, handed over when somebody leaves. Open.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-044",
+   "domain": "engineering",
+   "title": "Incident review: Mtabari rooms sold twice, 25 October 2025",
+   "text": "# Incident review: Mtabari rooms sold twice, 25 October 2025\nWritten by Sandro Pkhaladze. No blame, only causes.\n\n**What happened.** For 5 hours and 15 minutes the calendars of the guesthouses were not updated. 46 bookings were taken for rooms that were already full.\n\n**Who was hit.** 46 parties of guests and 29 hosts. We found other beds for everyone. Taxis and replacement rooms came to GEL 8,900.\n\n**Timeline**\n- Saturday 09:30 A new version of the site goes out.\n- 09:45 The queue that updates calendars stops. No alarm.\n- 13:20 A host in Mestia writes that two families are at her door.\n- 15:00 The queue is restarted and the calendars are right again.\n\n**Why.** The new version changed the format of a message, and the queue got stuck on the first one it could not read. Nobody was watching, because the team had gone hiking.\n\n**What we change**\n1. No releases from Friday noon to Monday morning. In force.\n2. An alarm when a message waits longer than five minutes. Done.\n3. A message that cannot be read is put aside and does not block the others. Done.\n4. Hosts can close their calendar by text message. Planned for spring.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "kf-045",
+   "domain": "engineering",
+   "title": "Namikela sensors: how new firmware goes out",
+   "text": "# Namikela sensors: how new firmware goes out\nTechnical note, version of December 2025.\n\n**Steps**\n1. Test in the laboratory for 72 hours without a break, in the cold chamber.\n2. Send to 25 sensors of friendly customers and wait seven days.\n3. Send to 10% of all sensors, then to half, then to all, with two days between the steps.\n4. If more than 2% of the sensors do not report back, return to the old version within 48 hours.\n\nTwo engineers sign every version. Nothing goes out in September or October, because of the harvest.\n\n| Version | What it brought | Status |\n|---|---|---|\n| 4.1 | first version with encrypted messages | no longer supported |\n| 4.2 | humidity readings | supported |\n| 4.3 | choice of a reading every 5 or 10 minutes | current |\n\n**Battery.** With a reading every ten minutes, which is the default, a battery lasts 26 months. At every five minutes it is 17 months. Cold below minus 20 degrees takes off about a third.\n\n**Hardware.** The sensors come from Dartsel Instruments. The smallest order is 500 units and delivery takes eight weeks. Order for the harvest by the middle of May.\n",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  }
+ ]
+}
