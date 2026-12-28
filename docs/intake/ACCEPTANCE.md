@@ -52,6 +52,20 @@ npm run check
 | A fresh independent set | **Open** | Needs other authors and a reviewer |
 | Embedding, reranking and judging models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
 
+### Claims and contradictions, 28 December 2026
+
+All on synthetic, published sets that the rules were made with. No model was run, and nobody else has reviewed it.
+
+| Criterion | State | Evidence |
+|---|---|---|
+| A comment, a message or disabled code is not taken for what the program does; an actor is not swapped for another | Met on synthetic data | `source-text.test.ts`, `relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
+| Amounts are compared by kind, unit, period, stage and what they are of; order changes nothing; work is bounded | Met on synthetic data. Pairs shown without reason fall from 21 to 4 on sets A to F | `quantity.test.ts`, `twins.test.ts`, [#221](https://github.com/AxalNetwork/model/issues/221) |
+| More real contradictions are shown | **Not met**: still 10 of 23, and still 4 of 9 in research | [RETRIEVAL](RETRIEVAL.md#which-amounts-contradict-each-other), [#221](https://github.com/AxalNetwork/model/issues/221) |
+| Questions in everyday words are answered | **Not met**: 10 of 117 on sets A to D. The order `stated` answers more, and stays off | [#215](https://github.com/AxalNetwork/model/issues/215) |
+| Each part of a question is answered or named as open | Met on joined questions only. Off unless called | `parts.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
+| An approval that begins, ends or is withdrawn is noticed by a kept answer | Met on synthetic data | `retrieval.test.ts`, [#152](https://github.com/AxalNetwork/model/issues/152) |
+| Quality holds in a large archive | **Not met**: 98 right answers fall to 80 among 10,000 near copies, and 16 wrong ones rise to 26 | [SCALE](SCALE.md#among-thousands-of-near-copies) |
+
 ## [#21](https://github.com/AxalNetwork/model/issues/21): memory
 
 | Requirement | State | Evidence |
