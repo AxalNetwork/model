@@ -14,8 +14,8 @@ export type Trust = {
   isAuthentic: (r: Review | Decision) => boolean;
   /** Whether this source may be used now: its licence, its permission and their dates. Anything but true refuses. */
   mayUse: (source: SourceRef, key: string, file: string | null, now: string) => boolean;
-  /** Whether this reviewer answers to somebody other than every one of these writers. Anything but true refuses. */
-  independent: (reviewer: string, writers: readonly string[]) => boolean;
+  /** Whether this person, who reviews or decides, answers to somebody other than every one of these writers. Anything but true refuses. */
+  independent: (judge: string, writers: readonly string[]) => boolean;
 };
 /** Rights are read again at every use. A licence that changed or ran out hides a lesson without anyone having to withdraw it. */
 export function checkRights(l: Lesson, records: readonly ContractRecord[], t: Trust, now: string): void {
@@ -27,6 +27,9 @@ export function checkRights(l: Lesson, records: readonly ContractRecord[], t: Tr
   }
 }
 export const authentic = (t: Trust, r: Review | Decision): boolean => { try { return t.isAuthentic(r) === true; } catch { return false; } };
+
+/** Two accounts of one controller are one party. This holds for whoever reviews and for whoever admits, activates or settles. */
+export const apart = (t: Trust, judge: string, writers: Iterable<string>): boolean => { try { return t.independent(judge, [...writers]) === true; } catch { return false; } };
 
 const RAW = /^\s*(?:human|user|assistant|system|guest)\s*:|^\s*\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?[^\n]*\n\s*\[?\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|<\|(?:im_start|system|user|assistant)/im;
 /** What an answer can rest on. A claim, a summary or a tool's output is about evidence and is not evidence itself. */
@@ -115,9 +118,8 @@ export function checkAdmission(b: Bundle, t: Trust, now: string, policyVersion: 
   if (no) refuse('ADMISSION_REFUSED', `the decision does not admit this lesson: ${no}`);
   if (review.createdAt > decision.createdAt) refuse('ADMISSION_REFUSED', 'the decision came before the review');
   if (!authentic(t, review) || !authentic(t, decision) || (outcome && !authentic(t, outcome))) refuse('NOT_AUTHENTIC', 'the review or the decision is not authentic or was withdrawn');
-  let apart = false;
-  try { apart = t.independent(review.actor.id, [...writers]) === true; } catch { /* refused below */ }
-  if (!apart) refuse('SELF_PROMOTION', 'the reviewer is not independent of everyone who wrote the lesson or its change');
+  if (!apart(t, review.actor.id, writers)) refuse('SELF_PROMOTION', 'the reviewer is not independent of everyone who wrote the lesson or its change');
+  if (!apart(t, decision.actor.id, writers)) refuse('SELF_PROMOTION', 'whoever admits the lesson is not independent of everyone who wrote it or its change');
   if (now >= l.expiresAt) refuse('LESSON_EXPIRED', 'the lesson has expired');
   checkRights(l, b.records, t, now);
 }

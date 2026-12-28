@@ -105,6 +105,10 @@ node --disable-warning=ExperimentalWarning src/incidents/rehearse.ts
 Twelve steps on made-up readings, with the sink in memory: a problem, a repeat, a deployment close in time, a lost signal, a stale recovery, a restart, a real recovery, a
 delivery whose answer is lost, and silence. It prints a receipt with a digest and ends with exit code 1 if a step goes otherwise. It proves nothing about a real channel or a real incident.
 
+## From an incident to a plan
+
+The [technical brief](../planning/README.md#technical-brief) turns a verified incident into steps to reproduce, repair, prove and release it. An incident that rests on a lost signal gives no plan.
+
 ## Replay and rollback
 
 `engine.checkpoint()` holds the evidence and `outbox.snapshot()` holds the ledger. Keep them apart. To go back, restore

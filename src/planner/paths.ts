@@ -3,4 +3,6 @@
 const isPlain = (path: string): boolean => path.replace(/\/$/, '').split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 export const covers = (grant: string, path: string): boolean => isPlain(path) && (grant.endsWith('/') ? path.startsWith(grant) : grant === path);
 export const coveredBy = (grants: readonly string[], path: string): boolean => grants.some((g) => covers(g, path));
-export const overlaps = (a: readonly string[], b: readonly string[]): boolean => a.some((x) => b.some((y) => covers(x, y) || covers(y, x)));
+/** `src/a` and `src/a/b` also conflict: one name cannot be a file and a folder. */
+const meets = (x: string, y: string): boolean => covers(x, y) || y.startsWith(`${x}/`);
+export const overlaps = (a: readonly string[], b: readonly string[]): boolean => a.some((x) => b.some((y) => meets(x, y) || meets(y, x)));
