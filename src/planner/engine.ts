@@ -64,6 +64,8 @@ type PlanRow = { plan: Plan; decisionId: string | null; cancelled: boolean; reau
 const ok = <T>(value: T): Outcome<T> => ({ ok: true, value });
 const no = (code: string, message: string, retryable = false): { ok: false; code: string; message: string; retryable: boolean } => ({ ok: false, code, message, retryable });
 const isTtl = (ms: number): boolean => Number.isSafeInteger(ms) && ms > 0;
+/** The first moment that is surely later than `at`. A decision from the same millisecond may be older. */
+const after = (at: string): string => toUtc(Date.parse(at) + 1);
 const isDone = (s: TaskState): boolean => s === 'complete' || s === 'refused';
 
 /**
@@ -102,7 +104,7 @@ export class PlannerEngine {
       this.records.put(request.root);
       for (const record of [...request.sources, ...request.claims, ...plan.steps.map((s) => s.task)]) this.records.put(record);
       // A decision from before a halt or a restore stays void, also for a plan that is proposed again after it.
-      const halted = String(this.#db.get('SELECT max(at) AS at FROM planner_halts')?.['at'] ?? '');
+      const last = this.#db.get('SELECT max(at) AS at FROM planner_halts')?.['at'], halted = last ? after(String(last)) : '';
       this.#db.run('INSERT INTO planner_plans (id, root_task_id, digest, body, reauthorize_after) VALUES (?, ?, ?, ?, ?)', [plan.id, plan.rootTaskId, plan.digest, canonicalize(plan), halted > plan.createdAt ? halted : plan.createdAt]);
       plan.steps.forEach((s, i) => this.#db.run("INSERT INTO planner_steps (task_id, plan_id, position, state, changed_at) VALUES (?, ?, ?, 'proposed', ?)", [s.task.id, plan.id, i, this.#now()]));
       return ok(plan);
@@ -216,7 +218,7 @@ export class PlannerEngine {
 
       const wallMs = this.#o.clock.nowMs() - s.startedMs;
       const reserved = this.#attemptBudget(s, s.attempt - 1);
-      const cost = receipt.cost.state === 'not_applicable' ? 0 : (receipt.cost.billedMicros ?? reserved.costMicros); // an unknown charge counts in full
+      const cost = receipt.cost.state === 'not_applicable' ? 0 : (receipt.cost.billedMicros ?? Math.max(reserved.costMicros, receipt.cost.reservedMicros)); // an unknown charge counts in full
       this.#spend(s, { costMicros: cost, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, wallMs });
       this.leases.revoke(resourceOf(s));
       for (const record of [receipt, ...(input.evidence ?? [])]) this.records.put(record);
@@ -281,6 +283,7 @@ export class PlannerEngine {
       const cancelled = (this.#plan(s.plan.id) as PlanRow).cancelled;
       if (cancelled || input.result === 'abandon') this.#refuse(s, cancelled ? 'CANCELLED' : 'ABANDONED');
       else if (s.attempt >= s.step.task.budget.maxAttempts) this.#refuse(s, 'ATTEMPTS_EXHAUSTED');
+      else if (this.#steps(s.plan).some((x) => x.step.verifies === s.taskId && x.state === 'refused')) this.#refuse(s, 'DEPENDENCY_REFUSED'); // nobody is left to check it, so it must not write again
       else this.#move(s, 'proposed', 'RECONCILED');
       return ok(this.#status(this.#step(s.taskId) as StepRow));
     });
@@ -295,7 +298,7 @@ export class PlannerEngine {
       const sequence = this.#db.all('SELECT id FROM planner_halts').length + 1;
       const halt = { id: deriveId('art', 'halt', sequence, at), digest: digestOf({ sequence, at, by: input.actorId, reason: input.reason }) };
       this.#db.run('INSERT INTO planner_halts VALUES (?, ?, ?, ?, ?, NULL)', [halt.id, halt.digest, input.actorId, input.reason, at]);
-      this.#db.run('UPDATE planner_plans SET reauthorize_after = ?', [at]);
+      this.#db.run('UPDATE planner_plans SET reauthorize_after = ?', [after(at)]);
       this.#db.run('UPDATE planner_leases SET holder = NULL, fence = fence + 1, expires_ms = 0');
       // Everything is stopped now. The rest is bookkeeping, and no damaged plan may undo the stop.
       for (const row of this.#db.all("SELECT task_id, plan_id, state, attempt FROM planner_steps WHERE state IN ('running', 'authorized')")) {
@@ -409,8 +412,11 @@ export class PlannerEngine {
   /** Sends the verified step back to its producer, and resets everything that checked the old output. */
   #rework(verifier: StepRow, code: string): void {
     const target = this.#step(verifier.step.verifies ?? '') as StepRow;
+    // Other steps may have used the output of a step that is complete, so it cannot go back. The plan ends instead.
+    if (isDone(target.state)) { this.#refuse(verifier, code); return; }
     if (target.attempt >= target.step.task.budget.maxAttempts) { this.#refuse(target, code); return; }
     for (const s of [target, ...this.#steps(target.plan).filter((x) => x.step.verifies === target.taskId)]) {
+      if (s.state === 'unknown') continue; // only a reconciliation decision moves it on
       this.#db.run('UPDATE planner_steps SET output_digest = NULL, receipt_id = NULL WHERE task_id = ?', [s.taskId]);
       if (s.state === 'running' && s.taskId !== verifier.taskId) this.leases.revoke(resourceOf(s));
       if (s.state !== 'authorized') this.#move(s, 'authorized', code);
@@ -428,7 +434,7 @@ export class PlannerEngine {
 
   #uncertain(s: StepRow, code: string): void {
     this.#move(s, 'unknown', code);
-    this.#db.run('UPDATE planner_plans SET reauthorize_after = ? WHERE id = ?', [this.#now(), s.plan.id]);
+    this.#db.run('UPDATE planner_plans SET reauthorize_after = ? WHERE id = ?', [after(this.#now()), s.plan.id]);
   }
 
   /** Refuses a step and everything that can no longer finish without it. */
@@ -468,14 +474,17 @@ export class PlannerEngine {
   #decision(decision: Decision, subject: { id: string; digest: string; project: string }, action: string, denial: boolean): ReturnType<typeof no> | null {
     const valid = validateRecord(decision, { project: this.#o.project, kind: 'Decision' });
     if (!valid.ok) return no('DECISION_INVALID', valid.issues[0]?.code ?? 'invalid');
+    let expired = false;
     if (denial) { if (decision.subject.id !== subject.id || decision.subject.digest !== subject.digest) return no('SUBJECT_CHANGED', 'the decision is about something else'); }
     else {
       const refusal = decisionRefusal(decision, { subject, action, policyVersion: this.#o.policyVersion, now: this.#now() });
-      if (refusal) return no(refusal, `the decision does not cover ${action}`);
+      expired = refusal === 'EXPIRED';
+      if (refusal && !expired) return no(refusal, `the decision does not cover ${action}`);
     }
     if (!this.#asks(() => this.#o.authority.mayDecide(decision.actor.id, action))) return no('NOT_ALLOWED', 'this actor cannot decide this');
     if (!this.#asks(() => this.#o.authority.isAuthentic(decision))) return no('NOT_AUTHENTIC', 'the decision is not signed by its actor, or was revoked');
-    return null;
+    // Last, because work that ended in time survives an expiry but not a revocation. The expiry must not hide one.
+    return expired ? no('EXPIRED', `the decision does not cover ${action}`) : null;
   }
 
   /** Whether the plan's stored decision still holds. Asked at every start, renewal, write and submission. */
@@ -570,7 +579,12 @@ export class PlannerEngine {
 
   #pathBusy(s: StepRow): boolean {
     return this.#db.all("SELECT task_id FROM planner_steps WHERE plan_id <> ? AND state IN ('running', 'awaiting_review', 'unknown')", [s.plan.id])
-      .some((r) => { const other = this.#step(String(r['task_id'])); return other?.step.role === 'write' && overlaps(other.step.task.writePaths, s.step.task.writePaths); });
+      .some((r) => {
+        // Another plan may be damaged. Its sealed task still says where it writes, and without that every path counts as busy.
+        const id = String(r['task_id']), other = this.#readable(id);
+        if (other) return other.step.role === 'write' && overlaps(other.step.task.writePaths, s.step.task.writePaths);
+        try { const task = this.records.get('Task', id); return !task || overlaps(task.writePaths, s.step.task.writePaths); } catch { return true; }
+      });
   }
 
   // ---- Budget ----

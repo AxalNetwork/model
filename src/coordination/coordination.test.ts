@@ -182,7 +182,7 @@ test('a mirrored plan matches the planner, repeats safely, and carries no local 
   const w = world();
   const { h, plan, receipts, mirror } = await mirrored(w);
   const count = w.outbox.events().length;
-  assert.deepEqual(mirror(), []);
+  assert.deepEqual(mirror(), receipts, 'the same receipts again, in case the first run ended before it stored them');
   assert.equal(w.outbox.events().length, count);
   for (const r of receipts) await w.evidence.put(r);
   await w.outbox.dispatch(w.queue);

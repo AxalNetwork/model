@@ -12,6 +12,7 @@ is served, no private research is loaded, and no remote service is on.
 | Something is wrong now | [Stop](#stop) |
 | Restore, revoke, rebuild, go back to an older model | [recovery.md](recovery.md) |
 | Who decides what, and what is off | [decisions.md](decisions.md) |
+| Why a model may or may not be used | [admission.md](admission.md) |
 | Repeat and record the drills | [verification.md](verification.md) |
 
 ## Stop

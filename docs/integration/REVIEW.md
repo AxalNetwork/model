@@ -79,6 +79,7 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Timeout | "a timeout ends the wait even if the server never answers, and a read is retried within its limit" |
 | An unclear write waits for a person | "a write with no clear answer is quarantined until a person says what happened", "an approval that settled one attempt cannot settle the next" |
 | Output gives no authority | "source code may talk about instructions: it is flagged, framed and still only data" |
+| Only what was sent is billed | "an attempt that never reached the tool is not billed" |
 
 **Look for:** an effect that can happen twice. Money that stays held or comes back twice after a crash.
 
@@ -98,6 +99,8 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Child budget | "children cannot outspend the task or their profile", "budgets stop a step, and an unknown charge counts in full" |
 | Cancellation | "cancellation is final, and a running writer needs reconciliation" |
 | Sources, tests, cost and reviewer in each plan | "an accepted plan has sources, tests, cost, rollback and a distinct reviewer" |
+| A revoked approval stays revoked | "a revoked decision does not let the last review complete the change", "a denied plan does not write again, or can at least still finish", "an approval from before a halt is void, also in the same millisecond" |
+| One damaged plan | "one damaged plan does not stop the writers of every other plan" |
 
 **Look for:** a way to start a step without a current decision. Two paths that name the same file.
 
@@ -112,7 +115,7 @@ I did not write this code, and I do not share an account with its author: yes / 
 | Stale authority | "stale authority is refused on both sides", "replay cannot revive authority that ended" |
 | Duplicates and wrong order | "duplicated and reordered messages end in the right state, applied once" |
 | Outage | "an outage loses nothing, waits longer each time, and keeps the order" |
-| Retention | "expired and revoked receipts are unreadable at once and deleted when the lock ends" |
+| Retention | "expired and revoked receipts are unreadable at once and deleted when the lock ends", "a receipt revoked while its bytes are on the way is not returned" |
 | Namespaces | "namespaces do not mix" |
 | A verdict, evidence and owner for each service | "every service in the decision table has one verdict, evidence and an owner" |
 | Works with everything off | "planning completes with every remote service off, and nothing is sent" |
@@ -170,6 +173,7 @@ Not ready to close, whatever a review says. It needs a second operator, who foll
 | --- | --- |
 | Clean install, missing backup, revoked source, interrupted restore, stale model, no network, old leases | One drill each in `drills/manifest.json` |
 | Two records and targets, or no signoff | "signoff needs two operators, one manifest, one commit, clean trees and approved targets that were met" |
+| Nothing withdrawn comes back | "after a restore every model needs a new decision, because the snapshot cannot know a later withdrawal", "a rollback never returns files that an earlier rollback rejected" |
 
 **Look for:** a step in the guide that you cannot follow without asking. Anything that comes back after a restore and should not.
 
