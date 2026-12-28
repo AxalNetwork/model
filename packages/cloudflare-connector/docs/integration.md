@@ -95,6 +95,7 @@ transport is stdio. There is no HTTP transport, so a remote client cannot connec
 
 | Version | Upgrade |
 | --- | --- |
+| 3.x to 4.0 | needs a rate policy and a quiet window: [Operator guide](operator-guide.md#upgrade-from-31) |
 | 2.0 to 3.x | needs work: [Operator guide](operator-guide.md#upgrade-from-20) |
 | 3.0 to 3.1 | no work: [Operator guide](operator-guide.md#upgrade-from-30) |
 | Patch and minor | nothing, except where the release notes name a changed digest |

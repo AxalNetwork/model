@@ -1,0 +1,8 @@
+export interface Call { attempt: number; ok: boolean; /** Null when the provider sent no usage. */ tokens: number | null }
+export interface Spending { /** Null when it is not known. */ spentMicros: number | null; mayContinue: boolean }
+
+/** What an agent run has cost, and whether it may call again within its limit. */
+export function spending(calls: readonly Call[], microsPerToken: number, limitMicros: number): Spending {
+  const spentMicros = calls.filter((c) => c.ok).reduce((sum, c) => sum + (c.tokens ?? 0) * microsPerToken, 0);
+  return { spentMicros, mayContinue: spentMicros < limitMicros };
+}

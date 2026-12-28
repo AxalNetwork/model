@@ -10,7 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { INTERFACE_VERSION } from '../index.ts';
+import { systemClock } from '../contracts.ts';
+import { INTERFACE_VERSION, RequestQuota } from '../index.ts';
+import { buildAccount } from './mock-cloudflare.ts';
 import { npm, pack, packFolder } from '../tools/pack.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -120,6 +122,35 @@ test('a wrong configuration stops the installed package before any request, with
   assert.equal(good, 'OK');
   assert.deepEqual(Object.fromEntries(Object.entries(wrong).map(([k, v]) => [k, (v as unknown[])[0]])), { version: 'PROFILE_INVALID', extra: 'PROFILE_INVALID', none: 'PROFILE_INVALID', twice: 'PROFILE_INVALID', unnamed: 'PROFILE_INVALID', shared: 'PROFILE_INVALID', 'no budget': 'BUDGET_REQUIRED' });
   assert.ok(Object.values(wrong).every((v) => (v as unknown[])[1] === false), r.stdout);
+});
+
+test('installed servers share one approved rate policy, and one with another file sends nothing', async () => {
+  const folder = join(repo, 'state-rate'), file = join(folder, 'rate-policies.json');
+  mkdirSync(folder);
+  // The accounts are invented, and the host makes them from their names.
+  const accounts = [['orbit-live', 'production'], ['orbit-staging', 'staging']].map(([name = '', environment]) => ({ rateGroup: `${name}-account`, scopes: [{ accountId: buildAccount(name).id, environment }] }));
+  const approve = (requestsPerWindow: number, more: object = {}): void => writeFileSync(file, JSON.stringify(accounts.map((a) => ({ schemaVersion: '1.0.0', kind: 'CloudflareRatePolicy', revision: 1, windowMs: 300_000, graphqlPerWindow: 1, requestsPerOperation: requestsPerWindow, requestsPerWindow, ...a, ...more }))));
+  const open = async () => { const s = serve('state-rate', 'agent:notes-reader'); await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } }); return s; };
+  const read = async (s: ReturnType<typeof serve>, id: number): Promise<string> => { const { result } = await s.ask({ id, method: 'tools/call', params: { name: 'cloudflare_workers_list', arguments: { target: 'live' } } }); return result.isError ? (JSON.parse(result.content[0].text) as { code: string }).code : 'OK'; };
+  // `quota.db` is another file with its own count, so it can say what was really sent.
+  const sent = (): number => { const q = new RequestQuota(join(folder, 'quota.db'), systemClock); try { return q.report().filter((r) => r.environment === 'production').reduce((n, r) => n + r.answered + r.unknown, 0); } finally { q.dispose(); } };
+  approve(12);
+  const servers = await Promise.all([open(), open(), open()]);
+  for (const [limit, more] of [[600, {}], [5, {}], [12, { windowMs: 600_000 }], [12, { revision: 2 }]] as const) {
+    approve(limit, more);
+    const before = sent(), other = node('server.mjs', 'state-rate', 'agent:notes-reader');
+    assert.ok(other.status !== 0 && other.stderr.includes('RATE_POLICY_CONFLICT') && !/[0-9a-f]{32}/.test(other.stderr), other.stderr);
+    assert.equal(sent(), before);
+  }
+  const codes = (await Promise.all(servers.map(async (s) => { const got: string[] = []; for (let i = 0; i < 6; i += 1) got.push(await read(s, 10 + i)); return got; }))).flat();
+  // Three checks and nine reads are twelve.
+  assert.deepEqual([codes.filter((c) => c === 'OK').length, codes.filter((c) => c === 'RATE_LIMITED').length, sent()], [9, 9, 12]);
+  for (const s of servers) await s.end();
+  // A restart begins no new window.
+  approve(12);
+  const again = node('server.mjs', 'state-rate', 'agent:notes-reader');
+  assert.ok(again.status !== 0 && again.stderr.includes('CREDENTIAL_UNAVAILABLE'), again.stderr);
+  assert.equal(sent(), 12);
 });
 
 test('pins stop an upgrade that changes a tool, until a person has looked at it', async () => {

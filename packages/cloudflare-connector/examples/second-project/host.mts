@@ -6,7 +6,7 @@ import { createPublicKey, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digestOf, sha256, systemClock, toUtc, type Clock } from '@axalnetwork/engineering-contracts';
-import { assertSeparated, coreOperations, createConnector, createHttpTransport, createRegistry, credentialBinding, CredentialHost, parseProfile, RequestQuota, SharedState, signManifest, type AuthorizationPort, type Connector, type ProjectProfile, type Rendering, type SecretStore, type Use } from '@axalnetwork/cloudflare-connector';
+import { assertSeparated, coreOperations, createConnector, createHttpTransport, createRegistry, credentialBinding, CredentialHost, parseProfile, parseRatePolicy, RATE_DEFAULTS, RequestQuota, SharedState, signManifest, type AuthorizationPort, type Connector, type ProjectProfile, type Rendering, type SecretStore, type Use } from '@axalnetwork/cloudflare-connector';
 import { buildAccount, MockCloudflare, READ_GROUPS, targetOf } from '@axalnetwork/cloudflare-connector/testing';
 
 export const PROJECT = 'orbit-notes';
@@ -82,7 +82,11 @@ export async function openHost(rule: Rule, folder: string, clock: Clock = system
   if (!existsSync(keyFile)) writeFileSync(keyFile, randomBytes(32), { mode: 0o600 });
 
   const transport = createHttpTransport({ fetch }), rules = new RuleBook(rule, clock, join(folder, 'audit.jsonl'));
-  const state = new SharedState(join(folder, 'state.db'), clock), quota = new RequestQuota(join(folder, 'quota.db'), clock);
+  // The only place that says how many requests may go out, from a file that the owner approved. Without one it is half of
+  // what Cloudflare allows. Each account has tokens of its own here, so each is a group.
+  const approved = join(folder, 'rate-policies.json');
+  const policies = existsSync(approved) ? (JSON.parse(readFileSync(approved, 'utf8')) as unknown[]).map(parseRatePolicy) : profile.targets.map((t) => parseRatePolicy({ schemaVersion: '1.0.0', kind: 'CloudflareRatePolicy', rateGroup: `${t.credentialRef}-account`, revision: 1, ...RATE_DEFAULTS, scopes: [{ accountId: t.accountId, environment: t.environment }] }));
+  const state = new SharedState(join(folder, 'state.db'), clock, policies), quota = new RequestQuota(join(folder, 'quota.db'), clock);
   const close = (): void => { quota.dispose(); state.close(); };
   try {
     for (const t of profile.targets) for (const [binding, max] of [[rules.binding, maxRequests], [credentialBinding(t.credentialRef), 100]] as const) quota.open({ project: PROJECT, accountId: t.accountId, environment: t.environment, binding }, max);

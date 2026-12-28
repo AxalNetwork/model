@@ -15,6 +15,7 @@ export * from './costs.ts';
 export * from './coverage.ts';
 export { connectorPort, observationOperations, sessionOf } from './connector-port.ts';
 export * from './evidence.ts';
+export * from './identity.ts';
 export * from './incident.ts';
 export * from './releases.ts';
 export * from './scope.ts';

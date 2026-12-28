@@ -1,0 +1,11 @@
+const SITE = 'https://site.invalid';
+
+/** Where a person goes after signing in. The address is read as a browser reads it, so that both agree on the site. */
+export function returnTo(next: string | null): string {
+  if (!next?.startsWith('/')) return '/home';
+  try {
+    const url = new URL(next, SITE);
+    const path = url.pathname + url.search + url.hash;
+    return url.origin === SITE && new URL(path, SITE).origin === SITE ? path : '/home';
+  } catch { return '/home'; }
+}

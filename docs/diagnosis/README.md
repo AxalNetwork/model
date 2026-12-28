@@ -154,6 +154,10 @@ passes, and with the innocent ones undone it still fails. The [rules were in Git
 node --disable-warning=ExperimentalWarning src/diagnosis/test/score-plants.ts src/diagnosis/test/plants/plants-1.json --misses
 ```
 
+## Which of several causes: paired histories
+
+[CAUSES.md](CAUSES.md) explains `explainFailure`, which weighs causes with the same symptom against each other, and its scores (#136).
+
 ## To make a held-out set
 
 1. Commit the rules and note `CLASSIFIER_VERSION`.

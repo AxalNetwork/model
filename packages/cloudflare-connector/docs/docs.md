@@ -81,7 +81,7 @@ and an entry in the reference. If the document does not state something, write t
 
 ## Upgrades
 
-- A new version 3.x may add operations and fields. Consumers must ignore fields they do not know.
+- A new version 4.x may add operations and fields. Consumers must ignore fields they do not know.
 - A new operation needs a new grant. No update gives anybody more access.
 - To go back, use the earlier commit. The host stores the audit log of the engine, the shared state and
   the request quota. Keep the files. Without the shared state, a revoked token could be installed again. Without the

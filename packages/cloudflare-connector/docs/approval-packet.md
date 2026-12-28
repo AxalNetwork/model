@@ -4,7 +4,7 @@
 
 For the owner of the account. **Nothing is approved, and nothing here asks a tool to start.** No operation has been run against a real account: 0 of 56 are live-qualified.
 
-It is about version 3.1.0 and the plan with the digest `sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c676d5a46d68a91e`. Another digest needs another approval.
+It is about version 4.0.0 and the plan with the digest `sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c676d5a46d68a91e`. Another digest needs another approval.
 
 ## What you decide
 

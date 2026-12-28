@@ -20,7 +20,7 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
 
 | Step | Rule |
 | --- | --- |
-| Detect | Fixed limit, share of all requests, or factor over the median of earlier windows |
+| Detect | Fixed limit, share of all requests, or factor over the median of earlier windows. On request, traffic that falls to a tenth of it |
 | Classify | Related resources of one account and one environment give one incident. Cost and build failures stay separate |
 | Propose | One step: read more, draft a task, or roll back a development Worker |
 | Approve | A person approves the digest of the plan. A proposal expires after four hours |
@@ -33,6 +33,14 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
   `WINDOW_TOO_OLD`, even if it was read a moment ago.
 - **Unknown is not normal.** Missing, stale, late or thinly sampled data raises no alarm and closes nothing. It is
   listed under `missing`. One exception: if the part that was seen is already over a fixed limit, that is an alarm.
+- **An older hour does not stand in for a newer one.** If other numbers of the signal are known for a later window, the
+  answer is `NEWER_WINDOW_UNREAD` instead of `normal`. If nothing of the later window was read, the older one still counts
+  until it is too old, so name the numbers you rely on with `coverageOf`.
+- **Hardly any traffic is not good news.** Three requests without an error look normal to every other rule. Give `detect`
+  `[...RULES, ...TRAFFIC_RULES]` to compare requests with the median of at least five earlier windows, when that median is
+  1,000 or more. No rows at all stays unknown, because an idle site and an unread one look the same. A site that is quiet
+  at night needs a rule of its own. The record of the incident engine has no signal for it yet, so it is not a default and
+  `handOver` counts it as `no-signal`.
 - **Conflicting reads are unknown.** If one read of a window said "too much" and a later one says "all is well", the
   answer is `CONFLICTING`.
 - **A release is blamed** only if the live version had all traffic in the window, and the same signal was normal under
@@ -65,6 +73,9 @@ the six hours before an incident and while it lasted, for its resources and the 
 
 ## When an incident is over
 
+For records that were stored, take the verdicts from `detectStored`: a record that proves nothing also takes the good news
+from its resource. See [stored observations](stored-observations.md).
+
 `supervisor.recovery(episode, verdicts, releases)` gives the answer that `verify` acts on, and changes nothing. It is
 `recovered`, `not_recovered` or `unproven`, with a reason for each alarm.
 
@@ -80,6 +91,45 @@ incident at `verifying`, besides those of `bindVersion` in [observations](observ
 
 A release regression is named only if the version just before was measured as normal. If a deployment in between was
 never measured, no version is blamed.
+
+## What may be said about an incident
+
+`reasonAbout` puts everything that is known about one incident into one record, `axal.incident-reasoning/1`. Each
+statement has one of five kinds:
+
+| Kind | It means |
+| --- | --- |
+| `observed` | A number or a change that was read |
+| `possible_explanation` | It was close in time. `limits` says why no more is claimed |
+| `supported_correlation` | Every alarm was normal before it and bad after it, all lists were read, and nothing else fits |
+| `verified_recovery` | Later evidence shows that every alarm is normal |
+| `missing_evidence` | What could change the answer |
+
+No kind says that something was the cause, and `cause` is always `not_established`. A change during the incident is
+only `observed`, because it is too late to explain the start.
+
+| Limit | Why it is only possible |
+| --- | --- |
+| `ANOTHER_CHANGE_FITS_TOO` | Two changes fit equally well |
+| `NOT_EVERYTHING_WAS_READ` | A list is missing, too short or too old |
+| `NOT_SHOWN_NORMAL_BEFORE` | An alarm has no usable reading from before the change |
+| `TIME_UNCLEAR` | The change could lie in the first bad window |
+| `ALREADY_BAD_BEFORE`, `NORMAL_UNDER_THIS_VERSION`, `NORMAL_AFTER_THE_CHANGE`, `SAME_VERSION` | The numbers speak against it |
+
+Readings without a rule, such as the operations of KV and R2, go in as `context`. They are told and never judged.
+Whenever a D1 database is involved, the record says that its failed queries cannot be read.
+
+```ts
+const record = reasonAbout({ project, incident, verdicts, before, topology, releases, infrastructure, context, recovery });
+```
+
+**Contradictory evidence.** `Verdict.contested` names the contradictions of `examineReadings` in the evidence of a
+verdict. An anomaly still warns. A normal verdict with contested evidence gives `EVIDENCE_CONFLICTS`: the incident stays
+open, and the service is not called healthy. The next window without a contradiction can prove both. Two different
+answers of one instant are `CONFLICTING`.
+
+`testing/reasoned-incidents.ts` has 19 authored cases over Workers, queues, D1, KV, R2 and Workflows. The author of the
+rules wrote the answers, so they are no independent evaluation.
 
 ## Records for the incident engine
 

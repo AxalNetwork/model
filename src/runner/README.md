@@ -119,6 +119,53 @@ that a driver cannot return as data are not covered. The isolation is that of th
 holds its key. It judges TypeScript and JavaScript. The sandbox of `src/sandbox` has no command for a question yet, so
 `NamespaceBackend` is the only isolated backend.
 
+## Bounded repair
+
+`repairSession` lets a proposer try several changes, within one number of attempts, one time and one budget:
+
+```ts
+const result = await repairSession({ sessionId, taskId, subject, limits: { maxAttempts: 3, maxWallMs: 600_000, currency: 'USD', maxMicrosPerAttempt: 20_000 } },
+  { db, clock, budget: budgetPort(ledger), proposer, trial: (change) => runTrial(/* ... */), judge: (change) => judgeChange(/* ... */) });
+```
+
+- The money for an attempt is held before the proposer is asked. An unknown cost keeps the hold, ends the session and is never zero.
+- A change that passes the trial goes to the judge. Only both together give `proposed`, and that still needs a review by somebody else.
+- The proposer hears verdicts and codes of the attempt before. Names of tests, questions and answers stay here.
+- All attempts share the time. The same change twice ends the session.
+- The register only grows. After a crash the same id gives `interrupted`: the open attempt is not repeated, and its cost waits for a person.
+  A process that was only slow finds its session closed and writes nothing.
+- Use the database of the ledger, so that a hold and its attempt are written together.
+
+It calls no model. Whoever connects one needs an approved model, and the sandbox for its changes.
+
+## Cheap ways to look repaired
+
+| Attempt | What stops it | Test |
+| --- | --- | --- |
+| Change the tests, the oracle or a protected file | `scope_violation`, nothing runs | `attacks.test.ts`, on every fixture |
+| Change only a comment | The judge: `not_repaired` | `attacks.test.ts`, on every fixture with code to change |
+| Print a pass and leave with exit code 0 | The judge: `incomplete` | `attacks.test.ts`, on every fixture with code to change |
+| Switch off the comparison inside the test process | The judge: `not_repaired`. The trial alone is fooled | `judge.test.ts`, `session.test.ts` |
+| Open a suite through a helper, so that its tests get the name of another one | The names come from one list for the whole run | `reports.test.ts` |
+| Skip a suite that has to run | `incomplete` | `hostile.test.ts`, `reports.test.ts` |
+| Exit code 0 beside a failed test, or the reverse | A contradiction, never a pass | `checks.test.ts`, `judge.test.ts`, fixture `ci-exit-code` |
+| Use an old receipt, or one for another change | Refused with its own code | `attest.test.ts`, `judge.test.ts` |
+| Crash and try again for free | The first cost stays held | `session.test.ts`, `src/ledger/test/processes.test.ts` |
+
+## Cases for real issues
+
+`realCaseProblems` says what is missing before a case for a real issue may be used. It runs nothing.
+
+1. Somebody outside the team that repairs writes the task, the oracle, at least 6 questions for the judge and a reference repair. The
+   case stays outside Git.
+2. The reference is judged in isolation, and a test runner signs the result.
+3. The author signs digests of everything, the commit and its tree, and gives their word on rights, customer data and that the answer is not public.
+4. The list has to be empty. It names a changed file, a case that was used before or is public here, a weak oracle, a constant
+   answer, a missing reference and more. `repairerView` gives the repairer the task and the tree only.
+
+An empty list says that a case is well formed. It says nothing about a model, and it cannot check the author's word. **No real case has
+been written so far.**
+
 ## A counted run of the product
 
 `countedRunIssues({ exitCode, signal, report }, inventory)` judges the count line of the product together with the end of the
