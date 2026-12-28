@@ -114,8 +114,8 @@ export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
     when('insufficient', v.models.find((m) => m.modelId === r.modelId)?.digest !== r.modelDigest, 'MODEL_CHANGED');
     when('insufficient', r.measuredAt > v.asOf, 'MEASURED_LATER');
     when('insufficient', r.expiresAt <= r.measuredAt, 'DATES_CONTRADICT');
-    // Repeating a run on the same sealed set until it passes proves nothing. A withdrawn failure counts here too.
-    when('insufficient', r.gatesPassed && v.results.some((x) => !x.gatesPassed && x.modelDigest === r.modelDigest && x.specialty === r.specialty && x.packDigest === r.packDigest && x.hardwareTier === r.hardwareTier), 'CONTRADICTED');
+    // Repeating a run on the same sealed set until it passes proves nothing, and another machine only makes it one more try. A withdrawn failure counts here too.
+    when('insufficient', r.gatesPassed && v.results.some((x) => !x.gatesPassed && x.modelDigest === r.modelDigest && x.specialty === r.specialty && x.packDigest === r.packDigest), 'CONTRADICTED');
 
     const reviews = v.reviews.filter((x) => x.subject === subject && x.at <= v.asOf && !gone(x.reviewId));
     // Anybody's rejection counts, also one that nobody can verify. An acceptance has to prove itself.
