@@ -1,5 +1,5 @@
 {
-  "interfaceVersion": "3.1.0",
+  "interfaceVersion": "4.0.0",
   "exports": {
     ".": [
       "CredentialHost",
@@ -12,12 +12,14 @@
       "MemoryCredentialState",
       "MemoryRate",
       "OUTSIDE",
+      "RATE_DEFAULTS",
       "RATE_WINDOW_MS",
       "RESOURCE_KINDS",
       "RequestQuota",
       "SharedState",
       "assertSeparated",
       "callTool",
+      "changeRatePolicy",
       "commandVault",
       "compareInventories",
       "coreOperations",
@@ -36,6 +38,8 @@
       "operationProblem",
       "outputSchemaOf",
       "parseProfile",
+      "parseRatePolicy",
+      "ratePolicyDigest",
       "readInventory",
       "reconcile",
       "reconcileBindings",
@@ -68,6 +72,7 @@
       "entriesOf",
       "json",
       "openQuota",
+      "policiesFor",
       "profileOf",
       "sampleInput",
       "syntheticHost",

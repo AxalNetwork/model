@@ -1,11 +1,10 @@
-import { chmodSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import { AxalError, type Clock } from '../contracts.ts';
-import type { RateKey, RatePort } from '../architecture/types.ts';
-
-/** The window over which Cloudflare counts requests. It also blocks a client for this long. */
-export const RATE_WINDOW_MS = 5 * 60_000;
-const longest = (waits: number[]): number => Math.max(0, ...waits);
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import type { DatabaseSync } from 'node:sqlite';
+import { AxalError, canonicalize, digestOf, type Clock } from '../contracts.ts';
+import type { Environment, RateKind, RatePort, RateScope } from '../architecture/types.ts';
+import { parseRatePolicies, parseRatePolicy, RATE_WINDOW_MS, ratePolicyDigest, type RatePolicy } from './policy.ts';
+import { StateFile } from './state-file.ts';
 
 /** `Ratelimit: "default";r=0;t=30` says that nothing is left for 30 seconds. Otherwise 0. */
 export function exhaustedMs(headers: Readonly<Record<string, string>>): number {
@@ -16,36 +15,6 @@ export function exhaustedMs(headers: Readonly<Record<string, string>>): number {
 export function refusedMs(headers: Readonly<Record<string, string>>): number {
   const text = headers['retry-after'];
   return Math.max(1000, text !== undefined && /^\d{1,6}$/.test(text.trim()) ? Number(text) * 1000 : RATE_WINDOW_MS);
-}
-
-/** The form of the files below. A file of a later version is not opened, because its rules are not known here. */
-const STATE_VERSION = 1;
-export function claimVersion(db: DatabaseSync): void {
-  const found = Number(Object.values(db.prepare('PRAGMA user_version').get() ?? {})[0]);
-  if (found > STATE_VERSION) throw new Error('written by a later version');
-  if (found < STATE_VERSION) db.exec(`PRAGMA user_version = ${STATE_VERSION}`);
-}
-
-/** Counts in this process only. Enough for one host process with its own credential. */
-export class MemoryRate implements RatePort {
-  readonly #clock: Clock;
-  readonly #blocked = new Map<string, number>();
-  readonly #sent = new Map<string, number[]>();
-  constructor(clock: Clock) { this.#clock = clock; }
-  waitMs(keys: readonly RateKey[]): number {
-    const now = this.#clock.nowMs();
-    return longest(keys.map(({ key, max }) => {
-      const recent = (this.#sent.get(key) ?? []).filter((t) => t > now - RATE_WINDOW_MS);
-      this.#sent.set(key, recent);
-      return Math.max((this.#blocked.get(key) ?? 0) - now, recent.length >= max ? Number(recent[recent.length - max] ?? now) + RATE_WINDOW_MS - now : 0);
-    }));
-  }
-  reserve(keys: readonly RateKey[]): number {
-    const wait = this.waitMs(keys);
-    if (wait === 0) for (const { key } of keys) this.#sent.get(key)?.push(this.#clock.nowMs());
-    return wait;
-  }
-  block(key: string, ms: number): void { this.#blocked.set(key, Math.max(this.#blocked.get(key) ?? 0, this.#clock.nowMs() + ms)); }
 }
 
 /** What all processes of one host must agree on, besides the rate. */
@@ -67,61 +36,185 @@ export class MemoryCredentialState implements CredentialState {
   isRevoked(tokenId: string): boolean { return this.#revoked.has(tokenId); }
 }
 
+/** For an operator. It names groups and counts, and no account. */
+export type RateView = { rateGroup: string; revision: number; policyDigest: string; windowMs: number; requestsPerWindow: number; sent: number; checks: number; graphql: number; /** How long the group has to wait, or 0. */ waitMs: number };
+
+/** The second form of the file. The first one had no policy and believed the limit of each caller. */
+const VERSION = 2;
+const TABLES = [
+  'CREATE TABLE state (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL) STRICT',
+  'CREATE TABLE policy (rate_group TEXT PRIMARY KEY, revision INTEGER NOT NULL, digest TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL) STRICT',
+  'CREATE TABLE covers (account TEXT NOT NULL, environment TEXT NOT NULL, rate_group TEXT NOT NULL REFERENCES policy (rate_group), PRIMARY KEY (account, environment)) STRICT',
+  "CREATE TABLE place (rate_group TEXT NOT NULL REFERENCES policy (rate_group), account TEXT NOT NULL, environment TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('check', 'rest', 'graphql')), operation TEXT NOT NULL, at INTEGER NOT NULL) STRICT",
+  'CREATE INDEX place_by_group ON place (rate_group, at)',
+  'CREATE TABLE pause (rate_group TEXT PRIMARY KEY REFERENCES policy (rate_group), until INTEGER NOT NULL) STRICT',
+  // Version 3 would count here and ignore every policy. Without its columns it stops with an error, also when it already runs.
+  'CREATE TABLE sent (moved TEXT) STRICT',
+  'CREATE TABLE revision (ref TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT',
+  'CREATE TABLE revoked (token TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT',
+];
+/** The longest pause that a header can ask for, and how far the clocks of two processes may be apart. */
+const LONGEST_PAUSE_MS = 1_000_000_000, SKEW_MS = 60_000;
+const corrupt = (why: string): never => { throw new AxalError('STATE_CORRUPT', why); };
+const seconds = (ms: number): number => Math.ceil(ms / 1000);
+
+/** Brings the file to the form above. A file of version 3 is taken over only when it is quiet, so no count is lost and no older process goes on. */
+function prepare(db: DatabaseSync, found: number, now: number): void {
+  const names = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((r) => String(r['name'])));
+  if (found < VERSION && names.has('sent')) {
+    const last = (sql: string): number => Number(Object.values(db.prepare(sql).get() ?? {})[0] ?? 0);
+    const wait = Math.max(last('SELECT max(at) FROM sent') + RATE_WINDOW_MS, names.has('blocked') ? last('SELECT max(until) FROM blocked') : 0) - now;
+    if (wait > 0) throw new AxalError('STATE_IN_USE', `an earlier version has sent requests in this window: stop it, and start again in ${seconds(wait)} seconds`);
+    db.exec('DROP TABLE sent; DROP TABLE IF EXISTS blocked;');
+  }
+  if (found < VERSION) {
+    for (const t of TABLES) if (!names.has(/^CREATE TABLE (\w+)/.exec(t)?.[1] ?? '') || t.includes('TABLE sent')) db.exec(t);
+    db.prepare('INSERT INTO state (one, id) VALUES (1, ?)').run(randomUUID());
+  }
+  const there = db.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY sql").all().map((r) => String(r['sql']));
+  if (there.join('\n') !== [...TABLES].sort().join('\n')) corrupt('the state file has another structure');
+}
+
+/** A limit on some of the requests of a group. */
+type Count = readonly [where: string, values: readonly string[], max: number];
+type Known = { policy: RatePolicy; digest: string };
 /**
- * Rate and credential state in one SQLite file that all processes of a host open. Each change is one
- * immediate transaction, so two processes cannot both take the last request. The file holds references
- * and token ids, and no credential. If it cannot be read or written, the call throws and nothing is sent.
+ * Rate and credential state in one SQLite file that all processes of a host open. The file holds the policy in force, so
+ * a process with other numbers does not start, and one that runs while the policy changes sends nothing more. It holds
+ * account ids, references and token ids, and no credential.
  */
 export class SharedState implements RatePort, CredentialState {
-  readonly #db: DatabaseSync;
+  readonly identity: string;
+  readonly #file: StateFile;
   readonly #clock: Clock;
-  constructor(path: string, clock: Clock) {
+  readonly #scopes = new Map<string, RateScope>();
+  constructor(path: string, clock: Clock, policies: readonly RatePolicy[]) {
+    const wanted = parseRatePolicies(policies).map((policy) => ({ policy, digest: ratePolicyDigest(policy) }));
     this.#clock = clock;
-    this.#db = new DatabaseSync(path, { allowExtension: false });
+    this.#file = new StateFile(path, 'the shared state', VERSION, (db, found) => { prepare(db, found, clock.nowMs()); });
     try {
-      this.#db.exec('PRAGMA busy_timeout = 2000; PRAGMA trusted_schema = OFF;');
-      claimVersion(this.#db);
-      if (path !== ':memory:') { chmodSync(path, 0o600); this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;'); }
-      this.#db.exec(`
-        CREATE TABLE IF NOT EXISTS sent (key TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
-        CREATE INDEX IF NOT EXISTS sent_by_key ON sent (key, at);
-        CREATE TABLE IF NOT EXISTS blocked (key TEXT PRIMARY KEY, until INTEGER NOT NULL) STRICT;
-        CREATE TABLE IF NOT EXISTS revision (ref TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT;
-        CREATE TABLE IF NOT EXISTS revoked (token TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;`);
-    } catch (cause) { this.#db.close(); throw new AxalError('STATE_UNAVAILABLE', 'the shared state cannot be opened', { cause }); }
+      // The file on the disk belongs to it, because a copy has the same id and counts for itself.
+      this.identity = digestOf([this.#file.name, this.#file.sql('SELECT id FROM state').get()?.['id'] ?? corrupt('the state file has no identity')]);
+      this.#file.atomic(() => { for (const k of wanted) this.#adopt(k); });
+    } catch (error) { this.#file.close(); throw error; }
+    for (const k of wanted) for (const s of k.policy.scopes) this.#scopes.set(`${s.accountId}/${s.environment}`, this.#scope(k, s));
   }
-  #atomic<T>(work: () => T): T {
-    this.#db.exec('BEGIN IMMEDIATE');
-    try { const value = work(); this.#db.exec('COMMIT'); return value; } catch (error) { this.#db.exec('ROLLBACK'); throw error; }
+
+  #inForce(rateGroup: string): Known | null {
+    const row = this.#file.sql('SELECT revision, digest, body FROM policy WHERE rate_group = ?').get(rateGroup);
+    if (!row) return null;
+    let policy: RatePolicy;
+    try { policy = parseRatePolicy(JSON.parse(String(row['body']))); } catch { return corrupt('the policy in the state file cannot be read'); }
+    const digest = digestOf(policy);
+    if (digest !== row['digest'] || policy.revision !== row['revision'] || policy.rateGroup !== rateGroup) return corrupt('the policy in the state file was changed by hand');
+    const covered = this.#file.sql('SELECT account, environment FROM covers WHERE rate_group = ? ORDER BY account, environment').all(rateGroup).map((r) => `${String(r['account'])}/${String(r['environment'])}`);
+    if (covered.join() !== policy.scopes.map((s) => `${s.accountId}/${s.environment}`).join()) return corrupt('the places in the state file do not fit the policy');
+    return { policy, digest };
   }
-  #number(sql: string, ...values: (string | number)[]): number | null { const row = this.#db.prepare(sql).get(...values); return row ? Number(Object.values(row)[0]) : null; }
-  waitMs(keys: readonly RateKey[]): number {
+  #adopt({ policy, digest }: Known): void {
+    const known = this.#inForce(policy.rateGroup), name = `the rate policy ${policy.rateGroup}`;
+    if (!known) { this.#write({ policy, digest }); return; }
+    if (known.policy.revision > policy.revision) throw new AxalError('RATE_POLICY_OUTDATED', `${name} is in force with a newer revision`);
+    if (known.policy.revision < policy.revision) throw new AxalError('RATE_POLICY_CONFLICT', `${name} is in force with an older revision: change it with changeRatePolicy`);
+    if (known.digest !== digest) throw new AxalError('RATE_POLICY_CONFLICT', `${name} is in force with the same revision and other values`);
+  }
+  #write({ policy, digest }: Known): void {
+    this.#file.sql('INSERT INTO policy (rate_group, revision, digest, body, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (rate_group) DO UPDATE SET revision = excluded.revision, digest = excluded.digest, body = excluded.body, at = excluded.at')
+      .run(policy.rateGroup, policy.revision, digest, canonicalize(policy), this.#clock.nowMs());
+    this.#file.sql('DELETE FROM covers WHERE rate_group = ?').run(policy.rateGroup);
+    for (const s of policy.scopes) {
+      if (this.#file.sql('SELECT 1 FROM covers WHERE account = ? AND environment = ?').get(s.accountId, s.environment)) throw new AxalError('RATE_POLICY_CONFLICT', `the rate policy ${policy.rateGroup} covers an account and environment that belong to another group`);
+      this.#file.sql('INSERT INTO covers (account, environment, rate_group) VALUES (?, ?, ?)').run(s.accountId, s.environment, policy.rateGroup);
+    }
+  }
+
+  /** What stops the next request: a pause, or the request that has to leave the window before another one fits. */
+  #wait(rateGroup: string, windowMs: number, counts: readonly Count[]): number {
     const now = this.#clock.nowMs();
-    return longest(keys.map(({ key, max }) => {
-      // The request that has to leave the window before another one fits.
-      const oldest = this.#number('SELECT at FROM sent WHERE key = ? AND at > ? ORDER BY at DESC LIMIT 1 OFFSET ?', key, now - RATE_WINDOW_MS, max - 1);
-      return Math.max((this.#number('SELECT until FROM blocked WHERE key = ?', key) ?? 0) - now, oldest === null ? 0 : oldest + RATE_WINDOW_MS - now);
+    const number = (sql: string, ...values: (string | number)[]): number | null => { const row = this.#file.sql(sql).get(...values); return row ? Number(Object.values(row)[0]) : null; };
+    const until = number('SELECT until FROM pause WHERE rate_group = ?', rateGroup) ?? 0;
+    const newest = number('SELECT at FROM place WHERE rate_group = ? ORDER BY at DESC LIMIT 1', rateGroup) ?? 0;
+    // Nobody can have sent a request in the future. The clock was set back, or somebody wrote into the file.
+    if (newest > now + SKEW_MS || until > now + LONGEST_PAUSE_MS + SKEW_MS) return corrupt('the state file has a time in the future');
+    return Math.max(0, until - now, ...counts.map(([where, values, max]) => {
+      const at = number(`SELECT at FROM place WHERE rate_group = ? AND at > ?${where} ORDER BY at DESC LIMIT 1 OFFSET ?`, rateGroup, now - windowMs, ...values, max - 1);
+      return at === null ? 0 : at + windowMs - now;
     }));
   }
-  reserve(keys: readonly RateKey[]): number {
-    return this.#atomic(() => {
-      const now = this.#clock.nowMs();
-      this.#db.prepare('DELETE FROM sent WHERE at <= ?').run(now - RATE_WINDOW_MS);
-      const wait = this.waitMs(keys);
-      if (wait === 0) for (const { key } of keys) this.#db.prepare('INSERT INTO sent (key, at) VALUES (?, ?)').run(key, now);
-      return wait;
+  #scope({ policy, digest }: Known, { accountId, environment }: RatePolicy['scopes'][number]): RateScope {
+    const { rateGroup, windowMs } = policy;
+    const wait = (kind: RateKind, operationId: string): number => {
+      if (this.#file.sql('SELECT digest FROM policy WHERE rate_group = ?').get(rateGroup)?.['digest'] !== digest) throw new AxalError('RATE_POLICY_CHANGED', `the rate policy ${rateGroup} was changed while this process ran`);
+      return this.#wait(rateGroup, windowMs, [
+        ['', [], policy.requestsPerWindow],
+        ...(kind === 'graphql' ? [[" AND kind = 'graphql'", [], policy.graphqlPerWindow] as Count] : []),
+        ...(kind === 'check' ? [] : [[' AND account = ? AND environment = ? AND operation = ?', [accountId, environment, operationId], policy.requestsPerOperation] as Count]),
+      ]);
+    };
+    return Object.freeze({
+      rateGroup, policyDigest: digest,
+      waitMs: (kind: RateKind, operationId: string): number => { this.#file.assertSame(); return wait(kind, operationId); },
+      reserve: (kind: RateKind, operationId: string): number => this.#file.atomic(() => {
+        const ms = wait(kind, operationId), now = this.#clock.nowMs();
+        if (ms > 0) return ms;
+        this.#file.sql('DELETE FROM place WHERE rate_group = ? AND at <= ?').run(rateGroup, now - windowMs);
+        this.#file.sql('INSERT INTO place (rate_group, account, environment, kind, operation, at) VALUES (?, ?, ?, ?, ?, ?)').run(rateGroup, accountId, environment, kind, operationId, now);
+        return 0;
+      }),
+      block: (ms: number): void => { this.#file.atomic(() => { this.#file.sql('INSERT INTO pause (rate_group, until) VALUES (?, ?) ON CONFLICT (rate_group) DO UPDATE SET until = max(until, excluded.until)').run(rateGroup, this.#clock.nowMs() + Math.min(ms, LONGEST_PAUSE_MS)); }); },
     });
   }
-  block(key: string, ms: number): void { this.#db.prepare('INSERT INTO blocked (key, until) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET until = max(until, excluded.until)').run(key, this.#clock.nowMs() + ms); }
+  scope(accountId: string, environment: Environment): RateScope {
+    return this.#scopes.get(`${accountId}/${environment}`) ?? (() => { throw new AxalError('RATE_POLICY_MISSING', `no rate policy of this host covers a target in ${environment}`); })();
+  }
+
+  /** Puts a new revision in force. See `changeRatePolicy`. */
+  change(value: RatePolicy, from: string): void {
+    const policy = parseRatePolicy(value);
+    this.#file.atomic(() => {
+      const known = this.#inForce(policy.rateGroup);
+      if (!known || known.digest !== from) throw new AxalError('RATE_POLICY_CONFLICT', `the rate policy ${policy.rateGroup} in force is not the one that this change starts from`);
+      if (policy.revision <= known.policy.revision) throw new AxalError('RATE_POLICY_CONFLICT', 'a change needs a higher revision');
+      // One request in the window is enough to wait: under two policies in one window, nobody could say which limit held.
+      const wait = this.#wait(policy.rateGroup, Math.max(policy.windowMs, known.policy.windowMs), [['', [], 1]]);
+      if (wait > 0) throw new AxalError('RATE_POLICY_ACTIVE', `the window of ${policy.rateGroup} is in use: try again in ${seconds(wait)} seconds`);
+      this.#write({ policy, digest: digestOf(policy) });
+    });
+  }
+  /** For an operator: the policies that this process has, and what was sent under them. */
+  report(): RateView[] {
+    const now = this.#clock.nowMs();
+    return [...new Map([...this.#scopes.values()].map((s) => [s.rateGroup, s])).values()].map((s) => {
+      const { policy: p, digest } = this.#inForce(s.rateGroup) ?? corrupt('a policy is missing in the state file');
+      const n = this.#file.sql("SELECT count(*) AS sent, count(*) FILTER (WHERE kind = 'check') AS checks, count(*) FILTER (WHERE kind = 'graphql') AS graphql FROM place WHERE rate_group = ? AND at > ?").get(p.rateGroup, now - p.windowMs);
+      return { rateGroup: p.rateGroup, revision: p.revision, policyDigest: digest, windowMs: p.windowMs, requestsPerWindow: p.requestsPerWindow, sent: Number(n?.['sent']), checks: Number(n?.['checks']), graphql: Number(n?.['graphql']), waitMs: this.#wait(p.rateGroup, p.windowMs, [['', [], p.requestsPerWindow]]) };
+    });
+  }
+
   advance(ref: string, revision: number): boolean {
-    return this.#atomic(() => {
+    return this.#file.atomic(() => {
       if (revision < this.revision(ref)) return false;
-      this.#db.prepare('INSERT INTO revision (ref, value) VALUES (?, ?) ON CONFLICT (ref) DO UPDATE SET value = excluded.value').run(ref, revision);
+      this.#file.sql('INSERT INTO revision (ref, value) VALUES (?, ?) ON CONFLICT (ref) DO UPDATE SET value = excluded.value').run(ref, revision);
       return true;
     });
   }
-  revision(ref: string): number { return this.#number('SELECT value FROM revision WHERE ref = ?', ref) ?? 0; }
-  revoke(tokenId: string): void { this.#db.prepare('INSERT OR IGNORE INTO revoked (token, at) VALUES (?, ?)').run(tokenId, this.#clock.nowMs()); }
-  isRevoked(tokenId: string): boolean { return this.#number('SELECT 1 FROM revoked WHERE token = ?', tokenId) !== null; }
-  close(): void { this.#db.close(); }
+  revision(ref: string): number { this.#file.assertSame(); return Number(this.#file.sql('SELECT value FROM revision WHERE ref = ?').get(ref)?.['value'] ?? 0); }
+  revoke(tokenId: string): void { this.#file.atomic(() => { this.#file.sql('INSERT OR IGNORE INTO revoked (token, at) VALUES (?, ?)').run(tokenId, this.#clock.nowMs()); }); }
+  isRevoked(tokenId: string): boolean { this.#file.assertSame(); return this.#file.sql('SELECT 1 FROM revoked WHERE token = ?').get(tokenId) !== undefined; }
+  close(): void { this.#file.close(); }
+}
+
+/** The same rules for one process, without a file. Give the same object to the connector and to the credential host. */
+export class MemoryRate extends SharedState {
+  constructor(clock: Clock, policies: readonly RatePolicy[]) { super(':memory:', clock, policies); }
+}
+
+/**
+ * For an operator, by hand: replaces `current` with `next` in the state file. It needs the policy in force, a higher
+ * revision and a window without a request. Processes that still run with the old policy send nothing more.
+ */
+export function changeRatePolicy(path: string, clock: Clock, current: RatePolicy, next: RatePolicy): void {
+  if (!existsSync(path)) throw new AxalError('STATE_UNAVAILABLE', 'there is no state file with this name');
+  const state = new SharedState(path, clock, [current]);
+  try { state.change(next, ratePolicyDigest(current)); } finally { state.close(); }
 }

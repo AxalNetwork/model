@@ -67,7 +67,7 @@ test('the example host verifies its credential and reads through the HTTP transp
   const signed = signedManifest(w, 'alpha-read');
   const host = {
     engine: w.security.engine, grant, repository: REPOSITORY, runId: 'example', sign: (digest: string) => attest(signerOf(grant.granteeId), { purpose: 'request', project: PROJECT, digest }, w.clock),
-    profiles: [profile], project: 'project-a', manifests: [signed], owners: ownerKeys, store: { read: async () => 'synthetic-secret-value-0001' }, statePath: join(dir, 'state.db'), quotaPath: join(dir, 'quota.db'), maxRequests: 100, maxChecks: 20, money: null, cursorKey: new Uint8Array(32), clock: w.clock,
+    profiles: [profile], project: 'project-a', manifests: [signed], owners: ownerKeys, store: { read: async () => 'synthetic-secret-value-0001' }, ratePolicies: w.policies(), statePath: join(dir, 'state.db'), quotaPath: join(dir, 'quota.db'), maxRequests: 100, maxChecks: 20, money: null, cursorKey: new Uint8Array(32), clock: w.clock,
     fetch: async (url: string) => { urls.push(url); const r = json({ success: true, errors: [], result: url.endsWith('/verify') ? { id: signed.manifest.tokenId, status: 'active' } : [{ name: 'api', config: { dimensions: 3, metric: 'cosine' } }] }); return new Response(Buffer.from(r.body)); },
   };
   try {
