@@ -1,27 +1,40 @@
-import type { Readable, Writable } from 'node:stream';
 import type { Connector } from '../architecture/types.ts';
 import { INTERFACE_VERSION } from '../architecture/types.ts';
 import { AxalError } from '../contracts.ts';
 import { ToolLists, type DiscoveryLimits } from './discovery.ts';
-import { callTool, changedTools, INSTRUCTIONS, type ToolChoice } from './tools.ts';
+import { callTool, changedTools, INSTRUCTIONS, TOO_LARGE, type ToolChoice } from './tools.ts';
 
 /** Versions with a request-level protocol, and older ones that start with `initialize`. */
 export const MODERN_VERSIONS = ['2026-07-28'] as const;
 export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18'] as const;
 const META = 'io.modelcontextprotocol/';
+const MAX_ID = 1024;
+export const MAX_MESSAGE = 1024 * 1024;
+/** Room for the longest id and any error of this server. */
+export const LEAST_MESSAGE = 4096;
 const SERVER = { name: 'axal-cloudflare-connector', title: 'Cloudflare (read-only)', version: INTERFACE_VERSION };
 
-type Id = string | number;
+export type Id = string | number;
 type Json = Record<string, unknown>;
 /** With `pins`, the server does not start if a pinned tool has changed. */
-export type McpOptions = ToolChoice & { maxInFlight?: number; maxResultBytes?: number; /** Splits `tools/list` into pages. */ discovery?: DiscoveryLimits };
-const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isId = (v: unknown): v is Id => typeof v === 'string' || Number.isSafeInteger(v);
+export type McpOptions = ToolChoice & {
+  maxInFlight?: number;
+  /** Most bytes of the data of one result. It is sent twice, so the message is larger. */
+  maxResultBytes?: number;
+  /** Most bytes of one whole response as JSON: envelope, `structuredContent`, the same as text, and errors. A larger one becomes an error. */
+  maxMessageBytes?: number;
+  /** Splits `tools/list` into pages. */ discovery?: DiscoveryLimits;
+};
+export const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** An id comes back in the response, so a very long one is not valid here. */
+export const isId = (v: unknown): v is Id => Number.isSafeInteger(v) || (typeof v === 'string' && v.length <= MAX_ID && Buffer.byteLength(JSON.stringify(v)) <= MAX_ID);
 class RpcError extends Error {
   readonly code: number;
   readonly data: unknown;
   constructor(code: number, message: string, data?: unknown) { super(message); this.code = code; this.data = data; }
 }
+/** The text of an error for a message that never reaches the session. */
+export const refusal = (id: Id | null, code: number, message: string): string => JSON.stringify(failure(id, new RpcError(code, message)));
 const response = (id: Id, result: Json): Json => ({ jsonrpc: '2.0', id, result });
 const failure = (id: Id | null, error: RpcError): Json => ({ jsonrpc: '2.0', ...(id === null ? {} : { id }), error: { code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) } });
 
@@ -31,21 +44,37 @@ const failure = (id: Id | null, error: RpcError): Json => ({ jsonrpc: '2.0', ...
  */
 export class McpSession {
   readonly #connector: Connector;
-  readonly #o: { maxInFlight: number; maxResultBytes: number };
+  readonly #o: { maxInFlight: number; maxResultBytes: number; maxMessageBytes: number };
   readonly #choice: ToolChoice;
   readonly #lists: ToolLists;
   readonly #running = new Map<Id, AbortController>();
   #initialized = false;
   constructor(connector: Connector, options: McpOptions = {}) {
-    const { maxInFlight = 8, maxResultBytes = 200_000, discovery, ...choice } = options;
-    this.#connector = connector; this.#o = { maxInFlight, maxResultBytes }; this.#choice = choice;
+    const { maxInFlight = 8, maxResultBytes = 200_000, maxMessageBytes = MAX_MESSAGE, discovery, ...choice } = options;
+    if (![[maxInFlight, 1, 1000], [maxResultBytes, 1, 1 << 28], [maxMessageBytes, LEAST_MESSAGE, 1 << 28]].every(([v, least, most]) => Number.isSafeInteger(v) && v! >= least! && v! <= most!)) throw new AxalError('MCP_LIMITS_INVALID', `the limits are whole numbers, and maxMessageBytes is at least ${LEAST_MESSAGE}`);
+    this.#connector = connector; this.#o = { maxInFlight, maxResultBytes, maxMessageBytes }; this.#choice = choice;
     this.#lists = new ToolLists(connector, choice, discovery);
     const changed = options.pins ? changedTools(connector, options.pins) : [];
     if (changed.length) throw new AxalError('TOOLS_CHANGED', `these tools differ from their pins: ${changed.join(', ')}`);
   }
 
   /** The response to one message, or null when none may be sent. It never throws. */
-  async handle(message: unknown): Promise<Json | null> {
+  async handle(message: unknown): Promise<Json | null> { return (await this.#answer(message))?.[0] ?? null; }
+  /** The same as JSON text, which is at most `maxMessageBytes` long. */
+  async text(message: unknown): Promise<string | null> { return (await this.#answer(message))?.[1] ?? null; }
+  async #answer(message: unknown): Promise<[Json, string] | null> {
+    const answer = await this.#respond(message);
+    if (!answer) return null;
+    const text = JSON.stringify(answer), bytes = Buffer.byteLength(text), maxBytes = this.#o.maxMessageBytes;
+    if (bytes <= maxBytes) return [answer, text];
+    // The work is done and is not done again. Nothing is cut, because half a message or half a list would mislead.
+    const { result } = answer, called = isObject(result) && Array.isArray(result['content']);
+    const small = called
+      ? response(answer['id'] as Id, { ...(result['resultType'] === undefined ? {} : { resultType: result['resultType'], _meta: result['_meta'] }), content: [{ type: 'text', text: JSON.stringify(TOO_LARGE) }], isError: true })
+      : failure(isId(answer['id']) ? answer['id'] : null, new RpcError(-32603, 'The response is larger than one message may be. The host has to raise the limit, offer fewer tools or use pages', { code: 'RESPONSE_TOO_LARGE', bytes, maxBytes }));
+    return [small, JSON.stringify(small)];
+  }
+  async #respond(message: unknown): Promise<Json | null> {
     if (!isObject(message) || message['jsonrpc'] !== '2.0' || typeof message['method'] !== 'string') {
       // This server sends no requests, so a response from the client has nothing to answer.
       if (isObject(message) && message['method'] === undefined && ('result' in message || 'error' in message)) return null;
@@ -122,42 +151,4 @@ export class McpSession {
     if (!result.ok) return { content: [{ type: 'text', text: JSON.stringify(result.error) }], isError: true };
     return { content: [{ type: 'text', text: JSON.stringify(result.data) }], structuredContent: result.data, isError: false };
   }
-}
-
-export type StdioOptions = McpOptions & { input: Readable; output: Writable; maxLineBytes?: number };
-/** Serves newline-delimited JSON until the input ends. Only protocol messages are written to `output`. */
-export async function serveStdio(connector: Connector, options: StdioOptions): Promise<void> {
-  const { input, output, maxLineBytes = 1024 * 1024, ...rest } = options;
-  const session = new McpSession(connector, rest);
-  const pending = new Set<Promise<void>>();
-  let open = true;
-  const write = (message: Json | null): void => { if (message && open) output.write(`${JSON.stringify(message)}\n`); };
-  output.on('error', () => { open = false; session.close(); });
-  const line = (bytes: Buffer): void => {
-    const text = bytes.toString('utf8').trim();
-    if (text === '') return;
-    let message: unknown;
-    try { message = JSON.parse(text); } catch { write(failure(null, new RpcError(-32700, 'Parse error'))); return; }
-    const job = session.handle(message).then(write);
-    pending.add(job);
-    void job.finally(() => pending.delete(job));
-  };
-  let held: Buffer[] = [], size = 0, skipping = false;
-  for await (const chunk of input) {
-    let rest: Buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
-    for (;;) {
-      const end = rest.indexOf(10);
-      const part = end < 0 ? rest : rest.subarray(0, end);
-      if (!skipping) { held.push(part); size += part.length; }
-      // A line over the limit is dropped as it arrives, so it cannot fill memory.
-      if (size > maxLineBytes && !skipping) { skipping = true; held = []; write(failure(null, new RpcError(-32600, 'The message is too long'))); }
-      if (end < 0) break;
-      if (!skipping) line(Buffer.concat(held));
-      held = []; size = 0; skipping = false;
-      rest = rest.subarray(end + 1);
-    }
-  }
-  // The client closed its side. Work that is still running has no reader.
-  session.close();
-  await Promise.allSettled(pending);
 }

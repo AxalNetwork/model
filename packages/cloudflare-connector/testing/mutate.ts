@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts', E = 'tools/qualification.ts', B = 'tools/replay.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts', E = 'tools/qualification.ts', B = 'tools/replay.ts', B2 = 'mcp/stdio.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
@@ -86,7 +86,27 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a path outside the account can be registered', D, 'if (!r.path.startsWith(`/${op.scope}s/{${root}}`)', 'if (false'],
   ['a cancelled call answers', M, 'return stop.signal.aborted ? null : response(id, result);', 'return response(id, result);'],
   ['an old client needs no handshake', M, "if (!this.#initialized) throw new RpcError(-32600, 'Send initialize first, or name a protocol version in _meta');", ''],
-  ['a long line is kept', M, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
+  ['a client that does not take replies stops nothing', B2, 'if (!more) this.#blocked = true;', 'void more;'],
+  ['a drain is not noticed', B2, 'this.#blocked = false; this.#write();', ''],
+  ['replies have no limit of bytes', B2, ' && this.#bytes + (running + 1) * this.#limits.message <= this.#limits.bytes', ''],
+  ['replies have no limit of number', B2, 'this.#count + running < this.#limits.count && ', ''],
+  ['running calls take no room', B2, 'this.#bytes + (running + 1) *', 'this.#bytes +'],
+  ['a written reply counts as taken', B2, "const more = this.#output.write(bytes, (error) => {\n        this.#count -= 1; this.#bytes -= bytes.length;", "this.#count -= 1; this.#bytes -= bytes.length;\n      const more = this.#output.write(bytes, (error) => {"],
+  ['reading goes on without a limit', B2, 'if (full()) await', 'if (false) await'],
+  ['a cancelled call that waits runs', B2, 'waitingBytes -= waiting[at]!.size; waiting.splice(at, 1); asked -= 1;', ''],
+  ['a cancelled reply is sent', B2, 'replies.drop(id); asked -= 1;', ''],
+  ['an id is free while its reply waits', B2, 'running.has(id) || replies.has(id) || ', 'running.has(id) || '],
+  ['an id is free while its call waits', B2, " || waiting.some((e) => 'message' in e && e.id === id)", ''],
+  ['the end of the input drops what waits', B2, 'waiting.length === 0 && replies.waiting === 0', 'replies.waiting === 0'],
+  ['calls go on after the end', B2, '  waiting.length = 0;\n  session.close();', ''],
+  ['a client that never reads delays the end for ever', B2, 'late = true; changed();', 'changed();'],
+  ['work goes on when the output is broken', B2, 'ended = true; session.close(); input.destroy();', ''],
+  ['all ready messages start in one turn', B2, "if (running.size < maxInFlight && replies.room(running.size)) { const next", 'while (waiting.length && running.size < maxInFlight && replies.room(running.size)) { const next'],
+  ['the size of a whole message is not checked', M, 'if (bytes <= maxBytes) return', 'if (bytes <= Infinity) return'],
+  ['only one copy of a result counts', M, 'const text = JSON.stringify(answer), bytes = Buffer.byteLength(text)', "const text = JSON.stringify(answer), bytes = Buffer.byteLength(text) - Buffer.byteLength(JSON.stringify((answer['result'] as Json | undefined)?.['structuredContent'] ?? ''))"],
+  ['characters count instead of bytes', M, 'bytes = Buffer.byteLength(text), maxBytes', 'bytes = text.length, maxBytes'],
+  ['any id is repeated', M, 'v.length <= MAX_ID && Buffer.byteLength(JSON.stringify(v)) <= MAX_ID', 'true'],
+  ['a long line is kept', B2, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
   ['a failed read is no gap', I, 'if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code);', 'return null;'],
   ['clients get a host registry', D, "if (registry.audience !== audience)", "if (audience === 'host' && registry.audience !== audience)"],
   ['a host reader takes client operations', D, "if (registry.audience !== audience)", "if (audience === 'client' && registry.audience !== audience)"],
@@ -228,7 +248,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -261,7 +281,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

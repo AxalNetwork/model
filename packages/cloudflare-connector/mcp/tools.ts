@@ -6,6 +6,7 @@ import type { Connector, Operation, Rendering } from '../architecture/types.ts';
 export type Tool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations: { readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: true } };
 export type ToolResult = { ok: true; data: Record<string, unknown>; flags: string[] } | { ok: false; error: { code: string; message: string; retryable: boolean; retryAfterMs: number | null } };
 
+export const TOO_LARGE = { code: 'RESULT_TOO_LARGE', message: 'The result is too large for one message. Ask for a smaller pageSize.', retryable: false, retryAfterMs: null };
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
 /** Model APIs accept letters, digits, `_` and `-` in a tool name, but no dot. */
 export const toolName = (operationId: string): string => `cloudflare_${operationId.replaceAll('.', '_')}`;
@@ -71,7 +72,7 @@ export async function callTool(connector: Connector, name: unknown, args: unknow
   if (options.pins && options.pins[String(name)] !== toolPin(found.operation)) return { ok: false, error: { code: 'TOOL_CHANGED', message: 'This tool differs from the version that was approved.', retryable: false, retryAfterMs: null } };
   const answer = await connector.invoke(found.operation.id, args ?? {}, options.signal ? { signal: options.signal } : {});
   if (!answer.ok) return { ok: false, error: { code: answer.code, message: answer.message, retryable: answer.retryable, retryAfterMs: answer.retryAfterMs } };
-  if (options.maxResultBytes !== undefined && Buffer.byteLength(JSON.stringify(answer.data)) > options.maxResultBytes) return { ok: false, error: { code: 'RESULT_TOO_LARGE', message: 'The result is too large for one message. Ask for a smaller pageSize.', retryable: false, retryAfterMs: null } };
+  if (options.maxResultBytes !== undefined && Buffer.byteLength(JSON.stringify(answer.data)) > options.maxResultBytes) return { ok: false, error: TOO_LARGE };
   return { ok: true, data: answer.data, flags: answer.data.flags };
 }
 

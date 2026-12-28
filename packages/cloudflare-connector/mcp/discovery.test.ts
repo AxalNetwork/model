@@ -11,7 +11,8 @@ import type { Connector } from '../index.ts';
 import { measure, table } from '../tools/discovery-bench.ts';
 import { ConnectorWorld, registry, targetOf } from '../testing/world.ts';
 import type { DiscoveryLimits } from './discovery.ts';
-import { McpSession, serveStdio, type McpOptions } from './server.ts';
+import { McpSession, type McpOptions } from './server.ts';
+import { serveStdio } from './stdio.ts';
 import { callTool, functionTools, runFunctionCall, TARGETS_TOOL, toolName, toolPins, toolsOf } from './tools.ts';
 
 type Rpc = { id?: unknown; result?: any; error?: { code: number; message: string; data?: any } };

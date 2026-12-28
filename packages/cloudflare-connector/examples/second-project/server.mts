@@ -19,4 +19,7 @@ if (!folder || !rule) { process.stderr.write('usage: node server.mjs <state fold
 const { connector, close } = await openHost(rule, folder);
 // Written by `node check.mjs pins` after somebody has looked at the tools. An upgrade that changes one stops the server.
 const pins = existsSync('tool-pins.json') ? (JSON.parse(readFileSync('tool-pins.json', 'utf8')) as { tools: ToolPins }).tools : undefined;
-try { await serveStdio(connector, { input: process.stdin, output: process.stdout, ...(pins ? { pins } : {}), ...(perPage ? { discovery: { clock: systemClock, maxTools: Number(perPage) } } : {}) }); } finally { close(); }
+let undelivered = 0;
+try { ({ undelivered } = await serveStdio(connector, { input: process.stdin, output: process.stdout, ...(pins ? { pins } : {}), ...(perPage ? { discovery: { clock: systemClock, maxTools: Number(perPage) } } : {}) })); } finally { close(); }
+// A client that stopped reading would keep this process alive.
+if (undelivered > 0) process.exit(1);

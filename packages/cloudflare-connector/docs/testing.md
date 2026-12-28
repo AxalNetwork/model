@@ -22,6 +22,7 @@ expects a test to fail. It takes several minutes. Name single guards to test onl
 | Two projects with the same names stay apart | both test credentials open both accounts, so only the connector separates them |
 | 100 generated scopes return every authorized resource once and nothing else | `inventory.test.ts`, against the fixtures and not the connector |
 | Paths, permissions and types match Cloudflare | `parts.test.ts`, against the recorded OpenAPI extract |
+| A client that is slow, stalls, leaves or sends thousands of messages stays inside the limits | `stdio.test.ts` |
 | Code, MCP and local models get equal answers | `mcp.test.ts`, for every operation |
 | A credential works only with manifest, verification and lease, and ends at once | `credentials.test.ts`, with fake tokens |
 | Eight processes share one limit exactly | `credentials.test.ts`, with real processes and one file |

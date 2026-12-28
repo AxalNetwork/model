@@ -47,7 +47,8 @@ Write an entry file that builds the connector, as in [host.ts](../examples/host.
 
 ```ts
 const { connector } = await openProject(host);
-await serveStdio(connector, { input: process.stdin, output: process.stdout });
+const { undelivered } = await serveStdio(connector, { input: process.stdin, output: process.stdout });
+if (undelivered > 0) process.exit(1); // the client stopped reading, and that would keep the process alive
 ```
 
 - One server process serves one project and one principal. A client cannot switch either.
@@ -164,12 +165,66 @@ grant on the computer of this test. Smaller pages therefore take longer in total
 node packages/cloudflare-connector/tools/discovery-bench.ts
 ```
 
+## Slow clients
+
+A client that reads slowly, or not at all, makes calls wait. It cannot fill the memory of the server.
+
+| Setting | Default | Limit for |
+| --- | --- | --- |
+| `maxMessageBytes` | 1 MiB | one whole response: envelope, `structuredContent`, the same again as text, and errors |
+| `maxBufferedBytes` | 8 MiB | all replies that the client has not taken, with the one being written, and room for each call that runs |
+| `maxBufferedReplies` | 64 | the number of those replies |
+| `maxInFlight` | 4 | calls that run at the same time. Keep it at or below `maxConcurrent` of the connector, or some end with `BUSY` |
+| `maxWaiting` | 64 | messages that were read and wait for their turn |
+| `maxLineBytes` | 1 MiB | one message of the client. The waiting messages together stay below twice this |
+| `closeMs` | 1,000 | the time after the end of the input: what was received is finished, and the client can take the replies. Then calls are stopped |
+
+- A call starts only when its largest possible reply has room. Otherwise it waits, and its grant is checked when it starts.
+- While calls wait, the server goes on reading up to `maxWaiting` messages, so it sees a cancellation. After that it stops
+  reading, and the pipe holds the client back. A client that writes without ever reading then stops too.
+- `notifications/cancelled` stops a call that runs, removes one that waits, and takes back a reply that is not written yet.
+- A result over `maxMessageBytes` becomes `RESULT_TOO_LARGE`, and a tool list becomes error `-32603` with
+  `RESPONSE_TOO_LARGE`. Nothing is cut, and the read is not made again.
+- A reply that cannot be delivered is lost. The read is in the audit log, and an approval for one use is used up.
+- When the input ends, what the client sent before is still answered, within `closeMs`. When the output breaks, all work
+  stops at once.
+- A reply that is ready stays valid when the grant ends before the client takes it. It was allowed when it was read.
+- `serveStdio` returns the number of replies, those not delivered, and the highest values it reached.
+
+**To go back:** `maxBufferedReplies: 1_000_000` with `maxBufferedBytes: 2 ** 40` takes the limits away. Do that only for a
+client that you trust to read.
+
+### Measured with the mock
+
+Node 22.24, on one computer. "Before" wrote each reply at once and refused everything over 8 requests at a time. Held means
+queued, or written and not taken.
+
+| Case | Requests | Refused before | Refused now | Bytes held before | Bytes held now | Median wait before, ms | Now, ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Whole tool list | 40 | 32 | 0 | 652,398 | 81,183 | 419 | 1,047 |
+| First page of 16 kB | 40 | 32 | 0 | 118,046 | 14,389 | 361 | 951 |
+| Calls at once | 100 | 96 | 0 | 17,746 | 1,967 | 441 | 2,367 |
+| Small requests | 5,000 | 4,992 | 0 | 468,786 | 81 | 61 | 109 |
+| Tool lists in groups of 8, slow client | 40 | 0 | 0 | 2,922,582 | 162,366 | 1,995 | 973 |
+| Tool lists in groups of 8, client stalls and goes on | 200 | 0 | 0 | 16,236,690 | 5,195,702 | 8,421 | 6,309 |
+
+- Before, a stalled client that went on asking in small groups made the held bytes grow without an end. Now they stop at the limit.
+- The wait in the first four rows is longer because each request is answered now. A refusal was quick.
+- Small requests are the price: about 27,000 instead of 57,000 each second. A read takes far longer than that.
+- The memory of the whole process changes too much from run to run to compare it at these sizes.
+
+```bash
+node --expose-gc packages/cloudflare-connector/tools/stdio-bench.ts
+```
+
 ## Recovery
 
 | Problem | Do |
 | --- | --- |
 | A tool is missing | The grant, the profile or the credential does not cover it now. The list is made new for each request |
 | `RESULT_TOO_LARGE` | Ask for a smaller `pageSize` |
+| `RESPONSE_TOO_LARGE` | The host raises `maxMessageBytes`, offers fewer tools or sets `discovery` |
+| Answers stop | The client does not read its input. See [Slow clients](#slow-clients) |
 | `CURSOR_INVALID` for a read | Start the listing again. Cursors last 15 minutes and end with the grant |
 | `CURSOR_INVALID` for `tools/list` | Start the tool list again. See [Pages](#pages) |
 | The server ended | Start it again. Cursors of reads stay valid with the same key. Cursors of the tool list do not |
