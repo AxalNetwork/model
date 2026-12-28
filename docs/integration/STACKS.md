@@ -79,6 +79,8 @@ changed a line.
   nothing was skipped, the required tests are among them, and both versions ran the same tests.
 - **One pull request:** it is in the tree itself, and all of the rest of the line above holds. A conflict of another pull request keeps
   the result of the whole red, but does not block this one.
+- **Can be reviewed:** a pull request can also be reviewed while CI is stale, open or missing, if its commit passed the joined test. The
+  state of CI stays on the page, and it has to be green for the present `main` before the pull request counts as ready to merge.
 - **Review:** somebody other than the author approved this commit on GitHub. All sessions share one account, so none of them
   can do that for another.
 

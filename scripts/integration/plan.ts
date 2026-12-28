@@ -199,8 +199,10 @@ export function readiness(p: Plan, rehearsed: Rehearsed | null): Readiness[] {
     if (x.base !== 'main') reasons.push(`GOES_INTO_${targetOf(p, x) ?? x.base}`);
     if (x.draft) reasons.push('DRAFT');
     if (!x.reviews.approved) reasons.push(x.reviews.ofOlderCommit ? 'REVIEW_OF_OLDER_COMMIT' : 'NO_INDEPENDENT_REVIEW');
-    // A review can start while a parent is open. Everything else first has to be repaired or tested.
-    const waits = reasons.filter((r) => /^NEEDS_/.test(r)).length;
+    // A review can start while a parent is open, and while CI has no result for the present main if this commit passed the same
+    // steps in the joined tree. Everything else first has to be repaired or tested. Nothing of this makes it ready to merge.
+    const tested = own?.green === true && (joined === 'merged' || joined === 'contained');
+    const waits = reasons.filter((r) => /^NEEDS_/.test(r) || (tested && /^CHECK_(?:STALE|PENDING|MISSING)$/.test(r))).length;
     return { number: n, state: !reasons.length ? 'ready_to_merge' : !blocked || waits === reasons.filter((r) => !/^(?:DRAFT|GOES_INTO|NO_IND|REVIEW_OF)/.test(r)).length ? 'ready_for_review' : 'blocked', reasons };
   });
 }

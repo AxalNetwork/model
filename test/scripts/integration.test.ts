@@ -284,7 +284,7 @@ test('a receipt for another plan, commit or tree, or with an edited verdict, is 
 
 test('ready means checked at this commit on this main, rehearsed, and approved by somebody else', (t) => {
   const w = new World(t); w.pull(1, { 'one.md': '1' }); const p = w.plan(), [x] = p.pulls as [Plan['pulls'][number]], done = rehearsedFrom(green(p));
-  const state = (over: Partial<LivePull>, r = done): [string, string[]] => { const [y] = readiness({ ...p, pulls: [{ ...x, ...over }] }, r); return [y!.state, y!.reasons]; };
+  const state = (over: Partial<LivePull>, r: typeof done | null = done): [string, string[]] => { const [y] = readiness({ ...p, pulls: [{ ...x, ...over }] }, r); return [y!.state, y!.reasons]; };
   assert.deepEqual(state({}), ['ready_to_merge', []]);
   assert.deepEqual(state({ reviews: { approved: 0, changesRequested: 0, ofOlderCommit: 0 } }), ['ready_for_review', ['NO_INDEPENDENT_REVIEW']]);
   assert.deepEqual(state({ reviews: { approved: 0, changesRequested: 0, ofOlderCommit: 1 } }), ['ready_for_review', ['REVIEW_OF_OLDER_COMMIT']]);
@@ -294,6 +294,12 @@ test('ready means checked at this commit on this main, rehearsed, and approved b
   assert.deepEqual(state({}, { ...done, planDigest: 'other' }), ['blocked', ['NOT_REHEARSED']]);
   assert.deepEqual(state({}, { ...done, pulls: new Map([[1, 'conflict']]) }), ['blocked', ['REHEARSAL_CONFLICT']]);
   assert.equal(state({ checks: [x.checks[0]!] })[1][0], 'CHECK_MISSING');
+  // Tested in the joined tree, it can be reviewed without a present result of CI. It never counts as ready to merge.
+  const ci = (over: Partial<Check>): object => ({ checks: x.checks.map((c) => ({ ...c, ...over })) });
+  for (const over of [ci({ startedAt: '2026-01-01T00:00:00.000Z' }), ci({ state: 'pending' }), { checks: [] }]) {
+    assert.equal(state(over)[0], 'ready_for_review'); assert.equal(state(over, null)[0], 'blocked'); assert.equal(state(over, { ...done, green: false })[0], 'blocked'); assert.equal(state(over, { ...done, pulls: new Map([[1, 'conflict']]) })[0], 'blocked');
+  }
+  for (const bad of ['failed', 'cancelled', 'skipped'] as const) assert.equal(state(ci({ state: bad }))[0], 'blocked', bad);
 });
 
 test('a conflict blocks its own pull request and not the others, and a failed step blocks all', (t) => {
