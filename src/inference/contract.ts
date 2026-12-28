@@ -37,6 +37,8 @@ export type OnText = (piece: string) => void;
 export interface ModelAdapter {
   /** True when `close` frees the memory of the model, so the gateway may evict it. */
   readonly managed: boolean;
+  /** Names the runtime of an operator, the same in every process: two adapters with one name use the same memory. */
+  readonly residence?: string;
   describe(signal: AbortSignal): Promise<RuntimeIdentity>;
   /** Exact prompt size with the chat template applied. */
   countTokens?(messages: readonly Message[], signal: AbortSignal): Promise<number>;

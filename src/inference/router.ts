@@ -29,6 +29,15 @@ export type RouteDecision = {
   digest: Sha256Digest;
 };
 
+/** What is wrong with this evidence now. The gateway asks again before and after the work. */
+export function qualificationRefusals(q: Qualification | undefined, digest: Sha256Digest, now: string, minAcceptedPpm: number): GatewayCode[] {
+  if (!q || q.verdict !== 'qualified') return ['UNQUALIFIED'];
+  const out: GatewayCode[] = [];
+  if (q.modelDigest !== digest || q.expiresAt <= now || q.measuredAt > now) out.push('QUALIFICATION_STALE');
+  if (q.acceptedPpm < minAcceptedPpm) out.push('QUALITY_TOO_LOW');
+  return out;
+}
+
 function refusals(r: RouteRequest, f: RouteFacts, m: { entry: ModelEntry; digest: Sha256Digest }, q: Qualification | undefined, price: number | null): GatewayCode[] {
   const e = m.entry;
   const out: GatewayCode[] = [];
@@ -42,11 +51,7 @@ function refusals(r: RouteRequest, f: RouteFacts, m: { entry: ModelEntry; digest
   when(e.license.expiresAt !== null && e.license.expiresAt <= f.now, 'RIGHTS_EXPIRED');
   // Task.
   when(!e.capabilities.includes(r.capability) || (r.needsImages && !e.capabilities.includes('image_input')), 'UNSUPPORTED_CAPABILITY');
-  if (!q || q.verdict !== 'qualified') out.push('UNQUALIFIED');
-  else {
-    when(q.modelDigest !== m.digest || q.expiresAt <= f.now || q.measuredAt > f.now, 'QUALIFICATION_STALE');
-    when(q.acceptedPpm < r.minAcceptedPpm, 'QUALITY_TOO_LOW');
-  }
+  out.push(...qualificationRefusals(q, m.digest, f.now, r.minAcceptedPpm));
   // Resources.
   when(r.inputTokens + r.maxOutputTokens > e.contextTokens, 'CONTEXT_EXCEEDED');
   when(r.maxOutputTokens > e.maxOutputTokens, 'OUTPUT_LIMIT_EXCEEDED');
