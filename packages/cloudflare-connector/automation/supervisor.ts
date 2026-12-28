@@ -103,6 +103,12 @@ export class Supervisor {
     return this.#move(episode, 'approved', null, 'approved', subject.change.kind, decision.digest);
   }
 
+  /** Good numbers do not make up for an approval that somebody took back. A change that stands on none needs a person. */
+  #approvalGone(now: Episode): string | null {
+    const plan = now.plan as Plan | null; if (plan === null || now.executedAt === null || !['verifying', 'blocked'].includes(now.state)) return null;
+    return this.#o.engine.result(plan.id).state === 'succeeded' ? this.#o.engine.withdrawn(plan.id) : null;
+  }
+
   /** Two people disagree, so the change does not go on. A finished one stays, and a person has to look at it. */
   #object(now: Episode, decision: Decision): Episode {
     this.#o.engine.object(now.plan as Plan, decision);
@@ -138,11 +144,9 @@ export class Supervisor {
    * evidence closes nothing. After a change, the window must lie after it and be about the live version.
    */
   verify(episode: string, verdicts: readonly Verdict[], releases: Readonly<Record<string, ReleaseHistory>> = {}): Episode {
-    const now = this.get(episode);
-    if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
-    // Good numbers do not make up for an approval that somebody took back. A change that stands on none needs a person.
-    const plan = now.plan as Plan | null; const taken = plan !== null && now.executedAt !== null && this.#o.engine.result(plan.id).state === 'succeeded' ? this.#o.engine.withdrawn(plan.id) : null;
+    const now = this.get(episode); const taken = this.#approvalGone(now);
     if (taken !== null) return now.state === 'blocked' && now.reason === taken ? now : this.#move(episode, 'blocked', taken, 'blocked');
+    if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
     // Each alarm needs its own answer. One signal that is normal again says nothing about the others.
     const answers = now.incident.alarms.map((a) => {
       const since = now.executedAt !== null && now.executedAt > a.until ? now.executedAt : a.until;
