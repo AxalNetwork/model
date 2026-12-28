@@ -1,0 +1,38 @@
+import { AxalError, digestOf, type Clock, type Sha256Digest } from '#shared';
+import { attest, attestationRefusal, type Attestation, type Directory, type Signer } from '../../../security/index.ts';
+import type { Verification } from '../../../bench/models/authority.ts';
+import { KERNEL, type Purpose } from './config.ts';
+
+/** Every planned part has exactly one of these states. Nothing that did not happen disappears. */
+export type Counts = { planned: number; completed: number; refused: number; failed: number; timedOut: number; stopped: number; notRun: number; /** The run ended before anybody wrote down what this part did. */ lost: number };
+export type RunReceipt = {
+  schemaVersion: 'axal.first-run-receipt/1'; purpose: Purpose;
+  /** A scripted model or a real one. A scripted run can never count as a measurement. */ origin: 'synthetic' | 'measured';
+  /** `finished`: the program came to its end, whatever the answers were. `stopped`: somebody or something ended it. `broken`: an error, or the program died. */
+  state: 'finished' | 'stopped' | 'broken'; code: string | null;
+  /** Who ran it, and who controls them. */ producedBy: string; controller: string;
+  verification: Verification; settingsDigest: Sha256Digest; hardwareProfile: string; totalBytes: number;
+  model: { id: string; digest: Sha256Digest; weightsDigest: Sha256Digest; runtime: { name: string; version: string } };
+  /** The rights decision, checked again after the run. */ rightsDecisionId: string; filesAfter: 'same' | 'changed' | 'not_checked';
+  counts: Counts; cost: { currency: 'USD'; knownMicros: number; /** Parts that ran and whose cost nobody knows. */ unknown: number; maxMicros: number };
+  /** Whether somebody saw which network and files the runtime used. */ effects: 'observed' | 'not_observed';
+  /** Digest of the full result, which stays in the private folder. */ resultDigest: Sha256Digest | null;
+  /** What still keeps this from being a qualification, from `prepare`. */ open: string[];
+  startedAt: string; finishedAt: string; /** No receipt permits anything. */ grants: 'nothing'; digest: Sha256Digest;
+};
+export type SignedReceipt = { receipt: RunReceipt; attestation: Attestation };
+
+export function sealReceipt(body: Omit<RunReceipt, 'grants' | 'digest'>, signer: Signer, project: string, clock: Clock): SignedReceipt {
+  const c = body.counts;
+  if (c.completed + c.refused + c.failed + c.timedOut + c.stopped + c.notRun + c.lost !== c.planned) throw new AxalError('RUNS_INCOMPLETE', 'a planned part is missing from the receipt');
+  const all = { ...body, grants: 'nothing' as const }, receipt = { ...all, digest: digestOf(all) };
+  return { receipt, attestation: attest(signer, { purpose: 'receipt', project, digest: receipt.digest }, clock) };
+}
+/** Checks a receipt with the keys that the reader trusts. */
+export function openReceipt(value: unknown, directory: Directory, nowMs: number, isRevoked: (type: 'key' | 'principal', id: string) => boolean): RunReceipt {
+  const v = value as Partial<SignedReceipt> | null, { digest, ...body } = (v?.receipt ?? {}) as RunReceipt;
+  if (body.schemaVersion !== 'axal.first-run-receipt/1' || digestOf(body) !== digest) throw new AxalError('RECEIPT_CHANGED', 'the receipt does not match its digest');
+  const refusal = attestationRefusal(v!.attestation, { directory, purpose: 'receipt', digest, principalId: KERNEL, nowMs, skewMs: 60_000, isRevoked });
+  if (refusal) throw new AxalError('RECEIPT_NOT_VERIFIED', 'the receipt has no good signature of the host');
+  return v!.receipt!;
+}

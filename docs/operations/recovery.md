@@ -13,6 +13,8 @@ Halt first (`npm run ops -- halt --reason "..."`), then choose. Each section has
 | Remote approvals and the remote switch | Start empty after a restore. Approve again |
 | Evidence and cost records kept in another file | Not in this snapshot. #12 and #15 own those files |
 
+A first run of a local model keeps its own state in the folder of its operator: [after a crash](first-run.md#after-a-crash).
+
 ## Back up
 
 ```bash

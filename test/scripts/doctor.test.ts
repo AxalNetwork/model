@@ -62,9 +62,9 @@ test('every script is found, and so is a command that only its own file describe
 
 test('every code that an operator can meet is explained', () => {
   const folder = join(root, 'src/operations'), codes = new Set<string>(REASONS);
-  const files = readdirSync(folder).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).map((f) => join(folder, f));
+  const files = [folder, join(folder, 'first-run')].flatMap((at) => readdirSync(at).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).map((f) => join(at, f)));
   for (const f of [...files, join(root, 'src/shared/sqlite.ts')]) for (const [, code] of readFileSync(f, 'utf8').matchAll(/'([A-Z]{2,}(?:_[A-Z]+)+|HALTED|EXPIRED|UNREADABLE|INTERRUPTED)'/g)) codes.add(code!);
-  for (const internal of ['ERR_SQLITE_ERROR', 'PLAN_REVOKED']) codes.delete(internal);
+  for (const internal of ['ERR_SQLITE_ERROR', 'PLAN_REVOKED', 'NOT_HERE']) codes.delete(internal);
   assert.ok(codes.size > 40);
   assert.deepEqual([...codes].filter((c) => !explain(c).length), []);
   assert.deepEqual(explain('NO_SUCH_CODE'), []);
