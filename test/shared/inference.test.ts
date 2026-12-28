@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, type ChildProcess } from 'node:child_process';
 import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,15 +80,16 @@ test('close resolves only when the process has ended', { skip: hasPython ? false
 });
 
 test('after a cancelled call, the next worker starts only when the last one has ended', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
-  const started: { pid: number; besides: number }[] = [];
-  const seen = (message: unknown): void => { const pid = (message as { process: { pid?: number } }).process.pid ?? 0; started.push({ pid, besides: started.filter((x) => alive(x.pid)).length }); };
+  const started: ChildProcess[] = [], besides: number[] = [];
+  // A process has no number yet when Node.js tells of it.
+  const seen = (message: unknown): void => { besides.push(started.filter((c) => c.pid !== undefined && alive(c.pid)).length); started.push((message as { process: ChildProcess }).process); };
   subscribe('child_process', seen); t.after(() => { unsubscribe('child_process', seen); });
   const adapter = adapterWith(t, backend(`if p["messages"][0]["content"] == "hang": time.sleep(60)\n    ${answer('"ok"')}`));
   for (let i = 0; i < 4; i += 1) {
     const stop = new AbortController(), hanging = adapter.generate(request('hang'), stop.signal), next = adapter.generate(request('x'));
     setTimeout(() => stop.abort(), 60); await assert.rejects(hanging, { code: 'CANCELLED' }); assert.equal((await next).text, 'ok');
   }
-  assert.deepEqual(started.map((x) => x.besides), [0, 0, 0, 0, 0]);
+  assert.deepEqual(besides, [0, 0, 0, 0, 0]);
 });
 
 test('a worker that never started leaves nothing to wait for', async () => {
