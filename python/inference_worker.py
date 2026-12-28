@@ -1,6 +1,8 @@
 """Optional local inference worker. JSON Lines over stdin and stdout, protocol version 1.
 
 Request:  {"v": 1, "id": "...", "method": "describe" | "generate", "params": {...}}
+          With "stream": true, a backend may send pieces of the text first. It is then called as generate(params, emit).
+Piece:    {"v": 1, "id": "...", "piece": "..."}
 Response: {"v": 1, "id": "...", "ok": true, "result": {...}}
       or  {"v": 1, "id": "...", "ok": false, "error": {"code": "...", "message": "..."}}
 
@@ -51,7 +53,7 @@ def load_backend(name):
     return module.create()
 
 
-def handle(backend, line):
+def handle(backend, line, send=None):
     request_id = None
     try:
         message = json.loads(line)
@@ -64,7 +66,13 @@ def handle(backend, line):
         if method == "describe":
             result = backend.describe()
         elif method == "generate":
-            result = backend.generate(message["params"])
+            if message.get("stream") is True and send is not None:
+                def emit(piece):
+                    if piece:
+                        send({"v": 1, "id": request_id, "piece": str(piece)})
+                result = backend.generate(message["params"], emit)
+            else:
+                result = backend.generate(message["params"])
         else:
             raise BackendError("ADAPTER_PROTOCOL", "unknown method")
         return {"v": 1, "id": request_id, "ok": True, "result": result}
@@ -86,9 +94,13 @@ def main():
     except Exception as error:
         print(f"backend failed to load: {type(error).__name__}", file=sys.stderr)
         return 3
-    for line in sys.stdin:
-        protocol.write(json.dumps(handle(backend, line), ensure_ascii=True, separators=(",", ":")) + "\n")
+
+    def send(message):
+        protocol.write(json.dumps(message, ensure_ascii=True, separators=(",", ":")) + "\n")
         protocol.flush()
+
+    for line in sys.stdin:
+        send(handle(backend, line, send))
     return 0
 
 

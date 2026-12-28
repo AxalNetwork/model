@@ -67,7 +67,7 @@ qualification or the rights of the model has the same effect without a change of
 
 `run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
-Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, because its worker answers once.
+Nothing arrives after a cancelled call. For MLX-LM, the pieces together have to be the returned text. Otherwise the call fails.
 
 ### What is released, and when
 
@@ -211,7 +211,7 @@ local paths, so keep it out of Git.
 | Reranking | No | Yes | No API |
 | Images | No | Yes, with a projector file | Yes |
 | Exact token count before the call | Yes | Yes | No, so the byte count is used |
-| Text arrives in pieces | No | Yes | Yes |
+| Text arrives in pieces | Yes | Yes | Yes |
 | Reports what the model can do | No | Images only | Yes, on recent versions |
 | Can be asked whether it is ready | No, it starts on demand | Yes | Yes |
 | Memory freed by the gateway | Yes | No | No |

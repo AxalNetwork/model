@@ -95,3 +95,18 @@ test('after a cancelled call, the next worker starts only when the last one has 
 test('a worker that never started leaves nothing to wait for', async () => {
   const adapter = new PythonAdapter({ python: '/nonexistent/python' }); await assert.rejects(adapter.describe(), { code: 'ADAPTER_UNAVAILABLE' }); await adapter.close();
 });
+
+test('pieces arrive before the answer, in order, and only for a call that asked for them', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = adapterWith(t, `import time\nclass B:\n  def describe(self): return {}\n  def generate(self, p, emit=None):\n    kind = p["messages"][0]["content"]\n    for w in ["dé\\u2028", "", "b ", "c"]:\n      if emit: emit(w)\n      if kind == "slow": time.sleep(0.05)\n      if kind == "raise" and w == "b ": raise ValueError("private")\n    ${answer('"dé\\u2028b " if kind == "short" else "dé\\u2028b c"')}\ndef create(): return B()\n`);
+  const call = async (kind: string, signal?: AbortSignal) => { const got: string[] = []; let end = 0; const at: number[] = []; const r = await adapter.generate(request(kind), signal, (p) => { got.push(p); at.push(performance.now()); }).finally(() => { end = performance.now(); }).then((x) => x.text, (e: { code: string }) => e.code); return { got, r, early: end - (at[0] ?? end) }; };
+  const slow = await call('slow'); assert.deepEqual([slow.got, slow.r], [['dé\u2028', 'b ', 'c'], 'dé\u2028b c']); assert.ok(slow.early >= 100, `the first piece came ${slow.early} ms before the end`);
+  assert.equal((await adapter.generate(request('plain'))).text, 'dé\u2028b c');
+  assert.deepEqual([(await call('short')).r, (await call('raise')).r], ['ADAPTER_PROTOCOL', 'ADAPTER_PROTOCOL'], 'pieces that are not the answer, and an answer that breaks off');
+  assert.equal((await adapter.generate(request('plain'), undefined, () => { throw new Error('reader'); })).text, 'dé\u2028b c');
+  const stop = new AbortController(), cut: string[] = []; await assert.rejects(adapter.generate(request('slow'), stop.signal, (p) => { cut.push(p); stop.abort(); }), { code: 'CANCELLED' }); assert.deepEqual(cut, ['dé\u2028'], 'nothing comes after the end');
+});
+
+test('a worker that sends pieces nobody asked for is stopped', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = adapterWith(t, `import json, os\nclass B:\n  def describe(self): return {}\n  def generate(self, p):\n    os.write(1, (json.dumps({"v": 1, "id": "1", "piece": "x"}) + "\\n").encode())\n    ${answer('"x"')}\ndef create(): return B()\n`);
+  await assert.rejects(adapter.generate(request('x')), { code: 'ADAPTER_PROTOCOL' });
+});

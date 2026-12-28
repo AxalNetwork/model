@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { isAbsolute } from 'node:path';
 import { AxalError, PythonAdapter, type InferenceRequest, type InferenceResult } from '#shared';
-import type { ChatRequest, ChatResult, Message, ModelAdapter, RuntimeIdentity } from '../../src/inference/contract.ts';
+import type { ChatRequest, ChatResult, Message, ModelAdapter, OnText, RuntimeIdentity } from '../../src/inference/contract.ts';
 import { count } from './http.ts';
 import { hashWeights, safetensorsIn, templateDigestIn } from './weights.ts';
 
@@ -24,8 +24,7 @@ type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakM
  */
 export class MlxAdapter implements ModelAdapter {
   readonly managed = true;
-  /** The worker answers once for each request, so nothing arrives before the end. */
-  readonly streams = false;
+  readonly streams = true;
   readonly #o: MlxOptions;
   #worker: PythonAdapter;
   /** Set while a process ends, and after one that did not end. */
@@ -50,10 +49,10 @@ export class MlxAdapter implements ModelAdapter {
     const r = await this.#call({ requestId: 'count', countOnly: true }, messages, 1, 0, 0, signal);
     return r.usage.inputTokens;
   }
-  async chat(r: ChatRequest, signal: AbortSignal): Promise<ChatResult> {
+  async chat(r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> {
     if (r.images.length) throw new AxalError('UNSUPPORTED_CAPABILITY', 'this runtime does not read images');
     const began = performance.now();
-    const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal);
+    const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal, onText);
     const totalMs = Math.round(performance.now() - began);
     // The worker answers one call at a time and sees only its own work. The caller also waits for the call before.
     const after = count(x.axal?.afterFirstTokenMs);
@@ -68,9 +67,9 @@ export class MlxAdapter implements ModelAdapter {
   }
   /** After a process that did not end, every call fails until another `close` succeeds. */
   async #ready(): Promise<PythonAdapter> { await this.#ending; return this.#worker; }
-  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal): Promise<MlxResult> {
+  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };
-    return this.#ready().then((w) => w.generate(request, signal));
+    return this.#ready().then((w) => w.generate(request, signal, onText));
   }
 }

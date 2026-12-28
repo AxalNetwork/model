@@ -163,6 +163,7 @@ test('MLX: the backend runs in the worker protocol and reports measured usage', 
   const r = await adapter.chat(request(), signal);
   assert.deepEqual([r.text, r.finishReason, r.usage, r.peakMemoryBytes], ['w1 w2 w3 w4 w5 ', 'length', { inputTokens: 2, cachedInputTokens: 0, outputTokens: 5 }, 12345]);
   assert.ok(r.timeToFirstTokenMs !== null);
+  const pieces: string[] = []; assert.equal((await adapter.chat(request(), signal, (p) => { pieces.push(p); })).text, 'w1 w2 w3 w4 w5 '); assert.deepEqual(pieces, ['w1 ', 'w2 ', 'w3 ', 'w4 ', 'w5 ']);
   // The worker answers one call at a time, so the later answer waited for the whole earlier one.
   const both = await Promise.all([adapter.chat(request({ seed: 700 }), signal), adapter.chat(request({ seed: 700 }), signal)]);
   const [early, late] = both.map((x) => x.timeToFirstTokenMs!).sort((a, b) => a - b);

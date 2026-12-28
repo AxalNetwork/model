@@ -30,7 +30,7 @@ class Backend:
             "weightsDigest": None, "quantization": None, "locality": "local",
         }
 
-    def generate(self, params):
+    def generate(self, params, emit=None):
         import mlx.core as mx
         from mlx_lm import stream_generate
         from mlx_lm.sample_utils import make_sampler
@@ -56,6 +56,8 @@ class Backend:
             if first is None:
                 first = time.monotonic()
             parts.append(last.text)
+            if emit is not None:
+                emit(last.text)
         if last is None or last.finish_reason not in ("stop", "length"):
             raise RuntimeError("generation ended early")
         return {
