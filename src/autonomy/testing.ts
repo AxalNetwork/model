@@ -2,7 +2,7 @@
 import { deriveId, digestOf, type Database, type ManualClock, type Sha256Digest } from '#shared';
 import { autonomySubject, loadPolicy, type AutonomyBinding, type Policy } from '../../security/index.ts';
 import { HOUR, POLICY, PROJECT, SOURCE_SHA, TASK_ID, World } from '../../security/testing.ts';
-import { AutonomyEngine, contentDigest, VersionedStore, type Activation, type Approval, type AutonomyOptions, type Builder, type Checker, type Environment, type Files, type Operation, type RollbackDrill, type TaskClass } from './index.ts';
+import { AutonomyEngine, contentDigest, VersionedStore, type Activation, type Approval, type AutonomyOptions, type Builder, type Checker, type Effect, type Environment, type Files, type Operation, type RollbackDrill, type TaskClass } from './index.ts';
 
 export const ACTOR = 'agent:writer-1';
 export const APPROVER = 'human:approver-1';
@@ -22,7 +22,10 @@ export const indexOf = (documents: Record<string, string>): Files => {
   return { 'index.json': JSON.stringify([...words].sort()) };
 };
 
-export type HarnessOptions = { db?: Database; clock?: ManualClock; root: string; environment?: Environment; policy?: Policy; builder?: Builder; checker?: Partial<Checker>; rehearsal?: boolean; engine?: Partial<AutonomyOptions> };
+/** One synthetic class for each effect. They differ in what they may ask for and where. */
+export const CLASS_OF: Readonly<Record<Effect, Partial<TaskClass>>> = { 'index.rebuild': {}, 'report.refresh': { id: 'refresh-synthetic-report', effect: 'report.refresh', scope: 'reports/lab/' } };
+
+export type HarnessOptions = { /** Which class `active` registers. */ effect?: Effect; db?: Database; clock?: ManualClock; root: string; environment?: Environment; policy?: Policy; builder?: Builder; checker?: Partial<Checker>; rehearsal?: boolean; engine?: Partial<AutonomyOptions> };
 export class AutonomyHarness {
   readonly world: World;
   readonly store: VersionedStore;
@@ -30,9 +33,13 @@ export class AutonomyHarness {
   /** What a real checker would read from the tool registry, the model pins and the sources. Tests change it. */
   readonly now = { toolDigest: TOOL, modelDigest: null as Sha256Digest | null, sourceSha: SOURCE_SHA, documents: { a: 'red blue', b: 'blue' } as Record<string, string> };
   readonly #sources = new Map<Sha256Digest, Record<string, string>>();
+  readonly #class: Partial<TaskClass>;
+  readonly #scope: string;
   #n = 0;
 
   constructor(o: HarnessOptions) {
+    this.#class = CLASS_OF[o.effect ?? 'index.rebuild'];
+    this.#scope = taskClass(this.#class).scope;
     const policy = o.policy ?? loadPolicy();
     // A test that passes the policy in force asks what happens today, so its engine keeps the switch.
     const rehearsal = o.rehearsal ?? (o.environment !== 'local' && (!o.policy || policy.decisions.some((d) => d.action === 'autonomy.run')));
@@ -41,17 +48,20 @@ export class AutonomyHarness {
     const build: Builder = o.builder ?? { build: async (op) => ({ files: indexOf(this.#sources.get(op.inputs['documents']!)!), claimed: 'passed', costMicros: 10 }) };
     const checker: Checker = {
       // A shadow case names older documents, and they are still what they were.
-      current: (op) => ({ toolDigest: this.now.toolDigest, modelDigest: this.now.modelDigest, sourceSha: this.now.sourceSha, inputs: op.target.startsWith('indexes/lab/shadow') ? op.inputs : { documents: digestOf(this.now.documents) } }),
+      current: (op) => ({ toolDigest: this.now.toolDigest, modelDigest: this.now.modelDigest, sourceSha: this.now.sourceSha, inputs: op.target.startsWith(`${this.#scope}shadow`) ? op.inputs : { documents: digestOf(this.now.documents) } }),
       verify: async (op, files) => (contentDigest(files) === contentDigest(indexOf(this.#sources.get(op.inputs['documents']!)!)) ? [] : ['INDEX_WRONG']),
       ...o.checker,
     };
-    this.engine = new AutonomyEngine({ db: this.world.db, clock: this.world.clock, security: this.world.engine, store: this.store, environment: o.environment ?? 'synthetic', procedures: { 'index.rebuild': { builder: build, checker } }, recheckMs: 5, rehearsal, ...o.engine });
+    this.engine = new AutonomyEngine({ db: this.world.db, clock: this.world.clock, security: this.world.engine, store: this.store, environment: o.environment ?? 'synthetic', procedures: { [o.effect ?? 'index.rebuild']: { builder: build, checker } }, recheckMs: 5, rehearsal, ...o.engine });
   }
+
+  /** The documents that an operation names, for a builder that a test brings along. */
+  documentsOf(op: Operation): Record<string, string> { return this.#sources.get(op.inputs['documents']!)!; }
 
   operation(classDigest: Sha256Digest, over: Partial<Operation> = {}, documents = this.now.documents): Operation {
     const digest = digestOf(documents);
     this.#sources.set(digest, structuredClone(documents));
-    return { schemaVersion: 'axal.autonomy-operation/1', classDigest, project: PROJECT, taskId: TASK_ID, sourceSha: SOURCE_SHA, policyVersion: POLICY, target: 'indexes/lab/main', inputs: { documents: digest }, ...over };
+    return { schemaVersion: 'axal.autonomy-operation/1', classDigest, project: PROJECT, taskId: TASK_ID, sourceSha: SOURCE_SHA, policyVersion: POLICY, target: `${this.#scope}main`, inputs: { documents: digest }, ...over };
   }
   /** Shadow cases that a separate reviewer grades as right, and rollback drills that worked. */
   async evidence(classDigest: Sha256Digest, cases = 50, drills = 20): Promise<void> {
@@ -59,7 +69,7 @@ export class AutonomyHarness {
     for (let i = 0; i < drills; i++) ok(this.drill(classDigest));
   }
   async case(classDigest: Sha256Digest, over: { action?: { target: string; inputs: Record<string, Sha256Digest> } | null; by?: string } = {}) {
-    const op = this.operation(classDigest, { target: `indexes/lab/shadow-${++this.#n}` }, { a: `case ${this.#n}` });
+    const op = this.operation(classDigest, { target: `${this.#scope}shadow-${++this.#n}` }, { a: `case ${this.#n}` });
     const { caseId } = ok(await this.engine.shadow(op));
     const grade = { schemaVersion: 'axal.autonomy-grade/1', project: PROJECT, caseId, suiteDigest: taskClass().suiteDigest, graderId: over.by ?? GRADER, action: over.action === undefined ? { target: op.target, inputs: op.inputs } : over.action };
     return this.engine.grade(grade, this.world.sign(over.by ?? GRADER, 'review', digestOf(grade)));
@@ -83,7 +93,7 @@ export class AutonomyHarness {
   }
   /** A class that is registered, proven with synthetic evidence and switched on. */
   async active(over: Partial<TaskClass> = {}): Promise<Sha256Digest> {
-    const digest = this.engine.register(taskClass(over));
+    const digest = this.engine.register(taskClass({ ...this.#class, ...over }));
     await this.evidence(digest);
     ok(this.activate(this.activation(digest)));
     return digest;

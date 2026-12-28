@@ -66,6 +66,11 @@ running writer becomes `unknown` first, because its tree may have changed.
 
 `testing.ts` has synthetic versions of all of them.
 
+## Choosing evidence
+
+`assembleContext` takes sources by priority until the budget is full. `selectContext` takes whole chains of evidence and keeps both sides of a
+contradiction. See [the guide](../../docs/operations/context.md).
+
 ## Limits
 
 - Actor ids are compared, not authenticated. The caller must know who is calling (#4).

@@ -2,16 +2,17 @@ import { testId, type TestOutcome, type TestRun } from '#shared';
 
 /**
  * Runs in the test runner's own process inside the guest, not in the process of a test file. It prints one line: a row
- * for each test, and which files and which whole run came to an end.
+ * for each test, and which files and which whole run came to an end. The file of a test is where it is written, which can be
+ * another one than the file of the suite around it.
  */
 const REPORTER = `export default async function* report(source) {
-  const rows = [], ended = [], names = new Map();
+  const rows = [], ended = [], open = []; // Node reports in the order of definition, one file after the other, so one stack is enough
   let runs = 0;
   for await (const { type, data } of source) {
     const file = data.file ?? '';
-    if (type === 'test:start') { const at = names.get(file) ?? []; at[data.nesting] = data.name; names.set(file, at); }
+    if (type === 'test:start') { open.length = Math.min(open.length, data.nesting); open[data.nesting] = data.name; }
     else if (type === 'test:pass' || type === 'test:fail') rows.push({
-      file, name: [...(names.get(file) ?? []).slice(0, data.nesting), data.name], suite: data.details?.type === 'suite',
+      file, name: [...open.slice(0, data.nesting), data.name], suite: data.details?.type === 'suite',
       outcome: data.skip !== undefined && data.skip !== false ? 'skipped' : data.todo !== undefined && data.todo !== false ? 'todo' : type === 'test:pass' ? 'passed' : 'failed',
     });
     else if (type === 'test:summary') { if (data.file === undefined) runs++; else ended.push(data.file); }

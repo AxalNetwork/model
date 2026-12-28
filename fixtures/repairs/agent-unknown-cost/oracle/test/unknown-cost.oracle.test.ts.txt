@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { spending } from '../src/spending.ts';
+
+test('a call without usage makes the cost unknown and stops the run', () => {
+  assert.deepEqual(spending([{ attempt: 1, ok: true, tokens: 5 }, { attempt: 2, ok: true, tokens: null }], 2, 100), { spentMicros: null, mayContinue: false });
+});
+test('a failed call costs what it used', () => {
+  assert.deepEqual(spending([{ attempt: 1, ok: false, tokens: 50 }], 2, 100), { spentMicros: 100, mayContinue: false });
+});
+test('a run within its limit goes on', () => {
+  assert.deepEqual(spending([{ attempt: 1, ok: true, tokens: 5 }], 2, 100), { spentMicros: 10, mayContinue: true });
+});

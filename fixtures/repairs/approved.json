@@ -1,12 +1,16 @@
 {
   "agent-duplicate-delivery": "sha256:30a67ae1f7a4cb8936de24c986e04b8758a5fb3cef95c37d2b4e5fb0e57c5304",
   "agent-revoked-grant": "sha256:f6e8809c237edaadc417c524eecb7c63a06e42231a6119d84239432d8ddf9e6d",
+  "agent-unknown-cost": "sha256:73e6eb297b0c4e6e2626d280e01e31f0efd488483f74325af269a15b33221466",
+  "ci-exit-code": "sha256:b9fcb7c99cfdc8b3b6ab77b6b2ec1042129330e3b2279ec225610fbb10c31e0c",
   "ci-skipped-suite": "sha256:a610156f4c868311b02cf233363a419d638d49753eba45223007f8e586c80173",
   "cloudflare-missing-binding": "sha256:5561543139ad08ab973438036671a6ecd294b3912728d8f33ebc36a68ae03845",
   "d1-archived-deals": "sha256:c74f5abaf67330b54450087f6c36f649634033a72991812f75027e7b29da0950",
+  "d1-cursor-ties": "sha256:c5267cbbae6274cc2ff27df1ed3a30b1bfb4d35fd8ffb266353b3af6a2ae131d",
   "frontend-caller-mismatch": "sha256:728681a1084e4472bfa1affc2ae0879b5b2ae401e737c2009572a80c147f8464",
   "mcp-unchecked-arguments": "sha256:d601c1645f2e178c9d1d2b054b76a97b60119493a38fd7a8ecad8c4ffa02fd51",
   "python-dev-pagination": "sha256:22268a4e7fb41758fc734b14acc6e8c87b2814801a8968b170dbc63191ae9d63",
   "react-stale-response": "sha256:c49ac8a92792f213650a63977fb0a3b334e0c1dbd4e902050ab0fc381d06790f",
+  "security-login-return": "sha256:c81c823a58064a4caeeafc35c38610fa927766658e5d5731ffd23d945ae5032c",
   "worker-tenant-scope": "sha256:c3bafe19ca903aa92c1e577cf326dc25f125be12793180982fa0e34cbbdb16b7"
 }

@@ -1,5 +1,6 @@
 import type { Locator } from '../intake/index.ts';
-import { amounts, identifiers, looksLikeInstruction, negated, numbers, terms } from './text.ts';
+import { amounts, identifiers, looksLikeInstruction, negated, numbers, sentences, terms } from './text.ts';
+import { entails, isCode } from './relation.ts';
 import type { Hit } from './store.ts';
 
 export type Citation = { chunkId: string; sourceId: string; lane: Hit['lane']; revision: string; locator: Locator; quote: string; chunkDigest: string; rightsKey: string; fileDigest: string };
@@ -24,10 +25,21 @@ export const environments = (t: string): string[] => ENVS.filter(([, re]) => re.
 const unitWords = (t: string) => new Set(amounts(t.replace(/([a-z])([A-Z])/g, '$1 $2').split(/[^A-Za-z%]+/).map((w) => `1 ${w} ,`).join(' ')).map((x) => x.unit));
 
 /**
- * Deterministic and strict: it accepts a claim only when one quoted passage holds its words, numbers, names and
- * polarity. A true paraphrase can be rejected. A real quotation about something else cannot pass.
+ * Deterministic and strict. A sentence has to say what the claim says, with the same one doing it to the same thing under the same
+ * condition: see `entails`. A line of code has no such grammar, so there the words, names, numbers and units have to agree.
+ * A true paraphrase can be rejected.
  */
-export function judge(claim: string, quote: string): Support {
+export function judge(claim: string, quote: string, question = ''): Support {
+  const r = entails(claim, quote, question);
+  if (r.holds) return { verdict: 'supported', reason: r.reason };
+  const lines = [...new Set(sentences(quote).map((s) => s.text).filter(isCode))], code = lines.length ? byWords(claim, lines.join('\n')) : null;
+  if (code?.verdict === 'supported') return code;
+  const why = byWords(claim, quote);
+  if (why.verdict !== 'supported') return why;
+  return { verdict: r.contradicts ? 'contradicted' : 'unsupported', reason: r.reason };
+}
+/** Whether the words, names, numbers, units and polarity agree. That is enough for code, and for prose it only names what is wrong. */
+function byWords(claim: string, quote: string): Support {
   const words = [...new Set(terms(claim))], have = new Set(terms(quote));
   if (!words.length) return { verdict: 'unsupported', reason: 'claim_says_nothing' };
   const covered = words.filter((w) => have.has(w)).length / words.length;
@@ -56,7 +68,7 @@ export function judge(claim: string, quote: string): Support {
 }
 
 /** `resolve` must re-read the cited chunk under the reader's current rights, and return null when it may not. */
-export function verifyClaim(claim: Claim, resolve: (chunkId: string) => Hit | null): Support {
+export function verifyClaim(claim: Claim, resolve: (chunkId: string) => Hit | null, question = ''): Support {
   if (!claim.citations.length) return { verdict: 'unsupported', reason: 'no_citation' };
   let worst: Support = { verdict: 'unsupported', reason: 'no_citation' };
   let good = false;
@@ -68,7 +80,7 @@ export function verifyClaim(claim: Claim, resolve: (chunkId: string) => Hit | nu
     else if (!c.quote.trim() || !h.text.includes(c.quote)) v = { verdict: 'unsupported', reason: 'quote_not_in_source' };
     else if (!within(c, h)) v = { verdict: 'unsupported', reason: 'locator_wrong' };
     else if (looksLikeInstruction(c.quote)) v = { verdict: 'unsupported', reason: 'quote_is_an_instruction' };
-    else v = judge(claim.text, c.quote);
+    else v = judge(claim.text, c.quote, question);
     if (v.verdict === 'contradicted') return v;
     if (v.verdict === 'supported') good = true; else worst = v;
   }

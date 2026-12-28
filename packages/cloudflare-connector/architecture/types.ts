@@ -1,9 +1,9 @@
 /**
  * The connector's public interfaces. Nothing here names a project, a product or a client.
- * A field may be added in 3.x. Removing one, or changing what one means, needs version 4.
- * Operations and answers are the same as in version 2. The wiring of a host changed: see docs/architecture.md.
+ * A field may be added in 4.x. Removing one, or changing what one means, needs version 5.
+ * Operations and answers are the same as in version 2. The wiring of a host changed in 3 and 4: see docs/architecture.md.
  */
-export const INTERFACE_VERSION = '3.0.0';
+export const INTERFACE_VERSION = '4.0.0';
 
 export const RESOURCE_KINDS = ['zone', 'worker', 'd1', 'r2', 'kv', 'queue', 'durable_object', 'vectorize', 'ai_gateway', 'workflow', 'container'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
@@ -20,7 +20,7 @@ export type Field =
   | { type: 'string' | 'integer' | 'number' | 'boolean'; from: string; required?: boolean; max?: number }
   | { type: 'strings'; from: string; maxItems?: number }
   /** The name or id of another resource. A resource outside the project's scope is masked. */
-  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string }; /** Only for R2: where the answer names the jurisdiction of the bucket. */ jurisdictionFrom?: string }
+  | { type: 'ref'; from: string; kind: ResourceKind; by: 'name' | 'id'; /** Read only where a sibling value says that `from` means this kind. */ when?: { from: string; equals: string }; /** Only for R2: where the answer names the jurisdiction of the bucket. */ jurisdictionFrom?: string; /** Only for R2: the answer writes `eu_name` for a bucket outside the default jurisdiction, as the metrics do. */ prefixed?: true }
   /** A value that the connector asked for. An answer that states another one under `from` is discarded. */
   | { type: 'param'; param: 'jurisdiction'; from: string }
   /** Any JSON up to a size. Only in host-only operations, because nothing in it is named or masked. */
@@ -29,7 +29,7 @@ export type Field =
 
 export type Param =
   /** A resource of the profile, given by its name. The scope check turns it into `{param}`. Where the profile says `*`, the caller gives the `as` value itself. */
-  | { type: 'resource'; kind: ResourceKind; as: 'name' | 'id'; param: string; description: string }
+  | { type: 'resource'; kind: ResourceKind; as: 'name' | 'id'; param: string; description: string; /** Only for R2: `{param}` becomes `eu_name` outside the default jurisdiction. */ prefixed?: true }
   | { type: 'pattern'; pattern: string; maxLength: number; param: string; description: string }
   | { type: 'enum'; values: readonly string[]; query: string; optional: true; description: string }
   /** One of a few fixed path segments. */
@@ -131,10 +131,12 @@ export type CredentialClaims = {
   project?: string; environment?: Environment;
   /** Zone ids and jurisdictions that the credential covers. Absent means that the host does not limit them. */
   zones?: string[]; jurisdictions?: string[];
-  /** Credentials with one rate group share Cloudflare's limit, such as all tokens of one user. Absent is the reference itself. */
+  /** Credentials with one rate group share Cloudflare's limit, such as all tokens of one user. It has to be the group of the rate policy that covers the account. */
   rateGroup?: string;
 };
 export interface CredentialProvider {
+  /** The state in which this provider counts what it sends to Cloudflare itself. Absent means that it sends nothing. */
+  readonly rateIdentity?: string;
   /** What the host knows about a credential. It never contains the credential. */
   describe(credentialRef: string): CredentialClaims | null;
   /** Verifies or renews the credential if that is due. Called for an allowed read, before the credential is described. */
@@ -173,13 +175,27 @@ export interface BudgetPort {
   /** Follows each admission. If it fails, or the process ends before it, the request stays counted. */
   settle(id: string, outcome: RequestOutcome): void;
 }
-export type RateKey = { key: string; /** Requests in five minutes. */ max: number };
-/** Counts requests. All processes that use one credential must share one implementation. */
+/** A check of a credential, a read, or a GraphQL query, which Cloudflare also limits separately. */
+export type RateKind = 'check' | 'rest' | 'graphql';
+/**
+ * The rate policy as it holds for one account and environment. No method takes a limit, so no caller can bring its own.
+ * Each one throws when the policy or its state is not certain, and then nothing is sent.
+ */
+export interface RateScope {
+  readonly rateGroup: string;
+  readonly policyDigest: string;
+  /** Takes the place of one request under every limit of the policy, or none. Returns 0, or how many milliseconds to wait. */
+  reserve(kind: RateKind, operationId: string): number;
+  waitMs(kind: RateKind, operationId: string): number;
+  /** Stops the whole group, because the provider asked for it. */
+  block(ms: number): void;
+}
+/** Counts requests under the policies of the host. The connector and whatever checks its credentials use one state. */
 export interface RatePort {
-  /** Takes one request from every key, or from none. Returns 0, or how many milliseconds to wait. */
-  reserve(keys: readonly RateKey[]): number;
-  waitMs(keys: readonly RateKey[]): number;
-  block(key: string, ms: number): void;
+  /** Names the state. Equal for every object that counts in the same place. */
+  readonly identity: string;
+  /** Throws where no policy covers the account and environment. */
+  scope(accountId: string, environment: Environment): RateScope;
 }
 /** How a host shows untrusted data to a model. The connector never decides this itself. */
 export interface Rendering {
@@ -256,7 +272,18 @@ export type TargetView = { target: string; environment: Environment; resources: 
 export interface Connector {
   readonly project: string;
   readonly registryDigest: string;
-  discover(): Discovered[];
+  /** Digest of the principal, the grant and the profile. For host code: it ties what a session keeps to them. */
+  readonly binding?: string;
+  /**
+   * Checks credentials again whose lease has ended, where the grant still allows something. Without it a session that
+   * was idle would show no tools and never get them back. It never throws, and discovery then says what works.
+   */
+  refresh?(signal?: AbortSignal): Promise<void>;
+  /**
+   * What this caller may use now. With `wanted`, only operations for which it says yes are looked at: checking all takes
+   * about ten times as long as a read. It can only leave out, and a wrapper of a connector may ignore it.
+   */
+  discover(wanted?: (operationId: string) => boolean): Discovered[];
   targets(): TargetView[];
   invoke(operationId: string, input: unknown, options?: { signal?: AbortSignal }): Promise<Answer>;
 }

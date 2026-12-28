@@ -133,7 +133,7 @@ export function createPlan(request: PlanRequest): PlanResult {
   for (const s of producers) if (!dependents.has(s.key)) add('MISSING_REVIEW', 'nothing checks this result', s.key);
   if (reviewed.size === 0) add('MISSING_REVIEW', 'the plan has no review');
   for (const s of proposals) if (s.tests.length === 0 && roleOf(s.key) !== 'read' && roleOf(s.key) !== 'coordinate') add('MISSING_TESTS', 'name the tests or checks for this step', s.key);
-  if (!request.rollback.trim() || request.rollback.length > 2000) add('MISSING_ROLLBACK', 'say in up to 2000 characters how to undo the work');
+  if (!request.rollback.trim() || request.rollback.length > 2000 || !request.rollback.isWellFormed()) add('MISSING_ROLLBACK', 'say in up to 2000 characters how to undo the work');
 
   // Evidence
   if (request.sources.length === 0) add('MISSING_SOURCES', 'a plan cites at least one source');
