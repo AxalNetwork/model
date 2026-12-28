@@ -192,18 +192,24 @@ class Untold {
     for (const statement of path ? this.file(path)!.statements : []) if (ts.isVariableStatement(statement) && statement.declarationList.flags & ts.NodeFlags.Const) for (const one of statement.declarationList.declarations) if (ts.isIdentifier(one.name) && one.name.text === name) return { value: one.initializer, each: false, path: path! };
     return null;
   }
+  /** Something is put into the list or the object after it was made, so what it was made with does not tell what it holds. */
+  private filled(id: ts.Identifier, ...paths: string[]): boolean {
+    const name = id.text.replaceAll('$', '\\$');
+    const later = new RegExp(`(?<![\\w$.])${name}\\s*(?:\\.\\s*(?:push|unshift|splice|fill|copyWithin)\\b|(?:\\.\\s*[\\w$]+|\\[[^\\]]*\\])\\s*(?:\\+|\\?\\?|\\|\\||&&)?=(?![=>]))|\\bassign\\s*\\(\\s*${name}(?![\\w$])`);
+    return paths.some((path) => later.test(this.sources.text(path) ?? ''));
+  }
   private object(node: Text, path: string): { value: ts.ObjectLiteralExpression; path: string } | null {
     const at = bare(node);
     const held = at && ts.isIdentifier(at) ? this.holds(at, path) : null;
-    const value = held && !held.each ? bare(held.value) : undefined;
+    const value = held && !held.each && !this.filled(at as ts.Identifier, path, held.path) ? bare(held.value) : undefined;
     return value && ts.isObjectLiteralExpression(value) ? { value, path: held!.path } : null;
   }
   private members(node: Text, path: string, depth: number): boolean {
     const at = bare(node);
     if (!at || depth < 0) return false;
-    if (ts.isArrayLiteralExpression(at)) return at.elements.every((one) => this.known(one, path, depth - 1));
+    if (ts.isArrayLiteralExpression(at)) return at.elements.length > 0 && at.elements.every((one) => this.known(one, path, depth - 1));
     const held = ts.isIdentifier(at) ? this.holds(at, path) : null;
-    return held !== null && !held.each && this.members(held.value, held.path, depth - 1);
+    return held !== null && !held.each && !this.filled(at as ts.Identifier, path, held.path) && this.members(held.value, held.path, depth - 1);
   }
   private known(node: Text, path: string, depth = 6): boolean {
     const at = bare(node);

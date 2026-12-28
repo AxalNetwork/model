@@ -150,7 +150,7 @@ Not covered by that agreement:
 
 ## Limits
 
-**The brief can say `fits` where SQLite refuses, in these cases:**
+**The brief can say `fits` where SQLite refuses, at least in these cases:**
 
 - The Worker's own plain DDL: a `CREATE TABLE` or `CREATE INDEX` without `IF NOT EXISTS` for what the migration has made, or a `DROP INDEX` of an index that is not there.
 - `INSERT INTO a SELECT * FROM b`, when `b` got or lost a column. The number of values is not compared.
@@ -158,9 +158,11 @@ Not covered by that agreement:
 - An added clause of a text that is put together at run time, when the clause joins a table that the rest of the text does not name.
 - A statement that both Workers have and that fits neither schema. It was wrong before, and is not blamed on the change.
 - A new statement that is wrong by itself in a file whose Worker has several databases, when none is written beside the statement.
+- A write to a table whose key points to another table, after the referenced column is dropped or is no longer unique. SQLite reports a `foreign key mismatch`.
+- A list or an object of SQL that is changed after it was made, in a way that the reader does not see, such as inside a function that gets it under another name.
 - SQL that runs in another way than by `prepare` or `exec`, such as a `prepare` that was bound to another name, or an `exec` on something that is not named like a database. It is not counted.
 
-**It can say `breaks` where SQLite runs everything:** a new view or trigger with a fault in it counts as a break for both Workers, also when no statement reads the view or fires the trigger.
+**It can say `breaks` where SQLite runs everything:** a new view or trigger with a fault in it counts as a break for both Workers, also when no statement reads the view or fires the trigger. A view that is replaced by a table of the same name counts as a break for the new Worker on the old schema, also when both have the columns.
 
 Other limits:
 

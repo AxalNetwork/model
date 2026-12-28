@@ -398,6 +398,11 @@ test('a statement whose text was not read is counted, and leaves no `fits` where
   assert.equal((await readChange(bench, change(text))).impact.untold.length, 0);
   // The nearest name counts, not the constant of the file.
   assert.equal((await readChange(bench, change(text.replace('on: boolean', 'on: boolean, ONE: string').replace('const LIST = [', 'let LIST = [')))).impact.untold.length, 3);
+  // What is put in later was not there when it was made: the list is used twice, the object once.
+  const later = async (line: string, from = text): Promise<number> => (await readChange(bench, change(from.replace('  await env.DB.prepare(on', `  ${line}\n  await env.DB.prepare(on`)))).impact.untold.length;
+  assert.deepEqual([await later('LIST.push(String(on));'), await later('LIST[0] = String(on);'), await later('ALL.a = String(on);'), await later('Object.assign(ALL, { a: String(on) });')], [2, 2, 1, 1]);
+  assert.equal(await later('', text.replace("['SELECT id FROM boards', ONE]", '[] as string[]')), 2);
+  assert.equal(await later("if (ALL.a === ONE || LIST[0] == ONE) return;"), 0, 'a comparison changes nothing');
 });
 
 test('a new statement that is wrong on both schemas is never `fits`, and one that was there before is not blamed on the change', async () => {
