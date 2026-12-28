@@ -13,9 +13,9 @@ import { ownerKeys, signedManifest } from './credentials.ts';
 import { id32, json } from './mock-cloudflare.ts';
 import { ConnectorWorld } from './world.ts';
 
-const [folder = '', name = '', reads = '0', checks = '0', perWindow = '600'] = process.argv.slice(2);
+const [folder = '', name = '', reads = '0', checks = '0', perWindow = '600', change = '{}'] = process.argv.slice(2);
 const TOKEN = 'synthetic-credential-alpha', w = new ConnectorWorld({ extra: 60 });
-const state = new SharedState(join(folder, 'state.db'), w.clock), quota = new RequestQuota(join(folder, 'quota.db'), w.clock);
+const state = new SharedState(join(folder, 'state.db'), w.clock, w.policies({ requestsPerWindow: Number(perWindow), graphqlPerWindow: 1, requestsPerOperation: Number(perWindow), ...JSON.parse(change) as object })), quota = new RequestQuota(join(folder, 'quota.db'), w.clock);
 w.mock.tokens.set(TOKEN, { id: id32('token', '1'), status: 'active' });
 let n = 0;
 w.mock.fault = async (r, _, answer) => {
@@ -31,10 +31,10 @@ quota.open({ ...scope, binding: credentialBinding('alpha-read') }, Number(checks
 quota.open({ ...scope, binding: 'one-task' }, Number(reads));
 // All servers work for one task, so they have one limit whatever grant each one has.
 const budget: BudgetPort = { money: 'unknown', admit: (a) => quota.admit({ ...a, binding: 'one-task' }), settle: (id, outcome) => { quota.settle(id, outcome); } };
-const credentials = new CredentialHost({ store: { read: async () => TOKEN }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget: quota, state, rate: state, requestsPerWindow: Number(perWindow) });
+const credentials = new CredentialHost({ store: { read: async () => TOKEN }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget: quota, state, rate: state });
 let installed = 'OK';
 try { await credentials.install(signedManifest(w, 'alpha-read')); } catch (error) { installed = String((error as { code?: unknown }).code); }
 process.stderr.write(`${installed}\n`);
-const { connector } = w.connect({ limits: { requestsPerWindow: Number(perWindow) }, host: { credentials, rate: state, budget, retry: { attempts: 3, maxWaitMs: 3_600_000, sleep: async () => {} } } });
+const { connector } = w.connect({ host: { credentials, rate: state, budget, retry: { attempts: 3, maxWaitMs: 3_600_000, sleep: async () => {} } } });
 const { undelivered } = await serveStdio(connector, { input: process.stdin, output: process.stdout });
 if (undelivered > 0) process.exit(1);

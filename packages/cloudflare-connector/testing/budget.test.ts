@@ -50,7 +50,7 @@ test('neither a connector, a host reader nor a credential host starts without a 
     assert.throws(() => w.connect({ host: { budget: budget as unknown as BudgetPort } }), { code: 'BUDGET_REQUIRED' }, JSON.stringify(budget));
     assert.throws(() => w.hostReader({ host: { budget: budget as unknown as BudgetPort } }), { code: 'BUDGET_REQUIRED' });
   }
-  assert.throws(() => new CredentialHost({ store: { read: async () => '' }, rest: w.mock, owners: ownerKeys, clock: w.clock } as never), { code: 'BUDGET_REQUIRED' });
+  assert.throws(() => new CredentialHost({ store: { read: async () => '' }, rest: w.mock, owners: ownerKeys, clock: w.clock, rate: w.rate } as never), { code: 'BUDGET_REQUIRED' });
 });
 
 test('every request asks first: each page and each new attempt is one admission, made before it is sent', async () => {
@@ -86,10 +86,10 @@ test('an exhausted budget stops the next page, the next attempt and the next cal
 });
 
 test('a task without budget takes no place in the rate, and a full rate takes no place in the budget', async () => {
-  const w = new ConnectorWorld(), rate = new MemoryRate(w.clock), limits = { requestsPerOperation: 5 };
+  const w = new ConnectorWorld(), rate = new MemoryRate(w.clock, w.policies({ requestsPerOperation: 5 }));
   const poor = new RequestQuota(':memory:', w.clock), rich = new RequestQuota(':memory:', w.clock);
   const budget = (q: RequestQuota, max: number): BudgetPort => ({ money: 'unknown', admit: (a) => { q.open({ project: a.project, accountId: a.accountId, environment: a.environment, binding: a.binding }, max); return q.admit(a); }, settle: (id, outcome) => { q.settle(id, outcome); } });
-  const one = w.connect({ limits, host: { rate, budget: budget(poor, 1) } }).connector, other = w.connect({ limits, host: { rate, budget: budget(rich, 100) } }).connector;
+  const one = w.connect({ host: { rate, budget: budget(poor, 1) } }).connector, other = w.connect({ host: { rate, budget: budget(rich, 100) } }).connector;
   const read = async (c: Connector) => { const a = await c.invoke('workers.list', { target: 'main' }); return a.ok ? 'OK' : a.code; };
   assert.deepEqual([await read(one), ...await Promise.all([1, 2, 3].map(() => read(one)))], ['OK', ...Array(3).fill('BUDGET_EXHAUSTED')]);
   for (let i = 0; i < 20; i += 1) assert.equal(await read(one), 'BUDGET_EXHAUSTED');
@@ -348,7 +348,7 @@ test('the checks of a credential are requests too, under a limit of their own', 
   const quota = new RequestQuota(':memory:', w.clock);
   w.mock.tokens.set('synthetic-credential-alpha', { id: id32('token', '1'), status: 'active' });
   const scope: QuotaScope = { project: 'project-a', accountId: w.alpha.id, environment: 'production', binding: credentialBinding('alpha-read') };
-  const host = (evidence?: ConstructorParameters<typeof CredentialHost>[0]['evidence']) => new CredentialHost({ store: { read: async () => 'synthetic-credential-alpha' }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget: quota, ...(evidence ? { evidence } : {}) });
+  const host = (evidence?: ConstructorParameters<typeof CredentialHost>[0]['evidence']) => new CredentialHost({ store: { read: async () => 'synthetic-credential-alpha' }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget: quota, rate: w.rate, ...(evidence ? { evidence } : {}) });
   await assert.rejects(host().install(signedManifest(w, 'alpha-read')), { code: 'CREDENTIAL_UNAVAILABLE' });
   assert.equal(w.mock.sent.length, 0, 'a check without a limit is not sent');
   quota.open(scope, 2);

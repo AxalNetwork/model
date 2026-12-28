@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ManualClock, toUtc } from '../contracts.ts';
+import type { RatePolicy } from '../security/policy.ts';
 import { RequestQuota } from '../security/quota.ts';
 
 const root = new URL('../../../', import.meta.url).pathname;
@@ -17,8 +18,8 @@ const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.mode
 const open = new Set<ChildProcess>();
 type Answer = { code: string; next: string | null };
 /** One server and its client. After a kill, `ask` says so. */
-function start(folder: string, name: string, limits: readonly number[]) {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', 'packages/cloudflare-connector/testing/shared-worker.ts', folder, name, ...limits.map(String)], { cwd: root });
+function start(folder: string, name: string, limits: readonly number[], policy: Partial<RatePolicy> = {}) {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', 'packages/cloudflare-connector/testing/shared-worker.ts', folder, name, String(limits[0]), String(limits[1]), String(limits[2] ?? 600), JSON.stringify(policy)], { cwd: root });
   const waiting = new Map<number, (a: Answer) => void>();
   let left = '', id = 0, errors = '';
   const over = new Promise<void>((resolve) => { child.on('close', () => { for (const done of waiting.values()) done({ code: 'ENDED', next: null }); resolve(); }); });
@@ -43,6 +44,7 @@ function start(folder: string, name: string, limits: readonly number[]) {
   open.add(child); void over.then(() => open.delete(child));
   return { work, ready, kill: () => { child.kill('SIGKILL'); return over; }, end: () => { child.stdin.end(); return over; }, errors: () => errors };
 }
+const from = (folder: string, name: string): number => (existsSync(join(folder, 'provider.log')) ? readFileSync(join(folder, 'provider.log'), 'utf8').split('\n').filter((l) => l.endsWith(` ${name}`)).length : 0);
 const logged = (folder: string, kind: string): number => (existsSync(join(folder, 'provider.log')) ? readFileSync(join(folder, 'provider.log'), 'utf8').split('\n').filter((l) => l.startsWith(`${kind} `)).length : 0);
 async function inFolder(run: (folder: string) => Promise<void>): Promise<void> { const folder = mkdtempSync(join(tmpdir(), 'connector-shared-')); try { await run(folder); } finally { for (const c of open) c.kill('SIGKILL'); rmSync(folder, { recursive: true, force: true }); } }
 
@@ -85,4 +87,58 @@ test('servers share the rate of one window: checks, pages and attempts together'
   assert.ok(!found.includes('OK'), found.join());
   assert.equal(logged(folder, 'read') + logged(folder, 'check'), 20);
   await Promise.all([...servers, late].map((s) => s.end()));
+}));
+
+test('a server with another policy does not start, and sends nothing, whichever number it would like', () => inFolder(async (folder) => {
+  const limits = [1000, 100, 12], first = start(folder, 'a', limits);
+  await first.ready;
+  const others: [string, Partial<RatePolicy>, RegExp][] = [
+    ['more', { requestsPerWindow: 600 }, /RATE_POLICY_CONFLICT/], ['fewer', { requestsPerWindow: 3, requestsPerOperation: 3 }, /RATE_POLICY_CONFLICT/], ['window', { windowMs: 600_000 }, /RATE_POLICY_CONFLICT/], ['newer', { revision: 2, requestsPerWindow: 600 }, /RATE_POLICY_CONFLICT/],
+    ['short', { windowMs: 1000 }, /RATE_POLICY_INVALID/], ['above', { requestsPerWindow: 1201 }, /RATE_POLICY_INVALID/],
+  ];
+  const wrong = others.map(([name, policy, want]) => ({ name, want, server: start(folder, name, limits, policy) }));
+  for (const { name, want, server } of wrong) {
+    assert.deepEqual(await server.work(3), ['ENDED'], name);
+    await server.end();
+    assert.match(server.errors(), want, name);
+    assert.ok(!/[0-9a-f]{32}|synthetic-credential/.test(server.errors()), name);
+    assert.equal(from(folder, name), 0, name);
+  }
+  // The first one was never disturbed, and has exactly its own limit.
+  assert.ok((await first.work(20)).includes('RATE_LIMITED'));
+  assert.equal(logged(folder, 'read') + logged(folder, 'check'), 12);
+  await first.end();
+}));
+
+test('six servers that start at one moment with two policies agree on one, and only its servers send', () => inFolder(async (folder) => {
+  const small = [1000, 100, 7], large = [1000, 100, 30];
+  const servers = ['s1', 'l1', 's2', 'l2', 's3', 'l3'].map((name) => ({ name, server: start(folder, name, name.startsWith('s') ? small : large) }));
+  await Promise.all(servers.map((s) => s.server.work(20)));
+  const sizes = new Set(servers.filter((s) => from(folder, s.name) > 0).map((s) => s.name[0]));
+  assert.equal(sizes.size, 1, [...sizes].join());
+  assert.equal(logged(folder, 'read') + logged(folder, 'check'), sizes.has('s') ? 7 : 30);
+  await Promise.all(servers.map((s) => s.server.end()));
+}));
+
+test('a storm of restarts, each killed at another moment, stays inside one window', () => inFolder(async (folder) => {
+  const limits = [1000, 1000, 25];
+  let n = 0;
+  const lane = async (): Promise<void> => {
+    for (let i = 0; i < 6; i += 1) {
+      const s = start(folder, `r${n += 1}`, limits), work = s.work(50);
+      // Some die before they are up, some in the middle of their reads.
+      if (i % 3 > 0) await s.ready;
+      await new Promise((r) => setTimeout(r, i * 7));
+      await s.kill(); await work;
+    }
+  };
+  await Promise.all([lane(), lane(), lane()]);
+  const last = start(folder, 'last', limits);
+  await last.work(40);
+  const all = logged(folder, 'read') + logged(folder, 'check');
+  // A place that a killed server took before it sent stays taken.
+  assert.ok(all <= 25 && all >= 10, `${all} requests`);
+  assert.ok((await last.work(2)).every((c) => c === 'RATE_LIMITED' || c === 'Unknown tool'));
+  assert.equal(logged(folder, 'read') + logged(folder, 'check'), all);
+  await last.end();
 }));

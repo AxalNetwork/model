@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Clock } from '../contracts.ts';
 import type { BudgetLedger } from '../../../src/ledger/index.ts';
 import { brokerRendering, engineAuthorization, ledgerBudget, type EnginePortOptions } from '../host/index.ts';
-import { assertSeparated, coreOperations, createConnector, createHttpTransport, createRegistry, CredentialHost, parseProfile, RequestQuota, credentialBinding, SharedState, type AuditPort, type Connector, type PermissionEvidencePort, type SecretStore } from '../index.ts';
+import { assertSeparated, coreOperations, createConnector, createHttpTransport, createRegistry, CredentialHost, parseProfile, parseRatePolicy, RequestQuota, credentialBinding, SharedState, type AuditPort, type Connector, type PermissionEvidencePort, type SecretStore } from '../index.ts';
 
 export type Host = Omit<EnginePortOptions, 'project' | 'clock'> & {
   /** All profiles that this host keeps, so that it can see whether two projects overlap. */
@@ -20,6 +20,8 @@ export type Host = Omit<EnginePortOptions, 'project' | 'clock'> & {
   /** For example `commandVault('macos', { env: { HOME } })`. */
   store: SecretStore;
   evidence?: PermissionEvidencePort;
+  /** How many requests may go out for each account and environment. The only place where that is said. */
+  ratePolicies: readonly unknown[];
   /** A file outside the repository that all processes of this host share. */
   statePath: string;
   /** Another shared file: the request budget. It belongs in a backup, because without it every limit starts again. */
@@ -35,13 +37,13 @@ export type Host = Omit<EnginePortOptions, 'project' | 'clock'> & {
 };
 
 export async function openProject(host: Host): Promise<{ connector: Connector; credentials: CredentialHost; quota: RequestQuota; close: () => void }> {
-  const { profiles: given, project, manifests, owners, store, evidence, statePath, quotaPath, maxRequests, maxChecks, money, fetch, cursorKey, clock, audit, ...engine } = host;
+  const { profiles: given, project, manifests, owners, store, evidence, ratePolicies, statePath, quotaPath, maxRequests, maxChecks, money, fetch, cursorKey, clock, audit, ...engine } = host;
   const profiles = given.map(parseProfile);
   assertSeparated(profiles);
   const profile = profiles.find((p) => p.project === project);
   if (!profile) throw new Error('there is no profile for this project');
   const transport = createHttpTransport({ fetch });
-  const state = new SharedState(statePath, clock);
+  const state = new SharedState(statePath, clock, ratePolicies.map(parseRatePolicy));
   let quota: RequestQuota | null = null;
   const close = (): void => { quota?.dispose(); state.close(); };
   try {

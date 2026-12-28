@@ -149,13 +149,13 @@ test('every field of every operation: the wrong type voids the answer, and a mis
 
 test('a failed read gives evidence too, and it does not verify as a pass', async () => {
   const w = new ConnectorWorld(), { op } = operationOf('d1.list');
-  const read = (fault: ConnectorWorld['mock']['fault']) => { w.mock.fault = fault; const { profile } = w.connect(); return observe(op.id, [{ input: sampleInput(op) as never, next: false }], { profile, transport: w.mock, open: (t) => w.connect({ host: { rest: t, graphql: t } }).connector }, { key: randomBytes(32), synthetic: true }); };
+  const read = (fault: ConnectorWorld['mock']['fault']) => { w.mock.fault = fault; const { profile } = w.connect(); return observe(op.id, [{ input: sampleInput(op) as never, next: false }], { profile, transport: w.mock, open: (t) => w.connect({ rate: {}, host: { rest: t, graphql: t } }).connector }, { key: randomBytes(32), synthetic: true }); };
   const faults: [string, NonNullable<ConnectorWorld['mock']['fault']>][] = [
     ['PROVIDER_AUTH', () => json({ success: false, errors: [{ code: 9109, message: 'Unauthorized for account api-prod-db' }] }, 403)], ['RATE_LIMITED', () => json({}, 429, { 'retry-after': '7' })], ['TRANSPORT_FAILED', () => { throw new Error('ECONNRESET api-prod-db'); }],
     ['RESPONSE_MALFORMED', () => ({ status: 200, headers: {}, body: Buffer.from('<html>api-prod-db</html>') })], ['RESPONSE_DRIFT', () => json({ success: true, errors: [], result: [{ uuid: 5, name: 'api-prod-db' }], result_info: { page: 1, total_count: 1 } })], ['PROVIDER_UNAVAILABLE', () => json({}, 503)],
   ];
   for (const [want, fault] of faults) {
-    // Each has a world of its own, because a pause holds for the next read too.
+    // Each has a count of its own, because a pause holds for the next read too.
     const b = await read(fault);
     assert.equal(b.seen[0]?.code, want);
     assert.ok(!JSON.stringify(b).includes('api-prod-db'), want);
