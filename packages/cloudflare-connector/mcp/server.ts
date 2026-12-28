@@ -109,8 +109,8 @@ export class McpSession {
     if (this.#running.has(id)) return failure(id, new RpcError(-32600, 'This request id is in use'));
     if (!isObject(params)) return failure(id, new RpcError(-32602, 'Invalid params'));
     const timed = TIMED.includes(method), leftMs = this.#o.callMs - waitedMs;
-    // It waited until nobody expects it any more, so nothing is sent for it.
-    if (timed && leftMs <= 0) return this.#late(id, method, params);
+    // After its wait it could hardly finish in time, so nothing is sent for it. A request costs a place also when nobody gets the answer.
+    if (timed && waitedMs > 0 && leftMs <= Math.min(1000, this.#o.callMs / 5)) return this.#late(id, method, params);
     if (this.#running.size >= this.#o.maxInFlight) return failure(id, new RpcError(-32603, 'Too many requests are running'));
     const stop = new AbortController();
     this.#running.set(id, stop);
