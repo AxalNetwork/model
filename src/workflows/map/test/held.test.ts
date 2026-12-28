@@ -132,9 +132,16 @@ const CASES: Record<string, [held: boolean, body: string]> = {
   bothOwn: [false, `${S} const b = await c.req.json(); await mustOwn(c.env, ${A}, user.id); if (b.other) await mustOwn(c.env, b.other, user.id); ${DEL('b.other')}`],
   upsertOwnKey: [true, `${S} const b = await c.req.json(); await c.env.DB.prepare('INSERT INTO research_answers (project_id, owner_user_id, answer) VALUES (?, ?, ?) ON CONFLICT(owner_user_id) DO UPDATE SET answer = excluded.answer').bind(null, user.id, b.answer).run();`],
   upsertWhereOr: [false, `${S} const b = await c.req.json(); await c.env.DB.prepare('INSERT INTO research_answers (id, owner_user_id, answer) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET answer = excluded.answer WHERE research_answers.owner_user_id = excluded.owner_user_id OR answer IS NULL').bind(b.id, user.id, b.answer).run();`],
+  rowNoAwait: [false, `${S} const mine = ${MINE().replace('await ', '')}; if (!mine) ${NO}; ${DEL(A)}`],
+  forceOr: [false, `${S} const b = await c.req.json(); const mine = ${MINE()}; if (!(b.force || mine)) return c.json({ code: 'already_gone' }, 409); ${DEL(A)}`],
+  // Known limits: a list may be empty, and what another module returns is not followed
+  loopEmpty: [false, `${S} const b = await c.req.json(); for (const one of b.list) { const mine = ${MINE()}; if (!mine) ${NO}; console.log(one); } ${DEL(A)}`],
+  memberElsewhere: [false, `const member = await loadFar(c, c.req.query('user')); ${DEL(`${A}, member.id`, 'DELETE FROM research_answers WHERE id = ? AND owner_user_id = ?')}`],
+  sameBranch: [false, `${S} const b = await c.req.json(); if (b.kind === 'one') { const mine = ${MINE()}; if (!mine) ${NO}; ${DEL(A)} }`],
   // A status that says nothing about rights is weighed in the same way.
   lateState: [false, `${S} ${DEL(A)} const mine = ${MINE()}; if (!mine) return c.json({ code: 'already_gone' }, 409);`],
   thrownState: [false, `${S} const mine = ${MINE()}; try { if (!mine) throw new HTTPException(409, { message: 'gone' }); } catch (e) { console.log(e); } ${DEL(A)}`],
+  thrownPlain: [false, `${S} const mine = ${MINE()}; try { if (!mine) throw new Error('nothing here'); } catch (e) { console.log(e); } ${DEL(A)}`],
   memberOfCompany: [true, `${S} ${GUARD} ${DEL(P, 'DELETE FROM company_notes WHERE company_id = ?')}`],
 };
 const HELPERS = `
@@ -146,6 +153,7 @@ async function whyNot(env, id, userId) { const row = await env.DB.prepare('SELEC
 async function findMember(env, id) { return env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(id).first(); }
 async function canReadLogged(env, projectId, user, row) { console.log(row); const hit = await env.DB.prepare('SELECT 1 AS yes FROM project_members WHERE project_id = ? AND user_id = ?').bind(projectId, user.id).first(); return hit !== null; }
 async function loadMember(c, id) { const token = c.req.header('x-session'); if (!token) throw new HTTPException(401, { message: 'x' }); return c.env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(id).first(); }
+async function loadFar(c, id) { const token = c.req.header('x-session'); if (!token) throw new HTTPException(401, { message: 'x' }); return directory.find(id); }
 async function both(c) { const token = c.req.header('x-session'); if (!token) throw new HTTPException(401, { message: 'x' }); const user = await c.env.DB.prepare('SELECT user_id AS id FROM user_sessions WHERE token = ?').bind(token).first(); const target = await c.env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(c.req.query('user')).first(); return { user, target }; }
 `;
 const SQL = `CREATE TABLE votes (id INTEGER PRIMARY KEY, project_id INTEGER, workspace_id INTEGER, deal_id INTEGER, answer_id INTEGER, target_id INTEGER, user_id INTEGER);
@@ -161,7 +169,7 @@ CREATE TABLE market_risk (id INTEGER PRIMARY KEY, analysis_id INTEGER REFERENCES
 `;
 /** The source shows that nothing ties the row to who asks. */
 const SURE = [
-  'destructDefault', 'computedNames', 'loopIds', 'promiseAll', 'invertedOr', 'helperIgnoredNull', 'leftJoin', 'orWhere', 'notOwner', 'notOwnerAnd',
+  'destructDefault', 'computedNames', 'loopIds', 'promiseAll', 'helperIgnoredNull', 'leftJoin', 'orWhere', 'notOwner', 'notOwnerAnd',
   'notExists', 'existsFree', 'union', 'numbered', 'batch', 'otherTenantSub', 'insertBodyTenant', 'guardedLoader', 'targetOfPair', 'contextHeader',
   'tokenColumn', 'roleOnly', 'uiOnly', 'twoLoads', 'twoParents', 'siblingAnalysis', 'inverted409', 'existsRow', 'okFalse200', 'actorPlain',
 ];
@@ -170,7 +178,7 @@ const { graph } = await bench.build(tree, { conventions });
 const options = { graph, source: blobsOf(tree) };
 const of = async (name: string): Promise<RowTie> => (await rowTies(await traceWorkflow({ method: 'POST', path: `/api/research/10/answers/1/${name}` }, options), options)).rows.at(-1)!;
 /** Near misses that are still called held, each with its reason in docs/workflows/VALUES.md. One that gets better has to leave this list. */
-const LIMITS = ['bookmarkSub'];
+const LIMITS = ['bookmarkSub', 'loopEmpty', 'memberElsewhere'];
 
 test('held with complete evidence is said only where the source shows it', async () => {
   const got: string[] = [], missed: string[] = [], sure: string[] = [];
@@ -182,7 +190,7 @@ test('held with complete evidence is said only where the source shows it', async
     if (!held && ['no-check', 'other-value', 'role-only'].includes(row.verdict) && row.evidence === 'complete') sure.push(name);
     if (row.evidence === 'incomplete') assert.ok(row.open.length > 0, name);
   }
-  assert.equal(Object.keys(CASES).length, 106);
+  assert.equal(Object.keys(CASES).length, 112);
   assert.deepEqual([missed, got], [[], LIMITS]);
   assert.deepEqual(sure, SURE);
 });

@@ -4,7 +4,48 @@
 [`values.ts`](../../src/workflows/map/values.ts) reads one function, [`statements.ts`](../../src/workflows/map/statements.ts) puts each value beside its mark in the SQL text, and
 [`origin.ts`](../../src/workflows/map/origin.ts) joins functions: argument to parameter, call to return. What is not followed stays unknown, with its reason and the exact expression.
 
-## Before and after
+## What `held` needs
+
+A value that chooses the row is who asks, or it was compared and somebody who fails the comparison gets no further. The second part is read from the source and not assumed:
+
+| Condition | Near miss that is not `held` |
+| --- | --- |
+| The refusal is sure to meet whoever lacks the row. Every test on the way to it is worked out for that person | `!mine && body.strict`, `if (mine) return 403`, `!body.title \|\| used`, a `case` |
+| It comes before the write, ends the request, and nothing swallows it | A `return` in a callback, a `catch` that goes on |
+| The caller uses what the helper says, and waits for it. "No" can be nothing, `ok: false` or a word | `!canRead(…)` without `await`, `!result` for `{ ok: false }` |
+| It was this call of the helper | `load(a)` is checked and `load(b)` is changed |
+| A person without the row gets no row | `COUNT(*)`, `EXISTS`, `.all()`, a list from `Promise.all` |
+| The comparison in the statement has to match | `(owner = ?) = 0`, `CASE`, one arm of a `UNION`, a scalar query of a role |
+| An insert cannot take over a row | `ON CONFLICT(id) DO UPDATE` without the holder in the key or the condition, `OR REPLACE` |
+| The column says whose the row is | `updated_by_user_id`, `actor_user_id`, `page_token` |
+| The two columns name the same thing. A foreign key of the column decides before a similar name | `target_id` in two tables, the keys of `companies` and `projects` |
+
+If one of them is not shown, the row is `unsettled`, or the verdict has incomplete evidence and `open` says why. A new row that is the caller's and points to another record that nobody checked stays `held`, with incomplete evidence.
+[112 handlers](../../src/workflows/map/test/held.test.ts) pin this, 89 of them from an independent reading that found 51 of 82 near misses wrongly `held`.
+
+## Stricter rules, before and after
+
+StudioOS at the same commit and graph as below: every fourth changing endpoint, 701 of 2,804 (`sweep 0/4`). The other three quarters were not measured with the final rules.
+
+| | `held` | of it with complete evidence | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Updates and deletes before | 884 | 884 | 135 | 224 | 19 | 102 | 507 |
+| Updates and deletes after following | 789 | 789 | 135 | 226 | 24 | 92 | 605 |
+| New rows before | 1,270 | 1,270 | 0 | 223 | 40 | 179 | 1,346 |
+| New rows after following | 810 | 578 | 0 | 231 | 30 | 161 | 1,826 |
+
+**`held` with complete evidence fell by 11% for updates and deletes, and by 54% for new rows.** That is meant. These rows are not shown to be wrong; their check is not shown.
+
+- 592 rows went from `held` to `unsettled`. The most frequent reason, for 363 of them, is a project that was compared without a refusal that this tool could follow. One pattern behind it is a scope helper that is given its check as an argument.
+- 52 went to `role-only` or `no-check`, 51 of them new rows; an actor column alone no longer makes a row the caller's. 51 of them have incomplete evidence.
+- 232 new rows stay `held` with incomplete evidence, because they also point to a record that no check was shown for.
+- 89 rows are `held` now and were not before, 72 with complete evidence. Nobody has read them one by one. The caller's use of a helper's answer is read now, and a value is followed through the one call that is meant.
+- All 105 `other-value` and `no-check` changes of owned rows in this quarter have incomplete evidence. They are questions and not findings.
+- The sweep tables in [README.md](README.md#every-changing-endpoint-of-studioos) are from before these rules.
+
+## Following values, before and after
+
+This is the measurement of the work that followed values, before the stricter rules above. Its `held` counts are too high for the reasons in that section.
 
 StudioOS at `2a85ae8db3306a75749bc232564cf662d1b6e39a`, the same graph (`sha256:cab5bd1c…`), all 2,804 changing endpoints. "Before" is `cf893eb`, and was reproduced byte for byte before the work started.
 
@@ -24,6 +65,8 @@ Adding `other-value` and `no-check` with incomplete evidence, which are open que
 - **It costs time.** For the 120 sampled endpoints of [CHAINS.md](CHAINS.md), four parts side by side, p95 went from 2.6 s to between 2.8 and 3.1 s in four runs. The middle stayed under 0.5 s.
 
 ## Checked by others
+
+These readings are older than the stricter rules, and were not repeated for them.
 
 Two rounds, each with 30 places that were `unsettled` before, picked by a fixed seed in groups of one verdict. Reviewers were fresh model sessions of the same account. They got the definitions, the source and the place, and not the verdict.
 **This is a second reading, not independent human approval.**
@@ -46,13 +89,13 @@ What the rounds changed:
 
 ## Reasons
 
-| Kind | Meaning | Updates and deletes now |
+| Kind | Meaning | Updates and deletes before the stricter rules |
 | --- | --- | ---: |
 | `call` | The function that gives the value is not in the repository, not resolved or not read | 472 |
 | `caller` | A parameter that the caller does not give, or whose caller is not known | 258 |
 | `framework` | A value that the framework sets | 5 |
 | `object` | A field that the object does not show, or one with a worked-out name | 163 |
-| `branch` | It is a checked value on some ways only, or in one of several tables | 204 |
+| `branch` | It is a checked value on some ways only or in one of several tables, or it was compared without a refusal that was shown | 204 |
 | `statement` | The values are not beside the statement, or its text is built at run time | 75 |
 | `syntax` | An expression that is not read | 0 |
 | `name` | A name with no value in this file | 26 |
@@ -87,7 +130,7 @@ One change can have several. Before this work the reasons had no kinds, and the 
 | Which way of a branch runs | Every way counts. If they disagree, the weakest is reported, and the evidence is `incomplete` |
 | The order of two writes to one name in different branches | Both stay |
 | A row that was read by a value which is not followed | None of its fields is taken as unchecked |
-| A helper that says whether a row exists | It counts as a right only if it ends there. How the caller uses the answer is not compared |
+| A helper that says whether a row exists | It counts when the caller refuses on that answer. Beyond four steps, or with an answer of another shape, it is `branch` |
 | A check of one element of a list | It says nothing about the others: `branch` |
 | Recursion, more than 16 steps, more than 12 ways | `limit` |
 | SQL whose text is only known at run time | `statement` |
@@ -96,6 +139,16 @@ One change can have several. Before this work the reasons had no kinds, and the 
 
 A name such as `user` or `projectId`; a check of a role, for a row of somebody; a check in the browser; a check after the write; a check that only some requests meet; a value that was mixed with the checked one.
 The [tests](../../src/workflows/map/test/values.test.ts) pair constructs with a near miss of this list that must not be `held`.
+
+## Limits of `held`
+
+- **Any relation counts.** `id IN (SELECT answer_id FROM votes WHERE user_id = ?)` holds the row, although anybody may be able to vote. Which tables give a right is not known here. This is the one near miss of the 82 that is still `held` with complete evidence, and a test pins it.
+- **A check in the same branch as its write** is not joined with that write, so such a row is open and not `held`.
+- **Two rights in one test**, as in `!isOwner && !isMember`, hold the row only if both look at the same record.
+- **A helper that can answer with 401 is taken for the sign-in when what it returns cannot be followed**, also if it was asked for another person.
+- **A refusal inside a loop is taken to run.** With an empty list it does not.
+
+The first and the last two are still `held` with complete evidence. The test keeps them in a list of their own, which fails when one of them gets better.
 
 ## Limits of the method
 

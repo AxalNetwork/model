@@ -697,12 +697,14 @@ export class SourceFile {
       const mark = [...out.marks, ...out.ties].find((one) => one.place.startByte === denied.at)?.on;
       return new Set(mark?.from === 'sql' ? [`sql ${mark.at}`] : mark?.from === 'call' ? [`call ${mark.key}`] : mark?.from === 'param' ? [`param ${mark.index}`] : []);
     };
+    /** The last tests looked at what was denied, whatever came of it. */
+    let met = false;
     /** What an expression comes to for somebody who was denied. Any other right is taken as not held, and what is not known stays `null`. */
     const value = (given: ts.Expression, denied: Denied, near: ReadonlySet<string>, depth = 12): Come => {
       const node = strip(given);
       if (depth < 0) return null;
       const next = (one: ts.Expression): Come => value(one, denied, near, depth - 1);
-      if (denied.on === 'mark' && byte(node) === denied.at && ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.EqualsEqualsToken && node.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) return /^!/.test(node.operatorToken.getText(source)) ? 'yes' : 'no';
+      if (denied.on === 'mark' && byte(node) === denied.at && ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.EqualsEqualsToken && node.operatorToken.kind <= ts.SyntaxKind.ExclamationEqualsEqualsToken) { met = true; return /^!/.test(node.operatorToken.getText(source)) ? 'yes' : 'no'; }
       if (ts.isStringLiteralLike(node)) return node.text ? 'word' : 'null';
       if (ts.isNumericLiteral(node)) return Number(node.text) ? 'yes' : 'zero';
       if (node.kind === ts.SyntaxKind.TrueKeyword) return 'yes';
@@ -745,13 +747,14 @@ export class SourceFile {
         return only ? next(only) : fromRoot(node, denied, near);
       }
       if (ts.isCallExpression(node)) {
-        if (denied.on === 'call' && this.key(node) === denied.key) return denied.as === 'nothing' ? 'null' : denied.as;
+        if (denied.on === 'call' && this.key(node) === denied.key) { met = true; return denied.as === 'nothing' ? 'null' : denied.as; }
         const text = node.expression.getText(source);
         if (/^(?:Number|String|Boolean|parseInt)$/.test(text) && node.arguments[0]) { const inner = next(node.arguments[0]); return text === 'Boolean' ? (holds(inner) === null ? null : holds(inner) ? 'yes' : 'no') : text === 'String' ? (inner === 'word' ? inner : null) : inner === 'null' ? 'zero' : inner; }
         if (text === 'Promise.all') return 'yes';
         const method = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : '';
         const on = method ? (node.expression as ts.PropertyAccessExpression).expression : null;
         if (on && denied.on === 'row' && ['first', 'all', 'raw'].includes(method) && read.prepared(on)?.includes(denied.at)) {
+          met = true;
           if (!waited(node)) return null;
           return method === 'all' ? (always(denied.at) ? null : 'answer') : method === 'raw' ? 'empty' : always(denied.at) ? (node.arguments.length ? 'zero' : 'counts') : 'null';
         }
@@ -783,8 +786,9 @@ export class SourceFile {
     /** A name that is taken apart, as in `const { ok } = await check()` or `const [row] = …`. */
     const fromRoot = (node: ts.Expression, denied: Denied, near: ReadonlySet<string>): Come => {
       const found = read.rootOf(node);
-      if (denied.on === 'call' && found.from === 'call' && found.key === denied.key) return denied.as === 'nothing' ? 'null' : !found.path.length ? denied.as : /^(?:ok|allowed)$/.test(found.path.join('.')) && denied.as === 'not-ok' ? 'no' : null;
+      if (denied.on === 'call' && found.from === 'call' && found.key === denied.key) { met = true; return denied.as === 'nothing' ? 'null' : !found.path.length ? denied.as : /^(?:ok|allowed)$/.test(found.path.join('.')) && denied.as === 'not-ok' ? 'no' : null; }
       if (denied.on === 'row' && found.from === 'sql' && found.at === denied.at) {
+        met = true;
         if (found.path.includes('[]')) return null;
         const kind = texts.get(denied.at);
         if (kind?.method === 'all') return found.path.at(-1) === '()' ? 'answer' : found.path.at(-1) === 'results' ? 'empty' : null;
@@ -807,7 +811,7 @@ export class SourceFile {
     for (const key of deciding) if (calls.has(key)) for (const as of ['nothing', 'not-ok', 'word'] as const) all.push({ on: 'call', key, as });
     for (const denied of all) {
       const near = about(denied);
-      for (const { shown, tests } of waiting) { if (!tests.length) continue; const is = reached(tests, denied, near); if (is === true) shown.sure.push(denied); else if (is === null && tests.some((one) => one !== null && value(one.test, denied, near) !== value(one.test, NOBODY, near))) shown.open.push(denied); }
+      for (const { shown, tests } of waiting) { if (!tests.length) continue; met = false; const is = reached(tests, denied, near); if (is === true) shown.sure.push(denied); else if (is === null && met) shown.open.push(denied); }
       // The ways out in their order. The first one that is surely taken ends the function.
       const given = new Set<No | null>();
       let ended = false;
@@ -827,7 +831,6 @@ export class SourceFile {
 type Test = { test: ts.Expression; is: boolean } | null;
 /** What an expression comes to. `counts` is the one row of a count, `answer` what `.all()` gives, `empty` a list with nothing in it. */
 type Come = 'null' | 'zero' | 'no' | 'yes' | 'word' | 'not-ok' | 'counts' | 'answer' | 'empty' | null;
-const NOBODY: Denied = { on: 'mark', at: -1 };
 const holds = (come: Come): boolean | null => (come === null ? null : !['null', 'zero', 'no'].includes(come));
 /** Whether two values are the same one. A person or a text that is known to be there is not nothing. */
 const alike = (one: Come, other: Come): boolean | null => {
