@@ -10,7 +10,7 @@ import { sqlSlots, type SqlPart, type SqlSlot } from '../../graph/index.ts';
 import { either, functionOf, readPath, strip, type Root, type Values } from './values.ts';
 
 export interface Given { root: Root; /** Any number of values like it. */ many?: true }
-export interface Placed { slots: (SqlSlot & { root: Root })[]; /** Values that go into a part made at run time, so their column is not known. */ unplaced: number }
+export interface Placed { slots: (SqlSlot & { root: Root; /** The comparison need not hold for the row to be chosen. */ loose?: true })[]; /** Values that go into a part made at run time, so their column is not known. */ unplaced: number }
 /** Most ways to write the values of one statement. */
 const WAYS = 8;
 
@@ -18,6 +18,7 @@ const WAYS = 8;
 export function place(text: string, given: readonly Given[], template = false): Placed | null {
   const read = sqlSlots(text, template);
   if (!read) return null;
+  loosen(text, template, read);
   const { parts, slots } = read;
   const any = (list: readonly Given[]): Root => either(list.map((one) => one.root));
   if (parts === null) {
@@ -38,6 +39,37 @@ export function place(text: string, given: readonly Given[], template = false): 
   const hidden = over.length > 0 && holes.some((part) => 'hole' in part && part.hole === 'other');
   return { slots: parts.flatMap((part) => ('slot' in part && values.has(part) ? [{ ...part.slot, root: element(part.slot, values.get(part)!) }] : [])), unplaced: hidden ? over.length : 0 };
 }
+/**
+ * `(owner = ?) = 0`, `CASE WHEN owner = ? …`, `'admin' = (SELECT role …)` and one arm of a `UNION` choose rows that do not
+ * meet the comparison too. The value then counts as one of any other comparison.
+ */
+function loosen(text: string, template: boolean, { slots, parts }: { slots: SqlSlot[]; parts: SqlPart[] | null }): void {
+  const bare = text.replace(/'(?:[^']|'')*'|--[^\n]*|\/\*[\s\S]*?\*\//g, (one) => (one[0] === "'" ? `'${'x'.repeat(one.length - 2)}'` : ' '.repeat(one.length)));
+  const marks = [...bare.matchAll(template ? /\?(\d*)|\u0001/g : /\?(\d*)/g)];
+  const all = /\b(?:UNION|EXCEPT|INTERSECT)\b/i.test(bare);
+  for (const [i, mark] of marks.entries()) {
+    const slot = slots[mark[1] ? Number(mark[1]) - 1 : i];
+    if (!slot || slot.use !== 'where' || (parts === null && !mark[1])) continue;
+    if (all || weak(bare, mark.index)) Object.assign(slot, { op: 'other', loose: true });
+  }
+}
+/** The brackets around a place, innermost first, and whether what stands around them asks for something else than a match. */
+const weak = (text: string, at: number): boolean => {
+  const before = text.slice(0, at);
+  if ((before.match(/\bCASE\b/gi)?.length ?? 0) > (before.match(/\bEND\b/gi)?.length ?? 0)) return true;
+  for (let i = at - 1, depth = 0; i >= 0; i -= 1) {
+    if (text[i] === ')') depth += 1;
+    if (text[i] !== '(' || depth-- > 0) continue;
+    depth = 0;
+    let end = i;
+    for (let open = 0; end < text.length; end += 1) { if (text[end] === '(') open += 1; if (text[end] === ')' && (open -= 1) === 0) break; }
+    const [left, right, inner] = [text.slice(0, i).trimEnd(), text.slice(end + 1), text.slice(i + 1, end)];
+    // A function such as `LOWER(?)` stands in a comparison of its own.
+    if (/^\s*SELECT\b/i.test(inner)) { if (/=$/.test(left) && !/[\w"`\])]\s*=$/.test(left)) return true; }
+    else if (/[=<>]|\bIS\b|\bIN\b/i.test(inner) && (/^\s*(?:[=<>!+*/-]|IS\b|IN\b|NOT\b)/i.test(right) || /[=<>+*/-]$/.test(left))) return true;
+  }
+  return false;
+};
 /** `json_each(?)` gets the text of a list. The column is held to what is in the list. */
 const element = (slot: SqlSlot, root: Root): Root => {
   if (slot.json !== true) return root;

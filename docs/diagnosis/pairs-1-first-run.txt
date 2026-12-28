@@ -1,0 +1,65 @@
+
+All pairs
+
+diagnose: 21 of 60 sides right, 5 of 30 pairs right on both sides. It named a cause 48 times, 15 right. It left 12 open, 6 rightly. p95 0.64 ms
+  WRONG type-error-put-back/left: source-defect, label open
+  WRONG registry-and-neighbour/left: dependency-incompatibility, label infrastructure
+  WRONG registry-and-neighbour/right: dependency-incompatibility, label open
+  WRONG registry-incident/left: dependency-incompatibility, label open
+  WRONG registry-incident/right: dependency-incompatibility, label infrastructure
+  WRONG refused-with-or-without-build/right: release-step, label open
+  WRONG built-then-what/left: source-defect, label open
+  WRONG artifact-of-the-base/right: release-step, label open
+  WRONG bundle-two-changes/left: source-defect, label dependency-incompatibility
+  WRONG refused-after-settings-change/right: release-step, label configuration-regression
+  WRONG released-version-wrong/left: source-defect, label open
+  WRONG released-version-wrong/right: source-defect, label stale-checkout
+  WRONG identity-ledger/left: source-defect, label migration-drift
+  WRONG identity-ledger/right: source-defect, label open
+  WRONG ledger-of-another-commit/left: source-defect, label open
+  WRONG ledger-of-another-commit/right: source-defect, label migration-drift
+  WRONG ledger-read-too-late/left: source-defect, label migration-drift
+  WRONG ledger-read-too-late/right: source-defect, label open
+  WRONG old-files-on-disk/left: source-defect, label open
+  WRONG old-files-on-disk/right: source-defect, label stale-checkout
+  WRONG settings-put-back/left: source-defect, label configuration-regression
+  WRONG settings-put-back/right: source-defect, label open
+  WRONG neighbour-rolled-back/left: source-defect, label open
+  WRONG neighbour-rolled-back/right: source-defect, label other-deployment
+  WRONG two-at-once/left: source-defect, label other-deployment
+  WRONG two-at-once/right: source-defect, label configuration-regression
+  WRONG only-settings-changed/left: source-defect, label open
+  WRONG only-settings-changed/right: source-defect, label configuration-regression
+  WRONG settings-suspected/left: source-defect, label configuration-regression
+  WRONG settings-suspected/right: source-defect, label open
+  WRONG type-error-lockfile/left: source-defect, label open
+  WRONG module-missing/left: source-defect, label dependency-incompatibility
+  WRONG module-missing/right: source-defect, label open
+  OPEN  queued-forever/left: open, label infrastructure
+  OPEN  disk-full-whose-fault/left: open, label source-defect
+  OPEN  disk-full-whose-fault/right: open, label infrastructure
+  OPEN  apply-fails/left: open, label source-defect
+  OPEN  deployed-before-or-after/left: open, label other-deployment
+  OPEN  put-back-passes-but-retry/left: open, label source-defect
+explainFailure: 44 of 60 sides right, 16 of 30 pairs right on both sides. It named a cause 25 times, 22 right. It left 35 open, 22 rightly. p95 0.90 ms
+  WRONG refused-after-settings-change/right: release-step, label configuration-regression
+  WRONG deployed-before-or-after/left: unstable-check, label other-deployment
+  WRONG deployed-before-or-after/right: unstable-check, label open
+  OPEN  registry-incident/right: open, label infrastructure
+  OPEN  lost-on-which-attempt/left: open, label infrastructure
+  OPEN  disk-full-whose-fault/left: open, label source-defect
+  OPEN  artifact-of-the-base/left: open, label release-step
+  OPEN  bundle-two-changes/right: open, label source-defect
+  OPEN  apply-fails/left: open, label source-defect
+  OPEN  settings-put-back/left: open, label configuration-regression
+  OPEN  neighbour-rolled-back/right: open, label other-deployment
+  OPEN  two-at-once/left: open, label other-deployment
+  OPEN  two-at-once/right: open, label configuration-regression
+  OPEN  only-settings-changed/right: open, label configuration-regression
+  OPEN  settings-suspected/left: open, label configuration-regression
+  OPEN  install-breaks/left: open, label dependency-incompatibility
+
+Pairs whose author was sure
+
+diagnose: 20 of 52 sides right, 5 of 26 pairs right on both sides. It named a cause 42 times, 15 right. It left 10 open, 5 rightly. p95 0.16 ms
+explainFailure: 40 of 52 sides right, 15 of 26 pairs right on both sides. It named a cause 22 times, 21 right. It left 30 open, 19 rightly. p95 0.40 ms

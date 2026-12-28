@@ -10,8 +10,12 @@ export { assertSeparated, describeRead, OUTSIDE, parseProfile } from './security
 export { CredentialHost, manifestDigest, signManifest, verifyToken, type CredentialHostOptions, type CredentialManifest, type LeaseView, type PermissionEvidence, type PermissionEvidencePort, type SecretStore, type SignedManifest } from './security/credentials.ts';
 export { commandVault, type CommandVaultOptions } from './security/vault.ts';
 export { credentialBinding, RequestQuota, type QuotaScope, type QuotaView } from './security/quota.ts';
-export { MemoryCredentialState, MemoryRate, RATE_WINDOW_MS, SharedState, type CredentialState } from './security/rate.ts';
+export { parseRatePolicy, RATE_DEFAULTS, RATE_WINDOW_MS, ratePolicyDigest, type RatePolicy } from './security/policy.ts';
+export { changeRatePolicy, MemoryCredentialState, MemoryRate, SharedState, type CredentialState, type RateView } from './security/rate.ts';
 export { createHttpTransport } from './transport/http.ts';
 export { nodeIdOf, readInventory, reconcile, staleSources, type Conflict, type CoverageGap, type Gap, type Intended, type Inventory, type InventoryEdge, type InventoryNode, type InventorySource } from './inventory/inventory.ts';
-export { callTool, functionTools, localSystemRule, runFunctionCall, toolName, toolPin, toolPins, toolsOf, type Tool, type ToolResult } from './mcp/tools.ts';
-export { McpSession, serveStdio, type McpOptions, type StdioOptions } from './mcp/server.ts';
+export { compareInventories, impactOf, reconcileBindings, unreferenced, type BindingState, type Doubt, type Impact, type IntendedBinding, type InventoryDifference, type NodeChange, type Unreferenced } from './inventory/relations.ts';
+export { callTool, functionTools, localSystemRule, runFunctionCall, toolName, toolPin, toolPins, toolsOf, type FunctionTool, type Tool, type ToolChoice, type ToolPins, type ToolResult } from './mcp/tools.ts';
+export type { DiscoveryLimits } from './mcp/discovery.ts';
+export { McpSession, type McpOptions } from './mcp/server.ts';
+export { serveStdio, type StdioOptions, type StdioReport } from './mcp/stdio.ts';

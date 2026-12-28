@@ -40,8 +40,11 @@ export const originText = (origin: Origin): string => {
   }
 };
 
+/** Of a function that is called at several places, the one call that is meant: the caller and the call in it. */
+export type Pins = ReadonlyMap<string, { from: string; key: string }>;
+const NO_PINS: Pins = new Map();
 export interface Body { id: string; facts: FunctionFacts; calls: Map<string, GraphEdge>; targets: Map<string, GraphEdge[]>; place(at: { startLine: number; endLine: number; startByte: number; endByte: number }): SourceRef }
-interface Site { from: string; call: CallFact }
+export interface Site { from: string; call: CallFact }
 const DEPTH = 16;
 /** Most values that one name is followed to. More would say nothing a reader can use. */
 const WIDTH = 12;
@@ -60,6 +63,8 @@ export class Origins {
   private readonly sites: Map<string, Site[]>;
   private readonly entries: ReadonlySet<string>;
   private readonly known = new Map<string, Origin[]>();
+  /** Rows of a function that is called at several places, by the name of one call. */
+  readonly pinned = new Map<string, { row: string; pins: Pins }>();
   private steps = 0;
   private constructor(bodies: Map<string, Body>, sites: Map<string, Site[]>, entries: Set<string>) { this.bodies = bodies; this.sites = sites; this.entries = entries; }
 
@@ -79,13 +84,13 @@ export class Origins {
   }
 
   /** Every value that `root` can have when this route runs. */
-  resolve(id: string, root: Root): Origin[] {
-    const key = `${id} ${JSON.stringify(root)}`;
+  resolve(id: string, root: Root, pins: Pins = NO_PINS): Origin[] {
+    const key = `${id} ${JSON.stringify(root)}${this.pinText(pins)}`;
     let found = this.known.get(key);
-    if (!found) { this.steps = STEPS; found = this.follow(id, root, DEPTH, []); if (this.steps < 0) found = [unknown('limit', 'a value with too many ways to follow')]; this.known.set(key, found); }
+    if (!found) { this.steps = STEPS; found = this.follow(id, root, DEPTH, [], pins); if (this.steps < 0) found = [unknown('limit', 'a value with too many ways to follow')]; this.known.set(key, found); }
     return found;
   }
-  private follow(id: string, root: Root, depth: number, seen: readonly string[], parts = false): Origin[] {
+  private follow(id: string, root: Root, depth: number, seen: readonly string[], pins: Pins, parts = false): Origin[] {
     this.steps -= 1;
     if (this.steps < 0) return [];
     if (depth < 0) return [unknown('limit', 'the value is passed on too often to follow')];
@@ -99,23 +104,27 @@ export class Origins {
         const sets = [...this.bodies.values()].flatMap((body) => body.facts.calls.filter((call) => /^(?:c|ctx|context)\.set$/.test(call.text) && call.words[0] === root.name && call.args[1]).map((call) => ({ body, value: call.args[1]!.root })));
         const here = `${id}~${root.name}.${root.path.join('.')}`;
         const asker = /^(?:user|viewer|actor|caller|me|session|auth)$/i.test(root.name) && /^(?:id|uid|user_id|userId)$/.test(root.path.at(-1) ?? '');
-        if (!asker && sets.length && !seen.includes(here)) return choice(distinct(sets.flatMap(({ body, value }) => this.follow(body.id, readPath(value, root.path), depth - 1, [...seen, here], parts))));
+        if (sets.length && !seen.includes(here)) {
+          const found = choice(distinct(sets.flatMap(({ body, value }) => this.follow(body.id, readPath(value, root.path), depth - 1, [...seen, here], NO_PINS, parts))));
+          // The name says who asks, unless what was put there under it is seen to be something that the request gave.
+          if (!asker || found.some((one) => this.sent(one))) return found;
+        }
         return [asker ? { kind: 'asker' } : unknown('framework', `the context value ${root.name}`)];
       }
       // A text or a hash is made from everything in the object. Nothing else takes an object as one value.
       case 'object': case 'layers': case 'list': {
         const inside = root.from === 'object' ? Object.values(root.fields) : root.from === 'layers' ? root.of : root.items.map((item) => item.root);
         if (!inside.length) return [{ kind: 'literal' }];
-        return parts ? distinct(inside.flatMap((one) => this.follow(id, one, depth - 1, seen, true))) : [unknown('object', root.from === 'list' ? 'a whole list' : 'a whole object')];
+        return parts ? distinct(inside.flatMap((one) => this.follow(id, one, depth - 1, seen, pins, true))) : [unknown('object', root.from === 'list' ? 'a whole list' : 'a whole object')];
       }
-      case 'derived': return [this.made(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen, true))))];
+      case 'derived': return [this.made(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen, pins, true))))];
       case 'outer': {
         const path = id.slice(0, id.indexOf('#') + 1);
         const body = [...this.bodies.values()].find((one) => one.id.startsWith(path) && one.facts.starts.includes(root.at));
-        return body ? this.follow(body.id, root.of, depth - 1, seen, parts) : [unknown('source', 'a value of the function around this one, which was not read')];
+        return body ? this.follow(body.id, root.of, depth - 1, seen, pins, parts) : [unknown('source', 'a value of the function around this one, which was not read')];
       }
-      case 'either': return choice(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen, parts))));
-      case 'sql': return [{ kind: 'row', row: `${id}@${root.at}`, path: root.path }];
+      case 'either': return choice(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen, pins, parts))));
+      case 'sql': return [{ kind: 'row', row: this.rowName(id, root.at, pins), path: root.path }];
       case 'param': {
         const wrapped = root.index > 0 ? this.wrapper(id) : [];
         const sites = [...wrapped, ...(this.sites.get(id) ?? [])];
@@ -124,9 +133,12 @@ export class Origins {
         const here = `${id}#${root.index}.${root.path.join('.')}`;
         // A function that calls itself gives the value it was given.
         if (seen.includes(here)) return [];
-        return distinct(sites.flatMap((site) => {
+        const pin = pins.get(id);
+        const up = new Map([...pins].filter(([one]) => one !== id));
+        const meant = pin ? sites.filter((site) => site.from === pin.from && site.call.key === pin.key) : sites;
+        return distinct((meant.length ? meant : sites).flatMap((site) => {
           const value = site.call.args[root.index]?.root;
-          if (value) return this.follow(site.from, readPath(value, root.path), depth - 1, [...seen, here], parts);
+          if (value) return this.follow(site.from, readPath(value, root.path), depth - 1, [...seen, here], up, parts);
           // An argument that is left out is nothing, when this is a plain call of the function by its name.
           const out = unknown('caller', 'an argument that this caller leaves out', this.bodies.get(site.from)?.place(site.call.place) ?? null, site.call.text);
           return [out.kind === 'unknown' && /[^.]*$/.exec(site.call.text)![0] === /[^#.]*$/.exec(id)![0] ? { ...out, lost: { ...out.lost, absent: true } } : out];
@@ -140,13 +152,17 @@ export class Origins {
         if (edges.length !== 1) return [itself(edges.length ? 'the call can go to several functions' : 'the called function is not in the repository, or its name was not resolved')];
         const target = this.bodies.get(edges[0]!.to!);
         if (!target) return [itself('the called function was not read')];
-        // What refuses with 401 when nobody is signed in gives the account of who asks.
-        if (/^(?:id|uid|user_id)$/.test(root.path.at(-1) ?? '') && root.path.length <= 2 && target.facts.refusals.some((refusal) => refusal.status === 401)) return [{ kind: 'asker' }];
         const here = `${id}@${root.key}`;
+        const inner = new Map([...pins, [target.id, { from: id, key: root.key }]]);
+        // What refuses with 401 when nobody is signed in gives the account of who asks, unless it is seen to be one that the request names.
+        if (/^(?:id|uid|user_id)$/.test(root.path.at(-1) ?? '') && root.path.length <= 2 && target.facts.refusals.some((refusal) => refusal.status === 401)) {
+          const given = seen.includes(here) ? [] : target.facts.returns.flatMap((one) => this.follow(target.id, readPath(one, root.path), depth - 1, [...seen, here], inner, parts));
+          return given.some((one) => this.sent(one)) ? choice(distinct(given)) : [{ kind: 'asker' }];
+        }
         // It gives a fixed value, or it only answers or refuses. A field of `null` is nothing too.
         if (!target.facts.returns.length) return target.facts.fixed && !root.path.length ? [{ kind: 'literal' }] : [{ kind: 'unknown', why: 'the called function gives no value', lost: { kind: 'call', why: 'the called function gives no value', ref: place && body ? body.place(place.place) : null, syntax: place?.text ?? null, absent: true } }];
         if (seen.includes(here)) return [itself('a function that calls itself')];
-        const found = choice(distinct(target.facts.returns.flatMap((one) => this.follow(target.id, readPath(one, root.path), depth - 1, [...seen, here], parts))));
+        const found = choice(distinct(target.facts.returns.flatMap((one) => this.follow(target.id, readPath(one, root.path), depth - 1, [...seen, here], inner, parts))));
         const lost = found.find((one) => one.kind === 'unknown');
         if (lost && nothing(lost)) return [lost];
         return lost?.kind === 'unknown' ? [itself(lost.why, lost.lost)] : found;
@@ -154,6 +170,24 @@ export class Origins {
       case 'unknown': { const lost = unknown(root.kind, root.why, root.at ? this.bodies.get(id)?.place(root.at) ?? null : null, root.syntax ?? null); return [root.absent && lost.kind === 'unknown' ? { ...lost, lost: { ...lost.lost, absent: true } } : lost]; }
       default: return root satisfies never;
     }
+  }
+  /** The request itself names this value, or the row it is read from. A session in a header or a cookie is how somebody signs in. */
+  private sent(origin: Origin, depth = 2): boolean {
+    if (origin.kind === 'request') return true;
+    if (origin.kind !== 'row' || depth === 0) return false;
+    const found = this.statement(origin.row);
+    return found !== null && (found.sql.slots ?? []).some((slot) => slot.use === 'where' && slot.column !== null && this.follow(found.body.id, slot.root, DEPTH, [], this.pinned.get(origin.row)?.pins ?? NO_PINS).some((one) => (one.kind === 'request' ? !/^(?:header|cookie)/.test(one.name) && !/token|session|secret|code|hash/.test(slot.column!) : one.kind === 'row' && one.row !== origin.row && this.sent(one, depth - 1))));
+  }
+  private pinText(pins: Pins): string { return [...pins].filter(([id]) => this.places(id) > 1).map(([id, one]) => `~${id}<${one.from}@${one.key}`).sort().join(''); }
+  /** At how many places a function is called. */
+  private places(id: string): number { return this.sites.get(id)?.length ?? 0; }
+  callsOf(id: string): readonly Site[] { return this.sites.get(id) ?? []; }
+  /** A row by its statement, and by the call that found it when the function is called at several places. */
+  rowName(id: string, at: number, pins: Pins = NO_PINS): string {
+    const row = `${id}@${at}`;
+    const name = `${row}${this.pinText(pins)}`;
+    if (name !== row) this.pinned.set(name, { row, pins });
+    return name;
   }
   /** `write(async (c, user, project) => …)`: the calls by which the wrapper runs what the route gave it. */
   private wrapper(id: string): Site[] {
@@ -173,7 +207,8 @@ export class Origins {
     return told.length ? { kind: 'derived', of: told.flatMap((one) => (one.kind === 'derived' ? one.of : [one])) } : { kind: parts.some((one) => one.kind === 'time') ? 'time' : 'literal' };
   }
   /** The statement that found a row, by the name `resolve` gives it. */
-  statement(row: string): { body: Body; sql: SqlFactOf } | null {
+  statement(given: string): { body: Body; sql: SqlFactOf } | null {
+    const row = this.pinned.get(given)?.row ?? given;
     const cut = row.lastIndexOf('@');
     const body = this.bodies.get(row.slice(0, cut));
     const sql = body?.facts.sql.find((one) => one.at === Number(row.slice(cut + 1)));

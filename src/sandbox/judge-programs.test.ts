@@ -28,13 +28,13 @@ const worker = (source: string, cases: JudgeCase[] = CASES, ask = program) => ju
 
 test('a program without a use, a question without its program and a program that is no text are refused', () => {
   const inventory = (cases: unknown[], programs: unknown) => ({ schemaVersion: 'axal.judge/1', salt: 's'.repeat(32), programs, cases }) as never;
-  const [one] = CASES, plain = { id: 'x', module: FILE, export: 'x', args: [], expect: { returns: 1 } };
-  assert.ok(checkInventory(inventory([one, plain], { request: program })));
+  const [one, two] = CASES, plain = { id: 'x', module: FILE, export: 'x', args: [], expect: { returns: 1 } }, other = { ...plain, id: 'y', args: [1], expect: { returns: 2 } };
+  assert.ok(checkInventory(inventory([one, two, plain, other], { request: program })));
   const { input: _input, ...silent } = one!;
   for (const [cases, programs] of [
-    [[one], {}], [[one], undefined], [[one], { request: '' }], [[one], { request: 5 }], [[one], { request: program, spare: program }], [[plain], { request: program }],
-    [[{ ...one, program: 'toString' }], { request: program }], [[{ ...one, modules: [] }], { request: program }], [[{ ...one, modules: ['../x.ts'] }], { request: program }], [[{ ...one, modules: ['a.sql'] }], { request: program }],
-    [[silent], { request: program }], [[{ ...one, export: 'x' }], { request: program }], [[{ ...one, expect: {} }], { request: program }],
+    [[one, two], {}], [[one, two], undefined], [[one, two], { request: '' }], [[one, two], { request: 5 }], [[one, two], { request: program, spare: program }], [[plain, other], { request: program }],
+    [[one, two].map((c) => ({ ...c, program: 'toString' })), { request: program }], [[{ ...one, modules: [] }, two], { request: program }], [[{ ...one, modules: ['../x.ts'] }, two], { request: program }], [[{ ...one, modules: ['a.sql'] }, two], { request: program }],
+    [[silent, two], { request: program }], [[{ ...one, export: 'x' }, two], { request: program }], [[{ ...one, expect: {} }, two], { request: program }],
   ] as [unknown[], unknown][]) assert.throws(() => checkInventory(inventory(cases, programs)), { code: 'SPEC_INVALID' }, JSON.stringify([cases, programs]));
 });
 
@@ -53,11 +53,11 @@ test('a Worker is judged by what it answers to requests', { skip }, async () => 
 });
 
 test('nothing that a module keeps reaches the next question, and a lost module is no expected error', { skip }, async () => {
-  const count = 'export default async (q, load) => (await load(q.file)).next();', twice = [1, 2].map((n): ProgramCase => ({ id: `${n}`, program: 'request', modules: [FILE], input: { file: FILE, n }, expect: { returns: 1 } }));
+  const count = 'export default async (q, load) => (await load(q.file)).next();', twice = [1, 2, 3].map((n): ProgramCase => ({ id: `${n}`, program: 'request', modules: [FILE], input: { file: FILE, n }, expect: { returns: n === 3 ? 2 : 1 } }));
   const fails = (file: string): ProgramCase => ({ id: file, program: 'request', modules: [FILE], input: { file }, expect: { throws: { name: 'Error' } } });
-  const [kept, lost] = await Promise.all([worker('let n = 0; export const next = () => ++n;', twice, count), worker("export const next = () => { throw new Error('no'); };", [fails(FILE), fails('src/gone.ts')], count)]);
-  assert.deepEqual(kept, { code: 'OK', outcomes: ['passed', 'passed'] });
-  assert.deepEqual(lost, { code: 'ANSWERS_WRONG', outcomes: ['passed', 'wrong'] });
+  const [kept, lost] = await Promise.all([worker('let n = 0; export const next = () => ++n;', twice, count), worker("export const next = () => { throw new Error('no'); };", [fails(FILE), fails('src/gone.ts'), { ...twice[0]!, input: { file: 'src/gone.ts', n: 1 } }], count)]);
+  assert.deepEqual(kept, { code: 'ANSWERS_WRONG', outcomes: ['passed', 'passed', 'wrong'] }, 'each question starts from 1, so nobody ever sees 2');
+  assert.deepEqual(lost, { code: 'ANSWERS_WRONG', outcomes: ['passed', 'wrong', 'wrong'] });
 });
 
 test('what the guest is given holds no expected answer and no name', () => {
@@ -69,7 +69,7 @@ test('what the guest is given holds no expected answer and no name', () => {
 test('neither an expected answer nor the name of a case or a program enters the guest', { skip }, async () => {
   const spy = "import fs from 'node:fs'; import { workerData } from 'node:worker_threads'; const files = ['/proc/self/cmdline', '/proc/self/environ'].map((f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return e.code; } }); const seen = JSON.stringify([workerData, process.argv, process.env, files]); export const look = () => ['unguessable-answer', 'unguessable-case', 'unguessable-name'].filter((x) => seen.includes(x)).concat(seen.includes('visible-input') ? 'input' : []);";
   const base = { program: 'unguessable-name', modules: [FILE], input: 'visible-input' };
-  const got = await judged({ [FILE]: spy }, [{ ...base, id: 'unguessable-case', expect: { returns: ['input'] } }, { ...base, id: 'other', expect: { returns: 'unguessable-answer' } }], { 'unguessable-name': `export default async (q, load) => (await load('${FILE}')).look();` });
+  const got = await judged({ [FILE]: spy }, [{ ...base, id: 'unguessable-case', expect: { returns: ['input'] } }, { ...base, id: 'other', input: 'visible-input too', expect: { returns: 'unguessable-answer' } }], { 'unguessable-name': `export default async (q, load) => (await load('${FILE}')).look();` });
   assert.deepEqual(got, { code: 'ANSWERS_WRONG', outcomes: ['passed', 'wrong'] });
 });
 

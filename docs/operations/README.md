@@ -10,7 +10,10 @@ is served, no private research is loaded, and no remote service is on.
 | Need | Go to |
 | --- | --- |
 | Something is wrong now | [Stop](#stop) |
+| See what works, what needs something and what is off | [capabilities.md](capabilities.md) |
 | Restore, revoke, rebuild, go back to an older model | [recovery.md](recovery.md) |
+| See which rules protect `main`, and what the owner should set | [main-policy.md](main-policy.md) |
+| Ask a question about the source or a failure | [questions.md](questions.md) |
 | Who decides what, and what is off | [decisions.md](decisions.md) |
 | Repeat and record the drills | [verification.md](verification.md) |
 
@@ -41,6 +44,10 @@ npm ci
 ```
 
 ```bash
+npm run doctor
+```
+
+```bash
 npm run check
 ```
 
@@ -52,8 +59,34 @@ npm run ops -- init
 npm run ops -- status
 ```
 
-`npm ci` needs the network once, or a filled npm cache. Nothing after it does. `status` should show `ok` on
+`npm run doctor` checks this machine and changes nothing. It also works before `npm ci` and says what is missing.
+`npm run doctor -- commands` lists every command of the repository, and `npm run doctor -- commands graph` those with this
+word. `npm ci` needs the network once, or a filled npm cache. Nothing after it does. `status` should show `ok` on
 every line.
+
+## Look before you change anything
+
+`status` and `withdrawn` only read. They create no file, apply no migration and repair nothing, so run `status` first after
+every new version of this repository. A folder without write permission is enough. If a process is writing, or was killed
+while it wrote, SQLite itself may keep `state.sqlite-shm` beside its log. That is no change of the state.
+
+Each line has a `state` and a `code`. The exit code is 1 if a line says `failed`, and 0 otherwise, also for `attention`.
+
+| Code | Exit | Meaning, and what to do |
+| --- | --- | --- |
+| `OK` | 0 | Nothing |
+| `HALTED` | 0 | Somebody stopped the work. `detail` names the halt |
+| `PLANS_UNKNOWN` | 0 | Nobody knows how a writer ended. See `unknown` in the [error codes](#error-codes) |
+| `MIGRATION_REQUIRED` | 1 | An older version made this state. [Upgrade](recovery.md#upgrade-the-state). Until then the plans are not counted |
+| `SCHEMA_NEWER` | 1 | A newer version made this state. Go back to that version |
+| `SCHEMA_CHANGED` | 1 | The tables do not come from this code. Do not use the file, and ask who changed it |
+| `STATE_MISSING` | 1 | Wrong `--dir`, or the state is lost |
+| `STORAGE_BUSY` | 1 | Somebody held the file for more than five seconds. Try again |
+| `STORAGE_UNREADABLE` | 1 | No permission, or not a file |
+| `STORAGE_CORRUPT` | 1 | See [damaged state](recovery.md#damaged-state) |
+| `NODE_UNSUPPORTED` | 1 | Use Node.js 22 or 24 |
+
+`status` used to migrate older state and then exit with 0. It now exits with 1 and leaves the state alone.
 
 ## Settings
 
@@ -87,11 +120,16 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 
 ## Error codes
 
+`npm run doctor -- explain <CODE>` finds a row of this table, or of the other guides.
+
 | Code | What to do |
 | --- | --- |
+| `MIGRATION_REQUIRED`, `MIGRATION_DRIFT` | Run `status`, then see [upgrade](recovery.md#upgrade-the-state) |
 | `STATE_MISSING` | Wrong `--dir`, or the state is lost. Restore, or run `init` to start empty |
 | `STORAGE_CORRUPT`, or `state` failed | Do not delete it. See [damaged state](recovery.md#damaged-state) |
 | `BACKUP_MISSING`, `BACKUP_CORRUPT` | Use an older snapshot. It loses more |
+| `HOLDS_REVOKED`, `TOO_OLD`, `UNREADABLE`, `INTERRUPTED` | Why `retire` lists a backup. Ask the rights owner, then delete it on every disk |
+| `DIGEST_CONFLICT`, `SCHEMA_INVALID` | The id is taken by other content, or it is not valid. Use a new id with only a-z, 0-9 and - |
 | `NOT_APPROVED` | The digest is not the one that was approved. Ask again, do not copy it from the snapshot |
 | `REVOCATIONS_REQUIRED`, `REVOCATIONS_STALE` | Get the current list from the rights owner. It may lack [`authority`](recovery.md#restore) |
 | `REVOCATION_INCOMPLETE` | Stop other processes and repeat the command |
@@ -100,6 +138,8 @@ Private documents never enter Git, an issue or a drill. Cite them by title only.
 | `REPLAY_UNKNOWN`, `REPLAY_REFUSED` | Run the replay again. If it repeats, read the reasons in the message |
 | `AUTONOMY_DISABLED`, `NOT_ACTIVATED` | Expected. Autonomy is off |
 | `MODEL_CHANGED`, `MODEL_MISSING`, `EXPIRED` | See [model rollback](recovery.md#model-rollback) |
+| `NO_MODEL`, `NO_ROLLBACK_TARGET` | No approved model is pinned, so none runs. Measure and approve one first |
+| `DECISION_INVALID`, `REAUTHORIZATION_REQUIRED`, `AUTHORITY_UNAVAILABLE` | The approval is not valid, is older than a withdrawal, or cannot be checked now. Get a new decision |
 | A step is `unknown` | Look at its worktree, then make a `step.reconcile` decision. Never just retry |
 
 ## Routine
