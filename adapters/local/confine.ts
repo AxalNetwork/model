@@ -155,8 +155,10 @@ export async function probeConfinement(wrap: typeof confined = confined): Promis
 
 let verdict: Promise<ConfinementProbe> | null = null;
 /** Once for each program: a computer where somebody can break out starts no confined runtime. */
-export async function assertConfinement(): Promise<void> {
-  if (!(await (verdict ??= probeConfinement())).verified) throw new AxalError('CONFINEMENT_NOT_HELD', 'this computer cannot confine a runtime. Run node adapters/local/confine.ts --check');
+export async function assertConfinement(): Promise<ConfinementProbe> {
+  const probe = await (verdict ??= probeConfinement());
+  if (!probe.verified) throw new AxalError('CONFINEMENT_NOT_HELD', 'this computer cannot confine a runtime. Run node adapters/local/confine.ts --check');
+  return probe;
 }
 
 if (import.meta.main) {

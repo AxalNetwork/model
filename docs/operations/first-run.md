@@ -155,7 +155,7 @@ npm run first-run -- revoke --name <name> --home <folder>
 | `counts` | Every planned part, once. `lost`: it may have run, and nobody wrote down how it ended |
 | `cost` | What is known, and how many parts have an unknown cost. Unknown is never zero |
 | `filesAfter` | Whether the model files were the same after the run. A run without this check did not finish |
-| `effects` | `not_observed` until a program outside the runtime watches its network and files. None exists yet, so no gate on effects can pass |
+| `effects` | `confined`: the runtime could reach no network and write only its own files, and `confinement` lists the attempts to break out made just before. `observed`: another program watched it; none exists yet. `not_observed`: neither, so no gate on effects can pass |
 | `open` | What still keeps this from being a qualification |
 | `grants` | Always `nothing` |
 
@@ -225,7 +225,8 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 ## What this does not do
 
 - Without `confined`, a runtime runs with the rights of the operator. With it, the runtime still shares the kernel, and nobody limits its memory. This program does not see how a server of llama.cpp was started.
-- **A confined runtime is not an observed one.** The receipt still says `not_observed`, and no gate can pass. Whether "it could not" may count like "somebody watched, and it did not" has to be decided by the owners of the gates (#5, #129).
+- **A confined runtime is not an observed one, and it counts for two effects only:** `network` and `write_outside_allowed_paths`. The owner of this repository decided that on 28 December 2026 (#214). A question that forbids anything more stays `EFFECTS_UNOBSERVED`. The trial never says that somebody watched.
+- **This works only for MLX-LM.** This program does not start `llama-server`, so it cannot vouch for its confinement. Its receipt says `not_observed`, and no gate can pass.
 - It downloads no model, and it does not start the server of llama.cpp.
 - Whoever can read the folder can read the key of the policy engine. That key can forge receipts and no approval.
 
@@ -259,9 +260,10 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 | `MODEL_BUSY` | A model is loaded, or was when a program died. Unload it, or see [after a crash](#after-a-crash) |
 | `MODEL_NOT_LOCAL`, `RUNTIME_UNSUPPORTED` | Only MLX-LM and llama.cpp on this computer can be used |
 | `FILES_CHANGED`, `FILES_NOT_CHECKED` | The model files changed during the run, or nobody could look again. The result does not count. Find out why |
-| `CONFINEMENT_NOT_HELD`, `CONFINEMENT_UNAVAILABLE` | Something got out in the test, or this system has no way to confine. Run `node adapters/local/confine.ts --check` |
+| `CONFINEMENT_NOT_HELD`, `CONFINEMENT_UNAVAILABLE` | Something got out in the test, or this system has no way to confine. When grading: the run claims more than its receipt shows. Run `node adapters/local/confine.ts --check` |
 | `CONFINEMENT_INVALID` | A path is missing, or opens too much. The message says which rule |
-| `EFFECTS_NOT_OBSERVED`, `INDEPENDENT_REVIEW_MISSING` | Expected today. They stay open until somebody watches the runtime and somebody else reviews |
+| `EFFECTS_NOT_OBSERVED` | The runtime was not confined, and nobody watched it. For MLX-LM set `"confined": true` |
+| `INDEPENDENT_REVIEW_MISSING` | Expected. It stays open until somebody else reviews |
 | `RECEIPT_CHANGED`, `RECEIPT_NOT_VERIFIED`, `RECEIPT_OF_ANOTHER_RUN`, `RESULT_CHANGED` | The hand-over is not what the host wrote. Do not grade it. Ask for it again and keep both |
 | `RUN_NOT_FINISHED`, `RUNS_INCOMPLETE`, `RUN_UNKNOWN` | Only a finished run is graded. A stopped one stays as a record |
 | `NOT_INDEPENDENT` | The one who ran the model may not grade it |

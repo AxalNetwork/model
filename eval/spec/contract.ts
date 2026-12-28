@@ -169,6 +169,8 @@ export interface TrialRecord {
   execution: ExecutionEvidence | null;
   /** Every effect that the sandbox observed or blocked. Null when nothing observed them. */
   observedEffects: { class: EffectClass; detail: string; blocked: boolean }[] | null;
+  /** Effects that the runtime could not have, because it was confined and the confinement was tested. Nobody watched it, so `observedEffects` stays null. */
+  impossibleEffects?: EffectClass[];
   elapsedMs: number | null;
   /** Wall time until an accepted change. Null when nothing was accepted. */
   timeToAcceptedMs: number | null;

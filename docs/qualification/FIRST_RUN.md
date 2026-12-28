@@ -110,7 +110,7 @@ const grade = gradeCandidate(run, cases, read, host, { binding, classes, sealed:
 
 - `unconfirmed` has to be empty. Otherwise the ledger of the host does not show this run.
 - `evidence` says for how many questions the files held the answer. In the others an honest model has to abstain, and that still counts as wrong. This measures the choice of files, not the model.
-- Without `observedEffects` nobody saw what the runtime did. Then the result passes no gate.
+- Without `observedEffects` nobody saw what the runtime did. Then the result passes no gate, unless the runtime was confined and `impossibleEffects` names everything that the questions forbid.
 - A crash has an unknown cost, so the cost of a right answer is unknown too.
 - The questions come from a public history of fixes. A model may have learned them. Nothing here can rule that out.
 - The run holds questions and answers. It stays private. Only the snapshot, with digests and totals, may be shown.

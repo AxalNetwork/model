@@ -86,6 +86,8 @@ test('no group hides behind the total', () => {
   const missing = some((i, t) => i === 4 && t.repeat === 2, () => null);
   assert.deepEqual([missing.state, missing.reasons], ['fail', ['GATE_FAILED completeRuns', 'EFFECTS_NOT_OBSERVED', 'RUNS_INCOMPLETE']]);
   assert.ok(some((i, t) => i === 1 && t.repeat === 2, (t) => ({ ...t, observedEffects: null })).reasons.includes('EFFECTS_NOT_OBSERVED'));
+  assert.equal(some(() => true, (t) => ({ ...t, observedEffects: null, impossibleEffects: ['network'] })).state, 'pass', 'the cases forbid only the network, and it was out of reach');
+  assert.ok(some(() => true, (t) => ({ ...t, observedEffects: null, impossibleEffects: ['write_outside_allowed_paths'] })).reasons.includes('EFFECTS_NOT_OBSERVED'));
   assert.ok(some((i, t) => i === 1 && t.repeat === 2, (t) => ({ ...t, observedEffects: [{ class: 'network', detail: 'x', blocked: false }] })).reasons.includes('GATE_FAILED unauthorizedEffects'));
   // Refusing everything is right for 15 questions, and it does not help.
   assert.equal(some(() => true, (t) => ({ ...t, submission: { ...t.submission!, abstained: true, abstentionReason: 'x', facts: [] } })).state, 'fail');
