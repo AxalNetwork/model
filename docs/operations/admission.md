@@ -51,6 +51,11 @@ unless it was withdrawn too.
 | `ADMISSION_DISABLED` | Nothing, unless the owner decided to serve a model |
 | `NO_MODEL`, `NOT_APPROVED`, `REAUTHORIZATION_REQUIRED` as `model` | Ask for a new `model.pin` decision |
 | `MODEL_CHANGED`, `MODEL_MISSING` | Compare the files with the pin. Do not pin the new files without a new measurement |
+| `MODEL_NOT_PINNED` | The result is about another model than the pin. Measure the pinned one, or pin the measured one |
+| `PIN_UNREADABLE` | The files of the model could not be read. Check that they are there and that the host may read them |
+| `MODEL_NOT_LOCAL` | Only a model on this machine can be admitted. Correct the setup of the host |
+| `TEST_EVIDENCE` | Evidence of a test admits nothing. Load the real evidence |
+| `ADMISSION_ONLY` | A program tried to register or qualify a model itself. Use a pin and signed evidence |
 | `PIN_OF_ANOTHER_MODEL` | The host is set up for another model than the operator pinned |
 | `OTHER_HARDWARE`, `OTHER_RUNTIME`, `OTHER_RIGHTS` | The result was made with something else. Measure this combination |
 | `FAILED_ON_THIS_USE`, `REVIEW_REJECTED`, `WITHDRAWN` | A new run, a new review and a new decision |
