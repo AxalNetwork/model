@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed, not independently reviewed. Issue #31. Interface version 3.0.0.
+**Status:** proposed, not independently reviewed. Issue #31. Interface version 4.0.0.
 
 One typed connector that any project can use to read its own Cloudflare configuration. It is read-only,
 works offline against a mock, and has never been run against a real account.
@@ -88,8 +88,16 @@ hostile host code.
 
 ## Compatibility
 
-A field may be added in version 3.x. Removing one, or changing its meaning, needs version 4. Import only
+A field may be added in version 4.x. Removing one, or changing its meaning, needs version 5. Import only
 from `index.ts`, from `host-only.ts` in trusted host code, and from `host/index.ts` for the adapters of this repository.
+
+**From 3.1 to 4.0:** operations, tools and answers stay the same. The host changes: how many requests may go out is said
+once, in a [rate policy](security.md#rate), and `rate` is required. `limits.requestsPerWindow`,
+`limits.requestsPerOperation` and `requestsPerWindow` of `CredentialHost` are gone, and a host that still passes one
+does not start. The methods of `RatePort` take no limit any more. The steps are in the
+[operator guide](operator-guide.md#upgrade-from-31).
+
+**Within 3.0:** `connector.binding` is new and optional. MCP sessions use it to tie cursors to a grant.
 
 **From 2.0 to 3.0:** operations, tools and answers stay the same. The host changes: a `budget` is required and is
 asked for each request, a manifest names its project and environment, host-only reads move to `host-only.ts`, and an

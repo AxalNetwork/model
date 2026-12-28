@@ -81,6 +81,9 @@ tests are listed for each change, because many StudioOS tests reach most of the 
 itself.** Its use is an earlier first failure. How many minutes that saves in StudioOS CI is not known: no complete run with
 times was available.
 
+**3. A fresh look.** `f1bd610` to `2a85ae8` was written after the order was fixed. Only 3 of its changes edit both source and an existing test, 5 tests in all, so this
+says little. In the first five: 4 of 5 (`recommendTests`: 3). In the first ten: 5 (3). First in the first five: 3 of 3 (2). Missed: none. It took 18 s and 688 MB.
+
 At most the first 24 changes of a commit are used, and only those that edit source and an existing test. `d442e70` to
 `f1bd610` takes 17 s and 872 MB, with the graphs already built.
 

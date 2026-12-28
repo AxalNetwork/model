@@ -1,4 +1,5 @@
 import { digestOf, type Sha256Digest } from '../contracts.ts';
+import { requireCurrent } from './identity.ts';
 import type { Observation, UnknownReason } from './observation.ts';
 
 /**
@@ -24,7 +25,7 @@ export type ReleaseFacts = { repository: string; service: string; host: string; 
  * value stays unknown and names its gap. A reading about a mixed or unknown version is unknown as well.
  */
 export function toReading(o: Observation, facts: ReleaseFacts, threshold: number, requests?: Observation): OperationalReading | null {
-  const { environment } = o.resource;
+  requireCurrent(requests ? [o, requests] : [o]); const { environment } = o.resource;
   if (environment === 'development' || environment === 'shared') return null;
   const metric = o.signal === 'worker.invocations' && o.metric === 'errors' ? 'error-rate' : o.signal === 'queue.backlog' && o.metric === 'backlog_messages' ? 'queue-backlog' : o.signal === 'queue.backlog' && o.metric === 'oldest_message_age' ? 'oldest-message-age-ms' : null;
   if (metric === null) return null;
