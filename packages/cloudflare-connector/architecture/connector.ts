@@ -153,9 +153,11 @@ function createEngine(options: ConnectorOptions): Connector {
     let ticket: Ticket | null = null;
     try {
       if (stop.signal.aborted) refuse('CANCELLED');
+      // The budget first. A task whose budget is used up would otherwise go on taking places in the rate of the account, and
+      // others there would have to wait. When the rate refuses, the budget gets its place back.
+      const mine = ticket = admit();
       const wait = rate.reserve(keys);
       if (wait > 0) refuse('RATE_LIMITED', wait);
-      const mine = ticket = admit();
       const exchange = credentials.withCredential(credentialRef, async (credential) => {
         // The credential may have taken a while. Nothing is sent for a call that has ended.
         if (stop.signal.aborted) return refuse(why);

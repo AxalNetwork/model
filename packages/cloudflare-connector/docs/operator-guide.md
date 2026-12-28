@@ -114,6 +114,10 @@ Install the package. Profiles, manifests, grants, tool pins and both state files
 - Checks and reads of a credential's policy count in the shared rate.
 - After a quiet time, a list or a call of a client may cause one check of the credential. `maxChecks` has to have room.
 - Bucket names with `_` are refused. R2 has none.
+- A task whose budget is used up takes no place in the shared rate any more.
+- The MCP server lets calls wait when the client reads slowly or sends many at once. Before, it refused everything over 8
+  requests. See [Slow clients](mcp.md#slow-clients).
+- `serveStdio` returns a report. If `undelivered` is above zero, end the process, as in the examples.
 - A live result of 3.0 would not count for 3.1. There is none.
 
 To go back, install 3.0.0. It opens the same files.

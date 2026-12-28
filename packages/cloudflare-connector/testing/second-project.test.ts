@@ -103,6 +103,25 @@ test('two principals of one project get different tools, and an unknown one gets
   assert.equal(node('server.mjs', 'state-two', 'agent:somebody').status, 2);
 });
 
+test('a wrong configuration stops the installed package before any request, with a code and without the value', () => {
+  writeFileSync(join(repo, 'wrong.mjs'), `
+    import { assertSeparated, coreOperations, createConnector, createRegistry, parseProfile } from '@axalnetwork/cloudflare-connector';
+    import { buildAccount, targetOf } from '@axalnetwork/cloudflare-connector/testing';
+    const a = buildAccount('secret-name'), good = () => ({ schemaVersion: '1.0.0', kind: 'CloudflareProjectProfile', project: 'orbit-notes', revision: 1, targets: [targetOf(a, 'live', 'orbit-live', ['api'])] });
+    const code = (work) => { try { work(); return 'OK'; } catch (e) { return [e.code ?? e.name, JSON.stringify([e.message, e.code]).includes(a.id)]; } };
+    const edit = (change) => { const p = good(); change(p); return code(() => parseProfile(p)); };
+    console.log(JSON.stringify({
+      good: edit(() => {}), version: edit((p) => { p.schemaVersion = '9.0.0'; }), extra: edit((p) => { p.token = 'x'; }), none: edit((p) => { p.targets = []; }), twice: edit((p) => { p.targets.push(p.targets[0]); }), unnamed: edit((p) => { p.targets[0].resources.zone = '*'; }),
+      shared: code(() => assertSeparated([parseProfile(good()), parseProfile({ ...good(), project: 'orbit-mail' })])), 'no budget': code(() => createConnector({ registry: createRegistry(coreOperations), profile: parseProfile(good()) })),
+    }));`);
+  const r = node('wrong.mjs');
+  assert.equal(r.stderr, '');
+  const { good, ...wrong } = JSON.parse(r.stdout) as Record<string, unknown>;
+  assert.equal(good, 'OK');
+  assert.deepEqual(Object.fromEntries(Object.entries(wrong).map(([k, v]) => [k, (v as unknown[])[0]])), { version: 'PROFILE_INVALID', extra: 'PROFILE_INVALID', none: 'PROFILE_INVALID', twice: 'PROFILE_INVALID', unnamed: 'PROFILE_INVALID', shared: 'PROFILE_INVALID', 'no budget': 'BUDGET_REQUIRED' });
+  assert.ok(Object.values(wrong).every((v) => (v as unknown[])[1] === false), r.stdout);
+});
+
 test('pins stop an upgrade that changes a tool, until a person has looked at it', async () => {
   assert.equal(node('check.mjs', 'pins').status, 0);
   const file = join(repo, 'tool-pins.json'), pins = JSON.parse(readFileSync(file, 'utf8')) as { interfaceVersion: string; tools: Record<string, string> };

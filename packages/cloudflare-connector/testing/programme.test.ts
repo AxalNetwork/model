@@ -42,6 +42,21 @@ test('the plan has every operation once, with a request, a scope, a permission, 
   assert.equal((JSON.parse(readFileSync(PLAN, 'utf8')) as { digest: string }).digest, programmeDigest(entries));
 });
 
+test('matrix, checklist, programme, packet and mock evidence are about the same 56 operations, and none is live-qualified', async () => {
+  const text = (f: string): string => readFileSync(new URL(`../docs/${f}`, import.meta.url), 'utf8'), all = entries.map((e) => e.operation).sort();
+  const listed = [...text('checklist.md').matchAll(/^\| \[([a-z0-9_.]+)\]\(#[a-z0-9_]+\) \| ([a-z ]+) \| `(sha256:[0-9a-f]{64})` \|$/gm)].map((m) => [m[1], m[2], m[3]]);
+  assert.deepEqual(listed.sort(), entries.map((e) => [e.operation, 'not qualified', e.operationDigest]).sort());
+  assert.deepEqual([...text('programme.md').matchAll(/^## ([a-z0-9_]+(?:\.[a-z0-9_]+)+)$/gm)].map((m) => m[1]).sort(), all);
+  assert.match(text('qualification-matrix.md'), /\*\*0 passed, 0 failed, 56 not qualified\.\*\*/);
+  for (const id of all) assert.ok(text('qualification-matrix.md').includes(id), `matrix: ${id}`);
+  const plan = JSON.parse(readFileSync(PLAN, 'utf8')) as { batches: { id: string; operations: string[]; requests: number; limit: number }[] }, packet = text('approval-packet.md');
+  assert.deepEqual(plan.batches.flatMap((b) => b.operations).sort(), all);
+  for (const b of plan.batches) assert.ok(packet.split('\n').some((l) => l.includes(b.id) && l.includes(`| ${b.requests} | ${b.limit} |`)), `packet: ${b.id}`);
+  assert.ok(packet.includes(`| 56 operations | ${plan.batches.reduce((n, b) => n + b.requests, 0)} | ${plan.batches.reduce((n, b) => n + b.limit, 0)} |`));
+  // Each has evidence from the mock, for the definition of today, and it says that it is synthetic.
+  for (const e of entries) for (const r of await runs(e.operation)) assert.deepEqual([r.bundle.operationDigest, r.bundle.synthetic], [e.operationDigest, true], e.operation);
+});
+
 test('a draft of an approval is refused until the owner has completed and signed it', () => {
   for (const { id } of batches(entries)) {
     const record = approvalDraft(entries, id) as unknown as QualificationRecord;

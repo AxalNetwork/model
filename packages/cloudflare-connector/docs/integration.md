@@ -62,11 +62,11 @@ Give a small model only the tools of its task: `functionTools(connector, { tools
 
 ### What was simulated, and what was measured
 
-| | Simulated in the tests | Seen with the real client, 27 December 2026 |
+| | Simulated in the tests | Seen with the real client, 28 December 2026 |
 | --- | --- | --- |
 | Claude Code 2.1.358 | Its messages, replayed against the installed package, then two tool calls | `claude mcp list` connects to the installed server and lists the tools |
 | Codex 0.180.0 | Its messages with three tools per page, then two tool calls | Its MCP status call reads all 7 tools of the installed server over three pages |
-| Official TypeScript SDK | Its messages with `2025-11-25`, then two tool calls | Four pages of the demonstration, not of the installed package |
+| Official TypeScript SDK | Its messages with `2025-11-25`, then two tool calls | All 7 tools of the installed server over three pages, and one call |
 | `stdio_client.py` | | Lists the tools of the installed server and calls one |
 | `functionTools` | One call, one tool that is not granted, one that is no JSON | No local model was run |
 
@@ -100,6 +100,10 @@ transport is stdio. There is no HTTP transport, so a remote client cannot connec
 | Patch and minor | nothing, except where the release notes name a changed digest |
 | Major | read the upgrade section first |
 
+**Tried on 28 December 2026:** the package of 3.0.0 at `bea6f99` and this version took turns with the same state files, two
+times each. Limits went on counting and nothing was read again. The code of the 3.0.0 example compiled with this version
+without a change. A test cannot repeat that, because CI has no older package.
+
 **To go back,** install the earlier package and its pins. Keep the quota file, unless the older package refuses it. In
 that case, open limits in a new file for what is left, and never for the whole amount again.
 
@@ -107,7 +111,9 @@ that case, open limits in a new file for what is left, and never for the whole a
 
 | You see | Cause |
 | --- | --- |
+| `PROFILE_INVALID`, `BUDGET_REQUIRED` | the configuration is wrong, and the text says where. Nothing was sent |
 | The client shows only `cloudflare_targets` | no rule allows an operation, or the credential could not be checked. Look at `credentials.status()` |
+| Answers stop, or the server ends with status 1 | the client does not read. See [Slow clients](mcp.md#slow-clients) |
 | The server ends with `TOOLS_CHANGED` | the package has other tools than your pins. See [Upgrade](#upgrade) |
 | `STATE_UNAVAILABLE` | the file is not writable, or a later version wrote it |
 | Every read gives `BUDGET_EXHAUSTED` | no limit is open for this binding. Changed rules give a new binding |

@@ -110,6 +110,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a name in a list is a name', N, "typeof name === 'string' ? offered(connector, options, name)[0]", 'name !== undefined ? offered(connector, options, String(name))[0]'],
   ['a wrapped connector shows more', N, 'connector.discover(wanted).filter((d) => wanted(d.operation.id))', 'connector.discover(wanted)'],
   ['discovery of some looks at all', C, 'if (!wanted(op.id)) return [];', ''],
+  ['the rate is taken before the budget is asked', C, 'const mine = ticket = admit();\n      const wait = rate.reserve(keys);\n      if (wait > 0) refuse(\'RATE_LIMITED\', wait);', 'const wait = rate.reserve(keys);\n      if (wait > 0) refuse(\'RATE_LIMITED\', wait);\n      const mine = ticket = admit();'],
   ['a long line is kept', B2, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
   ['a failed read is no gap', I, 'if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code);', 'return null;'],
   ['clients get a host registry', D, "if (registry.audience !== audience)", "if (audience === 'host' && registry.audience !== audience)"],

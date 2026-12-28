@@ -82,7 +82,8 @@ Nothing may be found, and the receipt says `denied` with 0 requests.
 | `OPERATION_OUTDATED` | the version in the evidence | The connector has changed. Read again |
 | `MODE_WRONG` | who made the evidence | It comes from the mock. It can never count |
 | The generator stops with codes | the codes after `QUALIFICATION_INVALID` | One record is wrong. Correct it before it is merged, and never remove a merged one |
-| A client does not show a tool | [MCP](mcp.md) | Page size, pins and the grant each hide tools |
+| A client does not show a tool | [MCP](mcp.md) | Page size, pins and the grant each hide tools. A client that reads one page needs a task profile |
+| A client gets no more answers | [Slow clients](mcp.md#slow-clients) | It stopped reading. Start both again. Requests that went out count |
 
 ## What is not ready
 

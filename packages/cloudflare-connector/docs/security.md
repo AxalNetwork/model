@@ -12,7 +12,7 @@ steps for a host.
 5. The policy engine allows this principal, grant, operation and target, and writes a receipt.
 6. The credential has a lease, belongs to the project, environment and account of the target, covers the zone and
    jurisdiction, has the permission and cannot write.
-7. One request is taken from the shared rate and one from the request budget, and goes out. Each page and each new
+7. One request is taken from the request budget and one from the shared rate, and goes out. Each page and each new
    attempt does this again. Before and after it, authority and credential are checked again.
 8. The answer has the recorded form and the right account. Resources outside the scope are removed.
 9. No credential is in the data. Text that reads like an order is flagged.
@@ -117,6 +117,14 @@ budget that fails lets nothing through.
 - The policy engine gets no cost for a Cloudflare read, because the number of requests is not known there. If a policy
   asks for one, the engine refuses the read.
 - A caller sees `BUDGET_EXHAUSTED` and no number. The reason is in the audit entry.
+
+**Two settings for one window.** `limits.requestsPerWindow` of the connector and `requestsPerWindow` of `CredentialHost`
+count in the same rate, and each compares with its own number. Set both to the same value. Otherwise a check can go out
+when the reads have already filled the window.
+
+**Tested with whole servers.** `shared-limits.test.ts` starts several MCP servers as processes with one set of state files.
+They read pages, repeat failed reads, check the credential, are killed and start again. The mock provider counts what
+arrives: never more than the limit, and one place less for each request that a killed server had begun.
 
 **Limits of this design:** the quota is one file on one host. Hosts that share an account need separate limits that
 together stay below the total. Whoever can write the file can change it. A management source for `evidence` is counted
