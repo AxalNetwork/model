@@ -22,16 +22,18 @@ nothing is mostly the TypeScript parser, which was not touched. Its wall time sa
 
 ## Questions
 
-On one open graph, three alternating runs each, the median of the three. 200 changed files or 200 routes, spread evenly over the graph.
+Measured with [`questions.ts`](../../src/graph/test/questions.ts) on one open graph of `2a85ae8`, three alternating runs each, the median of the three, at a load of about 2.
+The script sorts the production source files, the functions of source files, and the `/api/` routes by name and takes every n-th, so it asks the same questions
+each time: 200 files, 200 routes, 300 functions. The first answer of each kind is printed apart and is not part of p50 and p95.
 
 | Question | p50, before → after | p95, before → after |
 | --- | --- | --- |
-| `impactedFiles`, distance 2 | 5.95 → 0.15 ms | 47.8 → 3.6 ms |
-| `applicableTests`, distance 3 | 6.6 → 0.4 ms | 89 → 9.6 ms |
-| `route` | 56.9 → 3.1 ms | 69.7 → 14.4 ms |
-| `callers`, 300 functions | 0.23 → 0.20 ms | 0.42 → 0.33 ms |
+| `impactedFiles`, distance 2 | 6.1 → 0.29 ms | 47 → 4.7 ms |
+| `applicableTests`, distance 3 | 6.7 → 0.59 ms | 87 → 10.5 ms |
+| `route` | 59.8 → 3.2 ms | 83 → 15.9 ms |
+| `callers` | 0.21 → 0.22 ms | 0.37 → 0.44 ms |
 
-The first traversal of a process still takes 2.1 to 2.4 s, because it reads the links between all files. `callers` was not changed.
+The first traversal of a process still takes 2.1 to 2.4 s, because it reads the links between all files. `callers` was not changed, so its difference shows the noise.
 
 ## What was slow
 
@@ -41,21 +43,23 @@ The first traversal of a process still takes 2.1 to 2.4 s, because it reads the 
 | The digest of each file went through the general canonical writer: 11 s | The keys are put in order and the engine writes the JSON once, for the digest and the cache. Text or numbers that canonical JSON would refuse still go to the general writer, which refuses them |
 | The facts of each file were a query of their own | 200 files are read at once |
 | The edges of all files, and the source text of all parsed files, stayed in memory until the end | A file is written when it is linked, and its text is dropped when it is parsed |
-| An unchanged commit was composed and written again | When the manifest, the commit, the repository and the indexer are those of the earlier graph, that graph is copied |
+| An unchanged commit was composed and written again | When the manifest, the commit, the repository and the indexer are those of the earlier graph, that graph is copied. A graph with another schema is neither copied nor brought forward |
 | A traversal asked the database for the status, role and blob of each file it reached, and searched all files for parse errors | These are read once for each open graph |
 | A route was compared with all 44,127 mounted routes, three times | Routes are found by their first two literal segments, as the requests of the browser app already were |
 
 ## Why the graph is the same
 
 - Before and after give the same digest at both commits: `sha256:cab5bd1c8ef3…` and `sha256:a064c3961745…`.
-- Every row of every table was compared as text at both commits, in the order in which each file's edges are stored. A build from nothing and one brought forward from `f1bd610`
+- A digest of all rows, with ids as text and in the order in which each file's edges are stored, is the same before and after at both commits (`questions.ts --rows`;
+  it leaves out the file that owns the target of an edge, which follows from the target). A build from nothing and one brought forward from `f1bd610`
   are the same too, and SQLite's integrity check passes.
-- 2,461 answers to 16 kinds of question have one digest before and after at `2a85ae8`, and at `f1bd610`.
+- The answers of `questions.ts`, 2,459 to 16 kinds of question at `2a85ae8`, have one digest before and after, there and at `f1bd610`.
 - [`work.test.ts`](../../src/graph/test/work.test.ts) counts statements and never measures time, so it does not depend on the machine.
 
 What a crash leaves behind did not change for the graph: the file is private until it is published, and it is synced then. The
 build cache keeps its full sync. It now takes several transactions where it took one for the links. Each entry names all that it depends on, so a
-build that stops half way leaves entries that are still right.
+build that stops half way leaves entries that are still right. A test stops a build of 1,041 files after 1,000 saved entries, and again before the end:
+the next build links none of them again and gives the rows of a clean build.
 
 A copied graph is as right as the one it came from. `build` checks the bytes of that one first, and `--full` ignores it.
 
@@ -65,7 +69,7 @@ A copied graph is as right as the one it came from. `build` checks the bytes of 
 - **Smaller JSON batches, or `json_extract`**: as slow as before.
 - **One prepared statement for all rows** needs 2 s instead of 4.7 s for the edges. The shared `Database` cannot hold a statement, and only `src/shared/sqlite.ts` may
   import `node:sqlite`, so this is for its owner to decide.
-- **An index on qualified names** would help `definition('Class.method')`, which reads all symbols (p95 28 ms). It would change every graph file for one form of one question.
+- **An index on qualified names** would help `definition('Class.method')`, which reads all symbols (p95 about 30 ms). It would change every graph file for one form of one question.
 
 ## A fault found on the way
 
@@ -80,3 +84,11 @@ node --cpu-prof --cpu-prof-dir=PROFILES src/graph/cli.ts build --git-dir DIR --o
 ```
 
 The first command prints the time of each step. Run it for `f1bd610`, for `2a85ae8`, and once more for `2a85ae8`.
+
+```bash
+node --disable-warning=ExperimentalWarning src/graph/test/questions.ts OUT/generations/NAME/graph.db --rows
+```
+
+This prints the times of the questions, a digest of the answers to each kind, and with `--rows` a digest of each table. To compare with an earlier commit
+that has no such script, copy the file into its `src/graph/test/`. Not in the repository: the loop that alternated the builds and read their CPU time and peak
+memory from `process.cpuUsage` and `process.resourceUsage` around `buildGraph`, with facts and links deleted from a copy of the build cache as each row of the table needs.

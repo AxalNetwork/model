@@ -1,6 +1,6 @@
 /** How much work a build and a question do, counted and not timed, and that doing less of it gives the same answer. */
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, test } from 'node:test';
@@ -11,7 +11,7 @@ import { matchPath, PathIndex } from '../compose.ts';
 import { STUDIOOS_CONVENTIONS } from '../conventions.ts';
 import type { FactSymbol } from '../facts.ts';
 import { World, type Edge } from '../link.ts';
-import { describeContent, EDGE_SELECT, insertRows } from '../store.ts';
+import { describeContent, EDGE_SELECT, GraphWriter, insertRows } from '../store.ts';
 import { clock, manifestOf, Workbench, type Tree } from './helpers.ts';
 
 const bench = new Workbench();
@@ -88,6 +88,32 @@ test('a build does not ask the database about each file, and linking in groups g
   assert.deepEqual(dump(without.path), dump((await bench.build(rest)).path));
 });
 
+test('a build that stops keeps the links it saved, each saved once, and the next one goes on from them', async () => {
+  const [tree, files] = [wide(520), 1041];
+  const changed = Object.fromEntries(Object.entries(tree).map(([path, text]) => [path, `${text}export const more = () => 1;\n`]));
+  const first = await bench.build(tree, { cache: 'stopped' });
+  const { add, whole } = GraphWriter.prototype;
+  const stop = (): never => { throw new Error('stopped here'); };
+  const stopped = async (): Promise<number> => {
+    const { sent } = await statements(() => assert.rejects(bench.build(changed, { cache: 'stopped', previous: first.path }), /stopped here/));
+    return sent.filter((sql) => sql.startsWith('INSERT OR REPLACE INTO links')).reduce((sum, sql) => sum + sql.split('(?').length - 1, 0);
+  };
+  try {
+    // In the sixth group of 200, when the first 1,000 entries are saved.
+    let added = 0;
+    GraphWriter.prototype.add = function (this: GraphWriter, ...given) { added += 1; if (added > 1030) stop(); add.apply(this, given); };
+    assert.equal(await stopped(), 1000);
+    GraphWriter.prototype.add = add;
+    GraphWriter.prototype.whole = stop;
+    assert.equal(await stopped(), files - 1000);
+  } finally { Object.assign(GraphWriter.prototype, { add, whole }); }
+  const resumed = await bench.build(changed, { cache: 'stopped', previous: first.path });
+  assert.deepEqual([resumed.stats.parsed, resumed.stats.linked, resumed.stats.rewritten], [0, 0, files]);
+  const clean = await statements(() => bench.build(changed));
+  assert.deepEqual(dump(resumed.path), dump(clean.result.path));
+  assert.equal(clean.sent.filter((sql) => sql.startsWith('INSERT OR REPLACE INTO links')).length, 2);
+});
+
 test('a file that leaves the index leaves no content behind, and facts that are gone are an error', async () => {
   const tree = wide(3);
   const first = await bench.build(tree, { cache: 'left' });
@@ -137,6 +163,19 @@ test('the same manifest and indexer give the earlier graph without any work, and
   assert.equal((await again({ outPath: 'digest', manifest: { ...manifestOf(tree), digest: manifestDigest } })).info.manifestDigest, manifestDigest);
 });
 
+test('a graph with another schema is neither copied nor brought forward', async () => {
+  const tree = wide(3);
+  const first = await bench.build(tree, { cache: 'schema' });
+  const old = join(bench.root, 'other-schema.db');
+  copyFileSync(first.path, old);
+  const db = openDatabase(old, { clock });
+  db.run("UPDATE info SET value = 'another' WHERE key = 'schemaVersion'");
+  db.close();
+  const again = await bench.build(tree, { cache: 'schema', previous: old });
+  assert.equal(again.stats.rewritten, first.stats.files);
+  assert.deepEqual(dump(again.path), dump(first.path));
+});
+
 test('a traversal reads what it needs of the files once, not once for each file it reaches', async () => {
   const { graph } = await bench.build(wide(60));
   const cold = await statements(() => graph.impactedFiles(['src/hub.ts']));
@@ -155,6 +194,7 @@ test('a traversal still states the status of each file and what it could not fol
   const impact = graph.impactedFiles(['src/hub.ts']);
   assert.deepEqual(impact.results.map(({ path, status }) => [path, status]), [['src/hub.ts', 'production'], ['scripts/use.ts', 'development-only']]);
   assert.deepEqual(impact.gaps.map(({ reason, count }) => [reason, count]), [['files that could not be parsed completely', 1], ['calls inside the changed files on values whose type is not stated', 2]]);
+  assert.deepEqual(graph.impactedFiles(['scripts/use.ts']).results.map(({ path, status, distance }) => [path, status, distance]), [['scripts/use.ts', 'development-only', 0]]);
 });
 
 test('extraction gives up its hold on the text of the files', async () => {

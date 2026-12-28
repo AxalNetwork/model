@@ -48,11 +48,11 @@ export async function buildGraph(options: BuildOptions): Promise<{ info: GraphIn
   const indexerVersion = `${INDEXER_VERSION}+${conventionsDigest}`;
   const timer = (): number => performance.now();
   const began = timer();
-  // A graph another indexer wrote may have other tables, so it is never brought forward.
+  // A graph of another indexer or schema may have other tables, so it is neither copied nor brought forward.
   const earlier = options.previousPath ? headerOf(options.previousPath, clock) : null;
-  const previous = earlier?.info.indexerVersion === indexerVersion ? options.previousPath! : null;
+  const previous = earlier?.info.indexerVersion === indexerVersion && earlier.info.schemaVersion === GRAPH_SCHEMA ? options.previousPath! : null;
   // The graph is a function of the manifest and the indexer. With both the same, the earlier graph is the answer.
-  if (previous && earlier!.info.schemaVersion === GRAPH_SCHEMA && earlier!.info.manifestDigest === manifest.digest && earlier!.info.commit === manifest.commit && earlier!.info.repository === manifest.repository) {
+  if (previous && earlier!.info.manifestDigest === manifest.digest && earlier!.info.commit === manifest.commit && earlier!.info.repository === manifest.repository) {
     copyFileSync(previous, options.outPath);
     const files = manifest.entries.filter((entry) => !entry.path.includes('#') && entry.contentSha256 !== null && extractorFor(entry.path, entry.language)).length;
     return { info: earlier!.info as GraphInfo, stats: { files, parsed: 0, linked: 0, rewritten: 0, removed: 0, edges: earlier!.edges(), ms: { extract: 0, link: 0, compose: 0, write: Math.round(timer() - began) } } };
