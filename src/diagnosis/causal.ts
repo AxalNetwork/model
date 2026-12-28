@@ -13,7 +13,7 @@ import type { CommitSha, Digest } from '../mirror/index.ts';
 import type { DiagnosisInput, FailureSignature } from './contract.ts';
 
 export const CAUSAL_SCHEMA = 'axal.causal-answer/1' as const;
-export const CAUSAL_VERSION = 'causal/2';
+export const CAUSAL_VERSION = 'causal/3';
 
 export interface FailedRun { repository: string; commit: CommitSha; base: CommitSha | null; runId: number; attempt: number; failedAt: string }
 export type Part = 'change' | 'dependencies' | 'configuration' | 'deployment';
@@ -84,7 +84,7 @@ const WHAT: Record<Look, string> = {
 const ORDER: Look[] = ['job', 'symptom', 'checkout', 'base-run', 'artifact', 'ledger', 'dependencies', 'source', 'configuration', 'other-attempt', 'unrelated-run', 'event', 'without-change', 'without-dependencies', 'without-configuration', 'without-deployment'];
 
 /** The tool reads files and says the same each time. */
-const EXACT = new Set<string>(['ts-error', 'module-not-found', 'bundle-error', 'migration-identity', 'migration-edited']);
+const EXACT = new Set<string>(['ts-error', 'module-not-found', 'bundle-error', 'migration-identity', 'migration-edited', 'secret-finding']);
 const MIGRATION = new Set<string>(['migration-identity', 'migration-edited', 'migration-apply']);
 const OUTSIDE = new Set<string>(['runner-lost', 'no-space', 'registry-unreachable']);
 /** Can come from the code and from the machine. */
@@ -131,6 +131,9 @@ export function explainFailure(question: { failed: FailedRun; asOf: string; obse
       const late = Date.parse(item.at) >= moment;
       if (late || item.reaches !== 'yes') { coincidences.push({ id: item.id, name: item.name, why: late ? 'it came after the failure' : item.reaches === 'no' ? 'the check does not depend on it' : 'only its time is near' }); if (late || item.reaches === 'no') continue; }
     }
+    // A list of migrations that was read after a later release says nothing about the moment of the failure.
+    const between = item.kind === 'ledger' ? question.observations.find((other) => other.kind === 'event' && other.what === 'deployment' && other.reaches !== 'no' && Date.parse(other.at) >= moment && Date.parse(other.at) <= Date.parse(item.at)) : undefined;
+    if (between) { notUsed.push({ id: item.id, why: `it was read after ${between.id}, which can have changed it` }); continue; }
     const key = digestOf(content);
     if (used.has(key)) notUsed.push({ id: item.id, why: `the same as ${used.get(key)!.id}` }); else used.set(key, item);
   }
@@ -188,7 +191,7 @@ export function explainFailure(question: { failed: FailedRun; asOf: string; obse
     { cause: 'stale-checkout', suspect: mine.is !== true && started.is !== false, holds: onDisk('other'), not: [mine, not(started)] },
     { cause: 'inherited-failure', suspect: base('failed-same').is !== false && started.is !== false, holds: all(started, mine, base('failed-same'), symptoms.length ? not(noise) : { is: null, ids: [], look: ['symptom'] }), not: [baseGood, base('failed-other'), not(started)] },
     { cause: 'infrastructure', suspect: job('never-started').is === true || noise.is !== false || (job('ran').is === null && !symptoms.length) || elsewhere('failed-same').is === true,
-      holds: any(job('never-started'), all(outside, any(all(passes, not(repeat('failed-same'))), elsewhere('failed-same'), event('incident')))), not: [all(job('ran'), every(EXACT)), all(repeat('failed-same'), elsewhere('passed')), all(repeat('failed-same'), noChange('passed'))] },
+      holds: any(job('never-started'), all(outside, any(all(passes, not(repeat('failed-same'))), elsewhere('failed-same'), event('incident'))), all(any(lines(new Set(['install-error'])), noise), elsewhere('failed-same')), all(job('runner-lost'), every(new Set([...OUTSIDE, ...UNCLEAR])), any(not(repeat('failed-same')), { is: again.length ? null : true, ids: [], look: ['other-attempt'] }))), not: [all(job('ran'), every(EXACT)), all(repeat('failed-same'), elsewhere('passed')), all(repeat('failed-same'), noChange('passed'))] },
     { cause: 'unstable-check', suspect: passes.is !== false && every(EXACT).is !== true && lines(RELEASE).is !== true && lines(MIGRATION).is !== true && started.is !== false,
       holds: all(started, mine, cured, symptoms.length ? not(outside) : { is: null, ids: [], look: ['symptom'] }, any(symptoms.length ? not(noise) : { is: null, ids: [], look: ['symptom'] }, elsewhere('passed')), settingsSame), not: [not(started), not(mine), elsewhere('failed-same'), all(repeat('failed-same'), not(passes))] },
     { cause: 'dependency-incompatibility', suspect: dependencies('changed').is === true || (dependencies('same').is === null && (!symptoms.length || lines(PACKAGES).is === true)) || noPackages('passed').is === true,
@@ -196,7 +199,7 @@ export function explainFailure(question: { failed: FailedRun; asOf: string; obse
     { cause: 'migration-drift', suspect: lines(MIGRATION).is === true || ledger('has-other').is === true, holds: all(started, mine, lines(MIGRATION), ledger('has-other')), not: [ledger('matches'), ledger('behind'), not(started), not(mine)] },
     { cause: 'configuration-regression', suspect: configuration('changed').is === true || event('configuration').is === true || (service.is === true && configuration('same').is === null) || noSettings('passed').is === true,
       holds: all(started, mine, any(proves(noSettings('passed')), all(configuration('changed'), steady, source('same'), dependencies('same'), quiet))), not: [configuration('same'), noSettings('failed-same'), base('failed-same'), not(started), not(mine), cured] },
-    { cause: 'release-step', suspect: lines(RELEASE).is === true, holds: all(started, lines(RELEASE), artifact('built')), not: [artifact('not-built'), not(started), not(mine), otherwise] },
+    { cause: 'release-step', suspect: lines(RELEASE).is === true, holds: all(lines(RELEASE), artifact('built')), not: [artifact('not-built'), not(started), not(mine), otherwise] },
     { cause: 'other-deployment', suspect: event('deployment').ids.length > 0, holds: all(started, mine, event('deployment'), proves(noDeployment('passed'))), not: [noDeployment('failed-same'), not(started), not(mine), cured] },
     { cause: 'source-defect', suspect: lines(OUTSIDE).is !== true || symptoms.length > 1 || noChange('passed').is === true,
       holds: all(started, mine, any(proves(noChange('passed')), all(baseGood, steady, symptoms.length ? not(outside) : { is: null, ids: [], look: ['symptom'] }, symptoms.length ? not(lines(RELEASE)) : { is: null, ids: [], look: ['symptom'] }, filesFit, source('changed'), any(dependencies('same'), noPackages('failed-same')), any(settingsSame, noSettings('failed-same')), quiet))),
