@@ -21,6 +21,7 @@ export type Snapshot = { schemaVersion: 'axal.pull-snapshot/1'; repository: stri
 
 export type Order = { schemaVersion: 'axal.integration-order/1'; batches: { id: string; title: string; pulls: number[] }[];
   /** Files in which both sides only add lines. Only the owner of the path may say so. */ keepBoth: { path: string; owner: string; stated: string }[];
+  /** Commits with a known fault. They are left out with what rests on them, so that the others can be tested. Another commit of the same pull request is joined again. */ heldOut: { pull: number; head: string; why: string }[];
   /** Tests that have to report a pass in the joined tree, whatever else is green. */ requiredTests: string[] };
 export type PlannedPull = LivePull & {
   tree: string; session: string | null; parents: number[];
@@ -28,7 +29,7 @@ export type PlannedPull = LivePull & {
   /** Commits and files that belong to no other open pull request. */ ownCommits: number; ownPaths: string[];
   /** Owners of `ownPaths` other than its own session. */ foreignOwners: string[];
 };
-export type Plan = { schemaVersion: 'axal.integration-plan/1'; repository: string; capturedAt: string; base: { commit: string; tree: string; /** When `main` got this commit. An older check has not seen it. */ since: string }; batches: Order['batches']; keepBoth: Order['keepBoth']; requiredTests: string[]; pulls: PlannedPull[]; digest: Sha256Digest };
+export type Plan = { schemaVersion: 'axal.integration-plan/1'; repository: string; capturedAt: string; base: { commit: string; tree: string; /** When `main` got this commit. An older check has not seen it. */ since: string }; batches: Order['batches']; keepBoth: Order['keepBoth']; heldOut: Order['heldOut']; requiredTests: string[]; pulls: PlannedPull[]; digest: Sha256Digest };
 
 // ── Forms ──
 
@@ -43,7 +44,7 @@ const live = {
 };
 const order = {
   batches: list(closed({ id: { type: 'string', pattern: '^[a-z0-9-]{1,40}$' }, title: text, pulls: { ...list(pullNumber), minItems: 1 } as object }), 60),
-  keepBoth: list(closed({ path, owner: { type: 'string', pattern: '^S\\d\\d$' }, stated: text }), 100), requiredTests: list(path, 100),
+  keepBoth: list(closed({ path, owner: { type: 'string', pattern: '^S\\d\\d$' }, stated: text }), 100), heldOut: list(closed({ pull: pullNumber, head: sha, why: text }), 100), requiredTests: list(path, 100),
 };
 const snapshotIssues = compileSchema(closed({ schemaVersion: { const: 'axal.pull-snapshot/1' }, repository: { const: REPOSITORY }, capturedAt: text, main: sha, pulls: list(closed(live)) }));
 const orderIssues = compileSchema(closed({ schemaVersion: { const: 'axal.integration-order/1' }, ...order }));
@@ -91,7 +92,7 @@ export function buildPlan(snapshot: Snapshot, order: Order, git: Git, owners: Ow
   }).sort((a, b) => a.number - b.number);
   const listed = new Set(order.batches.flatMap((b) => b.pulls)), open = new Set(live.map((p) => p.number)), rest = pulls.map((p) => p.number).filter((n) => !listed.has(n));
   const batches = [...order.batches.map((b) => ({ ...b, pulls: b.pulls.filter((n) => open.has(n)) })), ...(rest.length ? [{ id: 'unplanned', title: 'New since the order was written', pulls: rest }] : [])].filter((b) => b.pulls.length);
-  const body = { schemaVersion: 'axal.integration-plan/1' as const, repository: REPOSITORY, capturedAt: snapshot.capturedAt, base: { commit: base, tree: git.tree(base), since: toUtc(Number(git.text('show', '-s', '--format=%ct', base)) * 1000) }, batches, keepBoth: order.keepBoth, requiredTests: order.requiredTests, pulls };
+  const body = { schemaVersion: 'axal.integration-plan/1' as const, repository: REPOSITORY, capturedAt: snapshot.capturedAt, base: { commit: base, tree: git.tree(base), since: toUtc(Number(git.text('show', '-s', '--format=%ct', base)) * 1000) }, batches, keepBoth: order.keepBoth, heldOut: order.heldOut.filter((h) => live.some((p) => p.number === h.pull && p.head === h.head)), requiredTests: order.requiredTests, pulls };
   return { ...body, digest: digestOf(body) };
 }
 

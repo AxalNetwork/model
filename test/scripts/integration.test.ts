@@ -43,7 +43,7 @@ class World {
     return head;
   }
   snapshot(over: Partial<Snapshot> = {}): Snapshot { return { schemaVersion: 'axal.pull-snapshot/1', repository: 'AxalNetwork/model', capturedAt: NOW, main: this.main, pulls: this.pulls, ...over }; }
-  plan(over: Partial<Order> = {}): Plan { return buildPlan(this.snapshot(), { schemaVersion: 'axal.integration-order/1', batches: [{ id: 'all', title: 'All', pulls: this.pulls.map((p) => p.number) }], keepBoth: [], requiredTests: [], ...over }, this.git, owners); }
+  plan(over: Partial<Order> = {}): Plan { return buildPlan(this.snapshot(), { schemaVersion: 'axal.integration-order/1', batches: [{ id: 'all', title: 'All', pulls: this.pulls.map((p) => p.number) }], keepBoth: [], heldOut: [], requiredTests: [], ...over }, this.git, owners); }
   rehearsal(plan: Plan, over: Partial<ConstructorParameters<typeof Rehearsal>[0]> = {}): Rehearsal { return new Rehearsal({ repository: this.dir, folder: this.folder, plan, owners, clock, ...over }); }
 }
 /** Checks start long after the commits of these tests, which carry the real time. */
@@ -320,6 +320,22 @@ test('the isolation tests are those that CI requires, and the step without a net
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'), line = (part: string): string => ci.split('\n').find((x) => x.includes(part)) ?? '';
   assert.deepEqual([...line('AXAL_REQUIRE_SANDBOX=1').matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1]), isolationGlobs);
   assert.match(line('unshare --net'), /^ +run: sudo unshare --net -- sh -c 'python3 -I scripts\/loopback\.py && exec sudo -u /);
+});
+
+test('a commit with a known fault is left out with what rests on it, the rest is tested, and a new commit comes back', (t) => {
+  const w = new World(t), bad = w.pull(1, { 'one.md': '1' }); w.pull(2, { 'two.md': '2' }, [1]); w.pull(3, { 'three.md': '3' }, [2]); w.pull(4, { 'four.md': '4' });
+  const heldOut = [{ pull: 1, head: bad, why: 'A test fails' }], p = w.plan({ heldOut }), r = w.rehearsal(p); r.open();
+  assert.deepEqual(r.join().map((x) => [x.pull, x.result, x.because]), [[1, 'held', []], [2, 'blocked', [1]], [3, 'blocked', [2, 1]], [4, 'merged', []]]);
+  assert.deepEqual(['one.md', 'two.md', 'three.md', 'four.md'].map((f) => existsSync(join(w.folder, 'tree', f))), [false, false, false, true]);
+  const { steps } = green(p), joined = r.journal.joined, verdict = verdictOf({ joined, steps });
+  assert.deepEqual([verdict.verdict, verdict.reasons], ['red', ['HELD_1', 'BLOCKED_2', 'BLOCKED_3']]);
+  const receipt = sealReceipt({ ...green(p), joined }), states = readiness(p, rehearsedFrom(receipt));
+  assert.deepEqual([states[0]!.reasons, states[3]!.state], [['REHEARSAL_HELD'], 'ready_to_merge']);
+  assert.match(renderReport(p, receipt), /known fault[^]*\| 1 \| `[0-9a-f]{12}` \| A test fails \|/);
+  clean(w.dir, w.folder);
+  w.pulls.splice(1); w.git.text('checkout', '-q', '--detach', bad); const repaired = w.commit({ 'one.md': 'repaired' }); w.git.text('checkout', '-q', 'main');
+  w.git.text('update-ref', `refs/remotes/origin/${w.pulls[0]!.ref}`, repaired); w.pulls[0]!.head = repaired;
+  const next = w.plan({ heldOut }), again = w.rehearsal(next); again.open(); assert.deepEqual([next.heldOut, again.join()[0]!.result], [[], 'merged']);
 });
 
 test('an old, skipped, cancelled, open or missing check is not green', () => {

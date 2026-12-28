@@ -12,7 +12,7 @@ import type { Owners } from './owners.ts';
 import { gitProblems, structureProblems, type Plan, type Rehearsed } from './plan.ts';
 import { judgeTests, readLines, type StepState, type Tests } from './results.ts';
 
-export type Joined = { pull: number; head: string; result: 'merged' | 'contained' | 'conflict' | 'blocked' | 'waiting'; commit: string | null; tree: string | null;
+export type Joined = { pull: number; head: string; result: 'merged' | 'contained' | 'conflict' | 'blocked' | 'held' | 'waiting'; commit: string | null; tree: string | null;
   /** Files that both sides changed, and who owns them. */ conflicts: { path: string; owner: string | null; /** Both sides only add lines, so keeping both is possible. That it is right, only the owner can say. */ additive: boolean; kept: boolean }[]; /** A later pull request that holds this one and fits. It brings the answer to the conflict. */ through: number | null; /** The pull requests whose failure stops this one. */ because: number[] };
 export type StepId = 'install' | 'validate' | 'fixtures' | 'typecheck' | 'test' | 'isolation' | 'offline' | 'drills' | 'clean';
 export type Step = { id: StepId; node: string; command: string; state: StepState | 'waiting' | 'running'; exit: number | null; ms: number | null; tests: Tests | null; reasons: string[]; /** Test files that gave no passed test. */ silent: string[] };
@@ -101,8 +101,11 @@ export class Rehearsal {
     for (const x of this.#j.joined) {
       if (x.result !== 'waiting') continue;
       this.#stopped();
-      const p = plan.pulls.find((y) => y.number === x.pull)!, failed = this.#j.joined.filter((y) => y.result === 'conflict' || y.result === 'blocked').map((y) => y.pull);
+      const p = plan.pulls.find((y) => y.number === x.pull)!, failed = this.#j.joined.filter((y) => y.result === 'conflict' || y.result === 'blocked' || y.result === 'held').map((y) => y.pull);
       const because = [...above(plan, x.pull)].filter((q) => failed.includes(q));
+      const held = (n: number): boolean => plan.heldOut.some((h) => h.pull === n);
+      // What rests on a known fault holds that fault, so it is not even tried.
+      if (held(x.pull) || because.some(held)) { x.result = held(x.pull) ? 'held' : 'blocked'; x.because = held(x.pull) ? [] : because; say?.(`${x.pull} ${x.result}`); this.#save(); continue; }
       if (this.#git.contains('HEAD', p.head)) this.#at(x, 'contained'); else this.#merge(x, p.head);
       // It holds what failed before. If it fits, its author has already joined that work, and the failed ones came with it.
       const fits = (x as Joined).result !== 'conflict';
@@ -228,7 +231,7 @@ export function verdictOf(r: Pick<Receipt, 'joined' | 'steps'>): Verdict {
   // Another number of tests on the other version means that one of them did not run everything.
   const names = new Set(r.steps.filter((s) => s.id === 'test' && s.tests).map((s) => s.tests!.digest));
   if (names.size > 1) reasons.push('TESTS_DIFFER_BETWEEN_VERSIONS');
-  const red = r.steps.some((s) => s.state === 'failed') || r.joined.some((x) => x.result === 'conflict');
+  const red = r.steps.some((s) => s.state === 'failed') || r.joined.some((x) => x.result === 'conflict' || x.result === 'held');
   return { verdict: !reasons.length ? 'green' : red ? 'red' : 'incomplete', reasons, versions };
 }
 export function sealReceipt(r: Omit<Receipt, 'digest' | 'grants' | 'verdict' | 'reasons' | 'versions'>): Receipt { const body = { ...r, ...verdictOf(r), grants: 'nothing' as const }; return { ...body, digest: digestOf(body) }; }

@@ -64,6 +64,10 @@ A pull request that does not fit is left out, together with what rests on it. Th
 its owner from the table in `AGENTS.md`. Only that owner resolves it. If a later pull request holds the one that failed and
 fits, it brings the answer, and the report says so.
 
+If one pull request breaks a test of the joined tree, it hides the state of all the others. Tell its owner, then write it into
+`heldOut` in `stack-order.json` with its exact commit and the fault. It and what rests on it are left out, the report names
+both, and the result stays red. Another commit of the same pull request is joined again without any edit.
+
 Both sides are kept without a person only if the owner said so in `stack-order.json`, and only if neither side removed or
 changed a line.
 
