@@ -8,7 +8,8 @@
 import type { GraphEdge, GraphQueries } from '../../graph/index.ts';
 import type { SourceRef } from '../../mirror/index.ts';
 import type { WorkflowTrace } from './contract.ts';
-import { readPath, type CallFact, type FunctionFacts, type Root, type SqlFactOf } from './source.ts';
+import type { CallFact, FunctionFacts, SqlFactOf } from './source.ts';
+import { readPath, type Root, type UnreadKind } from './values.ts';
 import { loaderFor, type BlobReader, type ThrownErrors } from './trace.ts';
 
 export type Origin = Source & { /** One of several values that the code chooses between, so a check of it may have been a check of another. */ maybe?: true };
@@ -19,8 +20,13 @@ type Source =
   | { kind: 'request'; name: string }
   /** A field of a row that the function at `row` found. */
   | { kind: 'row'; row: string; path: string[] }
-  | { kind: 'result'; call: string; path: string[] }
-  | { kind: 'unknown'; why: string };
+  /** The result of a call that was not followed to its end. `lost` says where it ended. */
+  | { kind: 'result'; call: string; path: string[]; lost: Lost }
+  /** Worked out from values that were all followed, as `renewal:${invoice}`. It is none of them, so a check of one says nothing about it. */
+  | { kind: 'derived'; of: Origin[] }
+  | { kind: 'unknown'; why: string; lost: Lost };
+/** Where a value was lost: the expression that was not followed, at its own place. */
+export interface Lost { kind: UnreadKind; why: string; ref: SourceRef | null; syntax: string | null; /** Nothing is there: a field that the object lacks, or a function that gives no value. */ absent?: true }
 
 export const originText = (origin: Origin): string => {
   switch (origin.kind) {
@@ -28,6 +34,7 @@ export const originText = (origin: Origin): string => {
     case 'row': return `row ${origin.row}${origin.path.length ? `.${origin.path.join('.')}` : ''}`;
     case 'result': return `result ${origin.call}${origin.path.length ? `.${origin.path.join('.')}` : ''}`;
     case 'config': return `setting ${origin.name}`;
+    case 'derived': return `made from ${origin.of.map(originText).join(' and ')}`;
     case 'unknown': return `unknown: ${origin.why}`;
     default: return origin.kind;
   }
@@ -35,13 +42,16 @@ export const originText = (origin: Origin): string => {
 
 export interface Body { id: string; facts: FunctionFacts; calls: Map<string, GraphEdge>; targets: Map<string, GraphEdge[]>; place(at: { startLine: number; endLine: number; startByte: number; endByte: number }): SourceRef }
 interface Site { from: string; call: CallFact }
-const DEPTH = 8;
+const DEPTH = 16;
 /** Most values that one name is followed to. More would say nothing a reader can use. */
 const WIDTH = 12;
 /** Most steps for one value. Shared helpers with many callers can branch without end. */
 const STEPS = 4_000;
-const unknown = (why: string): Origin => ({ kind: 'unknown', why });
-const distinct = (list: Origin[]): Origin[] => { const all = [...new Map([...list].sort((a, b) => Number(b.maybe ?? false) - Number(a.maybe ?? false)).map((one) => [originText(one), one])).values()]; return all.length > WIDTH ? [unknown(`more than ${WIDTH} values`)] : all; };
+const unknown = (kind: UnreadKind, why: string, ref: SourceRef | null = null, syntax: string | null = null): Origin => ({ kind: 'unknown', why, lost: { kind, why, ref, syntax } });
+/** Nothing chooses no row, so it counts only where no other way gives a value. */
+const nothing = (one: Origin): boolean => one.kind === 'unknown' && one.lost.absent === true;
+const present = (list: Origin[]): Origin[] => { const some = list.filter((one) => !nothing(one)); return some.length ? some : list.slice(0, 1); };
+const distinct = (list: Origin[]): Origin[] => { const all = [...new Map(present(list).sort((a, b) => Number(b.maybe ?? false) - Number(a.maybe ?? false)).map((one) => [originText(one), one])).values()]; return all.length > WIDTH ? [unknown('limit', `more than ${WIDTH} values`)] : all; };
 
 const choice = (list: Origin[]): Origin[] => (list.length > 1 ? list.map((one) => ({ ...one, maybe: true as const })) : list);
 
@@ -72,51 +82,95 @@ export class Origins {
   resolve(id: string, root: Root): Origin[] {
     const key = `${id} ${JSON.stringify(root)}`;
     let found = this.known.get(key);
-    if (!found) { this.steps = STEPS; found = this.follow(id, root, DEPTH, []); if (this.steps < 0) found = [unknown('a value with too many ways to follow')]; this.known.set(key, found); }
+    if (!found) { this.steps = STEPS; found = this.follow(id, root, DEPTH, []); if (this.steps < 0) found = [unknown('limit', 'a value with too many ways to follow')]; this.known.set(key, found); }
     return found;
   }
-  private follow(id: string, root: Root, depth: number, seen: readonly string[]): Origin[] {
+  private follow(id: string, root: Root, depth: number, seen: readonly string[], parts = false): Origin[] {
     this.steps -= 1;
     if (this.steps < 0) return [];
-    if (depth < 0) return [unknown('the value is passed on too often to follow')];
+    if (depth < 0) return [unknown('limit', 'the value is passed on too often to follow')];
     switch (root.from) {
       case 'asker': case 'literal': case 'made': case 'time': return [{ kind: root.from }];
       case 'config': return [{ kind: 'config', name: root.name }];
       case 'request': return [{ kind: 'request', name: root.name }];
       // The sign-in check leaves the account in the context.
-      case 'context': return [/^(?:user|viewer|actor|caller|me|session|auth)$/i.test(root.name) && /^(?:id|uid|user_id|userId)$/.test(root.path.at(-1) ?? '') ? { kind: 'asker' } : unknown(`the context value ${root.name}`)];
-      case 'object': return [unknown('a whole object')];
-      case 'either': return choice(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen))));
+      case 'context': {
+        // What a middleware of this route put there with `c.set(name, value)`.
+        const sets = [...this.bodies.values()].flatMap((body) => body.facts.calls.filter((call) => /^(?:c|ctx|context)\.set$/.test(call.text) && call.words[0] === root.name && call.args[1]).map((call) => ({ body, value: call.args[1]!.root })));
+        const here = `${id}~${root.name}.${root.path.join('.')}`;
+        const asker = /^(?:user|viewer|actor|caller|me|session|auth)$/i.test(root.name) && /^(?:id|uid|user_id|userId)$/.test(root.path.at(-1) ?? '');
+        if (!asker && sets.length && !seen.includes(here)) return choice(distinct(sets.flatMap(({ body, value }) => this.follow(body.id, readPath(value, root.path), depth - 1, [...seen, here], parts))));
+        return [asker ? { kind: 'asker' } : unknown('framework', `the context value ${root.name}`)];
+      }
+      // A text or a hash is made from everything in the object. Nothing else takes an object as one value.
+      case 'object': case 'layers': case 'list': {
+        const inside = root.from === 'object' ? Object.values(root.fields) : root.from === 'layers' ? root.of : root.items.map((item) => item.root);
+        if (!inside.length) return [{ kind: 'literal' }];
+        return parts ? distinct(inside.flatMap((one) => this.follow(id, one, depth - 1, seen, true))) : [unknown('object', root.from === 'list' ? 'a whole list' : 'a whole object')];
+      }
+      case 'derived': return [this.made(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen, true))))];
+      case 'outer': {
+        const path = id.slice(0, id.indexOf('#') + 1);
+        const body = [...this.bodies.values()].find((one) => one.id.startsWith(path) && one.facts.starts.includes(root.at));
+        return body ? this.follow(body.id, root.of, depth - 1, seen, parts) : [unknown('source', 'a value of the function around this one, which was not read')];
+      }
+      case 'either': return choice(distinct(root.of.flatMap((one) => this.follow(id, one, depth - 1, seen, parts))));
       case 'sql': return [{ kind: 'row', row: `${id}@${root.at}`, path: root.path }];
       case 'param': {
-        if (this.entries.has(id)) return [unknown('a value that the framework passes')];
-        const sites = this.sites.get(id) ?? [];
-        if (!sites.length) return [unknown('a parameter whose caller was not followed')];
+        const wrapped = root.index > 0 ? this.wrapper(id) : [];
+        const sites = [...wrapped, ...(this.sites.get(id) ?? [])];
+        if (this.entries.has(id) && !wrapped.length) return [unknown('framework', 'a value that the framework passes')];
+        if (!sites.length) return [unknown('caller', 'a parameter whose caller was not followed')];
         const here = `${id}#${root.index}.${root.path.join('.')}`;
         // A function that calls itself gives the value it was given.
         if (seen.includes(here)) return [];
         return distinct(sites.flatMap((site) => {
           const value = site.call.args[root.index]?.root;
-          return value ? this.follow(site.from, readPath(value, root.path), depth - 1, [...seen, here]) : [unknown('an argument that this caller leaves out')];
+          if (value) return this.follow(site.from, readPath(value, root.path), depth - 1, [...seen, here], parts);
+          // An argument that is left out is nothing, when this is a plain call of the function by its name.
+          const out = unknown('caller', 'an argument that this caller leaves out', this.bodies.get(site.from)?.place(site.call.place) ?? null, site.call.text);
+          return [out.kind === 'unknown' && /[^.]*$/.exec(site.call.text)![0] === /[^#.]*$/.exec(id)![0] ? { ...out, lost: { ...out.lost, absent: true } } : out];
         }));
       }
       case 'call': {
         const body = this.bodies.get(id);
         const edges = (body?.targets.get(root.key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#'));
-        const itself: Origin = { kind: 'result', call: `${id}@${root.key}`, path: root.path };
-        if (edges.length !== 1) return [itself];
+        const place = body?.facts.calls.find((call) => call.key === root.key);
+        const itself = (why: string, inner?: Lost): Origin => ({ kind: 'result', call: `${id}@${root.key}`, path: root.path, lost: inner ?? { kind: 'call', why, ref: place && body ? body.place(place.place) : null, syntax: place?.text ?? null } });
+        if (edges.length !== 1) return [itself(edges.length ? 'the call can go to several functions' : 'the called function is not in the repository, or its name was not resolved')];
         const target = this.bodies.get(edges[0]!.to!);
-        if (!target) return [itself];
+        if (!target) return [itself('the called function was not read')];
         // What refuses with 401 when nobody is signed in gives the account of who asks.
         if (/^(?:id|uid|user_id)$/.test(root.path.at(-1) ?? '') && root.path.length <= 2 && target.facts.refusals.some((refusal) => refusal.status === 401)) return [{ kind: 'asker' }];
         const here = `${id}@${root.key}`;
-        if (!target.facts.returns.length || seen.includes(here)) return [itself];
-        const found = choice(distinct(target.facts.returns.flatMap((one) => this.follow(target.id, readPath(one, root.path), depth - 1, [...seen, here]))));
-        return found.every((one) => one.kind !== 'unknown') ? found : [itself];
+        // It gives a fixed value, or it only answers or refuses. A field of `null` is nothing too.
+        if (!target.facts.returns.length) return target.facts.fixed && !root.path.length ? [{ kind: 'literal' }] : [{ kind: 'unknown', why: 'the called function gives no value', lost: { kind: 'call', why: 'the called function gives no value', ref: place && body ? body.place(place.place) : null, syntax: place?.text ?? null, absent: true } }];
+        if (seen.includes(here)) return [itself('a function that calls itself')];
+        const found = choice(distinct(target.facts.returns.flatMap((one) => this.follow(target.id, readPath(one, root.path), depth - 1, [...seen, here], parts))));
+        const lost = found.find((one) => one.kind === 'unknown');
+        if (lost && nothing(lost)) return [lost];
+        return lost?.kind === 'unknown' ? [itself(lost.why, lost.lost)] : found;
       }
-      case 'unknown': return [unknown(root.why)];
+      case 'unknown': { const lost = unknown(root.kind, root.why, root.at ? this.bodies.get(id)?.place(root.at) ?? null : null, root.syntax ?? null); return [root.absent && lost.kind === 'unknown' ? { ...lost, lost: { ...lost.lost, absent: true } } : lost]; }
       default: return root satisfies never;
     }
+  }
+  /** `write(async (c, user, project) => …)`: the calls by which the wrapper runs what the route gave it. */
+  private wrapper(id: string): Site[] {
+    const body = this.bodies.get(id);
+    const by = body?.facts.handedTo;
+    const edges = by ? body.targets.get(by.key) ?? [] : [];
+    const target = edges.length === 1 && edges[0]!.resolution === 'resolved' && edges[0]!.to ? this.bodies.get(edges[0]!.to) : undefined;
+    const name = by && target?.facts.params[by.slot];
+    return target && name ? target.facts.calls.filter((call) => call.param === name).map((call) => ({ from: target.id, call })) : [];
+  }
+  /** What a value is that is worked out from others. A new key makes the whole new; the clock and fixed texts name nothing. */
+  private made(parts: Origin[]): Origin {
+    const lost = parts.find((one) => (one.kind === 'unknown' && !nothing(one)) || one.kind === 'result');
+    if (lost) return lost;
+    if (parts.some((one) => one.kind === 'made')) return { kind: 'made' };
+    const told = parts.filter((one) => one.kind !== 'literal' && one.kind !== 'config' && one.kind !== 'time' && one.kind !== 'unknown');
+    return told.length ? { kind: 'derived', of: told.flatMap((one) => (one.kind === 'derived' ? one.of : [one])) } : { kind: parts.some((one) => one.kind === 'time') ? 'time' : 'literal' };
   }
   /** The statement that found a row, by the name `resolve` gives it. */
   statement(row: string): { body: Body; sql: SqlFactOf } | null {

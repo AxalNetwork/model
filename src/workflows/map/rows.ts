@@ -10,7 +10,7 @@ import type { Graph } from '../../graph/index.ts';
 import type { SourceRef } from '../../mirror/index.ts';
 import type { AuthorityBasis, Effect, WorkflowTrace } from './contract.ts';
 import { firm, holderOf, tableColumns, TOKEN } from './isolation.ts';
-import { Origins, originText, type Body, type Origin } from './origin.ts';
+import { Origins, originText, type Body, type Lost, type Origin } from './origin.ts';
 import type { SqlFactOf } from './source.ts';
 import type { BlobReader, ThrownErrors } from './trace.ts';
 
@@ -23,7 +23,7 @@ import type { BlobReader, ThrownErrors } from './trace.ts';
 export type RowVerdict = 'held' | 'no-value' | 'other-value' | 'role-only' | 'no-check' | 'unsettled';
 /** `asker`: who asks. `checked`: compared before the first write. `secret`: a token. `new`: made by this request. `request`: sent by the caller. `row`: from a row that nothing tied to the caller. `fixed`: written in the source. */
 export type ValueStanding = 'asker' | 'checked' | 'secret' | 'new' | 'request' | 'row' | 'fixed' | 'unknown';
-export interface RowValue { column: string; standing: ValueStanding; /** Where the value comes from, in words. */ from: string }
+export interface RowValue { column: string; standing: ValueStanding; /** Where the value comes from, in words. */ from: string; /** Set when other ways give a value that was checked. */ some?: true; /** Where an `unknown` value was lost. */ lost?: Lost }
 export interface RowTie {
   effect: string; op: Effect['op']; table: string | null; verdict: RowVerdict;
   /** Values that choose the row, or that say whom a new row belongs to. */
@@ -34,6 +34,8 @@ export interface RowTie {
   evidence: 'complete' | 'incomplete';
   /** What was left out. */
   open: string[];
+  /** Why the row is `unsettled`: each value or part of the statement that was not followed, and where. */
+  lost: Lost[];
   ref: SourceRef;
   /** The checks that were compared with. */
   checks: SourceRef[];
@@ -47,12 +49,28 @@ export interface RowTies {
 const TENANT: AuthorityBasis[] = ['project', 'person', 'sponsor'];
 const KEY = /^(?:id|uid|uuid|slug|code|key)$/;
 const LINK = /^(.+)_(?:id|uid)$/;
-/** `deals` and `deal`, `companies` and `company`. A venture, a company and a project are one record in StudioOS. */
-const entity = (name: string): string => { const one = name.toLowerCase().replace(/ies$/, 'y').replace(/([^s])s$/, '$1'); return /^(?:venture|company|project)$/.test(one) ? 'project' : one; };
+/** `deals` and `deal`, `companies` and `company`, `analyses` and `analysis`. A venture, a company and a project are one record in StudioOS. */
+const entity = (name: string): string => { const low = name.toLowerCase(); const one = /ys[ei]s$/.test(low) ? low.replace(/yses$/, 'ysis') : low.replace(/ies$/, 'y').replace(/([^s])s$/, '$1'); return /^(?:venture|company|project)$/.test(one) ? 'project' : one; };
+interface Entities { has(name: string): boolean; /** Tables by each end of their names: `competitor_analysis` under `analysis`. */ longer: Map<string, string[]> }
+const ENTITIES = new WeakMap<object, Entities>();
+const entitiesOf = (columns: ReturnType<typeof tableColumns>): Entities => {
+  const known = ENTITIES.get(columns);
+  if (known) return known;
+  const all = new Set([...columns.keys()].map(entity));
+  const longer = new Map<string, string[]>();
+  for (const name of all) for (let at = name.indexOf('_'); at >= 0; at = name.indexOf('_', at + 1)) longer.set(name.slice(at + 1), [...(longer.get(name.slice(at + 1)) ?? []), name]);
+  const made: Entities = { has: (name) => all.has(name), longer };
+  ENTITIES.set(columns, made);
+  return made;
+};
 /** What a column names when it chooses a row of `table`: `id` of `deals` and `deal_id` elsewhere are both a deal. */
 const names = (table: string | null, column: string): string | null => (KEY.test(column) ? (table === null ? null : entity(table)) : LINK.exec(column)?.[1] ? entity(LINK.exec(column)![1]!) : null);
 /** `!row`, `row == null`: nothing was found. */
 const NOTHING = /^!\s*\w+$|^\w+\s*={2,3}\s*(?:null|undefined)$/;
+/** A refusal that a missing row meets: `!row`, `rows.length === 0`, `row?.owner !== user`. `if (used) refuse()` lets the missing row pass. A last refusal without a condition is met by whoever nothing let pass before. */
+const MISSING = /(?:^|[(|&]|\bawait )\s*!(?!=)|===?\s*(?:null|undefined|0|false)\b|!==?(?!=?\s*(?:null|undefined|0|false)\b)|<\s*1\b/;
+/** `row`, `rows.length`: something was found. */
+const PRESENT = /^\w+(?:\??\.length)?$/;
 /** Text of access limits that name something not read. The others are counts of guards that are already weighed. */
 const HIDDEN = /^(?!\d+ )/;
 
@@ -64,6 +82,12 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
   const tenant = guards.filter((guard) => guard.basis.some((item) => TENANT.includes(item.kind)));
   const role = guards.some((guard) => guard.basis.some((item) => item.kind === 'role'));
 
+  const tables = entitiesOf(columns);
+  /** `analysis_id` of `competitor_sources` is a `competitor_analysis`: the tables share the first word, and no table is an `analysis` alone. */
+  const sibling = (from: string, name: string): string[] => {
+    const [only, other] = tables.has(name) ? [] : tables.longer.get(name) ?? [];
+    return only && !other && from.startsWith(only.slice(0, -name.length)) ? [only] : [];
+  };
   const parentsOf = new Map<string, string[]>();
   /** What a column names. `step_id` of a table whose foreign key goes to `formation_steps` names a formation step too. */
   const called = (table: string | null, column: string): string[] => {
@@ -73,7 +97,7 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
     const from = table.toLowerCase();
     const parents = parentsOf.get(from) ?? options.graph.tableKeys(from).results.flatMap((edge) => (edge.kind === 'foreign-key' && edge.from === `table:${from}` && edge.to !== null ? [entity(edge.to.replace(/^table:/, ''))] : []));
     parentsOf.set(from, parents);
-    return [name, ...new Set(parents.filter((parent) => parent.endsWith(`_${name}`)))];
+    return [name, ...new Set([...parents.filter((parent) => parent.endsWith(`_${name}`)), ...sibling(from, name)])];
   };
 
   /** Values that a check compared, by what they name. Rows that a check or their own statement tied to the caller. */
@@ -83,8 +107,14 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
   const seen = new Set<string>();
   /** Values and rows that were checked on some ways only. */
   const maybe = new Set<string>();
+  /** Mixes that a check compared as they are. What they are made from was not compared. */
+  const mixed = new Set<string>();
   let grew = true;
-  const learn = (origin: Origin, what: string[]): void => {
+  /** One of a list. A check of one says nothing about the next one, and which one it was is not followed. */
+  const oneOf = (origin: Origin): boolean => (origin.kind === 'row' || origin.kind === 'result' ? origin.path.includes('[]') : origin.kind === 'request' && origin.name.split('.').includes('[]'));
+  const learn = (given: Origin, what: string[]): void => {
+    if (given.kind === 'derived') { const text = originText(given); if (!mixed.has(text)) { mixed.add(text); grew = true; } return; }
+    const origin = oneOf(given) ? { ...given, maybe: true as const } : given;
     if (!what.length || !['request', 'row', 'result'].includes(origin.kind)) return;
     const text = originText(origin);
     if (origin.maybe) { if (!maybe.has(text)) { maybe.add(text); grew = true; } if (origin.kind === 'row') doubt(origin.row); return; }
@@ -95,53 +125,90 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
   };
   const hold = (row: string, exists = false): void => { if (!held.has(row) || (exists && !seen.has(row))) { held.add(row); if (exists) seen.add(row); grew = true; } };
   const doubt = (row: string): void => { if (!maybe.has(row)) { maybe.add(row); grew = true; } };
-  const compared = (origin: Origin): void => { if (origin.kind === 'row') { if (origin.maybe) doubt(origin.row); else hold(origin.row, true); } };
+  const compared = (origin: Origin): void => { if (origin.kind === 'row') { if (origin.maybe || oneOf(origin)) doubt(origin.row); else hold(origin.row, true); } };
+  /**
+   * Whether somebody without the row gets no further. `return row ? row.role : null` gives a caller nothing then, so it
+   * counts as long as the function reads nothing after it. `if (held) return held` followed by another way in does not.
+   */
+  const missingEnds = (body: Body, refusal: Body['facts']['refusals'][number]): boolean => {
+    const { condition } = refusal;
+    if (condition === null) return true;
+    // `!ceiling && held` asks for a row as well, and the word that is denied is another one.
+    if (MISSING.test(condition)) return !condition.split('&&').some((part) => PRESENT.test(part.trim()));
+    return PRESENT.test(condition) && refusal.status === null && !refusal.thrown && !body.facts.sql.some((sql) => sql.at > refusal.place.endByte);
+  };
   /** The key of a held row finds the same row again. It counts only when a missing row ends the request. */
   const keysOf = (row: string): void => {
     const found = origins.statement(row);
     if (!found || found.sql.op !== 'select') return;
-    if (!held.has(row)) { for (const slot of choosing(found.sql)) if (slot.either === null) for (const origin of origins.resolve(found.body.id, slot.value.root)) learn({ ...origin, maybe: true }, called(found.sql.table, slot.column!)); return; }
-    if (!seen.has(row) && !found.body.facts.refusals.some((refusal) => refusal.reads.some((place) => place.startByte <= found.sql.at && found.sql.at <= place.endByte))) return;
-    for (const slot of choosing(found.sql)) if (slot.either === null && slot.inner === null) for (const origin of origins.resolve(found.body.id, slot.value.root)) if (origin.kind !== 'row' || !origin.path.length || !held.has(origin.row)) learn(origin, called(found.sql.table, slot.column!));
+    if (!held.has(row)) { for (const slot of choosing(found.sql)) if (slot.either === null) for (const origin of origins.resolve(found.body.id, slot.root)) learn({ ...origin, maybe: true }, called(found.sql.table, slot.column!)); return; }
+    if (!seen.has(row) && !found.body.facts.refusals.some((refusal) => missingEnds(found.body, refusal) && refusal.reads.some((place) => place.startByte <= found.sql.at && found.sql.at <= place.endByte))) return;
+    for (const slot of choosing(found.sql)) if (slot.either === null && slot.inner === null) for (const origin of origins.resolve(found.body.id, slot.root)) if (origin.kind !== 'row' || !origin.path.length || !held.has(origin.row)) learn(origin, called(found.sql.table, slot.column!));
   };
   const tablesOf = (row: string): string[] => { const found = origins.statement(row); return found ? found.body.facts.sql.filter((sql) => sql.at === found.sql.at && sql.table !== null).map((sql) => sql.table!.toLowerCase()) : []; };
 
   type Slot = NonNullable<SqlFactOf['slots']>[number];
+  /** Set once every check is known. */
+  let settledChecks = false;
+  const behind = new Map<string, Lost | null>();
+  /** What was not followed in the choice of a row. Such a row may be a checked one, so its fields are not known to be unchecked. */
+  const unreadBehind = (row: string, { body, sql }: { body: Body; sql: SqlFactOf }): Lost | null => {
+    const known = behind.get(row);
+    if (known !== undefined) return known;
+    behind.set(row, null);
+    const slots = choosing(sql);
+    const lost = slots.map((slot) => standing(body, sql.table?.toLowerCase() ?? null, slot)).find((value) => value.standing === 'unknown')?.lost ?? (sql.slots === null || sql.unplaced > 0 ? { kind: 'statement' as const, why: 'the values that choose the row are not written beside the statement', ref: body.place(sql.place), syntax: null } : null);
+    behind.set(row, lost);
+    return lost;
+  };
+  const TIES: ValueStanding[] = ['asker', 'checked', 'secret', 'new'];
   const standing = (body: Body, table: string | null, slot: Slot): RowValue => {
     const column = slot.column!;
     const what = called(slot.inner ?? table, column);
-    const list = origins.resolve(body.id, slot.value.root).map((origin): RowValue => {
+    const list = origins.resolve(body.id, slot.root).map((origin): RowValue => {
       const as = (value: ValueStanding, from = originText(origin)): RowValue => ({ column, standing: value, from });
-      if (origin.kind === 'asker') return as(holderOf(column) !== null || what.includes('user') || column === 'email' ? 'asker' : 'unknown', 'who asks');
+      const not = (from: string, lost: Lost['kind'] | Lost): RowValue => ({ column, standing: 'unknown', from, lost: typeof lost === 'string' ? { kind: lost, why: from, ref: null, syntax: null } : lost });
+      if (origin.kind === 'asker') return holderOf(column) !== null || what.includes('user') || column === 'email' ? as('asker', 'who asks') : not('who asks', 'identity');
       if (origin.kind === 'made') return as('new', 'made by this request');
       if (origin.kind === 'literal' || origin.kind === 'config' || origin.kind === 'time') return as('fixed', origin.kind === 'time' ? 'the clock' : 'written in the source');
-      if (origin.kind === 'unknown') return as('unknown', origin.why);
+      if (origin.kind === 'unknown') return not(origin.why, origin.lost);
       if (origin.kind === 'request' && TOKEN.test(column)) return as('secret');
+      if (origin.kind === 'derived') {
+        // `sha256(token)`. Any other mix is as good as its weakest part, and a part that was checked does not make the whole checked.
+        if (TOKEN.test(column) && origin.of.every((one) => one.kind === 'request')) return as('secret');
+        const tied = origin.of.some((one) => one.kind === 'asker' || checked.has(originText(one)) || maybe.has(originText(one)) || (one.kind === 'row' && (held.has(one.row) || maybe.has(one.row))));
+        if (tied) return not('made from a value that was checked and from others', 'identity');
+        if (mixed.has(originText(origin))) return not('a value that is worked out, and that a check compared', 'identity');
+        return as(origin.of.some((one) => one.kind === 'row') ? 'row' : 'request');
+      }
       const known = checked.get(originText(origin));
       if (known && what.some((one) => known.has(one))) return as('checked');
-      if (maybe.has(originText(origin)) || (origin.kind === 'row' && maybe.has(origin.row) && !held.has(origin.row))) return as('unknown', 'checked on some ways only, or in one of several tables');
+      // What an insert returns is the row it has just made, whichever insert it was.
+      if (origin.kind === 'row' && origin.path.length > 0 && origins.statement(origin.row)?.sql.op === 'insert') return as('new', 'the row that this request made');
+      if (maybe.has(originText(origin)) || (origin.kind === 'row' && maybe.has(origin.row) && !held.has(origin.row))) return not('checked on some ways only, or in one of several tables', 'branch');
       if (origin.kind === 'row') {
         const found = origins.statement(origin.row);
         const field = origin.path.at(-1) ?? '';
         const place = found ? found.body.place(found.sql.place) : null;
         const from = `${field || 'a value'} of the row read at ${place ? `${place.path}:${place.startLine}` : 'an unknown place'}`;
-        // What an insert returns is the row it has just made.
-        if (found?.sql.op === 'insert' && (origin.path[0] === 'run()' || origin.path.length > 0)) return as('new', 'the row that this request made');
         if (held.has(origin.row)) {
           const same = field === column || tablesOf(origin.row).some((one) => called(one, field).some((name) => what.includes(name)));
-          return as(same ? 'checked' : 'unknown', same ? from : `${from}, which names something else than ${column}`);
+          return same ? as('checked', from) : not(`${from}, which names something else than ${column}`, 'identity');
         }
-        return as('row', from);
+        const unread = settledChecks && found ? unreadBehind(origin.row, found) : null;
+        return unread ? not(`${from}, which was itself chosen by a value that was not followed`, { ...unread }) : as('row', from);
       }
       // `licence_id` and the key of `territory_licences` may be the same thing. Only a foreign key says so.
-      if (known && [...known].some((name) => what.some((one) => name.endsWith(`_${one}`) || one.endsWith(`_${name}`)))) return as('unknown', `checked as the key of a ${[...known].join(' or ')}, which may be something else than ${column}`);
-      return as(origin.kind === 'request' ? 'request' : 'unknown', origin.kind === 'request' ? originText(origin) : 'the result of a function that was not followed to its end');
+      if (known && [...known].some((name) => what.some((one) => name.endsWith(`_${one}`) || one.endsWith(`_${name}`)))) return not(`checked as the key of a ${[...known].join(' or ')}, which may be something else than ${column}`, 'identity');
+      if (origin.kind === 'result') return not('the result of a function that was not followed to its end', origin.lost);
+      return as('request');
     });
     // The value can be any of them, so the weakest counts.
     const order: ValueStanding[] = ['unknown', 'row', 'request', 'fixed', 'new', 'secret', 'checked', 'asker'];
-    return list.sort((a, b) => order.indexOf(a.standing) - order.indexOf(b.standing))[0] ?? { column, standing: 'unknown', from: 'no value was found' };
+    const [weakest] = list.sort((a, b) => order.indexOf(a.standing) - order.indexOf(b.standing));
+    if (weakest) return list.some((one) => TIES.includes(one.standing)) && !TIES.includes(weakest.standing) ? { ...weakest, some: true } : weakest;
+    return { column, standing: 'unknown', from: 'no value was found', lost: { kind: 'limit', why: 'no value was found', ref: null, syntax: null } };
   };
-  const TIES: ValueStanding[] = ['asker', 'checked', 'secret', 'new'];
   const choosing = (sql: SqlFactOf): Slot[] => (sql.slots ?? []).filter((slot) => slot.use === 'where' && slot.op !== 'other' && slot.column !== null && slot.joined);
   /** Whether the values hold the row: one that must match, or one on every side of an `OR`. */
   const holds = (slots: Slot[], values: RowValue[]): boolean => {
@@ -170,7 +237,7 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
         const values = slots.map((slot) => standing(body, sql.table!.toLowerCase(), slot));
         if (!holds(slots, values) && !held.has(`${body.id}@${sql.at}`)) continue;
         hold(`${body.id}@${sql.at}`);
-        slots.forEach((slot) => { if (slot.either === null && slot.inner === null) for (const origin of origins.resolve(body.id, slot.value.root)) learn(origin, called(sql.table, slot.column!)); });
+        slots.forEach((slot) => { if (slot.either === null && slot.inner === null) for (const origin of origins.resolve(body.id, slot.root)) learn(origin, called(sql.table, slot.column!)); });
       }
     }
     for (const [row, { body, sql }] of selects) {
@@ -179,6 +246,8 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
     }
     for (const row of [...held, ...maybe]) keysOf(row);
   }
+
+  settledChecks = true;
 
   // --- Each change --------------------------------------------------------
 
@@ -197,10 +266,11 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
     const own = [...(has ?? [])].some((column) => holderOf(column) !== null);
     const owned = own || (effect.target !== null && options.graph.tableKeys(effect.target).results.some((edge) => edge.kind === 'foreign-key' && edge.from === `table:${effect.target}` && edge.to !== null && [...(columns.get(edge.to.replace(/^table:/, '')) ?? [])].some((column) => holderOf(column))));
     const base = { effect: effect.id, op: effect.op, table: effect.target, owned, ref: effect.ref, checks: evidence.map(({ item }) => item.ref).filter((ref, i, all) => all.findIndex((other) => other.path === ref.path && other.startByte === ref.startByte) === i).slice(0, 6) };
-    const unsettled = (why: string): RowTie => ({ ...base, verdict: 'unsettled', values: [], evidence: 'incomplete', open: [why] });
-    if (!body || !sql) return unsettled('the statement was not found again in its function');
+    const part = (why: string): Lost => ({ kind: 'statement', why, ref: effect.ref, syntax: null });
+    const unsettled = (why: string, kind?: Lost['kind']): RowTie => ({ ...base, verdict: 'unsettled', values: [], evidence: 'incomplete', open: [why], lost: [{ ...part(why), ...(kind ? { kind } : {}) }] });
+    if (!body || !sql) return unsettled('the statement was not found again in its function', 'source');
     // What was read and then compared is held, whatever chose it.
-    if (effect.op === 'select' && held.has(`${body.id}@${sql.at}`)) return { ...base, verdict: 'held', values: choosing(sql).map((slot) => standing(body, effect.target, slot)), evidence: 'complete', open: [] };
+    if (effect.op === 'select' && held.has(`${body.id}@${sql.at}`)) return { ...base, verdict: 'held', values: choosing(sql).map((slot) => standing(body, effect.target, slot)), evidence: 'complete', open: [], lost: [] };
     if (sql.slots === null) return unsettled('the values of the statement are not written beside it');
     const given = sql.slots.filter((slot) => slot.use === 'insert' && slot.column !== null);
     const named = given.filter((slot) => holderOf(slot.column!) !== null);
@@ -208,15 +278,21 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
     const parents = named.length ? [] : given.filter((slot) => LINK.test(slot.column!));
     const slots = effect.op === 'insert' ? (named.length ? named : parents) : choosing(sql);
     const values = slots.map((slot) => standing(body, effect.target, slot));
-    const result = (verdict: RowVerdict, open: string[]): RowTie => ({ ...base, verdict, values, evidence: open.length ? 'incomplete' : 'complete', open: [...new Set(open)] });
+    const result = (verdict: RowVerdict, open: string[], lost: Lost[] = []): RowTie => ({ ...base, verdict, values, evidence: open.length ? 'incomplete' : 'complete', open: [...new Set(open)], lost });
     if (effect.op === 'insert' ? values.length > 0 && values.every((value) => TIES.includes(value.standing) || value.standing === 'fixed') && values.some((value) => TIES.includes(value.standing)) : holds(slots, values)) return result('held', []);
-    if (effect.op === 'insert' && !values.length) return result('unsettled', [own ? 'the new row names nobody it belongs to' : 'the new row points to nothing that says whom it belongs to']);
+    if (effect.op === 'insert' && !values.length) { const why = own ? 'the new row names nobody it belongs to' : 'the new row points to nothing that says whom it belongs to'; return result('unsettled', [why], [{ ...part(why), kind: 'identity' }]); }
     const lost = values.filter((value) => value.standing === 'unknown').map((value) => `${value.column}: ${value.from}`);
-    if (sql.unplaced > 0) lost.push('a value goes into a part of the statement that is built at run time');
-    if (lost.length) return result('unsettled', lost);
+    const where = values.flatMap((value) => (value.standing === 'unknown' ? [value.lost ?? part(value.from)] : []));
+    if (sql.unplaced > 0) { const why = 'a value goes into a part of the statement that is built at run time'; lost.push(why); where.push(part(why)); }
+    // `created_at < ?` and `id NOT IN (?)` do not hold a row, but a value of the request in them does choose which rows go.
+    const beside = effect.op === 'insert' ? [] : sql.slots.filter((slot) => slot.use === 'where' && !slots.includes(slot)).map((slot) => standing(body, effect.target, { ...slot, column: slot.column ?? 'a comparison' }));
+    const chosen = values.some((value) => value.standing !== 'fixed') || beside.some((value) => !['fixed', 'new'].includes(value.standing));
+    if (!lost.length && !values.some((value) => value.standing !== 'fixed')) for (const value of beside) if (value.standing === 'unknown') { lost.push(`${value.column}: ${value.from}`); where.push(value.lost ?? part(value.from)); }
+    if (lost.length) return result('unsettled', lost, where);
     // `WHERE status = 'held' AND expires_at < ?` is upkeep of every row, for whoever asks.
-    if (effect.op !== 'insert' && !values.some((value) => value.standing !== 'fixed')) return result('no-value', []);
-    const open = [...hidden, ...(effect.partial || sql.partial ? ['a part of the statement is built at run time'] : []), ...unread(slots.flatMap((slot) => origins.resolve(body.id, slot.value.root))),
+    // A key that is always the same names one record, or none when it is null. Then this way may never run.
+    if (effect.op !== 'insert' && !chosen) return result('no-value', slots.some((slot) => names(effect.target, slot.column!) !== null) ? ['a key gets a value that is written in the source, so this way may never run'] : []);
+    const open = [...hidden, ...(effect.partial || sql.partial ? ['a part of the statement is built at run time'] : []), ...(values.some((value) => value.some) ? ['a value is a checked one on some ways, and which way runs was not worked out'] : []), ...unread(slots.flatMap((slot) => origins.resolve(body.id, slot.root))),
       ...(doubtful.some((guard) => !guard.basis.length) ? ['an authorization refusal shows nothing that it compares'] : []),
       ...(doubtful.some((guard) => guard.basis.length && !guards.includes(guard)) ? ['an authorization refusal runs on some ways only, or after a write'] : [])];
     return result(tenant.length ? 'other-value' : role ? 'role-only' : 'no-check', open);

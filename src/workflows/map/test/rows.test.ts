@@ -61,7 +61,7 @@ test('a route that checks one project and changes a record by another value is t
   assert.deepEqual(verdicts, {
     loose: 'other-value', unrelated: 'other-value', swapped: 'other-value', ignored: 'other-value', apart: 'other-value', give: 'other-value',
     bound: 'held', row: 'held', key: 'held', helped: 'held', listed: 'held', joined: 'held', own: 'held', keep: 'held',
-    either: 'no-check', named: 'no-check', open: 'no-check', late: 'no-check', thrown: 'no-check', admin: 'role-only', built: 'unsettled', grown: 'unsettled', upkeep: 'no-value',
+    either: 'no-check', named: 'no-check', open: 'no-check', late: 'no-check', thrown: 'no-check', admin: 'role-only', built: 'unsettled', grown: 'held', upkeep: 'no-value',
   });
 });
 

@@ -8,6 +8,7 @@ import type { Graph } from '../../graph/index.ts';
 import { DOMAINS, domainOf, type Domain } from './domains.ts';
 import { rowTies, type RowTie, type RowVerdict } from './rows.ts';
 import { traceWorkflow, type BlobReader } from './trace.ts';
+import { UNREAD_KINDS } from './values.ts';
 
 export const SWEEP_SCHEMA = 'axal.row-sweep/1';
 const CHANGING = ['POST', 'PUT', 'PATCH', 'DELETE'];
@@ -15,7 +16,7 @@ export const VERDICTS = ['held', 'no-value', 'role-only', 'other-value', 'no-che
 /** Columns that say how far something has come or what somebody may do. */
 const STATE = /^(?:\w+_)?(?:status|state|stage|role|licence|decision|approved_at|approved_by|signed_at|revoked_at|published_at|closed_at|settled_at|paid_at|verified_at)$/;
 
-export interface SweepRow { method: string; path: string; domain: Domain; op: RowTie['op']; table: string | null; verdict: RowVerdict; evidence: RowTie['evidence']; owned: boolean; /** It sets a status, a stage, a role or a date of approval. */ state: boolean; open: string[]; where: string }
+export interface SweepRow { method: string; path: string; domain: Domain; op: RowTie['op']; table: string | null; verdict: RowVerdict; evidence: RowTie['evidence']; owned: boolean; /** It sets a status, a stage, a role or a date of approval. */ state: boolean; open: string[]; /** Why it is `unsettled`: the kind, the reason, the expression in the tree and its place. */ lost: { kind: string; why: string; syntax: string | null; at: string | null }[]; where: string }
 export interface Sweep { schemaVersion: typeof SWEEP_SCHEMA; repository: string; commit: string; graphDigest: string; parts: number[]; of: number; routes: number; /** Routes that change no table that was found. */ still: number; rows: SweepRow[]; failed: { method: string; path: string; code: string }[] }
 
 export async function sweepRows(options: { graph: Graph; source: BlobReader; part?: number; of?: number; limit?: number; onRoute?: (done: number, all: number) => void }): Promise<Sweep> {
@@ -31,7 +32,7 @@ export async function sweepRows(options: { graph: Graph; source: BlobReader; par
       const { rows } = await rowTies(trace, { graph, source });
       if (!rows.length) out.still += 1;
       const sets = new Map(trace.effects.map((effect) => [effect.id, effect.set]));
-      for (const row of rows) out.rows.push({ method, path, domain: domainOf(path), op: row.op, table: row.table, verdict: row.verdict, evidence: row.evidence, owned: row.owned, state: row.op === 'update' && (sets.get(row.effect) ?? []).some((column) => STATE.test(column)), open: row.open, where: `${row.ref.path}:${row.ref.startLine}` });
+      for (const row of rows) out.rows.push({ method, path, domain: domainOf(path), op: row.op, table: row.table, verdict: row.verdict, evidence: row.evidence, owned: row.owned, state: row.op === 'update' && (sets.get(row.effect) ?? []).some((column) => STATE.test(column)), open: row.open, lost: row.lost.map((one) => ({ kind: one.kind, why: one.why, syntax: one.syntax, at: one.ref && `${one.ref.path}:${one.ref.startLine}` })), where: `${row.ref.path}:${row.ref.startLine}` });
     } catch (error) { if (!(error instanceof AxalError)) throw error; out.failed.push({ method, path, code: error.code }); }
     options.onRoute?.(i + 1, all.length);
   }
@@ -64,6 +65,9 @@ export function renderSweep(sweep: Sweep, options: { lists?: boolean } = {}): st
   const table = (title: string, rows: [string, SweepRow[]][]): string[] => [`| ${title} | All | ${VERDICTS.map((verdict) => `\`${verdict}\``).join(' | ')} |`, `| --- |${' ---: |'.repeat(VERDICTS.length + 1)}`, ...rows.filter(([, list]) => list.length).map(([name, list]) => line(name, list)), ''];
   const reasons = new Map<string, number>();
   for (const row of changing) for (const what of new Set(row.open.map((one) => one.replace(/^\w+: /, '').replace(/^.* of the row read at \S+/, 'a field of a row').replace(/the name \w+ is/, 'a name is').replace(/^(the context value) .*/, '$1').replace(/^\w+ is given by a caller/, 'a value is given by a caller').replace(/a field \S+ that/, 'a field that')))) reasons.set(what, (reasons.get(what) ?? 0) + 1);
+  const lost = changing.filter((row) => row.verdict === 'unsettled');
+  const kinds = UNREAD_KINDS.filter((kind) => lost.some((row) => row.lost.some((one) => one.kind === kind)));
+  const by = (rows: readonly SweepRow[]): string => kinds.map((kind) => rows.filter((row) => row.lost.some((one) => one.kind === kind)).length).join(' | ');
   const weak = (row: SweepRow): boolean => row.verdict === 'other-value' || row.verdict === 'no-check';
   const complete = changing.filter((row) => weak(row) && row.owned && row.evidence === 'complete');
   return [
@@ -75,6 +79,10 @@ export function renderSweep(sweep: Sweep, options: { lists?: boolean } = {}): st
     '## Definite and incomplete', '',
     `Of the ${changing.filter((row) => weak(row) && row.owned).length} changes of an owned row with \`other-value\` or \`no-check\`, ${complete.length} have complete evidence, at ${places(complete).length} places. For the rest something was left unread that could hold the check:`, '',
     '| Left unread | Updates and deletes |', '| --- | ---: |', ...[...reasons].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 14).map(([what, count]) => `| ${what} | ${count} |`), '',
+    '## Why a value was not followed', '',
+    `Each number is an \`unsettled\` update or delete with a reason of that kind. One can have several. [What the kinds mean](VALUES.md).`, '',
+    ...(kinds.length ? [`| Part of the platform | All | ${kinds.map((kind) => `\`${kind}\``).join(' | ')} |`, `| --- |${' ---: |'.repeat(kinds.length + 1)}`,
+      ...[...DOMAINS.map((domain): [string, SweepRow[]] => [domain, lost.filter((row) => row.domain === domain)]), ['**All**', lost] as [string, SweepRow[]]].filter(([, rows]) => rows.length).map(([name, rows]) => `| ${name} | ${rows.length} | ${by(rows)} |`), ''] : ['There is none.', '']),
     ...(options.lists ? ['## To read first', '', ...complete.map((row) => `- ${row.method} ${row.path}: ${row.op} ${row.table}, ${row.verdict}, ${row.where}`), ''] : []),
   ].join('\n');
 }

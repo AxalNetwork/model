@@ -210,7 +210,7 @@ A column named `project_id` proves little if the value beside it came with the r
 | `no-check` | No such check was found |
 | `role-only` | The only check is of a role |
 | `no-value` | The statement is chosen by fixed values only, such as a state or an age |
-| `unsettled` | A value could not be followed. `open` says why |
+| `unsettled` | A value could not be followed. `open` says why, and `lost` gives the kind and the expression |
 
 `evidence` is `complete` only if nothing that was left unread could hold the missing check. So `other-value` with `incomplete` evidence is a question, not a finding.
 
@@ -227,53 +227,57 @@ node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts sweep 0/3 --
 ### Every changing endpoint of StudioOS
 
 At `2a85ae8db3306a75749bc232564cf662d1b6e39a`: 2,804 endpoints of the production Worker that change something. 141 of them change no table that was found, and all could be traced. The report before this one had a sample of 240.
-Three parts side by side take four minutes. Each number is an update or a delete of one endpoint, so a statement in a shared function counts once for each endpoint that runs it.
+Four parts side by side take four minutes. [How values are followed](VALUES.md) has the numbers before and after #216, and why the rest is `unsettled`. Each number is an update or a delete of one endpoint, so a statement in a shared function counts once for each endpoint that runs it.
 
 | Part of the platform | All | `held` | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| fundraising | 1184 | 270 | 72 | 7 | 137 | 114 | 584 |
-| investor-relationships | 177 | 62 | 12 | 2 | 16 | 16 | 69 |
-| investor-matching | 135 | 28 | 6 | 20 | 5 | 16 | 60 |
-| due-diligence | 263 | 132 | 15 | 28 | 10 | 3 | 75 |
-| research | 703 | 266 | 25 | 19 | 65 | 47 | 281 |
-| venture-management | 1074 | 302 | 42 | 156 | 79 | 92 | 403 |
-| fund-operations | 215 | 43 | 14 | 17 | 23 | 14 | 104 |
-| teams | 479 | 102 | 7 | 6 | 24 | 65 | 275 |
-| ai-workflows | 256 | 54 | 23 | 48 | 11 | 25 | 95 |
-| advisors-and-partners | 640 | 189 | 26 | 107 | 52 | 42 | 224 |
-| community-and-growth | 584 | 131 | 25 | 94 | 35 | 85 | 214 |
-| administration | 808 | 70 | 91 | 322 | 4 | 19 | 302 |
-| account-and-platform | 791 | 313 | 47 | 11 | 11 | 79 | 330 |
-| **All updates and deletes** | 7309 | 1962 | 405 | 837 | 472 | 617 | 3016 |
+| fundraising | 1184 | 733 | 108 | 14 | 17 | 51 | 261 |
+| investor-relationships | 177 | 129 | 16 | 1 | 14 | 3 | 14 |
+| investor-matching | 135 | 63 | 9 | 21 | 1 | 19 | 22 |
+| due-diligence | 263 | 155 | 16 | 56 | 5 | 4 | 27 |
+| research | 703 | 492 | 38 | 37 | 1 | 11 | 124 |
+| venture-management | 1074 | 532 | 51 | 202 | 28 | 94 | 167 |
+| fund-operations | 215 | 82 | 18 | 19 | 16 | 4 | 76 |
+| teams | 479 | 155 | 8 | 4 | 4 | 15 | 293 |
+| ai-workflows | 256 | 129 | 29 | 53 | 13 | 12 | 20 |
+| advisors-and-partners | 640 | 258 | 35 | 77 | 10 | 13 | 247 |
+| community-and-growth | 584 | 233 | 31 | 122 | 24 | 72 | 102 |
+| administration | 808 | 79 | 92 | 459 | 18 | 40 | 120 |
+| account-and-platform | 791 | 430 | 50 | 17 | 0 | 120 | 174 |
+| **All updates and deletes** | 7309 | 3470 | 501 | 1082 | 151 | 458 | 1647 |
 
 | Kind | All | `held` | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Sets a status, stage, role or approval | 2451 | 549 | 219 | 339 | 193 | 253 | 898 |
-| Table that belongs to somebody | 6445 | 1934 | 72 | 800 | 470 | 595 | 2574 |
-| Different places in the source | 2949 | 991 | 71 | 446 | 173 | 301 | 967 |
-| New rows, by whom they name | 11697 | 3148 | 0 | 630 | 286 | 359 | 7274 |
+| Sets a status, stage, role or approval | 2451 | 1048 | 216 | 410 | 71 | 225 | 481 |
+| Table that belongs to somebody | 6445 | 3234 | 68 | 1021 | 149 | 428 | 1545 |
+| Different places in the source | 2949 | 1298 | 61 | 637 | 74 | 335 | 544 |
+| New rows, by whom they name | 11697 | 4940 | 0 | 1052 | 172 | 677 | 4856 |
 
-**Two changes of an owned row have complete evidence that nothing holds them, and neither is a fault.** The author read both: one counts visits of a public page, and one answers a signed message from an outside service. For the other 1,063
+**Three changes of an owned row have complete evidence that nothing holds them, and none is a fault.** The author read them: one counts visits of a public page, and two answer signed messages from an outside service. For the other 574
 changes under `other-value` and `no-check`, something was left unread that could hold the check:
 
 | Left unread | Updates and deletes |
 | --- | ---: |
-| an authorization refusal shows nothing that it compares | 1672 |
-| an answer whose status is computed | 1480 |
-| calls more than 5 steps from the handler were not followed | 1378 |
-| the result of a function that was not followed to its end | 943 |
-| a value that is worked out here | 737 |
-| a refusal is thrown, and its status is not known | 706 |
-| an authorization refusal runs on some ways only, or after a write | 690 |
-| the values of the statement are not written beside it | 629 |
-| a refusal reads this row, and what it compares was not recognized | 359 |
-| an object that is put together from others | 349 |
+| an authorization refusal shows nothing that it compares | 1486 |
+| an answer whose status is computed | 1204 |
+| calls more than 5 steps from the handler were not followed | 1131 |
+| a field of a row which was itself chosen by a value that was not followed | 995 |
+| an authorization refusal runs on some ways only, or after a write | 568 |
+| a refusal is thrown, and its status is not known | 283 |
+| a refusal reads this row, and what it compares was not recognized | 263 |
+| the result of a function that was not followed to its end | 256 |
+| the request is handed to another router, whose checks were not read | 180 |
+| checked on some ways only, or in one of several tables | 144 |
+| a key gets a value that is written in the source, so this way may never run | 109 |
+| a part of the statement is built at run time | 109 |
+| an argument that this caller leaves out | 85 |
+| functions beyond the limit of 400 were not read | 52 |
 
 **No vulnerability is claimed.** `other-value`, `no-check` and `unsettled` are places to read, and most of the middle column is what this tool cannot follow.
 
 - **Reading the results changed the tool.** The first full sweep gave five changes with complete evidence. Three were wrong: the row was checked, but under a longer name, as `territory_licences` and `licence_id`. A foreign key
   between the two tables now settles it, and without one the verdict is `unsettled`. That moved 149 statements to `held`. Of 14 picked from those with a fixed seed, the author read six in the source, and all six are right.
-- **What is not measured.** `held` was read in a few dozen places by the author, not by another person. How many of the `unsettled` are held is not known.
+- **What is measured only in part.** Two samples were read by other model sessions: [22 of 24 `held`, and 4 of 24 `other-value` and `no-check`](VALUES.md#checked-by-others) were confirmed. No other person has read them. How many of the `unsettled` are held is not known.
 - **`held` is about the row, not the right.** A viewer of a project may still change what only an editor should.
 - The synthetic tests run each kind of statement in SQLite, and the row of another project is reached exactly where the verdict is not `held`. One of them checks one project and changes a record by an unrelated value.
 

@@ -17,6 +17,8 @@ export interface SqlSlot {
   inner: string | null;
   /** False for an inner query that names no column of the statement: `EXISTS (SELECT 1 FROM users WHERE id = ?)` says nothing about the row. */
   joined: boolean;
+  /** The value is a JSON list, and the column is held to what is in it: `id IN (SELECT value FROM json_each(?))`. */
+  json?: true;
   /** The value stands in one of several alternatives: which `OR` it is, which side, and how many sides there are. */
   either: { group: number; arm: number; arms: number } | null;
 }
@@ -24,7 +26,10 @@ export interface SqlSlots {
   slots: SqlSlot[];
   /** Values written before the first and after the last part that is put together at run time. Null when no such part exists. */
   around: { before: number; after: number } | null;
+  /** The same in the order of the text. `list` is a part in `id IN (…)`, `set` one among the assignments of an update. Null when the values are numbered. */
+  parts: SqlPart[] | null;
 }
+export type SqlPart = { slot: SqlSlot } | { hole: 'list'; slot: SqlSlot } | { hole: 'set' | 'other' };
 
 const STOP = new Set(['WHERE', 'ON', 'SET', 'SELECT', 'VALUES', 'ORDER', 'GROUP', 'LIMIT', 'OFFSET', 'RETURNING', 'DO', 'FROM', 'HAVING', 'UNION']);
 const WRAPS = /^(?:LOWER|UPPER|TRIM|COALESCE|IFNULL|CAST|ABS|DATE|DATETIME|NULLIF)$/;
@@ -100,13 +105,26 @@ export function sqlSlots(text: string, template = false): SqlSlots | null {
     return found.length > 1 ? { ...found[0]!, arms: Infinity } : found[0] ?? null;
   };
 
+  /** `IN (SELECT value FROM json_each(?))` is a list that arrives as one text. Gives the bracket of the `IN`. */
+  const jsonList = (at: number): number | null => {
+    const call = open[at]!.at(-1);
+    const from = open[at]!.at(-2);
+    if (call === undefined || from === undefined || word(call - 1) !== 'JSON_EACH' || word(call - 2) !== 'FROM' || call !== at - 1 || close.get(call) !== at + 1 || close.get(from) !== at + 2 || word(from - 1) !== 'IN') return null;
+    return /^SELECT(CAST\()?VALUE(ASINTEGER\)|ASTEXT\))?$/.test(tokens.slice(from + 1, call - 2).map((token) => token.upper).join('')) ? from : null;
+  };
   const read = (at: number): SqlSlot => {
-    let here = at;
+    const list = jsonList(at);
+    if (list !== null) return { ...readAt(at, list), json: true };
+    return readAt(at, null);
+  };
+  /** `inside` is the bracket of an `IN`, when the value does not stand in it by itself. */
+  const readAt = (at: number, inside: number | null): SqlSlot => {
+    let here = inside === null ? at : inside + 1;
     // `LOWER(?)`, `COALESCE(?, name)`: the value, written another way.
     while (tokens[open[here]!.at(-1) ?? -1]?.text === '(' && WRAPS.test(word(open[here]!.at(-1)! - 1)) && word(open[here]!.at(-1)! + 1) !== 'SELECT' && open[here]!.at(-1)! + 1 === here) here = open[here]!.at(-1)! - 1;
     const end = here === at ? at : close.get(here + 1)!;
     const bracket = open[here]!.at(-1);
-    const from = query(here);
+    const from = query(inside ?? here);
     const inner = from === null ? null : tableIn(from);
     let column: string | null = null;
     let op: SqlSlot['op'] = 'other';
@@ -127,29 +145,39 @@ export function sqlSlots(text: string, template = false): SqlSlots | null {
       // The rows of an inner query choose rows of the statement only from its own `WHERE`, and not when they are what is kept out.
       const outer = from === null ? '' : outside(from);
       const denied = from !== null && (word(from - 1) === 'IN' || word(from - 1) === 'EXISTS') && word(from - 2) === 'NOT';
-      return { column, use: optional || !['', 'WHERE', 'ON', 'HAVING', 'FROM'].includes(outer) ? 'other' : 'where', op: denied ? 'other' : op, inner, joined: joinedAt(at), either: eitherOf(around, holder!.at) };
+      return { column, use: optional || !['', 'WHERE', 'ON', 'HAVING', 'FROM'].includes(outer) ? 'other' : 'where', op: denied ? 'other' : op, inner, joined: joinedAt(inside ?? at), either: eitherOf(around, holder!.at) };
     }
     if (by === 'SET') {
       // `name = COALESCE(?, name)` and `count = count + ?` write the column that starts the item.
       let start = place;
       while (start > holder!.at + 1 && !(tokens[start - 1]!.text === ',' && same(start - 1, holder!.at))) start -= 1;
-      return { column: columnStarting(start), use: 'set', op: tokens[start + 1]?.text === '=' && here === start + 2 ? '=' : 'other', inner, joined: joinedAt(at), either: null };
+      return { column: columnStarting(start), use: 'set', op: tokens[start + 1]?.text === '=' && here === start + 2 ? '=' : 'other', inner, joined: joinedAt(inside ?? at), either: null };
     }
-    if (by === 'VALUES' && into >= 0) { const list = open[here]!.find((one) => one > holder!.at); return { column: list === undefined ? null : fields[listAt(list, here)] ?? null, use: 'insert', op: bracket === list ? '=' : 'other', inner, joined: joinedAt(at), either: null }; }
-    if (by === 'SELECT' && into >= 0 && from === null) return { column: fields[listAt(holder!.at, here)] ?? null, use: 'insert', op: '=', inner, joined: joinedAt(at), either: null };
-    return { column: null, use: 'other', op: 'other', inner, joined: joinedAt(at), either: null };
+    if (by === 'VALUES' && into >= 0) { const list = open[here]!.find((one) => one > holder!.at); return { column: list === undefined ? null : fields[listAt(list, here)] ?? null, use: 'insert', op: bracket === list ? '=' : 'other', inner, joined: joinedAt(inside ?? at), either: null }; }
+    if (by === 'SELECT' && into >= 0 && from === null) return { column: fields[listAt(holder!.at, here)] ?? null, use: 'insert', op: '=', inner, joined: joinedAt(inside ?? at), either: null };
+    return { column: null, use: 'other', op: 'other', inner, joined: joinedAt(inside ?? at), either: null };
   };
 
   const slots: SqlSlot[] = [];
+  const parts: SqlPart[] = [];
+  /** `id IN (${marks})`: the part is a list of marks, one for each value. */
+  const partAt = (i: number): SqlPart | null => {
+    const bracket = open[i]!.at(-1);
+    // `${column} = ?`: the part is a name, which takes no value.
+    if (tokens[i]!.text === HOLE && (['=', '<', '>', '!', '.'].includes(tokens[i + 1]?.text ?? '') || ['IS', 'IN', 'LIKE', 'NOT'].includes(word(i + 1)) || ['UPDATE', 'FROM', 'INTO', 'JOIN'].includes(word(i - 1)) || tokens[i - 1]?.text === '.')) return null;
+    if (tokens[i]!.text === HOLE && bracket === i - 1 && close.get(bracket) === i + 1 && word(bracket - 1) === 'IN') return { hole: 'list', slot: readAt(i, null) };
+    return { hole: word(0) === 'UPDATE' && !open[i]!.length && clause(i)?.word === 'SET' ? 'set' : 'other' };
+  };
   const holes = template ? [] : tokens.flatMap((token, i) => (token.text.includes(HOLE) ? [i] : []));
   let numbered = false;
   let plain = false;
   tokens.forEach((token, i) => {
+    if (!template && token.text.includes(HOLE)) { const part = partAt(i); if (part) parts.push(part); return; }
     if (!isValue(token)) return;
     // `?2` takes the second value, wherever it stands.
     const next = tokens[i + 1];
     const number = next && next.start === token.end && /^\d+$/.test(next.text) ? Number(next.text) : null;
-    if (number === null) { plain = true; slots.push(read(i)); return; }
+    if (number === null) { plain = true; const slot = read(i); slots.push(slot); parts.push({ slot }); return; }
     numbered = true;
     // The number is a token of its own, which `read` would take for the end of the comparison.
     const slot = read(i);
@@ -160,5 +188,5 @@ export function sqlSlots(text: string, template = false): SqlSlots | null {
   if (numbered && plain) return null;
   for (let i = 0; i < slots.length; i += 1) slots[i] ??= { column: null, use: 'other', op: 'other', inner: null, joined: true, either: null };
   const count = (from: number, to: number): number => tokens.slice(from, to).filter((token) => isValue(token)).length;
-  return { slots, around: holes.length ? { before: numbered ? 0 : count(0, holes[0]!), after: numbered ? 0 : count(holes.at(-1)! + 1, tokens.length) } : null };
+  return { slots, parts: numbered ? null : parts, around: holes.length ? { before: numbered ? 0 : count(0, holes[0]!), after: numbered ? 0 : count(holes.at(-1)! + 1, tokens.length) } : null };
 }
