@@ -29,3 +29,6 @@ export class HeadingTrail {
   path: string[] = [];
   enter(level: number, text: string) { this.#trail = [...Array.from({ length: level - 1 }, (_, i) => this.#trail[i] ?? ''), text]; this.path = this.#trail.filter(Boolean); }
 }
+
+/** Stands where a reader sees something that has no text here, such as a formula. Without it, `≤ 5` could be passed on as `5`. */
+export const GAP = '\uFFFD';

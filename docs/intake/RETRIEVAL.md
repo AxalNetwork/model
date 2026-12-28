@@ -11,7 +11,9 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    parses it, and checks the right again before handing anything on.
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
-   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
+   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning,
+   and so is struck out text in DOCX and Google Docs. There, a formula or a sign without a text leaves a `�` in its place. Pictures, headers, footers and
+   footnotes are not indexed. The import counts each of these under `warnings`.
    A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
    Rows of a table in DOCX and Google Docs also carry the number of the table and the row, such as `Fees ¶2-7 (table 1 rows 1-6)`.
    A long table is cut into passages. One that begins inside the table has the column names in its heading, if the file marks the header row.
