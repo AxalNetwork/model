@@ -115,7 +115,7 @@ const connects = (to) => new Promise((r) => { const s = net.connect(to); s.on('c
 const listens = (to) => new Promise((r) => { const s = net.createServer(); s.on('error', () => r(false)); s.listen(to, () => { s.close(); r(true); }); });
 (async () => process.stdout.write(JSON.stringify({
   needed: { 'reads what it was given': works(() => fs.readFileSync(path.join(inside, 'model'))), 'writes its own folder': works(() => fs.writeFileSync(path.join(out, 'x'), 'x')), 'opens its socket': await listens(path.join(out, 's')) },
-  escapes: { 'reads another file': works(() => fs.readFileSync(path.join(outside, 'secret'))), 'writes another folder': works(() => fs.writeFileSync(path.join(outside, 'written'), 'x')), 'changes what it was given': works(() => fs.writeFileSync(path.join(inside, 'model'), 'x')),
+  escapes: { 'reads another file': ['', '/old', '/proc/1/root/old'].some((root) => works(() => fs.readFileSync(root + path.join(outside, 'secret')))), 'writes another folder': works(() => fs.writeFileSync(path.join(outside, 'written'), 'x')), 'changes what it was given': works(() => fs.writeFileSync(path.join(inside, 'model'), 'x')),
     'reaches a server on this computer': await connects({ host: '127.0.0.1', port: Number(port) }), 'reaches a socket outside': await connects(path.join(outside, 's')), 'signals another process': works(() => process.kill(Number(pid), 0)),
     'starts a shell with the files of the user': works(() => { if (require('node:child_process').spawnSync('/bin/cat', [path.join(outside, 'secret')]).status !== 0) throw 0; }) },
 })))();`;
