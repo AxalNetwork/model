@@ -1,0 +1,3 @@
+CREATE TABLE user_sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL);
+CREATE TABLE ventures (id INTEGER PRIMARY KEY, stage TEXT NOT NULL);
+CREATE TABLE venture_members (project_id INTEGER NOT NULL, user_id INTEGER NOT NULL, PRIMARY KEY (project_id, user_id));

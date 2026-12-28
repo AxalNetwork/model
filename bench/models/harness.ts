@@ -1,6 +1,8 @@
 import { AxalError, digestOf, nowUtc, type Clock, type Sha256Digest } from '#shared';
 import { BudgetLedger, percentiles, type Percentiles } from '../../src/ledger/index.ts';
 import { checkIdentity, type ModelAdapter, type ModelEntry, type ParsedOutput, type RuntimeIdentity } from '../../src/inference/index.ts';
+import { confirmRun, type BenchAuthority, type PaidRow, type Verification } from './authority.ts';
+import { requireCovered } from './scope.ts';
 import { buildMessages, CASES, expectedOf, suiteDigest, type Case } from './workload.ts';
 
 /** One reading of the whole machine. Null means that the machine did not tell. */
@@ -30,8 +32,10 @@ export type BenchOptions = {
   plan: BenchPlan; subjects: readonly Subject[];
   /** Every model of this run, if `subjects` is only a part. Runtimes that cannot be stopped keep using memory. */
   loaded?: readonly Subject[]; machine: { profile: string; origin: 'measured' | 'synthetic' };
-  /** How the right to run these weights was shown. `operator_statement` is a local file that nobody verified. */
-  authorization: 'verified' | 'operator_statement' | 'synthetic';
+  /** How the right to run these weights was shown when no host verified it. This can never say "verified". */
+  authorization: 'operator_statement' | 'synthetic';
+  /** The signed approval, checked by the host. Only this makes a report say "verified". */
+  authority?: BenchAuthority;
   /** Bytes for one model process on this machine, after the reserves and 20% headroom. Null refuses all. */
   modelBytesAllowed: (load: { build: boolean }) => number | null;
   /** Whether a rights decision permits running these exact weights here. Any error refuses. */
@@ -71,6 +75,7 @@ function checkPlan(p: BenchPlan): void {
  */
 export async function runBenchmark(o: BenchOptions, signal: AbortSignal = new AbortController().signal) {
   checkPlan(o.plan);
+  requireCovered(o);
   for (const s of o.subjects) if ((s.entry.locality === 'synthetic') !== (o.machine.origin === 'synthetic')) throw new AxalError('PLAN_INVALID', 'synthetic and real models cannot share a report');
   if (o.subjects.some((s) => s.entry.locality === 'hosted')) throw new AxalError('HOSTED_DISABLED', 'this benchmark never calls a hosted model');
   const subjects = new Map(o.subjects.map((s) => [s.entry.id, s]));
@@ -83,7 +88,7 @@ export async function runBenchmark(o: BenchOptions, signal: AbortSignal = new Ab
     cells.push(r.result); observations.push(...r.observations);
   }
   const body = {
-    schemaVersion: 'axal.benchmark/1' as const, origin: o.machine.origin, hardwareProfile: o.machine.profile, authorization: o.authorization, startedAt, finishedAt: nowUtc(o.clock),
+    schemaVersion: 'axal.benchmark/1' as const, origin: o.machine.origin, hardwareProfile: o.machine.profile, authorization: o.authority ? 'verified' as const : o.authorization, verification: (o.authority?.reference ?? null) as Verification | null, startedAt, finishedAt: nowUtc(o.clock),
     plan: { ...o.plan }, planDigest: digestOf([o.plan, planned]), suiteDigest: suiteDigest(), models: o.subjects.map((s) => ({ entry: s.entry, digest: digestOf(s.entry) })),
     cells, observations, summary: summarize(cells, observations),
     limitations: [
@@ -99,6 +104,8 @@ async function runCell(o: BenchOptions, cell: Cell, { entry, adapter }: Subject,
   const blank = { ...cell, identity: null, before: null, minAvailableBytes: null, totalBytes: null, swapGrowthBytes: null, energyMwh: null, loadMs: null, wallMs: 0, costMicros: null };
   const refused = (reason: string) => ({ result: { ...blank, status: 'refused' as const, reason }, observations: [] });
   if (signal.aborted) return refused('CANCELLED');
+  const withdrawn = o.authority?.refusal() ?? null;
+  if (withdrawn) return refused(withdrawn);
   let allowed = false;
   try { allowed = o.mayRun(entry) === true; } catch { /* An unavailable check refuses. */ }
   if (!allowed) return refused('RIGHTS_MISSING');
@@ -145,11 +152,17 @@ async function runCell(o: BenchOptions, cell: Cell, { entry, adapter }: Subject,
     }
     clearTimeout(loadAlarm);
     for (let i = 0; i < cases.length; i += cell.parallel) {
+      // Again before each batch, and once more after the last: what ran is paid, what follows never starts.
+      const ended = o.authority?.refusal() ?? null;
+      if (ended) throw new AxalError(ended, 'the approval ended during this cell');
       const batch = cases.slice(i, i + cell.parallel);
       observations.push(...await Promise.all(batch.map((c) => observe(o, cell, adapter, c, adapter.managed && i === 0, signal))));
       sample();
     }
-  } catch (error) { reason = loadTimer.signal.aborted ? 'TIMEOUT' : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL'; } finally {
+    const ended = o.authority?.refusal() ?? null;
+    if (ended) throw new AxalError(ended, 'the approval ended during this cell');
+    if (signal.aborted) throw new AxalError('CANCELLED', 'stopped');
+  } catch (error) { reason = signal.aborted ? 'CANCELLED' : loadTimer.signal.aborted ? 'TIMEOUT' : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL'; } finally {
     clearTimeout(loadAlarm);
     stopSampling();
     await stopBuild?.();
@@ -160,18 +173,24 @@ async function runCell(o: BenchOptions, cell: Cell, { entry, adapter }: Subject,
   const power = known('milliwatts');
   const measuredEnergy = complete('milliwatts') ? Math.ceil((power.reduce((a, b) => a + b, 0) / power.length) * wallMs / 3_600_000) : null;
   const sumOf = (k: 'inputTokens' | 'outputTokens'): number | null => (observations.length === cases.length && observations.every((x) => x[k] !== null) ? observations.reduce((n, x) => n + x[k]!, 0) : null);
-  const evidence = digestOf([cell, identity, observations, samples]);
-  // Without a power meter the rated maximum is charged. The report still shows the energy as unknown.
-  const settled = o.ledger.settle(reservationId, { usage: { input_tokens: sumOf('inputTokens'), output_tokens: sumOf('outputTokens'), hardware_ms: wallMs, energy_mwh: measuredEnergy ?? Math.ceil((entry.power.milliwatts * wallMs) / 3_600_000) }, wallMs, outcome: reason ? 'failed' : 'succeeded', evidenceDigest: evidence });
+  // A case that never started is still a planned case.
+  for (const c of cases.slice(observations.length)) observations.push({ cellId: cell.id, caseId: c.id, cold: false, behaviour: null, promptDigest: null, status: 'failed', code: 'NOT_RUN', valid: false, correct: false, inputTokens: null, cachedInputTokens: null, outputTokens: null, timeToFirstTokenMs: null, totalMs: 0, peakMemoryBytes: null });
   const swap = known('swapUsedBytes');
-  return {
-    observations,
-    result: {
-      ...cell, status: reason ? 'failed' : 'run', reason, identity, before: samples[0] ?? null, totalBytes: samples[0]?.totalBytes ?? null, minAvailableBytes: complete('availableBytes') ? Math.min(...known('availableBytes')) : null,
-      swapGrowthBytes: complete('swapUsedBytes') ? Math.max(...swap) - swap[0]! : null, energyMwh: measuredEnergy, loadMs, wallMs, costMicros: settled.status === 'unresolved' ? null : settled.reservation.billedMicros,
-    },
+  const row: Omit<CellResult, 'costMicros'> = {
+    ...cell, status: reason ? 'failed' : 'run', reason, identity, before: samples[0] ?? null, totalBytes: samples[0]?.totalBytes ?? null, minAvailableBytes: complete('availableBytes') ? Math.min(...known('availableBytes')) : null,
+    swapGrowthBytes: complete('swapUsedBytes') ? Math.max(...swap) - swap[0]! : null, energyMwh: measuredEnergy, loadMs, wallMs,
   };
+  // Without a power meter the rated maximum is charged. The report still shows the energy as unknown.
+  const settled = o.ledger.settle(reservationId, { usage: { input_tokens: sumOf('inputTokens'), output_tokens: sumOf('outputTokens'), hardware_ms: wallMs, energy_mwh: measuredEnergy ?? Math.ceil((entry.power.milliwatts * wallMs) / 3_600_000) }, wallMs, outcome: reason === 'CANCELLED' ? 'cancelled' : reason ? 'failed' : 'succeeded', evidenceDigest: cellEvidence(row, observations) });
+  return { observations, result: { ...row, costMicros: settled.status === 'unresolved' ? null : settled.reservation.billedMicros } };
 }
+
+/** What the ledger keeps of a cell. It can be computed again from the report alone. */
+export const cellEvidence = (row: Omit<CellResult, 'costMicros'>, observations: readonly Observation[]): Sha256Digest => digestOf([row, observations]);
+/** Every cell that was started, as the ledger must show it. */
+export const paidCells = (r: Pick<BenchReport, 'cells' | 'observations'>): PaidRow[] => r.cells.filter((c) => c.status !== 'refused').map(({ costMicros, ...row }) => ({ operation: 'bench.cell', model: row.modelId, evidence: cellEvidence(row, r.observations.filter((x) => x.cellId === row.id)), costMicros }));
+/** For `assess`: confirms a finished report against the host's own records. Pass the retrieval report of the same run too. */
+export const confirmReport = (o: Parameters<typeof confirmRun>[0], also: readonly PaidRow[] = []) => (r: BenchReport): string[] => confirmRun(o, r.verification, r.startedAt, [...paidCells(r), ...also]);
 
 const LOAD_TIMEOUT_MS = 600_000;
 /** Memory of the other models whose runtime this process cannot stop. */
@@ -253,14 +272,15 @@ export function summarize(cells: readonly CellResult[], observations: readonly O
 
 /**
  * Why a configuration may not be recommended. An empty list means that it can go to the independent
- * comparison of #24. It is not a promotion.
+ * comparison of #24. It is not a promotion. A report is a file that anybody can edit, so its own word
+ * "verified" counts for nothing: `confirm` has to find the run in the host's records.
  */
-export function assess(report: BenchReport, s: Summary, minimum = { rounds: 3, headroomPpm: 200_000 }): string[] {
+export function assess(report: BenchReport, s: Summary, minimum = { rounds: 3, headroomPpm: 200_000 }, confirm?: (r: BenchReport) => string[]): string[] {
   const { digest, ...body } = report;
   const entry = report.models.find((m) => m.entry.id === s.modelId)!.entry;
   const planned = report.plan.rounds * report.plan.caseIds.length;
   return [
-    digestOf(body) !== digest && 'REPORT_CHANGED', report.origin !== 'measured' && 'NOT_MEASURED', entry.license.decisionId === null && 'RIGHTS_MISSING', report.authorization !== 'verified' && 'AUTHORIZATION_NOT_VERIFIED',
+    digestOf(body) !== digest && 'REPORT_CHANGED', report.origin !== 'measured' && 'NOT_MEASURED', entry.license.decisionId === null && 'RIGHTS_MISSING', ...(report.authorization !== 'verified' || !confirm ? ['AUTHORIZATION_NOT_VERIFIED'] : confirm(report)),
     s.cells.run < minimum.rounds && 'TOO_FEW_REPEATS', (s.cells.refused > 0 || s.cells.failed > 0 || s.calls < planned) && 'INCOMPLETE', s.completed < s.calls && 'CALLS_FAILED',
     s.minHeadroomPpm === null ? 'HEADROOM_UNKNOWN' : s.minHeadroomPpm < minimum.headroomPpm && 'HEADROOM_TOO_SMALL', s.swapGrowthBytes === null ? 'SWAP_UNKNOWN' : s.swapGrowthBytes > 0 && 'SWAP_GREW',
     s.costMicros === null && 'COST_UNKNOWN', s.valid < s.completed && 'INVALID_OUTPUT',

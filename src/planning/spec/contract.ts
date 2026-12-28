@@ -86,6 +86,8 @@ export interface RepositoryFacts {
   wasDeleted(path: string): boolean;
   symbol(name: string): Lookup<Located>;
   route(method: string | null, path: string): Lookup<RouteFact> & { otherMethods: boolean };
+  /** Files that serve the routes nearest to a path that nobody serves yet, those with most routes first. Absent means nobody looked. */
+  near?(path: string): { path: string; prefix: string; routes: number; ref: SourceRef }[];
   table(name: string): { found: TableFact | null; gaps: Gap[] };
   impact(paths: string[]): Lookup<{ path: string; status: PathStatus; distance: number }>;
   tests(paths: string[]): Lookup<{ path: string; distance: number; ref: SourceRef }>;

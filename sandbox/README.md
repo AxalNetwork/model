@@ -27,7 +27,7 @@ Use `src/sandbox/index.ts`. `src/sandbox/testing.ts` shows complete examples.
 | Programs | Node.js and its libraries, checked by digest before each run. No shell, Git or package manager. |
 | Network | None. Own namespace without interfaces, and a system call filter refuses to create a network socket. |
 | Environment | Seven fixed variables. Nothing is inherited, so there is no credential to steal. |
-| Limits | Memory, processes and CPU by control group; storage and file size by mount and rlimit; wall time by the launcher; output by the host. Each has a hard maximum. |
+| Limits | Memory, processes and CPU by control group; storage and file size by mount and rlimit; wall time by the launcher; output by the host. Each has a hard maximum. `cpuSeconds` holds for each process; `cpuPercent` and `wallMs` bound the whole run. |
 | Dependencies | Only sets that a person approved by digest. Nothing is installed, and no install script runs. |
 
 The first process of the guest owns all others. When it ends, the kernel ends the rest. Cleanup then
@@ -56,6 +56,8 @@ clean pass and ends with exit code 0. A test here shows it. So a named test prov
   is part of the inventory. It turns the input into calls, for example a request to a Worker, and the result into JSON. The
   digest is public, so it needs a secret salt. A caller signs for the digest and never sees the list. Whoever writes the
   change must not write or read the inventory.
+  Each export and each program needs at least two different questions with different expected answers. Otherwise one constant
+  answer would pass, and the inventory is refused.
 - **Questions.** The guest gets modules, exports and arguments, or programs and inputs. It gets no names of cases and no
   expected answers. It can read a program, so a program must not hold an answer.
 - **Comparison.** The host compares. There must be exactly one answer to each question, for this run, and the launcher outside

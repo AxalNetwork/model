@@ -75,7 +75,7 @@ test('a resource observation is given a release only when a deployment record sh
 test('development, shared and unknown readings are handed over, and every one that is not has a reason', () => {
   assert.equal(new Set(RULES.map((r) => toResourceObservation({ ...only(look({ observations: errors(200) }).verdicts, 'worker.error_share'), rule: r.id }, 'p', { releases: {}, commits: {} })?.signal)).size, RESOURCE_SIGNALS.length, 'every rule has its signal');
   const verdicts = SCENARIOS.flatMap((s) => look(s).verdicts); const accept = { admit: () => {} }; const context = { releases: {}, commits: {} };
-  const all = handOver(verdicts, 'p', context, accept); assert.equal(all.sent.length, verdicts.length); assert.deepEqual([all.dropped, all.refused], [{}, {}]); assert.deepEqual(scanValue(all.sent), []);
+  const all = handOver(verdicts, 'p', context, accept); assert.equal(all.sent.length, verdicts.length); assert.deepEqual([all.dropped, all.refused], [{}, {}]); assert.deepEqual(handOver(verdicts.filter((v) => v.resourceKind === 'worker').slice(0, 1), 'p', { releases: {}, commits: {} }, accept).unlinked, { history_unknown: 1 }); assert.deepEqual(scanValue(all.sent), []);
   assert.ok(all.sent.some((o) => o.samples === null) && all.sent.every((o) => o.samples !== 0), 'an unknown number of rows is not zero rows');
   for (const o of all.sent) {
     assert.equal(o.source, o.signal === 'billed-cost-usd-micros' ? 'cloudflare-billing' : 'cloudflare-metric');

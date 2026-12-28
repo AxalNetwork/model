@@ -2,7 +2,7 @@ import { AxalError, sha256 } from '#shared';
 import type { ChatRequest, ChatResult, Discovered, ModelAdapter, OnText, RawUsage, RuntimeIdentity } from '../../src/inference/contract.ts';
 import { count, json, stream, type Transport } from './http.ts';
 
-export type OllamaOptions = { transport: Transport; model: string; contextTokens: number; mode: 'chat' | 'embedding'; monotonicMs?: () => number };
+export type OllamaOptions = { transport: Transport; model: string; contextTokens: number; mode: 'chat' | 'embedding'; monotonicMs?: () => number; /** See `ModelAdapter.residence`. */ residence?: string };
 
 /**
  * For a local Ollama server. Ollama can forward some models to its cloud, so a model with a remote host
@@ -11,11 +11,13 @@ export type OllamaOptions = { transport: Transport; model: string; contextTokens
  */
 export class OllamaAdapter implements ModelAdapter {
   readonly managed = false;
+  readonly residence?: string;
   readonly streams = true;
   readonly #o: OllamaOptions;
   readonly #now: () => number;
   constructor(options: OllamaOptions) {
     this.#o = options;
+    if (options.residence) this.residence = options.residence;
     this.#now = options.monotonicMs ?? (() => performance.now());
     if (options.mode === 'chat') delete this.embed; else delete this.chat;
   }

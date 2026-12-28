@@ -1,23 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ask, evaluate } from '../index.ts';
+import { DEFAULT_STRATEGY, STRATEGIES } from '../find.ts';
 import { closest, disagree, elsewhere, measures, periods } from '../about.ts';
 import { needsLive } from '../ask.ts';
 import { businessRelated, related, relatedFor } from '../expand.ts';
 import { answersInForm, documentCertainty } from '../rank.ts';
-import { measure, questions, studio } from './venture.ts';
+import { measure, questions, SETS, studio } from './venture.ts';
 
 const of = (text: string, title = 'Notes', heading: string[] = []) => ({ title, heading, text });
 
-test('the two invented studios give their recorded results, and qualify nothing', async () => {
-  // A rise is good news: record it. A fall is a regression. Set B was measured once before it was published, with these figures.
-  for (const [set, want] of [['a', [19, 24, 19, 37]], ['b', [24, 28, 24, 32]]] as const) {
-    const r = await measure(set);
-    assert.deepEqual([r.citationSupport.passed, r.citationSupport.of, r.correctAnswers.passed, r.correctAbstentions.passed], want, set);
+/** Quotations that hold, quotations given, right answers and right refusals. A rise is good news: record it. A fall is a regression. */
+const RECORDED = {
+  linked: { a: [20, 25, 20, 37], b: [24, 27, 24, 32], c: [23, 28, 23, 31], d: [27, 31, 27, 36] },
+  stated: { a: [36, 37, 36, 39], b: [27, 32, 27, 31], c: [26, 28, 26, 34], d: [29, 34, 29, 35] },
+} as const;
+for (const set of SETS) test(`the invented studio ${set} gives its recorded results, and qualifies nothing`, async () => {
+  for (const s of ['linked', 'stated'] as const) {
+    const r = await measure(set, STRATEGIES[s]);
+    assert.deepEqual([r.citationSupport.passed, r.citationSupport.of, r.correctAnswers.passed, r.correctAbstentions.passed], RECORDED[s][set], s);
     assert.equal(r.unauthorizedRetrievals, 0);
     assert.equal(r.qualified, false);
     assert.ok(r.blockers.includes('corpus_is_synthetic') && r.blockers.includes('no_independent_reviewer'));
   }
+});
+
+test('reading statement by statement stays a choice until it proves better on questions it has not seen', () => {
+  assert.equal(DEFAULT_STRATEGY, STRATEGIES.linked);
+  assert.ok(!('statements' in DEFAULT_STRATEGY));
 });
 
 test('another project sees nothing of a studio, not even as a place to look', async () => {

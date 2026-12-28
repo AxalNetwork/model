@@ -309,3 +309,12 @@ test('a grant cannot live longer by claiming a later start', () => {
   assert.equal(attempt({ createdAt: w.now(1), expiresAt: w.now(day) }), 'GRANT_TOO_LONG');
   assert.equal(attempt({ createdAt: w.now(-day), notBefore: w.now(), expiresAt: w.now(6 * day) }), null);
 });
+
+test('an audit entry that holds nothing is reported, and the check goes on', () => {
+  const w = new World();
+  w.engine.audit.append('tool', { a: 1 });
+  w.engine.audit.append('tool', { a: 2 });
+  w.db.run('DROP TRIGGER security_audit_no_update');
+  w.db.run("UPDATE security_audit SET body = 'null' WHERE sequence = 1");
+  assert.deepEqual(w.engine.audit.problems(w.engine.directory), ['1: unreadable', '2: does not follow the entry before it']);
+});
