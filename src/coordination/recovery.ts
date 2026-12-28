@@ -39,7 +39,9 @@ export async function repair(findings: readonly Finding[], parts: { outbox: Outb
   for (const f of findings) if (f.code === 'REMOTE_BEHIND') parts.outbox.resend(f.subject, parts.inbox.head(f.subject)?.revision ?? 0);
   if (findings.some((f) => f.code === 'WRITE_UNFINISHED')) await parts.evidence.finishWrites();
   if (findings.some((f) => f.code === 'DELETE_PENDING')) await parts.evidence.sweep();
-  return findings.filter((f) => !['REMOTE_BEHIND', 'WRITE_UNFINISHED', 'DELETE_PENDING'].includes(f.code));
+  // A blocked message is not sent again by itself, so its task stays behind until a person looks.
+  const blocked = parts.outbox.blocked();
+  return findings.filter((f) => (f.code === 'REMOTE_BEHIND' ? blocked.has(f.subject) : !['WRITE_UNFINISHED', 'DELETE_PENDING'].includes(f.code)));
 }
 
 /**

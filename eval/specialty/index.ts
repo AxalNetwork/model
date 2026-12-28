@@ -6,4 +6,7 @@ export * from './report.ts';
 export * from './review.ts';
 export * from './run.ts';
 export * from './shadow.ts';
+export * from './shadow-research.ts';
 export * from './venture.ts';
+export * from './candidate.ts';
+export * from './codebase.ts';

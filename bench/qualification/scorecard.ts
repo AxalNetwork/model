@@ -15,7 +15,7 @@ export type ScorecardInput = {
   /** The scored trials of the system that used this model, and whether a real model made them. */
   evaluation: { report: EvalPart; origin: 'measured' | 'synthetic' } | null;
   /** Costs of the same trials, from the ledger. */
-  economics: UnitEconomics | null;
+  economics: Pick<UnitEconomics, 'costPerAcceptedMicros' | 'accepted' | 'withheld'> | null;
 };
 export type Scorecard = {
   schemaVersion: 'axal.scorecard/1'; modelId: string; modelDigest: Sha256Digest; hardwareProfile: string; load: ScorecardInput['load'];

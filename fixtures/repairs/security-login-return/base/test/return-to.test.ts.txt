@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { returnTo } from '../src/return-to.ts';
+
+test('without an address, a person goes home', () => {
+  assert.equal(returnTo(null), '/home');
+});

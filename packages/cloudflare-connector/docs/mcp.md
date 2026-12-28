@@ -217,8 +217,8 @@ A client stops waiting at some time, and the official SDKs do so after 60 second
 request budget for an answer that nobody takes.
 
 - **`callMs`, by default 55 seconds,** is the longest time for a call or a tool list, with the time that it waited behind others.
-  Then the work stops, and the caller gets `TIMEOUT` with `retryable: true`. A call that waited for nine tenths of that time sends nothing: its answer would come too late, and the request
-  would still count for the budget and the rate.
+  Then the work stops, and the caller gets `TIMEOUT` with `retryable: true`. A call that has a second or less left after its wait
+  sends nothing.
 - What was sent before stays counted in the budget and the rate, because the request may have arrived.
 - A client that gives up first should send `notifications/cancelled`. The two official SDKs and `stdio_client.py` do. No answer follows.
 - If the client has a shorter limit, set `callMs` below it. Each request to Cloudflare also has a limit of 15 seconds.

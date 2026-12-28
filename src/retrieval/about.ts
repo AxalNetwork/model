@@ -1,6 +1,7 @@
 import type { Hit } from './store.ts';
+import { meanings } from './concepts.ts';
 import { businessRelated as related } from './expand.ts';
-import { amounts, properNames, sentences, terms } from './text.ts';
+import { amounts, properNames, sentences, terms, tokens } from './text.ts';
 
 /**
  * Whether a passage from a document is about what was asked. Business documents come in families: the same report for
@@ -12,6 +13,24 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Short names and what they stand for. An acronym also matches the first letters of a phrase, so only irregular ones are listed. */
 const ALIASES: Record<string, RegExp> = { uk: /united kingdom|britain|british/i, us: /united states|america/i, usa: /united states|america/i, eu: /european union|europe/i, uae: /emirates/i, lp: /limited partner|backer/i, gp: /general partner/i };
+/** Regions that go by several names. A region never stands for another one, and a country not for its region. */
+const REGIONS: [RegExp, RegExp][] = [
+  [/\b(?:South|Latin) Americas?n?\b/g, /\b(?:south|latin) america|\blatam\b/i], [/\bNorth Americas?n?\b/g, /\bnorth america|\bunited states\b.{0,40}\bcanada\b/i], [/\bScandinavian?s?\b|\bNordics?\b/g, /\bscandinavia|\bnordic|\bdenmark\b|\bsweden\b|\bnorway\b/i],
+  [/\bSouth-?[Ee]ast Asian?\b/g, /\bsouth-?east asia|\basean\b/i], [/\bDanes?\b/g, /\bdenmark\b|\bdanish\b/i], [/\bSwedes?\b/g, /\bsweden\b|\bswedish\b/i], [/\bGermans?\b/g, /\bgerman/i],
+];
+/** The names in a question that a text has to mention, and whether it does. A short name such as NPS also counts if the text says what it stands for. */
+const lacksName = (question: string, text: string): boolean => {
+  let rest = question;
+  for (const [asked, told] of REGIONS) { asked.lastIndex = 0; if (asked.test(question)) { if (!told.test(text)) return true; rest = rest.replace(asked, 'x'); } }
+  return properNames(rest).some((n) => !GENERIC.test(n) && !/^(?:[IVX]+|[A-Z])$/.test(n) && !hasName(n, text) && !spelledOut(n, text));
+};
+const spelledOut = (n: string, text: string): boolean => {
+  if (!/^\p{Lu}{2,5}s?$/u.test(n)) return false;
+  const mine = new Set(meanings(tokens(n)).map((m) => m.meaning));
+  return mine.size > 0 && meanings(tokens(text)).some((m) => mine.has(m.meaning));
+};
+/** Names in a question that none of these texts mentions. Then whatever else matched is about something else. */
+export const namesNothing = (question: string, texts: readonly Context[]): boolean => texts.length > 0 && texts.every((t) => lacksName(question, whole(t)));
 const GENERIC = /^(?:I|A|The|January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Q[1-4]|H[12])$/;
 
 function hasName(name: string, text: string): boolean {
@@ -51,7 +70,7 @@ const KINDS: [RegExp, RegExp][] = [
 export function elsewhere(question: string, c: Context, unseen: ReadonlySet<string> = new Set()): 'another_name' | 'another_kind' | 'another_period' | 'attribute_missing' | 'amount_missing' | null {
   const text = whole(c);
   for (const m of question.matchAll(NUMBERED)) if (!new RegExp(`(?<![\\p{L}\\p{N}])${esc(m[0])}(?![\\p{L}\\p{N}])`, 'u').test(text)) return 'another_name';
-  for (const n of properNames(question)) if (!GENERIC.test(n) && !/^(?:[IVX]+|[A-Z])$/.test(n) && !hasName(n, text)) return 'another_name';
+  if (lacksName(question, text)) return 'another_name';
   const asked = periods(question), told = periods(`${c.title}\n${c.heading.join('\n')}\n${c.text}`);
   const apart = (a: Set<string>, b: Set<string>) => a.size > 0 && b.size > 0 && ![...a].some((x) => b.has(x));
   if (apart(asked.years, told.years) || apart(asked.parts, told.parts)) return 'another_period';
