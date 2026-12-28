@@ -77,7 +77,7 @@ vectors of 256 numbers. Node 22, 4 cores at 2.1 GHz, 16 GB. The digest of all re
 100,000 passages. That is slow for a benchmark and bearable for one person. An approximate index is not justified yet: it could miss
 passages, and nothing here shows that half a second matters.
 
-A stored vector of another length, or one that is not made of numbers, stops the search with an error. `stop` is asked every 1,024 rows and ends a search;
+A stored vector of another length, or one that is not made of numbers, stops the search with an error. `stop` is asked every 256 rows and ends a search;
 `ask` does not use it yet. No derived state outlives a search except which source each passage belongs to and its length, and that is
 rebuilt when the index changes.
 

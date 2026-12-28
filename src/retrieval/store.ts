@@ -303,7 +303,7 @@ export class EvidenceStore {
     const avg = all / n || 1, avgFile = all / (files || 1) || 1;
     // One number for each chunk instead of a map entry: a common word touches most of the index.
     const size = srcOf.length, passage = new Float64Array(size), whole = new Float64Array(open.length), best = new Float64Array(size), bestFile = new Float64Array(open.length), weights = new Map<string, number>(), unseen = new Set<string>();
-    let ticks = 0; const go = () => { if (o.stop && !(++ticks & 1023) && o.stop()) throw new RetrievalError('search was stopped'); };
+    let ticks = 0; const go = () => { if (o.stop && !(++ticks & 255) && o.stop()) throw new RetrievalError('search was stopped'); };
     const q = this.#db.prepare(`SELECT doc id, sum(CASE col WHEN 'head' THEN ${HEAD_WEIGHT} ELSE 1 END) tf FROM temp.lex_term WHERE term=? GROUP BY doc`);
     const seen = new Map<string, Posting>();
     // Rows of sources this reader may not see are dropped here, before anything is counted.
