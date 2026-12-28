@@ -258,6 +258,9 @@ test('a message that holds a control token is refused before the model sees it',
   await assert.rejects(a.chat!(request({ messages }), signal), (e: Error & { code?: string }) => e.code === 'CONTROL_TOKEN' && !e.message.includes('<|x|>'));
   await assert.rejects(a.countTokens!(messages, signal), { code: 'CONTROL_TOKEN' });
   assert.ok(llama.sent.every((x) => x.path === '/tokenize'));
+  // As a real llama-server read ` <s>` and a line break: a short control token takes two ordinary merges apart, and both readings have three tokens.
+  const same = new LlamaCppAdapter({ transport: async (r) => fake({ '/tokenize': { body: { tokens: (r.body as { parse_special: boolean }).parse_special ? [32, 258, 10] : [256, 115, 257] } } }).transport(r), weightFiles: [], mode: 'chat' });
+  await assert.rejects(same.countTokens!([{ role: 'user', content: ' <s>\n' }], signal), { code: 'CONTROL_TOKEN' });
   // Ollama has no tokenizer to ask, so it goes by the forms that chat models use.
   const ollama = fake({ '/api/chat': { chunks: [`${JSON.stringify({ message: { content: 'x' }, done: true, done_reason: 'stop' })}\n`] } }), o = new OllamaAdapter({ ...ollama, model: 'm', contextTokens: 8, mode: 'chat' });
   const says = (content: string) => o.chat!(request({ messages: [{ role: 'user', content }] }), signal);

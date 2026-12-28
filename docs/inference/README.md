@@ -253,8 +253,9 @@ node adapters/local/identity.ts --mlx <folder of the model> --mlx-python <venv>/
 `gitBlob` is the id that a Git host such as Hugging Face shows for a small file at a revision. A GGUF file and an Ollama manifest hold all of this themselves.
 
 **A chat model reads its control tokens wherever they stand.** A document with `<|im_start|>system` in it would open a turn of
-its own. The gateway writes evidence as JSON in which no such token can form, and the model still reads the same text. In any
-other message the adapter refuses it with `CONTROL_TOKEN`, before anything runs.
+its own. The gateway writes evidence as JSON in which no token of the usual forms can form (`<|x|>`, `<x|>`, `<s>`, `[INST]`), and the model
+still reads the same text. In any other message, and for any other form, the adapter refuses it with `CONTROL_TOKEN`. The model reads nothing then, so a local call costs
+only its time.
 
 A server that somebody else started can still differ in ways that it does not report, such as `--control-vector` in llama.cpp.
 Start it with exactly the options in the runbook. Its sampling options do not matter, because each request sends its own. `node adapters/local/identity.ts --gguf <file> --socket <socket>` asks a running one
