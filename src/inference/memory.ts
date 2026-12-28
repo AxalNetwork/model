@@ -127,7 +127,10 @@ export class MemoryGovernor {
   drop(modelId: string): void { const r = this.#resident.get(modelId); if (!r || r.active > 0) return; try { r.ticket?.release(); this.#resident.delete(modelId); } catch { /* The account cannot be written now, so the memory stays charged. */ } }
   /** Ends every managed model that nobody uses, so that another program can have the memory. Returns those that did not end, or not before `signal`. */
   async unloadIdle(signal?: AbortSignal): Promise<string[]> {
-    const idle = [...this.#resident.values()].filter((r) => r.active === 0 && !r.closing && r.adapter.managed && !this.#host?.shared(r.adapter));
+    const unused = [...this.#resident.values()].filter((r) => r.active === 0 && !r.closing && r.adapter.managed);
+    // Another gateway of this program has the model too. This one lets go of it, and the last one ends it. Otherwise each waits for the other.
+    for (const r of unused) if (this.#host?.shared(r.adapter)) this.#forget(r);
+    const idle = unused.filter((r) => this.#resident.get(r.entry.id) === r);
     for (const r of idle) r.closing = true;
     const stuck: string[] = [];
     // All at once, so that one that hangs does not keep the others in memory.
