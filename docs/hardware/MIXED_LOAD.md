@@ -184,9 +184,10 @@ assumed 1 s to read the evidence:
 
 The model writes at exactly the same moments in both versions, and the same work is accepted. Only the moment of release
 moves. So **a benchmark that reports the time to the first token of the adapter no longer says what a person waits for** when
-the answer rests on evidence. The simulated runtime shows text while it
-writes. The MLX adapter does not do that yet: it hands over a plain answer when it is complete. In the same run (s1, plain
-answers, immediate refusal) that would be 12.6 s instead of 1.4 s at p50. An answer that was withheld or cancelled before anybody saw it has no first visible time. Text
+the answer rests on evidence. The simulated runtime
+shows text while it writes. The MLX adapter on `main` hands over a plain answer only when it is complete; #249 changes that.
+Without it, the same run (s1, plain answers, immediate refusal) would show its first text after 12.6 s instead of 1.4 s at p50.
+An answer that was withheld or cancelled before anybody saw it has no first visible time. Text
 that was shown before a call was cancelled is counted apart, as `provisional`.
 
 ## Run it again
