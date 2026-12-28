@@ -1,6 +1,7 @@
 import { chmodSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { AxalError, digestOf, type Clock } from '../contracts.ts';
+import { claimVersion } from './rate.ts';
 import type { Admission, Admitted, BudgetPort, Environment, RequestOutcome } from '../architecture/types.ts';
 
 /** What one hard limit covers. A new grant has a new binding, so it needs a limit of its own. */
@@ -33,6 +34,7 @@ export class RequestQuota implements BudgetPort {
     this.#db = new DatabaseSync(path, { allowExtension: false });
     try {
       this.#db.exec('PRAGMA busy_timeout = 2000; PRAGMA trusted_schema = OFF; PRAGMA foreign_keys = ON;');
+      claimVersion(this.#db);
       if (path !== ':memory:') { chmodSync(path, 0o600); this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL;'); }
       this.#db.exec(`
         CREATE TABLE IF NOT EXISTS quota (scope TEXT PRIMARY KEY, project TEXT NOT NULL, account TEXT NOT NULL, environment TEXT NOT NULL, binding TEXT NOT NULL, max INTEGER NOT NULL CHECK (max > 0), closed INTEGER NOT NULL DEFAULT 0) STRICT;

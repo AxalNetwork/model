@@ -1,0 +1,88 @@
+/**
+ * Whole MCP servers in processes of their own, with one task, one account and one set of state files. They read pages,
+ * try again after faults, check the credential, get killed and start again. The provider's own log is what counts.
+ */
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { ManualClock, toUtc } from '../contracts.ts';
+import { RequestQuota } from '../security/quota.ts';
+
+const root = new URL('../../../', import.meta.url).pathname;
+const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
+/** Servers that still run, so that a failed test leaves none. */
+const open = new Set<ChildProcess>();
+type Answer = { code: string; next: string | null };
+/** One server and its client. After a kill, `ask` says so. */
+function start(folder: string, name: string, limits: readonly number[]) {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', 'packages/cloudflare-connector/testing/shared-worker.ts', folder, name, ...limits.map(String)], { cwd: root });
+  const waiting = new Map<number, (a: Answer) => void>();
+  let left = '', id = 0, errors = '';
+  const over = new Promise<void>((resolve) => { child.on('close', () => { for (const done of waiting.values()) done({ code: 'ENDED', next: null }); resolve(); }); });
+  child.stdin.on('error', () => {});
+  // The server says how its credential check went once it is up.
+  const ready = new Promise<void>((resolve) => { child.stderr.on('data', (d) => { errors += String(d); if (errors.includes('\n')) resolve(); }); void over.then(resolve); });
+  child.stdout.on('data', (d) => {
+    const parts = (left + String(d)).split('\n'); left = parts.pop() ?? '';
+    for (const p of parts) {
+      const m = JSON.parse(p) as { id: number; error?: { message: string }; result?: { isError: boolean; content: { text: string }[]; structuredContent?: { nextCursor: string | null } } };
+      const code = m.error ? m.error.message : m.result?.isError ? (JSON.parse(String(m.result.content[0]?.text)) as { code: string }).code : 'OK';
+      waiting.get(m.id)?.({ code, next: m.result?.structuredContent?.nextCursor ?? null }); waiting.delete(m.id);
+    }
+  });
+  const ask = (cursor: string | null): Promise<Answer> => new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) { resolve({ code: 'ENDED', next: null }); return; }
+    id += 1; waiting.set(id, resolve);
+    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'cloudflare_workers_versions_list', arguments: { target: 'main', worker: 'api', pageSize: 5, ...(cursor ? { cursor } : {}) }, _meta: META } })}\n`);
+  });
+  /** Follows pages, and begins again after an error, until it has asked `times` or the budget is clearly used up. */
+  const work = async (times: number): Promise<string[]> => { const codes: string[] = []; for (let cursor: string | null = null; codes.length < times && codes.at(-1) !== 'ENDED' && codes.slice(-3).filter((c) => c === 'BUDGET_EXHAUSTED').length < 3;) { const a: Answer = await ask(cursor); codes.push(a.code); cursor = a.next; } return codes; };
+  open.add(child); void over.then(() => open.delete(child));
+  return { work, ready, kill: () => { child.kill('SIGKILL'); return over; }, end: () => { child.stdin.end(); return over; }, errors: () => errors };
+}
+const logged = (folder: string, kind: string): number => (existsSync(join(folder, 'provider.log')) ? readFileSync(join(folder, 'provider.log'), 'utf8').split('\n').filter((l) => l.startsWith(`${kind} `)).length : 0);
+async function inFolder(run: (folder: string) => Promise<void>): Promise<void> { const folder = mkdtempSync(join(tmpdir(), 'connector-shared-')); try { await run(folder); } finally { for (const c of open) c.kill('SIGKILL'); rmSync(folder, { recursive: true, force: true }); } }
+
+test('servers that read, repeat, are killed and start again never send more than one limit allows', () => inFolder(async (folder) => {
+  const READS = 60, CHECKS = 5, limits = [READS, CHECKS];
+  const first = ['a', 'b', 'c'].map((n) => start(folder, n, limits));
+  // One that is killed while it starts can lose its check in the same way as a read, so all are up first.
+  await Promise.all(first.map((s) => s.ready));
+  const running = first.map((s) => s.work(100));
+  while (logged(folder, 'read') < 15) await new Promise((r) => setTimeout(r, 2));
+  // Two die in the middle of their work, and others take their place.
+  await Promise.all([first[0]!.kill(), first[1]!.kill()]);
+  const second = ['d', 'e'].map((n) => start(folder, n, limits));
+  const codes = [...await Promise.all([...running, ...second.map((s) => s.work(100))])];
+  assert.ok(codes[0]?.at(-1) === 'ENDED' && codes[1]?.at(-1) === 'ENDED');
+  assert.ok(codes.flat().filter((c) => c === 'OK').length >= 15);
+  for (const c of codes.slice(2)) assert.equal(c.at(-1), 'BUDGET_EXHAUSTED', c.slice(-3).join());
+  // A place that a killed server took may have been used or not. It stays taken, so the sum can only be smaller.
+  const reads = logged(folder, 'read');
+  assert.ok(reads <= READS && reads >= READS - 2, `${reads} reads`);
+  assert.equal(logged(folder, 'check'), 5);
+  // The checks are used up, so one more start gets no credential, sends nothing and offers nothing.
+  const late = start(folder, 'f', limits);
+  assert.deepEqual([...new Set(await late.work(3))], ['Unknown tool']);
+  assert.match(late.errors(), /^CREDENTIAL_UNAVAILABLE$/m);
+  await Promise.all([first[2], ...second, late].map((s) => s!.end()));
+  assert.deepEqual([logged(folder, 'read'), logged(folder, 'check')], [reads, 5]);
+  const quota = new RequestQuota(join(folder, 'quota.db'), new ManualClock(toUtc(Date.now()))), report = quota.report(); quota.dispose();
+  assert.deepEqual(report.map((q) => [q.binding === 'one-task' ? 'reads' : 'checks', q.remaining]).sort(), [['checks', 0], ['reads', 0]]);
+}));
+
+test('servers share the rate of one window: checks, pages and attempts together', () => inFolder(async (folder) => {
+  const limits = [1000, 100, 20], servers = ['a', 'b', 'c', 'd'].map((n) => start(folder, n, limits));
+  const codes = (await Promise.all(servers.map((s) => s.work(30)))).flat();
+  const all = logged(folder, 'read') + logged(folder, 'check');
+  assert.equal(all, 20, `${all} requests in one window`);
+  assert.ok(codes.includes('OK') && codes.includes('RATE_LIMITED'));
+  // A server that starts now finds the window full.
+  const late = start(folder, 'e', limits), found = await late.work(2);
+  assert.ok(!found.includes('OK'), found.join());
+  assert.equal(logged(folder, 'read') + logged(folder, 'check'), 20);
+  await Promise.all([...servers, late].map((s) => s.end()));
+}));

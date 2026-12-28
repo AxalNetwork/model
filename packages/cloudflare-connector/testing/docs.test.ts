@@ -7,7 +7,7 @@ import { attest } from '../../../security/index.ts';
 import { PROJECT, REPOSITORY, signerOf } from '../../../security/testing.ts';
 import { openProject } from '../examples/host.ts';
 import { INTERFACE_VERSION, unsupported } from '../index.ts';
-import { CHECKLIST, checklist, MATRIX, matrix, render, REFERENCE, RESULTS, type Results } from '../tools/docs.ts';
+import { CHECKLIST, checklist, MATRIX, matrix, publishedReport, render, REFERENCE } from '../tools/docs.ts';
 import { EXTRACT, type Extract } from '../tools/openapi.ts';
 import { json } from './mock-cloudflare.ts';
 import { ownerKeys, signedManifest } from './credentials.ts';
@@ -15,27 +15,22 @@ import { ConnectorWorld, hostRegistry, registry, targetOf, profileOf } from './w
 
 const base = new URL('../', import.meta.url);
 
+const report = publishedReport();
+
 test('the operation reference is current', () => {
-  const text = render(JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract);
+  const text = render(JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract, report);
   assert.equal(readFileSync(REFERENCE, 'utf8'), text, 'run node packages/cloudflare-connector/tools/docs.ts');
   assert.ok(unsupported.every((u) => text.includes(u.what)));
 });
 
-test('the checklist is current, has every operation, and counts only a result for the same operation', () => {
-  const recorded = JSON.parse(readFileSync(RESULTS, 'utf8')) as Results;
-  assert.deepEqual(recorded.results, [], 'no live read has been approved so far');
-  assert.equal(readFileSync(CHECKLIST, 'utf8'), checklist(recorded), 'run node packages/cloudflare-connector/tools/docs.ts');
-  for (const o of [...registry.operations, ...hostRegistry.operations]) assert.ok(checklist(recorded).includes(`\n## ${o.id}\n`), o.id);
-  const result = { operation: 'workers.list', operationDigest: registry.digestOf('workers.list'), observedOn: '2026-12-26', connectorCommit: 'x', outcome: 'passed' as const, evidence: 'synthetic', approval: 'synthetic', operator: 'operator-1', validator: 'operator-2' };
-  assert.match(checklist({ ...recorded, results: [result] }), /\*\*1 of \d+ operations are qualified/);
-  assert.match(checklist({ ...recorded, results: [{ ...result, operationDigest: 'sha256:0' }] }), /\*\*0 of [^]*outdated: the operation has changed/);
-  // A pass that one person alone reports, or that nobody approved, is no pass.
-  for (const change of [{ validator: null }, { validator: 'operator-1' }, { approval: '' }]) assert.match(checklist({ ...recorded, results: [{ ...result, ...change }] }), /\*\*0 of [^]*no independent validation/);
-  assert.throws(() => checklist({ ...recorded, results: [{ ...result, operation: 'workers.write' }] }));
+test('the checklist is current and has every operation', () => {
+  const text = checklist(report);
+  assert.equal(readFileSync(CHECKLIST, 'utf8'), text, 'run node packages/cloudflare-connector/tools/docs.ts');
+  for (const o of [...registry.operations, ...hostRegistry.operations]) assert.ok(text.includes(`\n## ${o.id}\n`), o.id);
 });
 
 test('the matrix has all 56 operations with the permission, resource and approval that is missing', () => {
-  const recorded = JSON.parse(readFileSync(RESULTS, 'utf8')) as Results, text = matrix(recorded);
+  const text = matrix(report);
   assert.equal(readFileSync(MATRIX, 'utf8'), text, 'run node packages/cloudflare-connector/tools/docs.ts');
   assert.match(text, /56 operations, 41 for clients and 15 for trusted host code/);
   assert.match(text, /\*\*0 passed, 0 failed, 56 not qualified\.\*\*/);

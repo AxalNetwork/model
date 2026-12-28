@@ -23,7 +23,7 @@ export type Setup = {
   project?: string; targets?: (alpha: Account, beta: Account) => Target[]; principal?: SyntheticPrincipal; operations?: readonly string[]; grant?: Partial<CapabilityGrant>;
   limits?: Partial<Limits>; registry?: Registry; clock?: Clock;
   /** Other parts of a host: credentials, budget, audit, rate, retry. */
-  host?: Partial<Pick<ConnectorOptions, 'credentials' | 'budget' | 'audit' | 'rate' | 'retry' | 'rendering'>>;
+  host?: Partial<Pick<ConnectorOptions, 'credentials' | 'budget' | 'audit' | 'rate' | 'retry' | 'rendering' | 'rest' | 'graphql'>>;
 };
 /** One mock provider and one policy engine that several projects share, as they would in practice. */
 export class ConnectorWorld {

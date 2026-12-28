@@ -10,6 +10,57 @@ Read the difference before you commit it: a changed pin means that a client sees
 node packages/cloudflare-connector/tools/docs.ts
 ```
 
+## Live results
+
+`contracts/qualification.json` is the only source of the live state. All three generated pages use one report from it, so
+they cannot disagree. It is empty: **0 of 56 operations are live-qualified.** Nothing in this section permits a
+live read.
+
+### The records
+
+| Record | Signed by | Says |
+| --- | --- | --- |
+| `approval` | owner | Which operations, by digest, on which test account, by which operator, within which 24 hours at most, with how many requests |
+| `receipt` | operator | One observation: operation, version, tool pin, commit, client, time, result, number of requests, digest of the evidence |
+| `validation` | validator | A second person looked at the evidence with this digest, and accepts or rejects it |
+| `withdrawal` | any of the three | The receipt no longer counts, and why |
+
+Records are signed with Ed25519. `contracts/qualification-trust.json` says who holds which key and in which role. It has no
+keys yet. **Only the owner adds or changes a key, in a reviewed commit.** A record cannot name its own reviewer.
+
+`project` in `tools/qualification.ts` checks the whole ledger and works out the states. `signRecord` signs a record.
+The order of the records never matters. One bad record stops the generator with a list of codes, because a ledger
+with a bad record may also be missing one.
+
+### What counts
+
+- An operation passes with a receipt of the current operation, version and tool pin that a validator accepted. The
+  validator is another person than the operator, also when one person holds two keys.
+- A failure, a rejected or withdrawn receipt and a revoked key count against the operation. Only a validated pass that is
+  **newer** than all of them helps. A pass and a failure at the same time are a contradiction, and nothing passes.
+- A withdrawal never improves a state. A failure cannot be withdrawn.
+- Each client is judged by itself. A failure through one client is not outweighed by a pass through another.
+- A client can only be **refused** for a host-only operation. The matrix counts that separately, never as a pass.
+- A pass ends after `maxAgeDays`, counted to `asOf`.
+- Every new version of the connector ends all earlier passes. The digest of an operation does not cover the code
+  around it.
+
+### Add a result
+
+1. The operator keeps the evidence in private storage. It has no response body, token, account id or
+   resource name in Git, also not in a comment.
+2. `scopeDigest` is the digest of a description of the test account with a random value in it, so nobody can guess the
+   account from it. `reference` is an issue, pull request or comment of this repository, and nothing else.
+3. The validator opens the evidence, computes its digest and works through the [checklist](checklist.md). Then they sign
+   `accepted` or `rejected`. For both, the time is the time of signing.
+4. Add all records, set `asOf` to the present time and run `docs.ts`. Never remove a record. Withdraw it.
+5. Another person reviews the commit.
+
+**What this cannot show:** the file does not know about a record that somebody left out or deleted. Look at the
+difference in the review. A signature shows who made a statement and not that it is true.
+
+Version 3 of the file replaces versions 1 and 2, which never held a result. `migrate` accepts only an empty one.
+
 ## API changes
 
 1. Download [Cloudflare's OpenAPI document](https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json)
