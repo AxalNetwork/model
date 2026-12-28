@@ -45,7 +45,7 @@ const PRODUCTION_SPA = says(CLAUDE, '**The Worker serves the frontend on both ho
 const ENTRY = says('wrangler.toml', 'main = "cloudflare-worker/src/index.ts"');
 
 export const STUDIOOS_POLICY: MirrorPolicy = {
-  version: 'studioos/1',
+  version: 'studioos/2',
   repository: 'AxalNetwork/StudioOS',
   url: 'https://github.com/AxalNetwork/StudioOS',
   branch: null,
@@ -115,6 +115,7 @@ export const STUDIOOS_POLICY: MirrorPolicy = {
     { id: 'spin-out-lab', match: /^spin-out-lab-pipeline\//, status: 'generated', role: 'design', provenance: 'generated', shipping: 'none', reason: 'Generated design canvases, never built or served', evidence: [says(CLAUDE, '`spin-out-lab-pipeline/` (generated Spin-Out Lab design canvases,')] },
     { id: 'design-export', match: /^design\/(canvases|incoming)\//, status: 'generated', role: 'design', provenance: 'generated', shipping: 'none', reason: 'Exports of a design tool', evidence: [says('.gitattributes', 'design/incoming/**        linguist-generated=true')] },
     { id: 'design', match: /^design\//, status: 'development-only', role: 'design', shipping: 'none', reason: 'Design sources; nothing here is built, bundled or served', evidence: [says('design/README.md', 'Nothing here is built, bundled or served.')] },
+    { id: 'brand-templates', match: /^brandtemplates\//, status: 'development-only', role: 'design', shipping: 'none', provenance: 'vendored', reason: 'Uploaded design projects that the landing templates were recreated from; no code loads them', evidence: [says('documentation/architecture/decisions/D8436.md', '`brandtemplates/` and `spin-out-lab-pipeline/`, which appear in code only in comments'), says('cloudflare-worker/src/services/landingTemplates.ts', 'which real upload under')] },
     { id: 'attached-assets', match: /^attached_assets\//, status: 'archived', role: 'design', shipping: 'none', provenance: 'unknown', reason: 'Supplied design specifications, PDFs and legal templates', evidence: [says(CLAUDE, 'Design specs, methodology PDFs, legal templates')] },
     { id: 'handoff', match: /^handoff\//, status: 'archived', role: 'documentation', shipping: 'none', reason: 'Dated session handoff', evidence: [] },
     { id: 'audit', match: /^documentation\/audits\//, status: 'archived', role: 'documentation', shipping: 'none', reason: 'Dated snapshot, true as of its date and not maintained', evidence: [says(CLAUDE, 'dated snapshots under `documentation/audits/`')] },

@@ -285,8 +285,8 @@ test('a release needs one rollback target that exists and that a person approved
   assert.deepEqual(admissionBlockers(auto.evidence, auto), ['ROLLBACK_TARGET_NOT_APPROVED:HUMAN_REQUIRED']);
 });
 test('a change counts as a fix only when later evidence shows it', async () => {
-  const s = await ready(); const result = await s.eng.run(s.p.id); const finishedAt = nowUtc(s.clock); s.clock.advance(60_000); const from = nowUtc(s.clock); s.clock.advance(1_000);
-  const good: AfterCheck = { name: 'errors', state: 'good', from, evidenceDigest: 'sha256:a' }; const run = (over: object = {}) => verifyRemediation({ result, finishedAt, required: ['errors'], checks: [good], clock: s.clock, ...over });
+  const s = await ready(); const result = await s.eng.run(s.p.id); const finishedAt = nowUtc(s.clock); s.clock.advance(60_000); const from = nowUtc(s.clock); const recheck = await s.eng.recheck(s.p.id); s.clock.advance(1_000);
+  const good: AfterCheck = { name: 'errors', state: 'good', from, evidenceDigest: 'sha256:a' }; const run = (over: object = {}) => verifyRemediation({ result, finishedAt, required: ['errors'], checks: [good], recheck: { ...recheck, readAt: nowUtc(s.clock) }, clock: s.clock, ...over });
   assert.equal(run().verdict, 'verified'); assert.deepEqual(run(), run());
   for (const [want, verdict, over] of [
     ['CHECK_MISSING:errors', 'unverified', { checks: [] }], ['CHECK_UNKNOWN:errors', 'unverified', { checks: [{ ...good, state: 'unknown' }] }], ['CHECK_BEFORE_CHANGE:errors', 'unverified', { checks: [{ ...good, from: finishedAt }] }], ['CHECK_STALE:errors', 'unverified', { maxAgeMs: 500 }], ['CHECK_STALE:errors', 'unverified', { checks: [{ ...good, from: '2027-01-01T00:00:00.000Z' }] }],

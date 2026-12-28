@@ -367,7 +367,9 @@ export class EvidenceStore {
     if (known) return known;
     let head = '';
     for (const r of this.#db.prepare('SELECT c.text, c.heading FROM chunk c WHERE c.source=(SELECT source FROM chunk WHERE chunk_id=?) ORDER BY c.id LIMIT 6').iterate(h.chunkId)) { head += `${(JSON.parse(r.heading as string) as string[]).join('\n')}\n${r.text as string}\n`; if (head.length > HEAD_CHARS) break; }
-    const s = standingOf(head), out = h.lane === 'code' && s === 'draft' ? 'current' : s;
+    // Many drafts say so in their title only.
+    const title = h.lane === 'research' ? this.#db.prepare('SELECT s.title t FROM source s JOIN chunk c ON c.source=s.id WHERE c.chunk_id=?').get(h.chunkId)?.t : undefined;
+    const s = standingOf(title ? `${title as string}\n${head}` : head), out = h.lane === 'code' && s === 'draft' ? 'current' : s;
     this.#standing.set(h.chunkId, out);
     return out;
   }
