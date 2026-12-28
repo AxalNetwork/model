@@ -92,7 +92,11 @@ proof, then sign a new review. The operator can also list the digest in `withdra
 | `conflicting` | Reviewers disagree. The pair stays open until one of them takes the review back |
 | `no_such_candidate`, `malformed`, `digest_differs`, `nobody_to_verify` | The review does not fit, or there is no list of reviewers |
 
-A withdrawal counts only as long as it is in the file, so keep `reviews.json` and `reviewers.json` under backup.
+**A withdrawal stays.** The first run that sees one writes it to `withdrawn-reviews.json`, beside `reviewers.json`. From then on an older copy of `reviews.json` or
+`reviewers.json` does not put the review in force again, and neither does an older manifest. `verify` and `reconcile` print where the record ends, as
+`"withdrawnReviews": "2:sha256:…"`. Set that value in `AXAL_WITHDRAWN_REVIEWS_SEEN`, apart from the file. Then a record that was deleted, cut short or put
+back from an old copy stops the run. **Without that value a deleted record is not noticed.** Never write the record by hand: only a withdrawal that the
+reviewer signed, or a digest in `withdrawnReviews`, gets in. A review that rejects a pair and is deleted without a withdrawal is not noticed either.
 
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 

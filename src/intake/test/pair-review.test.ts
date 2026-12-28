@@ -189,7 +189,7 @@ test('from the packet to the manifest on the command line, with nothing private 
   // The private key stays with the reviewer. The program only ever sees the signature.
   const review = JSON.parse(readFileSync(at('out/review.json'), 'utf8')) as PairReview;
   put('reviews.json', [{ review, proof: attest(signerOf(REVIEWER), toSign, clockAt(iso(now - 30_000))) }]);
-  assert.deepEqual(JSON.parse(cli('verify', { ...base, reviews: at('reviews.json') }).stdout), { settledPairs: 1, openPairs: 0, refused: {} });
+  assert.deepEqual(JSON.parse(cli('verify', { ...base, reviews: at('reviews.json') }).stdout), { settledPairs: 1, openPairs: 0, refused: {}, withdrawnReviews: '0:genesis' });
   assert.match(cli('verify', { ...base, reviews: at('reviews.json') }, sha256('x')).stderr, /not the one that the host approved/);
   assert.equal(cli('reconcile', { ...base, reviews: at('reviews.json'), 'private-out': at('out') }).status, 0);
   const before = readFileSync(at('out/manifest.json'), 'utf8');

@@ -66,6 +66,14 @@ export function verifyPairReviews(signed: readonly unknown[], trust: PairTrust |
   return out;
 }
 
+const tookBack = (r: PairReview, withdrawal: unknown, t: PairTrust): boolean => !!withdrawal && t.signatureRefusal(withdrawal, { purpose: 'revocation', digest: pairWithdrawalOf(r), principalId: r.reviewer }) === null;
+/** Digests of the reviews in this list that their own reviewer took back, whatever else may be wrong with them. */
+export const withdrawnIn = (signed: readonly unknown[], t: PairTrust): string[] => signed.flatMap((x) => {
+  if (shape(x).length) return [];
+  const { review: r, withdrawal } = x as SignedPairReview, { digest, ...body } = r;
+  try { return digestOf(body) === digest && tookBack(r, withdrawal, t) ? [digest] : []; } catch { return []; }
+});
+
 function refusal(x: unknown, t: PairTrust | null, at: PairContext): PairRefusal | null {
   // The older form, a line in the config with two names, proves nothing.
   if (!x || typeof x !== 'object' || !('proof' in x)) return 'unsigned';
@@ -87,7 +95,7 @@ function refusal(x: unknown, t: PairTrust | null, at: PairContext): PairRefusal 
   try {
     if (t.signatureRefusal(proof, { purpose: 'review', digest, principalId: r.reviewer }) !== null) return 'signature_refused';
     // Anyone may put a line into the file, so a withdrawal that the reviewer did not sign has no effect.
-    if (t.withdrawn?.has(digest) || (withdrawal && t.signatureRefusal(withdrawal, { purpose: 'revocation', digest: pairWithdrawalOf(r), principalId: r.reviewer }) === null)) return 'withdrawn';
+    if (t.withdrawn?.has(digest) || tookBack(r, withdrawal, t)) return 'withdrawn';
   } catch { return 'signature_refused'; }
   try {
     // Both the time of the check and the real time, so that an old `asOf` brings back nothing that has ended.

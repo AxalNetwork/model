@@ -31,6 +31,7 @@ export function removeDenied(store: EvidenceStore, r: Rights): number {
  */
 export async function syncResearch(o: {
   store: EvidenceStore; manifest: Manifest; /** A function is asked again for every file, so a denial made during the run counts. */ decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string; scope: string;
+  /** Reviews of uncertain pairs that are out of force now, asked again for every file. A source that one of them joined counts as missing from the manifest. */ withdrawnReviews?: () => ReadonlySet<string>;
   /** Largest part of the index that one run may remove because the manifest no longer lists it. An empty or half-read register looks just like that. */
   maxRemovedShare?: number;
   /** Files without a single usable page. The index does not know them, so the reviewer hears of them here. Private. */ onHeld?: (x: { sourceId: string; revision: string; contentDigest: string; parser: string; pages: HeldPage[] }) => void;
@@ -43,7 +44,7 @@ export async function syncResearch(o: {
   verifyManifest(m);
   if (utcMs(m.asOf) > utcMs(o.now())) throw new RetrievalError('the manifest is from the future');
   const mark = { asOf: m.asOf, digest: m.digest, seq: m.revocationHead.seq };
-  const all = store.holding('research'), entries = new Map(m.entries.map((e) => [e.sourceKey, e]));
+  const all = store.holding('research'), unlinked = o.withdrawnReviews?.() ?? new Set<string>(), listed = m.entries.filter((e) => !e.linkedBy?.some((d) => unlinked.has(d))), entries = new Map(listed.map((e) => [e.sourceKey, e]));
   const verdict = (h: { rightsKey: string; revision: string; digest?: string }) => verdictOn(h, rights());
   // The text goes before anything about the decisions themselves can fail.
   const { decisions } = rights();
@@ -55,7 +56,7 @@ export async function syncResearch(o: {
   const here = new Set(store.holding('research').map((h) => h.sourceId)), held = all.filter((h) => here.has(h.sourceId)), gone = held.filter((h) => { const e = entries.get(h.sourceId); return !e || verdict({ rightsKey: h.rightsKey, revision: e.revision }) !== null; });
   // What an earlier run shut away is not dropped bit by bit either. Its removal has to be allowed in so many words.
   const shut = new Set(store.suspended), still = o.maxRemovedShare === undefined && gone.some((h) => shut.has(h.sourceId));
-  if (still || ((o.maxRemovedShare !== undefined || gone.length > 1 || !m.entries.length) && gone.length > held.length * (o.maxRemovedShare ?? 0.2))) {
+  if (still || ((o.maxRemovedShare !== undefined || gone.length > 1 || !listed.length) && gone.length > held.length * (o.maxRemovedShare ?? 0.2))) {
     // Nothing is deleted and no old approval is trusted: what is missing is kept shut until a complete register confirms it.
     store.suspend(gone.map((h) => h.sourceId), m.asOf);
     throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; they are kept but not served until a complete register confirms them; check the register and the approvals, or allow the removal explicitly`);
@@ -69,13 +70,13 @@ export async function syncResearch(o: {
 
   const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: 0, failed: {}, notReached: 0, withdrawn: done, warnings: {}, heldPages: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
   const count = (t: Record<string, number>, k: string) => { t[k] = (t[k] ?? 0) + 1; };
-  const todo = m.entries.filter((e) => !keep.has(e.sourceKey)), heldBack = new Set(m.quarantine.map((q) => q.sourceKey));
+  const todo = listed.filter((e) => !keep.has(e.sourceKey)), heldBack = new Set(m.quarantine.map((q) => q.sourceKey));
   let silent = 0;
   for (const [i, e] of todo.entries()) {
     // Text that nobody may retrieve has no business in the index.
     const no = verdict({ rightsKey: e.sourceKey, revision: e.revision });
     if (no) { count(out.failed, `rights_${no}`); continue; }
-    const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: o.decisions, revocations: o.revocations, reader: o.reader, now: o.now, only: new Set([e.sourceKey]) });
+    const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: o.decisions, revocations: o.revocations, reader: o.reader, now: o.now, ...(o.withdrawnReviews ? { withdrawnReviews: o.withdrawnReviews } : {}), only: new Set([e.sourceKey]) });
     if (!s) {
       count(out.failed, r?.reason ?? 'unreadable');
       if (r?.held) { for (const p of r.held.pages) for (const w of p.reasons) count(out.heldPages, w); o.onHeld?.({ sourceId: e.sourceKey, ...r.held }); }
