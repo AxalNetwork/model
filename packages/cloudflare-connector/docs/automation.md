@@ -155,7 +155,7 @@ once more, also while everything is stopped: it then ends in a known state and s
 | --- | --- |
 | `STATE_CONFLICT` | The step does not fit the state of the incident |
 | `NOTHING_TO_APPROVE` | The proposal changes nothing |
-| `PLAN_MISMATCH` | The plan does something else than the proposal, or leaves development |
+| `PLAN_MISMATCH` | The plan does something else than the proposal, is about another Worker or account, or leaves development |
 | `STOPPED` | Everything is stopped |
 | `HUMAN_REQUIRED`, `NOT_ALLOWED`, `NOT_AUTHENTIC` | The answer is not a valid decision of a person |
 
