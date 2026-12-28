@@ -15,6 +15,7 @@ export class MemoryGovernor {
   readonly #freeBytes: (() => number | null) | undefined;
   readonly #host: HostMemory | undefined;
   readonly #calls = new WeakMap<Release, Resident>();
+  readonly #ends = new WeakMap<Resident, Promise<'ended' | 'failed'>>();
   /**
    * `freeBytes` reads what the machine has left now. Without it, only the planned capacity counts. `host` is the account
    * of all programs on this machine. Without it, this governor knows only its own models.
@@ -33,9 +34,10 @@ export class MemoryGovernor {
 
   /**
    * Counts the full peak of every loaded model, idle or not. Closes idle managed models, oldest first,
-   * when that makes room. Returns a release function, or the reason for refusal.
+   * when that makes room. Returns a release function, or the reason for refusal. When `signal` ends the wait for a model
+   * that does not end, the caller gets `INSUFFICIENT_MEMORY` at once, and that model stays charged until it has ended.
    */
-  async acquire(entry: ModelEntry, adapter: ModelAdapter): Promise<Release | 'MODEL_BUSY' | 'INSUFFICIENT_MEMORY'> {
+  async acquire(entry: ModelEntry, adapter: ModelAdapter, signal?: AbortSignal): Promise<Release | 'MODEL_BUSY' | 'INSUFFICIENT_MEMORY'> {
     let slot = this.#resident.get(entry.id);
     if (slot && (slot.closing || slot.opening || slot.active >= entry.parallel)) return 'MODEL_BUSY';
     if (!slot) {
@@ -56,11 +58,17 @@ export class MemoryGovernor {
       slot.active += 1;
       const ended: Resident[] = [];
       for (const r of evict) r.closing = true;
-      for (const r of evict) {
-        try { await r.adapter.close(); } catch { slot.active -= 1; this.#resident.delete(entry.id); for (const e of evict) e.closing = false; for (const e of ended) e.ticket?.release(); return 'INSUFFICIENT_MEMORY'; }
-        this.#resident.delete(r.entry.id);
-        ended.push(r);
+      for (const [i, r] of evict.entries()) {
+        const end = await this.#close(r, signal);
+        if (end === 'ended') { ended.push(r); continue; }
+        this.#resident.delete(entry.id);
+        for (const e of evict.slice(end === 'waiting' ? i + 1 : i)) e.closing = false;
+        // The one that still ends is charged until then.
+        if (end === 'waiting') void this.#whenClosed(r);
+        for (const e of ended) this.#forget(e);
+        return 'INSUFFICIENT_MEMORY';
       }
+      for (const r of ended) this.#resident.delete(r.entry.id);
       // Another program may have taken the room while the old models were ending.
       const ticket = this.#claim(entry, adapter, ended);
       if (ticket === 'INSUFFICIENT_MEMORY') { this.#resident.delete(entry.id); return ticket; }
@@ -95,6 +103,19 @@ export class MemoryGovernor {
     if (r && !r.loaded) await this.abandon(release);
     release(false);
   }
+  /** Asks a runtime to end. `waiting`: the caller had to leave before anybody knew. */
+  async #close(r: Resident, signal?: AbortSignal): Promise<'ended' | 'failed' | 'waiting'> {
+    const end = (async () => { await r.adapter.close(); })().then(() => 'ended' as const, () => 'failed' as const);
+    this.#ends.set(r, end);
+    if (!signal) return end;
+    let leave = (): void => {};
+    const left = new Promise<'waiting'>((done) => { leave = () => done('waiting'); if (signal.aborted) leave(); else signal.addEventListener('abort', leave, { once: true }); });
+    try { return await Promise.race([end, left]); } finally { signal.removeEventListener('abort', leave); }
+  }
+  /** Nobody waits any more. No call goes into the runtime until it is known what became of it. */
+  async #whenClosed(r: Resident): Promise<void> { if (await this.#ends.get(r) === 'ended') this.#forget(r); else r.closing = false; }
+  /** This runtime has ended. When the account cannot be written now, it stays charged as an idle one, and can be ended again. */
+  #forget(r: Resident): void { try { r.ticket?.release(); this.#resident.delete(r.entry.id); } catch { this.#resident.set(r.entry.id, r); r.closing = false; } }
   async #endGiven(r: Resident): Promise<void> {
     if (r.given.size === 0 || r.active > r.given.size || r.closing || !r.adapter.managed || this.#host?.shared(r.adapter)) return;
     r.closing = true;
@@ -104,20 +125,26 @@ export class MemoryGovernor {
   }
   /** Forgets a model whose process is known to be gone. */
   drop(modelId: string): void { const r = this.#resident.get(modelId); if (!r || r.active > 0) return; try { r.ticket?.release(); this.#resident.delete(modelId); } catch { /* The account cannot be written now, so the memory stays charged. */ } }
-  /** Ends every managed model that nobody uses, so that another program can have the memory. Returns those that did not end. */
-  async unloadIdle(): Promise<string[]> {
-    const idle = [...this.#resident.values()].filter((r) => r.active === 0 && !r.closing && r.adapter.managed && !this.#host?.shared(r.adapter));
+  /** Ends every managed model that nobody uses, so that another program can have the memory. Returns those that did not end, or not before `signal`. */
+  async unloadIdle(signal?: AbortSignal): Promise<string[]> {
+    const unused = [...this.#resident.values()].filter((r) => r.active === 0 && !r.closing && r.adapter.managed);
+    // Another gateway of this program has the model too. This one lets go of it, and the last one ends it. Otherwise each waits for the other.
+    for (const r of unused) if (this.#host?.shared(r.adapter)) this.#forget(r);
+    const idle = unused.filter((r) => this.#resident.get(r.entry.id) === r);
     for (const r of idle) r.closing = true;
     const stuck: string[] = [];
-    for (const r of idle) {
-      try { await r.adapter.close(); r.ticket?.release(); this.#resident.delete(r.entry.id); } catch { r.closing = false; stuck.push(r.entry.id); }
-    }
+    // All at once, so that one that hangs does not keep the others in memory.
+    await Promise.all(idle.map(async (r) => {
+      const end = await this.#close(r, signal);
+      if (end === 'ended') this.#forget(r); else if (end === 'failed') r.closing = false; else void this.#whenClosed(r);
+      if (this.#resident.get(r.entry.id) === r) stuck.push(r.entry.id);
+    }));
     return stuck;
   }
   /** A failure leaves no half slot behind: the model did not start, and the ended ones are gone. */
   #claim(entry: ModelEntry, adapter: ModelAdapter, ended: readonly Resident[]): HostTicket | null | 'INSUFFICIENT_MEMORY' {
     if (!this.#host) return null;
-    try { return this.#host.claim(entry, adapter, ended.flatMap((r) => r.ticket ?? [])); } catch (error) { this.#resident.delete(entry.id); throw error; }
+    try { return this.#host.claim(entry, adapter, ended.flatMap((r) => r.ticket ?? [])); } catch (error) { this.#resident.delete(entry.id); for (const r of ended) this.#forget(r); throw error; }
   }
   residentBytes(): number { return [...this.#resident.values()].reduce((n, r) => n + r.entry.memory.peakBytes, 0); }
 }

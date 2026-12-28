@@ -51,6 +51,38 @@ test('what is withdrawn while the model answers stops the answer, and its cost s
   assert.equal(code(await g.gw.run(g.request())), 'UNQUALIFIED');
 });
 
+test('a stream ends with the permission, and an answer from evidence is held back until it may be released', async () => {
+  let ended = false, reads = 0, rights: EvidenceItem['rights'] = 'permitted';
+  const item: EvidenceItem = { id: 'e1', text: 'fact', contentDigest: sha256('fact'), rights: 'permitted', evidenceState: 'verified', sensitivity: 'internal' };
+  const stream = async (setup: Partial<Setup>, input: object, act: () => void, stop?: AbortController) => {
+    ended = false; rights = 'permitted'; reads = 0;
+    const e = entry('a'), model = new SyntheticModel(e, () => 'one two three'), seen: string[] = [], chat = model.chat.bind(model);
+    model.chat = (r, s, say) => { let n = 0; return chat(r, s, say && ((piece) => { if ((n += 1) === 2) act(); say(piece); })).then((x) => { act(); return x; }); };
+    const g = gateway({ models: [{ entry: e, adapter: model }], ...setup }), r = await g.gw.run(g.request({ input: g.chat(input) }), stop?.signal, (p) => { seen.push(p); });
+    return { code: code(r), seen, states: states(g), reads, failures: (await g.gw.health())[0]!.failuresInARow };
+  };
+  const nothing = (): void => {}, end = (): void => { ended = true; }, deny = (): void => { rights = 'denied'; };
+  const grant: Partial<Setup> = { authorizer: { authorize: () => ({ allowed: true, reason: '', humanReviewed: false, stillValid: () => !ended }) } }, licence: Partial<Setup> = { authorizer: { rightsValid: () => !ended } };
+  const evidence: Partial<Setup> = { options: { evidence: { fetch: () => { reads += 1; return Promise.resolve([{ ...item, rights }]); } } } }, cited = { evidenceIds: ['e1'] };
+  assert.deepEqual((await stream(grant, {}, nothing)).seen, ['one ', 'two ', 'three']);
+  for (const [setup, want] of [[grant, 'NOT_AUTHORIZED'], [licence, 'RIGHTS_MISSING']] as const) assert.deepEqual(await stream(setup, {}, end), { code: want, seen: ['one '], states: ['settled'], reads: 0, failures: 0 });
+  // Read before the work, again before the model starts, and again before the release.
+  assert.deepEqual(await stream(evidence, cited, nothing), { code: 'completed', seen: ['one two three'], states: ['settled'], reads: 3, failures: 0 });
+  assert.deepEqual(await stream(evidence, cited, deny), { code: 'EVIDENCE_REFUSED', seen: [], states: ['settled'], reads: 3, failures: 0 });
+  assert.deepEqual((await stream({ ...evidence, ...grant }, cited, end)).seen, []);
+  const gone = new AbortController(), left = await stream(evidence, cited, () => gone.abort(), gone); assert.deepEqual([left.code, left.seen, left.states], ['CANCELLED', [], ['settled']]);
+});
+
+test('the source is slow at the last check, and the same id then holds something else', async () => {
+  const item = (text: string, over: Partial<EvidenceItem> = {}): EvidenceItem => ({ id: 'e1', text, contentDigest: sha256(text), rights: 'permitted', evidenceState: 'verified', sensitivity: 'internal', ...over });
+  for (const later of [item('another fact'), item('fact', { sensitivity: 'restricted' }), null]) {
+    let n = 0; const seen: string[] = [], e = entry('a');
+    const g = gateway({ models: [{ entry: e, adapter: new SyntheticModel(e, () => 'zebra') }], options: { evidence: { fetch: async () => { if ((n += 1) < 3) return [item('fact')]; await new Promise((r) => setTimeout(r, 20)); assert.deepEqual(seen, []); return later ? [later] : []; } } } });
+    const r = await g.gw.run(g.request({ input: g.chat({ evidenceIds: ['e1'] }) }), undefined, (p) => { seen.push(p); });
+    assert.deepEqual([code(r), seen, states(g), JSON.stringify(r).includes('zebra')], ['EVIDENCE_REFUSED', [], ['settled'], false]);
+  }
+});
+
 test('a runtime that returns nonsense fails, and its reservation does not stay open', async () => {
   const good: ChatResult = { text: 'answer', finishReason: 'stop', usage: { inputTokens: 5, cachedInputTokens: 0, outputTokens: 1 }, timeToFirstTokenMs: 0, peakMemoryBytes: null };
   const bad: unknown[] = [undefined, null, {}, { ...good, text: undefined }, { ...good, text: 7 }, { ...good, finishReason: 'crashed' }, { ...good, usage: null }];

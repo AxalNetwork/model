@@ -102,7 +102,7 @@ export class InferenceGateway {
   elapsedMs(): number { return this.#now(); }
 
   /** Ends the managed models that no call uses. A host program calls it before it shuts down, or when another program waits for memory. */
-  unloadIdle(): Promise<string[]> { return this.#governor.unloadIdle(); }
+  unloadIdle(signal?: AbortSignal): Promise<string[]> { return this.#governor.unloadIdle(signal); }
 
   /** The highest price of one call, or null without a valid price. Use it as the cost of a signed request. */
   quote(modelId: string, use: { inputTokensMax: number; maxOutputTokens: number; wallMs: number }): number | null {
@@ -125,7 +125,10 @@ export class InferenceGateway {
     }));
   }
 
-  /** `onText` gets the answer in pieces. They are provisional: only the returned result was checked and paid. */
+  /**
+   * `onText` gets the answer in pieces. They are provisional: only the returned result was checked and paid. An answer that
+   * rests on evidence comes in one piece at the end, because the evidence can be withdrawn until then.
+   */
   async run(request: GatewayRequest, signal: AbortSignal = new AbortController().signal, onText?: OnText): Promise<GatewayResult> {
     const state: State = { route: null, reservationId: null };
     const held: { key: string | null } = { key: null };
@@ -203,7 +206,8 @@ export class InferenceGateway {
     };
     if (limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before any work');
 
-    const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter);
+    const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter, limit);
+    if (typeof slot === 'string' && limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped while another model had to end', timeout.aborted);
     if (typeof slot === 'string') return stop('refused', slot, 'the machine has no room for this call now', true);
     const { ledger } = this.#o;
     let working: Promise<unknown> | null = null;
@@ -243,7 +247,7 @@ export class InferenceGateway {
           const chat: ChatRequest = { requestId: r.requestId, messages, images, maxOutputTokens, temperatureMilli: input.temperatureMilli, seed: input.seed, reasoning: r.capability === 'reason', jsonSchema: expected!.schema };
           await stillAllowed(START);
           ran = true;
-          const c = checkResult(await adapter.chat(chat, limit, onText && relay(onText, limit)));
+          const c = checkResult(await adapter.chat(chat, limit, onText && !evidence.used.length ? relay(onText, limit, () => access.stillValid?.() !== false && this.#rightsValid(entry)) : undefined));
           const base = { finishReason: c.finishReason, usage: c.usage, ttft: c.timeToFirstTokenMs, peak: c.peakMemoryBytes };
           try { return { ...base, output: expected!.parse(c), error: null }; } catch (e) { if (!(e instanceof AxalError)) throw e; return { ...base, output: { kind: 'text', text: '' }, error: e }; }
         }
@@ -271,7 +275,8 @@ export class InferenceGateway {
       let answer: Answer;
       try { answer = await untilAborted(job, limit); } catch (error) {
         const aborted = limit.aborted;
-        if (aborted) await this.#governor.abandon(slot);
+        // The caller has waited long enough. A runtime that does not end stays charged, and the governor goes on waiting for it.
+        if (aborted) await within(this.#governor.abandon(slot), GRACE_MS / 2);
         const code = aborted ? (timeout.aborted ? 'TIMEOUT' : 'CANCELLED') : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL';
         this.#health.failed(entry.id, code);
         settle(ran ? UNKNOWN : NOTHING, aborted && !timeout.aborted ? 'cancelled' : 'failed', { code });
@@ -282,13 +287,14 @@ export class InferenceGateway {
       const outcome = answer.error ? 'failed' : 'succeeded';
       const { wallMs, evidenceDigest } = settle(answer.usage, outcome, answer.error ? { code: answer.error.code } : { output: digestOf(answer.output) });
       if (answer.error) throw answer.error;
+      if (onText && evidence.used.length && answer.output.kind === 'text') relay(onText, limit, () => true)(answer.output.text);
       return {
         status: 'completed', requestId: r.requestId, policyVersion: this.#o.policyVersion, route: decision, reservationId: id, modelId: entry.id, modelDigest, output: answer.output, finishReason: answer.finishReason,
         usage: answer.usage, wallMs, timeToFirstTokenMs: answer.ttft, peakMemoryBytes: answer.peak, contextUsedPpm: contextUsed(entry, answer.usage, input.kind === 'chat'), evidenceUsed: evidence.used.map((e) => e.id), evidenceOmitted: evidence.omitted, evidenceDigest,
       };
     } finally {
       // Memory is free only when the adapter really stopped, not when the caller stopped waiting.
-      if (working) void working.then(() => slot()); else if (entry.locality !== 'hosted') await this.#governor.unused(slot);
+      if (working) void working.then(() => slot()); else if (entry.locality !== 'hosted') await within(this.#governor.unused(slot), GRACE_MS / 2);
     }
   }
 
@@ -382,16 +388,22 @@ function usageOf(e: ModelEntry, raw: RawUsage, wallMs: number, generates: boolea
   return e.locality === 'hosted' ? usage : { ...usage, hardware_ms: wallMs, energy_mwh: energyMwh(e, wallMs) };
 }
 
-/** The caller's function gets nothing after the end, and an error in it cannot break the call. */
-function relay(onText: OnText, signal: AbortSignal): OnText {
+/** The caller's function gets nothing after the end or after a withdrawal, and an error in it cannot break the call. */
+function relay(onText: OnText, signal: AbortSignal, allowed: () => boolean): OnText {
   let open = true;
   return (piece) => {
     if (!open || signal.aborted) return;
-    try { onText(piece); } catch { open = false; }
+    try { if (allowed()) onText(piece); else open = false; } catch { open = false; }
   };
 }
 /** A batch of texts does not share one context, so it has no share to report. */
 const contextUsed = (e: ModelEntry, u: RawUsage, chat: boolean): number | null => (!chat || u.inputTokens === null || u.outputTokens === null ? null : Math.round(((u.inputTokens + u.outputTokens) * 1e6) / e.contextTokens));
+
+/** Waits for the work, but not longer than this. */
+async function within(work: Promise<void>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try { await Promise.race([work, new Promise<void>((done) => { timer = setTimeout(done, ms); })]); } finally { clearTimeout(timer); }
+}
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {

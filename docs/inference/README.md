@@ -67,7 +67,34 @@ qualification or the rights of the model has the same effect without a change of
 
 `run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
-Nothing arrives after a cancelled call.
+Nothing arrives after a cancelled call. For MLX-LM, the pieces together have to be the returned text. Otherwise the call fails.
+
+### What is released, and when
+
+Permission, rights to the model, its qualification and the evidence are checked before the model starts and again when its
+answer is there. An answer that fails the second check is not returned. What it used is paid, and it does not count as a
+failure of the runtime.
+
+| What the caller gets | Without evidence | With evidence |
+| --- | --- | --- |
+| Returned text, JSON, vectors, ranking | After the second check | After the second check |
+| Pieces for `onText` | While the model answers. The next piece is held back when the permission or the right to the model ended | One piece, after the second check |
+
+Pieces that were shown before a withdrawal cannot be taken back. A caller that must not show them does not use `onText`.
+A change of the qualification is seen at the end only.
+
+| Time | Before #131, answer from evidence | Now |
+| --- | --- | --- |
+| Model writes the first words | Shown | Held |
+| Somebody withdraws the evidence | More words are shown | Held |
+| Model has finished | `EVIDENCE_REFUSED`, but the words were seen | `EVIDENCE_REFUSED`, and nothing was seen |
+
+Codes: `NOT_AUTHORIZED`, `RIGHTS_MISSING`, `RIGHTS_EXPIRED`, `UNQUALIFIED`, `EVIDENCE_REFUSED`. The evidence is read three
+times for each call: for the request, before the model starts and before the release. There is no second reservation.
+
+```bash
+node --import ./test/support/offline.ts --test src/inference/test/withdrawal.test.ts
+```
 
 ## Health
 
@@ -110,9 +137,11 @@ await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a
 | Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
 | A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
 | A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
+| A model has to end for another one, and does not | The caller gets `TIMEOUT` or `CANCELLED` at its own limit. The old model stays charged and takes no calls until it is known what became of it |
+| The account cannot be written | The new model does not start. What has ended leaves the account, or stays charged and can be ended again |
 | Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
 | Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
-| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |
+| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged, and again after each start of the program, until a person uses `recover` |
 | The same model id on two runtimes that a gateway starts | Two charges |
 | Another host name or capacity for the same file | `HOST_CONFLICT`. No request can name either |
 | The file is locked or broken | The call is refused |

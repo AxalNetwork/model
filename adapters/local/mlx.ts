@@ -11,12 +11,14 @@ export type MlxOptions = {
   modelDirectory: string; contextTokens: number;
   /** The interpreter of a virtual environment with the pinned mlx-lm. */
   python?: string; backend?: string;
+  /** How long the process may take to end. */ exitMs?: number;
 };
 type Extra = { requestId: string; countOnly?: boolean; reasoning?: boolean };
 type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakMemoryBytes?: unknown; runtimeVersion?: unknown } };
 
 /**
- * MLX-LM in its own process, one request at a time. Closing it frees the memory of the model. MLX-LM
+ * MLX-LM in its own process, one request at a time. Closing it ends the process, and with it the memory of the
+ * model. The next call after that loads the model again, but never beside a process that has not ended. MLX-LM
  * does not constrain output to a schema, so the gateway's validation is the only check. It offers text
  * only: no embeddings, reranking or images.
  */
@@ -25,19 +27,18 @@ export class MlxAdapter implements ModelAdapter {
   readonly streams = true;
   readonly #o: MlxOptions;
   #worker: PythonAdapter;
+  /** Set while a process ends, and after one that did not end. */
+  #ending: Promise<void> | null = null; #stuck = false;
   constructor(options: MlxOptions) {
     if (!isAbsolute(options.modelDirectory)) throw new AxalError('ADAPTER_UNAVAILABLE', 'give the absolute path of a local model directory. Nothing is downloaded');
     this.#o = options;
     this.#worker = this.#fresh();
   }
-  #fresh(): PythonAdapter {
-    const options = this.#o;
-    // The gateway owns the time limit. This one only catches a worker that nobody waits for.
-    return new PythonAdapter({ backend: options.backend ?? BACKEND, timeoutMs: 3_600_000, ...(options.python ? { python: options.python } : {}), env: { AXAL_MLX_MODEL: options.modelDirectory, AXAL_MLX_CONTEXT: String(options.contextTokens) } });
-  }
+  // The gateway owns the time limit. This one only catches a worker that nobody waits for.
+  #fresh(): PythonAdapter { const o = this.#o; return new PythonAdapter({ backend: o.backend ?? BACKEND, timeoutMs: 3_600_000, ...(o.python ? { python: o.python } : {}), ...(o.exitMs ? { exitMs: o.exitMs } : {}), env: { AXAL_MLX_MODEL: o.modelDirectory, AXAL_MLX_CONTEXT: String(o.contextTokens) } }); }
   async describe(signal: AbortSignal): Promise<RuntimeIdentity> {
-    // Closed while the files are read: then this call ends too, and no model starts for it.
-    const dir = this.#o.modelDirectory, worker = this.#worker;
+    // Closed while the files are read: then this call ends too, and no process starts for it.
+    const dir = this.#o.modelDirectory, worker = await this.#ready();
     let files: string[];
     try { files = safetensorsIn(dir); } catch { throw new AxalError('ADAPTER_UNAVAILABLE', 'the model directory is missing. Nothing is downloaded'); }
     // Hash first: weights that do not match must not be loaded and run.
@@ -60,11 +61,17 @@ export class MlxAdapter implements ModelAdapter {
     const known = x.usage.measured === true;
     return { text: x.text, finishReason: x.finishReason, usage: { inputTokens: known ? x.usage.inputTokens : null, cachedInputTokens: known ? 0 : null, outputTokens: known ? x.usage.outputTokens : null }, timeToFirstTokenMs: after === null || after > totalMs ? null : totalMs - after, peakMemoryBytes: count(x.axal?.peakMemoryBytes) };
   }
-  /** Ends the worker, its running call and all waiting ones. A later call loads the model again. */
-  close(): Promise<void> { const ended = this.#worker; this.#worker = this.#fresh(); return ended.close(); }
+  close(): Promise<void> {
+    if (this.#ending && !this.#stuck) return this.#ending;
+    this.#stuck = false;
+    this.#ending = this.#worker.close().then(() => { this.#worker = this.#fresh(); this.#ending = null; }, (error: unknown) => { this.#stuck = true; throw error; });
+    return this.#ending;
+  }
+  /** After a process that did not end, every call fails until another `close` succeeds. */
+  async #ready(): Promise<PythonAdapter> { await this.#ending; return this.#worker; }
   #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };
-    return this.#worker.generate(request, signal, onText);
+    return this.#ready().then((w) => w.generate(request, signal, onText));
   }
 }

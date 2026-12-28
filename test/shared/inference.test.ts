@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,22 +69,6 @@ test('a closed adapter answers nothing, not even a call that was waiting', { ski
   await assert.rejects(adapter.describe(), { code: 'CANCELLED' });
 });
 
-test('pieces arrive before the result, and have to be its text', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
-  const pieces: string[] = [], collect = (p: string): void => { pieces.push(p); };
-  const echo = new PythonAdapter(); t.after(() => echo.close());
-  assert.equal((await echo.generate(request('a b c', 2), undefined, collect)).text, 'a b'); assert.deepEqual(pieces, ['a', ' b']);
-  const source = (body: string): string => backend(`pass\n    ${body}\n    ${answer('"one two"')}`).replace('generate(self, p)', 'generate(self, p, emit=None)');
-  await assert.rejects(adapterWith(t, source('emit("one ")')).generate(request('x'), undefined, collect), { code: 'ADAPTER_PROTOCOL' });
-  await assert.rejects(adapterWith(t, source('emit(1)')).generate(request('x'), undefined, collect), { code: 'ADAPTER_PROTOCOL' });
-  // Nobody asked for pieces here, so one is a fault of the worker.
-  await assert.rejects(adapterWith(t, source('sys.__stdout__.write(json.dumps({"v": 1, "id": "1", "piece": "x"}) + "\\n")')).generate(request('x')), { code: 'ADAPTER_PROTOCOL' });
-  // After a cancellation nothing more arrives, and a reader that fails ends the work.
-  const slow = adapterWith(t, source('[(emit(str(i)), time.sleep(0.02)) for i in range(500)]')), c = new AbortController(), before = pieces.length;
-  await assert.rejects(slow.generate(request('x'), c.signal, (p) => { collect(p); c.abort(); }), { code: 'CANCELLED' });
-  await new Promise((r) => { setTimeout(r, 100); }); assert.equal(pieces.length, before + 1);
-  await assert.rejects(slow.generate(request('x'), undefined, () => { throw new Error('the window is closed'); }), /the window is closed/);
-});
-
 test('a worker does not outlive a program that was killed', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'axal-orphan-')), file = join(dir, 'backend.py'), pidFile = join(dir, 'pid');
   t.after(() => { rmSync(dir, { recursive: true, force: true }); });
@@ -97,4 +82,52 @@ test('a worker does not outlive a program that was killed', { skip: hasPython ? 
   parent.kill('SIGKILL');
   const ended = await until(() => !running(), 100); if (!ended) process.kill(pid(), 'SIGKILL');
   assert.ok(ended, 'the worker ended by itself');
+});
+
+/** The number of the worker, as the worker says it. */
+const PID = backend(`import subprocess\n    ${answer('str(os.getpid())')}`);
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+test('close resolves only when the process has ended', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  for (let i = 0; i < 5; i += 1) {
+    const adapter = adapterWith(t, PID), pid = Number((await adapter.generate(request('x'))).text);
+    assert.equal(alive(pid), true); await adapter.close(); assert.equal(alive(pid), false); await adapter.close();
+  }
+});
+
+test('after a cancelled call, the next worker starts only when the last one has ended', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const started: ChildProcess[] = [], besides: number[] = [];
+  // A process has no number yet when Node.js tells of it.
+  const seen = (message: unknown): void => { besides.push(started.filter((c) => c.pid !== undefined && alive(c.pid)).length); started.push((message as { process: ChildProcess }).process); };
+  subscribe('child_process', seen); t.after(() => { unsubscribe('child_process', seen); });
+  const adapter = adapterWith(t, backend(`if p["messages"][0]["content"] == "hang": time.sleep(60)\n    ${answer('"ok"')}`));
+  for (let i = 0; i < 4; i += 1) {
+    const stop = new AbortController(), hanging = adapter.generate(request('hang'), stop.signal), next = adapter.generate(request('x'));
+    setTimeout(() => stop.abort(), 60); await assert.rejects(hanging, { code: 'CANCELLED' }); assert.equal((await next).text, 'ok');
+  }
+  assert.deepEqual(besides, [0, 0, 0, 0, 0]);
+});
+
+test('a worker that never started leaves nothing to wait for', async () => {
+  const adapter = new PythonAdapter({ python: '/nonexistent/python' }); await assert.rejects(adapter.describe(), { code: 'ADAPTER_UNAVAILABLE' }); await adapter.close();
+});
+
+test('pieces arrive before the answer, in order, and only for a call that asked for them', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = adapterWith(t, `import time\nclass B:\n  def describe(self): return {}\n  def generate(self, p, emit=None):\n    kind = p["messages"][0]["content"]\n    for w in ["dé\\u2028", "", "b ", "c"]:\n      if emit: emit(w)\n      if kind == "slow": time.sleep(0.05)\n      if kind == "raise" and w == "b ": raise ValueError("private")\n    ${answer('"dé\\u2028b " if kind == "short" else "dé\\u2028b c"')}\ndef create(): return B()\n`);
+  const call = async (kind: string, signal?: AbortSignal) => { const got: string[] = []; let end = 0; const at: number[] = []; const r = await adapter.generate(request(kind), signal, (p) => { got.push(p); at.push(performance.now()); }).finally(() => { end = performance.now(); }).then((x) => x.text, (e: { code: string }) => e.code); return { got, r, early: end - (at[0] ?? end) }; };
+  const slow = await call('slow'); assert.deepEqual([slow.got, slow.r], [['dé\u2028', 'b ', 'c'], 'dé\u2028b c']); assert.ok(slow.early >= 100, `the first piece came ${slow.early} ms before the end`);
+  assert.equal((await adapter.generate(request('plain'))).text, 'dé\u2028b c');
+  assert.deepEqual([(await call('short')).r, (await call('raise')).r], ['ADAPTER_PROTOCOL', 'ADAPTER_PROTOCOL'], 'pieces that are not the answer, and an answer that breaks off');
+  assert.equal((await adapter.generate(request('plain'), undefined, () => { throw new Error('reader'); })).text, 'dé\u2028b c');
+  const stop = new AbortController(), cut: string[] = []; await assert.rejects(adapter.generate(request('slow'), stop.signal, (p) => { cut.push(p); stop.abort(); }), { code: 'CANCELLED' }); assert.deepEqual(cut, ['dé\u2028'], 'nothing comes after the end');
+});
+
+test('a worker that sends pieces nobody asked for is stopped', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = adapterWith(t, `import json, os\nclass B:\n  def describe(self): return {}\n  def generate(self, p):\n    os.write(1, (json.dumps({"v": 1, "id": "1", "piece": "x"}) + "\\n").encode())\n    ${answer('"x"')}\ndef create(): return B()\n`);
+  await assert.rejects(adapter.generate(request('x')), { code: 'ADAPTER_PROTOCOL' });
+});
+
+test('pieces without an end are stopped', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = adapterWith(t, `class B:\n  def describe(self): return {}\n  def generate(self, p, emit=None):\n    while True: emit("x" * 1000000)\ndef create(): return B()\n`);
+  let seen = 0; await assert.rejects(adapter.generate(request('x'), undefined, (p) => { seen += p.length; }), { code: 'ADAPTER_PROTOCOL', message: 'the worker sent too much output' }); assert.ok(seen > 0);
 });
