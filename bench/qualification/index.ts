@@ -8,3 +8,4 @@ export * from './gaps.ts';
 export * from './scorecard.ts';
 export * from './levels.ts';
 export * from './readiness.ts';
+export * from './authority.ts';

@@ -137,6 +137,14 @@ The worst problem gives the state, all reasons are listed, and the page says wha
 registry and the gateway ask for themselves. Reviews and decisions count only if the host can check their signatures. The command line cannot,
 so it never shows more than `measured`.
 
+- **Order.** A review counts only after the run, and a decision only after a review that counts.
+- **Repeated runs.** If a model failed on a sealed set, a later pass on the same set does not count, also when the failure was withdrawn.
+- **Who signs.** `signedAuthority` takes roles and controllers from the operator's directory. What the file says about them has to agree
+  and proves nothing. A statement dated more than five minutes away from its signature is refused.
+- **Rejections.** One counts without a signature, so a wrong one can block a result. It can never let one through.
+
+[FIRST-MEASUREMENT.md](FIRST-MEASUREMENT.md) lists what the first real result needs, and which test shows each rule.
+
 ### Look at a private result
 
 ```bash
