@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { deriveId, digestOf, linkTo, ManualClock, openDatabase } from '#shared';
 import { sourceRef } from '#test-support/records';
 import { appendRevocation, sha256, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
 import { allowRag, config, keyOf, PURPOSE, ROOT, tabsOf, url, type Row } from '../../intake/test/synthetic.ts';
+import { modeOf, privateFolder, underLaxUmask } from '../../intake/test/private-folder.ts';
 import { ExperienceStore, sealLesson, type LessonDraft } from '../../memory/index.ts';
 import { admit, code, find, guard, lesson, trust } from '../../memory/test/support.ts';
 import { ask, EvidenceStore } from '../index.ts';
@@ -32,9 +33,8 @@ const rights = (n: number, revision = 'r1', over: Partial<RightsDecision> = {}) 
 const DECISIONS = [...[1, 2, 3, 4, 5, 6, 7, 10, 12].flatMap((n) => rights(n)), ...rights(8, 'r1', { verdict: 'deny' }), ...rights(9, 'r1', { expiresAt: '2026-01-14T00:00:00Z' })];
 
 function office() {
-  const home = mkdtempSync(join(tmpdir(), 'rehearsal-')), out = join(home, 'private'), db = join(out, 'evidence.db'), state = { ledger: [] as LedgerEntry[] };
-  mkdirSync(out);
-  const sync = (files: File[], decisions: RightsDecision[], asOf: string, rows: Row[] = files.map((f): Row => [`A-${f.n}`, f.n, f.revision ?? 'r1'])) => {
+  const home = mkdtempSync(join(tmpdir(), 'rehearsal-')), out = privateFolder(home, 'private'), db = join(out, 'evidence.db'), state = { ledger: [] as LedgerEntry[] };
+  const sync = (files: File[], decisions: RightsDecision[], asOf: string, rows: Row[] = files.map((f): Row => [`A-${f.n}`, f.n, f.revision ?? 'r1']), refused = false) => {
     const dir = mkdtempSync(join(home, 'export-')); mkdirSync(join(dir, 'files'));
     for (const f of files) writeFileSync(join(dir, 'files', `${f.n}.md`), f.text);
     const index: ExportIndex = { schemaVersion: 'intake-export/1', capturedAt: '2026-01-14T00:00:00Z', files: files.map((f) => ({ file: `files/${f.n}.md`, locator: url(f.n), revision: f.revision ?? 'r1', mimeType: 'text/markdown', parents: [ROOT], isShortcut: false, trashed: false })) };
@@ -42,6 +42,7 @@ function office() {
     writeFileSync(join(home, 'register.json'), JSON.stringify({ tabs: tabsOf(rows, rows.filter((r) => r[1] !== LOOSE.n && r[3] !== 'superseded')) }));
     writeFileSync(join(home, 'config.json'), JSON.stringify(config({ asOf, decisions, revocations: state.ledger })));
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../sync-cli.ts', import.meta.url)), '--db', db, '--register', join(home, 'register.json'), '--config', join(home, 'config.json'), '--scope', 'research', '--now', NOW, '--export', dir], { encoding: 'utf8' });
+    if (refused) return r.stderr;
     assert.equal(r.status, 0, r.stderr);
     assert.ok(!/SYNTHETIC|google|src_|Orvane|Merrow|Quendrith|Alder|euros|\.md/.test(r.stdout + r.stderr), 'counts and reasons only');
     return JSON.parse(r.stdout);
@@ -55,7 +56,7 @@ function office() {
   return { home, out, db, state, sync, answer, held };
 }
 
-test('a small import from register to answers: what is ready, what is held and why, in six fields', async () => {
+test('a small import from register to answers: what is ready, what is held and why, in six fields', () => underLaxUmask(async () => {
   const o = office(), r = o.sync(FILES, DECISIONS, '2026-01-15T00:00:00Z');
   assert.deepEqual(r.readiness, { sources: 11, currentRevision: 8, ready: 8, reviewed: 8, endingSoon: 0, copies: 1, owner: 'not_in_register', notReady: { rights_denied: 1, rights_expired: 1, unmatched: 1 } });
   assert.equal(r.sync.added, 8);
@@ -68,11 +69,13 @@ test('a small import from register to answers: what is ready, what is held and w
   const [there, nowhere] = [await o.answer(FIELDS[4]!.q, 'other'), await office2().answer(FIELDS[4]!.q, 'other')];
   assert.deepEqual(there, nowhere); assert.deepEqual([there.status, there.leads, there.claims], ['abstained', [], []]);
   for (const f of readdirSync(o.out)) { const b = readFileSync(join(o.out, f)); for (const secret of ['Quendrith', '88,000', '31 firms']) assert.ok(!b.includes(secret), `${f} holds text that nobody approved`); }
-});
+  // Everything stays with its owner, although this machine would let the group write.
+  assert.deepEqual([modeOf(o.out), ...readdirSync(o.out).map((f) => modeOf(join(o.out, f)))], [0o700, ...readdirSync(o.out).map(() => 0o600)]);
+}));
 /** An office whose index is empty. */
 function office2() { const o = office(); new EvidenceStore(o.db).close(); return o; }
 
-test('a new revision, a successor and a withdrawal reach answers, cached answers and memory, also after a restart', async () => {
+test('a new revision, a successor and a withdrawal reach answers, cached answers and memory, also after a restart', () => underLaxUmask(async () => {
   const o = office(), burn = FIELDS[4]!, hotel = FIELDS[3]!; o.sync(FILES, DECISIONS, '2026-01-15T00:00:00Z');
   // A lesson that rests on the burn note, kept in a database of its own.
   const plain = lesson(), { id: _i, digest: _d, format: _f, ...draft } = plain.lesson, key = keyOf(burn.n);
@@ -103,4 +106,13 @@ test('a new revision, a successor and a withdrawal reach answers, cached answers
   assert.ok(!o.held().some((h) => h.sourceId === key)); assert.ok(!readFileSync(o.db).includes('265,000'));
   // An older list of withdrawals brings nothing back.
   o.state.ledger = []; assert.equal((await o.answer(burn.q)).reason, 'revocation_state_unavailable');
+}));
+
+test('an import into a folder that others can write to is refused, and the folder is left as it was', () => {
+  const o = office();
+  for (const mode of [0o775, 0o770, 0o702]) {
+    chmodSync(o.out, mode);
+    assert.match(String(o.sync(FILES, DECISIONS, '2026-01-15T00:00:00Z', undefined, true)), /others can write to the private folder/);
+    assert.deepEqual([modeOf(o.out), readdirSync(o.out)], [mode, []]);
+  }
 });
