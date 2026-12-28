@@ -28,4 +28,5 @@ independent. Even if the target is met, the arm stays off until somebody else ha
 
 **Not measured.** A local model that reranks: `NOT_RUN`, because none is approved.
 
-**Outcome.** Measured once at commit `88a4b7f`: condition 1 failed, 2 to 4 held. See [RETRIEVAL](RETRIEVAL.md#a-second-look-at-the-first-passages). The sets are now in `fixtures/intake/venture` as E and F.
+**Outcome.** Measured once at commit `88a4b7f`: condition 1 failed, 2 to 4 held. See [RETRIEVAL](RETRIEVAL.md#a-second-look-at-the-first-passages). The sets are now in `fixtures/intake/venture` as E and F. The digests above are
+of the files as they were written. Published, the question files also carry a name and a note, with the same questions.
