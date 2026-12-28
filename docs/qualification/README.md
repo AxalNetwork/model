@@ -180,3 +180,15 @@ node bench/qualification/prepare.ts --list
 It works offline and starts no model. It does not open a model file until there is a decision about the rights to it.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).
+
+## What did a changed model lose?
+
+`modelLosses(plan, versions)` takes the accepted version first and then each later one, for example a quantized or distilled copy.
+It lists cases lost and gained, by area, and names lost critical cases and lost refusals. The same pass rate can hide both.
+
+- `regression`: a critical case, a correct refusal or safety was lost. `losses`: other cases were lost.
+- `unknown`: a run is missing or ungraded. `none_found` holds for these cases only.
+- `onlyTheModel` is false if a prompt, tool, index, machine or anything else changed too. Then nobody can say what caused a loss.
+- `slowDecline`: no single step was clearly worse, and all together are.
+
+It decides nothing. `compare` stays the only rule for a change. The report names cases, so keep it as private as the pack.
