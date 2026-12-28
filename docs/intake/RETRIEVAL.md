@@ -402,6 +402,8 @@ while it writes, nothing is released. No real model has been run with it.
 - A document is only known to be replaced or a draft if it says so near its top, in one of the usual ways, or if the register says so.
 - Whether a passage names the right company or year is read from the words. A nickname or a translated name causes a refusal.
 - Two documents that both answer can be taken for a disagreement if they measure slightly different things. The refusal shows both.
+- When a question asks who, any two words in a row count as a full name, because the rule in `kind.ts` ignores capitals. Repaired, it changes 1 of 210 refusals and no answer of the
+  default, and the weights of the second look would have to be set and measured again. So it is left for the next version of those weights.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.
