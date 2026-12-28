@@ -5,4 +5,5 @@ export { CONTROLS, controlOf, type Control } from './controls.ts';
 export { checkPosture, POSTURE_SCHEMA, sectionDigest, type AreaCoverage, type ExceptionNote, type ControlResult, type Finding, type Provenance, type PostureReport } from './evaluate.ts';
 export { readHostCapture } from './host-port.ts';
 export { leaksOf, openHostPosture, POSTURE_CAPABILITY, type HostCaller, type HostPosture } from './host.ts';
-export { remediationOf, type Remediation } from './remediation.ts';
+export { assessPosture, remediationProof, type Assessment, type PostureIssue, type RemediationProof } from './assess.ts';
+export { areaOf, remediationOf, type Remediation } from './remediation.ts';

@@ -51,7 +51,7 @@ export class Outbox {
   /** Sends due messages in order. Reads the kill switch and the message itself again before each one. */
   async dispatch(queue: QueuePort): Promise<DispatchResult> {
     let sent = 0;
-    const held = new Set(this.#db.all("SELECT DISTINCT task_id FROM coordination_outbox WHERE state = 'blocked'").map((r) => String(r['task_id'])));
+    const held = this.blocked();
     for (const { seq } of this.#db.all("SELECT seq FROM coordination_outbox WHERE state = 'pending' ORDER BY seq") as { seq: number }[]) {
       const config = this.#o.remote();
       if (!config?.services.includes('queue')) return { sent, stopped: 'REMOTE_DISABLED' };
@@ -86,6 +86,9 @@ export class Outbox {
     const [where, params] = taskId === undefined ? ['', []] : [' AND task_id = ?', [taskId]];
     return this.#db.run(`UPDATE coordination_outbox SET state = 'withdrawn', last_code = ? WHERE state IN ('pending', 'blocked')${where}`, [reasonCode, ...params]).changes;
   }
+
+  /** Tasks with a message that is not sent again until somebody withdraws it. */
+  blocked(): Set<string> { return new Set(this.#db.all("SELECT DISTINCT task_id FROM coordination_outbox WHERE state = 'blocked'").map((r) => String(r['task_id']))); }
 
   /** The latest envelope of each task: what a receiver should end up with. */
   heads(): Envelope[] {

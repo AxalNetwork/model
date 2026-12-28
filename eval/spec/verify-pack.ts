@@ -3,27 +3,14 @@
  *   node eval/spec/verify-pack.ts development.pack.json qualification.pack.json [--studioos <clone>]
  * Prints counts and codes only, never a prompt or an answer.
  */
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { digestOf, type Issue } from '#shared';
 import type { CaseGold, CasePrompt, SplitManifest, Submission, TrialRecord } from './contract.ts';
 import { gradeTrial, spanDigest, type SourceReader } from './graders.ts';
+import { gitReader } from './source.ts';
 import { packIssues, quotaIssues, type PrivatePack } from './pack.ts';
 import { splitIssues } from './split.ts';
-
-/** A clone may lack a revision; that is an error and not an absent file. */
-const gitReader = (clone: string): SourceReader => {
-  const cache = new Map<string, string | null>();
-  return (path, revision) => {
-    const key = `${revision}:${path}`;
-    if (!cache.has(key)) {
-      const listed = execFileSync('git', ['ls-tree', '--name-only', revision, '--', path], { cwd: clone, encoding: 'utf8' }).trim();
-      cache.set(key, listed ? execFileSync('git', ['show', key], { cwd: clone, encoding: 'utf8', maxBuffer: 1 << 26 }) : null);
-    }
-    return cache.get(key)!;
-  };
-};
 
 const base = (p: CasePrompt): string => (p.base.kind === 'studioos_commit' ? p.base.sha : p.base.digest);
 

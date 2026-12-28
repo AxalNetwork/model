@@ -10,7 +10,7 @@ import { Graph } from '../query.ts';
 
 export type Tree = Record<string, string>;
 export const clock = new ManualClock('2026-01-01T00:00:00.000Z');
-const LANGUAGE: Record<string, string> = { ts: 'typescript', tsx: 'tsx', js: 'javascript', mjs: 'javascript', jsx: 'jsx', py: 'python', sql: 'sql', md: 'markdown', json: 'json', toml: 'toml', yml: 'yaml' };
+const LANGUAGE: Record<string, string> = { ts: 'typescript', mts: 'typescript', tsx: 'tsx', js: 'javascript', mjs: 'javascript', jsx: 'jsx', py: 'python', sql: 'sql', md: 'markdown', json: 'json', toml: 'toml', yml: 'yaml' };
 
 /** A manifest of an in-memory tree. The commit is derived from the content, so equal trees have equal commits. */
 export function manifestOf(tree: Tree): Manifest {

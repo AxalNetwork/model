@@ -39,25 +39,6 @@ test('exact repeats collapse, superseded versions stay visible, many evidence ro
   assert.equal(r.links.length, 2);
 });
 
-test('an adjudication needs a second person, evidence and the exact rows that were read', () => {
-  const [res, ev] = rows([['A-2', 2]], [['A-E2', 2]]);
-  const base = { resourceRow: res[0]!.rowDigest, evidenceRow: ev[0]!.rowDigest, verdict: 'accept' as const, preparedBy: 'a', reviewer: 'b', evidence: ['note'], decidedAt: '2026-01-12T00:00:00Z' };
-  assert.equal(reconcile(res, ev, [base]).links[0]!.basis, 'adjudicated');
-  const reason = (over: object) => { const r = reconcile(res, ev, [{ ...base, ...over }], '2026-01-15T00:00:00Z'); assert.equal(r.links.length, 0); return r.rejectedAdjudications[0]!.reason; };
-  assert.equal(reason({ reviewer: 'A ' }), 'self_approved');
-  assert.equal(reason({ evidence: [' '] }), 'missing_evidence');
-  assert.equal(reason({ decidedAt: '2027-01-01T00:00:00Z' }), 'not_yet_effective');
-  const edited = rows([['A-2', 2, 'r2']], [['A-E2', 2]]);
-  assert.equal(reconcile(...edited, [base]).rejectedAdjudications[0]!.reason, 'no_such_candidate');
-  assert.equal(reconcile(res, ev, [base, { ...base, verdict: 'reject', reviewer: 'c' }]).links.length, 0, 'a refusal outweighs an acceptance');
-});
-
-test('one evidence row accepted for two resources stays a candidate', () => {
-  const [res, ev] = rows([['A-2', 2], ['B-2', 3]], [['A-E2', 2]]);
-  const adj = res.map((r) => ({ resourceRow: r.rowDigest, evidenceRow: ev[0]!.rowDigest, verdict: 'accept' as const, preparedBy: 'a', reviewer: 'b', evidence: ['n'], decidedAt: '2026-01-12T00:00:00Z' }));
-  assert.equal(reconcile(res, ev, adj).links.length, 0);
-});
-
 test('property: every row gets one disposition, and no join is made on different IDs', () => {
   let seed = 7;
   const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n); };

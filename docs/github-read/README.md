@@ -26,6 +26,8 @@ StudioOS API. That needs access which only an owner can give: see [what StudioOS
 | `syncRules`, `syncChecks`, `syncRuns`, `syncCommit` | One branch or commit | Starts again |
 | `ingestEvent` | One webhook whose signature you have already checked | The delivery id |
 
+A list can move while it is read. So a record that comes twice is counted once, the highest count that GitHub stated has to be met, and a short page that names a next one is followed.
+
 A page and its cursor are stored in one transaction. A second identical sync adds no records.
 
 `syncIssues` starts in 2008, not in 1970: GitHub answers an empty list for a date before it existed, and an empty list looks complete.
@@ -42,6 +44,10 @@ metadata, contents (commits only), issues, pull requests, checks, commit statuse
 - `commitWindow(store, from, to)` gives the commits between two commits, and `complete` is false when a parent is missing.
 - A branch with no required checks gives `inconclusive`. Nobody asked for anything there, and that is not the same as everything passed.
 
+- `pullStatus` answers for the present head of one pull request, and an earlier head never counts. It is `inconclusive` when the head was not read again in five minutes, when a merge queue or approvals are
+  required, or when the branch must hold the tip of its base and nobody showed that it does.
+- `contradictions` names records of one commit that cannot all be true: a check and its job with two endings, a run that passed with a failed job, a run that ended with an open job. A green check that its own job denies is
+  `unavailable`. A job that is allowed to fail also shows as `run-passed-job-failed`, because GitHub's record does not say so.
 - `checkStatus` returns each required check with its URL, commit, time and state. A success on another commit is listed
   under `ignoredOtherCommits` and does not count. When a commit status and checks of several apps share a name, the worst
   one counts. A rule type that is not evaluated, such as `workflows`, makes the answer `inconclusive`. A read older than five minutes is `inconclusive`.
@@ -66,16 +72,16 @@ node --disable-warning=ExperimentalWarning src/github/read/qualify.ts --reposito
 ```
 
 It sends `GET` through the signed-in `gh` tool and prints a receipt with counts, answers and digests, and no title or name. The saved
-[receipt](receipt-model.json) is of `7cb4aa7cc8a9d5e67a666ac535a516c6b479a085`, read on 27 December 2026: 18 requests, 60 issues, 52 pull requests and 438 commits, every read
-complete. The 60 issues equal GitHub's own search count, and a window of 168 commits equals `git log`. A second read added nothing.
+[receipt](receipt-model.json) is of `bea6f997f59b5dd97d510b073c003bf77826521f`, read on 27 December 2026: 17 requests, 79 issues and 98 pull requests, every read
+complete and no contradiction. Together that is 177, the highest number in use then. An earlier run on the same day, of `7cb4aa7cc8a9d5e67a666ac535a516c6b479a085`, matched GitHub's own search count and `git log`.
 
 The first real run found three faults that the synthetic GitHub had hidden: the start date above, a branch without required checks that was
 reported as satisfied, and a history that ended too early where branches had been merged. All three have tests.
 
 ## What StudioOS still needs
 
-An owner has to give this session or an installed app **read** access to the StudioOS API. Then run the command above with `--repository AxalNetwork/StudioOS`
-and the pinned commit, and compare the counts with GitHub's own. Until that receipt exists, no statement about StudioOS's issues, checks or runs comes from this module.
+An owner has to give **read** access to the StudioOS API. [The procedure](LIVE.md) says which permissions, which command, what must match and when to stop. Until its receipt exists, no statement about
+StudioOS's issues, checks or runs comes from this module.
 
 ## Limits
 

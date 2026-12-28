@@ -3,6 +3,8 @@ export * from './timeline.ts';
 export { detect, resourceKey, RULES, type DetectionRule, type ResourceId, type Verdict } from './detect.ts';
 export { alarmKey, classify, INCIDENT_CLASSES, type Alarm, type Incident, type IncidentClass, type Topology } from './classify.ts';
 export { correlate, type Correlation } from './correlate.ts';
+export { recoveryOf, type AlarmAnswer, type Recovery } from './recovery.ts';
+export { surroundings, type InfrastructureChange, type Nearby, type Surroundings } from './surroundings.ts';
 export { healthOf, type Health, type Required } from './health.ts';
 export { ACTIONS, propose, toTask, type ActionId, type Proposal, type ProposalContext } from './propose.ts';
 export { AUTONOMOUS_EXECUTION, isLive, mayRunAlone, Supervisor, type Episode, type IncidentState, type SupervisorOptions } from './supervisor.ts';

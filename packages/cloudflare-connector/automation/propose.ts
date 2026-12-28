@@ -51,6 +51,7 @@ export function propose(incident: Incident, at: ProposalContext): Proposal {
     const digest = digestOf(body);
     return { id: deriveId('art', 'cloudflare-proposal', digest), digest, ...body };
   };
+  if (incident.version.state === 'unbound' && ['worker-errors', 'resource-exhaustion'].includes(incident.class)) why.push(`no version is established: ${incident.version.reason}`);
   if (at.diagnosis?.verdict === 'inconclusive') why.push('the release diagnosis is inconclusive');
   if (incident.class === 'release-regression') {
     const target = at.previousArtifact;

@@ -10,6 +10,7 @@ const once = <T>(signal: AbortSignal): Promise<T> => new Promise((_, reject) => 
 /** A scripted model for tests and dry runs. Its results say nothing about any real model. */
 export class SyntheticModel implements ModelAdapter {
   readonly managed: boolean;
+  readonly residence?: string;
   readonly streams = true;
   readonly #reply: (r: ChatRequest) => SyntheticReply;
   readonly #identity: Partial<RuntimeIdentity>;
@@ -18,7 +19,8 @@ export class SyntheticModel implements ModelAdapter {
   ping?: () => Promise<void>;
   calls = 0;
   closed = 0;
-  constructor(entry: Pinned, reply: (r: ChatRequest) => SyntheticReply, options: { managed?: boolean; identity?: Partial<RuntimeIdentity>; discovered?: Discovered; ping?: () => Promise<void> } = {}) {
+  constructor(entry: Pinned, reply: (r: ChatRequest) => SyntheticReply, options: { managed?: boolean; identity?: Partial<RuntimeIdentity>; discovered?: Discovered; ping?: () => Promise<void>; residence?: string } = {}) {
+    if (options.residence) this.residence = options.residence;
     if (options.ping) this.ping = options.ping;
     if (options.discovered) this.discover = () => Promise.resolve(options.discovered!);
     this.#entry = entry; this.#reply = reply; this.managed = options.managed ?? true; this.#identity = options.identity ?? {};

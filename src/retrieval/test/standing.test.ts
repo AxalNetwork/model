@@ -13,6 +13,14 @@ test('only a notice about the document itself counts', () => {
     assert.equal(standingOf(t), 'current', t);
 });
 
+test('a document can also say it by a verb, in a second sentence or in its title', async () => {
+  for (const t of ['NO LONGER APPLIES. Kept for reference.', 'Owner: Ada Venn. Please note: these terms no longer apply.', 'This policy is no longer in use.', 'These rules are no longer binding.']) assert.equal(standingOf(t), 'outdated', t);
+  for (const t of ['Draft for comment', 'Status: not in force', 'DRAFT: rules for agents']) assert.equal(standingOf(t), 'draft', t);
+  for (const t of ['A discount no longer applies after ten days.', 'Staff who no longer apply for leave lose it.', 'Drafts for clients are reviewed.']) assert.equal(standingOf(t), 'current', t);
+  const titled = { ...doc('sabbatical', 'After five years a harbour colleague may take a sabbatical of 60 days.\n'), title: 'DRAFT: sabbatical rules' };
+  assert.equal((await ask('How long is the sabbatical of a harbour colleague after five years?', build(':memory:', [titled]).options)).reason, 'unapproved_evidence');
+});
+
 const doc = (id: string, text: string) => ({ id, lane: 'research' as const, title: id, text });
 const OLD = doc('travel-2025', '# Travel policy 2025\n\nStatus: superseded by Travel policy 2026\n\n## Hotels\n\nThe nightly hotel ceiling for the harbour office is 140 crowns.\n'), NEW = doc('travel-2026', '# Travel policy 2026\n\n## Hotels\n\nThe nightly hotel ceiling for the harbour office is 165 crowns.\n');
 const DRAFT = doc('desk-draft', '# Desk budget\n\nStatus: draft, not approved\n\nThe desk budget for each harbour colleague is 420 crowns.\n');
