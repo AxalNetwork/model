@@ -70,6 +70,7 @@ test('models of several sizes stand side by side, and a broken vector stops the 
 test('a search can be stopped, and the next one is whole', (t) => {
   const { store, path } = make(t), q = queries(2)[1]!, open = new Set(all.filter((s) => s.scope === 'open').map((s) => s.sourceId)); let asked = 0;
   assert.throws(() => store.search(q.text, filter(), 20, { model: MODEL, query: q.vector }, { stop: () => ++asked > 0 }), /was stopped/); assert.equal(asked, 1);
+  asked = 0; assert.throws(() => store.search('w0q', filter(), 20, undefined, { stop: () => ++asked > 0 }), /was stopped/, 'also while it reads one word');
   asked = 0; assert.throws(() => store.search('zzzz', filter(), 20, { model: MODEL, query: q.vector }, { stop: () => ++asked > 0 }), /was stopped/, 'also while it reads vectors');
   same(store.search(q.text, filter(), 20, undefined, { stop: () => false }), exact(path, q.text, open, 20), 'after');
   store.cache('k', 'still writable', [], store.generation); assert.equal(store.cached('k'), 'still writable');
