@@ -55,7 +55,7 @@ export class FirstRunGrader {
       if (db.integrityProblems().length) throw new AxalError('STORAGE_CORRUPT', 'the state is damaged');
       // An engine of its own. What the other program admitted does not count here, but what was withdrawn there does.
       const engine = checkingEngine(this.#directory, trusted, clock);
-      for (const r of db.all('SELECT body FROM security_revocations ORDER BY sequence')) { const v = JSON.parse(String(r['body'])) as { revocation: unknown; attestation: unknown }; engine.revoke(v.revocation, v.attestation); }
+      for (const row of db.all('SELECT body FROM security_revocations ORDER BY sequence')) { const v = JSON.parse(String(row['body'])) as { revocation: unknown; attestation: unknown }; const r = engine.revoke(v.revocation, v.attestation); if (!r.ok) throw new AxalError(r.code, 'a withdrawal of the host cannot be checked with the keys of this folder'); }
       if (f.has('revocations')) for (const name of new PrivateFolder(f.at('revocations'), '/nonexistent-repository').names()) { const v = f.json(`revocations/${name}`, 100_000) as { revocation: unknown; attestation: unknown }, r = engine.revoke(v.revocation, v.attestation); if (!r.ok) throw new AxalError(r.code, 'a withdrawal was refused'); }
       const receipt = openReceipt(f.json(`${at}/receipt.json`), this.#directory, clock.nowMs(), (type, id) => engine.isRevoked(type, id));
       const { attestation, ...approval } = readSigned(f, `${at}/approval.json`, 'approval'), admitted = engine.admitDecision(approval.decision, attestation);
