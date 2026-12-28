@@ -76,6 +76,30 @@ Not complete yet: #93 (the question command is not in main; this uses pull reque
 
 The same command gives the same receipts each time.
 
+## With a runtime in a process of its own
+
+The same question can go to an installed runtime with a model made of random numbers. Such a model cannot answer, so the right end is a
+refusal that shows nothing and is paid once.
+
+```bash
+node test/integration/rehearsal-runtime.ts --llama-server <llama-server>
+node test/integration/rehearsal-runtime.ts --mlx-python <venv>/bin/python
+```
+
+Observed on 2026-12-28 on Linux without a GPU, with llama.cpp `b1-05725e2` and with MLX-LM 0.32.2 (mlx 0.33.0). The tests in
+`rehearsal-runtime.test.ts` need no runtime. They start the worker of this repository with invented MLX modules:
+
+| What happens to the process | Result |
+| --- | --- |
+| It answers | The same checked claims as from the script, one settled call |
+| It makes something up | Held back, and its words appear nowhere |
+| It dies in the middle of the answer | `MODEL_ADAPTER_UNAVAILABLE`, nothing shown, the most that was reserved is charged. The next question starts another process |
+| It never ends | `MODEL_TIMEOUT`, the process is gone, the most that was reserved is charged |
+| A note is withdrawn while it writes | `MODEL_EVIDENCE_REFUSED`, nothing shown, one settled call |
+| The tokenizer on the disk is changed and the model is loaded again | `MODEL_MODEL_MISMATCH`, no question reaches the model |
+| The model was unloaded | It is loaded again for the next question |
+| The question holds a control token | `MODEL_CONTROL_TOKEN`, no question reaches the model |
+
 ## When it stops
 
 | Reason | Look at |
@@ -104,7 +128,7 @@ Two approved notes that give another length for the same year (#221) stop the an
 
 Also open, and not replaced by this:
 
-- **A real device.** No runtime was started and no weights were read. The memory above is that of the test program.
+- **A real device and a real model.** The memory above is that of the test program. A real runtime was started only with random numbers, as described above.
 - **An independent review.** The author wrote the parts, the scripts and the expectations.
 - The rehearsal splits a question at ", and how/who/what/which/when", because the check judges one question at a time. Other compound questions are not split.
 - The reader and the task use two synthetic project names, one for the index and one for the policy.
