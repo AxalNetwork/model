@@ -1,6 +1,7 @@
 import { AxalError, canonicalize, digestOf, nowUtc, scanValue, sha256, type Actor, type Clock, type Sha256Digest } from '#shared';
 import type { BudgetLedger, Ceiling, Usage } from '../ledger/index.ts';
 import { SENSITIVITIES, type Capability, type ChatRequest, type ChatResult, type Message, type ModelAdapter, type OnText, type RawUsage, type RuntimeIdentity, type SanitizedImage, type Sensitivity, type TaskClass } from './contract.ts';
+import type { HostMemory } from './host-memory.ts';
 import { MemoryGovernor } from './memory.ts';
 import { imageProblem, prepareOutput, withInstruction, type OutputSpec, type ParsedOutput } from './output.ts';
 import type { ModelEntry, ModelRegistry } from './registry.ts';
@@ -60,6 +61,8 @@ export type GatewayOptions = {
   hardwareProfile: string; capacityBytes: number | null;
   /** Memory that the machine has left now. When it is given, a model that has to be loaded is refused if its peak does not fit or nobody can tell. */
   freeBytes?: () => number | null;
+  /** The account that all programs on this machine share. Every host with more than one gateway or a benchmark needs it. */
+  host?: HostMemory;
   evidence?: EvidenceSource; hosted?: HostedPolicy;
   /** Elapsed time, independent of the wall clock. */
   monotonicMs?: () => number;
@@ -90,13 +93,16 @@ export class InferenceGateway {
   readonly #health: HealthBook;
   constructor(options: GatewayOptions) {
     this.#o = options;
-    this.#governor = new MemoryGovernor(options.capacityBytes ?? 0, options.freeBytes);
+    this.#governor = new MemoryGovernor(options.capacityBytes ?? 0, options.freeBytes, options.host);
     this.#now = options.monotonicMs ?? (() => performance.now());
     this.#health = new HealthBook(this.#now, options.health);
   }
 
   /** Time by the clock that limits the calls. */
   elapsedMs(): number { return this.#now(); }
+
+  /** Ends the managed models that no call uses. A host program calls it before it shuts down, or when another program waits for memory. */
+  unloadIdle(): Promise<string[]> { return this.#governor.unloadIdle(); }
 
   /** The highest price of one call, or null without a valid price. Use it as the cost of a signed request. */
   quote(modelId: string, use: { inputTokensMax: number; maxOutputTokens: number; wallMs: number }): number | null {
@@ -200,8 +206,7 @@ export class InferenceGateway {
     const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter);
     if (typeof slot === 'string') return stop('refused', slot, 'the machine has no room for this call now', true);
     const { ledger } = this.#o;
-    let working: Promise<unknown> = Promise.resolve();
-    let ended = false;
+    let working: Promise<unknown> | null = null;
     try {
       if (!this.#health.claim(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'another call is trying the runtime of the chosen model', true);
       recheck(START);
@@ -266,8 +271,7 @@ export class InferenceGateway {
       let answer: Answer;
       try { answer = await untilAborted(job, limit); } catch (error) {
         const aborted = limit.aborted;
-        // An adapter that ignores the signal still holds memory, so its process is ended.
-        if (aborted && adapter.managed) ended = await adapter.close().then(() => true, () => false);
+        if (aborted) await this.#governor.abandon(slot);
         const code = aborted ? (timeout.aborted ? 'TIMEOUT' : 'CANCELLED') : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL';
         this.#health.failed(entry.id, code);
         settle(ran ? UNKNOWN : NOTHING, aborted && !timeout.aborted ? 'cancelled' : 'failed', { code });
@@ -284,7 +288,7 @@ export class InferenceGateway {
       };
     } finally {
       // Memory is free only when the adapter really stopped, not when the caller stopped waiting.
-      void working.then(() => { slot(); if (ended) this.#governor.drop(entry.id); });
+      if (working) void working.then(() => slot()); else if (entry.locality !== 'hosted') await this.#governor.unused(slot);
     }
   }
 

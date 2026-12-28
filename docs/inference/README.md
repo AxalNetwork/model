@@ -93,6 +93,42 @@ The gateway plans with `capacityBytes` and the peak of each model. Other program
 `INSUFFICIENT_MEMORY` if its peak is not free, or if nobody can read it. Idle models leave first. A model that is loaded
 already goes on, and so does a server that an operator started, because its memory is already taken.
 
+## Several programs on one computer
+
+Each gateway counts the memory of its own models. Two gateways that do not know of each other can load twice what fits,
+so every host with a second gateway, a benchmark or a server of its operator opens one `HostMemory` and hands it to all:
+
+```ts
+const host = new HostMemory(openDatabase(file, { clock }), { hostId, capacityBytes, clock }); // one file on a local disk
+host.declare(entry, adapter);                      // each server that the operator starts
+new InferenceGateway({ ...options, host });        // each gateway, in this or another process
+await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a measurement gets all or nothing
+```
+
+| Case | What happens |
+| --- | --- |
+| Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
+| A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
+| A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
+| Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
+| Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
+| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |
+| The same model id on two runtimes that a gateway starts | Two charges |
+| Another host name or capacity for the same file | `HOST_CONFLICT`. No request can name either |
+| The file is locked or broken | The call is refused |
+
+**Time frees nothing.** A charge has no end date, because an expired one would not prove that the model is gone.
+
+### After a crash
+
+A killed program can leave its runtime behind, so its charge stays. `host.residents()` lists each charge and says whether
+its owner is `running`, `gone` or `unknown`. A person looks for the runtime, ends it, and calls `host.recover(id, 'human:...')`.
+That is refused while the owner runs. A restart of the computer ends the charges of managed models by itself. Servers of
+the operator stay charged, because they may start again by themselves.
+
+Processes in two containers cannot see each other. There the owner is `unknown`, and a restart of a container does not free
+its charges. **Back:** leave `host` out. Then a computer may run only one gateway, and no benchmark beside it.
+
 ## Offline by default
 
 - Local adapters connect to `127.0.0.1`, `::1` or a Unix socket. They do not resolve names, use proxies
