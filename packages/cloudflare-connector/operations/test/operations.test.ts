@@ -294,13 +294,16 @@ test('a change counts as a fix only when later evidence shows it', async () => {
   ] as const) { const v = run(over); assert.equal(v.verdict, verdict, want); assert.ok(v.reasons.includes(want), want); }
   assert.throws(() => run({ required: [] }), refuses('NOTHING_TO_VERIFY'));
 });
-test('a posture report verifies a fix, but an exception or an unread section does not', () => {
+test('a posture report verifies a fix, but an exception, an unread section or a relaxed baseline does not', () => {
   const base = JSON.parse(readFileSync(new URL('../../posture/cases/base-3.json', import.meta.url), 'utf8')) as { capture: any; baseline: any };
-  const check = (edit: (c: any, b: any) => void, resource = 'app') => { const { capture, baseline } = structuredClone(base); edit(capture, baseline); return postureCheck(checkPosture(capture, baseline), 'dns.origin_exposed', resource).state; };
-  const expose = (c: any) => { c.dns.value.records[1].proxied = false; };
+  const check = (edit: (c: any, b: any) => void, resource = 'app') => { const { capture, baseline } = structuredClone(base); edit(capture, baseline); return postureCheck(before, checkPosture(capture, baseline), 'dns.origin_exposed', resource).state; };
+  const expose = (c: any) => { c.dns.value.records[1].proxied = false; }; const shown = structuredClone(base); expose(shown.capture); const before = checkPosture(shown.capture, shown.baseline);
+  assert.equal(check((c, b) => { expose(c); b.hosts[Object.keys(b.hosts).find((h) => b.hosts[h].alias === 'app') as string].expose = 'dns_only'; }), 'unknown', 'still exposed, and only the baseline changed'); assert.equal(check((c) => { c.zone = 'other.example'; }), 'unknown', 'another zone');
+  assert.equal(postureCheck(checkPosture(base.capture, base.baseline), checkPosture(base.capture, base.baseline), 'dns.origin_exposed', 'app').state, 'unknown', 'the first report never showed the problem');
+  assert.equal(postureCheck({ ...before, schemaVersion: 'axal.cloudflare.posture/1' as unknown as typeof before.schemaVersion }, checkPosture(base.capture, base.baseline), 'dns.origin_exposed', 'app').state, 'unknown');
   assert.equal(check(() => {}), 'good'); assert.equal(check(expose), 'bad'); assert.equal(check(expose, 'admin'), 'unknown'); assert.equal(check((c) => { c.dns = { state: 'unknown', reason: 'permission_denied' }; }), 'unknown');
   assert.equal(check((c, b) => { expose(c); b.exceptions = [{ control: 'dns.origin_exposed', resource: 'app', reason: 'x', approvedBy: 'human:owner-1', expiresAt: '2027-01-01T00:00:00.000Z' }]; }), 'bad');
-  const { capture, baseline } = structuredClone(base); baseline.dnssec = false; assert.equal(postureCheck(checkPosture(capture, baseline), 'dns.dnssec_off', 'zone').state, 'unknown', 'nobody asked for it');
+  const { capture, baseline } = structuredClone(base); baseline.dnssec = false; assert.equal(postureCheck(before, checkPosture(capture, baseline), 'dns.dnssec_off', 'zone').state, 'unknown', 'nobody asked for it');
 });
 test('a configuration that breaks the Wrangler rules of StudioOS is named', () => {
   const good: WranglerFacts = { name: 'studioos', main: 'cloudflare-worker/src/index.ts', workersDev: false, uploadSourceMaps: false, routes: [{ pattern: 'axal.vc', customDomain: true }, { pattern: 'app.axal.vc', customDomain: true }], environments: ['production', 'preview'], queues: PROFILE.queues };

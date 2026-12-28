@@ -141,7 +141,8 @@ back the approval. It sends nothing.
 | `failed` | A look after the change shows the problem |
 | `unverified` | Something is missing, unknown, too old or from before the change; the target changed since (`STATE_CHANGED_SINCE`); or the approval no longer holds (`DECISION_WITHDRAWN:…`). That it only ran out does not matter |
 
-`postureCheck` turns a posture report into such a check. An exception is not a fix.
+`postureCheck(before, after, control, resource)` turns a posture report into such a check. An exception is not a fix. `before`
+is the report that showed the problem. With a relaxed baseline or another zone the check is `unknown`, and never good.
 
 ## Evidence
 
