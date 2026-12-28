@@ -106,4 +106,5 @@ node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts chains 0/4 1
 node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts chained chains-*.json
 ```
 
-**An incremental build gives the same chain.** A test compares both on the synthetic product. On StudioOS the graph of `2a85ae8` was built from the one of `f1bd610` and from nothing. @@INC@@
+**An incremental build gives the same chain.** A test compares both on the synthetic product. On StudioOS the graph of `2a85ae8` was built from the one of `f1bd610` and from nothing. Both have the digest
+`sha256:cab5bd1c8ef331ea90d3ec378fc5390a4c57fcb527d309f92477a8ca0bb5950a`, so every chain on them is the same.
