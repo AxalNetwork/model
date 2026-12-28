@@ -13,7 +13,7 @@ import { deriveId, digestOf, ManualClock, openDatabase, seal, sha256, type Datab
 import { task } from '#test-support/records';
 import { classify, POLICY, PROJECT, TASK_ID, World } from '../../security/testing.ts';
 import type { CapabilityGrant } from '../../security/index.ts';
-import { InferenceGateway, policyAuthorizer, storeEvidence, type ChatRequest, type GatewayRequest, type ModelAdapter } from '../../src/inference/index.ts';
+import { InferenceGateway, policyAuthorizer, storeEvidence, type ChatRequest, type GatewayRequest, type GatewayResult, type ModelAdapter } from '../../src/inference/index.ts';
 import { card } from '../../src/inference/test/support.ts';
 import { appendRevocation, describeLocator, ingest, runIntake, type LedgerEntry, type RightsDecision } from '../../src/intake/index.ts';
 import { BudgetLedger, budgetPort } from '../../src/ledger/index.ts';
@@ -96,7 +96,7 @@ export type Receipt = {
   /** Issues without which this is no verdict about the whole. */
   outstanding: number[]; digest: string;
 };
-export type RehearsalOptions = { dir: string; script?: Script; files?: Record<string, string | null>; /** Money of the task. */ micros?: number };
+export type RehearsalOptions = { dir: string; script?: Script; files?: Record<string, string | null>; /** Money of the task. */ micros?: number; /** Two research notes in place of the approved one and its draft. */ notes?: readonly [string, string] };
 
 /** The host of the rehearsal. Everything it holds is in one folder, so `restart` is what a new process would find. */
 export class Rehearsal {
@@ -108,6 +108,8 @@ export class Rehearsal {
   calls = 0;
   /** For tests: what happens between the check of the claims and the answer. */
   checked: () => void | Promise<void> = () => {};
+  /** For tests: the runtime has written everything, and the gateway has not decided yet. */
+  written: () => void | Promise<void> = () => {};
   #grant!: CapabilityGrant;
   #paid!: Sha256Digest;
   #n = 0;
@@ -134,7 +136,7 @@ export class Rehearsal {
   /** Two notes go through intake with a rights decision for each use: one approved, and a later draft that says something else. */
   async #addResearch(): Promise<void> {
     const decisions = [1, 2].flatMap((n) => (['storage', 'indexing', 'retrieval'] as const).map((use): RightsDecision => allow(n, use, { expiresAt: '2027-06-01T00:00:00Z' })));
-    const bytes = NOTES.map((t) => new Uint8Array(Buffer.from(t)));
+    const bytes = (this.#o.notes ?? NOTES).map((t) => new Uint8Array(Buffer.from(t)));
     const { manifest } = runIntake(tabsOf([['A-1', 1], ['A-2', 2]], [['A-1', 1], ['A-2', 2]]), intakeConfig({ observations: bytes.map((b, i) => observe(i + 1, { contentDigest: sha256(b) as never })), decisions }));
     const { sources } = await ingest({ manifest, decisions, revocations: () => [], now: () => AS_OF, reader: { read: async (e) => ({ revision: 'r1', trashed: false, mimeType: 'text/markdown', body: bytes.find((b) => sha256(b) === e.contentDigest)! }) } });
     if (sources.length !== 2) throw new Error('the invented notes were not taken in');
@@ -180,10 +182,13 @@ export class Rehearsal {
     return {
       managed: true, close: async () => undefined,
       describe: async () => ({ runtime: e.runtime.name, runtimeVersion: e.runtime.version, weightsDigest: e.weightsDigest, templateDigest: e.templateDigest, contextTokens: e.contextTokens, locality: 'local' }),
-      chat: async (r) => {
+      streams: true,
+      chat: async (r, _signal, onText) => {
         this.calls += 1;
         const given = r.messages.find((m) => m.content.startsWith('Evidence follows as JSON'))?.content.split('\n').slice(1).join('\n') ?? '[]';
         const text = await this.script(r, JSON.parse(given) as { id: string; text: string }[]), size = (s: string): number => Math.ceil(Buffer.byteLength(s) / 4);
+        onText?.(text);
+        await this.written();
         return { text, finishReason: 'stop', usage: { inputTokens: size(r.messages.map((m) => m.content).join('')), cachedInputTokens: 0, outputTokens: size(text) }, timeToFirstTokenMs: null, peakMemoryBytes: null };
       },
     };
@@ -265,6 +270,16 @@ export class Rehearsal {
     } finally { host.close(); }
   }
 
+  /** Asks for plain text about passages that `ask` selected, and hands the text on as the gateway releases it. It is no checked answer: only `ask` checks claims. */
+  tell(id: string, question: string, evidenceIds: string[], onText: (piece: string) => void): Promise<GatewayResult> {
+    const { entry } = this.admission, maxOutputTokens = 256, micros = this.gateway.quote(entry.id, { inputTokensMax: 4000, maxOutputTokens, wallMs: 5000 }) ?? 0;
+    return this.gateway.run({
+      requestId: id, taskId: TASK_ID, taskDigest: this.#paid, idempotencyKey: `rehearsal:${id}`, attempt: 1, capability: 'reason', taskClass: 'planning', specialty: 'codebase_reasoning', sensitivity: 'internal', riskTier: 'low', minAcceptedPpm: 900_000, wallMs: 5000,
+      authorization: this.world.signed(this.#grant, 'inference.local', { type: 'model', id: entry.id, dataClass: 'internal_engineering' }, { cost: { currency: 'USD', micros } }),
+      input: { kind: 'chat', messages: [{ role: 'user', content: question }], output: { kind: 'text' }, evidenceIds, maxEvidenceBytes: 20_000, maxOutputTokens, temperatureMilli: 0, seed: 1 },
+    }, undefined, onText);
+  }
+
   /** The checks of the route that the question names, always together, and the passages that the search finds. */
   async #evidence(host: Host, question: string, f: Filter, hold: (what: 'passage', code: string) => void): Promise<{ candidates: SelectionCandidate[]; groups: EvidenceGroup[]; contradictions: Contradiction[]; missing: { reason: string; count: number }[] }> {
     const candidates = new Map<string, SelectionCandidate>(), groups: EvidenceGroup[] = [], missing: { reason: string; count: number }[] = [], hits = new Map<string, Hit>();
@@ -311,8 +326,8 @@ function cite(h: Hit, quote: string): Citation | null {
 /** Parts of the acceptance that other sessions still have to deliver. A test holds this list against what the code does today. */
 export const OUTSTANDING = [
   { issue: 93, what: 'the question command is not in main; this uses pull request 155' },
-  { issue: 131, what: 'dropping an answer whose permission ended is not in main; this uses pull request 157' },
-  { issue: 132, what: 'the repaired check of claims is not in main; this uses pull request 194' },
+  { issue: 131, what: 'dropping an answer whose permission ended is not in main; this uses pull requests 157 and 210' },
+  { issue: 132, what: 'the check of claims is not in main, and still accepts another person when the quotation starts with // or ends with a semicolon; this uses pull request 194' },
 ] as const;
 
 export function render(r: Receipt): string {

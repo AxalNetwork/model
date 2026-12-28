@@ -71,7 +71,7 @@ Budget: settled, 1 call(s), 752 micros, 661 in, 91 out
 Steps: baseline abstained 0 > evidence found 8 > selection complete 8 > model completed 2 > check kept 1
 Receipt: sha256:0d127a4afca3
 
-Not complete yet: #93 (the question command is not in main; this uses pull request 155); #131 (dropping an answer whose permission ended is not in main; this uses pull request 157); #132 (the repaired check of claims is not in main; this uses pull request 194).
+Not complete yet: #93 (the question command is not in main; this uses pull request 155); #131 (dropping an answer whose permission ended is not in main; this uses pull requests 157 and 210); #132 (the check of claims is not in main, and still accepts another person when the quotation starts with // or ends with a semicolon; this uses pull request 194).
 ```
 
 The same command gives the same receipts each time.
@@ -97,8 +97,10 @@ Every receipt lists the issues without which this is no verdict about the whole:
 | Issue | State here | What is still open |
 | --- | --- | --- |
 | #93 | Uses pull request 155 at `d99d776b94` | It is not in `main` |
-| #131 | Uses pull request 157 at `ed748a86e1`. Withdrawal of a source, of the admission and of the project during a call is tested, with one settlement each | It is not in `main` |
-| #132 | Uses pull request 194 at `e5691ae8fd`. A claim about "an investor" with a quotation about "a sponsor" is held back | It is not in `main` |
+| #131 | Uses pull request 210 at `86185e14f4`, which contains 197 and 157. Withdrawal of a source, of the admission and of the project during a call is tested, with one settlement each. No text leaves the gateway before its release, and none after a withdrawal | It is not in `main`. Plain text from the gateway is released, but its claims are not checked. Only `ask` does that |
+| #132 | Uses pull request 194 at `e5691ae8fd`. A claim about "an investor" with a quotation about "a sponsor" is held back when the quotation is a sentence or a block comment | **It is still accepted** when the quotation keeps the `//` of its comment, or ends with a semicolon. The wrong claim is then in the answer. A test holds this as a known fault. S02 owns the repair. It is not in `main` either |
+
+Two approved notes that give another length for the same year (#221) stop the answer before any call. This is one form of that question, and no result about #221 as a whole.
 
 Also open, and not replaced by this:
 

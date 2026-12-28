@@ -11,7 +11,7 @@ import { PROJECT, TASK_ID } from '../../security/testing.ts';
 import { Host } from '../../src/operations/ask/index.ts';
 import { GenerationStore } from '../../src/mirror/index.ts';
 import { judge } from '../../src/retrieval/index.ts';
-import { DRAFT, NOTE, OUTSTANDING, QUESTIONS, Rehearsal, says, SCRIPTS, type Receipt, type RehearsalOptions, type Script } from './rehearsal.ts';
+import { DRAFT, FILES, NOTE, OUTSTANDING, QUESTIONS, Rehearsal, says, SCRIPTS, type Receipt, type RehearsalOptions, type Script } from './rehearsal.ts';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url)), DEALS = 'cloudflare-worker/src/routes/deals.ts';
 const folder = mkdtempSync(join(tmpdir(), 'axal-rehearsal-'));
@@ -214,6 +214,45 @@ test('the ordinary command stays without a model, and nothing outside the tests 
   const command = readFileSync(join(ROOT, 'scripts/ask-studioos.ts'), 'utf8');
   assert.doesNotMatch(command, /inference|ledger|testing|rehearsal/);
   for (const f of globSync('src/operations/ask/*.ts', { cwd: ROOT })) assert.doesNotMatch(readFileSync(join(ROOT, f), 'utf8'), /inference\/|ledger\/|security\/testing/, f);
+});
+
+test('two approved notes that disagree about the same year stop the answer, and two that agree do not', async () => {
+  const note = (days: number, more = ''): string => `# Reporting period\n\nStatus: approved\n\nIn 2026 the reporting period lasts ${days} days${more}.\n`, claim = 'In 2026 the reporting period lasts 30 days', script = says([{ text: claim, quote: `${claim}.` }]);
+  const r = await host({ notes: [note(30), note(60)], script }), a = await r.ask('How long is the reporting period?');
+  assert.deepEqual([a.status, a.reasons, a.claims, r.calls], ['refused', ['CONFLICTING_EVIDENCE'], [], 0]);
+  assert.doesNotMatch(JSON.stringify(a), /(?:30|60) days/, 'the refusal does not take a side');
+  const same = await (await host({ notes: [note(30), note(30, ' for every venture')], script })).ask('How long is the reporting period?');
+  assert.deepEqual([same.status, said(same)], ['answered', [claim]]);
+});
+
+test('text leaves the gateway only when it is released, once, and a replay calls and pays nothing', async () => {
+  const text = 'Two sponsors must confirm a deal.', start = async () => { const r = await host(), a = await r.ask(QUESTIONS.sponsors), got: string[] = []; r.script = () => text; return { r, got, before: r.ledger.account(TASK_ID).used.costMicros, tell: () => r.tell('told-1', QUESTIONS.sponsors, a.selection!.passages, (p) => { got.push(p); }) }; };
+  const good = await start(); let early: string[] = ['not looked'];
+  good.r.written = () => { early = [...good.got]; };
+  const x = await good.tell();
+  assert.deepEqual([x.status, early, good.got.join(''), good.r.calls], ['completed', [], text, 2], 'nothing is shown while the model still writes');
+  assert.ok(x.status === 'completed' && x.output.kind === 'text' && x.output.text === good.got.join(''), 'the callback and the answer are the same');
+  const paid = good.r.ledger.account(TASK_ID); assert.deepEqual([paid.used.calls, paid.reserved.costMicros, paid.used.costMicros > good.before], [2, 0, true]);
+  const again = await good.tell(); assert.notEqual(again.status, 'completed');
+  assert.deepEqual([good.r.calls, good.got.join(''), good.r.ledger.account(TASK_ID).used], [2, text, paid.used], 'the replay reached neither the model nor the reader nor the money');
+  for (const [name, end] of [['the note', (r: Rehearsal) => { r.withdraw(0); }], ['the model', (r: Rehearsal) => { r.models.withdraw('run-1'); }], ['the project', (r: Rehearsal) => { r.world.revoke({ type: 'project', id: PROJECT }, 'agent:reader-1'); }]] as const) {
+    const w = await start(); w.r.written = () => { end(w.r); };
+    const y = await w.tell(); assert.notEqual(y.status, 'completed', name);
+    assert.deepEqual([w.got, JSON.stringify(y).includes(text)], [[], false], `${name}: not one word is shown`);
+    const { used, reserved } = w.r.ledger.account(TASK_ID); assert.deepEqual([used.calls, reserved.costMicros], [2, 0], `${name}: the work is paid once`); w.r.ledger.verify();
+  }
+});
+
+test('the same words in another form of comment: the right person is always kept', async () => {
+  const wrong = 'Only an investor of the deal may read its status', seen: Record<string, boolean> = {};
+  for (const [form, line, quote] of [['block', `/** ${ONLY}. */`, `/** ${ONLY}. */`], ['line, only the words', `// ${ONLY}.`, `${ONLY}.`], ['line', `// ${ONLY}.`, `// ${ONLY}.`], ['semicolon', `// ${ONLY};`, `${ONLY};`]] as const) {
+    const files = { [DEALS]: FILES[DEALS]!.replace(`/** ${ONLY}. */`, line) }; assert.ok(files[DEALS]!.includes(line));
+    const right = await (await host({ files, script: says([{ text: ONLY, quote }]) })).ask(QUESTIONS.answered); assert.deepEqual(said(right), [ONLY], form); assert.equal(right.claims[0]!.quote, quote, 'the quotation is shown as it is in the file');
+    seen[form] = said(await (await host({ files, script: says([{ text: wrong, quote }]) })).ask(QUESTIONS.answered)).includes(wrong);
+  }
+  // A known fault of the check (#132, S02) and no wish: in the last two forms the wrong person gets into the answer. When it is repaired
+  // this fails. Then expect `false` everywhere, and change OUTSTANDING and docs/integration/REHEARSAL.md.
+  assert.deepEqual(seen, { block: false, 'line, only the words': false, line: true, semicolon: true });
 });
 
 test('a quotation about a sponsor carries no claim about an investor', async () => {
