@@ -155,6 +155,8 @@ node bench/qualification/import.ts --card card.json --report report.json --trial
 node bench/qualification/dashboard.ts --input .axal/readiness/draft.json
 ```
 
+A result with gates of its own also needs `--verdict verdict.json`, which `writeBundle` makes.
+
 `meta.json` has `asOf`, `resultId`, `specialty`, `runtime`, `hardwareTier`, `packDigest`, `measuredAt`, `expiresAt`, `producedBy`, `controller` and `rights`.
 The import checks that card, report and trials belong together. The draft holds digests and totals: no question, answer, path or name of a machine.
 It is only written to a folder that Git ignores or outside the repository, never over a file, and never into the public page.
@@ -168,6 +170,7 @@ It is only written to a folder that Git ignores or outside the repository, never
 ## Prepare a measurement
 
 [FIRST_RUN.md](FIRST_RUN.md) is the package for the first evaluation of a real candidate.
+[GATES.md](GATES.md) has the gates that a person has to sign for each kind of work, and [SEALED-SET.md](SEALED-SET.md) what independent authors need to write.
 
 [SPECS.md](SPECS.md) says for each of the 15 kinds of work what a model must answer, which errors rule it out, and what it may take in
 time and memory. It is generated from `bench/qualification/specs.json`.

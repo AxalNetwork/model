@@ -16,6 +16,7 @@ is served, no private research is loaded, and no remote service is on.
 | Ask a question about the source or a failure | [questions.md](questions.md) |
 | Who decides what, and what is off | [decisions.md](decisions.md) |
 | Why a model may or may not be used | [admission.md](admission.md) |
+| Measure a local model for the first time | [first-run.md](first-run.md) |
 | Repeat and record the drills | [verification.md](verification.md) |
 
 ## Stop

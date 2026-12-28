@@ -13,7 +13,7 @@ import { deriveId, digestOf, ManualClock, openDatabase, seal, sha256, type Datab
 import { task } from '#test-support/records';
 import { classify, POLICY, PROJECT, TASK_ID, World } from '../../security/testing.ts';
 import type { CapabilityGrant } from '../../security/index.ts';
-import { InferenceGateway, policyAuthorizer, storeEvidence, type ChatRequest, type GatewayRequest, type GatewayResult, type ModelAdapter } from '../../src/inference/index.ts';
+import { InferenceGateway, policyAuthorizer, storeEvidence, type ChatRequest, type GatewayRequest, type GatewayResult, type ModelAdapter, type ModelEntry } from '../../src/inference/index.ts';
 import { card } from '../../src/inference/test/support.ts';
 import { appendRevocation, describeLocator, ingest, runIntake, type LedgerEntry, type RightsDecision } from '../../src/intake/index.ts';
 import { BudgetLedger, budgetPort } from '../../src/ledger/index.ts';
@@ -96,7 +96,7 @@ export type Receipt = {
   /** Issues without which this is no verdict about the whole. */
   outstanding: number[]; digest: string;
 };
-export type RehearsalOptions = { dir: string; script?: Script; files?: Record<string, string | null>; /** Money of the task. */ micros?: number; /** Two research notes in place of the approved one and its draft. */ notes?: readonly [string, string] };
+export type RehearsalOptions = { dir: string; script?: Script; files?: Record<string, string | null>; /** Money of the task. */ micros?: number; /** Two research notes in place of the approved one and its draft. */ notes?: readonly [string, string]; /** A runtime in a process of its own, in place of the script. */ model?: { entry: ModelEntry; adapter: ModelAdapter }; /** Time for one answer. */ wallMs?: number };
 
 /** The host of the rehearsal. Everything it holds is in one folder, so `restart` is what a new process would find. */
 export class Rehearsal {
@@ -148,7 +148,7 @@ export class Rehearsal {
   #open(before: AdmissionWorld | null): void {
     this.db = openDatabase(join(this.dir, 'state.sqlite'), { clock: this.clock });
     this.world = new World({ clock: this.clock, db: this.db, classify: (r) => (r.type === 'model' ? 'internal_engineering' : classify(r)) });
-    const entry = localEntry(), w = this.world;
+    const entry = this.#o.model?.entry ?? localEntry(), w = this.world;
     this.admission = new AdmissionWorld({ w, entry });
     this.ledger = new BudgetLedger(this.db, { project: PROJECT, policyVersion: POLICY, clock: this.clock, isAuthentic: (d) => w.engine.isAuthentic(d) });
     Object.assign(w.budget, budgetPort(this.ledger));
@@ -166,7 +166,7 @@ export class Rehearsal {
     this.models = this.admission.admission();
     this.models.update({ readiness: this.admission.evidence, signatures: this.admission.signatures });
     this.gateway = new InferenceGateway({
-      policyVersion: POLICY, clock: this.clock, registry: this.models.registry, ledger: this.ledger, adapters: new Map([[entry.id, this.#adapter()]]), hardwareProfile: TIER, capacityBytes: 100, monotonicMs: () => 0,
+      policyVersion: POLICY, clock: this.clock, registry: this.models.registry, ledger: this.ledger, adapters: new Map([[entry.id, this.#o.model?.adapter ?? this.#adapter()]]), hardwareProfile: TIER, capacityBytes: 100, monotonicMs: () => 0,
       authorizer: policyAuthorizer({ engine: w.engine, rightsValid: (id) => id === entry.license.decisionId }), evidence: storeEvidence({ read: (id) => this.#read(id), sensitivityOf: () => 'internal' }),
     });
   }
@@ -219,7 +219,7 @@ export class Rehearsal {
       const f = host.filter(), info = host.graph.info();
       const found = await this.#evidence(host, question, f, hold);
       trace.push({ step: 'evidence', result: 'found', count: found.candidates.length });
-      const entry = this.admission.entry, maxOutputTokens = 1024;
+      const entry = this.admission.entry, maxOutputTokens = 1024, wallMs = this.#o.wallMs ?? 5000;
       const selection = await selectContext({
         task: task({ project: PROJECT, sourceSha: config.commit, readPaths: ['cloudflare-worker/', 'documentation/', 'frontend/', 'wrangler.toml'], writePaths: [] }), profile: PROFILES.get('repository-architect')!, isRevoked: () => false,
         pins: { commit: config.commit, manifest: host.manifest.digest }, readAt: { commit: info.commit, manifest: info.manifestDigest }, ...found, window: { contextTokens: entry.contextTokens, maxOutputTokens, system: SYSTEM, question, schema: INSTRUCTION },
@@ -232,9 +232,9 @@ export class Rehearsal {
       this.#n += 1;
       // A new process has to go on with new names, so they come from the ledger.
       const id = `rehearsal-${this.ledger.verify().events}-${this.#n}`, { world: w } = this;
-      const micros = this.gateway.quote(entry.id, { inputTokensMax: selection.usage.total, maxOutputTokens, wallMs: 5000 }) ?? 0;
+      const micros = this.gateway.quote(entry.id, { inputTokensMax: selection.usage.total, maxOutputTokens, wallMs }) ?? 0;
       const request: GatewayRequest = {
-        requestId: id, taskId: TASK_ID, taskDigest: this.#paid, idempotencyKey: `rehearsal:${id}`, attempt: 1, capability: 'reason', taskClass: 'planning', specialty: 'codebase_reasoning', sensitivity: 'internal', riskTier: 'low', minAcceptedPpm: 900_000, wallMs: 5000,
+        requestId: id, taskId: TASK_ID, taskDigest: this.#paid, idempotencyKey: `rehearsal:${id}`, attempt: 1, capability: 'reason', taskClass: 'planning', specialty: 'codebase_reasoning', sensitivity: 'internal', riskTier: 'low', minAcceptedPpm: 900_000, wallMs,
         authorization: w.signed(this.#grant, 'inference.local', { type: 'model', id: entry.id, dataClass: 'internal_engineering' }, { cost: { currency: 'USD', micros } }),
         input: { kind: 'chat', messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: question }], output: { kind: 'json', schema: SCHEMA }, evidenceIds: selection.evidenceIds, maxEvidenceBytes: selection.maxEvidenceBytes, maxOutputTokens, temperatureMilli: 0, seed: 1 },
       };

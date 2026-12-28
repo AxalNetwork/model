@@ -57,6 +57,7 @@ export class HostMemory {
   readonly #db: Database; readonly #o: HostMemoryOptions; readonly #machine: Machine;
   /** Charges of this process. Two gateways with the same adapter object share one runtime and one charge. */
   readonly #mine = new Map<ModelAdapter, Holder>();
+  readonly #released = new WeakSet<HostTicket>();
   constructor(db: Database, options: HostMemoryOptions) {
     const { hostId, capacityBytes } = options;
     if (!/^[a-z0-9][a-z0-9._-]{0,119}$/.test(hostId) || !Number.isSafeInteger(capacityBytes) || capacityBytes < 1) throw new AxalError('CONFIG_INVALID', 'the host needs a name and a capacity');
@@ -81,6 +82,15 @@ export class HostMemory {
   }
   /** Charges a model before it starts. `ended` are models whose end was confirmed: their charges go in the same step, also after a refusal. */
   claim(entry: ModelEntry, adapter: ModelAdapter, ended: readonly HostTicket[] = []): HostTicket | 'INSUFFICIENT_MEMORY' {
+    // The file goes back after an error, so what this process remembers has to go back as well. Otherwise nobody could end those charges.
+    const before = [...this.#mine].map(([a, h]) => [a, h, h.count] as const), open = ended.filter((t) => !this.#released.has(t));
+    try { return this.#claim(entry, adapter, ended); } catch (error) {
+      this.#mine.clear(); for (const [a, h, count] of before) { h.count = count; this.#mine.set(a, h); }
+      for (const t of open) this.#released.delete(t);
+      throw error;
+    }
+  }
+  #claim(entry: ModelEntry, adapter: ModelAdapter, ended: readonly HostTicket[]): HostTicket | 'INSUFFICIENT_MEMORY' {
     return this.#db.transaction(() => {
       for (const t of ended) t.release();
       this.#intact();
@@ -160,13 +170,13 @@ export class HostMemory {
     return Number(this.#db.get('INSERT INTO resident (kind, residence, model_id, weights, bytes, since, boot, space, pid, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id', [kind, residence, modelId, weights, bytes, nowUtc(this.#o.clock), m.boot, m.space, m.pid, m.started(m.pid)])!['id']);
   }
   #ticket(adapter: ModelAdapter, held: Holder): HostTicket {
-    let done = false;
-    return { id: held.id, release: () => {
-      if (done) return;
+    const ticket: HostTicket = { id: held.id, release: () => {
+      if (this.#released.has(ticket)) return;
       // Nobody here can end a runtime of the operator, so its charge stays after the last user has left.
       if (held.count === 1 && adapter.managed) this.#db.run('DELETE FROM resident WHERE id = ?', [held.id]);
-      done = true; held.count -= 1;
+      this.#released.add(ticket); held.count -= 1;
       if (held.count === 0) this.#mine.delete(adapter);
     } };
+    return ticket;
   }
 }

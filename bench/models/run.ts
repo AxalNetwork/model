@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { AxalError, compileSchema, digestOf, isUtc, nowUtc, openDatabase, systemClock, type Clock, type Database } from '#shared';
+import { AxalError, compileSchema, digestOf, isUtc, nowUtc, openDatabase, systemClock, type Clock, type Database, type Sha256Digest } from '#shared';
 import { loadPolicy } from '../../security/index.ts';
 import { LlamaCppAdapter, localTransport, MlxAdapter } from '../../adapters/local/index.ts';
 import type { ModelAdapter } from '../../src/inference/index.ts';
@@ -35,11 +35,11 @@ const int = (minimum: number, maximum: number): object => ({ type: 'integer', mi
 const issuesOf = compileSchema(closed({
   profile: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,119}$' }, seed: text,
   approval: closed({ approver: { type: 'string', pattern: '^human:[a-z0-9-]+$' }, expiresAt: text, maxCostMicros: int(1, 1e12), artifacts: { type: 'array', minItems: 1, items: closed({ id: text, rightsDecisionId: { type: 'string', pattern: '^dec_[A-Za-z0-9]{8,}$' } }, { rightsExpiresAt: text }) } }, { notBefore: text }),
-  subjects: { type: 'array', minItems: 1, items: closed({ artifactId: text, contextTokens: int(1024, 1_048_576), parallel: int(1, 8) }, { runtimeVersion: text, mlx: closed({ modelDirectory: text }, { python: text }), llamaCpp: closed({ socketPath: text, weightFile: text }) }) },
+  subjects: { type: 'array', minItems: 1, items: closed({ artifactId: text, contextTokens: int(1024, 1_048_576), parallel: int(1, 8) }, { runtimeVersion: text, configDigest: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, mlx: closed({ modelDirectory: text }, { python: text }), llamaCpp: closed({ socketPath: text, weightFile: text }) }) },
 }, { rounds: int(1, 100), contexts: { type: 'array', minItems: 1, items: int(1024, 1_048_576) }, builds: { type: 'array', minItems: 1, items: { type: 'boolean' } }, parallel: { type: 'array', minItems: 1, items: int(1, 8) }, caseIds: { type: 'array', minItems: 1, items: text }, callTimeoutMs: int(1000, 3_600_000), bytesPerTokenTenths: int(10, 60), build: closed({ command: { type: 'array', minItems: 1, items: text }, directory: text }), powerLog: text }));
 export type RunConfig = {
   profile: string; seed: string; approval: { approver: string; notBefore?: string; expiresAt: string; maxCostMicros: number; artifacts: { id: string; rightsDecisionId: string; rightsExpiresAt?: string }[] };
-  subjects: { artifactId: string; contextTokens: number; parallel: number; /** Needed for an approval, which covers one exact version. */ runtimeVersion?: string; mlx?: { modelDirectory: string; python?: string }; llamaCpp?: { socketPath: string; weightFile: string } }[];
+  subjects: { artifactId: string; contextTokens: number; parallel: number; /** Needed for an approval, which covers one exact version. */ runtimeVersion?: string; /** The files next to the weights of an MLX model, as they were when it was signed. */ configDigest?: Sha256Digest; mlx?: { modelDirectory: string; python?: string }; llamaCpp?: { socketPath: string; weightFile: string } }[];
   rounds?: number; contexts?: number[]; builds?: boolean[]; parallel?: number[]; caseIds?: string[]; callTimeoutMs?: number; bytesPerTokenTenths?: number; build?: { command: string[]; directory: string }; powerLog?: string;
 };
 export function parseConfig(value: unknown): RunConfig {
@@ -70,7 +70,7 @@ export function listModels(c: RunConfig, catalogue: Catalogue, tiers: Tiers, clo
     if (!!s.mlx === !!s.llamaCpp || (runtimeOf(artifact) === 'mlx-lm') !== !!s.mlx) throw new AxalError('CONFIG_INVALID', `${s.artifactId} needs the settings of ${runtimeOf(artifact)} only`);
     const licensed = { ...catalogue, models: catalogue.models.map((m) => (m.id === artifact.modelId ? { ...m, license: { ...m.license, rightsDecisionId: approved.rightsDecisionId } } : m)) };
     const entry = entryFor(licensed, { ...artifact, license: { ...artifact.license, rightsDecisionId: approved.rightsDecisionId } }, { contextTokens: s.contextTokens, maxOutputTokens: 4096, parallel: s.parallel, peakBytes: peakBytes(modelOf(catalogue, artifact), bytesOf(artifact), s, tiers.assumptions), milliwatts: p.powerMilliwatts, rateCard: { id: rateCard.id, version: 1 } });
-    return { config: s, artifact, entry: { ...entry, license: { ...entry.license, expiresAt: approved.rightsExpiresAt ?? null }, runtime: { ...entry.runtime, version: s.runtimeVersion ?? entry.runtime.version } } };
+    return { config: s, artifact, entry: { ...entry, license: { ...entry.license, expiresAt: approved.rightsExpiresAt ?? null }, runtime: { ...entry.runtime, version: s.runtimeVersion ?? entry.runtime.version }, ...(s.configDigest ? { configDigest: s.configDigest } : {}) } };
   });
   return { rateCard, listed };
 }
@@ -86,8 +86,9 @@ export async function prepare(c: RunConfig, catalogue: Catalogue, tiers: Tiers, 
     if (found.weightsDigest !== digestOfArtifact(artifact)) throw new AxalError('MODEL_MISMATCH', `the local files of ${s.artifactId} are not the pinned files`);
     if (artifact.templateDigest !== null && found.templateDigest !== artifact.templateDigest) throw new AxalError('MODEL_MISMATCH', `the chat template of ${s.artifactId} is not the pinned one`);
     if (s.runtimeVersion !== undefined && found.runtimeVersion !== s.runtimeVersion) throw new AxalError('RUNTIME_MISMATCH', `${s.artifactId} runs on another version of its runtime`);
+    if (s.configDigest !== undefined && (found.configDigest ?? null) !== s.configDigest) throw new AxalError('MODEL_MISMATCH', `the tokenizer or another file of ${s.artifactId} changed`);
     // The report records the version that really ran, which can differ from the one in the catalogue.
-    subjects.push({ entry: { ...entry, runtime: { ...entry.runtime, version: found.runtimeVersion } }, adapter });
+    subjects.push({ entry: { ...entry, runtime: { ...entry.runtime, version: found.runtimeVersion }, ...(found.configDigest ? { configDigest: found.configDigest } : {}) }, adapter });
   } } catch (error) {
     // Nobody else knows these adapters yet, so a runtime that was started here is ended here.
     for (const a of made) await a.close().catch(() => undefined);
@@ -102,6 +103,7 @@ export function draftScope(c: RunConfig, catalogue: Catalogue, tiers: Tiers, at:
   const { rateCard, listed } = listModels(c, catalogue, tiers, at.clock);
   if (c.approval.notBefore === undefined) throw new AxalError('CONFIG_INVALID', '/approval/notBefore is needed for an approval');
   if (c.subjects.some((s) => s.runtimeVersion === undefined)) throw new AxalError('CONFIG_INVALID', 'every subject needs its runtimeVersion for an approval');
+  if (c.subjects.some((s) => s.mlx && s.configDigest === undefined)) throw new AxalError('CONFIG_INVALID', 'every MLX subject needs its configDigest for an approval. adapters/local/identity.ts prints it');
   if (at.totalBytes === null) throw new AxalError('HARDWARE_MISMATCH', 'the memory of this machine is unknown');
   return {
     schemaVersion: 'axal.bench-scope/1', purpose: 'hardware_benchmark', repository: BENCH_REPOSITORY, sourceSha: at.sourceSha, hardware: { profile: c.profile, totalBytes: at.totalBytes }, planDigest: benchPlanDigest(planOf(c)),

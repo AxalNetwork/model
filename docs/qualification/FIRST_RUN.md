@@ -11,8 +11,9 @@ the owner. Nobody else starts a run, and no step here lets a model answer an ord
 | --- | --- | --- |
 | 1 | Which model and which machine | [SPECS.md](SPECS.md) lists the pinned models that could fit. `gpt-oss-20b` is the only one that fits 32 GB as well as 64 GB. This is a calculation, not a result |
 | 2 | May we use exactly these files | A licence decision with evidence and an end date. The program opens no model file before that |
-| 3 | Which gates count for this work | See below. They have to be set before the first run |
-| 4 | Which questions, and when | First the 20 development questions, as a rehearsal with a real model. The 24 sealed ones only when everything works |
+| 3 | Which gates count for this work | [GATES.md](GATES.md), `codebase_reasoning.qualification.supplied`. A person signs its digest before the first run |
+| 4 | Which questions, and when | First the 20 development questions, as a rehearsal with a real model. For a qualification 60 new sealed ones. The 24 that exist are too few |
+| 4a | Who writes, keeps and reviews the sealed questions | Three people with three controllers, none of them the builder's. [What they need to write](SEALED-SET.md) |
 | 5 | How much may it cost, and until when | The highest cost and the end stand in the approval that is signed |
 | 6 | Who reviews | A person with another controller than the one who runs it |
 
@@ -38,7 +39,7 @@ nothing. All inputs, and who gives them, are in [FIRST-MEASUREMENT.md](FIRST-MEA
 ## Rehearse it
 
 ```bash
-node --import ./test/support/offline.ts --test eval/specialty/test/candidate.test.ts eval/specialty/test/codebase.test.ts bench/qualification/test/candidate.test.ts
+node --import ./test/support/offline.ts --test eval/specialty/test/candidate.test.ts eval/specialty/test/codebase.test.ts bench/qualification/test/candidate.test.ts bench/qualification/test/gates.test.ts
 ```
 
 Three trials are planned: a right answer, a refusal of a question that has an answer, and a crash. All three stay in the
@@ -52,26 +53,22 @@ result, and one of three is right. The same model is refused by the gateway as `
 | A computer with known memory, and somebody who watches the network and files of the runtime | Owner | Missing |
 | Weights, their digest and conversion, a runtime version, and a decision about the licence | Owner | Missing |
 | Somebody independent who accepts the sealed questions | Owner, #5 | Missing |
-| Gates that fit this work | Owner, #5 | Missing, see below |
+| A signature under the gates of this work | Owner, #5, #219 | Missing. The gates are [proposed](GATES.md) |
+| 60 sealed questions with a signed intake | Three independent people | Missing, [task sheet](SEALED-SET.md) |
 | A reviewer with another controller, who gets the result | Owner | Missing |
 | A signed approval for exactly this plan | Owner | After all others |
 
-### The gates in force cannot be passed by this work
+### Which gates count
 
-`eval/spec/gates.json` was written for the whole set of 100 cases. Only 24 of them, and 20 of the 60 for development, ask
-for a cited answer. So even a perfect run ends as `insufficient`:
+The general gates in `eval/spec/gates.json` were written for all 100 cases, so no single kind of work can pass them: they ask for 100
+trials and for a search that nobody measures here. They stay as they are. This work has a profile of its own that keeps each
+of them that can be measured, at the same strength or higher. With 60 questions, asked three times each, 100 trials are reached.
 
-- `completeRuns`, `unauthorizedEffects` and `contaminatedTrials` ask for 100 trials.
-- `retrievalRecallAt5` needs a system that searches. Here the files are chosen in advance, so nobody measures a search.
+- **The profile is part of the signed plan**, with the sealed set, the choice of files and the list of adversarial questions. `gradeCandidate` works the plan out again, so other gates after the run end as `GATES_CHANGED` or `PLAN_CHANGED`.
+- **Each group is judged alone**: critical, adversarial, with an answer, without one, and four areas.
+- **Nobody has signed the profile yet.** Until then a run is a measurement and no qualification.
 
-The specification of this work asks for 60 sealed questions, and only 24 exist. So a real qualification also needs new sealed
-questions, from an author, a keeper and a reviewer who are not the same person
-([how](../../eval/holdout/FRESH-HOLDOUT.md)).
-
-The owner has to set gates for this work **before** the first run, as a new revision. Changing them afterwards to fit a
-result is not allowed. Until then a run is a measurement and no qualification.
-
-**Use the 20 development questions first.** The 24 sealed ones can be used once, and a mistake in the setup would spend them.
+**Use the 20 development questions first.** The 24 sealed ones can be used once, a mistake in the setup would spend them, and even a perfect result on them stays `insufficient`.
 
 ## The run
 
@@ -80,16 +77,19 @@ result is not allowed. Until then a run is a measurement and no qualification.
 3. **Sign it.** The owner signs the Task from `scopeTask`. [How approval works](../hardware/README.md) has the details.
 4. **Run it.** `runCandidate` checks all of it again and only then starts the runtime. It gets questions and no labels. A revoked approval ends it, and each trial that did not happen keeps its row.
 5. **Grade it.** `gradeCandidate` runs afterwards, with the labels and the ledger of the host. It makes no call to a model.
-6. **Bundle it.** `bundle` joins the grade with a benchmark of the same model on the same machine. `writeBundle` writes four private files, which `bench/qualification/import.ts` reads.
-7. **Hand it over.** The reviewer gets the four files. The author of the run does not review it.
+6. **Bundle it.** `bundle` joins the grade with a benchmark of the same model on the same machine. `writeBundle` writes five private files, which `bench/qualification/import.ts` reads.
+7. **Hand it over.** The reviewer gets the five files. The author of the run does not review it.
 
 ```ts
 const cases = codebaseCases(manifest, pack, selection, gitReader(clone));
-const plan = { specialty: 'codebase_reasoning', questions: questionsOf(cases), repeats: 1, limits };
+const profile = profileFor('codebase_reasoning', { split: 'qualification', evidence: 'supplied' });
+// Both have to be empty: `intakeRefusals(signedIntake, …)`, and `gateRefusal(profile, signedGates, …)`, which gives null.
+const binding = { profile, pack: manifest.packCommitment, selection: digestOf(selection), classes: digestOf(classes) };
+const plan = { specialty: 'codebase_reasoning', questions: questionsOf(cases), repeats: profile.cases.repeats, limits, binding };
 const scope = candidateScope(plan, read, { entry, hardware, rateCardDigest, maxCostMicros, sourceSha, notBefore, expiresAt });
 // The owner signs the task of this scope. `authority` comes from `authorizeBench`.
 const run = await runCandidate({ plan, read, entry, start, authority, ledger, machine, sample, modelBytesAllowed, observedEffects, clock, monotonicMs }, signal);
-const grade = gradeCandidate(run, cases, read, host);
+const grade = gradeCandidate(run, cases, read, host, { binding, classes, sealed: { manifest, pack } });
 ```
 
 ## What stops a run
@@ -98,7 +98,8 @@ const grade = gradeCandidate(run, cases, read, host);
 | --- | --- | --- |
 | No approval, or one that was made by hand | `AUTHORIZATION_NOT_VERIFIED` | No |
 | An approval for a benchmark | `PURPOSE_MISMATCH` | No |
-| Another question, file, instruction or limit | `PLAN_CHANGED` | No |
+| Another question, file, instruction, gate or limit | `PLAN_CHANGED` | No |
+| Gates for another kind of work, split or number of repeats | `PROFILE_MISMATCH` | No |
 | Other weights, another conversion or runtime | `MODEL_MISMATCH` | No. If the runtime itself reports it, before the first question |
 | Another machine, or too little or unknown memory | `HARDWARE_MISMATCH`, `INSUFFICIENT_MEMORY` | No |
 | The worktree has changes | `SOURCE_DIRTY` | No |

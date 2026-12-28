@@ -10,7 +10,7 @@ returns `completed`, `refused` (nothing ran), `failed` (it ran and was paid for)
 3. The complete prompt contains no credential or private link.
 4. A model is eligible: rights, qualification for this task on this machine, context, memory, price.
 5. The budget holds the worst case, and the machine has memory for the model.
-6. The loaded weights, runtime version and chat template equal the registry entry.
+6. The loaded weights, runtime version, chat template and configuration files equal the registry entry.
 7. The output matches its schema. A tool call is only a proposal and is never executed here.
 
 Permission, rights, license, qualification and evidence are asked again when the model is loaded, and once more when it
@@ -74,7 +74,7 @@ qualification or the rights of the model has the same effect without a change of
 
 `run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
-Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, because its worker answers once.
+Nothing arrives after a cancelled call. For MLX-LM, the pieces together have to be the returned text. Otherwise the call fails.
 
 ### What is released, and when
 
@@ -144,9 +144,11 @@ await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a
 | Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
 | A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
 | A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
+| A model has to end for another one, and does not | The caller gets `TIMEOUT` or `CANCELLED` at its own limit. The old model stays charged and takes no calls until it is known what became of it |
+| The account cannot be written | The new model does not start. What has ended leaves the account, or stays charged and can be ended again |
 | Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
 | Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
-| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |
+| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged, and again after each start of the program, until a person uses `recover` |
 | The same model id on two runtimes that a gateway starts | Two charges |
 | Another host name or capacity for the same file | `HOST_CONFLICT`. No request can name either |
 | The file is locked or broken | The call is refused |
@@ -198,12 +200,26 @@ So does the end of the approval, which every entry needs. An answer that arrives
 Long lists are embedded in several calls. A ranking that is too long is refused, because its parts would not be
 comparable.
 
+## No Rust or other native code of our own
+
+Measured on 2026-12-28 in a Linux container with 4 cores and no GPU. The worker was a stub, so no model time is in it.
+
+| Work | Measured | Native |
+| --- | --- | --- |
+| Hash 1 GiB of weights, median of 5 | 1,072 MB/s | `openssl` 1,002 MB/s, `sha256sum` 1,038 MB/s |
+| One call to the Python worker and back, median of 30 | 0.11 ms | - |
+| 1,000 streamed pieces, compared with the same text at once | 4 µs for each piece | - |
+
+Node.js hashes with native code already, and an unchanged file is hashed once for each program. The runtimes do the slow work, and they are
+native. Measure again on the Mac before anybody writes a native part.
+
 ## Which runtimes are there
 
 An operator writes down where each approved model runs. `parseRuntimeSettings` checks that list, `openRuntime` makes
 one of the three adapters from it, and `discoverRuntimes` looks at exactly those: `ready`, `not_started`,
 `unavailable`, `mismatch` or `incapable`. It scans no ports, generates nothing and downloads nothing. The list holds
-local paths, so keep it out of Git.
+local paths, so keep it out of Git. A `llama-server` without `--embedding` or `--rerank` is `incapable` for a model of that kind. An embedding
+model on a server for rankings is noticed only at the first call.
 
 ## Adapters
 
@@ -216,11 +232,12 @@ local paths, so keep it out of Git.
 | Reranking | No | Yes | No API |
 | Images | No | Yes, with a projector file | Yes |
 | Exact token count before the call | Yes | Yes | No, so the byte count is used |
-| Text arrives in pieces | No | Yes | Yes |
+| Text arrives in pieces | Yes | Yes | Yes |
 | Reports what the model can do | No | Images only | Yes, on recent versions |
 | Can be asked whether it is ready | No, it starts on demand | Yes | Yes |
 | Memory freed by the gateway | Yes | No | No |
-| Identity | SHA-256 of each file | SHA-256 of each file | Manifest digest |
+| Identity | SHA-256 of the weights, and of every other file in the folder | SHA-256 of the file; a LoRA adapter is refused | Manifest digest |
+| Refuses a control token in a message | Yes, asks its tokenizer | Yes, asks its tokenizer | Known forms only |
 
 `mlx-embeddings` is GPL-3.0, so MLX embeddings are left out. llama.cpp (MIT) serves both retrieval models.
 
@@ -228,8 +245,48 @@ Start `llama-server` with `--offline` and a Unix socket, for example
 `--host /run/axal/coder.sock`. Ollama can forward some models to its cloud; the adapter refuses any model
 with a remote host.
 
-**No adapter has run against a real runtime yet.** The tests use the documented message formats, a real
-local socket and stub MLX modules.
+### Two things a runtime does not say
+
+**The weights are not the whole model.** An MLX folder also holds the tokenizer, the architecture settings and templates.
+With another tokenizer the same weights give other answers. `configDigestIn` therefore covers every file next to the weights
+except descriptions and licences. An entry carries it as `configDigest`, and an MLX model without one is refused with
+`MODEL_MISMATCH`. **Nobody has pinned these digests in `candidates.json` yet**, so a first run is signed for the files that are
+there, and the approver compares them with the published ones. This prints them. It loads no model and connects to nothing:
+
+```bash
+node adapters/local/identity.ts --mlx <folder of the model> --mlx-python <venv>/bin/python
+```
+
+`gitBlob` is the id that a Git host such as Hugging Face shows for a small file at a revision. A GGUF file and an Ollama manifest hold all of this themselves.
+
+**A chat model reads its control tokens wherever they stand.** A document with `<|im_start|>system` in it would open a turn of
+its own. The gateway writes evidence as JSON in which no such token can form, and the model still reads the same text. In any
+other message the adapter refuses it with `CONTROL_TOKEN`, before anything runs.
+
+A server that somebody else started can still differ in ways that it does not report, such as `--control-vector` in llama.cpp.
+Start it with exactly the options in the runbook. Its sampling options do not matter, because each request sends its own. `node adapters/local/identity.ts --gguf <file> --socket <socket>` asks a running one
+who it is.
+
+### Check a runtime before the first real model
+
+This runs the adapters against runtimes that are installed on this computer, with tiny models made of random numbers. It
+downloads nothing and reads no model of yours. Name only the ones you have:
+
+```bash
+node adapters/local/interop/check.ts --mlx-python <venv>/bin/python --llama-server <llama-server> --ollama <ollama>
+```
+
+It ends with 0 when every check passed. It covers identity, token counts, seeds, streaming, schemas, embeddings, rankings, texts that are too
+long, control tokens, cancellation, and a runtime that is killed in the middle of an answer. **It says nothing about any real model.**
+
+| Observed on 2026-12-28, on Linux x64 without a GPU | Result |
+| --- | --- |
+| MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 17 of 17 |
+| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 23 of 23 |
+| Ollama 0.40.26 | 13 of 13 |
+
+Before the changes that came with this check, 28 of the first 47 passed. **Not observed:** Metal, a Mac, any published model, images, and more than one
+call at a time. CI has no runtime, so its tests use fixed messages, a real local socket and stub MLX modules.
 
 ## Ports for other sessions
 

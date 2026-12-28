@@ -52,16 +52,27 @@ function served(t: TestContext, over: object = {}): { entry: ModelEntry; asked: 
   const dir = mkdtempSync(join(tmpdir(), 'axal-runtime-')); t.after(() => { rmSync(dir, { recursive: true, force: true }); });
   const file = join(dir, 'm.gguf'); writeFileSync(file, 'synthetic weights');
   const asked: string[] = [];
-  const replies: Record<string, object> = { '/health': { status: 'ok' }, '/props': { model_path: file, build_info: 'b1', default_generation_settings: { n_ctx: 100 }, modalities: { vision: false } }, ...over };
+  const replies: Record<string, object> = { '/health': { status: 'ok' }, '/props': { model_path: file, build_info: 'b1', default_generation_settings: { n_ctx: 100 }, modalities: { vision: false } }, '/lora-adapters': [], ...over };
   const transport: Transport = async ({ path }) => { asked.push(path); return { status: replies[path] ? 200 : 503, chunks: (async function* () { yield JSON.stringify(replies[path] ?? {}); })() }; };
   return { asked, adapter: new LlamaCppAdapter({ transport, weightFiles: [file], mode: 'chat' }), entry: model('m', { weightsDigest: weightsDigest([{ name: 'm.gguf', size: 17, sha256: sha256('synthetic weights').slice(7) }]) }) };
 }
 const unknown = { generate: null, reason: null, tool_proposal: null, embed: null, rerank: null, image_input: null };
 
+test('a server that was started without embeddings or rankings is not ready for them', async () => {
+  const found = async (mode: 'embedding' | 'reranking', status: number) => {
+    const sent: unknown[] = [], transport: Transport = async ({ method, path, body }) => { if (method === 'POST') sent.push([path, body]); return { status: method === 'POST' ? status : 200, chunks: (async function* () { yield '{}'; })() }; };
+    return [await new LlamaCppAdapter({ transport, weightFiles: [], mode }).discover(AbortSignal.timeout(1000)), sent];
+  };
+  assert.deepEqual(await found('embedding', 501), [{ embed: false }, [['/v1/embeddings', {}]]], 'the request is empty');
+  assert.deepEqual(await found('reranking', 501), [{ rerank: false }, [['/v1/rerank', {}]]]);
+  assert.deepEqual((await found('embedding', 400))[0], {}, 'an answer that proves nothing stays unknown');
+  await assert.rejects(found('embedding', 503), { code: 'ADAPTER_UNAVAILABLE' });
+});
+
 test('discovery tells which approved runtime is ready, without running a model', async (t) => {
   const s = served(t);
   assert.deepEqual(await discoverRuntimes([s]), [{ modelId: 'm', state: 'ready', code: null, discovered: { ...unknown, image_input: false } }]);
-  assert.deepEqual([...new Set(s.asked)].sort(), ['/health', '/props'], 'nothing was generated');
+  assert.deepEqual([...new Set(s.asked)].sort(), ['/health', '/lora-adapters', '/props'], 'nothing was generated');
   const off = served(t, { '/health': undefined });
   const loading = served(t, { '/health': { status: 'loading model' } });
   const states = await discoverRuntimes([

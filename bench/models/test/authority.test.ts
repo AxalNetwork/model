@@ -20,7 +20,7 @@ const SHA = 'a1'.repeat(20);
 const GB = 2 ** 30;
 const catalogue = loadCatalogue(); const tiers = loadTiers();
 const textId = 'qwen3.5-9b.mlx-4bit'; const a = catalogue.artifacts.find((x) => x.id === textId)!;
-const VERSION = '0.32.2+mlx-0.33.0';
+const VERSION = '0.32.2+mlx-0.33.0', FILES = digestOf('tokenizer and settings');
 const answer = (id: string): string => JSON.stringify(ANSWERS[id.split('/').at(-1)!]);
 
 /** A scripted host with test keys. It counts everything that would reach a real runtime. */
@@ -28,11 +28,11 @@ function host(over: Partial<RunConfig> = {}) {
   const w = new World();
   const config = parseConfig({
     profile: 'test-host', seed: 'run-1', approval: { approver: 'human:approver-1', notBefore: w.now(), expiresAt: w.now(24 * HOUR), maxCostMicros: 50_000_000, artifacts: [{ id: textId, rightsDecisionId: 'dec_rights0001' }] },
-    subjects: [{ artifactId: textId, contextTokens: 32_768, parallel: 1, runtimeVersion: VERSION, mlx: { modelDirectory: '/models/x' } }], contexts: [8192], parallel: [1], builds: [false], rounds: 2, caseIds: ['tool-choice', 'plan-order'], callTimeoutMs: 1000, ...over,
+    subjects: [{ artifactId: textId, contextTokens: 32_768, parallel: 1, runtimeVersion: VERSION, configDigest: FILES, mlx: { modelDirectory: '/models/x' } }], contexts: [8192], parallel: [1], builds: [false], rounds: 2, caseIds: ['tool-choice', 'plan-order'], callTimeoutMs: 1000, ...over,
   });
   const count = { closed: 0, made: 0, asked: 0, chats: 0, builds: 0 };
   const state = { sha: SHA, clean: true, totalBytes: 64 * GB, onChat: (_n: number): void => {}, hang: false };
-  const identity: RuntimeIdentity = { runtime: 'mlx-lm', runtimeVersion: VERSION, weightsDigest: digestOfArtifact(a), templateDigest: a.templateDigest, contextTokens: 32_768, locality: 'local' };
+  const identity: RuntimeIdentity = { runtime: 'mlx-lm', runtimeVersion: VERSION, weightsDigest: digestOfArtifact(a), templateDigest: a.templateDigest, contextTokens: 32_768, locality: 'local', configDigest: FILES };
   const adapterFor = () => {
     count.made += 1;
     const entry = { id: textId, runtime: { name: 'mlx-lm', version: VERSION } } as ModelEntry;
@@ -91,6 +91,7 @@ const refusals: [string, (h: H) => BenchApproval, string][] = [
   ['other weights were approved', (h) => { const s = h.scope(); return h.sign({ ...s, models: s.models.map((m) => ({ ...m, weightsDigest: digestOf('other') })) }); }, 'MODEL_MISMATCH'],
   ['another context size was approved', (h) => h.sign(h.scope({ ...h.config, subjects: [{ ...h.config.subjects[0]!, contextTokens: 16_384 }] })), 'MODEL_MISMATCH'],
   ['another runtime version was approved', (h) => h.sign(h.scope({ ...h.config, subjects: [{ ...h.config.subjects[0]!, runtimeVersion: '0.1' }] })), 'RUNTIME_MISMATCH'],
+  ['another tokenizer was approved', (h) => h.sign(h.scope({ ...h.config, subjects: [{ ...h.config.subjects[0]!, configDigest: digestOf('other') }] })), 'MODEL_MISMATCH'],
   ['it starts later', (h) => { h.config.approval.notBefore = h.w.now(HOUR); return h.sign(); }, 'NOT_YET_VALID'],
   ['the licence ends sooner', (h) => { h.config.approval.artifacts[0]!.rightsExpiresAt = h.w.now(HOUR); const x = h.sign(); h.w.clock.advance(HOUR); return x; }, 'RIGHTS_EXPIRED'],
   ['another window was approved', (h) => h.sign({ ...h.scope(), expiresAt: h.w.now(23 * HOUR) }), 'SCOPE_CHANGED'],
@@ -119,6 +120,15 @@ test('a runtime that turns out to be another version is closed and not measured'
   const h = host(); h.identity.runtimeVersion = '9.9';
   await assert.rejects(h.open(h.sign()), { code: 'RUNTIME_MISMATCH' });
   assert.deepEqual([h.count.asked, h.count.chats, h.count.closed], [1, 0, 1]);
+});
+
+test('the files next to the weights have to be the signed ones, and an approval cannot leave them out', async () => {
+  for (const other of [digestOf('another tokenizer'), null]) {
+    const h = host(); h.identity.configDigest = other;
+    await assert.rejects(h.open(h.sign()), { code: 'MODEL_MISMATCH' }); assert.deepEqual([h.count.chats, h.count.closed], [0, 1]);
+  }
+  const { configDigest: _, ...without } = host().config.subjects[0]!;
+  assert.throws(() => host().scope({ ...host().config, subjects: [without] }), { code: 'CONFIG_INVALID' });
 });
 
 test('a commit that changes during the run stops it, and the caller cannot change what was checked', async () => {

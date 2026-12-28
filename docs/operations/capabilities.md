@@ -27,6 +27,7 @@ nobody has yet. This page grants nothing.
 | Read a real Cloudflare account | Permission of the owner for each scoped call, and a read-only credential in a vault | Never tried against a real account | [qualification-matrix.md](../../packages/cloudflare-connector/docs/qualification-matrix.md) |
 | Search private research with citations | Approved private files outside Git, and a rights decision for each use by a second person | The search is below its target on held-out questions (#9) | [RUNBOOK.md](../intake/RUNBOOK.md) |
 | Run a local model behind the gateway | A machine with enough memory, a runtime, downloaded weights, and a decision that pins them | No model is approved. The adapters have met no real runtime | [README.md](../hardware/README.md) |
+| Measure a local model for the first time | A computer, the model files, two signed decisions, a grader and a reviewer. `npm run first-run:rehearse` shows it with a scripted model | A measurement that qualifies nothing. Nobody watches the runtime yet | [first-run.md](first-run.md) |
 | Sign off recovery | A second operator, and recovery targets from the owner | Two records on one commit are required | [verification.md](verification.md) |
 
 ## Off on purpose

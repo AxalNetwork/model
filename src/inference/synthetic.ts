@@ -3,7 +3,7 @@ import type { ChatRequest, ChatResult, Discovered, Message, OnText, ModelAdapter
 import type { ModelEntry } from './registry.ts';
 
 export type SyntheticReply = string | { text: string; finishReason?: 'stop' | 'length'; usage?: Partial<RawUsage> } | { fail: string } | { hang: true; ignoreAbort?: boolean };
-type Pinned = Pick<ModelEntry, 'weightsDigest' | 'templateDigest' | 'contextTokens' | 'embeddingDimensions' | 'locality' | 'runtime'>;
+type Pinned = Pick<ModelEntry, 'weightsDigest' | 'templateDigest' | 'configDigest' | 'contextTokens' | 'embeddingDimensions' | 'locality' | 'runtime'>;
 const words = (s: string): number => s.split(/\s+/).filter(Boolean).length;
 const once = <T>(signal: AbortSignal): Promise<T> => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new AxalError('CANCELLED', 'cancelled')), { once: true }));
 
@@ -27,7 +27,7 @@ export class SyntheticModel implements ModelAdapter {
   }
   describe(): Promise<RuntimeIdentity> {
     const e = this.#entry;
-    return Promise.resolve({ runtime: e.runtime.name, runtimeVersion: e.runtime.version, weightsDigest: e.weightsDigest, templateDigest: e.templateDigest, contextTokens: e.contextTokens, locality: e.locality, ...this.#identity });
+    return Promise.resolve({ runtime: e.runtime.name, runtimeVersion: e.runtime.version, weightsDigest: e.weightsDigest, templateDigest: e.templateDigest, contextTokens: e.contextTokens, locality: e.locality, ...(e.configDigest ? { configDigest: e.configDigest } : {}), ...this.#identity });
   }
   countTokens(messages: readonly Message[]): Promise<number> { return Promise.resolve(messages.reduce((n, m) => n + words(m.content), 0)); }
   async chat(r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> {
