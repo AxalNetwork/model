@@ -67,11 +67,16 @@ test('each thing that is wrong with a result has its state, its reason and what 
     ['no rights', input(result({ rights: null })), 'insufficient', ['RIGHTS_MISSING']],
     ['another model under the name', input(r, { models: [{ modelId: 'small', digest: D('new') }] }), 'insufficient', ['MODEL_CHANGED']],
     ['a model that is gone', input(r, { models: [] }), 'insufficient', ['MODEL_CHANGED']],
-    ['measured after the snapshot', input(result({ measuredAt: LATER })), 'insufficient', ['MEASURED_LATER']],
+    ['measured after the snapshot', input(result({ measuredAt: '2026-12-26T00:00:00.000Z' })), 'insufficient', ['MEASURED_LATER', 'REVIEW_TOO_EARLY', 'DECISION_TOO_EARLY']],
     ['the reviewer made it', input(r, { reviews: [review(r, { by: 'agent:runner' })] }), 'measured', ['REVIEWER_NOT_INDEPENDENT']],
     ['the reviewer has the same controller', input(r, { reviews: [review(r, { controller: 'org:a' })] }), 'measured', ['REVIEWER_NOT_INDEPENDENT']],
     ['a review of an earlier version', input(result({ accepted: 19 }), { reviews: [review(r)], decisions: [decision(result({ accepted: 19 }))] }), 'measured', ['REVIEW_MISSING']],
     ['a review from the future', input(r, { reviews: [review(r, { at: LATER })] }), 'measured', ['REVIEW_MISSING']],
+    ['a review before the run', input(r, { reviews: [review(r, { at: '2026-11-30T23:59:59.999Z' })] }), 'measured', ['REVIEW_TOO_EARLY']],
+    ['a decision before the review', input(r, { reviews: [review(r, { at: '2026-12-02T00:00:00.000Z' })] }), 'reviewed', ['DECISION_TOO_EARLY']],
+    ['a decision after the first of two reviews', input(r, { reviews: [review(r), review(r, { reviewId: 'rev_2', at: '2026-12-02T00:00:00.000Z' })] }), 'qualified', []],
+    ['a result that ended before it began', input(result({ expiresAt: '2026-11-30T00:00:00.000Z' })), 'expired', ['RESULT_EXPIRED', 'DATES_CONTRADICT']],
+    ['an early rejection still counts', input(r, { reviews: [review(r), review(r, { reviewId: 'rev_2', verdict: 'rejected', at: '2026-11-01T00:00:00.000Z' })] }), 'failed', ['REVIEW_REJECTED']],
     ['a withdrawn review', input(r, { withdrawals: [{ target: 'rev_1', at: OLD }] }), 'measured', ['REVIEW_MISSING']],
     ['a decision about an earlier version', input(result({ accepted: 19 }), { decisions: [decision(r)] }), 'reviewed', ['DECISION_MISSING']],
     ['a decision for other work', input(r, { decisions: [decision(r, { specialty: 'd1_sql' })] }), 'reviewed', ['DECISION_OF_ANOTHER_USE']],
@@ -100,6 +105,15 @@ test('one run listed twice counts for neither, and the order of the file changes
   const turned = { ...both, results: [b, a], reviews: both.reviews.toReversed(), decisions: both.decisions.toReversed() };
   assert.deepEqual(readiness(both, signed), readiness(turned, signed));
   assert.equal(readiness(both, signed).coverage.qualified, 2);
+});
+
+test('a pass after a failure on the same sealed set does not count, also when the failure was withdrawn', () => {
+  const pass = result(), failed = result({ resultId: 'run-0', gatesPassed: false, accepted: 3, cardDigest: D('c2'), reportDigest: D('r2'), trialsDigest: D('t2') });
+  const state = (other: ResultRef, over: Partial<ReadinessInput> = {}) => { const x = readiness(input(pass, { results: [pass, other], ...over }), signed).results.find((y) => y.resultId === 'run-1')!; return [x.state, x.reasons]; };
+  assert.deepEqual(state(failed), ['insufficient', ['CONTRADICTED']]);
+  assert.deepEqual(state(failed, { withdrawals: [{ target: 'run-0', at: OLD }] }), ['insufficient', ['CONTRADICTED']]);
+  assert.deepEqual(state({ ...failed, gatesPassed: true }), ['qualified', []], 'two runs that agree');
+  for (const over of [{ modelDigest: D('other') }, { specialty: 'd1_sql' as const }, { packDigest: D('older pack') }, { hardwareTier: 'small-24' }]) assert.deepEqual(state({ ...failed, ...over }), ['qualified', []], JSON.stringify(over));
 });
 
 test('a synthetic pass is visible in a test and nowhere else', () => {

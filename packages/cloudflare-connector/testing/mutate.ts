@@ -10,7 +10,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts', E = 'tools/qualification.ts', B = 'tools/replay.ts', B2 = 'mcp/stdio.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
@@ -23,8 +23,8 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an expired credential works', A, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > nowMs))", 'false'],
   ['an echoed credential passes', C, "if (credential.length > 0 && Buffer.from(answer.body).includes(credential)) return refuse('RESPONSE_UNSAFE');", ''],
   ['a rate limit is not remembered', C, 'rate.block(rateKey, ms);', ''],
-  ['Retry-After is ignored', C, "seconds(headers['retry-after']) ?? ", ''],
-  ['an empty allowance is ignored', C, 'if (left && Number(left[1]) === 0)', 'if (false)'],
+  ['Retry-After is ignored', T, "text !== undefined && /^\\d{1,6}$/.test(text.trim()) ? Number(text) * 1000 : RATE_WINDOW_MS", 'RATE_WINDOW_MS'],
+  ['an empty allowance is ignored', T, 'left && Number(left[1]) === 0 ?', 'left && false ?'],
   ['the own request ceiling is gone', T, 'recent.length >= max', 'false'],
   ['the page limit is gone', C, "if (next && next.page > limits.maxPages) return refuse('PAGINATION_LIMIT');", ''],
   ['a repeated cursor is followed', C, "else if (provider === state.provider) return refuse('RESPONSE_MALFORMED');", ''],
@@ -43,7 +43,20 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a failed envelope passes', C, "return answer['success'] === false ? refuse('PROVIDER_REFUSED', null, codes) : refuse('RESPONSE_DRIFT');", 'return answer;'],
   ['the byte limit is gone', C, "if (body.byteLength > limits.maxBytes) refuse('RESPONSE_TOO_LARGE');", ''],
   ['a failed audit still answers', C, "catch { code = 'INTERNAL'; }", 'catch { /* ignored */ }'],
-  ['discovery ignores the authority', C, 'return authorization.visible({', 'return true || authorization.visible({'],
+  ['discovery ignores the authority', C, '&& granted(op, t);', '&& (granted(op, t) || true);'],
+  ['a lapsed credential is checked without a grant', C, "=== null && registry.operations.some((op) => granted(op, t))", '=== null'],
+  ['a list checks every credential again', C, "credentials.describe(t.credentialRef) === null && registry", 'registry'],
+  ['an idle session gets no tools', M, "if (method === 'tools/list') await this.#connector.refresh?.(signal);", ''],
+  ['an idle session cannot call', N, "if (!found && connector.refresh)", 'if (false && connector.refresh)'],
+  ['a check that is told to pause does not pause the reads', V, "if (ms > 0) this.#rate.block(`group:${m.rateGroup}`, ms);", ''],
+  ['a policy read takes no place in the rate', V, "    if (evidence) {\n      this.#pace(m);", '    if (evidence) {'],
+  ['a failed check is repeated at once', V, 'this.#o.clock.nowMs() < entry.retryAtMs', 'false'],
+  ['failed checks do not wait longer', V, '1000 * 2 ** Math.min(entry.failures - 1, 6)', '1000'],
+  ['a check may hang', V, 'return await Promise.race([work, ended]);', 'return await work;'],
+  ['a state file of a later version is used', T, "if (found > STATE_VERSION) throw new Error('written by a later version');", ''],
+  ['a bucket metric ignores the jurisdiction', P, "p.prefixed && jurisdiction !== 'default' ? `${jurisdiction}_${found}` : found", 'found'],
+  ['a bucket name may pretend to be a jurisdiction', P, "if (p.kind === 'r2' && found.includes('_')) return null;", ''],
+  ['a metric of another jurisdiction passes', R, "if (!v.startsWith(prefix) || v.slice(prefix.length).includes('_')) return refuse('RESPONSE_SCOPE');", ''],
   ['the project is not compared', C, "if (authorization.project !== profile.project) throw new Error('the authorization belongs to another project');", ''],
   ['the cursor ignores the principal', C, 'cursor: 2, binding: authorization.binding, ', 'cursor: 2, '],
   ['the cursor ignores the operation', C, 'operation: r.use.operationDigest, ', ''],
@@ -71,9 +84,34 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a write can be registered', D, "if (op.effect !== 'read' || op.idempotent !== true) return 'only idempotent reads can be registered';", ''],
   ['an account input can be registered', D, 'if (/account|token|credential|secret|sql|url|path|method|header|graphql/i.test(name))', 'if (false)'],
   ['a path outside the account can be registered', D, 'if (!r.path.startsWith(`/${op.scope}s/{${root}}`)', 'if (false'],
-  ['a cancelled call answers', M, "return stop.signal.aborted ? null : { jsonrpc: '2.0', id, result };", "return { jsonrpc: '2.0', id, result };"],
+  ['a cancelled call answers', M, 'return stop.signal.aborted ? null : response(id, result);', 'return response(id, result);'],
   ['an old client needs no handshake', M, "if (!this.#initialized) throw new RpcError(-32600, 'Send initialize first, or name a protocol version in _meta');", ''],
-  ['a long line is kept', M, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
+  ['a client that does not take replies stops nothing', B2, 'if (!more) this.#blocked = true;', 'void more;'],
+  ['a drain is not noticed', B2, 'this.#blocked = false; this.#write();', ''],
+  ['replies have no limit of bytes', B2, ' && this.#bytes + (running + 1) * this.#limits.message <= this.#limits.bytes', ''],
+  ['replies have no limit of number', B2, 'this.#count + running < this.#limits.count && ', ''],
+  ['running calls take no room', B2, 'this.#bytes + (running + 1) *', 'this.#bytes +'],
+  ['a written reply counts as taken', B2, "const more = this.#output.write(bytes, (error) => {\n        this.#count -= 1; this.#bytes -= bytes.length;", "this.#count -= 1; this.#bytes -= bytes.length;\n      const more = this.#output.write(bytes, (error) => {"],
+  ['reading goes on without a limit', B2, 'if (full()) await', 'if (false) await'],
+  ['a cancelled call that waits runs', B2, 'waitingBytes -= waiting[at]!.size; waiting.splice(at, 1); asked -= 1;', ''],
+  ['a cancelled reply is sent', B2, 'replies.drop(id); asked -= 1;', ''],
+  ['an id is free while its reply waits', B2, 'running.has(id) || replies.has(id) || ', 'running.has(id) || '],
+  ['an id is free while its call waits', B2, " || waiting.some((e) => 'message' in e && e.id === id)", ''],
+  ['the end of the input drops what waits', B2, 'waiting.length === 0 && replies.waiting === 0', 'replies.waiting === 0'],
+  ['calls go on after the end', B2, '  waiting.length = 0;\n  session.close();', ''],
+  ['a client that never reads delays the end for ever', B2, 'late = true; changed();', 'changed();'],
+  ['work goes on when the output is broken', B2, 'ended = true; session.close(); input.destroy();', ''],
+  ['all ready messages start in one turn', B2, "if (running.size < maxInFlight && replies.room(running.size)) { const next", 'while (waiting.length && running.size < maxInFlight && replies.room(running.size)) { const next'],
+  ['the size of a whole message is not checked', M, 'if (bytes <= maxBytes) return', 'if (bytes <= Infinity) return'],
+  ['only one copy of a result counts', M, 'const text = JSON.stringify(answer), bytes = Buffer.byteLength(text)', "const text = JSON.stringify(answer), bytes = Buffer.byteLength(text) - Buffer.byteLength(JSON.stringify((answer['result'] as Json | undefined)?.['structuredContent'] ?? ''))"],
+  ['characters count instead of bytes', M, 'bytes = Buffer.byteLength(text), maxBytes', 'bytes = text.length, maxBytes'],
+  ['any id is repeated', M, 'v.length <= MAX_ID && Buffer.byteLength(JSON.stringify(v)) <= MAX_ID', 'true'],
+  ['a call checks every tool again', N, "typeof name === 'string' ? offered(connector, options, name)[0]", "typeof name === 'string' ? offered(connector, options).find((d) => toolName(d.operation.id) === name)"],
+  ['a name in a list is a name', N, "typeof name === 'string' ? offered(connector, options, name)[0]", 'name !== undefined ? offered(connector, options, String(name))[0]'],
+  ['a wrapped connector shows more', N, 'connector.discover(wanted).filter((d) => wanted(d.operation.id))', 'connector.discover(wanted)'],
+  ['discovery of some looks at all', C, 'if (!wanted(op.id)) return [];', ''],
+  ['the rate is taken before the budget is asked', C, 'const mine = ticket = admit();\n      const wait = rate.reserve(keys);\n      if (wait > 0) refuse(\'RATE_LIMITED\', wait);', 'const wait = rate.reserve(keys);\n      if (wait > 0) refuse(\'RATE_LIMITED\', wait);\n      const mine = ticket = admit();'],
+  ['a long line is kept', B2, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
   ['a failed read is no gap', I, 'if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code);', 'return null;'],
   ['clients get a host registry', D, "if (registry.audience !== audience)", "if (audience === 'host' && registry.audience !== audience)"],
   ['a host reader takes client operations', D, "if (registry.audience !== audience)", "if (audience === 'client' && registry.audience !== audience)"],
@@ -112,11 +150,20 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a window has no limit', C, "if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID');", ''],
   ['the provider refusal is not reported', C, 'credentials.rejected?.(credentialRef);', ''],
   ['a hanging verification hangs the call', C, 'await Promise.race([work, stopped]);', 'await work;'],
+  ['a tool cursor outlives its list', Y, ', list: digest };', ' };'],
+  ['a tool cursor works in every session', Y, 'randomBytes(32)', 'Buffer.alloc(32)'],
+  ['a tool cursor never ends', Y, 'this.#box.open(cursor as string, context, now)', 'this.#box.open(cursor as string, context, 0)'],
+  ['a page may be over its limit', Y, 'if (size + more > maxBytes) break;', ''],
+  ['the limit forgets the cursor', Y, "digest, nextCursor: this.#box.seal({ next: longest, expiresAt }, context) }", 'digest, nextCursor: null }'],
+  ['a page may have more tools', Y, 'limits.maxTools ?? Infinity', 'Infinity'],
+  ['a cursor opens without pages', Y, 'if (cursor !== undefined && (!limits ||', 'if (cursor !== undefined && ('],
+  ['a tool outside the task can be called', N, 'offered(connector, options).find(', "offered(connector, options.pins ? { pins: options.pins } : {}).find("],
+  ['a list over its limit is given', N, 'if (choice.maxBytes !== undefined && bytes > choice.maxBytes)', 'if (false)'],
   ['one approval serves many reads', G, ' && grant.maxUses !== 1)', ' && false)'],
   ['a grant for many reads is shown', G, 'return grant.maxUses === 1 && ', 'return '],
   ['a copied registry changes its audience', D, "if (!built.has(registry))", 'if (false)'],
   ['a host registry serves clients', D, 'if (registry.audience !== audience)', 'if (false)'],
-  ['a new tool is offered without a pin', N, '!pins || Object.hasOwn(pins, toolName(d.operation.id))', 'true'],
+  ['a new tool is offered without a pin', N, '(!o.pins || Object.hasOwn(o.pins, name)) && ', ''],
   ['a changed tool is called', N, "options.pins && options.pins[String(name)] !== toolPin(found.operation)", 'false'],
   ['a server starts with changed tools', M, 'if (changed.length)', 'if (false)'],
   ['records become JSON', J, "toJSON(): never { throw new AxalError('HOST_ONLY', 'host-only records do not become JSON'); }", ''],
@@ -154,6 +201,51 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a short pause ends a long one', T, 'until = max(until, excluded.until)', 'until = excluded.until'],
   ['the vault takes any name', X, "if (!/^[a-z][a-z0-9-]{1,63}$/.test(secretRef)) return failed();", ''],
   ['the vault passes the environment on', X, 'env: { ...env }', 'env: { ...process.env, ...env }'],
+  ['a pass at the time of a failure counts', E, 'pass.r.at <= against.r.at', 'pass.r.at < against.r.at'],
+  ['a failed receipt is not a failure', E, 'if (r.record.outcome === \'failed\') return \'failed\';', ''],
+  ['a revoked operator key counts', E, '|| r.key.revoked ||', '||'],
+  ['a revoked owner key counts', E, ' || byKind.approval.get(r.record.approval)?.key.revoked', ''],
+  ['a rejection is ignored', E, 'if (checks.some((v) => v.record.verdict === \'rejected\')) return \'rejected\';', ''],
+  ['a revoked validator counts', E, 'checks.some((v) => !v.key.revoked)', 'checks.length > 0'],
+  ['the operator checks their own work', E, 'if (key.holder === receipt.key.holder) bad(\'NOT_INDEPENDENT\');', ''],
+  ['a validation of other evidence counts', E, 'if (v.evidenceDigest !== receipt.record.evidenceDigest) bad(\'EVIDENCE_DIFFERS\');', ''],
+  ['a record from the future counts', E, 'if (at > end) bad(\'TIME_IN_FUTURE\');', ''],
+  ['a pass of another definition counts', E, 'r.operationDigest === c.operationDigest && r.toolPin === c.toolPin &&', 'r.toolPin === c.toolPin &&'],
+  ['a pass of another tool pin counts', E, ' && r.toolPin === c.toolPin && r.interfaceVersion', ' && r.interfaceVersion'],
+  ['a pass of another version counts', E, ' && r.interfaceVersion === INTERFACE_VERSION).map((r): Seen', ').map((r): Seen'],
+  ['one piece of evidence serves two receipts', E, 'if (evidence.has(r.evidenceDigest)) bad(\'EVIDENCE_REUSED\');', ''],
+  ['evidence ends a moment early', E, 'end - pass.r.at > trust.maxAgeDays', 'end - pass.r.at >= trust.maxAgeDays'],
+  ['a signature does not cover the record', E, '\\n${digestOf(record)}`', '`'],
+  ['a rehearsal is signed like a live read', E, '/3/${mode}', '/3/'],
+  ['any role signs any record', E, 'if (!ROLES[kind].includes(key.role)) bad(\'SIGNER_NOT_ALLOWED\');', ''],
+  ['the issues keep the order of the records', E, '[...new Set(issues)].sort()', '[...new Set(issues)]'],
+  ['a tie depends on the order of the records', E, '|| (b.r.at === a.r.at && b.r.id < a.r.id)', ''],
+  ['a validation before the receipt counts', E, 'if (at < receipt.at) bad(\'BEFORE_RECEIPT\');', ''],
+  ['a receipt from another account counts', E, 'approval.scopeDigest !== r.scopeDigest || ', ''],
+  ['an approval covers another definition', E, ' && o.operationDigest === r.operationDigest', ''],
+  ['an approval has no limit of requests', E, 'if (n > (byKind', 'if (n < 0 && n > (byKind'],
+  ['an unchecked refusal is shown', E, '&& judge(r) === \'passed\')', ')'],
+  ['a ledger from the future is read', E, 'options.nowMs !== undefined && end > options.nowMs', 'false'],
+  ['a pass outweighs a failure through another client', E, '\'conflict\', \'failed\', \'rejected\', \'withdrawn\', \'qualified\',', '\'qualified\', \'conflict\', \'failed\', \'rejected\', \'withdrawn\','],
+  ['one key belongs to two people', E, 'if ((holders.get(k.publicKey) ?? k.holder) !== k.holder)', 'if (false)'],
+  ['any link is a reference', E, 'if (\'reference\' in record && !publicReference(record.reference))', 'if (false)'],
+  ['anybody works under an approval', E, 'approval.operator !== key.holder || ', ''],
+  ['a contradiction is not named', E, 'new Set(same.map((s) => s.is)).size > 1', 'false'],
+  ['the evidence keeps real names', B, 'return `x${h.slice(0, 16)}`;', 'return value;'],
+  ['the evidence keeps texts of errors', B, '? \'not authorized\' : \'\' });', '? \'not authorized\' : String(at(e, \'message\')) });'],
+  ['the evidence keeps numbers', B, '(v === 0 ? 0 : Number.isSafeInteger(v) ? 1 : 1.5)', 'v'],
+  ['a leak in the evidence is not looked for', B, 'fail(\'REDACTION_LEAK\', \'a value is still in the evidence\');', 'void v;'],
+  ['evidence that replays differently is kept', B, 'fail(\'REDACTION_CHANGED\', \'the connector answers differently without the real values\');', ';'],
+  ['a replay does not compare the requests', B, 'digestOf(plain(r)) !== digestOf(x.request)', 'false'],
+  ['a replay may leave requests over', B, 'if (wrong || used !== b.exchanges.length)', 'if (wrong)'],
+  ['evidence of the mock counts as live', B, 'if (b.synthetic !== (mode === \'fixture\')) fail(', 'if (false) fail('],
+  ['a receipt may name other evidence', B, 'if (bundleDigest(b) !== claim.evidenceDigest) fail(', 'if (false) fail('],
+  ['evidence for another operation counts', B, 'b.operation !== claim.operation || ', ''],
+  ['evidence of an old definition counts', B, 'digest !== b.operationDigest || ', ''],
+  ['a receipt may count other requests', B, 'if (b.exchanges.length !== claim.requests) fail(', 'if (false) fail('],
+  ['a failed read verifies as a pass', B, 'b.seen.some((s) => !s.ok) || ', ''],
+  ['the validator does not replay', B, 'if (digestOf(await rerun(b)) !== digestOf(b.seen)) fail(', 'if (false) fail('],
+  ['a short key makes the stand-ins', B, 'if (key.byteLength < 32)', 'if (false)'],
   ['a jurisdiction that was not asked is no gap', I, 'if (!(j in r2)) coverageGaps.push(', 'if (false) coverageGaps.push('],
   ['an unknown binding is no gap', I, 'if (!COVERED.has(String(b[\'type\'])))', 'if (false)'],
 ];
@@ -161,7 +253,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/budget', 'mcp/compatibility', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -174,7 +266,7 @@ const run = async (dir: string, first?: string): Promise<boolean> => {
 };
 const copy = (name: string): string => {
   const dir = join(work, name);
-  for (const part of ['package.json', 'tsconfig.json', 'src', 'security', 'contracts', 'test', 'packages']) cpSync(join(root, part), join(dir, part), { recursive: true });
+  for (const part of ['package.json', 'tsconfig.json', 'src', 'security', 'contracts', 'test', 'packages', 'eval']) cpSync(join(root, part), join(dir, part), { recursive: true });
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));
   return dir;
 };
@@ -194,7 +286,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === I ? 'inventory/inventory' : file === M ? 'mcp/mcp' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

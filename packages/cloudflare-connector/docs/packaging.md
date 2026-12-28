@@ -6,7 +6,7 @@ published, and no license has been granted: both packages are `private` and `UNL
 | Package | Version | Contains | Depends on |
 | --- | --- | --- | --- |
 | `@axalnetwork/engineering-contracts` | 1.0.0 | errors, time, canonical JSON, digests, schema compilation, secret scan | `ajv` 8.20.0 |
-| `@axalnetwork/cloudflare-connector` | 3.0.0 | three entry points, see below | the contracts, exactly 1.0.0 |
+| `@axalnetwork/cloudflare-connector` | 3.1.0 | three entry points, see below | the contracts, exactly 1.0.0 |
 
 They need Node 22.24 or 24. The contracts are packed by `scripts/pack.ts` of the repository, so both ways to
 build them give the same bytes.
@@ -33,7 +33,7 @@ them in `package.json`:
 ```json
 { "dependencies": {
   "@axalnetwork/engineering-contracts": "file:../packages/axalnetwork-engineering-contracts-1.0.0.tgz",
-  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-3.0.0.tgz"
+  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-3.1.0.tgz"
 } }
 ```
 
@@ -58,7 +58,7 @@ gives it a transport.
 
 There is no default for authorization, budget or rendering. Without them, the connector does not start.
 
-The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
+To add it to a project of your own, follow [Integration](integration.md). The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
 application and an MCP server in another repository. The test kit is synthetic: never use
 `SyntheticAuthorization` with a real token.
 
@@ -68,6 +68,8 @@ application and an MCP server in another repository. The test kit is synthetic: 
 the types, runs both examples, and compares tool schemas and the answers of every operation in seven
 situations with this repository. It also checks that no file names a path of the repository or holds a secret,
 that two builds of one tree are equal, and that only the three entry points can be imported.
+
+`testing/second-project.test.ts` does the same for a project with its own name, accounts, rules and state files.
 
 ## Before a release
 

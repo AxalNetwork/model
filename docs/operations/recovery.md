@@ -103,7 +103,8 @@ commit. Two builds from the same input have the same digest. The code graph uses
 `ModelPins.rollback(reason)` goes back to the last model that is still approved and unchanged, and withdraws
 every newer one. When none is left it throws `NO_ROLLBACK_TARGET` and withdraws the rejected model too. Then the
 system has no model, which is safe: planning, code search and recovery do not need one. A withdrawn model
-needs a decision made after the withdrawal. Never point it at files that nobody approved.
+needs a decision made after the withdrawal. A restore withdraws every pinned model, because a snapshot does not
+know which one was withdrawn after it. Never point it at files that nobody approved.
 
 ## Stop everything that can act
 

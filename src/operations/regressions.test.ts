@@ -1,9 +1,10 @@
 /** Defects that the evaluation session (#5) found and reproduced. Each test failed before its fix. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { deriveId, digestOf, nowUtc } from '#shared';
@@ -132,4 +133,47 @@ test('a plan proposed with a claim that rests on a revoked source is cancelled',
   assert.ok(h.engine.authorize({ requestId: 'a', planId: p.value.id, decision: decide(h, p.value, ['plan.run']) }).ok);
   const done = applyRevocations(h.db, op(h, [sourceRef().id]));
   assert.deepEqual(done, { removed: [claim().id], cancelledPlans: [p.value.id] });
+});
+
+test('a rollback never returns files that an earlier rollback rejected', () => {
+  const h = harness();
+  const pins = new ModelPins(h.db, { clock: h.clock, project: PROJECT, policyVersion: POLICY, deciders: h.authority, measure: (p) => p.manifestDigest });
+  for (const revision of ['bad', 'good', 'bad']) { const m = { modelId: 'synthetic-model', revision, manifestDigest: digestOf(revision) }; pins.pin(m, decide(h, pinSubject(m, PROJECT), ['model.pin'])); h.clock.advance(1); }
+  assert.equal(pins.rollback('UNSAFE').revision, 'good');
+  h.clock.advance(1);
+  assert.throws(() => pins.rollback('REGRESSION'), { code: 'NO_ROLLBACK_TARGET' }, 'nobody approved the bad files since they were rejected');
+});
+
+test('after a restore every model needs a new decision, because the snapshot cannot know a later withdrawal', async (t) => {
+  const dir = folder(t), h = harness({}, join(dir, STATE_FILE));
+  const pins = (x: Harness) => new ModelPins(x.db, { clock: h.clock, project: PROJECT, policyVersion: POLICY, deciders: h.authority, measure: (p) => p.manifestDigest });
+  const m = { modelId: 'synthetic-model', revision: 'bad', manifestDigest: digestOf('bad') };
+  const old = decide(h, pinSubject(m, PROJECT), ['model.pin']);
+  pins(h).pin(m, old);
+  const manifest = await createSnapshot(h.db, join(dir, 'b'), { id: 'one', project: PROJECT, clock: h.clock });
+  h.clock.advance(1);
+  assert.throws(() => pins(h).rollback('UNSAFE'), { code: 'NO_ROLLBACK_TARGET' });
+  h.db.close();
+  restoreSnapshot(join(dir, 'b', 'one'), join(dir, 'r.sqlite'), { ...op(h), approvedDigest: manifest.digest });
+  const after = harness({ clock: h.clock }, join(dir, 'r.sqlite'));
+  t.after(() => { after.db.close(); });
+  assert.throws(() => pins(after).current(), { code: 'NO_MODEL' });
+  assert.throws(() => pins(after).pin(m, old), { code: 'REAUTHORIZATION_REQUIRED' });
+  h.clock.advance(1);
+  pins(after).pin(m, decide(h, pinSubject(m, PROJECT), ['model.pin']));
+  assert.equal(pins(after).current().revision, 'bad');
+});
+
+test('the journal of an interrupted restore does not touch the next restore', async (t) => {
+  const dir = folder(t), h = harness({}, join(dir, STATE_FILE)), target = join(dir, 'r.sqlite');
+  for (let i = 0; i < 100; i += 1) h.engine.records.put(sourceRef({ id: deriveId('src', i) }));
+  const manifest = await createSnapshot(h.db, join(dir, 'b'), { id: 'one', project: PROJECT, clock: h.clock });
+  h.db.close();
+  // The journal of an unfinished transaction, as a process that was killed leaves it: SQLite would write its old pages back.
+  const other = join(dir, 'other.sqlite'), db = new DatabaseSync(other);
+  db.exec("PRAGMA journal_mode = DELETE; PRAGMA cache_size = 1; CREATE TABLE t (x TEXT); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 400) INSERT INTO t SELECT hex(randomblob(200)) FROM n; BEGIN; UPDATE t SET x = hex(randomblob(200));");
+  copyFileSync(`${other}-journal`, `${target}.partial-journal`);
+  db.exec('ROLLBACK'); db.close();
+  assert.equal(restoreSnapshot(join(dir, 'b', 'one'), target, { ...op(h), approvedDigest: manifest.digest }).restoredRecords, manifest.records);
+  assert.equal(existsSync(`${target}.partial-journal`), false);
 });

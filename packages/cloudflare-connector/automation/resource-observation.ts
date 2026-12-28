@@ -1,5 +1,5 @@
 import { AxalError, digestOf, type Sha256Digest } from '#shared';
-import { bindVersion, type ReleaseHistory, type UnknownReason } from '../observations/index.ts';
+import { bindVersion, type ReleaseHistory, type VersionBinding, type UnknownReason } from '../observations/index.ts';
 import { resourceKey, type Verdict } from './detect.ts';
 
 /**
@@ -55,22 +55,22 @@ function storedRows({ value, sampling, unit }: Verdict['evidence'][number]): num
   return Math.round(value.value / sampling.interval) || null;
 }
 /** Only a Worker has versions. A queue, a database or a bill is never given a release, however close in time one was. */
+const bindingOf = (v: Verdict, releases: ReleaseContext['releases']): VersionBinding | null => { const key = resourceKey(v); const history = v.resourceKind === 'worker' && Object.hasOwn(releases, key) ? releases[key] : undefined; return v.resourceKind !== 'worker' ? null : history ? bindVersion(v.window, history) : { state: 'unbound', reason: 'history_unknown' }; };
 function linkOf(v: Verdict, { releases, commits }: ReleaseContext): ReleaseLink | null {
-  const key = resourceKey(v); const history = v.resourceKind === 'worker' && Object.hasOwn(releases, key) ? releases[key] : undefined;
-  const bound = history ? bindVersion(v.window, history) : null;
+  const bound = bindingOf(v, releases);
   return bound?.state === 'bound' && Object.hasOwn(commits, bound.ref) ? commits[bound.ref] ?? null : null;
 }
 
 /** What this module needs from the incident engine of #29: a check at its door. `admit` throws an error with a code when the record is refused. */
 export interface ResourceObservationPort { admit(observation: ResourceObservation): void }
-export type Handover = { sent: ResourceObservation[]; dropped: Record<string, number>; refused: Record<string, number> };
+export type Handover = { sent: ResourceObservation[]; dropped: Record<string, number>; refused: Record<string, number>; /** Sent records of Workers without a release, by reason. The shared record has no field for it. */ unlinked: Record<string, number> };
 /** Every verdict is sent, or counted with its reason. Nothing disappears. */
 export function handOver(verdicts: readonly Verdict[], project: string, context: ReleaseContext, port: ResourceObservationPort): Handover {
-  const out: Handover = { sent: [], dropped: {}, refused: {} }; const count = (of: Record<string, number>, code: string): void => { of[code] = (of[code] ?? 0) + 1; };
+  const out: Handover = { sent: [], dropped: {}, refused: {}, unlinked: {} }; const count = (of: Record<string, number>, code: string): void => { of[code] = (of[code] ?? 0) + 1; };
   for (const v of verdicts) {
     const o = toResourceObservation(v, project, context);
     if (!o) { count(out.dropped, v.evidence.length === 0 ? 'no-evidence' : 'no-signal'); continue; }
-    try { port.admit(o); out.sent.push(o); } catch (error) { count(out.refused, error instanceof AxalError ? error.code : 'UNKNOWN'); }
+    try { port.admit(o); out.sent.push(o); if (v.resourceKind === 'worker' && o.release === null) { const b = bindingOf(v, context.releases); count(out.unlinked, b?.state === 'unbound' ? b.reason : 'commit_unknown'); } } catch (error) { count(out.refused, error instanceof AxalError ? error.code : 'UNKNOWN'); }
   }
   return out;
 }

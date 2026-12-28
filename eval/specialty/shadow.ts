@@ -6,7 +6,7 @@ export type ShadowPrompt = { system: string; source: string; schema: object };
 /** A script and nothing else. There is no driver for a real model here. */
 export type ScriptedDriver = { readonly kind: 'scripted'; reply(prompt: ShadowPrompt): string };
 /** The state of the world now. It is asked before the script runs and again before a result leaves. */
-export type ShadowNow = () => { commit: string; sourcesPermitted: boolean };
+export type ShadowNow = () => { project: string; commit: string; sourcesPermitted: boolean };
 export type ShadowResult = {
   schemaVersion: 'axal.shadow-analysis/1'; origin: 'synthetic'; published: false; grants: 'nothing';
   /** The code of the first problem, or null. Then there is no analysis, also when the script gave one. */
@@ -25,7 +25,7 @@ export const SHADOW_SYSTEM = [
  * Runs the whole path around a model with a script in its place: the task is admitted, the source has to be current and
  * permitted, the answer is checked claim by claim against the trace, and all of it is asked again before a result leaves.
  */
-export function shadowAnalysis(o: { trace: WorkflowTrace; task: unknown; driver: ScriptedDriver; overlap: Overlap; now: ShadowNow }): ShadowResult {
+export function shadowAnalysis(o: { /** The project of the trace. */ project: string; trace: WorkflowTrace; task: unknown; driver: ScriptedDriver; overlap: Overlap; now: ShadowNow }): ShadowResult {
   let asked = 0;
   const done = (refused: string | null, analysis: WorkflowAnalysis | null): ShadowResult => {
     const want = analysis ? analyseWorkflow(o.trace, { overlap: o.overlap }).claims.map((c) => c.subject) : null;
@@ -34,7 +34,8 @@ export function shadowAnalysis(o: { trace: WorkflowTrace; task: unknown; driver:
     return { ...body, digest: digestOf(body) };
   };
   const current = (): void => {
-    const { commit, sourcesPermitted } = o.now();
+    const { project, commit, sourcesPermitted } = o.now();
+    if (project !== o.project) throw new AxalError('PROJECT_MISMATCH', 'the sources belong to another project');
     if (sourcesPermitted !== true) throw new AxalError('SOURCE_DENIED', 'the sources may not be used now');
     if (commit !== o.trace.commit) throw new AxalError('SOURCE_STALE', 'the trace was read at another commit');
   };

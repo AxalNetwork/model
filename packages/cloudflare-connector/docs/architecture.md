@@ -1,6 +1,6 @@
 # Architecture
 
-**Status:** proposed, not independently reviewed. Issue #31. Interface version 3.0.0.
+**Status:** proposed, not independently reviewed. Issue #31. Interface version 3.1.0.
 
 One typed connector that any project can use to read its own Cloudflare configuration. It is read-only,
 works offline against a mock, and has never been run against a real account.
@@ -90,6 +90,8 @@ hostile host code.
 
 A field may be added in version 3.x. Removing one, or changing its meaning, needs version 4. Import only
 from `index.ts`, from `host-only.ts` in trusted host code, and from `host/index.ts` for the adapters of this repository.
+
+**Within 3.0:** `connector.binding` is new and optional. MCP sessions use it to tie cursors to a grant.
 
 **From 2.0 to 3.0:** operations, tools and answers stay the same. The host changes: a `budget` is required and is
 asked for each request, a manifest names its project and environment, host-only reads move to `host-only.ts`, and an
