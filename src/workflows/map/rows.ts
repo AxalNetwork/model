@@ -141,7 +141,7 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
   const callsOf = (body: Body): { pins: Pins; sure: boolean }[] => {
     const sites = origins.callsOf(body.id);
     if (!sites.length) return [{ pins: new Map(), sure: true }];
-    return sites.map(({ from, call }) => ({ pins: new Map([[body.id, { from, key: call.key }]]), sure: !call.conditional && !(call.caught && call.resumes) && !call.floating && !writes.some((effect) => effect.in === from && effect.ref.endByte <= call.place.startByte) }));
+    return sites.map(({ from, call }) => ({ pins: new Map([[body.id, { from, key: call.key }]]), sure: !call.conditional && !(call.caught && call.resumes) && !call.floating && !(body.facts.async && origins.bodies.get(from)?.facts.unawaited.includes(call.key)) && !writes.some((effect) => effect.in === from && effect.ref.endByte <= call.place.startByte) }));
   };
   const guardsOf = Map.groupBy(trace.guards, (guard) => `${guard.in}@${guard.ref.startByte}`);
   const stands = (body: Body, refusal: RefusalFact): boolean => {
@@ -281,6 +281,12 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
         slots.forEach((slot) => { if (slot.either === null && slot.inner === null) for (const origin of origins.resolve(body.id, slot.root, look.pins)) learn(origin, called(sql.table, slot.column!), look.sure); });
       }
     }
+    // `row.owner_id === uid` in a helper, where this call hands over the id of who asks, whatever the helper calls it.
+    for (const look of looks) if (look.denied.on === 'mark') for (const tie of look.body.facts.ties) {
+      if (tie.place.startByte !== look.denied.at || holderOf(tie.field) === null) continue;
+      const by = origins.resolve(look.body.id, tie.value.root, look.pins);
+      if (by.length && by.every((one) => one.kind === 'asker')) for (const origin of origins.resolve(look.body.id, tie.on, look.pins)) compared(origin, look.sure);
+    }
     for (const row of new Set([...selects.keys(), ...origins.pinned.keys()])) {
       const found = isHeld(row) ? null : origins.statement(row);
       if (found?.sql.op !== 'select') continue;
@@ -300,8 +306,22 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
     const places = row.flatMap((origin) => { const found = origin.kind === 'row' ? origins.statement(origin.row) : null; return found ? [found] : []; });
     return places.length && bodies.some((body) => body.facts.refusals.some((refusal) => refusal.condition !== null && !NOTHING.test(refusal.condition) && refusal.reads.some((place) => places.some((found) => found.body === body && place.startByte <= found.sql.at && found.sql.at <= place.endByte)))) ? ['a refusal reads this row, and what it compares was not recognized'] : [];
   };
+  /** The refusal rests on a function that compares a holder with something, so its `!found` is more than a record that is not there. */
+  const comparesBehind = (guard: WorkflowTrace['guards'][number]): boolean => {
+    const body = origins.bodies.get(guard.in);
+    const refusal = body?.facts.refusals.find((one) => one.place.startByte === guard.ref.startByte);
+    return [...(refusal?.decidedBy ?? []), ...(refusal?.inputs ?? [])].some((key) => (body!.targets.get(key) ?? []).some((edge) => edge.to !== null && (origins.bodies.get(edge.to)?.facts.ties.length ?? 0) > 0));
+  };
+  /** Somebody can be refused in this part of a function: there, or by an error of what it calls. */
+  const refuses = (body: Body, part: Body['facts']['place'] | null, depth = 4): boolean => {
+    const inside = (place: Body['facts']['place']): boolean => part === null || (part.startByte <= place.startByte && place.endByte <= part.endByte);
+    return body.facts.refusals.some((one) => inside(one.place) && (part !== null || one.thrown) && one.shown.sure.length + one.shown.open.length > 0)
+      || (depth > 0 && body.facts.calls.some((call) => inside(call.place) && (body.targets.get(call.key) ?? []).some((edge) => { const to = edge.to === null ? undefined : origins.bodies.get(edge.to); return to !== undefined && refuses(to, null, depth - 1); })));
+  };
+  /** The change stands in a `finally` or a `catch`, and what it follows holds a refusal. */
+  const inFinally = (effect: WorkflowTrace['effects'][number]): boolean => bodies.some((body) => body.facts.finals.some(({ tried, after }) => [effect.ref, ...effect.chain].some((ref) => body.id.startsWith(`${ref.path}#`) && after.startByte <= ref.startByte && ref.endByte <= after.endByte) && refuses(body, tried)));
   // A token against forged requests, and the 404 of a record that is not there, say nothing about who may act on one that is.
-  const doubtful = trace.guards.filter((guard) => guard.kind === 'authorization' && !/csrf/i.test(guard.condition ?? '') && !(guard.status === 404 && !guard.basis.length && NOTHING.test(guard.condition ?? '')));
+  const doubtful = trace.guards.filter((guard) => guard.kind === 'authorization' && !/csrf/i.test(guard.condition ?? '') && !(guard.status === 404 && !guard.basis.length && NOTHING.test(guard.condition ?? '') && !comparesBehind(guard)));
   /** The row that an insert can change is found by something of who asks, or its holder is compared. */
   const mayChange = (body: Body, sql: SqlFactOf, table: string | null, given: Slot[]): boolean => {
     const tied = new Set(given.filter((slot) => TIES.includes(standing(body, table, slot).standing)).map((slot) => slot.column!));
@@ -333,6 +353,9 @@ export async function rowTies(trace: WorkflowTrace, options: { graph: Graph; sou
     const result = (verdict: RowVerdict, open: string[], lost: Lost[] = []): RowTie => ({ ...base, verdict, values, evidence: open.length ? 'incomplete' : 'complete', open: [...new Set(open)], lost });
     if (effect.op === 'insert' && sql.upsert && !mayChange(body, sql, effect.target, given)) { const why = `it can change a row that is already there under the same ${sql.upsert.key?.join(', ') || 'key'}, whose holder is not compared`; return result('unsettled', [why], [{ ...part(why), kind: 'identity' }]); }
     if (effect.op === 'insert' ? values.length > 0 && values.every((value) => TIES.includes(value.standing) || value.standing === 'fixed') && values.some((value) => TIES.includes(value.standing)) : holds(slots, values)) {
+      // What needs no check, such as the id of who asks in the statement itself, holds there too.
+      const alone = values.map((value) => (value.standing === 'checked' ? { ...value, standing: 'unknown' as const } : value));
+      if (!(effect.op === 'insert' ? alone.every((value) => value.standing !== 'unknown') : holds(slots, alone)) && inFinally(effect)) { const why = 'it stands in a `finally` or a `catch`, which also runs after a refusal'; return result('unsettled', [why], [{ ...part(why), kind: 'branch' }]); }
       // Whom the new row belongs to is known. What else it points to may be somebody else's.
       const beside = effect.op !== 'insert' || !named.length ? [] : given.filter((slot) => !named.includes(slot) && LINK.test(slot.column!) && !ACTOR.test(slot.column!)).map((slot) => standing(body, effect.target, slot)).filter((value) => !TIES.includes(value.standing) && value.standing !== 'fixed');
       return result('held', beside.map((value) => `the new row also points to something by ${value.column}, and no check of that was shown`));

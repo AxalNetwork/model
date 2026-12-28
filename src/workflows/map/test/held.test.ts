@@ -143,8 +143,60 @@ const CASES: Record<string, [held: boolean, body: string]> = {
   thrownState: [false, `${S} const mine = ${MINE()}; try { if (!mine) throw new HTTPException(409, { message: 'gone' }); } catch (e) { console.log(e); } ${DEL(A)}`],
   thrownPlain: [false, `${S} const mine = ${MINE()}; try { if (!mine) throw new Error('nothing here'); } catch (e) { console.log(e); } ${DEL(A)}`],
   memberOfCompany: [true, `${S} ${GUARD} ${DEL(P, 'DELETE FROM company_notes WHERE company_id = ?')}`],
+  // Not everybody who lacks the row is refused
+  butBanned: [false, `${S} const mine = ${MINE()}; if (!mine && !user.banned) ${NO}; ${DEL(A)}`],
+  butFree: [false, `${S} const mine = ${MINE()}; if (!mine && user.plan !== 'free') ${NO}; ${DEL(A)}`],
+  butMember: [false, `${S} const mine = ${MINE()}; if (!mine && user.role !== 'member') ${NO}; ${DEL(A)}`],
+  butListed: [false, `${S} const mine = ${MINE()}; if (!mine && !['admin', 'member'].includes(user.role)) ${NO}; ${DEL(A)}`],
+  butGuest: [false, `${S} const mine = ${MINE()}; if (!mine && !isGuest(user)) ${NO}; ${DEL(A)}`],
+  butQuota: [false, `${S} const mine = ${MINE()}; if (!mine && !hasQuota(user)) ${NO}; ${DEL(A)}`],
+  butBlocked: [false, `${S} const row = await loadRow(c.env, ${A}); if (row.owner_user_id !== user.id && !isBlocked(user, row)) return c.json({ code: 'forbidden' }, 403); ${DEL('row.id')}`],
+  butActive: [false, `${S} const row = await loadRow(c.env, ${A}); if (row.owner_user_id !== user.id && !isActive(user, row)) return c.json({ code: 'forbidden' }, 403); ${DEL('row.id')}`],
+  butNotAdmin: [false, `${S} const mine = ${MINE()}; if (!mine && !isNotAdmin(user)) ${NO}; ${DEL(A)}`],
+  butSet: [true, `${S} const mine = ${MINE()}; const role = user.role; if (!mine && !ADMIN_ROLES.includes(role)) ${NO}; ${DEL(A)}`],
+  butEditor: [true, `${S} const row = await loadRow(c.env, ${A}); if (row.owner_user_id !== user.id && !canEdit(user, row)) return c.json({ code: 'forbidden' }, 403); ${DEL('row.id')}`],
+  butFreeMark: [false, `${S} const row = await loadRow(c.env, ${A}); if (row.owner_user_id !== user.id && user.plan !== 'free') return c.json({ code: 'forbidden' }, 403); ${DEL('row.id')}`],
+  butAdmin: [true, `${S} const mine = ${MINE()}; if (!mine && user.role !== 'admin') ${NO}; ${DEL(A)}`],
+  butAdmins: [true, `${S} const mine = ${MINE()}; if (!mine && !['admin', 'staff'].includes(String(user.role).toLowerCase())) ${NO}; ${DEL(A)}`],
+  butIsAdmin: [true, `${S} const mine = ${MINE()}; if (!mine && !user.is_admin && !isStaff(user)) ${NO}; ${DEL(A)}`],
+  defaultCase: [false, `${S} const b = await c.req.json(); const mine = ${MINE()}; switch (b.kind) { case 'one': break; default: if (!mine) ${NO}; } ${DEL(A)}`],
+  // A refusal that a promise swallows, and a write that runs whatever was refused
+  allSettled: [false, `${S} await Promise.allSettled([mustOwn(c.env, ${A}, user.id)]); ${DEL(A)}`],
+  promiseAny: [false, `${S} await Promise.any([mustOwn(c.env, ${A}, user.id), Promise.resolve()]); ${DEL(A)}`],
+  promiseRace: [false, `${S} await Promise.race([mustOwn(c.env, ${A}, user.id), Promise.resolve()]); ${DEL(A)}`],
+  thenSecond: [false, `${S} await mustOwn(c.env, ${A}, user.id).then(() => 1, () => 0); ${DEL(A)}`],
+  keptSettled: [false, `${S} const own = mustOwn(c.env, ${A}, user.id); await Promise.allSettled([own]); ${DEL(A)}`],
+  keptCaught: [false, `${S} const own = mustOwn(c.env, ${A}, user.id); await own.catch(() => null); ${DEL(A)}`],
+  keptAwaited: [true, `${S} const own = mustOwn(c.env, ${A}, user.id); await own; ${DEL(A)}`],
+  allHelper: [true, `${S} await Promise.all([mustOwn(c.env, ${A}, user.id)]); ${DEL(A)}`],
+  finallyHelper: [false, `${S} try { await mustOwn(c.env, ${A}, user.id); } finally { ${DEL(A)} }`],
+  finallyInline: [false, `${S} try { const mine = ${MINE()}; if (!mine) ${NO}; } finally { ${DEL(A)} }`],
+  finallyCalled: [false, `${S} try { await mustOwn(c.env, ${A}, user.id); } finally { await drop(c.env, ${A}); }`],
+  finallyThen: [false, `${S} await mustOwn(c.env, ${A}, user.id).finally(async () => { ${DEL(A)} });`],
+  catchWrite: [false, `${S} try { await mustOwn(c.env, ${A}, user.id); } catch { ${DEL(A)} return c.json({ code: 'gone' }, 404); }`],
+  keptLate: [false, `${S} const own = mustOwn(c.env, ${A}, user.id); ${DEL(A)} await own;`],
+  finallyAfter: [true, `${S} try { await mustOwn(c.env, ${A}, user.id); } finally { console.log('done'); } ${DEL(A)}`],
+  finallyBefore: [true, `${S} await mustOwn(c.env, ${A}, user.id); try { console.log('go'); } finally { ${DEL(A)} }`],
+  finallyOwn: [true, `${S} try { await mustOwn(c.env, ${A}, user.id); } finally { ${DEL(`${A}, user.id`, 'DELETE FROM research_answers WHERE id = ? AND owner_user_id = ?')} }`],
+  // An answer that is taken from a list by its position, and a parameter under another name
+  allPlace: [true, `${S} const [ok, x] = await Promise.all([canReadProject(c.env, ${P}, user), findMember(c.env, user.id)]); if (!ok) return c.json({ code: 'project_not_found' }, 404); console.log(x); ${DEL(P, 'DELETE FROM research_answers WHERE project_id = ?')}`],
+  allPlaceOwn: [true, `${S} const [x, ok] = await Promise.all([findMember(c.env, user.id), isOwn(c.env, ${A}, user.id)]); if (!ok) ${NO}; console.log(x); ${DEL(A)}`],
+  allPlaceOther: [false, `${S} const [x, ok] = await Promise.all([findMember(c.env, user.id), isOwn(c.env, ${A}, user.id)]); if (!x) ${NO}; console.log(ok); ${DEL(A)}`],
+  uidParam: [true, `${S} const ok = await ownBy(c.env, ${A}, user.id); if (!ok) ${NO}; ${DEL(A)}`],
+  uidParamOther: [false, `${S} const ok = await ownBy(c.env, ${A}, c.req.query('u')); if (!ok) ${NO}; ${DEL(A)}`],
 };
 const HELPERS = `
+function isGuest(user) { return user.kind === 'guest'; }
+function hasQuota(user) { return user.quota > 0; }
+function isBlocked(user, row) { return row.blocked === user.kind; }
+const ADMIN_ROLES = ['admin', 'staff'];
+function isActive(user, row) { return row.state !== user.kind; }
+function isNotAdmin(user) { return user.role !== 'admin'; }
+function canEdit(user, row) { return row.editor_user_id === user.id; }
+function isStaff(user) { return user.role === 'staff'; }
+async function isOwn(env, id, userId) { const row = await env.DB.prepare('SELECT id FROM research_answers WHERE id = ? AND owner_user_id = ?').bind(id, userId).first(); return !!row; }
+async function ownBy(env, id, uid) { const row = await env.DB.prepare('SELECT owner_user_id FROM research_answers WHERE id = ?').bind(id).first(); if (!row) return false; return row.owner_user_id === uid; }
+async function drop(env, id) { await env.DB.prepare('DELETE FROM research_answers WHERE id = ?').bind(id).run(); }
 async function mustOwn(env, id, userId) { const row = await env.DB.prepare('SELECT id FROM research_answers WHERE id = ? AND owner_user_id = ?').bind(id, userId).first(); if (!row) throw new Error('Unauthorized'); return row; }
 async function loadOwn(env, id, userId) { const row = await env.DB.prepare('SELECT id FROM research_answers WHERE id = ? AND owner_user_id = ?').bind(id, userId).first(); if (!row) return { ok: false, code: 'answer_not_found' }; return { ok: true, row }; }
 async function nullOwn(env, id, userId) { const row = await env.DB.prepare('SELECT id FROM research_answers WHERE id = ? AND owner_user_id = ?').bind(id, userId).first(); if (!row) return null; return row; }
@@ -178,7 +230,7 @@ const { graph } = await bench.build(tree, { conventions });
 const options = { graph, source: blobsOf(tree) };
 const of = async (name: string): Promise<RowTie> => (await rowTies(await traceWorkflow({ method: 'POST', path: `/api/research/10/answers/1/${name}` }, options), options)).rows.at(-1)!;
 /** Near misses that are still called held, each with its reason in docs/workflows/VALUES.md. One that gets better has to leave this list. */
-const LIMITS = ['bookmarkSub', 'loopEmpty', 'memberElsewhere'];
+const LIMITS = ['bookmarkSub', 'loopEmpty', 'memberElsewhere', 'keptLate'];
 
 test('held with complete evidence is said only where the source shows it', async () => {
   const got: string[] = [], missed: string[] = [], sure: string[] = [];
@@ -190,7 +242,7 @@ test('held with complete evidence is said only where the source shows it', async
     if (!held && ['no-check', 'other-value', 'role-only'].includes(row.verdict) && row.evidence === 'complete') sure.push(name);
     if (row.evidence === 'incomplete') assert.ok(row.open.length > 0, name);
   }
-  assert.equal(Object.keys(CASES).length, 112);
+  assert.equal(Object.keys(CASES).length, 150);
   assert.deepEqual([missed, got], [[], LIMITS]);
   assert.deepEqual(sure, SURE);
 });

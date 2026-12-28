@@ -11,7 +11,8 @@ A value that chooses the row is who asks, or it was compared and somebody who fa
 | Condition | Near miss that is not `held` |
 | --- | --- |
 | The refusal is sure to meet whoever lacks the row. Every test on the way to it is worked out for that person | `!mine && body.strict`, `if (mine) return 403`, `!body.title \|\| used`, a `case` |
-| It comes before the write, ends the request, and nothing swallows it | A `return` in a callback, a `catch` that goes on |
+| Whoever else the refusal lets through has a right that is seen to be one: a staff role, `isStaff(user)`, `canEdit(user, row)` | `!mine && user.plan !== 'free'`, `!mine && !user.banned`, `!mine && !isGuest(user)` |
+| It comes before the write, ends the request, and nothing swallows it | A `return` in a callback, a `catch` that goes on, `Promise.allSettled`, `any` or `race`, a second function of `.then`, a write in the `finally` or the `catch` |
 | The caller uses what the helper says, and waits for it. "No" can be nothing, `ok: false` or a word | `!canRead(…)` without `await`, `!result` for `{ ok: false }` |
 | It was this call of the helper | `load(a)` is checked and `load(b)` is changed |
 | A person without the row gets no row | `COUNT(*)`, `EXISTS`, `.all()`, a list from `Promise.all` |
@@ -21,26 +22,29 @@ A value that chooses the row is who asks, or it was compared and somebody who fa
 | The two columns name the same thing. A foreign key of the column decides before a similar name | `target_id` in two tables, the keys of `companies` and `projects` |
 
 If one of them is not shown, the row is `unsettled`, or the verdict has incomplete evidence and `open` says why. A new row that is the caller's and points to another record that nobody checked stays `held`, with incomplete evidence.
-[112 handlers](../../src/workflows/map/test/held.test.ts) pin this, 89 of them from an independent reading that found 51 of 82 near misses wrongly `held`.
+[150 handlers](../../src/workflows/map/test/held.test.ts) pin this, 89 of them from an independent reading that found 51 of 82 near misses wrongly `held`.
 
 ## Stricter rules, before and after
 
-StudioOS at the same commit and graph as below: every fourth changing endpoint, 701 of 2,804 (`sweep 0/4`). The other three quarters were not measured with the final rules.
+StudioOS at the same commit and graph as below: every fourth changing endpoint, 701 of 2,804 (`sweep 0/4`). The other three quarters were not measured with the final rules. "Last corrections" are those after a second review: rights that are seen to be one, swallowed promises, and writes in a `finally`.
 
 | | `held` | of it with complete evidence | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Updates and deletes before | 884 | 884 | 135 | 224 | 19 | 102 | 507 |
 | Updates and deletes after following | 789 | 789 | 135 | 226 | 24 | 92 | 605 |
+| Updates and deletes after the last corrections | 768 | 768 | 135 | 228 | 24 | 94 | 622 |
 | New rows before | 1,270 | 1,270 | 0 | 223 | 40 | 179 | 1,346 |
 | New rows after following | 810 | 578 | 0 | 231 | 30 | 161 | 1,826 |
+| New rows after the last corrections | 795 | 564 | 0 | 234 | 34 | 162 | 1,833 |
 
-**`held` with complete evidence fell by 11% for updates and deletes, and by 54% for new rows.** That is meant. These rows are not shown to be wrong; their check is not shown.
+**`held` with complete evidence fell by 13% for updates and deletes, and by 56% for new rows.** That is meant. These rows are not shown to be wrong; their check is not shown.
 
+- The last corrections took complete `held` from 35 rows, 29 of them now `unsettled`, and gave it to none. The list below was counted before them.
 - 592 rows went from `held` to `unsettled`. The most frequent reason, for 363 of them, is a project that was compared without a refusal that this tool could follow. One pattern behind it is a scope helper that is given its check as an argument.
 - 52 went to `role-only` or `no-check`, 51 of them new rows; an actor column alone no longer makes a row the caller's. 51 of them have incomplete evidence.
 - 232 new rows stay `held` with incomplete evidence, because they also point to a record that no check was shown for.
 - 89 rows are `held` now and were not before, 72 with complete evidence. Nobody has read them one by one. The caller's use of a helper's answer is read now, and a value is followed through the one call that is meant.
-- All 105 `other-value` and `no-check` changes of owned rows in this quarter have incomplete evidence. They are questions and not findings.
+- Of the 294 changes and new rows of owned tables that are `other-value` or `no-check` with the final rules, 293 have incomplete evidence. They are questions and not findings.
 - The sweep tables in [README.md](README.md#every-changing-endpoint-of-studioos) are from before these rules.
 
 ## Following values, before and after
@@ -147,8 +151,11 @@ The [tests](../../src/workflows/map/test/values.test.ts) pair constructs with a 
 - **Two rights in one test**, as in `!isOwner && !isMember`, hold the row only if both look at the same record.
 - **A helper that can answer with 401 is taken for the sign-in when what it returns cannot be followed**, also if it was asked for another person.
 - **A refusal inside a loop is taken to run.** With an empty list it does not.
+- **A promise that is kept in a name and awaited only after the write** counts as awaited, so its refusal comes too late and is not noticed.
+- **A right is known by its name.** Staff words and names such as `canEdit` are taken at their word when they are given the record; what they do is not read here. Any other field, role or call that exempts somebody leaves the row open, also where it is a real right.
+- **A checked row that is changed in a `finally` or a `catch`** is open when anything before it there can refuse, also if the check stood earlier.
 
-The first and the last two are still `held` with complete evidence. The test keeps them in a list of their own, which fails when one of them gets better.
+`bookmarkSub`, `loopEmpty`, `memberElsewhere` and `keptLate` in the test are the known forms that are still `held` with complete evidence. The test fails when one of them gets better. **The list is not proven to be full**: each review so far has found further forms.
 
 ## Limits of the method
 
