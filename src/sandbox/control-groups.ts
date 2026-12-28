@@ -63,6 +63,17 @@ export class ControlGroups {
     return { outOfMemory: event(memory, 'oom_kill') > 0, peakMemoryBytes: Number.isFinite(peak) ? peak : null, processLimitHits: event(read(this.#file(id, 'pids', 'pids.events')), 'max') };
   }
 
+  /** Kills everything in the group and keeps the group. False when something is still there afterwards. */
+  async empty(id: string): Promise<boolean> {
+    for (let round = 0; round < 200; round += 1) {
+      const pids = this.processes(id);
+      if (!pids.length) return true;
+      for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { /* it ended by itself */ } }
+      await pause(10);
+    }
+    return false;
+  }
+
   /** Kills everything in the group and removes it. False when something is still there afterwards. */
   async destroy(id: string): Promise<boolean> {
     for (let round = 0; round < 200; round += 1) {

@@ -1,0 +1,15 @@
+export interface Row { file: string; tests: number; failed: number; skipped: number }
+const count = (n: unknown): boolean => Number.isSafeInteger(n) && (n as number) >= 0;
+
+/** Why this run is no clean run. An empty list means that it is one. */
+export function verdict(status: number | null, rows: readonly Row[]): string[] {
+  const out: string[] = [];
+  if (status !== 0) out.push(`exit ${status}`);
+  for (const r of rows) {
+    if (![r.tests, r.failed, r.skipped].every(count)) { out.push(`${r.file}: malformed`); continue; }
+    if (r.tests === 0) out.push(`${r.file}: empty`);
+    if (r.failed > 0) out.push(`${r.file}: failed`);
+    if (r.skipped > 0) out.push(`${r.file}: skipped`);
+  }
+  return out;
+}

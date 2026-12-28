@@ -7,10 +7,11 @@ import { verifyManifest, type Manifest, type ManifestEntry } from './manifest.ts
 import type { LedgerEntry } from './revocations.ts';
 import { ledgerHead, verifyLedger } from './revocations.ts';
 import { evaluateRights } from './rights.ts';
+import type { HeldPage } from './parsers/types.ts';
 import type { RightsDecision } from './types.ts';
 
-export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[] };
-export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string };
+export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[]; /** The reader that made the passages, where it matters, and the pages it held back. For reviewers, never for the index text. */ parser?: string; held?: HeldPage[] };
+export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string; /** Set if no page at all could be used. */ held?: { revision: string; contentDigest: string; parser: string; pages: HeldPage[] } };
 
 class Barred extends Error {}
 
@@ -50,10 +51,14 @@ export async function ingest(input: {
       const digest = contentDigest(c.body);
       if (entry.contentDigest !== null && digest !== entry.contentDigest) { end('quarantined', 'digest_mismatch'); continue; }
       const parsed = parseContent(c);
-      if (!parsed.blocks.length) { end('quarantined', 'no_text'); continue; }
+      if (!parsed.blocks.length) {
+        end('quarantined', parsed.held?.length ? 'no_verified_page' : 'no_text');
+        if (parsed.held?.length) outcomes.at(-1)!.held = { revision: entry.revision, contentDigest: digest, parser: parsed.parser!, pages: parsed.held };
+        continue;
+      }
       const after = mayIndex(entry, digest);
       if (!after.allowed) { end('refused', `rights_${after.reason}`); continue; }
-      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed) });
+      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed), ...(parsed.parser ? { parser: parsed.parser, held: parsed.held ?? [] } : {}) });
       end('ingested', parsed.warnings.length ? 'with_warnings' : 'clean');
     } catch (e) {
       if (e instanceof Barred) { end('refused', e.message); continue; }

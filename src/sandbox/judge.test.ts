@@ -39,10 +39,15 @@ test('an inventory that could not judge is refused, and its digest does not give
   assert.equal(codeOf(() => checkInventory(inventory())), 'OK');
   const one = CASES[0]!;
   const bad: unknown[] = [
-    null, inventory([]), inventory(CASES, { salt: 'short' }), inventory(CASES, { extra: 1 }), inventory(CASES, { schemaVersion: 'axal.judge/2' }), inventory([one, one]), inventory([{ ...one, module: '../out.mjs' }]), inventory([{ ...one, module: 'src/run.sh' }]),
-    inventory([{ ...one, expect: { throws: {} } }]), inventory([{ ...one, expect: {} as never }]), inventory([{ ...one, args: [undefined] }]), inventory([{ ...one, expect: { returns: undefined } }]), inventory([{ ...one, id: ' ' }]), inventory([{ ...one, hint: 5 } as ExportCase]),
+    null, inventory([]), inventory(CASES, { salt: 'short' }), inventory(CASES, { extra: 1 }), inventory(CASES, { schemaVersion: 'axal.judge/2' }), inventory([one, { ...CASES[1]!, id: one.id }]), ...['../out.mjs', 'src/run.sh'].map((module) => inventory(CASES.map((c) => ({ ...c, module })))),
+    inventory([{ ...one, expect: { throws: {} } }, CASES[1]!]), inventory([{ ...one, expect: {} as never }, CASES[1]!]), inventory([{ ...one, args: [undefined] }, CASES[1]!]), inventory([{ ...one, expect: { returns: undefined } }, CASES[1]!]), inventory([{ ...one, id: ' ' }, CASES[1]!]), inventory([{ ...one, hint: 5 } as ExportCase, CASES[1]!]),
   ];
   for (const x of bad) assert.equal(codeOf(() => checkInventory(x as JudgeInventory)), 'SPEC_INVALID', JSON.stringify(x)?.slice(0, 200));
+  // One constant answer, or one error for everything, would pass each of these. So would an answer that was learned once.
+  const [, two] = CASES, same: JudgeCase[][] = [[one], [one, { ...two!, expect: one.expect }], [one, { ...two!, args: one.args }], [one, two!, { ...one, id: 'alone', export: 'other' }],
+    [one, two!].map((c) => ({ ...c, expect: { throws: { name: 'Error' } } }))];
+  for (const cases of same) assert.equal(codeOf(() => checkInventory(inventory(cases))), 'SPEC_INVALID', JSON.stringify(cases));
+  assert.equal(codeOf(() => checkInventory(inventory([one, { ...two!, expect: { throws: { name: 'Error' } } }]))), 'OK');
   assert.notEqual(inventoryDigest(inventory()), inventoryDigest(inventory(CASES, { salt: 't'.repeat(32) })));
 });
 
@@ -115,16 +120,16 @@ test('whatever a program prints or does, it is judged by its answers', { skip },
 test('the expected answers never enter the guest, and what the guest saw does not come back', { skip }, async () => {
   // This program returns everything that it can find out about the question.
   const spy = "import fs from 'node:fs'; const seen = JSON.stringify([process.argv, process.env, process.execArgv, fs.readdirSync('/', { recursive: true }).filter((p) => !p.startsWith('toolchain'))]); export const add = () => { console.log('I was asked something'); return seen.includes('unguessable-answer') ? 'found' : 'not found'; };";
-  const [blind, seen] = await Promise.all([judged(spy, [sum('asks', [1], 'not found'), sum('hides', [2], 'unguessable-answer')]), judged(spy, [sum('unguessable-answer', ['x'], 'not found')])]);
+  const [blind, seen] = await Promise.all([judged(spy, [sum('asks', [1], 'not found'), sum('hides', [2], 'unguessable-answer')]), judged(spy, [sum('unguessable-answer', ['x'], 'not found'), sum('other', ['y'], 'something else')])]);
   assert.deepEqual(blind.outcomes, ['passed', 'wrong']);
-  assert.deepEqual(seen.outcomes, ['passed'], 'the names of the cases stay outside as well');
+  assert.deepEqual(seen.outcomes, ['passed', 'wrong'], 'the names of the cases stay outside as well');
   assert.deepEqual([blind.answer.run?.output.stdout, blind.answer.run?.output.stderr], ['', '']);
 });
 
 test('a TypeScript module and a module that the change adds can be judged', { skip }, async () => {
-  const file = 'src/twice.ts', cases: ExportCase[] = [{ id: 'doubles', module: file, export: 'twice', args: [4], expect: { returns: 8 } }];
-  assert.deepEqual((await judged('export const twice = (n: number): number => n * 2;\n', cases, file)).outcomes, ['passed']);
-  assert.deepEqual((await judged(FIXED, cases)).outcomes, ['wrong']);
+  const file = 'src/twice.ts', cases: ExportCase[] = [{ id: 'doubles', module: file, export: 'twice', args: [4], expect: { returns: 8 } }, { id: 'doubles again', module: file, export: 'twice', args: [5], expect: { returns: 10 } }];
+  assert.deepEqual((await judged('export const twice = (n: number): number => n * 2;\n', cases, file)).outcomes, ['passed', 'passed']);
+  assert.deepEqual((await judged(FIXED, cases)).outcomes, ['wrong', 'wrong']);
 });
 
 test('the caller cannot choose, change or skip the cases', { skip }, async () => {
@@ -137,8 +142,15 @@ test('the caller cannot choose, change or skip the cases', { skip }, async () =>
   assert.equal(none.ok ? 'OK' : none.code, 'ARGUMENTS_INVALID', 'a judge without an inventory');
   // A store that hands out something else under this digest is not believed.
   const digest = inventoryDigest(inventory());
-  w.inventories.set(digest, inventory([sum('easy', [0, 0], 0)]));
+  w.inventories.set(digest, inventory([sum('easy', [0, 0], 0), sum('easy too', [1, 0], 1)]));
   const swapped = await w.run(id, { commandId: 'node.judge', files: [ADD], inventory: digest });
   assert.equal(swapped.ok ? 'OK' : swapped.code, 'ARGUMENTS_INVALID');
   await w.executor.destroy(id);
+});
+
+test('a returned value is no thrown error, and a long answer survives a module that logs', { skip }, async () => {
+  const link = 'src/link.mjs', ask = (id: string, args: unknown[], expect: ExportCase['expect']): ExportCase => ({ id, module: link, export: 'link', args, expect });
+  assert.deepEqual((await judged('export const link = (n) => { n.parent = n; return n; };', [ask('refuses a loop', [{}], { throws: { name: 'RangeError' } }), ask('other', [{ a: 1 }], { returns: 1 })], link)).outcomes, ['wrong', 'wrong']);
+  const long = 'x'.repeat(400_000), big = 'src/big.mjs', say = (id: string, n: number, returns: string): ExportCase => ({ id, module: big, export: 'big', args: [n], expect: { returns } });
+  assert.equal((await judged("export const big = (n) => { console.log('working'); return 'x'.repeat(n); };", [say('long', 400_000, long), say('short', 1, 'x')], big)).code, 'OK');
 });

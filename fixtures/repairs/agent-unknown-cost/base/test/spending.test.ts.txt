@@ -1,0 +1,7 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { spending } from '../src/spending.ts';
+
+test('nothing was spent before the first call', () => {
+  assert.deepEqual(spending([], 2, 10), { spentMicros: 0, mayContinue: true });
+});

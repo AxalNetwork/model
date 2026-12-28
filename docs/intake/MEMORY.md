@@ -50,6 +50,10 @@ dependencies and newer decisions. With the facts to hand it checks more:
 - **Is it genuine?** A decision must be signed, still stand, and come from someone who may take each of its actions. A review
   must be signed by an active principal with the review role. That principal must answer to another controller than the author,
   so two sessions of one account are never independent. The same holds for the author of the change that the lesson is about. `ReviewProofs` keeps the reviewers' signatures.
+  **Whoever admits a lesson or settles a conflict must be just as independent.** Someone with two accounts can no longer write with one and admit
+  with the other. The same holds for whoever approves a generation and whoever built it (`createdBy`), so a builder must be in the directory.
+  If a controller changes later, or a person leaves the directory, the lesson is hidden at the next read. For the
+  builder that is the whole generation, and the one before it is used if it still passes.
   A reviewer takes a review back with `withdraw`, signed as `revocation` over `withdrawalOf(review)`. That is final.
 - **May the source be used now?** The rights gate is asked for each source. A lapsed permission, a denial, another purpose, a
   new revision or a withdrawal by bytes hides the lesson. If the rights cannot be read, nothing is served.
@@ -102,7 +106,9 @@ safe one is left, lookups stop until a new generation is approved.
 - **Identity (#4).** `signedTrust` connects the policy engine. See below.
 - **Sealed cases (#5, #24).** The keeper of the sealed set runs `holdoutPort`, or makes a file of hashes with `SealedStore.holdout`.
   Without one of them no lesson can be staged.
-- **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file.
+- **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file. Its `origins` say where
+  a cached copy came from, down to the page. Pass `serves` of the index to `TaskCache.get` and `documentState` to the code state, so that a page that is held back
+  later takes the copy and the lesson with it.
 - **Code state (#8).** `symbolDigests` makes symbol digests from the code graph and the files of one commit. The
   caller supplies the current versions of dependencies and digests of decisions.
 

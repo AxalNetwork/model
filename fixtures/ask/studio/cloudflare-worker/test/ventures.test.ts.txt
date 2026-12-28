@@ -1,0 +1,7 @@
+import app from '../src/index.ts';
+import ventures from '../src/routes/ventures.ts';
+
+test('a stranger cannot change the stage', async () => {
+  expect((await app.request('/api/ventures/1/stage', { method: 'POST' })).status).toBe(404);
+  expect(ventures).toBeDefined();
+});

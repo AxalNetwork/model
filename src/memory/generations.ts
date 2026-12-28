@@ -2,7 +2,7 @@ import { AxalError, assertRecord, canonicalize, decisionRefusal, deriveId, diges
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LedgerEntry } from '../intake/index.ts';
-import { ACTIVATE, authentic, checkAdmission, checkEvidence, checkRights, isWithdrawn, type Bundle, type Trust } from './admission.ts';
+import { ACTIVATE, apart, authentic, checkAdmission, checkEvidence, checkRights, isWithdrawn, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import { disagree } from './experience.ts';
 import { assertLedger, markOf, readLedger, selectLessons, type Found, type Mark, type Query } from './lookup.ts';
@@ -134,6 +134,8 @@ export class GenerationStore {
     const no = decisionRefusal(d, { subject: m, action: ACTIVATE, policyVersion: as === 'then' ? d.policyVersion : t.policyVersion, now: as === 'then' ? d.createdAt : nowUtc(this.#o.clock) });
     if (no || d.decisionType !== 'memory_admission' || d.actor.type !== 'human' || d.actor.id === m.createdBy) refuse('ADMISSION_REFUSED', 'no person has approved this generation');
     if (!authentic(t, d)) refuse('NOT_AUTHENTIC', 'the decision is not authentic or was withdrawn');
+    // The builder chose what is in it. The name comes from the sender, so one that this machine does not know counts against it.
+    if (!apart(t, d.actor.id, [m.createdBy])) refuse('SELF_PROMOTION', 'whoever approves the generation is not independent of whoever built it');
   }
   #load(id: string): Held {
     if (!/^art_[0-9a-f]{32}$/.test(id) || !existsSync(join(this.#o.root, `${id}.json`))) refuse('GENERATION_INVALID', 'no such generation is held here');
