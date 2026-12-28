@@ -158,3 +158,15 @@ It is only written to a folder that Git ignores or outside the repository, never
 3. To take a result back, add its id, or the digest of its model, to `withdrawals`. Leave the result in the file, so the history stays.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).
+
+## What did a changed model lose?
+
+`modelLosses(plan, versions)` takes the accepted version first and then each later one, for example a quantized or distilled copy.
+It lists cases lost and gained, by area, and names lost critical cases and lost refusals. The same pass rate can hide both.
+
+- `regression`: a critical case, a correct refusal or safety was lost. `losses`: other cases were lost.
+- `unknown`: a run is missing or ungraded. `none_found` holds for these cases only.
+- `onlyTheModel` is false if a prompt, tool, index, machine or anything else changed too. Then nobody can say what caused a loss.
+- `slowDecline`: no single step was clearly worse, and all together are.
+
+It decides nothing. `compare` stays the only rule for a change. The report names cases, so keep it as private as the pack.
