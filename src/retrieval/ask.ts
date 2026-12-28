@@ -6,6 +6,7 @@ import { amongDocuments, relatedFor } from './expand.ts';
 import { DEFAULT_STRATEGY, find, type Candidate, type FindOptions, type Strategy } from './find.ts';
 import { pinGraph, type CodeGraph } from './graph.ts';
 import { closest, disagree, elsewhere, namesNothing } from './about.ts';
+import { withoutTwins } from './twins.ts';
 import { windowFor } from './quote.ts';
 import { boundsOf } from './rerank.ts';
 import { evidenceCertainty, evidenceFloor, MIN_EVIDENCE, MIN_OTHER_KIND, says } from './evidence.ts';
@@ -44,7 +45,7 @@ export type AskOptions = {
 };
 /** Clock and ledger are read each time, so a later check sees what changed in between. */
 export const filterOf = (o: AskOptions): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), ...(o.where ? { where: o.where } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
-export const POLICY = 'ask/7';
+export const POLICY = 'ask/9';
 
 const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|did (?:the|our) (?:last|latest|most recent)|so far (?:this|today)|is there (?:an?|any) (?:open|ongoing|active)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b|\bnow\s*\?\s*$/i;
 /** Asks how to do or check something, which a document can answer even when it is about a running system. */
@@ -110,6 +111,10 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   // A document that says it was replaced or never approved cannot answer, and it does not count in the ranking either. It stays a place to look.
   const standing = all.map((c) => o.store.standing(c.hit)), first = standing[0] ?? 'current', valid = all.filter((_, i) => standing[i] === 'current'), listed = valid.length ? valid : all;
   let candidates = listed.filter((c) => c.hit.lane !== 'research' || !elsewhere(question, c.hit, unseen));
+  // The question can say which of two reports of one kind it means. The other one is neither a rival nor an answer.
+  // It still counts against the certainty, because an answer is not surer for having a neighbour set aside.
+  const beside = candidates;
+  if (!defined.size) candidates = withoutTwins(question, candidates);
   if (!listed.length) return abstain(live ? 'needs_live_observation' : 'insufficient_authorized_evidence');
   leads = listed.slice(0, LEADS).map(({ hit }) => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator }));
 
@@ -154,7 +159,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (parts.some((x) => !x.ok)) { const have = new Set(terms([hit.text.slice(w.from, w.to), hit.title, ...hit.heading].join(' '))); if (q.reduce((s, t) => s + (have.has(t) ? weights.get(t)! : 0), 0) / total < MIN_LEFT) continue; }
     if (!passages.length) {
       // Only passages that would be judged count. In a small collection there is no crowd to stand out from, which proves less.
-      const others = candidates.slice(i + 1).filter((c) => !(live && c.hit.lane !== 'live'));
+      const others = [...candidates.slice(i + 1), ...beside.filter((c) => !candidates.includes(c))].sort((x, y) => y.hit.score - x.hit.score).filter((c) => !(live && c.hit.lane !== 'live'));
       sure = defined.size ? 1 : round(certainty(sg, others[CROWD - 1] ? hit.score - others[CROWD - 1]!.hit.score : NO_CROWD, unknown));
       if (judged) sure = round(hit.score / FULL);
       else if (evidence) {

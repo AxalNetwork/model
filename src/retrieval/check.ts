@@ -5,7 +5,8 @@ import { related } from './expand.ts';
 import { find, type FindOptions } from './find.ts';
 import { fitsKind, kindOf, type Kind } from './kind.ts';
 import { givesAmount } from './rank.ts';
-import { isCode } from './relation.ts';
+import { isCode } from './source-text.ts';
+import { withoutTwins } from './twins.ts';
 import type { LedgerEntry } from '../intake/index.ts';
 import type { Filter, Hit, Reader } from './store.ts';
 import { identifiers, properNames, sentences, terms } from './text.ts';
@@ -88,7 +89,7 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return refused('revocation_state_unavailable'); }
   const { candidates, weights } = await find(question, f, { ...o, fresh: filter }), live = needsLive(question);
-  const rivals = candidates.slice(0, 12).filter((c) => o.store.standing(c.hit) === 'current').flatMap(({ hit }) => sentences(hit.text).map((s): Citation => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator, quote: s.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest })));
+  const rivals = withoutTwins(question, candidates).slice(0, 12).filter((c) => o.store.standing(c.hit) === 'current').flatMap(({ hit }) => sentences(hit.text).map((s): Citation => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator, quote: s.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest })));
   const kept: Checked['kept'] = [], dropped: Checked['dropped'] = [], conflicts: Conflict[] = [];
   let open = false;
   for (const claim of claims) {

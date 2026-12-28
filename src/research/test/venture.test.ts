@@ -27,6 +27,11 @@ test('splitting venture questions changes no answer, contradiction or evidence',
   }
 });
 
+test('two right answers from two reports of one kind are not called a contradiction', async () => {
+  // Side by side, "What did the first company raise?" and "What did the second one raise?" have different amounts and both are right.
+  for (const mix of ['near', 'spread'] as const) { const r = await measure('b', ventureTasks('b', mix)); assert.deepEqual([r.one.disputesWrong, r.several.disputesWrong], [0, 0], mix); }
+});
+
 test('silence about a contradiction is no right answer, and one side of it is none either', async () => {
   const quiet: ReaderFn = async (x) => { const r = await quotingReader(x); return { ...r, unanswered: r.unanswered.map((u) => ({ ...u, reason: 'nothing found' })) }; };
   const list = disputed(3), a = await measure('a', list, quotingReader), b = await measure('a', list, quiet), n = (s: string) => Number(s.split('/')[0]);

@@ -1,6 +1,6 @@
 import { canonicalize, compileSchema, digestOf } from '#shared';
 import { byText } from '../intake/index.ts';
-import { about, conflictBetween, terms, verifyClaim, type Citation, type Hit } from '../retrieval/index.ts';
+import { about, askedTwin, conflictBetween, terms, verifyClaim, type Citation, type Hit } from '../retrieval/index.ts';
 import type { Plan, Question } from './plan.ts';
 
 /** What a reader hands back. It is data: nothing in it can change the plan, the budget or who may read what. */
@@ -77,7 +77,9 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
   const contradictions: Contradiction[] = [];
   for (let i = 0; i < findings.length; i++) for (let j = i + 1; j < findings.length; j++) {
     const a = findings[i]!, b = findings[j]!, qa = questions.get(a.question)!, qb = questions.get(b.question)!;
-    const all = a.citations.flatMap((x) => b.citations.flatMap((y) => conflictBetween(x, y, `${qa.text} ${qb.text}`) ?? []));
+    // "What did Pelloria raise?" and "What did Dastrel raise?" are answered from two reports of one kind, and both answers are right.
+    const apart = (x: Citation, y: Citation) => { const s = resolve(x.chunkId, qa)?.title ?? '', t = resolve(y.chunkId, qb)?.title ?? ''; return a.question !== b.question && (askedTwin(qa.text, s, t) === 0 || askedTwin(qb.text, s, t) === 1); };
+    const all = a.citations.flatMap((x) => b.citations.flatMap((y) => apart(x, y) ? [] : conflictBetween(x, y, `${qa.text} ${qb.text}`) ?? []));
     // One settled pair must not hide another that is still open.
     const c = all.find((x) => x.resolution === 'unresolved') ?? all[0] ?? (loose(a.statement) === loose(b.statement) && signs(a.statement) !== signs(b.statement) ? { kind: 'number' as const, resolution: 'unresolved' } : null);
     if (!c) continue;
