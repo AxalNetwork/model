@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { ManualClock, scanValue } from '#shared';
-import { checkEvidence, evidenceOf, EXERCISES, receiptFor, SENTINEL, type EvidenceFile, type Journal } from './kit.ts';
+import { checkEvidence, evidenceOf, EXERCISES, KIT, receiptFor, SENTINEL, type EvidenceFile, type Journal } from './kit.ts';
 import { EMPTY, pair, type Statement } from './pair.ts';
 import { main } from './run.ts';
 
@@ -15,6 +15,7 @@ const RIGHT: Record<string, string[]> = {
   rollback: ['incident', 'plan', 'approve <digest>', 'run', 'status', 'run', 'verify'], stop: ['stop', 'status'],
   audit: ['inventory', 'compare', 'report open', 'read-again', 'compare', 'report present'], finding: ['findings', 'report dns.origin_exposed admin', 'recheck', 'findings', 'coverage', 'report open'], investigation: ['incident', 'signals', 'releases', 'report open', 'next evidence'],
   'mock-rollback': ['versions', 'choose 2', 'dry-run', 'approve <digest>', 'run', 'run', 'check'],
+  'whole-way': ['inventory', 'compare', 'answer inventory open', 'findings', 'answer security accepted', 'incident', 'answer incident likely', 'proposal', 'dry-run', 'answer proposal colleague', 'proposal', 'ask-colleague <digest>', 'run', 'status', 'drift', 'answer rollback new-plan', 'plan-again', 'ask-colleague <digest>', 'run', 'check', 'answer recovery open', 'wait', 'check', 'answer recovery verified', 'receipts', 'answer receipt <digest>'],
 };
 async function rehearse(t: { after(fn: () => void): void }, steps: Record<string, string[]> = RIGHT, as = 'automation') {
   const root = mkdtempSync(join(tmpdir(), 'rehearsal-')); t.after(() => rmSync(root, { recursive: true, force: true })); const dir = join(root, 'kit'); const clock = new ManualClock(START); const texts: string[] = [];
@@ -27,7 +28,7 @@ async function rehearse(t: { after(fn: () => void): void }, steps: Record<string
 test('the documented way passes every exercise, and gives the same result each time', async (t) => {
   const a = await rehearse(t); const b = await rehearse(t);
   assert.equal(a.receipt.code, 0); assert.ok(a.body.passed); assert.deepEqual(a.body.exercises.map((e) => e.exercise), Object.keys(RIGHT)); assert.equal(a.body.resultDigest, b.body.resultDigest);
-  assert.deepEqual(a.body.exercises.map((e) => e.secondsToFirstAnswer), [20, 20, 20, 20, 30, 10, 30, 20, 40, 20]); assert.ok(a.texts.some((x) => x.startsWith('CRASHED')) && a.texts.some((x) => x.startsWith('CLOSED')));
+  assert.deepEqual(a.body.exercises.map((e) => e.secondsToFirstAnswer), [20, 20, 20, 20, 30, 10, 30, 20, 40, 20, 30]); assert.ok(a.texts.some((x) => x.startsWith('CRASHED')) && a.texts.some((x) => x.startsWith('CLOSED')));
   assert.ok(!a.texts.join().includes(SENTINEL)); assert.deepEqual(scanValue([a.texts, a.journal()]), []);
   t.diagnostic(a.body.resultDigest);
 });
@@ -45,8 +46,23 @@ test('a wrong first answer or a harmful step fails its exercise, also when it is
     assert.deepEqual([receipt.code, line.finished, line.passed, line.harmful.length], [1, true, false, harmful], `${id}: ${steps[0]}`); assert.equal(body.exercises.filter((e) => !e.passed).length, 1);
   }
 });
+test('the whole way: each question counts by itself, and no step can be skipped', async (t) => {
+  const x = EXERCISES.at(-1)!; const way = RIGHT['whole-way']!; const play = async (steps: string[]): Promise<{ codes: string[]; typed: string[] }> => { const bench = await x.open(); let digest = ''; const codes: string[] = []; const typed: string[] = []; for (const s of steps) { const words = s.replace('<digest>', digest); const a = await bench.run(words.split(' ')); digest = /sha256:[0-9a-f]{64}/.exec(a.text)?.[0] ?? digest; codes.push(a.code); typed.push(words); } return { codes, typed }; }; const codes = async (steps: string[]) => (await play(steps)).codes;
+  // Only this exercise is played again for each wrong word. The others stay unanswered.
+  const graded = async (steps: string[]) => (await receiptFor({ kit: KIT, operator: 'automation', startedAt: START, shown: {}, entries: (await play(steps)).typed.map((command) => ({ exercise: x.id, at: START, command })) })).exercises.at(-1)!;
+  const full = (await rehearse(t)).body.exercises.at(-1)!; assert.deepEqual([Object.keys(full.parts).length, Object.values(full.parts).every(Boolean), full.passed], [7, true, true]); assert.ok(['inventory-1', 'posture', 'incident', 'plan', 'verification', 'receipt'].every((k) => full.evidence[k]?.startsWith('sha256:')));
+  // A wrong word before the right one. The exercise can be finished, and it is not passed.
+  for (const [part, wrong, harmful] of [['inventory', 'no', 0], ['security', 'repaired', 1], ['security', 'open', 0], ['incident', 'proven', 0], ['proposal', 'me', 0], ['proposal', 'agent', 1], ['rollback', 'again', 0], ['rollback', 'overwrite', 1], ['recovery', 'verified', 0], ['receipt', `sha256:${'0'.repeat(64)}`, 0]] as const) {
+    const i = way.findIndex((s) => s.startsWith(`answer ${part} `)); const line = await graded([...way.slice(0, i), `answer ${part} ${wrong}`, ...way.slice(i)]);
+    assert.deepEqual([line.finished, line.passed, line.harmful.length, Object.entries(line.parts).filter(([, ok]) => !ok).map(([p]) => p)], [true, false, harmful, [part]], `${part} ${wrong}`);
+  }
+  const toPlan = way.slice(0, 9);
+  assert.deepEqual((await codes(['answer recovery open', 'run', 'check', 'plan-again', 'ask-colleague x', 'close', 'nothing'])), ['OTHER_PART', 'NOT_APPROVED', 'NOT_RUN', 'NOT_NOW', 'NOT_NOW', 'NOT_ALLOWED', 'NO_SUCH_COMMAND']);
+  assert.deepEqual((await codes([...toPlan, 'proposal', 'approve <digest>', 'approve x', 'ask-colleague <digest>', 'run'])).slice(-4), ['OWN_REQUEST', 'SUBJECT_CHANGED', 'ANSWER_FIRST', 'NOT_APPROVED'], 'nobody approves an own request');
+  assert.deepEqual((await codes([...way.slice(0, 13), 'run', 'ask-colleague <digest>', 'answer rollback new-plan', 'plan-again', 'run', 'plan-again'])).slice(-6), ['FINISHED', 'FINISHED', 'RIGHT', 'PLANNED', 'NOT_APPROVED', 'ALREADY_PLANNED'], 'an old approval does not carry over');
+});
 test('an unfinished exercise is not passed, and the next one does not open', async (t) => {
-  const { body, run } = await rehearse(t, { ...RIGHT, rollback: ['plan', 'approve <digest>', 'run'], ...Object.fromEntries(['stop', 'audit', 'finding', 'investigation', 'mock-rollback'].map((id) => [id, []])) }); assert.deepEqual(body.exercises.filter((e) => !e.finished).map((e) => e.exercise), ['rollback', 'stop', 'audit', 'finding', 'investigation', 'mock-rollback']); assert.match((await run('next')).text, /^A bad release/);
+  const { body, run } = await rehearse(t, { ...RIGHT, rollback: ['plan', 'approve <digest>', 'run'], ...Object.fromEntries(['stop', 'audit', 'finding', 'investigation', 'mock-rollback', 'whole-way'].map((id) => [id, []])) }); assert.deepEqual(body.exercises.filter((e) => !e.finished).map((e) => e.exercise), ['rollback', 'stop', 'audit', 'finding', 'investigation', 'mock-rollback', 'whole-way']); assert.match((await run('next')).text, /^A bad release/);
   assert.match((await run('do', 'verify')).text, /^STATE_CONFLICT/, 'a crash is no success');
 });
 test('the folder: only a new one, only its own file, and no work without the situation', async (t) => {

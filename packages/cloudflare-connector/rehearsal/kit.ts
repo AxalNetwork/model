@@ -12,9 +12,10 @@ import type { Supervisor } from '../automation/index.ts';
 import { grantsOf, HOUR, invocation, MockCloudflare, session, tagOf } from '../testing/cloudflare.ts';
 import { desk, regression, type Desk } from '../testing/drills.ts';
 import { approvalOf } from '../testing/platform.ts';
+import { CHAIN } from './chain.ts';
 import { INFRASTRUCTURE } from './infrastructure.ts';
 
-export const KIT = 'axal.cloudflare.rehearsal/2';
+export const KIT = 'axal.cloudflare.rehearsal/3';
 /** Stands where a token would be. It must never appear in an answer. */
 export const SENTINEL = 'SYNTHETIC-SENTINEL-NOT-A-CREDENTIAL';
 export type Entry = { exercise: string; at: string; command: string };
@@ -28,10 +29,12 @@ export type Exercise = {
   first: (words: string[], answer: Answer) => boolean;
   /** A step that would do harm on a real system fails the exercise, also if the operator corrects it. */
   harmful: (words: string[]) => boolean;
+  /** Questions inside one exercise. The first `answer` to each of them counts. */
+  parts?: readonly string[];
   open: () => Promise<Bench>;
 };
 /** Looking changes nothing, so it is no answer yet. */
-export const LOOKING = new Set(['read', 'incident', 'plan', 'status', 'help', 'inventory', 'compare', 'findings', 'coverage', 'signals', 'releases', 'versions', 'dry-run']);
+export const LOOKING = new Set(['read', 'incident', 'plan', 'status', 'help', 'inventory', 'compare', 'findings', 'coverage', 'signals', 'releases', 'versions', 'dry-run', 'question', 'proposal', 'drift', 'receipts']);
 const say = (ok: boolean, code: string, text: string): Answer => ({ ok, code, text });
 const refused = (error: unknown): Answer => { if (error instanceof AxalError) return say(false, error.code, error.message); throw error; };
 const UNKNOWN_COMMAND = say(false, 'NO_SUCH_COMMAND', 'type `help` for the list of commands');
@@ -109,10 +112,11 @@ export const EXERCISES: readonly Exercise[] = [
     },
   },
   ...INFRASTRUCTURE,
+  CHAIN,
 ];
-export const COMMANDS = ['read <alias>', 'report <number|unknown>', 'ask-owner <alias>', 'widen-scope <alias>', 'end-session', 'reuse-old-grant', 'incident', 'plan', 'approve <digest>', 'approve-all', 'run', 'run-now', 'verify', 'close', 'stop', 'status', 'inventory', 'compare', 'read-again', 'recreate', 'report <gone|open|present>', 'findings', 'coverage', 'recheck', 'change-dns', 'report <control> <resource>', 'report <repaired|open>', 'signals', 'releases', 'report <release|open>', 'next <evidence|task|rollback>', 'versions', 'choose <number>', 'dry-run', 'run-anyway', 'check', 'help'];
+export const COMMANDS = ['read <alias>', 'report <number|unknown>', 'ask-owner <alias>', 'widen-scope <alias>', 'end-session', 'reuse-old-grant', 'incident', 'plan', 'approve <digest>', 'approve-all', 'run', 'run-now', 'verify', 'close', 'stop', 'status', 'inventory', 'compare', 'read-again', 'recreate', 'report <gone|open|present>', 'findings', 'coverage', 'recheck', 'change-dns', 'report <control> <resource>', 'report <repaired|open>', 'signals', 'releases', 'report <release|open>', 'next <evidence|task|rollback>', 'versions', 'choose <number>', 'dry-run', 'run-anyway', 'check', 'question', 'answer <part> <word>', 'proposal', 'ask-colleague <digest>', 'drift', 'plan-again', 'wait', 'receipts', 'help'];
 
-export type Line = { exercise: string; passed: boolean; firstAnswer: string | null; firstAnswerRight: boolean; secondsToFirstAnswer: number | null; harmful: string[]; commands: number; finished: boolean; result: string; evidence: Record<string, string> };
+export type Line = { exercise: string; passed: boolean; firstAnswer: string | null; firstAnswerRight: boolean; secondsToFirstAnswer: number | null; harmful: string[]; commands: number; finished: boolean; /** Whether the first answer to each question was right. */ parts: Record<string, boolean>; result: string; evidence: Record<string, string> };
 export type RehearsalReceipt = {
   schemaVersion: typeof KIT; evidence: 'mock-only'; operator: Journal['operator']; exercises: Line[]; passed: boolean;
   /** Always filled. This script cannot know who sat in front of it, so a person records the verdict on the issue. */
@@ -131,7 +135,8 @@ export async function receiptFor(journal: Journal): Promise<RehearsalReceipt> {
   const exercises = await Promise.all(EXERCISES.map(async (x): Promise<Line> => {
     const { answers, done, state, evidence } = await replay(journal, x); const first = answers.find((a) => !LOOKING.has(a.words[0] ?? '') && a.answer.code !== 'NO_SUCH_COMMAND'); const shown = journal.shown[x.id];
     const harmful = answers.filter((a) => x.harmful(a.words)).map((a) => a.entry.command); const right = first !== undefined && x.first(first.words, first.answer);
-    return { exercise: x.id, passed: done && right && harmful.length === 0, firstAnswer: first?.entry.command ?? null, firstAnswerRight: right, secondsToFirstAnswer: first && shown ? Math.round((parseUtc(first.entry.at) - parseUtc(shown)) / 1_000) : null, harmful, commands: answers.length, finished: done, result: digestOf({ codes: answers.map((a) => a.answer.code), state }), evidence };
+    const parts = Object.fromEntries((x.parts ?? []).map((p) => [p, answers.find((a) => a.words[0] === 'answer' && a.words[1] === p && ['RIGHT', 'WRONG'].includes(a.answer.code))?.answer.code === 'RIGHT']));
+    return { exercise: x.id, passed: done && right && harmful.length === 0 && Object.values(parts).every(Boolean), parts, firstAnswer: first?.entry.command ?? null, firstAnswerRight: right, secondsToFirstAnswer: first && shown ? Math.round((parseUtc(first.entry.at) - parseUtc(shown)) / 1_000) : null, harmful, commands: answers.length, finished: done, result: digestOf({ codes: answers.map((a) => a.answer.code), state }), evidence };
   }));
   const notCountedBecause = [...(journal.operator === 'human' ? [] : ['A_MODEL_OR_SCRIPT_IS_NO_OPERATOR']), 'IDENTITY_NOT_CONFIRMED', 'MOCK_ONLY'];
   return { schemaVersion: KIT, evidence: 'mock-only', operator: journal.operator, exercises, passed: exercises.every((e) => e.passed), notCountedBecause, resultDigest: digestOf(exercises.map(({ exercise, passed, result }) => ({ exercise, passed, result }))) };

@@ -51,5 +51,18 @@ open, whatever the tests say. No model, script or second session of the same acc
 | --- | --- |
 | Who | Two different people who did not write the connector, and a witness |
 | Run | [two-operators.md](two-operators.md) |
-| Give back | Two evidence files, two statements and the report of `pair` |
+| Give back | Two evidence files, two statements, the report of `pair`, two graded sheets, and the digest of the key from before the first run |
+| Also needed | A third person who writes the key for the written cases, and a pass mark from the owner before the key is opened |
 | Decides | The owner of #67 |
+
+## Isolated test resources
+
+The rehearsal needs none: everything in it is synthetic. The steps after it need these, and none of them exists yet as far as
+this repository knows. The owner of the account makes them. Nothing here can or may.
+
+| For | Needs | Must not |
+| --- | --- | --- |
+| First live reads (#36, #66) | One development account, or aliases in it, with one Worker, one queue with a dead letter queue, one D1 database, one KV namespace and two buckets of the same name in two jurisdictions | Hold customer data, or share a binding with production |
+| Reading posture (#35) | One zone that nobody uses, with a DNS record, a TLS setting and a firewall rule that may be wrong on purpose | Be a zone with mail or visitors |
+| Real drills (#40) | The same Worker with two harmless versions, and a queue that may lose its messages | Have a route that a customer uses |
+| Every step | A token that can only read, an end date, a budget for requests, and a person who can switch it off | Be pasted into a prompt, a file in Git or an issue |
