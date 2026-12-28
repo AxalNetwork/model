@@ -7,7 +7,7 @@ export { coreOperations, unsupported } from './architecture/operations.ts';
 export type { HostAnswer, HostReader } from './architecture/host-records.ts';
 export { createConnector, DEFAULT_LIMITS, type ConnectorOptions, type Limits, type Retry } from './architecture/connector.ts';
 export { assertSeparated, describeRead, OUTSIDE, parseProfile } from './security/profile.ts';
-export { CredentialHost, manifestDigest, signManifest, verifyToken, type CredentialHostOptions, type CredentialManifest, type LeaseView, type PermissionEvidence, type PermissionEvidencePort, type SecretStore, type SignedManifest } from './security/credentials.ts';
+export { CHECK_FAILURES, checkFailure, CredentialHost, manifestDigest, signManifest, verifyToken, type CheckFailure, type CredentialAttention, type CredentialHostOptions, type CredentialManifest, type LeaseView, type PermissionEvidence, type PermissionEvidencePort, type SecretStore, type SignedManifest } from './security/credentials.ts';
 export { commandVault, type CommandVaultOptions } from './security/vault.ts';
 export { credentialBinding, RequestQuota, type QuotaScope, type QuotaView } from './security/quota.ts';
 export { parseRatePolicy, RATE_DEFAULTS, RATE_WINDOW_MS, ratePolicyDigest, type RatePolicy } from './security/policy.ts';

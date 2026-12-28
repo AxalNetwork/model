@@ -29,7 +29,7 @@ Record the result as a signed receipt in `contracts/qualification.json`, as [Liv
 | [builds.list](#buildslist) | not qualified | `sha256:420b3daf7fec26525bbb9d4d69a141e6378938214be4e1222dfd414e1e29f056` |
 | [builds.triggers.list](#buildstriggerslist) | not qualified | `sha256:79879ee36faf7788c6d49dd34171f4ecb3ad6b8db15ef1bc3d84d1ddc3d8187d` |
 | [containers.get](#containersget) | not qualified | `sha256:a49d2a81167c50684f6f3bffb5b48ce46ac016225e11972e30d8a6fe314639bf` |
-| [containers.list](#containerslist) | not qualified | `sha256:bc737968ae37ed567e5839edf1033c5d7dd11a2a2033af18ba265680782d5860` |
+| [containers.list](#containerslist) | not qualified | `sha256:21e5ff2684223381fdc8aa6308aa5da336d6509b57f0b225a4cd55c85565a269` |
 | [d1.columns.list](#d1columnslist) | not qualified | `sha256:943ec69d9ece1e5cec5f0671ae5de45912df9b7d68bd98668ae2079ef58a2bab` |
 | [d1.get](#d1get) | not qualified | `sha256:5571a790732f6af6830742afd7ba1a6bae59bb25c6ef26d0f376597b28bc9797` |
 | [d1.indexes.list](#d1indexeslist) | not qualified | `sha256:16c9a5ef4e93a2c8c61706f050f842bd515b302bf1543315b60c83781f63818a` |
@@ -136,7 +136,6 @@ State: not qualified. [Reference](operations.md#containersget)
 State: not qualified. [Reference](operations.md#containerslist)
 
 - [ ] The credential holds only "Workers Containers Read", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.
-- [ ] The permission is confirmed. The OpenAPI document does not name it for this path.
 - [ ] Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.
 - [ ] A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.
 - [ ] The account id in the answer is the one of the target.

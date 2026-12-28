@@ -4,7 +4,7 @@
 
 Interface version 4.0.0, 41 operations for clients and 15 for trusted host code. Every operation is an idempotent read.
 
-**Checked:** path, parameters, permission groups and answer types agree with [Cloudflare's OpenAPI document](https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json), version 4.0.0, SHA-256 `d19ec3eff668fee73a1168042426d10bb878131d977c14200f3b51ea51b4cdf0`. Exceptions are marked.
+**Checked:** path, parameters, permission groups and answer types agree with [Cloudflare's OpenAPI document](https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json), version 4.0.0, SHA-256 `90b168abf757c18c3b4994a925c65bbf5150eba2424c37392edd9c6bd4ce27cf`. Exceptions are marked.
 
 **Live state:** No operation has been run against a real account: 0 of 56 are live-qualified. The [qualification checklist](checklist.md) shows what is open for each one.
 
@@ -153,7 +153,7 @@ Lists the container applications of a target. Variables, commands and keys are l
 - **Request:** `GET /accounts/{account_id}/containers/applications`, operation `listApplications`
 - **Input:** `target`
 - **Returns:** list of `name`, `id`, `image`, `instances`, `maxInstances`, `schedulingPolicy`, `durableObject`, `health`, `createdOn`, `modifiedOn`
-- **Permission, one of:** Workers Containers Read (the OpenAPI document names none for this path; taken from the related operation)
+- **Permission, one of:** Workers Containers Read
 - **Paging:** cursor `page_token`; 1 to 500 items, default 50
 - **Plan:** Needs the Workers Paid plan.
 - **Contract:** agrees with the OpenAPI document

@@ -2,6 +2,7 @@
   "interfaceVersion": "4.0.0",
   "exports": {
     ".": [
+      "CHECK_FAILURES",
       "CredentialHost",
       "DEFAULT_LIMITS",
       "ENVIRONMENTS",
@@ -21,6 +22,7 @@
       "assertSeparated",
       "callTool",
       "changeRatePolicy",
+      "checkFailure",
       "commandVault",
       "compareInventories",
       "coreOperations",

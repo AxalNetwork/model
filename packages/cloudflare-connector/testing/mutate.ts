@@ -50,7 +50,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an idle session gets no tools', M, "if (method === 'tools/list') await this.#connector.refresh?.(signal);", ''],
   ['an idle session cannot call', N, "if (!found && connector.refresh)", 'if (false && connector.refresh)'],
   ['a check that is told to pause does not pause the reads', V, 'if (ms > 0) this.#scopeOf(m).block(ms);', ''],
-  ['a check takes no place in the rate', V, "if (this.#scopeOf(m).reserve('check', kind) > 0) return unavailable('the provider asked for a pause');", ''],
+  ['a check takes no place in the rate', V, "if (this.#scopeOf(m).reserve('check', kind) > 0) return unavailable('the provider asked for a pause', 'RATE_REFUSED');", ''],
   ['a failed check is repeated at once', V, 'this.#o.clock.nowMs() < entry.retryAtMs', 'false'],
   ['failed checks do not wait longer', V, '1000 * 2 ** Math.min(entry.failures - 1, 6)', '1000'],
   ['a check may hang', V, 'return await Promise.race([work, ended]);', 'return await work;'],
@@ -143,11 +143,11 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a request without money keeps its place', L, "quota.settle(place.id, 'not_sent');", ''],
   ['a lost answer frees its money', L, "if (outcome === 'unknown') ledger.markUnknown", 'if (false) ledger.markUnknown'],
   ['a request is reserved twice for one price', L, "if (status !== 'created')", 'if (false)'],
-  ['a credential check is free', V, "if (!place.ok) return unavailable('the budget allows no check of the credential');", "if (!place.ok) return send();"],
+  ['a credential check is free', V, "if (!place.ok) return unavailable('the budget allows no check of the credential', 'BUDGET_REFUSED');", "if (!place.ok) return send();"],
   ['a credential serves another project', A, '(claims.project ?? project) !== project', 'false'],
   ['a credential serves another environment', A, '(claims.environment ?? target.environment) !== target.environment', 'false'],
   ['a rotation moves a credential', V, "return bad('a credential stays with its project, environment and account');", ';'],
-  ['anything from the vault is a token', V, "if (!isSecret(secret)) return unavailable('the vault did not return a token');", ''],
+  ['anything from the vault is a token', V, "if (!isSecret(secret)) return unavailable('the vault did not return a token', 'VAULT_VALUE_INVALID');", ''],
   ['a window has no limit', C, "if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID');", ''],
   ['the provider refusal is not reported', C, 'credentials.rejected?.(credentialRef);', ''],
   ['a hanging verification hangs the call', C, 'await Promise.race([work, stopped]);', 'await work;'],
@@ -184,10 +184,10 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an old manifest is valid', V, "if (from > now || to <= now || to <= from) return bad('the manifest is not valid now');", ''],
   ['a rollback is accepted', V, 'm.revision < this.#state.revision(m.credentialRef) || ', ''],
   ['a revoked token comes back', V, "if (this.#state.isRevoked(m.tokenId)) return bad('the token was revoked');", ''],
-  ['any token id passes', V, "at(answer, 'result.id') !== m.tokenId || ", ''],
-  ['an inactive token passes', V, " || at(answer, 'result.status') !== 'active'", ''],
-  ['an expired token passes', V, ' || (expiresMs !== null && expiresMs <= now)', ''],
-  ['a token works too early', V, '(from !== null && from > now) || ', ''],
+  ['any token id passes', V, "if (at(answer, 'result.id') !== m.tokenId)", 'if (false)'],
+  ['an inactive token passes', V, "if (status !== 'active')", 'if (false)'],
+  ['an expired token passes', V, 'if (expiresMs !== null && expiresMs <= now)', 'if (false)'],
+  ['a token works too early', V, 'if (from !== null && from > now)', 'if (false)'],
   ['evidence may be old', V, '!(age >= 0 && age <= (this.#o.maxEvidenceAgeMs ?? 24 * 60 * 60_000)) || ', ''],
   ['evidence may name other permissions', V, '!same(e.permissionGroups, m.permissionGroups) || ', ''],
   ['a lease outlives the manifest', V, 'parseUtc(m.expiresAt), checked', 'checked'],
@@ -197,6 +197,13 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a changed secret is used', V, ' || this.#fingerprint(secret) !== entry.lease?.fingerprint', ''],
   ['another process may use an old revision', V, "if (this.#state.revision(m.credentialRef) > m.revision) return 'superseded';", ''],
   ['a slow vault beats a revocation', V, "this.#entries.get(credentialRef) !== entry || this.#stateOf(entry) !== 'active' || ", ''],
+  ['a token status warns of no end', V, "if (tokenEndsMs === null) found.push('TOKEN_HAS_NO_END');", ''],
+  ['the status never warns of the end of a token', V, 'tokenEndsMs !== undefined && tokenEndsMs <= soon', 'false'],
+  ['the status never warns of the end of a manifest', V, "if (parseUtc(m.expiresAt) <= soon) found.push('MANIFEST_ENDS_SOON');", ''],
+  ['the status keeps an old failure', V, 'entry.failed = null; this', 'this'],
+  ['a failed check is missing in the audit', V, "this.#auditFailure(entry.manifest, error, { inARow: entry.failures, nextCheckAt: toUtc(entry.retryAtMs) });", ''],
+  ['the message has the reason of a failed check', V, 'const e = new AxalError(code, why); if', "const e = new AxalError(code, `${why} ${reason}`); if"],
+  ['an audit that fails replaces the reason of a failed check', V, '{ reason: checkFailure(error), ...more }); } catch { /* the check has failed already */ }', '{ reason: checkFailure(error), ...more }); } finally { /* the check has failed already */ }'],
   ['a task offers every tool', N, 'id.startsWith(begin)', 'true'],
   ['a wrong task is ignored', N, 'if (tasks?.some((t) => !Object.hasOwn(TASKS, t))) throw', 'if (false) throw'],
   ['a short schema loses a field', N, 'Object.entries(properties).map(([k, v]) => [k, compact(v as Schema)])', 'Object.entries(properties).slice(1).map(([k, v]) => [k, compact(v as Schema)])'],
@@ -289,7 +296,7 @@ const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'mcp/context', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'security/credential-status', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'mcp/context', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -323,7 +330,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, /idle session/.test(what) ? 'security/host-state' : /starts with changed tools/.test(what) ? 'mcp/compatibility' : /task|short schema|limit of the context|size of the list|waited too long|late call|time limit/.test(what) && [N, Y, M, B2].includes(file) ? 'mcp/context' : /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, /^(a token status|the status|a failed check is missing|the message has the reason|an audit that fails)/.test(what) ? 'security/credential-status' : /idle session/.test(what) ? 'security/host-state' : /starts with changed tools/.test(what) ? 'mcp/compatibility' : /task|short schema|limit of the context|size of the list|waited too long|late call|time limit/.test(what) && [N, Y, M, B2].includes(file) ? 'mcp/context' : /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));
