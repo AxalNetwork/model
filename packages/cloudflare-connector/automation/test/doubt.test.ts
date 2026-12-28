@@ -58,3 +58,10 @@ test('a good reading that nobody can trust is no recovery either, and an undamag
   const state = (texts: string[]) => recoveryOf(incident, detectStored(reconcile(texts), clock), at).state; assert.equal(state(good.map(textOf)), 'recovered');
   for (const [name, doubt] of Object.entries(DOUBTS)) for (const o of good) assert.equal(state([...good.filter((x) => x !== o).map(textOf), ...doubt(o)]), 'unproven', `${o.metric} ${name}`);
 });
+test('only the same signal, resource and length of window can overtake a reading', () => {
+  const at = new ManualClock(NOW); const one = (over: Partial<Parameters<typeof point>[0]>, hours = 1): Observation => { const o = point({ signal: 'worker.invocations', metric: 'requests', resource: 'site-dev', value: 5_000, ...over }); return seal({ ...o, window: { from: toUtc(Date.parse(o.window.to) - hours * HOUR), to: o.window.to } }); };
+  const old = [one({ hoursAgo: 2 }), one({ hoursAgo: 2, metric: 'errors', value: 3, unit: 'errors' })]; const errors = (more: Observation[]) => detect([...old, ...more], at).filter((v) => v.rule === 'worker.error_share' && v.resource === 'site-dev').map((v) => [v.state, v.reason]);
+  assert.deepEqual(errors([]), [['normal', 'WITHIN_LIMIT']]); assert.deepEqual(errors([one({})]), [['unknown', 'NEWER_WINDOW_UNREAD']]);
+  for (const other of [one({}, 24), one({ signal: 'worker.log_errors', metric: 'log_events' }), one({ resource: 'other' }), one({ account: 'other' }), one({ environment: 'staging' })]) assert.deepEqual(errors([other]), [['normal', 'WITHIN_LIMIT']]);
+  const [v] = detect(old, at).filter((x) => x.rule === 'worker.error_share') as [Verdict]; assert.deepEqual(handOver([{ ...v, kind: 'drop' }], 'p', { releases: {}, commits: {} }, { admit: () => {} }).dropped, { 'no-signal': 1 });
+});
