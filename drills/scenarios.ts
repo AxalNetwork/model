@@ -187,7 +187,7 @@ const corruptedState: Scenario = async (dir) => {
   const bytes = readFileSync(path);
   bytes.fill(0xff, 4096, Math.min(bytes.length, 40_960));
   writeFileSync(path, bytes);
-  const checks = status(path, { clock: h.clock, project: PROJECT, policyVersion: POLICY, nodeVersion: process.version });
+  const checks = status(path, { clock: h.clock, nodeVersion: process.version });
   assert.equal(checks.find((c) => c.name === 'state')?.state, 'failed');
   renameSync(path, `${path}.damaged`);
   const [report, restoreMs] = timed(() => restore(h, dir, manifest));

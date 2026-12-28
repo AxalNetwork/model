@@ -173,7 +173,8 @@ export interface Coverage {
 }
 export type GapCode =
   | 'access-lost' | 'not-found' | 'rate-limited' | 'server-error' | 'transport-error'
-  | 'malformed' | 'partial-page' | 'page-limit' | 'head-moved' | 'cursor-lost' | 'attribution-mismatch' | 'unsupported-rule';
+  | 'malformed' | 'partial-page' | 'page-limit' | 'head-moved' | 'cursor-lost' | 'attribution-mismatch' | 'unsupported-rule'
+  | 'contradictory'; // two records of GitHub cannot both be true
 
 export type RequiredCheckState =
   | 'satisfied' // succeeded on exactly this commit

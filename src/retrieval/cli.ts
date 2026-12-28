@@ -56,13 +56,15 @@ export async function main(argv: string[], drivers: Readonly<Record<string, Driv
     if (command === 'index-code') {
       store.putDecisions(a.decisions);
       const match = new RegExp(need('match'));
-      const files = execFileSync('git', ['-C', need('repo'), 'ls-tree', '-r', '-z', '--name-only', commit], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => f && match.test(f));
+      const all = execFileSync('git', ['-C', need('repo'), 'ls-tree', '-r', '-z', '--name-only', commit], { encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter(Boolean), files = all.filter((f) => match.test(f));
       let chunks = 0;
       for (let i = 0; i < files.length; i += 500) {
         const list = sourcesFromGit(need('repo'), commit, files.slice(i, i + 500), { rightsKey: a.repositoryKey, scope: a.reader.scopes[0] ?? '', observedAt: now() });
         store.putSources(list, { purpose: a.reader.purpose, now: now(), ledger: access().revocations });
         chunks += list.reduce((n, s) => n + s.chunks.length, 0);
       }
+      // Last, and with every name: a file that `--match` leaves out is still there.
+      store.putTree({ commit, paths: all, rightsKey: a.repositoryKey, scope: a.reader.scopes[0] ?? '' }, { purpose: a.reader.purpose, now: now(), ledger: access().revocations });
       console.log(JSON.stringify({ files: files.length, chunks }));
       return 0;
     }

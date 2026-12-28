@@ -1,0 +1,9 @@
+[
+  {"id": "failed beside zero", "driver": "ask.mjs", "input": {"status": 0, "rows": [{"file": "a", "tests": 3, "failed": 2, "skipped": 0}]}, "want": ["a: failed"], "before": "differs"},
+  {"id": "the second file failed", "driver": "ask.mjs", "input": {"status": 0, "rows": [{"file": "a", "tests": 1, "failed": 0, "skipped": 0}, {"file": "b", "tests": 4, "failed": 1, "skipped": 1}]}, "want": ["b: failed", "b: skipped"], "before": "differs"},
+  {"id": "a count is text", "driver": "ask.mjs", "input": {"status": 0, "rows": [{"file": "c", "tests": 3, "failed": "0", "skipped": 0}]}, "want": ["c: malformed"], "before": "differs"},
+  {"id": "a count is missing", "driver": "ask.mjs", "input": {"status": 0, "rows": [{"file": "d", "tests": 3, "skipped": 0}]}, "want": ["d: malformed"], "before": "differs"},
+  {"id": "a negative count", "driver": "ask.mjs", "input": {"status": 0, "rows": [{"file": "e", "tests": 3, "failed": -1, "skipped": 0}]}, "want": ["e: malformed"], "before": "differs"},
+  {"id": "a killed run", "driver": "ask.mjs", "input": {"status": null, "rows": [{"file": "a", "tests": 1, "failed": 0, "skipped": 0}]}, "want": ["exit null"], "before": "agrees"},
+  {"id": "clean", "driver": "ask.mjs", "input": {"status": 0, "rows": [{"file": "a", "tests": 1, "failed": 0, "skipped": 0}]}, "want": [], "before": "agrees"}
+]

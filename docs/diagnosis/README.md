@@ -105,6 +105,59 @@ The output also holds the confusion matrix, and queue and run minutes apart.
 
 Both are tested on synthetic records only. StudioOS's checks and runs have not been read.
 
+## Why a commit broke: diagnosis records
+
+`diagnose` says what kind of failure it is. `recordDiagnosis` goes on from there, and says which change did it and how that is known. It needs the graph of the failed commit and of its base.
+
+```ts
+const signatures = readSignatures(output, { jobId, step, root });
+const record = await recordDiagnosis({ input, head, base, changes, schema, release, migrations });
+```
+
+| Part | Holds |
+| --- | --- |
+| `symptoms` | Where a tool noticed something: error number, file, line, and whether the base has it too |
+| `causes` | The mechanism, the changed files, the evidence with source lines, and what would show that it is wrong |
+| `ruledOut` | Changed files that cannot have done it, each with the reason |
+| `affected`, `fixes`, `tests` | Files that the cause touches, candidate fixes with their risk, and the tests to run first. The scope is always the full suite |
+| `uncertainty`, `unexplained` | What was not read, and symptoms without a cause |
+| `inputs`, `digest` | What is needed to make the same record again |
+
+**A symptom is not a cause.** An error in `report.ts` often comes from another file. A cause is `supported` in two cases only:
+
+1. The source of both commits shows the mechanism. For example, the base exported a name, this commit does not, and code still asks for it.
+2. The base does not have the failure, and only one changed file can reach it and change what runs. A file that compiles to the same code, or declares the same types, is ruled out. An import that is not known on the way keeps the cause open.
+
+Everything else is `possible`, in the order worth trying. Fixes are text for a person. Nothing is run, changed or started.
+
+It covers names, modules and packages that are gone, type errors, failed tests, builds, edited, late or doubled migrations, queries for a column that is gone, lockfiles left behind, new major versions, and releases.
+`readSignatures` reads `tsc`, `node --test`, esbuild, npm and pytest. It keeps codes, paths of the repository and names of columns, and drops the text.
+
+### Accuracy
+
+A session that did not see the rules wrote 30 broken commits, each with innocent changes beside the fault. It proved every label by running: with the faulty files undone the commit
+passes, and with the innocent ones undone it still fails. The [rules were in Git](plants-1-first-run.txt) before the cases were read.
+
+| | First run | After fixes, no longer blind |
+| --- | --- | --- |
+| The first cause listed is right | **18 of 30** | 22 of 30 |
+| Every faulty file is named by some cause | 28 of 30 | 30 of 30 |
+| Records with a `supported` cause | 16 | 18 |
+| `supported`, but the file is innocent | **0** | 0 |
+| A faulty file was ruled out | 1 | 0 |
+
+- **So `supported` can be relied on in this set, and the order of the `possible` ones cannot.** Several changed files often run in one failing test, and only running it with each of them undone can tell.
+- The set is small and synthetic: 30 commits on five apps of 14 files. Both sides are models of one account, and no person has checked it. It has no real StudioOS failure.
+- For a new test with a wrong expectation, the label is the test. A person could also say that the code is missing something.
+
+```bash
+node --disable-warning=ExperimentalWarning src/diagnosis/test/score-plants.ts src/diagnosis/test/plants/plants-1.json --misses
+```
+
+## Which of several causes: paired histories
+
+[CAUSES.md](CAUSES.md) explains `explainFailure`, which weighs causes with the same symptom against each other, and its scores (#136).
+
 ## To make a held-out set
 
 1. Commit the rules and note `CLASSIFIER_VERSION`.
