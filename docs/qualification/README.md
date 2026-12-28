@@ -157,4 +157,5 @@ It is only written to a folder that Git ignores or outside the repository, never
 2. Run `node bench/qualification/dashboard.ts --write`. CI fails while page and file differ.
 3. To take a result back, add its id, or the digest of its model, to `withdrawals`. Leave the result in the file, so the history stays.
 
+[FIRST_RUN.md](FIRST_RUN.md) is the list for the first evaluation of a real candidate.
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).

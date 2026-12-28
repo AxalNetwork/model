@@ -150,8 +150,9 @@ export function resultFrom(card: Scorecard, evidence: Evidence, meta: ResultMeta
   if (card.evaluationDigest !== report.digest) bad('the scorecard was made from another evaluation');
   if (digestOf(trials) !== report.trialsDigest) bad('the trials are not the scored ones');
   if (trials.some((t) => t.systemId !== report.systemId)) bad('a trial belongs to another system');
-  const tasks = report.metrics['independentlyAccepted'];
-  if (!tasks) bad('the evaluation has no accepted tasks to count');
+  // Only a change can be accepted by a reviewer. For the other kinds of work a right task is one that passed its grader.
+  const tasks = report.metrics[SPECIALTY_RULES[meta.specialty]?.capability === 'generate' ? 'independentlyAccepted' : 'passRate'];
+  if (!tasks) bad('the evaluation has no tasks of this kind to count');
   const c = report.counts;
   const r: ResultRef = {
     ...meta, modelId: card.modelId, modelDigest: card.modelDigest, split: report.split, gatesRevision: report.gatesRevision, cardDigest: card.digest, reportDigest: report.digest as Sha256Digest, trialsDigest: report.trialsDigest as Sha256Digest, origin: card.origin,

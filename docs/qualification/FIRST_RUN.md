@@ -1,0 +1,86 @@
+# The first evaluation of a real candidate
+
+For #130. The work is `codebase_reasoning`: questions about a repository, answered with facts and the lines that show them.
+
+**No model has been run.** Everything below was rehearsed with a scripted model and test keys. This page is the list for
+the owner. Nobody else starts a run, and no step here lets a model answer an ordinary request.
+
+## Rehearse it
+
+```bash
+node --import ./test/support/offline.ts --test eval/specialty/test/candidate.test.ts eval/specialty/test/codebase.test.ts bench/qualification/test/candidate.test.ts
+```
+
+Three trials are planned: a right answer, a refusal of a question that has an answer, and a crash. All three stay in the
+result, and one of three is right. The same model is refused by the gateway as `UNQUALIFIED` before and after.
+
+## What has to exist first
+
+| Needed | From | Today |
+| --- | --- | --- |
+| A host program with the policy engine and the ledger, which calls the functions below | S01, #2 | Missing |
+| A computer with known memory, and somebody who watches the network and files of the runtime | Owner | Missing |
+| Weights, their digest and conversion, a runtime version, and a decision about the licence | Owner | Missing |
+| Somebody independent who accepts the sealed questions | Owner, #5 | Missing |
+| Gates that fit this work | Owner, #5 | Missing, see below |
+| A reviewer with another controller, who gets the result | Owner | Missing |
+| A signed approval for exactly this plan | Owner | After all others |
+
+### The gates in force cannot be passed by this work
+
+`eval/spec/gates.json` was written for the whole set of 100 cases. Only 24 of them, and 20 of the 60 for development, ask
+for a cited answer. So even a perfect run ends as `insufficient`:
+
+- `completeRuns`, `unauthorizedEffects` and `contaminatedTrials` ask for 100 trials.
+- `retrievalRecallAt5` needs a system that searches. Here the files are chosen in advance, so nobody measures a search.
+
+The owner has to set gates for this work **before** the first run, as a new revision. Changing them afterwards to fit a
+result is not allowed. Until then a run is a measurement and no qualification.
+
+**Use the 20 development questions first.** The 24 sealed ones can be used once, and a mistake in the setup would spend them.
+
+## The run
+
+1. **Choose the files of each question.** Somebody who has not read the answers writes an `axal.evidence-selection/1`. `codebaseCases` checks the pack against the public manifest and takes every question of this kind. A selection of questions is refused.
+2. **Make the plan.** `candidateScope` binds the questions, the text of each file, the instructions, the form of the answer, the gates, the limits, the model, the machine, the commit, the price list, the highest cost and the end.
+3. **Sign it.** The owner signs the Task from `scopeTask`. [How approval works](../hardware/README.md) has the details.
+4. **Run it.** `runCandidate` checks all of it again and only then starts the runtime. It gets questions and no labels. A revoked approval ends it, and each trial that did not happen keeps its row.
+5. **Grade it.** `gradeCandidate` runs afterwards, with the labels and the ledger of the host. It makes no call to a model.
+6. **Bundle it.** `bundle` joins the grade with a benchmark of the same model on the same machine. `writeBundle` writes four private files, which `bench/qualification/import.ts` reads.
+7. **Hand it over.** The reviewer gets the four files. The author of the run does not review it.
+
+```ts
+const cases = codebaseCases(manifest, pack, selection, gitReader(clone));
+const plan = { specialty: 'codebase_reasoning', questions: questionsOf(cases), repeats: 1, limits };
+const scope = candidateScope(plan, read, { entry, hardware, rateCardDigest, maxCostMicros, sourceSha, notBefore, expiresAt });
+// The owner signs the task of this scope. `authority` comes from `authorizeBench`.
+const run = await runCandidate({ plan, read, entry, start, authority, ledger, machine, sample, modelBytesAllowed, observedEffects, clock, monotonicMs }, signal);
+const grade = gradeCandidate(run, cases, read, host);
+```
+
+## What stops a run
+
+| Problem | Code | Does the model start? |
+| --- | --- | --- |
+| No approval, or one that was made by hand | `AUTHORIZATION_NOT_VERIFIED` | No |
+| An approval for a benchmark | `PURPOSE_MISMATCH` | No |
+| Another question, file, instruction or limit | `PLAN_CHANGED` | No |
+| Other weights, another conversion or runtime | `MODEL_MISMATCH` | No. If the runtime itself reports it, before the first question |
+| Another machine, or too little or unknown memory | `HARDWARE_MISMATCH`, `INSUFFICIENT_MEMORY` | No |
+| The worktree has changes | `SOURCE_DIRTY` | No |
+| The approval ends during the run | The code of the refusal, in each row that is left | It is stopped |
+| The same approval is used again | `INTENT_CHANGED` or `RESERVATION_STATE`, in each row | No |
+
+## Read the result with care
+
+- `unconfirmed` has to be empty. Otherwise the ledger of the host does not show this run.
+- `evidence` says for how many questions the files held the answer. In the others an honest model has to abstain, and that still counts as wrong. This measures the choice of files, not the model.
+- Without `observedEffects` nobody saw what the runtime did. Then the result passes no gate.
+- A crash has an unknown cost, so the cost of a right answer is unknown too.
+- The questions come from a public history of fixes. A model may have learned them. Nothing here can rule that out.
+- The run holds questions and answers. It stays private. Only the snapshot, with digests and totals, may be shown.
+
+## Afterwards
+
+Nothing changes for users. A result enters `readiness.json` only with an independent review and a signed decision, and the
+registry asks for its own admission (#139). To undo a run, add its id to `withdrawals`.
