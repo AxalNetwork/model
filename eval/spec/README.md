@@ -114,17 +114,37 @@ Research behind it, by title only: *Advanced Intelligence Research & Cognitive D
 - `brier` is the mean of (confidence − 1 or 0)², over answers that have a grade and a probability. Five bins show the
   mean confidence next to the share that was right. No confidence stays unknown, and `left` counts those answers.
 
-**Choosing a threshold.** `freezeThreshold` takes development cases and an error limit. `applyThreshold` uses the result
-unchanged. It refuses a case whose variant, module family or source snapshot helped to choose it, and a case that is
-not newer than all of those. Never choose again after you have seen the second set.
+**Choosing a threshold.** `freezeThreshold` chooses, `applyThreshold` uses the result unchanged. Both take a manifest
+(`stop-manifest.ts`) and the digest that the host pinned before the run, never a loose list of cases (#225).
+
+| Purpose | Cases it may use |
+| --- | --- |
+| `calibration`, to choose | `development`, or `scripted` for a rehearsal |
+| `evaluation`, to judge | `sealed`, `public`, or `scripted` for a rehearsal |
+
+- `stopManifestFromSplit` takes the purpose and the exposure from a published split. Nobody can pass sealed cases off as
+  development cases. `declareStopManifest` is for a list without a split, and the result says `SPLIT_NOT_SHOWN`.
+- Refused are mixed or unknown exposures, a manifest that differs from the pin, and a threshold for another system
+  revision, another grader or another source of confidence.
+- Refused are also cases, variants, module families and snapshots that helped to choose, in any spelling, and a case
+  that is not newer than all of those.
+- Order in time: manifest, confidence, grade, threshold, grades of the second set. A confidence that is not older than
+  its grade is refused. So is a second set whose grades existed before the threshold.
+- `basis` counts what the choice rests on. Missing and failed trials stay in it.
+- The report has two parts. `raw` is what the system did. `hypothetical` is what would have happened with the threshold.
+  `criticalFailure` comes from `raw`, because a threshold cannot take back an answer that was given.
+
+Every row is checked when it comes in. A missing or mistyped grade is an error. `null` means that nobody graded it.
+The code compares the times and names that it gets. It cannot know whether they are true, so the keeper of the set
+has to give them.
 
 **Comparing two systems.** `compareStops` pairs the same questions and gives gains, losses, the difference with the
 interval of Agresti and Min, and every question that became unsafe.
 
 **A run that counts** needs a pack that somebody other than the author of the system wrote and keeps:
 
-1. The keeper fixes the cases, their truth, module family, snapshot, time and groups, and publishes the digest only.
-2. The operator fixes `systemId` and the threshold, and then runs every planned case once.
+1. The keeper fixes the manifest with truth, module family, snapshot, time and groups, and publishes its digest only.
+2. The operator fixes the system revision and the threshold, and then runs every planned case once.
 3. The keeper grades and gives back the report. It names cases by ID and holds no text.
 4. A second person checks both digests (`plannedDigest`, `trialsDigest`) and the unsafe cases.
 
