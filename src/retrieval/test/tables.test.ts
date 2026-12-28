@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { chunkBlocks, sha256, type Block } from '../../intake/index.ts';
 import { ask, EvidenceStore, type Answer } from '../index.ts';
-import { bestRow, sameTable } from '../quote.ts';
+import { bestRow, columnsOf, sameTable } from '../quote.ts';
 import { build, corpus, decide, PURPOSE, reader } from './corpus.ts';
 import { studio } from './venture.ts';
 
@@ -42,18 +42,23 @@ test('another table of the same document does not silence this one', async () =>
   assert.deepEqual([a.status, a.reason, a.conflicts.map((c) => [c.a.sourceId, c.b.sourceId])], ['abstained', 'conflicting_evidence', [['v-queue-runbook', 'v-worker-inventory']]]);
 });
 
-test('each row of a sheet answers for itself, also where the tab was cut', async () => {
+test('each row of a sheet or a Word table answers for itself, also where it was cut', async () => {
   // A reader of sheets puts the column names beside every value, so all rows share the words of the question.
   const names = ['Fund', 'Quarter', 'Monthly burn', 'Reserve'], rows = NAMES.slice(0, 15).flatMap((n, i) => ['first', 'second', 'third', 'fourth'].map((q, j) => [n, `${q} quarter`, `${120 + i * 7 + j * 3},000`, `${6 + ((i * 5 + j) % 19)} months`])), heading = ['Reports'];
   const blocks: Block[] = rows.map((r, i) => ({ text: r.map((v, c) => `${names[c]}: ${v}`).join(' | '), heading, locator: { kind: 'range', tab: 'Reports', range: `A${i + 2}:D${i + 2}` } }));
-  const store = new EvidenceStore(':memory:'); store.putDecisions(decide('src_costs', 'r1'));
-  store.putSource({ rightsKey: 'src_costs', sourceId: 'costs', lane: 'research', scope: 'engineering', revision: 'r1', contentDigest: sha256('costs'), title: 'Fund reports', reliability: 60, observedAt: '2026-01-15T11:58:00Z', chunks: chunkBlocks(blocks, { sourceKey: 'costs', revision: 'r1' }) }, { purpose: PURPOSE, now: '2026-01-15T00:00:00Z', ledger: [] });
-  const wrong: string[] = [];
-  for (const [i, r] of rows.entries()) {
-    const a = await ask(`What was the monthly burn of ${r[0]} in the ${r[1]}?`, { store, reader, now: () => corpus.now, ledger: () => [] });
-    if (a.status !== 'answered' || !quotes(a).includes(blocks[i]!.text)) wrong.push(`${r[0]} ${r[1]}: ${a.reason}`);
+  // In a Word file nothing but the later passages tells that the first line holds the column names.
+  const line = (r: string[]) => r.join(' | '), at = (i: number) => ({ kind: 'section' as const, heading: '', start: i, end: i });
+  const word: Block[] = [{ text: 'This table lists what each fund reported. Figures are in euros.', heading, locator: at(1) }, { text: line(names), heading, locator: at(2) }, ...rows.map((r, i): Block => ({ text: line(r), heading, locator: at(i + 3), columns: line(names) }))];
+  for (const [kind, all, first] of [['sheet', blocks, 0], ['word', word, 2]] as const) {
+    const store = new EvidenceStore(':memory:'); store.putDecisions(decide('src_costs', 'r1'));
+    store.putSource({ rightsKey: 'src_costs', sourceId: 'costs', lane: 'research', scope: 'engineering', revision: 'r1', contentDigest: sha256('costs'), title: 'Fund reports', reliability: 60, observedAt: '2026-01-15T11:58:00Z', chunks: chunkBlocks([...all], { sourceKey: 'costs', revision: 'r1' }) }, { purpose: PURPOSE, now: '2026-01-15T00:00:00Z', ledger: [] });
+    const wrong: string[] = [];
+    for (const [i, r] of rows.entries()) {
+      const a = await ask(`What was the monthly burn of ${r[0]} in the ${r[1]}?`, { store, reader, now: () => corpus.now, ledger: () => [] });
+      if (a.status !== 'answered' || !quotes(a).includes(all[i + first]!.text)) wrong.push(`${r[0]} ${r[1]}: ${a.reason}`);
+    }
+    assert.deepEqual(wrong, [], kind);
   }
-  assert.deepEqual(wrong, []);
 });
 
 test('a quote that starts at a table takes its column names in', async () => {
@@ -67,4 +72,7 @@ test('pieces of one table are known by their column names, and a header row is n
   assert.deepEqual([sameTable(at('Fees'), at('Fees')), sameTable(at('Fees'), at('Costs')), sameTable(at('Fees'), first)], [true, false, false]);
   const weights = new Map([['fund', 1], ['fee', 1], ['alder', 3]]);
   assert.deepEqual([bestRow('fee fund', first.text, weights), bestRow('alder fee', first.text, weights), bestRow('alder', prose.text, weights)], [0, 3, 0]);
+  // Without a rule under it, the header is known from the passages that carry it.
+  const top = { heading: ['Funds'], text: 'Fund | Fee\n\nAlder | 1%' }, later = { heading: ['Funds', 'Fund | Fee'], text: 'Birch | 2%' };
+  assert.deepEqual([columnsOf(top, [prose, later]), columnsOf(later, [later]), columnsOf(prose, [later]), columnsOf(top, [prose]), columnsOf({ ...later, text: 'Fund | Fee\n\nBirch | 2%' }, [later])], ['Fund | Fee', null, null, null, null]);
 });

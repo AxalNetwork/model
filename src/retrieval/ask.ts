@@ -8,7 +8,7 @@ import type { CodeGraph } from './graph.ts';
 import { closest, disagree, elsewhere, namesNothing } from './about.ts';
 import { windowFor } from './quote.ts';
 import { evidenceCertainty, evidenceFloor, MIN_EVIDENCE, MIN_OTHER_KIND, says } from './evidence.ts';
-import { bestRow, sameTable } from './quote.ts';
+import { bestRow, columnsOf, sameTable } from './quote.ts';
 import { certainty, CROWD, documentCertainty, givesAmount, MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, NO_CROWD, answersInForm } from './rank.ts';
 import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
@@ -143,7 +143,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
       return { ...s, ok: !injected && !elsewhere };
     });
     const line = defined.get(hit.chunkId), anchor = line === undefined ? -1 : hit.text.split('\n').slice(0, line).join('\n').length + (line ? 1 : 0);
-    const w = windowFor(question, parts, weights, QUOTE_CHARS, anchor, relatedFor(f));
+    const w = windowFor(question, parts, weights, QUOTE_CHARS, anchor, relatedFor(f), hit.lane === 'research' ? columnsOf(hit, all.map((c) => c.hit)) : null);
     if (!w) continue;
     // A question for an amount is not answered by a passage without one.
     if (!defined.size && !givesAmount(question, `${hit.text.slice(w.from, w.to)} ${hit.heading.join(' ')}`)) continue;
