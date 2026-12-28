@@ -1,0 +1,5 @@
+/** Asks where one address leads. */
+export default async function ask(q, load) {
+  const { returnTo } = await load('src/return-to.ts');
+  return returnTo(q);
+}

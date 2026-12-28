@@ -1,0 +1,31 @@
+{
+  "evidenceVersion": "1.0.0",
+  "repository": "AxalNetwork/model",
+  "branch": "main",
+  "capturedAt": "2026-12-27T18:21:33.000Z",
+  "summary": {
+    "protected": false,
+    "checks": []
+  },
+  "sources": [],
+  "unreadable": [],
+  "run": {
+    "id": 52126552310,
+    "branch": "main",
+    "workflow": ".github/workflows/ci.yml",
+    "headSha": "686032ebb82df64029f491641b4b65c3a2087d36",
+    "completed": true,
+    "checks": [
+      {
+        "name": "Check (Node 22.24.0)",
+        "appId": 15368,
+        "app": "github-actions"
+      },
+      {
+        "name": "Check (Node 24.24.0)",
+        "appId": 15368,
+        "app": "github-actions"
+      }
+    ]
+  }
+}

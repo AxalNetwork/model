@@ -40,6 +40,7 @@ export function operationProblem(op: Operation): string | null {
     if (p.type === 'pattern' && (!p.pattern.startsWith('^') || !p.pattern.endsWith('$'))) return `the pattern of ${name} is not anchored`;
     if ((p.type === 'choice' || p.type === 'enum') && p.values.length === 0) return `${name} has no values`;
     if (p.type === 'integer' && !(Number.isSafeInteger(p.minimum) && Number.isSafeInteger(p.maximum) && p.minimum <= p.maximum)) return `the range of ${name} is not valid`;
+    if (p.type === 'resource' && p.prefixed && !(p.kind === 'r2' && p.as === 'name' && op.input['jurisdiction']?.type === 'jurisdiction' && op.request.protocol === 'graphql')) return `${name} may have a prefix only as a bucket name in a query that selects a jurisdiction`;
     if (p.type === 'jurisdiction' && name !== 'jurisdiction') return 'the input for a jurisdiction is called jurisdiction';
     if (p.type !== 'enum' && HOST_PARAMS.has(p.param)) return `${name} would set ${p.param}, which only the profile can`;
   }
@@ -48,7 +49,8 @@ export function operationProblem(op: Operation): string | null {
   const templates = r.protocol === 'graphql' ? Object.values(r.variables) : [r.path, ...(r.method === 'POST' ? textsOf(r.body) : [...Object.values(r.query ?? {}), ...Object.values(r.headers ?? {})])];
   const used = templates.flatMap(holes);
   for (const hole of used) if (!params.has(hole)) return `{${hole}} has no source`;
-  for (const param of params) if (!HOST_PARAMS.has(param) && !used.includes(param)) return `{${param}} is never used`;
+  const prefixed = Object.values(op.input).some((p) => p.type === 'resource' && p.prefixed);
+  for (const param of params) if (!HOST_PARAMS.has(param) && !used.includes(param) && !(prefixed && param === 'jurisdiction')) return `{${param}} is never used`;
   if (op.window && [op.window.from, op.window.to].some((name) => op.input[name]?.type !== 'integer')) return 'a window needs two integer inputs';
   const root = op.scope === 'zone' ? 'zone_id' : 'account_id';
   if (r.protocol === 'graphql') {
@@ -63,6 +65,7 @@ export function operationProblem(op: Operation): string | null {
     const post = postProblem(op);
     if (post) return post;
   }
+  if (Object.values(op.result.fields).some((f) => f.type === 'ref' && f.prefixed) && !Object.values(op.input).some((p) => p.type === 'resource' && p.prefixed)) return 'a field has a prefix that the operation does not ask for';
   if (Object.values(op.result.fields).some((f) => f.type === 'param') && !params.has('jurisdiction')) return 'a field repeats a parameter that the operation does not have';
   return fieldProblem(op.result.fields, host, 'fields');
 }

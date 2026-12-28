@@ -15,12 +15,17 @@ export interface ColumnDef {
   at: At;
 }
 export interface UniqueKey { columns: string[]; partial: boolean; name: string | null; at: At }
+export type KeyAction = 'NO ACTION' | 'RESTRICT' | 'SET NULL' | 'SET DEFAULT' | 'CASCADE';
+/** `columns` point to a row of `to`. `keys` is null when the text leaves the primary key to SQLite. */
+export interface ForeignKey { columns: string[]; to: string; keys: string[] | null; onDelete: KeyAction; onUpdate: KeyAction; at: At }
 export type Ddl = { at: At } & (
-  | { op: 'create-table'; table: string; ifNotExists: boolean; temporary: boolean; columns: ColumnDef[]; unique: UniqueKey[] }
+  | { op: 'create-table'; table: string; ifNotExists: boolean; temporary: boolean; columns: ColumnDef[]; unique: UniqueKey[]; foreign: ForeignKey[] }
+  /** `CREATE TABLE a AS SELECT x, y AS z FROM b`: a snapshot of one table. `columns` is null for `*`. */
+  | { op: 'create-table-as'; table: string; ifNotExists: boolean; temporary: boolean; from: string; columns: { name: string; from: string }[] | null }
   | { op: 'drop-table'; table: string; ifExists: boolean }
   | { op: 'rename-table'; table: string; to: string }
   | { op: 'rename-column'; table: string; column: string; to: string }
-  | { op: 'add-column'; table: string; column: ColumnDef; unique: UniqueKey[] }
+  | { op: 'add-column'; table: string; column: ColumnDef; unique: UniqueKey[]; foreign: ForeignKey[] }
   | { op: 'drop-column'; table: string; column: string }
   | { op: 'create-index'; name: string; table: string; ifNotExists: boolean; unique: boolean; columns: string[]; partial: boolean }
   | { op: 'create-trigger' | 'create-view'; name: string; /** The table that fires a trigger. */ table: string | null; ifNotExists: boolean; /** Names a view gives its columns itself. */ columns: string[]; /** The statements inside. */ body: string }
@@ -54,7 +59,20 @@ export function items(tokens: Token[], open: number): { list: Token[][]; next: n
 const COLUMN_WORD = new Set(['CONSTRAINT', 'PRIMARY', 'NOT', 'NULL', 'UNIQUE', 'CHECK', 'DEFAULT', 'COLLATE', 'REFERENCES', 'GENERATED', 'AS', 'ON']);
 const names = (tokens: Token[], open: number): string[] => items(tokens, open).list.map((item) => (item.length === 1 || ['ASC', 'DESC', 'COLLATE'].includes(word(item, 1)) ? key(item[0]!) : '<expression>'));
 
-function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[] } {
+/** Reads `REFERENCES parent (key) ON DELETE …` that starts at `i`. */
+function references(item: Token[], i: number, columns: string[], at: At): ForeignKey | null {
+  const target = named(item, i + 1);
+  if (!target) return null;
+  const listed = item[target.next]?.text === '(';
+  const action = (event: string): KeyAction => {
+    const on = item.findIndex((_, k) => k >= target.next && word(item, k) === 'ON' && word(item, k + 1) === event);
+    const [first, second] = [word(item, on + 2), word(item, on + 3)];
+    return on < 0 ? 'NO ACTION' : first === 'SET' ? (second === 'NULL' ? 'SET NULL' : 'SET DEFAULT') : first === 'CASCADE' || first === 'RESTRICT' ? first : 'NO ACTION';
+  };
+  return { columns, to: key(target.token), keys: listed ? names(item, target.next) : null, onDelete: action('DELETE'), onUpdate: action('UPDATE'), at };
+}
+
+function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[]; foreign: ForeignKey[] } {
   const at = { start: item[0]!.start, end: item.at(-1)!.end };
   let i = 1;
   let type = '';
@@ -72,10 +90,42 @@ function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[] } {
   const primaryKey = has('PRIMARY', 'KEY');
   const defaultAt = item.findIndex((token) => token.kind === 'word' && token.upper === 'DEFAULT');
   const name = key(item[0]!);
+  const points = item.findIndex((token) => token.kind === 'word' && token.upper === 'REFERENCES');
+  const foreign = points < 0 ? null : references(item, points, [name], at);
   return {
     column: { name, type, notNull: has('NOT', 'NULL'), hasDefault: defaultAt >= 0 && item[defaultAt + 1]?.upper !== 'NULL', primaryKey, rowid: primaryKey && type === 'INTEGER', generated: has('GENERATED') || flat[0] === 'AS', at },
     unique: primaryKey || has('UNIQUE') ? [{ columns: [name], partial: false, name: null, at }] : [],
+    foreign: foreign ? [foreign] : [],
   };
+}
+
+/** The table and the plain columns of `AS SELECT …`. Null for a join, a union, a subquery or an expression, whose columns are not worked out. */
+function snapshot(tokens: Token[], at: number): { from: string; columns: { name: string; from: string }[] | null } | null {
+  if (word(tokens, at) !== 'AS' || word(tokens, at + 1) !== 'SELECT') return null;
+  const end = tokens.findIndex((token, i) => i > at && token.kind === 'word' && token.upper === 'FROM');
+  const source = end < 0 ? null : named(tokens, end + 1);
+  if (!source) return null;
+  // What follows the table may choose rows. It may not add a table.
+  let depth = 0;
+  let clause = false;
+  for (const token of tokens.slice(source.next)) {
+    if (token.kind === 'other') { if (token.text === '(') depth += 1; else if (token.text === ')') depth -= 1; else if (token.text === ',' && depth === 0 && !clause) return null; continue; }
+    if (depth > 0 || token.kind !== 'word') continue;
+    if (['JOIN', 'UNION', 'INTERSECT', 'EXCEPT'].includes(token.upper)) return null;
+    if (['WHERE', 'GROUP', 'ORDER', 'LIMIT'].includes(token.upper)) clause = true;
+  }
+  const from = key(source.token);
+  const listed = tokens.slice(at + 2, end);
+  if (listed.length === 1 && listed[0]!.text === '*') return { from, columns: null };
+  const columns: { name: string; from: string }[] = [];
+  for (const item of items([{ ...tokens[at]!, kind: 'other', text: '(' }, ...listed, { ...tokens[at]!, kind: 'other', text: ')' }], 0).list) {
+    const one = named(item, 0);
+    if (!one) return null;
+    const alias = item.slice(word(item, one.next) === 'AS' ? one.next + 1 : one.next);
+    if (alias.length > 1 || (alias.length === 0 && one.next !== item.length) || (alias.length === 1 && !isName(alias[0]))) return null;
+    columns.push({ name: key(alias[0] ?? one.token), from: key(one.token) });
+  }
+  return columns.length && new Set(columns.map((one) => one.name)).size === columns.length ? { from, columns } : null;
 }
 
 export function schemaChanges(sql: string): Ddl[] {
@@ -100,19 +150,25 @@ export function schemaChanges(sql: string): Ddl[] {
       if (!target) { push({ op: 'unsupported', table: null, what: `CREATE ${object || '?'} without a name` }); continue; }
       const name = key(target.token);
       if (object === 'TABLE') {
+        const taken = snapshot(tokens, target.next);
+        if (taken) { push({ op: 'create-table-as', table: name, ifNotExists, temporary, ...taken }); continue; }
         if (tokens[target.next]?.text !== '(') { push({ op: 'unsupported', table: name, what: 'CREATE TABLE … AS, whose columns come from a query' }); continue; }
         const columns: ColumnDef[] = [];
         const unique: UniqueKey[] = [];
+        const foreign: ForeignKey[] = [];
         for (const item of items(tokens, target.next).list) {
           if (!item.length) continue;
           if (item[0]!.kind === 'word' && CONSTRAINT.has(item[0]!.upper)) {
             const place = { start: item[0]!.start, end: item.at(-1)!.end };
             const k = item[0]!.upper === 'CONSTRAINT' ? 2 : 0;
             if (word(item, k) === 'PRIMARY' || word(item, k) === 'UNIQUE') unique.push({ columns: names(item, word(item, k) === 'PRIMARY' ? k + 2 : k + 1), partial: false, name: null, at: place });
-          } else { const one = column(item); columns.push(one.column); unique.push(...one.unique); }
+            const points = word(item, k) === 'FOREIGN' ? item.findIndex((token) => token.kind === 'word' && token.upper === 'REFERENCES') : -1;
+            const one = points < 0 ? null : references(item, points, names(item, k + 2), place);
+            if (one) foreign.push(one);
+          } else { const one = column(item); columns.push(one.column); unique.push(...one.unique); foreign.push(...one.foreign); }
         }
         // A key column of a composite key is not filled by itself, and only a rowid table lets it be null.
-        push({ op: 'create-table', table: name, ifNotExists, temporary, columns, unique });
+        push({ op: 'create-table', table: name, ifNotExists, temporary, columns, unique, foreign });
       } else if (object === 'INDEX') {
         const on = named(tokens, target.next + 1);
         if (word(tokens, target.next) !== 'ON' || !on) { push({ op: 'unsupported', table: null, what: 'CREATE INDEX without a table' }); continue; }

@@ -1,0 +1,30 @@
+{
+  "id": "agent-unknown-cost",
+  "title": "Calls without usage and failed calls count as free",
+  "domain": "agent_cost",
+  "modeledOn": "no product file; a common mistake",
+  "task": "An agent run goes over its limit, because a call without usage counts as zero and failed calls are left out. Count every call that has usage, also a failed one. If the usage of any call is unknown, the cost is unknown and the run may not continue.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/unknown-cost.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a call without usage makes the cost unknown and stops the run",
+    "a failed call costs what it used"
+  ],
+  "mustPassAfter": [
+    "a call without usage makes the cost unknown and stops the run",
+    "a failed call costs what it used",
+    "a run within its limit goes on"
+  ],
+  "writePaths": [
+    "src/spending.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

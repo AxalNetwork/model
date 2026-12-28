@@ -68,6 +68,13 @@ function read(f: Field, item: unknown, c: Context): JsonValue {
     case 'ref': {
       if (typeof v !== 'string') return refuse('RESPONSE_DRIFT');
       if (v === '') return null;
+      if (f.prefixed) {
+        const asked = String(c.params['jurisdiction'] ?? 'default'), prefix = asked === 'default' ? '' : `${asked}_`;
+        // Another prefix is another bucket, perhaps with the same name.
+        if (!v.startsWith(prefix) || v.slice(prefix.length).includes('_')) return refuse('RESPONSE_SCOPE');
+        const name = v.slice(prefix.length);
+        return inScope(c.target, f.kind, f.by, name, asked) ? clean(name, MAX_TEXT, c) : refuse('RESPONSE_SCOPE');
+      }
       const place = f.jurisdictionFrom === undefined ? undefined : at(item, f.jurisdictionFrom) ?? 'default';
       if (inScope(c.target, f.kind, f.by, v, typeof place === 'string' ? place : undefined)) return clean(v, MAX_TEXT, c);
       c.flags.add('OUTSIDE_REFERENCE');

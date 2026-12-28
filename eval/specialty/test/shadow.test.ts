@@ -13,10 +13,10 @@ const TREE = readTree(STUDIO);
 const { graph } = await bench.build(TREE, { conventions });
 const trace = await traceWorkflow({ method: 'POST', path: '/api/reviews/case-1/decision' }, { graph, source: blobsOf(TREE) });
 const task = { schemaVersion: ANALYSIS_TASK_SCHEMA, profile: ANALYST_PROFILE, role: 'read', traceDigest: trace.digest, context: ['studioos_source', 'code_graph'], tools: ['graph.query', 'source.read'], writeScopes: [] };
-const fine = { commit: trace.commit, sourcesPermitted: true };
+const fine = { project: 'studioos', commit: trace.commit, sourcesPermitted: true };
 const good = (): WorkflowAnalysis => analyseWorkflow(trace, { overlap: [] });
 const says = (value: unknown): ScriptedDriver => ({ kind: 'scripted', reply: () => (typeof value === 'string' ? value : JSON.stringify(value)) });
-const run = (over: Partial<Parameters<typeof shadowAnalysis>[0]> = {}) => shadowAnalysis({ trace, task, driver: says(good()), overlap: [], now: () => fine, ...over });
+const run = (over: Partial<Parameters<typeof shadowAnalysis>[0]> = {}) => shadowAnalysis({ project: 'studioos', trace, task, driver: says(good()), overlap: [], now: () => fine, ...over });
 
 test('a script can answer the whole path, and the result is synthetic and grants nothing', () => {
   let seen: ShadowPrompt | null = null;
@@ -58,12 +58,13 @@ test('a wider task, a stale commit and a denied source stop before the script is
   stopped({ task: { ...task, traceDigest: digestOf('other') } }, 'ANALYSIS_TRACE_MISMATCH');
   stopped({ now: () => ({ ...fine, commit: 'f'.repeat(40) }) }, 'SOURCE_STALE');
   stopped({ now: () => ({ ...fine, sourcesPermitted: false }) }, 'SOURCE_DENIED');
+  stopped({ now: () => ({ ...fine, project: 'another-venture' }) }, 'PROJECT_MISMATCH');
   stopped({ trace: { ...trace, guards: [] } as WorkflowTrace }, 'WORKFLOW_DIGEST_MISMATCH');
   stopped({ driver: { kind: 'local', reply: () => '{}' } as unknown as ScriptedDriver }, 'DRIVER_REFUSED');
 });
 
 test('what changes while the script answers withholds the result', () => {
-  for (const [later, code] of [[{ ...fine, commit: 'f'.repeat(40) }, 'SOURCE_STALE'], [{ ...fine, sourcesPermitted: false }, 'SOURCE_DENIED']] as const) {
+  for (const [later, code] of [[{ ...fine, commit: 'f'.repeat(40) }, 'SOURCE_STALE'], [{ ...fine, sourcesPermitted: false }, 'SOURCE_DENIED'], [{ ...fine, project: 'other' }, 'PROJECT_MISMATCH']] as const) {
     let n = 0;
     const r = run({ now: () => (n++ === 0 ? fine : later) });
     assert.deepEqual([r.refused, r.asked, r.analysis], [code, 1, null]);
