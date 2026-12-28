@@ -126,22 +126,42 @@ examineReadings([events, later, zero, zero]);  // the same conflicts, and copies
 | Another unit, or another way of adding up | `UNITS_MIXED` in `setAside`. Each unit is compared only with itself |
 | A value, window or sampling that makes no sense | `VALUE_INVALID`, `WINDOW_INVALID` or `SAMPLING_INVALID` in `setAside` |
 
-The identifier of an observation contains its environment. An identifier from before this change differs from one made
-now, so do not compare stored identifiers across it.
+The identifier of an observation contains its environment since version 2 of the record. For older records see
+[stored observations](stored-observations.md).
 
-**Size.** One run on one machine, Node 22, with 50,000 synthetic readings. The process that measured the old code
-stopped the time in the same way:
+**Size.** `examineReadings` compares one place at a time: one resource of one environment in one window. While it works it
+holds the list it was given, a small index of identifiers, and the lists of the largest place. Then come the answers, and a
+conflict names every reading it rests on. The time grows with the number of readings, and sorting the answer adds little.
 
-| Readings | Before | Now | Extra memory at the peak, before and now | Output |
-| --- | --- | --- | --- | --- |
-| all in one hour | 14,150 ms | 272 ms | 291 and 42 MiB | 1.7 MiB |
-| ten, repeated | 19,881 ms | 609 ms | 275 and 11 MiB | nothing |
-| half of them lower bounds | 15,042 ms | 279 ms | 289 and 36 MiB | 2.4 MiB |
-| 5,000 hours | 352 ms | 363 ms | 42 and 90 MiB | nothing |
+`examineStream` takes readings that are not all in memory, one after another. All readings of one place have to follow
+each other. It holds one place and the index. Only if an identifier comes back in another place does it open the source a
+second time. The answer is that of `examineReadings`, or it is `partial`, with what was found and one of these reasons:
 
-With many separate hours it is not faster and needs more memory. A conflict names every reading it rests on, so the
-output grows with the readings. Repeat the measurement with
-`node packages/cloudflare-connector/testing/conflict-bench.ts`.
+| Reason | When |
+| --- | --- |
+| `NOT_GROUPED` | A place came back after another one. Sort the source by resource and window |
+| `TOO_MANY_HELD` | One place has more than `maxHeld` readings (50,000), or as many texts came back elsewhere |
+| `TOO_MANY_INDEXED` | More than `maxIndexed` identifiers and places (1,000,000) |
+| `SOURCE_CHANGED` | The second pass over the source gave something else |
+
+`partial` is not good news: what was not compared is unknown.
+
+Medians of nine processes each, Node 22.24, one shared Xeon at 2.1 GHz with four cores, 50,000 synthetic readings. The
+version before is commit `bc0f139`. All three gave the same digest for every row, and for 1,000 and 10,000 readings:
+
+| Readings | Time before and now | 95% of runs, before and now | Extra memory at the peak, before and now | As a stream | Output |
+| --- | --- | --- | --- | --- | --- |
+| all in one hour | 323 and 295 ms | 347 and 333 ms | 41 and 26 MiB | 768 ms, 96 MiB | 1.7 MiB |
+| ten, repeated | 833 and 860 ms | 855 and 914 ms | 8 and 9 MiB | 1,305 ms, 69 MiB | nothing |
+| half of them lower bounds | 300 and 264 ms | 310 and 273 ms | 33 and 20 MiB | 696 ms, 88 MiB | 2.4 MiB |
+| 5,000 hours | 389 and 244 ms | 501 and 268 ms | 87 and 9 MiB | 605 ms, 27 MiB | nothing |
+| 2,084 hours, two environments, every contradiction | 505 and 368 ms | 532 and 379 ms | 88 and 11 MiB | 1,017 ms, 25 MiB | 1.4 MiB |
+
+The memory of the first two columns does not contain the list of readings. A stream makes its readings while it runs, so its
+time and memory contain them. It helps with many windows and does not help when one place holds everything. In a heap of
+24 MiB, 60,000 readings of the last kind go through the stream, and the list alone does not fit.
+
+Repeat it with `node packages/cloudflare-connector/testing/conflict-bench.ts <shape> [another conflicts.ts]`.
 
 ## For the incident engine (#29)
 

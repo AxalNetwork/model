@@ -65,6 +65,9 @@ the six hours before an incident and while it lasted, for its resources and the 
 
 ## When an incident is over
 
+For records that were stored, take the verdicts from `detectStored`: a record that proves nothing also takes the good news
+from its resource. See [stored observations](stored-observations.md).
+
 `supervisor.recovery(episode, verdicts, releases)` gives the answer that `verify` acts on, and changes nothing. It is
 `recovered`, `not_recovered` or `unproven`, with a reason for each alarm.
 

@@ -1,5 +1,5 @@
 import { digestOf, parseUtc, type Clock } from '#shared';
-import { examineReadings, isStale, type Conflict, type Observation, type Unit } from '../observations/index.ts';
+import { examineReadings, isStale, requireCurrent, type Conflict, type Observation, type Reconciled, type Unit } from '../observations/index.ts';
 
 /**
  * One rule for one number. `limit` compares with a fixed value, `baseline` with the median of earlier
@@ -83,7 +83,7 @@ class Readings {
 
 /** Judges the newest window of each resource. Older observations are only a baseline. */
 export function detect(observations: readonly Observation[], clock: Clock, rules: readonly DetectionRule[] = RULES): Verdict[] {
-  const readings = new Readings(observations);
+  requireCurrent(observations); const readings = new Readings(observations);
   return rules.flatMap(({ also, ...first }) => [first, ...(also ?? []).map((o) => ({ ...first, ...o }))]).flatMap((rule) => readings.resources(rule.signal).flatMap((resource) => {
     const mine = readings.series(rule, resource); const now = mine.at(-1);
     if (!now) return [];
@@ -96,6 +96,15 @@ export function detect(observations: readonly Observation[], clock: Clock, rules
     const other = verdict.state === 'normal' ? others.find((o) => judge(rule, o, earlier, readings, clock).state === 'anomaly') : undefined;
     return [other ? conflicting(other) : settle(verdict)];
   }));
+}
+
+/**
+ * The same for stored records. A withheld record can hide a newer or worse number of its resource, so good news
+ * about that resource becomes unknown. A record that nobody can place takes the good news from every resource.
+ */
+export function detectStored(stored: Pick<Reconciled, 'observations' | 'withheld'>, clock: Clock, rules: readonly DetectionRule[] = RULES): Verdict[] {
+  const hides = (v: Verdict): boolean => stored.withheld.some(({ about }) => about === null || (about.account === v.account && about.resource === v.resource && about.window.to > v.window.from));
+  return detect(stored.observations, clock, rules).map((v) => (v.state === 'normal' && hides(v) ? { ...v, state: 'unknown', reason: 'EVIDENCE_WITHHELD' } : v));
 }
 
 type Judged = Omit<Verdict, 'contested'>;

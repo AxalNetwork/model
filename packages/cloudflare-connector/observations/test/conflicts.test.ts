@@ -1,9 +1,10 @@
 /** Conflicts between readings (#138): copies, order, scope, sampling and size. All numbers are invented. */
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
-import { manyReadings, SHAPES } from '../../testing/many-readings.ts';
+import { manyReadings, SHAPES, shuffled } from '../../testing/many-readings.ts';
 import { NOW, point } from '../../testing/scenarios.ts';
-import { conflictsOf, examineReadings, seal, toEvidence, unknown, type Observation } from '../index.ts';
+import { conflictsOf, examineReadings, examineStream, seal, toEvidence, unknown, type Observation } from '../index.ts';
 import { toUtc } from '../../contracts.ts';
 
 type Over = Partial<Parameters<typeof point>[0]>;
@@ -14,8 +15,6 @@ const log = (name: string, value: number, over: Over = {}): Observation => point
 const reread = (o: Observation, minutes: number, value: Observation['value'] = o.value): Observation => { const { schemaVersion, id, ...draft } = o; return seal({ ...draft, value, freshness: { ...o.freshness, readAt: toUtc(NOW + minutes * 60_000) } }); };
 const copy = (o: Observation): Observation => structuredClone(o);
 const codes = (list: Observation[]): string[] => conflictsOf(list).map((c) => c.code);
-/** A fixed order for each seed, so a failure can be repeated. */
-function shuffled<T>(list: readonly T[], seed: number): T[] { const out = [...list]; let s = seed; for (let i = out.length - 1; i > 0; i -= 1) { s = (s * 48_271) % 2_147_483_647; const j = s % (i + 1); [out[i], out[j]] = [out[j] as T, out[i] as T]; } return out; }
 
 test('a part that arrives twice is counted once', () => {
   const read = [metric('requests', 1_000), part('success', 900), part('scriptThrewException', 100)];
@@ -109,4 +108,31 @@ test('ten times the readings is about ten times the work', () => {
   // Counts how often a reading is opened, so the machine does not matter.
   const work = (shape: (typeof SHAPES)[number], size: number): number => { let n = 0; const list = manyReadings(shape, size).map((o) => new Proxy(o, { get: (t, k) => { n += 1; return Reflect.get(t, k) as unknown; } })); conflictsOf(list); return n / size; };
   for (const shape of SHAPES) { const [small, large] = [work(shape, 400), work(shape, 4_000)]; assert.ok(large < small * 1.5, `${shape}: ${small} and ${large} for each reading`); }
+});
+test('one identifier in two places is one conflict, wherever the second one is', () => {
+  const [a, b, c] = [metric('requests', 1), metric('requests', 2, { hoursAgo: 9 }), metric('requests', 3, { hoursAgo: 9 })] as [Observation, Observation, Observation]; const list = [a, { ...b, id: a.id }, { ...c, id: a.id }];
+  const expected = examineReadings(list); assert.deepEqual([expected.conflicts.map((x) => [x.code, x.observations]), expected.copies], [[['SAME_ID_DIFFERENT_CONTENT', [a.id]]], 0]);
+  for (const order of [list, [...list].reverse()]) assert.deepEqual(examineStream(() => order), { state: 'complete', readings: 3, ...expected });
+  assert.deepEqual(examineStream(() => []), { state: 'complete', readings: 0, conflicts: [], copies: 0, setAside: [] });
+});
+test('windows that only start together are not compared, and a tie between two environments has one order', () => {
+  const hour = metric('requests', 5); const day = seal({ ...hour, value: { state: 'observed', value: 90 }, window: { from: hour.window.from, to: toUtc(Date.parse(hour.window.to) + 82_800_000) } }); assert.deepEqual(conflictsOf([hour, day]), []);
+  const pair = (environment: 'development' | 'staging', sampling: Observation['sampling']) => [{ ...metric('requests', 0, { environment, sampling }), id: 'obs_a' }, { ...log('log_events', 4, { environment }), id: 'obs_b' }];
+  const [sure, weak] = [pair('development', { state: 'unsampled' }), pair('staging', { state: 'sampled', interval: 10 })]; const found = conflictsOf([...sure, ...weak]);
+  assert.deepEqual(found.filter((c) => c.code === 'ONLY_LOGS_SHOW_TRAFFIC').map((c) => c.certainty), ['contradiction', 'hint']); assert.deepEqual(conflictsOf([...weak, ...sure]), found);
+});
+test('a stream that cannot be compared completely says so and never looks quiet', () => {
+  const [a, b, c] = [metric('requests', 1), metric('requests', 1, { hoursAgo: 9 }), metric('errors', 1)] as [Observation, Observation, Observation]; const late = reread(a, 5, { state: 'observed', value: 2 }); const limits = { maxHeld: 10, maxIndexed: 10 };
+  const stop = (list: readonly Observation[], over: Partial<typeof limits> = {}) => { const r = examineStream(() => list, { ...limits, ...over }); return r.state === 'partial' ? [r.reason, r.readings, r.conflicts.map((x) => x.code)] : r.state; };
+  assert.deepEqual(stop([a, late, b, c]), ['NOT_GROUPED', 3, ['READS_DIFFER']], 'what was found stays true'); assert.equal(stop([a, late, c, b]), 'complete');
+  assert.deepEqual(stop([a, late, c, b], { maxHeld: 2 }), ['TOO_MANY_HELD', 2, []]); assert.equal(stop([a, late, c, b], { maxHeld: 3 }), 'complete');
+  assert.deepEqual(stop([a, late, b], { maxIndexed: 4 }), ['TOO_MANY_INDEXED', 2, ['READS_DIFFER']]); assert.equal(stop([a, late, b], { maxIndexed: 5 }), 'complete');
+  const other = { ...b, id: a.id }; assert.deepEqual(stop([a, other], { maxHeld: 1 })[0], 'TOO_MANY_HELD', 'two contents have to be compared'); assert.equal(stop([a, other], { maxHeld: 2 }), 'complete');
+  for (const second of [[a], [a, b], [a, other, metric('requests', 1, { hoursAgo: 20 })]]) { let n = 0; const r = examineStream(() => (n++ === 0 ? [a, other] : second), limits); assert.equal(r.state === 'partial' && r.reason, 'SOURCE_CHANGED'); }
+  for (const bad of [0, -1, 1.5, NaN, Infinity]) assert.throws(() => examineStream(() => [], { maxHeld: bad, maxIndexed: 1 }), { code: 'LIMIT_INVALID' });
+});
+test('5,000 windows fit in a small heap as a stream, and a cap ends in a refusal instead of a crash', () => {
+  const [conflicts, readings] = ['../conflicts.ts', '../../testing/many-readings.ts'].map((f) => new URL(f, import.meta.url).href);
+  const run = (limits: string): string => { const r = spawnSync(process.execPath, ['--max-old-space-size=24', '--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `const { examineStream } = await import('${conflicts}'); const { eachReading } = await import('${readings}'); const r = examineStream(() => eachReading('everything', 60_000), ${limits}); console.log(r.state, r.reason ?? r.readings, r.conflicts.length > 0);`], { encoding: 'utf8', timeout: 60_000 }); assert.equal(r.status, 0, r.stderr.slice(-300)); return r.stdout.trim(); };
+  assert.equal(run('{ maxHeld: 100, maxIndexed: 100_000 }'), 'complete 60000 true'); assert.equal(run('{ maxHeld: 100, maxIndexed: 10_000 }'), 'partial TOO_MANY_INDEXED true');
 });

@@ -1,5 +1,5 @@
 import { parseUtc, type Clock } from '#shared';
-import { bindVersion, examineReadings, isStale, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
+import { bindVersion, examineReadings, isStale, requireCurrent, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
 import { alarmKey, type Incident } from './classify.ts';
 import type { Verdict } from './detect.ts';
 
@@ -19,6 +19,7 @@ const HISTORY_MAX_AGE_MS = 3_600_000;
 
 /** Whether later evidence shows that every alarm of an incident is normal. After a change, the evidence also has to be about the deployment that is live since then. */
 export function recoveryOf(incident: Incident, verdicts: readonly Verdict[], at: { clock: Clock; history: ReleaseHistory | undefined; change: { startedAt: string; completedAt: string } | null }): Recovery {
+  requireCurrent(verdicts.flatMap((v) => v.evidence));
   // Each alarm needs its own answer. One signal that is normal again says nothing about the others.
   const answers = incident.alarms.map((a) => {
     const since = at.change !== null && at.change.completedAt > a.until ? at.change.completedAt : a.until;
