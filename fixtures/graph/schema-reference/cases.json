@@ -3371,5 +3371,164 @@
    "3_a.sql": "INSERT OR ABORT INTO soft (id) VALUES (1);"
   },
   "statements": []
+ },
+ {
+  "id": "snapshot-star",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT id, parent_id FROM snap",
+   "INSERT INTO snap (cents) VALUES (?)",
+   "SELECT extra FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-alias",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT id, src.name AS label, raw bytes FROM src WHERE cents > 0 ORDER BY id LIMIT 3;"
+  },
+  "statements": [
+   "SELECT label, bytes FROM snap",
+   "SELECT name FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-temporary",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TEMP TABLE snap AS SELECT id, name FROM src;\nDROP TABLE src;\nCREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO src SELECT id, name FROM snap;"
+  },
+  "statements": [
+   "SELECT name FROM src",
+   "SELECT cents FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-rebuild",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE keep AS SELECT * FROM src;\nDROP TABLE src;\nCREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO src (id, name) SELECT id, name FROM keep;\nDROP TABLE keep;"
+  },
+  "statements": [
+   "SELECT name FROM src",
+   "SELECT id FROM keep"
+  ]
+ },
+ {
+  "id": "snapshot-lost-column",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT id, gone FROM src;"
+  },
+  "statements": [
+   "SELECT id FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-lost-in-where",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT id FROM src WHERE gone = 1;"
+  },
+  "statements": [
+   "SELECT id FROM snap",
+   "SELECT id FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-of-expression",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT count(*) AS n FROM src;"
+  },
+  "statements": [
+   "SELECT n FROM snap",
+   "SELECT name FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-name-taken",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE INDEX snap ON src (name);\nCREATE TABLE snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT name FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-if-not-exists",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap (a);\nCREATE TABLE IF NOT EXISTS snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT a FROM snap",
+   "SELECT id FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-under-broken-view",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE VIEW v AS SELECT name FROM snap;\nCREATE TABLE snap AS SELECT * FROM src;\nALTER TABLE src RENAME COLUMN cents TO amount;"
+  },
+  "statements": [
+   "SELECT name FROM v",
+   "SELECT cents FROM snap",
+   "SELECT cents FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-index-if-not-exists",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE INDEX snap ON src (name);\nCREATE TABLE IF NOT EXISTS snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT name FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-of-temporary",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE part (cents INTEGER);\nCREATE TEMP TABLE part AS SELECT id, name FROM src;\nCREATE TABLE snap AS SELECT * FROM part;"
+  },
+  "statements": [
+   "SELECT name FROM snap",
+   "SELECT cents FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-mends-a-view",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n\nCREATE TABLE other (a TEXT, b TEXT);",
+   "002_view.sql": "CREATE VIEW v AS SELECT name FROM snap;",
+   "003_stops.sql": "ALTER TABLE src RENAME COLUMN raw TO bytes;",
+   "004_mends.sql": "CREATE TABLE snap AS SELECT * FROM src;",
+   "005_runs.sql": "ALTER TABLE other RENAME COLUMN a TO z;"
+  },
+  "statements": [
+   "SELECT name FROM v",
+   "SELECT z FROM other",
+   "SELECT a FROM other"
+  ]
  }
 ]

@@ -25,19 +25,19 @@ required column that is left out is refused only then. A null that comes from an
 ## Measured
 
 SQLite 3.54.1 of `node:sqlite` in Node 22.24.0, 28 December 2026. Each cell is agree / wrongly-definite / missed / explicit. "First repair" is the reader of `8f7fa83`,
-scored with the comparison and the cases of today.
+scored with the comparison of today and the first 272 cases. "Now" also reads `CREATE TABLE … AS` with the change of #242 and has 13 more cases for it.
 
 | Set | First repair | Now |
 | --- | --- | --- |
-| Made cases: files | 466 / 10 / 36 / 13 | 491 / 0 / 1 / 33 |
-| Made cases: facts of the schema | 13,557 / 176 / 113 / 112 | 13,689 / 0 / 0 / 59 |
-| Made cases: statements (781) | 652 / 37 / 31 / 61 | 694 / 0 / 4 / 83 |
+| Made cases: files | 466 / 10 / 36 / 13 | 517 / 0 / 1 / 34 |
+| Made cases: facts of the schema | 13,557 / 176 / 113 / 112 | 14,205 / 0 / 0 / 54 |
+| Made cases: statements (807) | 652 / 37 / 31 / 61 | 720 / 0 / 4 / 83 |
 | Drawn cases: files (15,509) | 15,508 / 0 / 0 / 1 | 15,437 / 0 / 0 / 72 |
 | Drawn cases: statements (6,000) | 5,951 / 27 / 5 / 17 | 5,983 / 0 / 0 / 17 |
-| StudioOS at `2a85ae8`: files (915) | 903 / 0 / 0 / 12 | 897 / 0 / 0 / 18 |
+| StudioOS at `2a85ae8`: files (915) | 903 / 0 / 0 / 12 | 902 / 0 / 0 / 13 |
 | StudioOS at `2a85ae8`: facts (110,614) | 110,614 / 0 / 0 / 0 | 110,614 / 0 / 0 / 0 |
 | StudioOS at `2a85ae8`: statements (17,502) | 16,104 / 0 / 0 / 1,398 | 16,104 / 0 / 0 / 1,398 |
-| StudioOS at `f1bd610`: files (914) | not run | 896 / 0 / 0 / 18 |
+| StudioOS at `f1bd610`: files (914) | not run | 901 / 0 / 0 / 13 |
 | StudioOS at `f1bd610`: facts (110,507) | not run | 110,507 / 0 / 0 / 0 |
 | StudioOS at `f1bd610`: statements (17,467) | not run | 16,069 / 0 / 0 / 1,398 |
 
@@ -50,7 +50,7 @@ Before any repair, the reader of `ad68a0c` had 291 wrong facts and 665 missed st
 A fact is one table, column, type, default, `NOT NULL`, key, index, trigger or view. The number of facts can differ between the two readers, because each can have a fact
 that the other lacks.
 
-- **Made cases**: 272 cases in 31 areas.
+- **Made cases**: 285 cases in 32 areas.
 - **Drawn cases**: migrations and statements that a fixed random sequence puts together, in `schema-reference.test.ts`. They found faults that the
   made cases did not have, such as a trigger on a view and a view that reads itself. After the repair, eleven sequences gave no disagreement; one of them is the test.
 - **StudioOS** at `2a85ae8`: 915 files, 1,474 tables, 17,179 columns, 2,218 foreign keys, 1,968 indexes, 513 triggers. Of 19,279 statements in the Worker, 1,777 are put
@@ -59,7 +59,7 @@ that the other lacks.
 StudioOS also corrected the reader once: `NOT LIKE` was read as a column name after a repair, in 8 statements and 3 migrations, and the made cases did not have it.
 They do now.
 
-The 6 files that became `explicit` read rows from a table that `CREATE TABLE … AS` made, and its columns are not known here. That was silent before.
+Five of the files that became `explicit` read rows from a table that `CREATE TABLE … AS` makes. With #242 its columns are known, so they are judged again.
 
 ### What was wrong
 
@@ -104,7 +104,7 @@ although nothing it names was removed: a new column has the name of a column in 
 - **No parser.** Of the texts with wrong syntax, those that are visibly broken off are `explicit`. Others can pass. Four of the made statements are missed, each for its shape and not for a name: an aggregate in `WHERE`, a query of two columns
   where one value stands, `IN` with a table of several columns, and `RAISE` outside a trigger.
   Not looked for either: `LIKE`, `GLOB`, `MATCH` or `REGEXP` as the name of a column, and a `DEFAULT` that names a column.
-- **Explicit and not read**: `CREATE TABLE … AS`, virtual tables, table functions other than `json_each` and `json_tree`, unknown functions, another database than `main`, `ON CONFLICT` with an expression, `REGEXP`, `ORDER BY` or `LIMIT` in a write, an alias without `AS` in a write,
+- **Explicit and not read**: `CREATE TABLE … AS` from anything but one table and its plain columns, virtual tables, table functions other than `json_each` and `json_tree`, unknown functions, another database than `main`, `ON CONFLICT` with an expression, `REGEXP`, `ORDER BY` or `LIMIT` in a write, an alias without `AS` in a write,
   a name for a join in brackets, and a `UNION` that is ordered by an expression which is not written the same in a result.
 - **`ROLLBACK`** undoes the statements before it, and is a gap: what was undone was not checked.
 - A write is followed to the triggers it fires, and to those that they fire. A trigger that fires because a key deletes or empties child rows is `probable`, because the key has to be enforced for that. So is a required column that a trigger leaves out,

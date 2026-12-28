@@ -118,6 +118,33 @@ function apply(schema: Schema, change: Ddl, path: string, text: string, options:
       forget(schema, change.table);
       return;
     }
+    case 'create-table-as': {
+      const kind = change.temporary ? null : taken(change.table);
+      if (kind) { if (!change.ifNotExists || kind === 'index') refuse(`${change.table} exists already${kind === 'table' ? '' : ` as ${kind === 'view' ? 'a view' : 'an index'}`}`, change.table); return; }
+      const made: Table = { name: change.table, columns: new Map(), unique: [], foreign: [], origin, opaque: false, checks: [], rowid: true };
+      const keep = (): void => { if (change.temporary) schema.temporary.set(change.table, made); else { schema.tables.set(change.table, made); schema.dropped.delete(change.table); forget(schema, change.table); } };
+      const from = schema.temporary.get(change.from) ?? table(change.from);
+      const source = change.from === 'sqlite_sequence' ? new Map(['name', 'seq'].map((name) => [name, { type: '' }])) : from?.columns;
+      const wanted = change.columns ?? [...source?.keys() ?? []].map((name) => ({ name, from: name }));
+      const lost = wanted.find((one) => !source?.has(one.from));
+      if (!source || from?.opaque || lost) {
+        // `rowid` and the columns of a view are not in the list of a table, so a name that is missing there may still exist.
+        gap('unsupported-sql', `CREATE TABLE … AS, from ${change.from}${lost && source ? `, whose ${lost.from} is not known` : ', which is not a table that was read'}`, change.temporary ? null : change.table);
+        made.opaque = true;
+        return keep();
+      }
+      const { problems, unread } = change.from === 'sqlite_sequence' ? { problems: [], unread: [] } : checkStatement(text.slice(change.query.start, change.query.end), schema);
+      const wrong = problems.find((one) => one.certainty === 'definite');
+      if (wrong) return refuse(`${change.table} cannot be made: its query names ${wrong.column ?? wrong.table}, which is not there`, change.temporary ? null : change.table);
+      // SQLite keeps the names and the affinity. Keys, defaults, NOT NULL and foreign keys do not come along.
+      const written = { INTEGER: 'INT', TEXT: 'TEXT', BLOB: '', REAL: 'REAL', NUMERIC: 'NUM' };
+      for (const one of wanted) made.columns.set(one.name, { name: one.name, type: written[affinity(source.get(one.from)!.type)], notNull: false, hasDefault: false, primaryKey: false, rowid: false, generated: false, origin, was: null, reads: [], skipsNull: false });
+      const doubt = schema.uncertain.get(change.from);
+      if (!change.temporary) { if (doubt) schema.uncertain.set(change.table, doubt); else schema.uncertain.delete(change.table); }
+      keep();
+      if (unread.length || problems.length) gap('unsupported-sql', `the query of ${change.table} was not read to its end: ${unread[0] ?? 'a name is text or a fault, by an option'}`, change.temporary ? null : change.table);
+      return;
+    }
     case 'drop-table': {
       if (schema.temporary.delete(change.table)) return;
       if (schema.attached.has(`view:${change.table}`)) return refuse(`${change.table} is a view, and DROP TABLE does not take it`, change.table);
