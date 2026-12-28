@@ -13,6 +13,7 @@ import { OverlapReranker, TrigramEmbedder } from './embed.ts';
 import { diagnose, stageTable } from './diagnose.ts';
 import { RetrievalError } from './error.ts';
 import { evaluate, type CaseSet } from './evaluate.ts';
+import { STRATEGIES } from './find.ts';
 import { ROLES, type Role } from './rank.ts';
 import { EvidenceStore, type Reader } from './store.ts';
 
@@ -23,6 +24,7 @@ import { EvidenceStore, type Reader } from './store.ts';
  * node src/retrieval/cli.ts diagnose   --db <file> --access access.json --commit <sha> --cases cases.json [--graph graph.db]
  * node src/retrieval/cli.ts compare    --db <file> --access access.json --commit <sha> --cases cases.json [--graph graph.db] [--models name,name]
  *
+ * `ask`, `eval` and `diagnose` take `--strategy <name>`, one of STRATEGIES. Left out, the default runs.
  * `ask` also takes `--in <path,path/>`, `--role code|guide|decision|schema|config` and `--type ts,sql`. `--models` chooses
  * adapters by name from the list the host approved: AXAL_ADAPTERS is its file, AXAL_ADAPTERS_SHA256 its digest. The word
  * `synthetic` uses the two built-in stand-ins. `access.json` holds { reader, decisions, revocations, repositoryKey }.
@@ -40,7 +42,7 @@ function readAccess(path: string): Access {
 
 /** `drivers` come from the program that starts this one, such as the host that owns the inference gateway. */
 export async function main(argv: string[], drivers: Readonly<Record<string, Driver>> = {}): Promise<number> {
-  const { positionals: [command, ...rest], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['db', 'access', 'repo', 'commit', 'match', 'cases', 'now', 'graph', 'models', 'in', 'role', 'type'].map((k) => [k, { type: 'string' as const }])) });
+  const { positionals: [command, ...rest], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['db', 'access', 'repo', 'commit', 'match', 'cases', 'now', 'graph', 'models', 'in', 'role', 'type', 'strategy'].map((k) => [k, { type: 'string' as const }])) });
   const need = (k: string): string => { const x = v[k]; if (typeof x !== 'string') throw new RetrievalError(`--${k} is required`); return x; };
   if (!['index-code', 'ask', 'eval', 'diagnose', 'compare'].includes(command ?? '')) throw new RetrievalError('usage: cli.ts index-code|ask|eval|diagnose|compare');
   const accessPath = need('access'), access = (): Access => readAccess(accessPath);
@@ -73,7 +75,9 @@ export async function main(argv: string[], drivers: Readonly<Record<string, Driv
     if (roles?.some((r) => !ROLES.includes(r))) throw new RetrievalError(`--role is one of ${ROLES.join(', ')}`);
     if (typeof v.graph === 'string') graph = new Graph(privateFile(v.graph), systemClock);
     // The file is read again for every check, so a withdrawal written to it takes effect at once.
-    const o: AskOptions = { store, reader: a.reader, commit, now, ledger: () => access().revocations, ...(where ? { where } : {}), ...(graph ? { graph } : {}) };
+    const order = typeof v.strategy === 'string' ? v.strategy : null;
+    if (order !== null && !Object.hasOwn(STRATEGIES, order)) throw new RetrievalError(`--strategy is one of ${Object.keys(STRATEGIES).join(', ')}`);
+    const o: AskOptions = { ...(order === null ? {} : { strategy: STRATEGIES[order as keyof typeof STRATEGIES] }), store, reader: a.reader, commit, now, ledger: () => access().revocations, ...(where ? { where } : {}), ...(graph ? { graph } : {}) };
     if (command === 'eval') { console.log(JSON.stringify(await evaluate(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o), null, 2)); return 0; }
     if (command === 'diagnose') {
       const t = await diagnose(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, () => performance.now());

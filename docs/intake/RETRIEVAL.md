@@ -237,6 +237,58 @@ eight are refused as `weak_evidence`, and one is answered from one side. In six 
 search finds them, and the word rules cannot tell that both statements are about the same thing. Comparing every pair of the first five passages would show one
 more, and would call five questions disputed that are not. It was left out. More readers do not help either, because they use the same rule.
 
+### A second look at the first passages
+
+`STRATEGIES.reranked` takes the first 20 passages of a search among documents and orders them again ([#215](https://github.com/AxalNetwork/model/issues/215)).
+**It is off.** Among code it does nothing. For each passage it reads six figures, all from the question and the passage: the old score as a share of the
+best, how much of the question the best single statement speaks to, whether that is the kind of thing asked for, how much the headings speak to it, how many of the
+names in the question are there, and whether it is about another name or period. Then:
+
+- A document that says it is outdated or a draft goes to the end, and a copy goes behind everything that differs. Of two that fit equally well, the one looked at last goes first.
+- A document that contradicts the first one stays at least as near to it as it was. The check compares figures and can take a neighbour for a contradiction, such as the same fee of another fund.
+- Each passage keeps its old place, its figures and the rule that moved it. They hold no text, and `diagnose` prints them for the right passage.
+
+The checks on support, names, age and rights come after it and are the same for every order. When a question fails, `diagnose` tells the cases apart: no words in common
+(`query`), not among the candidates (`search`), wrong order (`ranking`), a quotation without the fact (`support`), and `refusal` with its reason, where
+`conflicting_evidence` is a disagreement and `weak_evidence` is doubt.
+
+```bash
+node src/retrieval/cli.ts ask --strategy reranked --db … --access … --commit … "question"      # also eval and diagnose
+node src/retrieval/test/benchmark.ts [<folder with corpus.json and cases.json> ...]            # counts and digests only
+node src/retrieval/test/fit.ts                                                                 # how the weights were set
+node src/retrieval/test/venture.ts --stages reranked
+```
+
+**Result.** The weights were set on sets A to D. The [plan](RERANK-PLAN.md) and the weights were committed before two unseen sets, E and F, were opened. "First" leaves
+outdated documents and drafts out of every order, because `ask` ignores them in any case.
+
+| Sets | Order | First | In 5 | In 20 | MRR | Claims that hold | Right answers | Right refusals | Wrong in costly fields |
+|---|---|---|---|---|---|---|---|---|---|
+| A–D, development | `words` | 160/270 | 209 | 241 | 0.675 | 92/114 | 92/270 | 131/150 | 3/51 |
+| | `linked`, default | 173/270 | 226 | 251 | 0.728 | 94/111 | 94/270 | 136/150 | 3/51 |
+| | `stated` | 184/270 | 229 | 252 | 0.756 | 118/131 | 118/270 | 139/150 | 2/51 |
+| | `reranked` | 195/270 | 236 | 251 | 0.786 | 108/125 | 108/270 | 137/150 | 2/51 |
+| **E and F, unseen** | `words` | 127/192 | 179 | 190 | 0.783 | 65/76 | 65/192 | 50/60 | 4/88 |
+| | `linked`, default | 134/192 | 181 | 191 | 0.806 | 64/77 | 64/192 | 49/60 | 4/88 |
+| | `stated` | 136/192 | 182 | 190 | 0.816 | 74/84 | 74/192 | 50/60 | 3/88 |
+| | `reranked` | **143/192** | 188 | 191 | 0.843 | 70/82 | 70/192 | 49/60 | 3/88 |
+| any | a local model that reranks | NOT_RUN | | | | | | | |
+
+- **The target is not met, so the default stays.** The first passage answers 4.7 points more often (14 questions better, 5 worse), and 10 points were asked for.
+  The other three conditions hold: support 83% → 85%, no more wrong statements in costly fields (4 → 3), 20 passages at most and no model call.
+- With outdated documents and drafts left in, the gain would read 9.4 points. Half of that is only their removal, which `ask` does already.
+- In everyday words: first 45 → 47 of 80 unseen, right answers 6 → 11 of 80. On sets A to D: 47 → 57 and 10 → 19 of 117. There, 48 questions
+  are still lost in the order, 37 in refusals, 12 share no word with the answer and 1 quotation lacks the fact. Word rules are near their end here.
+- **A better order gives few more answers.** Most right passages that now stand first are refused. A new rule for certainty, fitted on three sets and tried on the
+  fourth, told right from wrong no better, so the limits are unchanged.
+- E and F have been opened, so they are spent and guard against regressions only. Models run by the author's account wrote them, so they were unseen but not independent.
+
+**A local model** may put the first passages in another order. The host sets `bounds` (at most 20 passages, 60,000 characters and 5 seconds unless it says otherwise),
+`cancel`, and what a failure does. By default a failure is an error. With `onModelFault: 'keep_order'` the order stays as it was, and the answer carries a note. Rights are read again
+before the call and after it. `compare` never counts a failed model as measured: it names `timed_out`, `malformed_scores` or `driver_failed`. What a model ordered is not kept in the
+cache, because its approval can end. The key of a kept answer holds the limits and weights of the second look, and adapters from the host's list carry the digest of their weights in
+their name, so other weights meet neither old vectors nor old answers. Vectors stored under a name without a digest are made again once.
+
 ### Comparing searches fairly
 
 `compare` runs each arm over the same questions, index, rights, graph, filters and number of passages. It now also gives:

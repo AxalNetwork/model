@@ -190,7 +190,11 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     else if (a.hit.score >= lead0.hit.score - CLOSE && b.hit.score >= lead0.hit.score - CLOSE) open = true;
   }
   // Documents seldom repeat each other's sentences, so what they say about the question itself is compared as well.
-  if (!defined.size && lead0.hit.lane === 'research') for (const b of passages.slice(1)) if (b.hit.lane === 'research' && b.hit.sourceId !== lead0.hit.sourceId && disagree(question, lead0.hit, b.hit, weights)) { conflicts.push({ kind: 'number', a: cite(lead0), b: cite(b), resolution: 'unresolved' }); open = true; }
+  if (!defined.size && lead0.hit.lane === 'research') for (const b of passages.slice(1)) if (b.hit.lane === 'research' && b.hit.sourceId !== lead0.hit.sourceId && disagree(question, lead0.hit, b.hit, weights)) {
+    // The first check may have found the same pair already.
+    if (!conflicts.some((c) => c.a.chunkId === lead0.hit.chunkId && c.b.chunkId === b.hit.chunkId)) conflicts.push({ kind: 'number', a: cite(lead0), b: cite(b), resolution: 'unresolved' });
+    open = true;
+  }
   if (low && !open) return refuse('weak_evidence', [...notes].sort());
   const usable = passages.filter((p) => !losers.has(p));
   // A refusal that shows both sides quotes them, so it passes the last gate like an answer does.

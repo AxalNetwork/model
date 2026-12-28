@@ -27,3 +27,5 @@ model sessions that saw neither the program nor any other set. They are grouped 
 independent. Even if the target is met, the arm stays off until somebody else has measured it.
 
 **Not measured.** A local model that reranks: `NOT_RUN`, because none is approved.
+
+**Outcome.** Measured once at commit `88a4b7f`: condition 1 failed, 2 to 4 held. See [RETRIEVAL](RETRIEVAL.md#a-second-look-at-the-first-passages). The sets are now in `fixtures/intake/venture` as E and F.

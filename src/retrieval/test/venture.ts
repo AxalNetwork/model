@@ -12,7 +12,7 @@ import { build, reader } from './corpus.ts';
  * served to choose between methods. All four are published, so they are spent: none of them can qualify anything.
  *
  *   node src/retrieval/test/venture.ts          the report as a table
- *   node src/retrieval/test/venture.ts --stages [linked|stated]   where each failed question went wrong
+ *   node src/retrieval/test/venture.ts --stages [linked|stated|reranked]   where each failed question went wrong
  *   node src/retrieval/test/venture.ts --json   every count, with the ids of the cases that failed
  */
 export type VentureName = 'a' | 'b' | 'c' | 'd';
@@ -37,7 +37,7 @@ export async function measure(set: VentureName, strategy?: Strategy) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--stages')) {
-    const s = STRATEGIES[process.argv.includes('stated') ? 'stated' : 'linked'];
+    const s = STRATEGIES[(['stated', 'reranked'] as const).find((n) => process.argv.includes(n)) ?? 'linked'];
     for (const set of SETS) { const t = await diagnose(questions(set), { ...studio(set).options, strategy: s }); console.log(`\nSet ${set.toUpperCase()}, ${s.name}\n\n${stageTable(t)}`); if (process.argv.includes('--cases')) for (const x of t) if (x.lostAt) console.log(`${x.id} ${x.kind}: ${x.lostAt}, search ${x.searchRank ?? '-'}, rank ${x.rank ?? '-'}, ${x.reason ?? 'answered'}, certainty ${x.certainty ?? '-'}, ${x.unseen}/${x.words} words unseen`); }
     process.exit(0);
   }

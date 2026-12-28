@@ -11,7 +11,7 @@ import { archive } from './venture.ts';
 /**
  * Compares orders of the same passages, question by question. Each folder holds one invented archive (`corpus.json`) with its questions (`cases.json`).
  *
- *   node src/retrieval/test/benchmark.ts               the four published sets, which are development data
+ *   node src/retrieval/test/benchmark.ts               the published sets. A to D are development data, E and F are spent
  *   node src/retrieval/test/benchmark.ts <folder> ...  other sets. It prints counts and digests, and no question, answer or id
  *
  * "First" counts how often the first passage answers. Documents that say they are outdated or drafts are left out of all four orders first, because `ask`
@@ -21,7 +21,7 @@ export const ARMS: readonly Strategy[] = [STRATEGIES.words, STRATEGIES.linked, S
 /** Fields where a wrong figure costs most. */
 const RISKY = new Set(['legal', 'fundraising', 'financial-research']);
 type Result = { group: string; kind: string; risky: boolean; answerable: boolean; rank: number | null; raw: number | null; answered: boolean; claims: number; held: number; right: boolean; ms: number };
-type Input = { name: string; documents: object[]; cases: (Case & { domain: string })[] };
+export type Input = { name: string; documents: object[]; cases: (Case & { domain: string })[] };
 
 export async function run(sets: readonly Input[], arm: Strategy): Promise<Result[]> {
   const out: Result[] = [];
@@ -51,8 +51,8 @@ const pairs = (a: readonly Result[], b: readonly Result[], f: (x: Result) => boo
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const json = (p: string) => JSON.parse(readFileSync(p, 'utf8')), folders = process.argv.slice(2).filter((x) => !x.startsWith('--')), at = (n: string) => fileURLToPath(new URL(`../../../fixtures/intake/venture/${n}.json`, import.meta.url));
   const load = (name: string, corpus: string, cases: string): Input => ({ name, documents: json(corpus).documents, cases: json(cases).cases });
-  const sets = folders.length ? folders.map((f, i) => load(String(i + 1), join(f, 'corpus.json'), join(f, 'cases.json'))) : ['a', 'b', 'c', 'd'].filter((n) => existsSync(at(`corpus-${n}`))).map((n) => load(n, at(`corpus-${n}`), at(`cases-${n}`)));
-  console.log(`${folders.length ? 'Sets given by folder' : 'Published sets: development data, no evidence'}. Documents and questions ${digestOf(sets).slice(0, 23)}, second look ${rerankDigest().slice(0, 23)}\n`);
+  const sets = folders.length ? folders.map((f, i) => load(String(i + 1), join(f, 'corpus.json'), join(f, 'cases.json'))) : ['a', 'b', 'c', 'd', 'e', 'f'].filter((n) => existsSync(at(`corpus-${n}`))).map((n) => load(n, at(`corpus-${n}`), at(`cases-${n}`)));
+  console.log(`${folders.length ? 'Sets given by folder' : 'Published sets, no evidence'}. Documents and questions ${digestOf(sets).slice(0, 23)}, second look ${rerankDigest().slice(0, 23)}\n`);
   const all = new Map<string, Result[]>();
   for (const a of ARMS) all.set(a.name, await run(sets, a));
   const p = (x: readonly [number, number]) => `${x[0]}/${x[1]}`, show = (title: string, keep: (r: Result) => boolean) => {
