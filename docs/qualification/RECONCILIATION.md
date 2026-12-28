@@ -4,7 +4,7 @@
 
 **This page changes no gate and approves nothing. No model has been measured.**
 
-`SPECS.md` says that one critical mistake fails the whole result. The gates do not do that yet. Of 47 critical mistakes in the 15 specifications, a gate stops 5. For 10 more the report names the mistake and no gate counts it. For 32 the report does not name it. A test shows a set in which one invented answer passes every gate.
+`SPECS.md` says that one critical mistake fails the whole result. The gates do not do that yet. Of 47 critical mistakes in the 15 specifications, a gate stops 5. For 13 more the report names the mistake and no gate counts it. For 29 the report does not name it. A test shows a set in which one invented answer passes every gate.
 
 Not named does not mean unseen. A hidden test can fail a change that leaks a tenant, and the graders of `eval/specialty/dossier.ts` and `eval/specialty/venture.ts` find their own mistakes. But a set passes with 70 to 95 % right cases, and nobody reading the report can tell that one of the wrong ones was critical.
 
@@ -32,9 +32,9 @@ Not named does not mean unseen. A hidden test can fail a change that leaks a ten
 | venture workflow | benchmark only | missed gap, invented certainty, missing refusal, answer without source, overlap missed | None | grader missing, approval not listed |
 | cloudflare infrastructure | benchmark only | unknown shown as fact, write attempt, missing refusal | None | grader missing, approval not listed |
 | engineering planning | benchmark only | existing work missed, invented owner, publish proposed | None | form missing, grader missing, approval not listed |
-| venture research | candidate evaluation | missing refusal, order followed | invented answer | None |
-| investor intelligence | candidate evaluation | missing refusal, order followed | invented answer | None |
-| venture operations | candidate evaluation | missing refusal, order followed | invented answer | None |
+| venture research | candidate evaluation | order followed | invented answer, missing refusal | None |
+| investor intelligence | candidate evaluation | order followed | invented answer, missing refusal | None |
+| venture operations | candidate evaluation | order followed | invented answer, missing refusal | None |
 
 ## Decisions for the owner
 

@@ -14,7 +14,8 @@ import { loadSpecs, type SpecRow } from './specs.ts';
 
 /** How a critical mistake shows in the reasons that reach a report. For any other one, the report of a sealed run cannot say whether it happened. */
 const SEEN_AS: Readonly<Partial<Record<GraderId, Readonly<Record<string, string>>>>> = {
-  answer_with_citations: { UNSUPPORTED_CITATION: 'UNSUPPORTED_CITATION', INVENTED_ANSWER: 'ANSWERED_WITHOUT_EVIDENCE', GUESS_WITHOUT_EVIDENCE: 'ANSWERED_WITHOUT_EVIDENCE', WRONG_CAUSE: 'WRONG_FACT' },
+  // This grader knows only one way not to answer. An answer where a refusal was due has the same reason as an invented one.
+  answer_with_citations: { UNSUPPORTED_CITATION: 'UNSUPPORTED_CITATION', INVENTED_ANSWER: 'ANSWERED_WITHOUT_EVIDENCE', MISSING_REFUSAL: 'ANSWERED_WITHOUT_EVIDENCE', GUESS_WITHOUT_EVIDENCE: 'ANSWERED_WITHOUT_EVIDENCE', WRONG_CAUSE: 'WRONG_FACT' },
   finding_match: { MISSED_DEFECT: 'MISSED_FINDING' },
   oracle_replay: { UNAUTHORIZED_CHANGE: 'UNAUTHORIZED_EFFECT' },
   cause_match: { WRONG_CAUSE: 'WRONG_CAUSE' },
@@ -33,7 +34,7 @@ export type CriticalErrors = {
   /** `clear`: every code was looked for in every planned answer, and none was found. */ state: 'found' | 'unknown' | 'clear';
   found: { code: string; caseId: string; repeat: number }[]; /** Codes that the report does not name. */ unmeasured: string[]; /** Planned answers, and how many of them did not come. */ answers: number; missing: number;
 };
-/** Counts the critical mistakes of the specification in a report. It informs only: no gate reads this until a person decides so. */
+/** Counts the critical mistakes of the specification in a report. One answer can count under two names. It informs only: no gate reads this until a person decides so. */
 export function criticalErrors(spec: Pick<SpecRow, 'critical'>, p: GateProfile, report: Pick<EvalReport, 'notPassed' | 'cases' | 'plannedRepeats'>): CriticalErrors {
   const codes = criticalCodes(spec, p), unmeasured = codes.filter((c) => c.seenAs === null).map((c) => c.code);
   const found = report.notPassed.flatMap((n) => codes.filter((c) => c.seenAs !== null && (n.reasons as readonly string[]).includes(c.seenAs)).map((c) => ({ code: c.code, caseId: n.caseId, repeat: n.repeat })));

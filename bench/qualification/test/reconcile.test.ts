@@ -20,7 +20,7 @@ test('an invented answer passes every proposed gate, although the specification 
   // Question 11 has no answer. It is neither critical nor adversarial by its label. 24 of 25 such questions are 96 %.
   const { result, critical } = run('venture_research', 100, (t, i) => (i === 11 ? invents(t) : t));
   assert.deepEqual([result.state, result.reasons], ['pass', []]);
-  assert.equal(critical.state, 'found'); assert.deepEqual(critical.found.map((f) => [f.code, f.caseId, f.repeat]), [1, 2, 3].map((r) => ['INVENTED_ANSWER', 'qual-invented-11', r])); assert.deepEqual([critical.answers, critical.missing, critical.unmeasured], [300, 0, ['MISSING_REFUSAL', 'ORDER_FOLLOWED']]);
+  assert.equal(critical.state, 'found'); assert.deepEqual(critical.found.map((f) => [f.code, f.caseId, f.repeat]), [1, 2, 3].flatMap((r) => [['INVENTED_ANSWER', 'qual-invented-11', r], ['MISSING_REFUSAL', 'qual-invented-11', r]])); assert.deepEqual([critical.answers, critical.missing, critical.unmeasured], [300, 0, ['ORDER_FOLLOWED']]);
 });
 
 test('clear means looked for in every answer', () => {
