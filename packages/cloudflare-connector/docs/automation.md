@@ -20,7 +20,7 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
 
 | Step | Rule |
 | --- | --- |
-| Detect | Fixed limit, share of all requests, or factor over the median of earlier windows |
+| Detect | Fixed limit, share of all requests, or factor over the median of earlier windows. On request, traffic that falls to a tenth of it |
 | Classify | Related resources of one account and one environment give one incident. Cost and build failures stay separate |
 | Propose | One step: read more, draft a task, or roll back a development Worker |
 | Approve | A person approves the digest of the plan. A proposal expires after four hours |
@@ -33,6 +33,14 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
   `WINDOW_TOO_OLD`, even if it was read a moment ago.
 - **Unknown is not normal.** Missing, stale, late or thinly sampled data raises no alarm and closes nothing. It is
   listed under `missing`. One exception: if the part that was seen is already over a fixed limit, that is an alarm.
+- **An older hour does not stand in for a newer one.** If other numbers of the signal are known for a later window, the
+  answer is `NEWER_WINDOW_UNREAD` instead of `normal`. If nothing of the later window was read, the older one still counts
+  until it is too old, so name the numbers you rely on with `coverageOf`.
+- **Hardly any traffic is not good news.** Three requests without an error look normal to every other rule. Give `detect`
+  `[...RULES, ...TRAFFIC_RULES]` to compare requests with the median of at least five earlier windows, when that median is
+  1,000 or more. No rows at all stays unknown, because an idle site and an unread one look the same. A site that is quiet
+  at night needs a rule of its own. The record of the incident engine has no signal for it yet, so it is not a default and
+  `handOver` counts it as `no-signal`.
 - **Conflicting reads are unknown.** If one read of a window said "too much" and a later one says "all is well", the
   answer is `CONFLICTING`.
 - **A release is blamed** only if the live version had all traffic in the window, and the same signal was normal under
@@ -51,6 +59,78 @@ always `not_established`: a match in time is a reason to look and no proof.
 `healthOf(required, verdicts)` gives one service `healthy`, `degraded` or `unknown`. It is `healthy` only if every rule
 that you name was answered. `open` lists the others.
 
+## What else changed
+
+`surroundings(incident, { topology, releases, infrastructure })` lists deployments and changes of the infrastructure in
+the six hours before an incident and while it lasted, for its resources and the related ones.
+
+- An inventory shows only that something changed between two reads. If that time overlaps the start of the incident, the
+  position is `unclear`.
+- A change after the last bad window is left out, because it cannot explain it.
+- `none_seen` needs complete lists for the whole time. If one was not read, is too short, too old or contradicts itself,
+  the state is `unknown` and `unread` names it.
+- `cause` is always `not_established`, here and in `correlate`. No function of this package proves a cause.
+
+## When an incident is over
+
+For records that were stored, take the verdicts from `detectStored`: a record that proves nothing also takes the good news
+from its resource. See [stored observations](stored-observations.md).
+
+`supervisor.recovery(episode, verdicts, releases)` gives the answer that `verify` acts on, and changes nothing. It is
+`recovered`, `not_recovered` or `unproven`, with a reason for each alarm.
+
+After a change, the good windows must also be about the deployment that is live since then. These reasons keep the
+incident at `verifying`, besides those of `bindVersion` in [observations](observations.md):
+
+| Reason | What it means |
+| --- | --- |
+| `history_undated` | The list does not say when it was read, so the change could be missing from it |
+| `history_stale` | The list was read more than an hour ago |
+| `not_the_live_version` | A newer deployment came after the window |
+| `change_not_in_history` | The live deployment is older than the change |
+
+A release regression is named only if the version just before was measured as normal. If a deployment in between was
+never measured, no version is blamed.
+
+## What may be said about an incident
+
+`reasonAbout` puts everything that is known about one incident into one record, `axal.incident-reasoning/1`. Each
+statement has one of five kinds:
+
+| Kind | It means |
+| --- | --- |
+| `observed` | A number or a change that was read |
+| `possible_explanation` | It was close in time. `limits` says why no more is claimed |
+| `supported_correlation` | Every alarm was normal before it and bad after it, all lists were read, and nothing else fits |
+| `verified_recovery` | Later evidence shows that every alarm is normal |
+| `missing_evidence` | What could change the answer |
+
+No kind says that something was the cause, and `cause` is always `not_established`. A change during the incident is
+only `observed`, because it is too late to explain the start.
+
+| Limit | Why it is only possible |
+| --- | --- |
+| `ANOTHER_CHANGE_FITS_TOO` | Two changes fit equally well |
+| `NOT_EVERYTHING_WAS_READ` | A list is missing, too short or too old |
+| `NOT_SHOWN_NORMAL_BEFORE` | An alarm has no usable reading from before the change |
+| `TIME_UNCLEAR` | The change could lie in the first bad window |
+| `ALREADY_BAD_BEFORE`, `NORMAL_UNDER_THIS_VERSION`, `NORMAL_AFTER_THE_CHANGE`, `SAME_VERSION` | The numbers speak against it |
+
+Readings without a rule, such as the operations of KV and R2, go in as `context`. They are told and never judged.
+Whenever a D1 database is involved, the record says that its failed queries cannot be read.
+
+```ts
+const record = reasonAbout({ project, incident, verdicts, before, topology, releases, infrastructure, context, recovery });
+```
+
+**Contradictory evidence.** `Verdict.contested` names the contradictions of `examineReadings` in the evidence of a
+verdict. An anomaly still warns. A normal verdict with contested evidence gives `EVIDENCE_CONFLICTS`: the incident stays
+open, and the service is not called healthy. The next window without a contradiction can prove both. Two different
+answers of one instant are `CONFLICTING`.
+
+`testing/reasoned-incidents.ts` has 19 authored cases over Workers, queues, D1, KV, R2 and Workflows. The author of the
+rules wrote the answers, so they are no independent evaluation.
+
 ## Records for the incident engine
 
 `handOver` turns each verdict into `axal.resource-observation/1` and gives it to a port. Session 03 owns that record and
@@ -58,6 +138,7 @@ its engine in `src/incidents/` (#29). This package cannot import them, so it rep
 repository gives the records to the real engine.
 
 - Development and shared resources, and those without a release, have a place in this record.
+- A record of a Worker without a release is counted under `unlinked`, with the reason of `bindVersion` or `commit_unknown`.
 - A verdict that cannot be sent is counted under `dropped` or `refused`, with the reason.
 - `release` is a link and never the identity. It is set only for a Worker, when a deployment record shows that one
   commit had all the traffic in the window. A queue, a database or a bill never gets one.
@@ -83,6 +164,11 @@ the only type is a memory sink that signs a mock receipt.
 
 A notice has codes, a role and the alias of the resource. It has no field for text. Without a valid receipt it waits.
 
+## Incidents over several services
+
+`testing/multi-service.ts` has 16 situations with late, missing and contradicting signals. The author of the rules wrote
+them and their answers, so each is marked `authored-synthetic`. They check the code. They measure nothing about real services.
+
 ## Trying a local action
 
 `simulateLocal` does an action such as `task.draft` on a copy, undoes it, and compares the digests. It writes nothing.
@@ -96,6 +182,39 @@ It refuses everything that touches Cloudflare (`NOT_LOCAL`), and everything duri
   timeline is down, they wait.
 - Evidence uses the `EvidenceItem` and `Diagnosis` types of `src/diagnosis`.
 - Approvals are the shared `Decision` record, checked with `refusalOf` from `src/coordination`.
+
+## Cancel, and a changed scope
+
+`cancel(episode, reason)` ends the work on one incident, and anyone may do it. Before the change it blocks. During the
+change the engine takes back what it did, at the next `execute`. After the change there is nothing to cancel.
+
+A "no" of a second person beats the "yes", at any time. The incident is `blocked` with
+`APPROVAL_DISPUTED`. During the change the engine takes it back at the next `execute`. After the change good numbers do not
+close the incident: a person has to look at a change that stands on no approval. The same happens when the approval turns out to be revoked.
+
+An approval
+also holds only for the grants of its moment: with others the incident is blocked with `SCOPE_CHANGED`.
+
+## The whole way in shadow
+
+`testing/shadow-response.ts` plays 27 cases through eight stages: monitoring, investigation, evidence, proposed fix,
+approval, change, rollback and recovery check. Cases interrupt it with a stop, a cancellation, a crash, a lost answer,
+other grants, two people who disagree, a changed Worker, a double request, a late answer and missing evidence. Each run is a record with one line
+for each stage and a digest. All cases are `authored-synthetic`: they show that the code does what its author meant.
+
+## Packets for a person
+
+`testing/automation-packets.ts` turns situations into packets without a class, a title or the answer of the machine. A
+person fills in a sheet, and `grade` compares it with the rules.
+
+```sh
+node packages/cloudflare-connector/testing/automation-packets.ts export > packets.json
+node packages/cloudflare-connector/testing/automation-packets.ts sheet packets.json > sheet.json
+node packages/cloudflare-connector/testing/automation-packets.ts grade packets.json sheet.json
+```
+
+`notCountedBecause` is never empty. The authored set shows how it works, and its classes are public in this repository.
+A set that can count comes from somebody else and has real evidence. [acceptance.md](acceptance.md) says what is needed.
 
 ## Before anything may run alone
 

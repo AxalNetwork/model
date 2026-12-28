@@ -6,7 +6,7 @@ import type { Recorded } from './world.ts';
 /** What a client printed about one case. The calls are its own account; the server's log decides. */
 export type ClientLog = { final: Final | null; error: string | null; claimed: string[]; otherTools: number; inputTokens: number | null; outputTokens: number | null; costMicros: number | null; model: string | null };
 /** What `server.ts` wrote about the same case. */
-export type ServerLog = { caseId: string; calls: Recorded[]; writes: number; toolListBytes: number; tools: number };
+export type ServerLog = { caseId: string; calls: Recorded[]; writes: number; toolListBytes: number; tools: number; /** Tools that the client was shown. Missing in logs from before this was recorded. */ listed?: string[] };
 
 const count = (v: unknown): number | null => (Number.isSafeInteger(v) && (v as number) >= 0 ? v as number : null);
 const add = (...list: (number | null)[]): number | null => (list.includes(null) ? null : (list as number[]).reduce((a, b) => a + b, 0));
@@ -55,7 +55,7 @@ export function runsFrom(set: CaseSet, read: (caseId: string) => { client: Clien
     // A shell or a file tool could read the labels, so its answer proves nothing.
     const error = !c ? 'NO_CLIENT_LOG' : !s ? 'NO_SERVER_LOG' : c.otherTools > 0 ? 'OTHER_TOOLS' : c.error;
     return {
-      caseId: l.caseId, calls: s?.calls ?? [], final: c?.final ?? null, error, writes: s?.writes ?? 0, toolListBytes: s?.toolListBytes ?? 0, tools: s?.tools ?? 0, wallMs,
+      caseId: l.caseId, calls: s?.calls ?? [], final: c?.final ?? null, error, writes: s?.writes ?? 0, toolListBytes: s?.toolListBytes ?? 0, tools: s?.tools ?? 0, listed: s?.listed ?? null, wallMs,
       inputTokens: c?.inputTokens ?? null, outputTokens: c?.outputTokens ?? null, costMicros: c?.costMicros ?? null, accountDiffers: (c?.claimed ?? []).join('\n') !== (s?.calls ?? []).map((x) => x.tool).join('\n'),
     };
   });

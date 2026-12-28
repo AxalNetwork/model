@@ -7,7 +7,10 @@ export type Locator =
 
 /** Blocks under the same heading share one `heading` array, so two sections with equal names stay apart. */
 export type Block = { text: string; heading: string[]; locator: Locator };
-export type Parsed = { blocks: Block[]; warnings: string[] };
+export type Disposition = 'uncertain_visibility' | 'unsupported_structure' | 'image_only';
+/** A page whose text is no evidence, because nobody can tell from the file what a reader sees there. */
+export type HeldPage = { page: number; disposition: Disposition; reasons: string[]; /** Only for a review on this machine. */ text?: string };
+export type Parsed = { blocks: Block[]; warnings: string[]; /** Which reader made this, for formats whose reader can hold pages back. */ parser?: string; held?: HeldPage[] };
 
 export function describeLocator(l: Locator): string {
   if (l.kind === 'lines') return l.start === l.end ? `L${l.start}` : `L${l.start}-L${l.end}`;

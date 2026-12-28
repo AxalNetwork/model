@@ -1,12 +1,13 @@
-import { byText, utcMs } from './canonical.ts';
+import { byText, IntakeError } from './canonical.ts';
 import { canonicalLocator } from './locator.ts';
-import type { Adjudication, RegisterRow } from './types.ts';
+import { isVerified, pairKey, type PairRefusal, type VerifiedPairs } from './pair-review.ts';
+import type { RegisterRow } from './types.ts';
 
 export type Disposition =
   | 'exact_match' | 'adjudicated_match' | 'candidate_only' | 'unmatched'
   | 'duplicate_row' | 'ambiguous_id' | 'superseded' | 'invalid_id';
 
-export type Link = { resource: RegisterRow; evidence: RegisterRow; basis: 'exact' | 'adjudicated' };
+export type Link = { resource: RegisterRow; evidence: RegisterRow; basis: 'exact' | 'adjudicated'; /** The reviews that say so. */ reviews?: string[] };
 export type Candidate = {
   resource: RegisterRow; evidence: RegisterRow;
   /** For a reviewer to read. No combination of signals ever turns a candidate into a link. */
@@ -15,7 +16,8 @@ export type Candidate = {
 export type RowOutcome = { row: RegisterRow; side: 'resource' | 'evidence'; disposition: Disposition };
 export type Reconciliation = {
   outcomes: RowOutcome[]; links: Link[]; candidates: Candidate[];
-  rejectedAdjudications: { index: number; reason: string }[];
+  /** `index` is the place in the list of reviews, or -1 for a single pair. */
+  rejectedAdjudications: { index: number; reason: PairRefusal }[];
   counts: {
     resourceRows: number; evidenceRows: number; resourceIds: number; evidenceIds: number; exactIds: number;
     resourceByDisposition: Record<string, number>; evidenceByDisposition: Record<string, number>;
@@ -29,7 +31,13 @@ const isSuperseded = (r: RegisterRow) => /^superseded$/i.test(r.status) || r.sup
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 const same = (a: string, b: string) => a !== '' && a === b;
 
-export function reconcile(resources: RegisterRow[], evidence: RegisterRow[], adjudications: Adjudication[] = [], asOf?: string): Reconciliation {
+/** Finds pairs and suggests candidates. It trusts nobody: a pair with two spellings becomes a link only through `verifyPairReviews`. */
+export function reconcile(resources: RegisterRow[], evidence: RegisterRow[], verified?: VerifiedPairs): Reconciliation {
+  if (verified && !isVerified(verified)) throw new IntakeError('decisions on pairs have to be verified first');
+  return join(resources, evidence, verified ?? { pairs: [], refused: [] });
+}
+
+function join(resources: RegisterRow[], evidence: RegisterRow[], verified: VerifiedPairs): Reconciliation {
   const state = new Map<RegisterRow, Disposition>();
   const group = (rows: RegisterRow[]) => {
     const m = new Map<string, RegisterRow[]>();
@@ -79,27 +87,19 @@ export function reconcile(resources: RegisterRow[], evidence: RegisterRow[], adj
     }
   }
 
-  // Only a named reviewer, other than the preparer, can accept a pair, and only for the exact rows that were read.
-  const rejectedAdjudications: Reconciliation['rejectedAdjudications'] = [];
-  const pairKey = (r: string, e: string) => `${r}|${e}`;
+  // Only a review that was verified can settle a pair, and only for the exact rows that were read.
+  const rejectedAdjudications = [...verified.refused];
   const byPair = new Map(candidates.map((c) => [pairKey(c.resource.rowDigest, c.evidence.rowDigest), c]));
-  const usable = adjudications.filter((a, index) => {
-    const reject = (reason: string) => { rejectedAdjudications.push({ index, reason }); return false; };
-    if (a.verdict !== 'accept' && a.verdict !== 'reject') return reject('unknown_verdict');
-    if (!a.reviewer?.trim() || !a.preparedBy?.trim()) return reject('missing_reviewer');
-    if (a.reviewer.trim().toLowerCase() === a.preparedBy.trim().toLowerCase()) return reject('self_approved');
-    if (!Array.isArray(a.evidence) || !a.evidence.some((x) => x.trim())) return reject('missing_evidence');
-    try { if (asOf && utcMs(a.decidedAt) > utcMs(asOf)) return reject('not_yet_effective'); utcMs(a.decidedAt); } catch { return reject('bad_time'); }
-    if (!byPair.has(pairKey(a.resourceRow, a.evidenceRow))) return reject('no_such_candidate');
-    return true;
-  });
-  const refused = new Set(usable.filter((a) => a.verdict === 'reject').map((a) => pairKey(a.resourceRow, a.evidenceRow)));
-  const accepted = new Map<string, Set<string>>();
-  for (const a of usable) if (a.verdict === 'accept' && !refused.has(pairKey(a.resourceRow, a.evidenceRow))) accepted.set(a.evidenceRow, (accepted.get(a.evidenceRow) ?? new Set()).add(a.resourceRow));
+  const usable = verified.pairs.filter((p) => byPair.has(pairKey(p.resourceRow, p.evidenceRow)));
+  for (let i = usable.length; i < verified.pairs.length; i++) rejectedAdjudications.push({ index: -1, reason: 'no_such_candidate' });
+  const refused = new Set(usable.filter((p) => p.verdict === 'reject').map((p) => pairKey(p.resourceRow, p.evidenceRow)));
+  const accepted = new Map<string, Map<string, string[]>>();
+  for (const p of usable) if (p.verdict === 'accept') { const m = accepted.get(p.evidenceRow) ?? new Map<string, string[]>(); m.set(p.resourceRow, [...(m.get(p.resourceRow) ?? []), p.review]); accepted.set(p.evidenceRow, m); }
   for (const [ev, res] of accepted) {
-    if (res.size !== 1) continue; // Reviewers disagree on which resource it is: it stays a candidate.
-    const c = byPair.get(pairKey([...res][0]!, ev))!;
-    links.push({ resource: c.resource, evidence: c.evidence, basis: 'adjudicated' });
+    // Reviewers disagree, on whether it is this resource or on which one it is. No link is made until one of them takes the review back.
+    if (res.size !== 1 || refused.has(pairKey([...res.keys()][0]!, ev))) { rejectedAdjudications.push({ index: -1, reason: 'conflicting' }); for (const r of res.keys()) refused.delete(pairKey(r, ev)); continue; }
+    const [[row, reviews]] = [...res] as [[string, string[]]], c = byPair.get(pairKey(row, ev))!;
+    links.push({ resource: c.resource, evidence: c.evidence, basis: 'adjudicated', reviews: [...reviews].sort(byText) });
     state.set(c.resource, 'adjudicated_match'); state.set(c.evidence, 'adjudicated_match');
   }
 

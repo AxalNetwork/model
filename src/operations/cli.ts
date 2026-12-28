@@ -1,16 +1,17 @@
 /** Operator commands. Each one is local, and none can approve anything. See docs/operations/README.md. */
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { AxalError, openDatabase, systemClock } from '#shared';
+import { AxalError, openDatabase, systemClock, type SchemaState } from '#shared';
 import { withdrawnAuthority } from '../../security/index.ts';
 import { operatorEngine } from './engine.ts';
 import { applyRevocations, createSnapshot, readRevocations, restoreSnapshot, snapshotsToRetire, STATE_FILE, verifySnapshot } from './snapshot.ts';
-import { openState, status } from './status.ts';
+import { openState, readState, stateSchema, status } from './status.ts';
 
 const USAGE = `Usage: npm run ops -- <command> [options]
   init                                        create empty state
-  status                                      check the installation
+  status                                      check the installation, and change nothing
+  upgrade --id <name>                         bring older state up to date, after the backup <name>
   halt --reason <text>                        stop all work now
   backup --id <name>                          copy the state to backups/<name>
   verify --id <name>                          check a backup and print its digest
@@ -33,15 +34,31 @@ const backupPath = (): string => { const id = need('id'); if (!/^[a-z0-9-]{1,64}
 
 const days = (): number => { if (!/^[0-9]{1,5}$/.test(o.days)) throw new AxalError('USAGE', '--days is a whole number'); return Number(o.days); };
 
+function refuseUnlessCurrent(found: SchemaState, fine: readonly SchemaState[]): void {
+  if (fine.includes(found)) return;
+  if (found === 'newer' || found === 'changed') throw new AxalError('MIGRATION_DRIFT', 'the state was made by other code. Run `status`');
+  throw new AxalError('MIGRATION_REQUIRED', found === 'missing' ? 'the state has no tables yet. Run `init`' : 'the state is older than this code. Make a backup, then run `upgrade --id <backup>`');
+}
+
 const commands: Record<string, () => unknown> = {
-  init: () => { mkdirSync(o.dir, { recursive: true, mode: 0o700 }); const db = openDatabase(path, { clock }); operatorEngine(db, operator); db.close(); return { state: path }; },
-  status: () => { const checks = status(path, { clock, project: o.project, policyVersion: o.policy, nodeVersion: process.version }); if (checks.some((c) => c.state === 'failed')) process.exitCode = 1; return checks; },
+  init: () => {
+    // An older state must not change before somebody made a backup of it.
+    if (existsSync(path)) refuseUnlessCurrent(readState(path, clock, stateSchema), ['missing', 'current']);
+    mkdirSync(o.dir, { recursive: true, mode: 0o700 }); const db = openDatabase(path, { clock }); operatorEngine(db, operator); db.close(); return { state: path };
+  },
+  upgrade: () => {
+    const backup = verifySnapshot(backupPath(), o.project), from = readState(path, clock, stateSchema);
+    refuseUnlessCurrent(from, ['pending', 'current']);
+    if (from === 'pending') { const db = openState(path, clock); try { operatorEngine(db, operator); } finally { db.close(); } }
+    return { backup: backup.digest, before: from, after: readState(path, clock, stateSchema) };
+  },
+  status: () => { const checks = status(path, { clock, nodeVersion: process.version }); if (checks.some((c) => c.state === 'failed')) process.exitCode = 1; return checks; },
   halt: () => { const db = openState(path, clock); try { return operatorEngine(db, operator).halt({ actorId: o.actor, reason: need('reason') }); } finally { db.close(); } },
   backup: async () => { backupPath(); const db = openState(path, clock); try { return await createSnapshot(db, backups, { id: need('id'), project: o.project, clock }); } finally { db.close(); } },
   verify: () => verifySnapshot(backupPath(), o.project),
   restore: () => restoreSnapshot(backupPath(), path, { ...operator, approvedDigest: need('approved'), revocations: readRevocations(need('revocations')) }),
-  revoke: () => { const revocations = readRevocations(need('revocations')); const db = openState(path, clock); try { return applyRevocations(db, { ...operator, revocations }); } finally { db.close(); } },
-  withdrawn: () => { const db = openState(path, clock); try { return withdrawnAuthority(db); } finally { db.close(); } },
+  revoke: () => { const revocations = readRevocations(need('revocations')); refuseUnlessCurrent(readState(path, clock, stateSchema), ['current']); const db = openState(path, clock); try { return applyRevocations(db, { ...operator, revocations }); } finally { db.close(); } },
+  withdrawn: () => readState(path, clock, withdrawnAuthority),
   retire: () => snapshotsToRetire(backups, { project: o.project, clock, revocations: readRevocations(need('revocations')), maxAgeMs: days() * 86_400_000 }),
 };
 try {

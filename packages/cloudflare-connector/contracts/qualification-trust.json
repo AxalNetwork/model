@@ -1,0 +1,6 @@
+{
+  "schemaVersion": "1.0.0",
+  "references": "https://github.com/AxalNetwork/model/",
+  "maxAgeDays": 180,
+  "keys": []
+}
