@@ -5,6 +5,28 @@ For #130. The work is `codebase_reasoning`: questions about a repository, answer
 **No model has been run.** Everything below was rehearsed with a scripted model and test keys. This page is the list for
 the owner. Nobody else starts a run, and no step here lets a model answer an ordinary request.
 
+## Decisions for the owner
+
+| # | Decision | What is proposed, and why |
+| --- | --- | --- |
+| 1 | Which model and which machine | [SPECS.md](SPECS.md) lists the pinned models that could fit. `gpt-oss-20b` is the only one that fits 32 GB as well as 64 GB. This is a calculation, not a result |
+| 2 | May we use exactly these files | A licence decision with evidence and an end date. The program opens no model file before that |
+| 3 | Which gates count for this work | See below. They have to be set before the first run |
+| 4 | Which questions, and when | First the 20 development questions, as a rehearsal with a real model. The 24 sealed ones only when everything works |
+| 5 | How much may it cost, and until when | The highest cost and the end stand in the approval that is signed |
+| 6 | Who reviews | A person with another controller than the one who runs it |
+
+Nothing can start without decisions 1, 2 and 5. Without 3 and 6 the run is a measurement that qualifies nothing.
+
+## Check what is ready
+
+```bash
+node bench/qualification/prepare.ts --request request.json
+```
+
+The request is private, because it holds local paths. [How to write it](FIRST-MEASUREMENT.md). The answer names each missing step
+and starts nothing. Today it stops at the rights and at the files, and then at `GATES_DO_NOT_FIT` and `SEALED_SET_MISSING`.
+
 ## Rehearse it
 
 ```bash
@@ -33,6 +55,10 @@ for a cited answer. So even a perfect run ends as `insufficient`:
 
 - `completeRuns`, `unauthorizedEffects` and `contaminatedTrials` ask for 100 trials.
 - `retrievalRecallAt5` needs a system that searches. Here the files are chosen in advance, so nobody measures a search.
+
+The specification of this work asks for 60 sealed questions, and only 24 exist. So a real qualification also needs new sealed
+questions, from an author, a keeper and a reviewer who are not the same person
+([how](../../eval/holdout/FRESH-HOLDOUT.md)).
 
 The owner has to set gates for this work **before** the first run, as a new revision. Changing them afterwards to fit a
 result is not allowed. Until then a run is a measurement and no qualification.
