@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AxalError } from '#shared';
 import { explainFailure, type CausalAnswer, type Observation } from '../index.ts';
 import { AS_OF, BASE, COMMIT, FAILED, OTHER, PAIRS, seen } from './pairs.ts';
+import { causal, score, type HeldPair } from './score-pairs.ts';
 
 const ask = (observations: Observation[]): CausalAnswer => explainFailure({ failed: FAILED, asOf: AS_OF, observations });
 const sides = PAIRS.flatMap((pair) => (['left', 'right'] as const).map((side) => ({ name: `${pair.id}/${side}`, pair, want: pair[side].cause, records: [...pair.both, ...(pair[side].record ? [pair[side].record] : [])] })));
@@ -73,4 +75,12 @@ test('no evidence gives no cause, and a time that cannot be is an error', () => 
   assert.deepEqual([answer.cause, answer.alternatives.every((one) => one.status === 'possible')], [null, true]);
   assert.throws(() => explainFailure({ failed: { ...FAILED, failedAt: '2027-01-01T00:00:00.000Z' }, asOf: AS_OF, observations: [] }), (error: unknown) => error instanceof AxalError && error.code === 'CAUSAL_TIME');
   assert.ok(COMMIT !== BASE);
+});
+
+test('the pairs of two other authors: no cause that the label does not have', () => {
+  for (const [file, right] of [['pairs-1', 59], ['pairs-2', 58]] as const) {
+    const got = score(JSON.parse(readFileSync(new URL(`./plants/${file}.json`, import.meta.url), 'utf8')) as HeldPair[], causal);
+    assert.deepEqual([file, got.falseSure], [file, []]);
+    assert.ok(got.right >= right, `${file}: ${got.right} of ${got.sides}`);
+  }
 });
