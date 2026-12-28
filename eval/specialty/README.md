@@ -90,3 +90,9 @@ Not every defect is about security.
 runs. The denominator is the whole set, unknown costs stay unknown, and `qualifies` is always `false`.
 
 A sealed set uses `ventureSuite(prompts, labels, digests, false)` and stays outside Git.
+
+### A model that is not qualified yet
+
+`runLocal` cannot ask it, because the gateway refuses it. `runCandidate` can, for one frozen set of questions and with a signed approval for
+exactly that. It gets no labels, answers nobody but `gradeCandidate`, and writes to no registry. It serves only `codebase_reasoning`
+so far. [FIRST_RUN.md](../../docs/qualification/FIRST_RUN.md) has the steps, and says what is still missing.

@@ -115,7 +115,9 @@ export function resolve(registry: Registry, profile: ProjectProfile, op: Operati
     const scope = scopeOf(target, p.kind, jurisdiction);
     const found = scope === '*' ? value : scope.find((e) => e.name === value)?.[p.as];
     if (found === undefined || !SAFE_NAME.test(found)) return null;
-    params[p.param] = found;
+    // A bucket name has no underscore. Where the profile says `*`, `eu_name` would lead into another jurisdiction.
+    if (p.kind === 'r2' && found.includes('_')) return null;
+    params[p.param] = p.prefixed && jurisdiction !== 'default' ? `${jurisdiction}_${found}` : found;
   }
   // A listing of a kind that the target does not have cannot return anything.
   if (op.result.key && op.result.shape === 'list' && scopeOf(target, op.result.key.kind, jurisdiction).length === 0) return null;

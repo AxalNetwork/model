@@ -11,6 +11,7 @@ export type ManifestEntry = {
   sourceKey: string; entryId: string; locator: string; title: string; mimeType: string;
   revision: string; contentDigest: string | null;
   resourceRef: RowRef; evidenceRefs: RowRef[];
+  /** Digests of the reviews that joined rows with different ids. Left out if every id is the same. */ linkedBy?: string[];
   sourceClass: SourceClass; reliability: Reliability;
   grants: Record<Use, RightsVerdict>;
 };
@@ -67,6 +68,8 @@ export function buildManifest(input: {
   };
   for (const o of rec.outcomes) if (o.disposition !== 'exact_match' && o.disposition !== 'adjudicated_match') hold(keyOf(o.row), [o.row.ref], [o.disposition]);
 
+  const reviewsOf = new Map<RegisterRow, Set<string>>();
+  for (const l of rec.links) for (const r of l.reviews ?? []) reviewsOf.set(l.resource, (reviewsOf.get(l.resource) ?? new Set()).add(r));
   const byResource = new Map<RegisterRow, RegisterRow[]>();
   for (const l of rec.links) byResource.set(l.resource, [...(byResource.get(l.resource) ?? []), l.evidence]);
   const linkedKeys = new Map<string, number>();
@@ -90,10 +93,12 @@ export function buildManifest(input: {
     const q = { sourceKey: key, revision: o.revision, ...(o.contentDigest ? { contentDigest: o.contentDigest } : {}), purpose, now: asOf };
     const grants = Object.fromEntries(USES.map((use) => [use, evaluateRights(decisions, revocations, { ...q, use })])) as Record<Use, RightsVerdict>;
     if (!grants.storage.allowed) { hold(key, refs, [`rights_${grants.storage.reason}`]); continue; }
+    const linkedBy = [...(reviewsOf.get(resource) ?? [])].sort(byText);
     const sourceClass = classify(canonicalLocator(resource.locator));
     entries.push({
       sourceKey: key, entryId: resource.entryId, locator: canonicalLocator(resource.locator)!, title: resource.title, mimeType: o.mimeType,
       revision: o.revision, contentDigest: o.contentDigest ?? null, resourceRef: resource.ref, evidenceRefs: evidence.map((e) => e.ref),
+      ...(linkedBy.length ? { linkedBy } : {}),
       sourceClass, reliability: scoreReliability({ sourceClass, provenance: 'verified', observedAt: o.capturedAt, asOf }), grants,
     });
   }

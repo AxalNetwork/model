@@ -464,6 +464,12 @@ test('nothing is returned when the audit entry cannot be written', async () => {
   assert.equal(code(await connector.invoke('workers.list', { target: 'elsewhere' })), 'INTERNAL', 'a refusal without an entry is a failure too');
 });
 
+test('discovery of some operations is that part of all, and never more', () => {
+  const w = new ConnectorWorld(), { connector } = w.connect({ operations: ['workers.list', 'kv.list'] }), all = connector.discover();
+  assert.equal(all.length, 2);
+  for (const ids of [[], ['kv.list'], ['workers.list', 'kv.list'], ['zones.list'], ['no.such']]) assert.deepEqual(connector.discover((id) => ids.includes(id)), all.filter((d) => ids.includes(d.operation.id)), ids.join());
+});
+
 test('discovery shows what the caller can use now, and costs no use of the grant', () => {
   const w = new ConnectorWorld();
   const { connector } = w.connect({ operations: ['workers.list', 'kv.list'], targets: (a) => [targetOf(a, 'main', 'alpha-read', ['api']), { ...targetOf(a, 'empty', 'alpha-staging', []), environment: 'staging' }] });

@@ -12,7 +12,8 @@ import { BudgetLedger, type RateCard } from '../../../src/ledger/index.ts';
 import type { ConnectorOptions } from '../architecture/connector.ts';
 import type { Admission, Answer, BudgetPort, RequestOutcome, ScopeEntry } from '../architecture/types.ts';
 import { ledgerBudget } from '../host/index.ts';
-import { CredentialHost, credentialBinding, readInventory, RequestQuota, type QuotaScope } from '../index.ts';
+import { CredentialHost, credentialBinding, readInventory, RequestQuota, type Connector, type QuotaScope } from '../index.ts';
+import { MemoryRate } from '../security/rate.ts';
 import { ownerKeys, signedManifest } from './credentials.ts';
 import { id32, json } from './mock-cloudflare.ts';
 import { syntheticHost, targetOf } from './portable.ts';
@@ -82,6 +83,19 @@ test('an exhausted budget stops the next page, the next attempt and the next cal
   assert.equal(again.w.mock.sent.length, 2, 'a refusal is no way to a free request');
   const a = await again.connector.invoke('workers.list', list);
   assert.ok(!a.ok && !a.retryable && !/quota|grant|request/i.test(a.code));
+});
+
+test('a task without budget takes no place in the rate, and a full rate takes no place in the budget', async () => {
+  const w = new ConnectorWorld(), rate = new MemoryRate(w.clock), limits = { requestsPerOperation: 5 };
+  const poor = new RequestQuota(':memory:', w.clock), rich = new RequestQuota(':memory:', w.clock);
+  const budget = (q: RequestQuota, max: number): BudgetPort => ({ money: 'unknown', admit: (a) => { q.open({ project: a.project, accountId: a.accountId, environment: a.environment, binding: a.binding }, max); return q.admit(a); }, settle: (id, outcome) => { q.settle(id, outcome); } });
+  const one = w.connect({ limits, host: { rate, budget: budget(poor, 1) } }).connector, other = w.connect({ limits, host: { rate, budget: budget(rich, 100) } }).connector;
+  const read = async (c: Connector) => { const a = await c.invoke('workers.list', { target: 'main' }); return a.ok ? 'OK' : a.code; };
+  assert.deepEqual([await read(one), ...await Promise.all([1, 2, 3].map(() => read(one)))], ['OK', ...Array(3).fill('BUDGET_EXHAUSTED')]);
+  for (let i = 0; i < 20; i += 1) assert.equal(await read(one), 'BUDGET_EXHAUSTED');
+  const got = []; for (let i = 0; i < 6; i += 1) got.push(await read(other));
+  assert.deepEqual(got, ['OK', 'OK', 'OK', 'OK', 'RATE_LIMITED', 'RATE_LIMITED'], 'four places are left of five');
+  assert.deepEqual(rich.report().map((q) => [q.answered, q.notSent, q.remaining]), [[4, 0, 96]]);
 });
 
 test('an inventory whose budget runs out says what it did not read', async () => {

@@ -3,7 +3,7 @@ import { asList, asNumber, asRecord, asTime, Call, checkWindow, type Json, type 
 import { REST_TEMPLATES, type RestTemplateId } from './catalog.ts';
 import { freshness, observed, seal, unknown, type Attribution, type Draft, type Measured, type Observation, type Sampling, type TimeWindow, type Unit, type UnknownReason } from './observation.ts';
 import type { Grant } from './port.ts';
-import { versionRef, type Deployment, type ReleaseHistory } from './releases.ts';
+import { historyProblem, versionRef, wholeTraffic, type Deployment, type ReleaseHistory } from './releases.ts';
 import { refOf } from './scope.ts';
 
 const V4 = '/client/v4';
@@ -58,7 +58,7 @@ export class RestReader {
   async deployments(alias: string, window: TimeWindow): Promise<{ history: ReleaseHistory; observations: Observation[] }> {
     const { grant, account, call, from, to } = this.#start('worker', alias, window);
     const path = `/accounts/${account.tag}/workers/scripts/${grant.tag}/deployments`;
-    const list: Deployment[] = [];
+    const readAt = toUtc(this.#now()); const list: Deployment[] = [];
     let failure: UnknownReason | null = null;
     let complete = false; let ended = false; const known = new Set<string>();
     const page = async (n: number): Promise<Deployment[] | null> => {
@@ -80,13 +80,13 @@ export class RestReader {
     // A deployment during the read would leave a stale "current" version. So the newest one is read again.
     if (failure === null && list.length > 0) {
       const again = await page(1);
-      if (again && again[0]?.at !== list[0]?.at) { complete = false; failure = 'unsettled'; }
+      if (again && JSON.stringify(again[0]) !== JSON.stringify(list[0])) { complete = false; failure = 'unsettled'; }
     }
-    const ordered = list.every((d, i) => i === 0 || d.at <= (list[i - 1] as Deployment).at);
-    if (failure === null && !ordered) failure = 'malformed';
+    // Two different deployments at one instant contradict each other. Everything else that is wrong is a broken answer.
+    const problem = historyProblem(list); if (failure === null && problem) failure = problem === 'history_conflicting' ? 'inconsistent' : 'malformed';
     const count = list.filter((d) => parseUtc(d.at) >= from && parseUtc(d.at) < to).length;
     const value = failure ? unknown(failure, list.length ? count : null) : list.length === 0 ? unknown('no_rows') : observed(count);
-    const history: ReleaseHistory = failure || list.length === 0 ? { state: 'unknown', reason: failure ?? 'no_rows' } : { state: 'read', deployments: list, complete };
+    const history: ReleaseHistory = failure || list.length === 0 ? { state: 'unknown', reason: failure ?? 'no_rows' } : { state: 'read', deployments: list, complete, readAt };
     return { history, observations: [this.#one('cf.worker.deployments', grant, window, call, { metric: 'deployments', unit: 'deployments', value, caveats: ['A_DEPLOYMENT_IS_NOT_PROOF_OF_HEALTH'] })] };
   }
 
@@ -193,7 +193,7 @@ const get = (operation: RestTemplateId, path: string, query: Record<string, stri
 function deploymentOf(raw: Json, account: string, worker: string): Deployment | null {
   const at = asTime(raw['created_on']);
   const versions = asList(raw['versions'])?.map(asRecord).map((v) => ({ id: v['version_id'], percentage: asNumber(v['percentage']) }));
-  if (at === null || !versions?.length || versions.some((v) => typeof v.id !== 'string' || v.percentage === null) || versions.reduce((n, v) => n + (v.percentage ?? 0), 0) !== 100) return null;
+  if (at === null || !versions?.length || versions.some((v) => typeof v.id !== 'string' || v.percentage === null) || !wholeTraffic(versions.map((v) => v.percentage ?? NaN)) || new Set(versions.map((v) => v.id)).size !== versions.length) return null;
   // A version at 0% serves nobody unless a request names it, so it does not split the traffic.
   return { at: toUtc(at), versions: versions.filter((v) => v.percentage !== 0).map((v) => ({ ref: versionRef(account, worker, String(v.id)), percentage: v.percentage as number })) };
 }

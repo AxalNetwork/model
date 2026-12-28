@@ -12,7 +12,7 @@ steps for a host.
 5. The policy engine allows this principal, grant, operation and target, and writes a receipt.
 6. The credential has a lease, belongs to the project, environment and account of the target, covers the zone and
    jurisdiction, has the permission and cannot write.
-7. One request is taken from the shared rate and one from the request budget, and goes out. Each page and each new
+7. One request is taken from the request budget and one from the shared rate, and goes out. Each page and each new
    attempt does this again. Before and after it, authority and credential are checked again.
 8. The answer has the recorded form and the right account. Resources outside the scope are removed.
 9. No credential is in the data. Text that reads like an order is flagged.
@@ -83,6 +83,11 @@ What a read may touch is what profile, grant and credential all allow.
 - **Revoke:** `revoke` stops every process that shares the state file, before its next request. An answer that
   is still on its way is dropped. Delete the token at Cloudflare as well.
   `revokeToken` does the same with only the id of the token.
+- **A check fails:** the next one waits 1 second, then 2, 4 and so on up to 60. Callers who try again send nothing. A
+  lease that still holds is used until its end, but not after Cloudflare refused the token.
+- **A check hangs:** it ends after 15 seconds (`checkTimeoutMs`), also when only the vault hangs.
+- **A quiet session:** its lease ends. The next list or call checks the credential once more, if the grant still allows
+  a read with it. In your own code, call `connector.refresh()` before `functionTools`.
 - **Management:** a token that can read or change other tokens is never accepted for clients.
 - The value appears in no input, answer, error, log, audit entry or process argument.
 
@@ -94,6 +99,9 @@ Create one account token for each project and account, with read groups only.
 token's group and from the limit of the operation in that account, or from neither. If the file cannot be
 used, nothing is sent. Cloudflare also counts the dashboard and other clients, which the file cannot see.
 Without `SharedState`, each process counts for itself.
+
+Checks of a credential and reads of its policy take a place in the same limit as reads. A 429 or an empty allowance
+that a check gets also stops the reads of that group. A state file of a later version is refused.
 
 ## Request budget
 
@@ -109,6 +117,14 @@ budget that fails lets nothing through.
 - The policy engine gets no cost for a Cloudflare read, because the number of requests is not known there. If a policy
   asks for one, the engine refuses the read.
 - A caller sees `BUDGET_EXHAUSTED` and no number. The reason is in the audit entry.
+
+**Two settings for one window.** `limits.requestsPerWindow` of the connector and `requestsPerWindow` of `CredentialHost`
+count in the same rate, and each compares with its own number. Set both to the same value. Otherwise a check can go out
+when the reads have already filled the window.
+
+**Tested with whole servers.** `shared-limits.test.ts` starts several MCP servers as processes with one set of state files.
+They read pages, repeat failed reads, check the credential, are killed and start again. The mock provider counts what
+arrives: never more than the limit, and one place less for each request that a killed server had begun.
 
 **Limits of this design:** the quota is one file on one host. Hosts that share an account need separate limits that
 together stay below the total. Whoever can write the file can change it. A management source for `evidence` is counted

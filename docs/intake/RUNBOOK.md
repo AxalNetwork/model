@@ -19,8 +19,8 @@ new commit, run it again. Old commits stay until the right to them is withdrawn 
 
 ## 2. Import research from Drive
 
-You need a register as XLSX and a `config.json` with the time of the check, purpose, folders, columns, rights decisions, reviewer
-decisions on uncertain pairs, and withdrawals. `fixtures/intake/basic/` shows the form.
+You need a register as XLSX and a `config.json` with the time of the check, purpose, folders, columns, rights decisions and
+withdrawals. Decisions on uncertain pairs are [signed separately](#settle-uncertain-pairs). `fixtures/intake/basic/` shows the form.
 
 **With an exported folder.** Put the files in one folder with an `export.json`:
 
@@ -48,6 +48,51 @@ A denial removes the source at once, also when the register is missing or the de
 suspends them, because an empty or half-read file looks the same. A recorded denial stays
 in the index: to undo one, build a new index. A file that nobody approved may stand in the folder: the run reads its
 entry in `export.json`, does not open it, and counts it in `notOpened`.
+
+### Settle uncertain pairs
+
+Two rows whose ids differ only in spelling stay held until a reviewer signs that they are one source. **This gives no right to store, search, show or
+train on it.** No command here opens a source or holds a private key.
+
+You need `reviewers.json`: `schemaVersion` `intake-reviewers/1`, `policyVersion`, the `directory` of principals with their controllers and public
+keys, and the lists `revokedKeys`, `revokedPrincipals` and `withdrawnReviews`. The host sets its digest apart from the file, in `AXAL_REVIEWERS_SHA256`.
+
+1. **Prepare.** `pairs.json` holds both rows of each open pair and what they share. It is private.
+
+   ```bash
+   node src/intake/cli.ts pairs --register ~/axal-private/register.xlsx --config ~/axal-private/config.json --reviewers ~/axal-private/reviewers.json --as agent:preparer --private-out ~/axal-private/pairs
+   ```
+
+2. **Decide.** The reviewer writes `decided.json` with `decidedAt`, `expiresAt` and `pairs`. Each pair names both row digests, `accept` or
+   `reject`, and the evidence. Pairs left out stay open.
+
+   ```bash
+   node src/intake/cli.ts draft --packet ~/axal-private/pairs/pairs.json --decided ~/axal-private/decided.json --reviewers ~/axal-private/reviewers.json --as human:reviewer --private-out ~/axal-private/pairs
+   ```
+
+3. **Sign.** The reviewer signs the printed digest on their own machine, with `attest` from `security/` and the purpose `review`. Put
+   `{ "review": …, "proof": … }` into the list `reviews.json`.
+4. **Verify**, then add `--reviews` and `--reviewers` to the import as well.
+
+   ```bash
+   node src/intake/cli.ts verify --register ~/axal-private/register.xlsx --config ~/axal-private/config.json --reviews ~/axal-private/reviews.json --reviewers ~/axal-private/reviewers.json
+   ```
+
+**To correct or withdraw** a review, the reviewer signs `pairWithdrawalOf(review)` with the purpose `revocation`. Add it as `withdrawal` beside the
+proof, then sign a new review. The operator can also list the digest in `withdrawnReviews`. The next import holds the pair again.
+
+| Reason | Meaning |
+|---|---|
+| `unsigned` | An entry without a signature, such as the old `adjudications` in the config |
+| `reviewer_not_independent` | Preparer and reviewer answer to the same controller. Another name does not help |
+| `controller_differs`, `not_a_reviewer`, `reviewer_unknown`, `preparer_unknown` | The list of principals says something else |
+| `signature_refused` | Wrong key, person, project or content, or a key that was revoked |
+| `withdrawn`, `expired`, `not_yet_effective` | Not in force, by the date of the check **and** by the clock |
+| `other_register`, `other_scope`, `other_purpose`, `other_policy`, `other_project` | Signed for something else. Any changed or added row in the register needs a new signature |
+| `conflicting` | Reviewers disagree. The pair stays open until one of them takes the review back |
+| `no_such_candidate`, `malformed`, `digest_differs`, `nobody_to_verify` | The review does not fit, or there is no list of reviewers |
+
+A withdrawal counts only as long as it is in the file, so keep `reviews.json` and `reviewers.json` under backup.
 
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 
