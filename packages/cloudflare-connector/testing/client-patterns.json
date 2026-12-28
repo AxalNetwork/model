@@ -1,0 +1,31 @@
+{
+  "note": "What three real clients sent to the offline demonstration on 27 December 2026, without a model. Names of clients and cursors are left out. `$cursor` is the cursor of the answer before, and the message repeats while there is one.",
+  "clients": {
+    "Claude Code 2.1.358, mcp list": {
+      "protocol": "2026-07-28", "pages": 4, "reads": "first page",
+      "messages": [
+        { "id": "server-discover-probe-1", "method": "server/discover", "capabilities": { "roots": { "listChanged": true }, "elicitation": { "form": {}, "url": {} } } },
+        { "id": 0, "method": "tools/list", "capabilities": { "roots": { "listChanged": true }, "elicitation": { "form": {}, "url": {} } } }
+      ]
+    },
+    "Codex 0.180.0, MCP status": {
+      "protocol": "2026-07-28", "pages": 4, "reads": "all pages",
+      "messages": [
+        { "id": 0, "method": "server/discover", "capabilities": { "elicitation": { "form": {}, "url": {} } } },
+        { "id": 1, "method": "tools/list", "capabilities": { "elicitation": { "form": {}, "url": {} } }, "progressToken": 0 },
+        { "id": 2, "method": "tools/list", "capabilities": { "elicitation": { "form": {}, "url": {} } }, "progressToken": 1, "cursor": "$cursor" },
+        { "id": 5, "method": "resources/list", "capabilities": { "elicitation": { "form": {}, "url": {} } }, "progressToken": 4, "error": -32601 },
+        { "id": 6, "method": "resources/templates/list", "capabilities": { "elicitation": { "form": {}, "url": {} } }, "progressToken": 5, "error": -32601 }
+      ]
+    },
+    "Official TypeScript SDK, listTools loop": {
+      "protocol": "2025-11-25", "pages": 4, "reads": "all pages",
+      "messages": [
+        { "id": 0, "method": "initialize" },
+        { "method": "notifications/initialized" },
+        { "id": 1, "method": "tools/list" },
+        { "id": 2, "method": "tools/list", "cursor": "$cursor" }
+      ]
+    }
+  }
+}

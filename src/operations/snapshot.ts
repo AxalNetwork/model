@@ -26,8 +26,9 @@ const TIME = text('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9
 const DIGEST = text('^sha256:[0-9a-f]{64}$', 71);
 const PROJECT = text('^[a-z0-9][a-z0-9-]{1,62}$', 63);
 const strict = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const SNAPSHOT_ID = /^[a-z0-9-]{1,64}$/;
 const checkManifest = compileSchema(strict({
-  snapshotVersion: { const: '1.0.0' }, id: text('^[a-z0-9-]{1,64}$', 64), project: PROJECT, createdAt: TIME,
+  snapshotVersion: { const: '1.0.0' }, id: text(SNAPSHOT_ID.source, 64), project: PROJECT, createdAt: TIME,
   files: { type: 'array', minItems: 1, maxItems: 1, items: strict({ name: { const: STATE_FILE }, bytes: { type: 'integer', minimum: 1 }, digest: DIGEST }) }, records: { type: 'integer', minimum: 0 }, digest: DIGEST,
 }));
 const REVOCATIONS = strict({ project: PROJECT, asOf: TIME, revoked: { type: 'array', maxItems: 100000, uniqueItems: true, items: text('^(?:task|src|clm|dec|rcp|rev|art)_[a-z0-9]{8,64}$', 69) } });
@@ -41,6 +42,8 @@ const recordCount = (db: Database): number => Number(db.get('SELECT count(*) AS 
 export async function createSnapshot(state: Database, folder: string, options: { id: string; project: string; clock: Clock }): Promise<SnapshotManifest> {
   const problems = state.integrityProblems();
   if (problems.length) throw new AxalError('STORAGE_CORRUPT', 'the state is damaged, so a copy would be useless');
+  // Before the first path is made of it: a leftover of this name is deleted below, and `../notes` would name a folder of somebody else.
+  if (!SNAPSHOT_ID.test(options.id)) throw new AxalError('SCHEMA_INVALID', 'a snapshot id has only a-z, 0-9 and -');
   const target = join(folder, options.id);
   if (existsSync(target)) throw new AxalError('TARGET_EXISTS', 'a snapshot with this id exists');
   const partial = `${target}.partial`;

@@ -1,0 +1,6411 @@
+{
+ "interfaceVersion": "4.0.0",
+ "digest": "sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c676d5a46d68a91e",
+ "batches": [
+  {
+   "id": "client-account-settings-read",
+   "audience": "client",
+   "permission": "Account Settings Read",
+   "operations": [
+    "account.get"
+   ],
+   "requests": 4,
+   "limit": 8
+  },
+  {
+   "id": "client-ai-gateway-metadata-read",
+   "audience": "client",
+   "permission": "AI Gateway Metadata Read",
+   "operations": [
+    "ai_gateway.get",
+    "ai_gateway.list"
+   ],
+   "requests": 20,
+   "limit": 40
+  },
+  {
+   "id": "client-analytics-read",
+   "audience": "client",
+   "permission": "Analytics Read",
+   "operations": [
+    "analytics.limits.get"
+   ],
+   "requests": 4,
+   "limit": 8
+  },
+  {
+   "id": "client-d1-metadata-read",
+   "audience": "client",
+   "permission": "D1 Metadata Read",
+   "operations": [
+    "d1.get",
+    "d1.list"
+   ],
+   "requests": 20,
+   "limit": 40
+  },
+  {
+   "id": "client-dns-read",
+   "audience": "client",
+   "permission": "DNS Read",
+   "operations": [
+    "dns.records.list"
+   ],
+   "requests": 12,
+   "limit": 24
+  },
+  {
+   "id": "client-queues-metadata-read",
+   "audience": "client",
+   "permission": "Queues Metadata Read",
+   "operations": [
+    "queues.consumers.list",
+    "queues.list"
+   ],
+   "requests": 20,
+   "limit": 40
+  },
+  {
+   "id": "client-vectorize-read",
+   "audience": "client",
+   "permission": "Vectorize Read",
+   "operations": [
+    "vectorize.info.get",
+    "vectorize.list"
+   ],
+   "requests": 8,
+   "limit": 16
+  },
+  {
+   "id": "client-workers-ai-metadata-read",
+   "audience": "client",
+   "permission": "Workers AI Metadata Read",
+   "operations": [
+    "workers_ai.models.list"
+   ],
+   "requests": 12,
+   "limit": 24
+  },
+  {
+   "id": "client-workers-ci-read",
+   "audience": "client",
+   "permission": "Workers CI Read",
+   "operations": [
+    "builds.list",
+    "builds.triggers.list"
+   ],
+   "requests": 16,
+   "limit": 32
+  },
+  {
+   "id": "client-workers-containers-read",
+   "audience": "client",
+   "permission": "Workers Containers Read",
+   "operations": [
+    "containers.get",
+    "containers.list"
+   ],
+   "requests": 20,
+   "limit": 40
+  },
+  {
+   "id": "client-workers-kv-storage-metadata-read",
+   "audience": "client",
+   "permission": "Workers KV Storage Metadata Read",
+   "operations": [
+    "kv.get",
+    "kv.list"
+   ],
+   "requests": 20,
+   "limit": 40
+  },
+  {
+   "id": "client-workers-observability-read",
+   "audience": "client",
+   "permission": "Workers Observability Read",
+   "operations": [
+    "telemetry.errors.count",
+    "telemetry.events.count",
+    "telemetry.traces.count"
+   ],
+   "requests": 12,
+   "limit": 24
+  },
+  {
+   "id": "client-workers-r2-storage-metadata-read",
+   "audience": "client",
+   "permission": "Workers R2 Storage Metadata Read",
+   "operations": [
+    "r2.get",
+    "r2.list"
+   ],
+   "requests": 20,
+   "limit": 40
+  },
+  {
+   "id": "client-workers-routes-read",
+   "audience": "client",
+   "permission": "Workers Routes Read",
+   "operations": [
+    "workers.routes.list"
+   ],
+   "requests": 4,
+   "limit": 8
+  },
+  {
+   "id": "client-workers-scripts-read",
+   "audience": "client",
+   "permission": "Workers Scripts Read",
+   "operations": [
+    "durable_objects.list",
+    "workers.deployments.list",
+    "workers.domains.list",
+    "workers.list",
+    "workers.schedules.list",
+    "workers.settings.get",
+    "workers.subdomain.get",
+    "workers.versions.get",
+    "workers.versions.list",
+    "workflows.get",
+    "workflows.list",
+    "workflows.versions.list"
+   ],
+   "requests": 96,
+   "limit": 192
+  },
+  {
+   "id": "client-zone-read",
+   "audience": "client",
+   "permission": "Zone Read",
+   "operations": [
+    "zones.get"
+   ],
+   "requests": 4,
+   "limit": 8
+  },
+  {
+   "id": "client-zone-zone-read",
+   "audience": "client",
+   "permission": "Zone Zone Read",
+   "operations": [
+    "zones.list"
+   ],
+   "requests": 4,
+   "limit": 8
+  },
+  {
+   "id": "exact-d1-read",
+   "audience": "exact",
+   "permission": "D1 Read",
+   "operations": [
+    "d1.columns.list",
+    "d1.indexes.list",
+    "d1.tables.list"
+   ],
+   "requests": 12,
+   "limit": 24
+  },
+  {
+   "id": "host-access-apps-and-policies-read",
+   "audience": "host",
+   "permission": "Access: Apps and Policies Read",
+   "operations": [
+    "posture.access.apps.list"
+   ],
+   "requests": 3,
+   "limit": 6
+  },
+  {
+   "id": "host-account-api-tokens-read",
+   "audience": "host",
+   "permission": "Account API Tokens Read",
+   "operations": [
+    "posture.tokens.list"
+   ],
+   "requests": 3,
+   "limit": 6
+  },
+  {
+   "id": "host-account-dns-settings-read",
+   "audience": "host",
+   "permission": "Account DNS Settings Read",
+   "operations": [
+    "posture.dns.settings.get"
+   ],
+   "requests": 1,
+   "limit": 2
+  },
+  {
+   "id": "host-account-waf-read",
+   "audience": "host",
+   "permission": "Account WAF Read",
+   "operations": [
+    "posture.account.rules.get"
+   ],
+   "requests": 1,
+   "limit": 2
+  },
+  {
+   "id": "host-analytics-read",
+   "audience": "host",
+   "permission": "Analytics Read",
+   "operations": [
+    "posture.events.count"
+   ],
+   "requests": 1,
+   "limit": 2
+  },
+  {
+   "id": "host-dns-read",
+   "audience": "host",
+   "permission": "DNS Read",
+   "operations": [
+    "posture.dns.records.list",
+    "posture.dnssec.get"
+   ],
+   "requests": 4,
+   "limit": 8
+  },
+  {
+   "id": "host-domain-api-gateway-read",
+   "audience": "host",
+   "permission": "Domain API Gateway Read",
+   "operations": [
+    "posture.api.operations.list",
+    "posture.api.schemas.list",
+    "posture.api.settings.get"
+   ],
+   "requests": 7,
+   "limit": 14
+  },
+  {
+   "id": "host-workers-scripts-read",
+   "audience": "host",
+   "permission": "Workers Scripts Read",
+   "operations": [
+    "posture.worker.settings.get",
+    "posture.worker.subdomain.get"
+   ],
+   "requests": 2,
+   "limit": 4
+  },
+  {
+   "id": "host-zone-read",
+   "audience": "host",
+   "permission": "Zone Read",
+   "operations": [
+    "posture.zone.get"
+   ],
+   "requests": 1,
+   "limit": 2
+  },
+  {
+   "id": "host-zone-settings-read",
+   "audience": "host",
+   "permission": "Zone Settings Read",
+   "operations": [
+    "posture.zone.settings.get"
+   ],
+   "requests": 1,
+   "limit": 2
+  },
+  {
+   "id": "host-zone-waf-read",
+   "audience": "host",
+   "permission": "Zone WAF Read",
+   "operations": [
+    "posture.zone.rules.get"
+   ],
+   "requests": 1,
+   "limit": 2
+  }
+ ],
+ "entries": [
+  {
+   "operation": "account.get",
+   "operationDigest": "sha256:3d6bcf73c814b5fcbc256f0e7febd26d511f985e333a985d3199226e1a859714",
+   "tool": "cloudflare_account_get",
+   "toolPin": "sha256:328d05ca500a8f9f722fdbc9483ed3809105d981694b26bea5827c08426144d5",
+   "audience": "client",
+   "batch": "client-account-settings-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "the test account itself",
+    "input": [
+     "target"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Account Settings Read",
+    "accepted": [
+     "Account Settings Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Account Settings Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The account id in the answer is the one of the target."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "type",
+     "createdOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "ai_gateway.get",
+   "operationDigest": "sha256:3f6956cf9f7cbef071647727d8edfb2a4f8807c0fbbb508f6748ab5f9670114b",
+   "tool": "cloudflare_ai_gateway_get",
+   "toolPin": "sha256:7a3b65a8769b9bc146e1b5b5a943cabac9cec2ba09f4eabef245a74ff5e229b1",
+   "audience": "client",
+   "batch": "client-ai-gateway-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/ai-gateway/gateways/{id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test AI Gateway",
+    "input": [
+     "target",
+     "gateway"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "AI Gateway Metadata Read",
+    "accepted": [
+     "AI Gateway Metadata Read",
+     "AI Gateway Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "authentication",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "cacheTtl",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "collectsLogs",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "logpush",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "rateLimit",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "rateInterval",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "rateTechnique",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"AI Gateway Metadata Read\", \"AI Gateway Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"AI Gateway Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "rateTechnique",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "authentication",
+     "cacheTtl",
+     "collectsLogs",
+     "logpush",
+     "rateLimit",
+     "rateInterval"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "ai_gateway.list",
+   "operationDigest": "sha256:f5fd0b5ed2abdf8ad142574c5100b90198d69aa5f9d7f0005df5ff1b43469289",
+   "tool": "cloudflare_ai_gateway_list",
+   "toolPin": "sha256:37c58e0dd178a1dd045b4d0e9da3483ef473238af10a5ae09a8979421863c9a6",
+   "audience": "client",
+   "batch": "client-ai-gateway-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/ai-gateway/gateways",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test AI Gateway; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "AI Gateway Metadata Read",
+    "accepted": [
+     "AI Gateway Metadata Read",
+     "AI Gateway Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "authentication",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "cacheTtl",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "collectsLogs",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "logpush",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "rateLimit",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "rateInterval",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "rateTechnique",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"AI Gateway Metadata Read\", \"AI Gateway Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "The end is an empty page after the last entry, and the page number has an effect.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"AI Gateway Metadata Read\" alone is enough",
+    "paging: no total, so the end is an empty page"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "rateTechnique",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "authentication",
+     "cacheTtl",
+     "collectsLogs",
+     "logpush",
+     "rateLimit",
+     "rateInterval"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "analytics.limits.get",
+   "operationDigest": "sha256:3c4ba4df21407d135fe9944e42fc519460312744f83d8ca3c7d23c30e01b6975",
+   "tool": "cloudflare_analytics_limits_get",
+   "toolPin": "sha256:ab21ba45928c2aa6095441d206652c5a86f72545bb83d165014c70aff4b31e4b",
+   "audience": "client",
+   "batch": "client-analytics-read",
+   "request": {
+    "protocol": "graphql",
+    "method": "POST",
+    "path": "/graphql",
+    "fixed": "a fixed query"
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Analytics Read",
+    "accepted": [
+     "Analytics Read"
+    ],
+    "basis": "documentation"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "data.viewer.zones.0.settings",
+    "fields": [
+     {
+      "name": "httpRequestsEnabled",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "httpRequestsMaxSeconds",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "httpRequestsMaxRows",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "httpRequestsHistorySeconds",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "firewallEventsEnabled",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "firewallEventsMaxSeconds",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "firewallEventsMaxRows",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "firewallEventsHistorySeconds",
+      "type": "integer",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Analytics Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The permission is confirmed. The OpenAPI document does not name it for this path.",
+    "The fields exist for the plan of the zone. The OpenAPI document does not cover them."
+   ],
+   "open": [
+    "permission: the API document does not name it for this path",
+    "answer: GraphQL is not in the document"
+   ],
+   "redaction": {
+    "replaced": [],
+    "typeOnly": [
+     "httpRequestsEnabled",
+     "httpRequestsMaxSeconds",
+     "httpRequestsMaxRows",
+     "httpRequestsHistorySeconds",
+     "firewallEventsEnabled",
+     "firewallEventsMaxSeconds",
+     "firewallEventsMaxRows",
+     "firewallEventsHistorySeconds"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "builds.list",
+   "operationDigest": "sha256:420b3daf7fec26525bbb9d4d69a141e6378938214be4e1222dfd414e1e29f056",
+   "tool": "cloudflare_builds_list",
+   "toolPin": "sha256:b52e2cb455a8d899fa5a290d56ec3adbdb0c48fd601444d7e10fae554a519071",
+   "audience": "client",
+   "batch": "client-workers-ci-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/builds/workers/{external_script_id}/builds",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "worker",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers CI Read",
+    "accepted": [
+     "Workers CI Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "outcome",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "source",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "branch",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "commit",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "stoppedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers CI Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "status",
+     "outcome",
+     "source",
+     "branch",
+     "commit",
+     "createdOn",
+     "stoppedOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 200,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "builds.triggers.list",
+   "operationDigest": "sha256:79879ee36faf7788c6d49dd34171f4ecb3ad6b8db15ef1bc3d84d1ddc3d8187d",
+   "tool": "cloudflare_builds_triggers_list",
+   "toolPin": "sha256:bbd2b6687c8d53eb9d5c2499667176ece535faa66a3d5a4b6fcb6599b25e2fb4",
+   "audience": "client",
+   "batch": "client-workers-ci-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/builds/workers/{external_script_id}/triggers",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers CI Read",
+    "accepted": [
+     "Workers CI Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "name",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "branches",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "branchesExcluded",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "paths",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "pathsExcluded",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "rootDirectory",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "repository",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers CI Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "name",
+     "branches",
+     "branchesExcluded",
+     "paths",
+     "pathsExcluded",
+     "rootDirectory",
+     "repository",
+     "createdOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "containers.get",
+   "operationDigest": "sha256:a49d2a81167c50684f6f3bffb5b48ce46ac016225e11972e30d8a6fe314639bf",
+   "tool": "cloudflare_containers_get",
+   "toolPin": "sha256:3372f19a411480cf7b30a5c1dacfac0f587f5302a4001929655f7abe86edc207",
+   "audience": "client",
+   "batch": "client-workers-containers-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/containers/applications/{application_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test container",
+    "input": [
+     "target",
+     "container"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Containers Read",
+    "accepted": [
+     "Workers Containers Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "image",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "instances",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "maxInstances",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "schedulingPolicy",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "durableObject",
+      "type": "durable_object id, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "health",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Containers Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "The account id in the answer is the one of the target."
+   ],
+   "open": [
+    "plan: Needs the Workers Paid plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "image",
+     "schedulingPolicy",
+     "durableObject",
+     "health",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "instances",
+     "maxInstances"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "containers.list",
+   "operationDigest": "sha256:bc737968ae37ed567e5839edf1033c5d7dd11a2a2033af18ba265680782d5860",
+   "tool": "cloudflare_containers_list",
+   "toolPin": "sha256:f6eace1c12e4dd6ee9fa8f919e8eb8ba10eba677a524fe08ae73511f81c83507",
+   "audience": "client",
+   "batch": "client-workers-containers-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/containers/applications",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test container; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "Workers Containers Read",
+    "accepted": [
+     "Workers Containers Read"
+    ],
+    "basis": "sibling"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "image",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "instances",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "maxInstances",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "schedulingPolicy",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "durableObject",
+      "type": "durable_object id, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "health",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Containers Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The permission is confirmed. The OpenAPI document does not name it for this path.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "The account id in the answer is the one of the target."
+   ],
+   "open": [
+    "permission: the API document does not name it for this path",
+    "plan: Needs the Workers Paid plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "image",
+     "schedulingPolicy",
+     "durableObject",
+     "health",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "instances",
+     "maxInstances"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 500,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "d1.columns.list",
+   "operationDigest": "sha256:943ec69d9ece1e5cec5f0671ae5de45912df9b7d68bd98668ae2079ef58a2bab",
+   "tool": "cloudflare_d1_columns_list",
+   "toolPin": "sha256:357d42933721bc08c141a1327cb39865b9dcab87cb5b0075490b9128370e091b",
+   "audience": "client",
+   "batch": "exact-d1-read",
+   "request": {
+    "protocol": "rest",
+    "method": "POST",
+    "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+    "fixed": "PRAGMA table_info(\"{table}\")"
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test D1 database",
+    "input": [
+     "target",
+     "database",
+     "table"
+    ],
+    "approval": "exact",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "D1 Read",
+    "accepted": [
+     "D1 Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.0.results",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "notNull",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "primaryKey",
+      "type": "integer",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"D1 Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Nothing changed: the same read before and after is equal, and the product shows no saved query or write.",
+    "Without the signed approval of this read the answer is `APPROVAL_REQUIRED`, and no request is sent."
+   ],
+   "open": [
+    "answer: no type in the document for result.0.results.0.name, result.0.results.0.notnull, result.0.results.0.pk, result.0.results.0.type"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "type"
+    ],
+    "typeOnly": [
+     "notNull",
+     "primaryKey"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "d1.get",
+   "operationDigest": "sha256:5571a790732f6af6830742afd7ba1a6bae59bb25c6ef26d0f376597b28bc9797",
+   "tool": "cloudflare_d1_get",
+   "toolPin": "sha256:ee3a3115600fbdae54fd106ddb10c3b67443471c2ff875f864e0df7e2c1b83fe",
+   "audience": "client",
+   "batch": "client-d1-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/d1/database/{database_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test D1 database",
+    "input": [
+     "target",
+     "database"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "D1 Metadata Read",
+    "accepted": [
+     "D1 Metadata Read",
+     "D1 Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "version",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "tables",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "bytes",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "jurisdiction",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "readReplication",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"D1 Metadata Read\", \"D1 Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"D1 Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "version",
+     "jurisdiction",
+     "createdOn",
+     "readReplication"
+    ],
+    "typeOnly": [
+     "tables",
+     "bytes"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "d1.indexes.list",
+   "operationDigest": "sha256:16c9a5ef4e93a2c8c61706f050f842bd515b302bf1543315b60c83781f63818a",
+   "tool": "cloudflare_d1_indexes_list",
+   "toolPin": "sha256:4f2ff5ae6e1c7a9d35ec61e5f1d2ff2d2ace8e5562818e91af3131d7a6e3b9db",
+   "audience": "client",
+   "batch": "exact-d1-read",
+   "request": {
+    "protocol": "rest",
+    "method": "POST",
+    "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+    "fixed": "PRAGMA index_list(\"{table}\")"
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test D1 database",
+    "input": [
+     "target",
+     "database",
+     "table"
+    ],
+    "approval": "exact",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "D1 Read",
+    "accepted": [
+     "D1 Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.0.results",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "unique",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "partial",
+      "type": "integer",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"D1 Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Nothing changed: the same read before and after is equal, and the product shows no saved query or write.",
+    "Without the signed approval of this read the answer is `APPROVAL_REQUIRED`, and no request is sent."
+   ],
+   "open": [
+    "answer: no type in the document for result.0.results.0.name, result.0.results.0.partial, result.0.results.0.unique"
+   ],
+   "redaction": {
+    "replaced": [
+     "name"
+    ],
+    "typeOnly": [
+     "unique",
+     "partial"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "d1.list",
+   "operationDigest": "sha256:a69d1bee82cfd3f83d512fcb727a93c8ed5aa3405a7328a5cdbb1270a5ad8e2d",
+   "tool": "cloudflare_d1_list",
+   "toolPin": "sha256:742bbdb7d52700b54fd8c3b4b55468f894e94c7916e312ee74185623b10cee1b",
+   "audience": "client",
+   "batch": "client-d1-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/d1/database",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test D1 database; at least 11 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "D1 Metadata Read",
+    "accepted": [
+     "D1 Metadata Read",
+     "D1 Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "version",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "tables",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "bytes",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "jurisdiction",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"D1 Metadata Read\", \"D1 Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (10) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"D1 Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "version",
+     "jurisdiction",
+     "createdOn"
+    ],
+    "typeOnly": [
+     "tables",
+     "bytes"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 10,
+       "next": false
+      },
+      {
+       "pageSize": 10,
+       "next": true
+      },
+      {
+       "pageSize": 1000,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "d1.tables.list",
+   "operationDigest": "sha256:55dc5a5419d165fb16c02aaec612c46ac358eb05136578b7ae689d88bd6295c8",
+   "tool": "cloudflare_d1_tables_list",
+   "toolPin": "sha256:1a81cd68f3252efd4f65027cd96658fb7146beb8f5befa6725c4073e1967cf58",
+   "audience": "client",
+   "batch": "exact-d1-read",
+   "request": {
+    "protocol": "rest",
+    "method": "POST",
+    "path": "/accounts/{account_id}/d1/database/{database_id}/query",
+    "fixed": "SELECT name, type FROM sqlite_schema WHERE type IN ('table', 'view') AND substr(name, 1, 7) <> 'sqlite_' AND substr(name, 1, 4) <> '_cf_' ORDER BY name LIMIT 1000"
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test D1 database",
+    "input": [
+     "target",
+     "database"
+    ],
+    "approval": "exact",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "D1 Read",
+    "accepted": [
+     "D1 Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.0.results",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": true
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"D1 Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Nothing changed: the same read before and after is equal, and the product shows no saved query or write.",
+    "Without the signed approval of this read the answer is `APPROVAL_REQUIRED`, and no request is sent."
+   ],
+   "open": [
+    "answer: no type in the document for result.0.results.0.name, result.0.results.0.type"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "type"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "dns.records.list",
+   "operationDigest": "sha256:79dd3761323824f4a9d15a3e9b5112983fd21fc10f4c1e596447a5ca0d663377",
+   "tool": "cloudflare_dns_records_list",
+   "toolPin": "sha256:a83089959a3e84933b65fedfb5543dc293979841a5c1b76d3d5bc46e879a0a06",
+   "audience": "client",
+   "batch": "client-dns-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/dns_records",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "zone",
+     "type",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "DNS Read",
+    "accepted": [
+     "DNS Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "content",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "ttl",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "proxied",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"DNS Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "type",
+     "id",
+     "content",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "ttl",
+     "proxied"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 500,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "durable_objects.list",
+   "operationDigest": "sha256:8f7d80eb85d6e40da2a61cfb59808b85eb4d80c1df989882c63de50c2c7273ef",
+   "tool": "cloudflare_durable_objects_list",
+   "toolPin": "sha256:0b6d52ee4677d69a6ac1e64425f791b739d7a713f3660fae23fccc029b26baed",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/durable_objects/namespaces",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Durable Object; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "className",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "worker",
+      "type": "worker name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "sqlite",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "className",
+     "worker"
+    ],
+    "typeOnly": [
+     "sqlite"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 1000,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "kv.get",
+   "operationDigest": "sha256:0165b719aa69af9002062475752c8b0d6f66c88cf5613bbfee8af25fc0812eda",
+   "tool": "cloudflare_kv_get",
+   "toolPin": "sha256:1b1ac1e0cd051930e8fcaf4f52d4a1683abc4626379ed5a80d1b212fb25c4c70",
+   "audience": "client",
+   "batch": "client-workers-kv-storage-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/storage/kv/namespaces/{namespace_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test KV namespace",
+    "input": [
+     "target",
+     "namespace"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers KV Storage Metadata Read",
+    "accepted": [
+     "Workers KV Storage Metadata Read",
+     "Workers KV Storage Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "jurisdiction",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers KV Storage Metadata Read\", \"Workers KV Storage Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"Workers KV Storage Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "jurisdiction"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "kv.list",
+   "operationDigest": "sha256:47a472c1d2ab30133b919041d103ecb80a46f9abff52693e278a2dd349b38cc6",
+   "tool": "cloudflare_kv_list",
+   "toolPin": "sha256:5566b76251ee98682035799da07779cd936c77edb78ec3dd62f3c7c74eb128c7",
+   "audience": "client",
+   "batch": "client-workers-kv-storage-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/storage/kv/namespaces",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test KV namespace; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "Workers KV Storage Metadata Read",
+    "accepted": [
+     "Workers KV Storage Metadata Read",
+     "Workers KV Storage Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "jurisdiction",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers KV Storage Metadata Read\", \"Workers KV Storage Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"Workers KV Storage Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "jurisdiction"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 1000,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "queues.consumers.list",
+   "operationDigest": "sha256:26dc4db8be7758d09dfff8b1a2e5dd46c39a5303f1c5b7a7a42c9652a55b261c",
+   "tool": "cloudflare_queues_consumers_list",
+   "toolPin": "sha256:03f2d614f7da77ee01bdb43e4cfb8f60bcb5be49abe90c8fff993fc30d536ff4",
+   "audience": "client",
+   "batch": "client-queues-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/queues/{queue_id}/consumers",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test queue",
+    "input": [
+     "target",
+     "queue"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Queues Metadata Read",
+    "accepted": [
+     "Queues Metadata Read",
+     "Queues Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "worker",
+      "type": "worker name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "deadLetterQueue",
+      "type": "queue name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "batchSize",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "maxRetries",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "retryDelay",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "maxConcurrency",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Queues Metadata Read\", \"Queues Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [
+    "permission: whether \"Queues Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "id",
+     "type",
+     "worker",
+     "deadLetterQueue",
+     "createdOn"
+    ],
+    "typeOnly": [
+     "batchSize",
+     "maxRetries",
+     "retryDelay",
+     "maxConcurrency"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "queues.list",
+   "operationDigest": "sha256:24fe182abbd7dcdeeb4f1d749c636caaafc027490181e53021987f4aaba926bf",
+   "tool": "cloudflare_queues_list",
+   "toolPin": "sha256:002e23446ba6b430cd2d30e405e434fb0fbe0507fe8ce8b1af3b4b05e7de3b7f",
+   "audience": "client",
+   "batch": "client-queues-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/queues",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test queue; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "Queues Metadata Read",
+    "accepted": [
+     "Queues Metadata Read",
+     "Queues Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "consumers",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "producers",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "deliveryPaused",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "deliveryDelay",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "retentionSeconds",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Queues Metadata Read\", \"Queues Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [
+    "permission: whether \"Queues Metadata Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "consumers",
+     "producers",
+     "deliveryPaused",
+     "deliveryDelay",
+     "retentionSeconds"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 500,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "r2.get",
+   "operationDigest": "sha256:a8c5d7f0a7f28f9cc746357b7125ea76e8548624a18f60b48f14ee87b7be861f",
+   "tool": "cloudflare_r2_get",
+   "toolPin": "sha256:ae3b7c5554b16be507a88f3e74e149140ec576c20da38e36d62d70cf09cd37f0",
+   "audience": "client",
+   "batch": "client-workers-r2-storage-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/r2/buckets/{bucket_name}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test R2 bucket",
+    "input": [
+     "target",
+     "jurisdiction",
+     "bucket"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers R2 Storage Metadata Read",
+    "accepted": [
+     "Workers R2 Storage Metadata Read",
+     "Workers R2 Storage Read"
+    ],
+    "basis": "sibling"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "location",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "storageClass",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "jurisdiction",
+      "type": "the jurisdiction asked for",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers R2 Storage Metadata Read\", \"Workers R2 Storage Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The permission is confirmed. The OpenAPI document does not name it for this path.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "Each authorized jurisdiction is read by itself. The same bucket name in two of them gives two records."
+   ],
+   "open": [
+    "permission: the API document does not name it for this path",
+    "permission: whether \"Workers R2 Storage Metadata Read\" alone is enough",
+    "plan: Needs an activated R2 subscription."
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "location",
+     "storageClass",
+     "createdOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "r2.list",
+   "operationDigest": "sha256:559886cbd983181635f0f0e2686468f07c2308f3ddae228bbedf9354fb661b0e",
+   "tool": "cloudflare_r2_list",
+   "toolPin": "sha256:f63083ea94a67209dc4070f8f7568bc45281284b5b96f71ed3cf82c8e964ab05",
+   "audience": "client",
+   "batch": "client-workers-r2-storage-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/r2/buckets",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test R2 bucket; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "jurisdiction",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "Workers R2 Storage Metadata Read",
+    "accepted": [
+     "Workers R2 Storage Metadata Read",
+     "Workers R2 Storage Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.buckets",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "location",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "storageClass",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "jurisdiction",
+      "type": "the jurisdiction asked for",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers R2 Storage Metadata Read\", \"Workers R2 Storage Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "Each authorized jurisdiction is read by itself. The same bucket name in two of them gives two records."
+   ],
+   "open": [
+    "permission: whether \"Workers R2 Storage Metadata Read\" alone is enough",
+    "plan: Needs an activated R2 subscription."
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "location",
+     "storageClass",
+     "createdOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 1000,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "telemetry.errors.count",
+   "operationDigest": "sha256:772f2e66f4ab1e14bf9dd24e66cbbdd7c079826a359a2cc0fa87f3ced42334f5",
+   "tool": "cloudflare_telemetry_errors_count",
+   "toolPin": "sha256:5a38923523c7d2730a1ec0f193b9f885b3d345fededb0bf4da775e9c07ac4260",
+   "audience": "client",
+   "batch": "client-workers-observability-read",
+   "request": {
+    "protocol": "rest",
+    "method": "POST",
+    "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+    "fixed": "a fixed body"
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker",
+     "from",
+     "to"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Observability Read",
+    "accepted": [
+     "Workers Observability Read",
+     "Observability Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "dry",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "counts",
+      "type": "list of value: number, sampleInterval: number",
+      "required": false
+     },
+     {
+      "name": "sampleLevel",
+      "type": "number",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers Observability Read\", \"Observability Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The account id in the answer is the one of the target.",
+    "Nothing changed: the same read before and after is equal, and the product shows no saved query or write.",
+    "The count agrees with the dashboard for the same Worker and window, with sampling taken into account.",
+    "A window without events and a Worker without logs are told apart, or the difference is recorded as unknown."
+   ],
+   "open": [
+    "permission: whether \"Workers Observability Read\" alone is enough",
+    "plan: The Worker must have logs turned on. Retention depends on the plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "status",
+     "counts"
+    ],
+    "typeOnly": [
+     "dry",
+     "sampleLevel"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "telemetry.events.count",
+   "operationDigest": "sha256:b425fd1838fa0be9d28f6ca228c76272e456c2f2b9f603e6cd659660d9e49468",
+   "tool": "cloudflare_telemetry_events_count",
+   "toolPin": "sha256:433dd2859d1c1ead200e805203bf4debf92a815d3400a49bd28300ace26c38fb",
+   "audience": "client",
+   "batch": "client-workers-observability-read",
+   "request": {
+    "protocol": "rest",
+    "method": "POST",
+    "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+    "fixed": "a fixed body"
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker",
+     "from",
+     "to"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Observability Read",
+    "accepted": [
+     "Workers Observability Read",
+     "Observability Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "dry",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "counts",
+      "type": "list of value: number, sampleInterval: number",
+      "required": false
+     },
+     {
+      "name": "sampleLevel",
+      "type": "number",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers Observability Read\", \"Observability Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The account id in the answer is the one of the target.",
+    "Nothing changed: the same read before and after is equal, and the product shows no saved query or write.",
+    "The count agrees with the dashboard for the same Worker and window, with sampling taken into account.",
+    "A window without events and a Worker without logs are told apart, or the difference is recorded as unknown."
+   ],
+   "open": [
+    "permission: whether \"Workers Observability Read\" alone is enough",
+    "plan: The Worker must have logs turned on. Retention depends on the plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "status",
+     "counts"
+    ],
+    "typeOnly": [
+     "dry",
+     "sampleLevel"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "telemetry.traces.count",
+   "operationDigest": "sha256:68c3d6a7ff65a5cb7dfb45a51133466e08ede488f17259a0781420b07e2a527a",
+   "tool": "cloudflare_telemetry_traces_count",
+   "toolPin": "sha256:21b44f260b87fa5cfe6b6ba629b21d68c8aaf29a7d65d34f7585af8c9e5293d9",
+   "audience": "client",
+   "batch": "client-workers-observability-read",
+   "request": {
+    "protocol": "rest",
+    "method": "POST",
+    "path": "/accounts/{account_id}/workers/observability/telemetry/query",
+    "fixed": "a fixed body"
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker",
+     "from",
+     "to"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Observability Read",
+    "accepted": [
+     "Workers Observability Read",
+     "Observability Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "dry",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "counts",
+      "type": "list of value: number, sampleInterval: number",
+      "required": false
+     },
+     {
+      "name": "sampleLevel",
+      "type": "number",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers Observability Read\", \"Observability Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The account id in the answer is the one of the target.",
+    "Nothing changed: the same read before and after is equal, and the product shows no saved query or write.",
+    "The count agrees with the dashboard for the same Worker and window, with sampling taken into account.",
+    "A window without events and a Worker without logs are told apart, or the difference is recorded as unknown."
+   ],
+   "open": [
+    "permission: whether \"Workers Observability Read\" alone is enough",
+    "plan: The Worker must have logs turned on. Retention depends on the plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "status",
+     "counts"
+    ],
+    "typeOnly": [
+     "dry",
+     "sampleLevel"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "vectorize.info.get",
+   "operationDigest": "sha256:dc556fe9c5197753f25119449c0e441328aea06cd443786de092e9c66aab5502",
+   "tool": "cloudflare_vectorize_info_get",
+   "toolPin": "sha256:bcdfe34d675a12e3f316e100fb5901bbacc3785a6803d29518a456d8f5a50912",
+   "audience": "client",
+   "batch": "client-vectorize-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/vectorize/v2/indexes/{index_name}/info",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Vectorize index",
+    "input": [
+     "target",
+     "index"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Vectorize Read",
+    "accepted": [
+     "Vectorize Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "dimensions",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "vectors",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "processedUpTo",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Vectorize Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "processedUpTo"
+    ],
+    "typeOnly": [
+     "dimensions",
+     "vectors"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "vectorize.list",
+   "operationDigest": "sha256:4fc4c74e48331ad55e00157ecaf6ce8106458efea47c4e502016bde01610919c",
+   "tool": "cloudflare_vectorize_list",
+   "toolPin": "sha256:3b98546a6e75e1d926a2f2b1b1d5fe4bb8df46ffb00b2d3db8299d6a22d7a43d",
+   "audience": "client",
+   "batch": "client-vectorize-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/vectorize/v2/indexes",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Vectorize index",
+    "input": [
+     "target"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Vectorize Read",
+    "accepted": [
+     "Vectorize Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "dimensions",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "metric",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Vectorize Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "metric",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "dimensions"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.deployments.list",
+   "operationDigest": "sha256:3a42ca85ed1986b6ef3d7427dc3938fc3408d04526522e7b723013d97c298420",
+   "tool": "cloudflare_workers_deployments_list",
+   "toolPin": "sha256:aa3a9895f2c08e8ec70e130c958c47d4b17e8d96caa0625d7c77389c2a1d91b5",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/deployments",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "worker",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.deployments",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "source",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "strategy",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "versions",
+      "type": "list of versionId: string, percentage: number",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "source",
+     "strategy",
+     "createdOn",
+     "versions"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.domains.list",
+   "operationDigest": "sha256:8327b2acfc6dcc50c3932767a193424fcb36a32b5b3fde418af8ad01f53ee8c7",
+   "tool": "cloudflare_workers_domains_list",
+   "toolPin": "sha256:f104b81cb4d72165325cee408353af69618c34a5d4050a04be811c0486a0e264",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/domains",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "hostname",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "worker",
+      "type": "worker name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "zone",
+      "type": "zone id, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "environment",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "enabled",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "hostname",
+     "worker",
+     "zone",
+     "environment"
+    ],
+    "typeOnly": [
+     "enabled"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.list",
+   "operationDigest": "sha256:804b292d087923a833999c193cdc712cabd94386c51666b404f7259c81f7c12c",
+   "tool": "cloudflare_workers_list",
+   "toolPin": "sha256:0332782e15d20600dbc2f56134fc4e3fe7ab3745ce5ca31f154f1268ae7ee7b5",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "compatibilityDate",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "compatibilityFlags",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "handlers",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "usageModel",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "logpush",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "lastDeployedFrom",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "compatibilityDate",
+     "compatibilityFlags",
+     "handlers",
+     "usageModel",
+     "lastDeployedFrom",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "logpush"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.routes.list",
+   "operationDigest": "sha256:5df3166d7d7df850cd677b9747bb47a7d97c80f956ccb3ab732f8eb53ec10948",
+   "tool": "cloudflare_workers_routes_list",
+   "toolPin": "sha256:794e603175f6157b9e5a9ed046036862f34f29fd88dbfa6999404f0991ce2543",
+   "audience": "client",
+   "batch": "client-workers-routes-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/workers/routes",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Routes Read",
+    "accepted": [
+     "Workers Routes Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "pattern",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "worker",
+      "type": "worker name, masked when outside the profile",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Routes Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "pattern",
+     "worker"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.schedules.list",
+   "operationDigest": "sha256:b0a0a67aead6fdc4e28054f4be2778f62558bf0b137b70f0cffd602db6e286d6",
+   "tool": "cloudflare_workers_schedules_list",
+   "toolPin": "sha256:7a95fd3b21139b8cf1b12902967cf079033c39fc5684ca8e51b200f91552a0a8",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/schedules",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.schedules",
+    "fields": [
+     {
+      "name": "cron",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "cron",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.settings.get",
+   "operationDigest": "sha256:01f42cacc9eb9c948ab4438f43d9f8bd959d592c95fff21fd741eb1f2eb836a8",
+   "tool": "cloudflare_workers_settings_get",
+   "toolPin": "sha256:6ec27d94c25e81593b184e0cabb34b438b4930a32a7e4d9a2163f53935a9e47a",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/settings",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "compatibilityDate",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "compatibilityFlags",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "usageModel",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "logpush",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "cpuMs",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "observability",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "tailConsumers",
+      "type": "list of worker: worker name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "bindings",
+      "type": "list of name: string, type: string, d1: d1 id, masked when outside the profile, kv: kv id, masked when outside the profile, durableObject: durable_object id, masked when outside the profile, r2: r2 name, masked when outside the profile, jurisdiction: string, queue: queue name, masked when outside the profile, vectorize: vectorize name, masked when outside the profile, worker: worker name, masked when outside the profile, workflow: workflow name, masked when outside the profile, script: worker name, masked when outside the profile, className: string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "compatibilityDate",
+     "compatibilityFlags",
+     "usageModel",
+     "tailConsumers",
+     "bindings"
+    ],
+    "typeOnly": [
+     "logpush",
+     "cpuMs",
+     "observability"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.subdomain.get",
+   "operationDigest": "sha256:5f916074a36fd0d5882bd609560bf93209699fcc3b5ccf17198cf84ea8dc75ef",
+   "tool": "cloudflare_workers_subdomain_get",
+   "toolPin": "sha256:557d3ed99dfbdff58029723925485c5c658be9d24f12ce1e13d545d4e362cf6d",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/subdomain",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "enabled",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "previewsEnabled",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [],
+    "typeOnly": [
+     "enabled",
+     "previewsEnabled"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.versions.get",
+   "operationDigest": "sha256:c8d1a51cbc173e00c907c8a7cf234d213f5f17a24c6669634e675df8a285189e",
+   "tool": "cloudflare_workers_versions_get",
+   "toolPin": "sha256:4c652779b2fc882c3ce74264b87989cc677b37fae5b6d9ba6c3dd2389f8cb808",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions/{version_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker",
+     "versionId"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "number",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "source",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "handlers",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "compatibilityDate",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "compatibilityFlags",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "usageModel",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "bindings",
+      "type": "list of name: string, type: string, d1: d1 id, masked when outside the profile, kv: kv id, masked when outside the profile, durableObject: durable_object id, masked when outside the profile, r2: r2 name, masked when outside the profile, jurisdiction: string, queue: queue name, masked when outside the profile, vectorize: vectorize name, masked when outside the profile, worker: worker name, masked when outside the profile, workflow: workflow name, masked when outside the profile, script: worker name, masked when outside the profile, className: string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "source",
+     "createdOn",
+     "handlers",
+     "compatibilityDate",
+     "compatibilityFlags",
+     "usageModel",
+     "bindings"
+    ],
+    "typeOnly": [
+     "number"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers.versions.list",
+   "operationDigest": "sha256:b3e2de7d63cf5d11bc9fef9ce2d9d851438615234ce4257d6c3894641793d52d",
+   "tool": "cloudflare_workers_versions_list",
+   "toolPin": "sha256:fb584c255d60545053dbc82046dd5724fadb425147170c21e46f041419d06431",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/versions",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "worker",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result.items",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "number",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "source",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "The end is an empty page after the last entry, and the page number has an effect."
+   ],
+   "open": [
+    "paging: no total, so the end is an empty page"
+   ],
+   "redaction": {
+    "replaced": [
+     "id",
+     "source",
+     "createdOn"
+    ],
+    "typeOnly": [
+     "number"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workers_ai.models.list",
+   "operationDigest": "sha256:adc47df37e8799667d928d03f648ed2d762a6b8890c882d2f077a3e319769751",
+   "tool": "cloudflare_workers_ai_models_list",
+   "toolPin": "sha256:d1209174923d4d4bd1a8e2a01a8bfa516e2c6ea381117c3b9ee35bba64696120",
+   "audience": "client",
+   "batch": "client-workers-ai-metadata-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/ai/models/search",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "the test account itself",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers AI Metadata Read",
+    "accepted": [
+     "Workers AI Metadata Read",
+     "Workers AI Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "description",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "task",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Workers AI Metadata Read\", \"Workers AI Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "The end is an empty page after the last entry, and the page number has an effect."
+   ],
+   "open": [
+    "permission: whether \"Workers AI Metadata Read\" alone is enough",
+    "paging: no total, so the end is an empty page",
+    "answer: no type in the document for result.0.description, result.0.id, result.0.name, result.0.task.name"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "description",
+     "task"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workflows.get",
+   "operationDigest": "sha256:6bb8c14c827e554076da13343b991b9086dfb79eb4590601bc2f6c4fdf4b57da",
+   "tool": "cloudflare_workflows_get",
+   "toolPin": "sha256:0c1ec7971d6150ec9ea32789785e2505e88d4c126f418b3db3c01ca8baccf84d",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workflows/{workflow_name}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test workflow",
+    "input": [
+     "target",
+     "workflow"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "script",
+      "type": "worker name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "className",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "triggeredOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "script",
+     "className",
+     "createdOn",
+     "modifiedOn",
+     "triggeredOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workflows.list",
+   "operationDigest": "sha256:6509e5ee25ea469605436ddb3f38f9d437028f674197633e68efd4cdf00b8574",
+   "tool": "cloudflare_workflows_list",
+   "toolPin": "sha256:9531f4ced48c56ad304362111638e2ad7c222e38d65776c4c2d07042bccca72a",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workflows",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test workflow; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": true
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "script",
+      "type": "worker name, masked when outside the profile",
+      "required": false
+     },
+     {
+      "name": "className",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "triggeredOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "script",
+     "className",
+     "createdOn",
+     "modifiedOn",
+     "triggeredOn"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "every",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    },
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 4,
+    "limit": 8,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "workflows.versions.list",
+   "operationDigest": "sha256:83ae033ae7d0da2c2a1c6580c00997f142e64a2e308f6654efa59729c48e4e6c",
+   "tool": "cloudflare_workflows_versions_list",
+   "toolPin": "sha256:f17fab57ca30154275dfe47a45569976d66e8a1be898af36df07cf0ab200a2d8",
+   "audience": "client",
+   "batch": "client-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workflows/{workflow_name}/versions",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test workflow; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "workflow",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "className",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "language",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "stepLimit",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "concurrency",
+      "type": "integer",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "className",
+     "language",
+     "createdOn"
+    ],
+    "typeOnly": [
+     "stepLimit",
+     "concurrency"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "zones.get",
+   "operationDigest": "sha256:7ab4a618a757aae79d46640f64a3ddfce0ebab52ece56c1aacba2792fe8f53e2",
+   "tool": "cloudflare_zones_get",
+   "toolPin": "sha256:cde6ac624bfa3e82cdea0312d0db13942cf23753b136ed43f03748289a67fa0a",
+   "audience": "client",
+   "batch": "client-zone-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Zone Read",
+    "accepted": [
+     "Zone Read",
+     "Zone Settings Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "paused",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "plan",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "nameServers",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Zone Read\", \"Zone Settings Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "The account id in the answer is the one of the target."
+   ],
+   "open": [
+    "permission: whether \"Zone Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "status",
+     "type",
+     "plan",
+     "nameServers",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "paused"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "zones.list",
+   "operationDigest": "sha256:6d3a6848a5467430f494d566f3ae4a1727108783315be5412d5cd3e5e7fa8693",
+   "tool": "cloudflare_zones_list",
+   "toolPin": "sha256:a25924e1ea2894c0104f39285b7609786846155c72fe3a913c3ad94ce3798cd9",
+   "audience": "client",
+   "batch": "client-zone-zone-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test zone; at least 6 entries to see two pages",
+    "input": [
+     "target"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Zone Zone Read",
+    "accepted": [
+     "Zone Zone Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "paused",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "plan",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "nameServers",
+      "type": "list of strings",
+      "required": false
+     },
+     {
+      "name": "createdOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "modifiedOn",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Zone Zone Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (5) together equal one large page. Record if the account has too few resources to show it.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "The account id in the answer is the one of the target."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "name",
+     "id",
+     "status",
+     "type",
+     "plan",
+     "nameServers",
+     "createdOn",
+     "modifiedOn"
+    ],
+    "typeOnly": [
+     "paused"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "code",
+    "claude-code",
+    "codex",
+    "local-model"
+   ]
+  },
+  {
+   "operation": "posture.access.apps.list",
+   "operationDigest": "sha256:372125cf2b15f1c6eda6818c9435a65d691ce3c86ee46ee512047cefa09417af",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-access-apps-and-policies-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/access/apps",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "the test account itself",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": true,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Access: Apps and Policies Read",
+    "accepted": [
+     "Access: Apps and Policies Read",
+     "Access: Apps Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "domain",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "sessionDuration",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "policies",
+      "type": "json",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Access: Apps and Policies Read\", \"Access: Apps Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "No record appears in a log, an audit entry, a tool result or a report.",
+    "The owner agreed to a read of the whole account."
+   ],
+   "open": [
+    "permission: whether \"Access: Apps and Policies Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "id",
+     "domain",
+     "sessionDuration"
+    ],
+    "typeOnly": [
+     "policies"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.account.rules.get",
+   "operationDigest": "sha256:4f7afc7c813c8ae8291f12bfc6f417dfba382095e6578bfc47c7f5f2b1b2a5e5",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-account-waf-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "the test account itself",
+    "input": [
+     "target",
+     "phase"
+    ],
+    "approval": "grant",
+    "accountWide": true,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Account WAF Read",
+    "accepted": [
+     "Account WAF Read",
+     "Account Rulesets Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "phase",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "rules",
+      "type": "list of id: string, ref: string, action: string, expression: string, enabled: boolean, parameters: json",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Account WAF Read\", \"Account Rulesets Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report.",
+    "The owner agreed to a read of the whole account."
+   ],
+   "open": [
+    "permission: whether \"Account WAF Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "phase",
+     "rules"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.api.operations.list",
+   "operationDigest": "sha256:385cd819fafdbea67e5c11e03951d25bc5e43044046776bff21855a5641b2b35",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-domain-api-gateway-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/api_gateway/operations",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "zone",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Domain API Gateway Read",
+    "accepted": [
+     "Domain API Gateway Read",
+     "Account API Gateway Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "method",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "host",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "endpoint",
+      "type": "string",
+      "required": true
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Domain API Gateway Read\", \"Account API Gateway Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "permission: whether \"Domain API Gateway Read\" alone is enough",
+    "plan: Needs API Shield. The OpenAPI document states no plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "method",
+     "host",
+     "endpoint"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 50,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.api.schemas.list",
+   "operationDigest": "sha256:e942f8976fd44e037e72a0e4dcc91fbd67ad2b92bf9e723ef3275f53daf132af",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-domain-api-gateway-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/schema_validation/schemas",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "zone",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Domain API Gateway Read",
+    "accepted": [
+     "Domain API Gateway Read",
+     "Account API Gateway Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "validates",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Domain API Gateway Read\", \"Account API Gateway Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "permission: whether \"Domain API Gateway Read\" alone is enough",
+    "plan: Needs API Shield. The OpenAPI document states no plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "id"
+    ],
+    "typeOnly": [
+     "validates"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 50,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.api.settings.get",
+   "operationDigest": "sha256:edb29ae2d2dcb02af5537c8cced350ca6a575cecff1dddba5cd6b56c69f1ad77",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-domain-api-gateway-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/schema_validation/settings",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Domain API Gateway Read",
+    "accepted": [
+     "Domain API Gateway Read",
+     "Account API Gateway Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "action",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Domain API Gateway Read\", \"Account API Gateway Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "permission: whether \"Domain API Gateway Read\" alone is enough",
+    "plan: Needs API Shield. The OpenAPI document states no plan."
+   ],
+   "redaction": {
+    "replaced": [
+     "action"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.dns.records.list",
+   "operationDigest": "sha256:63527f06331d0cc15b8a31920463b633f8da240dbfa05218f413b202f05de11e",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-dns-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/dns_records",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone; at least 2 entries to see two pages",
+    "input": [
+     "target",
+     "zone",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "DNS Read",
+    "accepted": [
+     "DNS Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "type",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "content",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "proxied",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"DNS Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "type",
+     "name",
+     "content"
+    ],
+    "typeOnly": [
+     "proxied"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 100,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.dns.settings.get",
+   "operationDigest": "sha256:e53fa2c7ab62c263a7277ade0653844c83e23163189d83260f3483517f375370",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-account-dns-settings-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/dns_settings",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "the test account itself",
+    "input": [
+     "target"
+    ],
+    "approval": "grant",
+    "accountWide": true,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Account DNS Settings Read",
+    "accepted": [
+     "Account DNS Settings Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "enforceDnsOnly",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Account DNS Settings Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report.",
+    "The owner agreed to a read of the whole account."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [],
+    "typeOnly": [
+     "enforceDnsOnly"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.dnssec.get",
+   "operationDigest": "sha256:17b60d10ce1c3581313fd48b6b7cd20a6d4b03a6748f197424f0bcbd9cced3a3",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-dns-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/dnssec",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "DNS Read",
+    "accepted": [
+     "DNS Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"DNS Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "status"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.events.count",
+   "operationDigest": "sha256:a28009f18def50218d712e7f8deb365982eabde134b94df6473ee945bbb35cd7",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-analytics-read",
+   "request": {
+    "protocol": "graphql",
+    "method": "POST",
+    "path": "/graphql",
+    "fixed": "a fixed query"
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone",
+     "from",
+     "to"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Analytics Read",
+    "accepted": [
+     "Analytics Read"
+    ],
+    "basis": "documentation"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "data.viewer.zones.0.rows",
+    "fields": [
+     {
+      "name": "count",
+      "type": "number",
+      "required": false
+     },
+     {
+      "name": "sampleInterval",
+      "type": "number",
+      "required": false
+     },
+     {
+      "name": "action",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "source",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Analytics Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "The permission is confirmed. The OpenAPI document does not name it for this path.",
+    "The fields exist for the plan of the zone. The OpenAPI document does not cover them.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "permission: the API document does not name it for this path",
+    "answer: GraphQL is not in the document"
+   ],
+   "redaction": {
+    "replaced": [
+     "action",
+     "source"
+    ],
+    "typeOnly": [
+     "count",
+     "sampleInterval"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.tokens.list",
+   "operationDigest": "sha256:7bf1492d0a537e14f0f63926142be78dd0f59bbc9b9a5982ab7f3e5f9698f898",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-account-api-tokens-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/tokens",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "the test account itself",
+    "input": [
+     "target",
+     "pageSize"
+    ],
+    "approval": "grant",
+    "accountWide": true,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Account API Tokens Read",
+    "accepted": [
+     "Account API Tokens Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "list",
+    "at": "result",
+    "fields": [
+     {
+      "name": "id",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "issuedOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "expiresOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "lastUsedOn",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "policies",
+      "type": "json",
+      "required": false
+     },
+     {
+      "name": "condition",
+      "type": "json",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Account API Tokens Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
+    "No record appears in a log, an audit entry, a tool result or a report.",
+    "The owner agreed to a read of the whole account."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [
+     "id",
+     "status",
+     "issuedOn",
+     "expiresOn",
+     "lastUsedOn"
+    ],
+    "typeOnly": [
+     "policies",
+     "condition"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": 1,
+       "next": false
+      },
+      {
+       "pageSize": 1,
+       "next": true
+      },
+      {
+       "pageSize": 50,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 3,
+    "limit": 6,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.worker.settings.get",
+   "operationDigest": "sha256:9628896caf2725deb0a29c73b7219deea44580b040af7db5af6791bff6bc3c33",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/settings",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "bindings",
+      "type": "json",
+      "required": false
+     },
+     {
+      "name": "observability",
+      "type": "json",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [],
+    "typeOnly": [
+     "bindings",
+     "observability"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.worker.subdomain.get",
+   "operationDigest": "sha256:27606b3cd88ee8b2a54b2895220f253a85c3121c324921099c2efef5bc9d9de6",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-workers-scripts-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/accounts/{account_id}/workers/scripts/{script_name}/subdomain",
+    "fixed": null
+   },
+   "scope": {
+    "level": "account",
+    "resources": "a test Worker",
+    "input": [
+     "target",
+     "worker"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Workers Scripts Read",
+    "accepted": [
+     "Workers Scripts Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "enabled",
+      "type": "boolean",
+      "required": false
+     },
+     {
+      "name": "previews",
+      "type": "boolean",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Workers Scripts Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [],
+   "redaction": {
+    "replaced": [],
+    "typeOnly": [
+     "enabled",
+     "previews"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.zone.get",
+   "operationDigest": "sha256:eed66fabd993b4ac7e5136ab12524d46ec017b27af0050e0837a7129240c01a0",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-zone-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Zone Read",
+    "accepted": [
+     "Zone Read",
+     "Zone Settings Read",
+     "DNS Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "name",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "status",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "plan",
+      "type": "string",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Zone Read\", \"Zone Settings Read\", \"DNS Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
+    "The account id in the answer is the one of the target.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "permission: whether \"Zone Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "name",
+     "status",
+     "plan"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.zone.rules.get",
+   "operationDigest": "sha256:6fddf04134efb81f3f402a30deb5ed70c446ae3a9698ee96fab4a72e01ea9626",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-zone-waf-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/rulesets/phases/{ruleset_phase}/entrypoint",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone",
+     "phase"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Zone WAF Read",
+    "accepted": [
+     "Zone WAF Read",
+     "Account Rulesets Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "phase",
+      "type": "string",
+      "required": false
+     },
+     {
+      "name": "rules",
+      "type": "list of id: string, ref: string, action: string, expression: string, enabled: boolean, parameters: json",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only one of \"Zone WAF Read\", \"Account Rulesets Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "permission: whether \"Zone WAF Read\" alone is enough"
+   ],
+   "redaction": {
+    "replaced": [
+     "phase",
+     "rules"
+    ],
+    "typeOnly": []
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  },
+  {
+   "operation": "posture.zone.settings.get",
+   "operationDigest": "sha256:bc27880300ec31a2ff6a211865304f4f2529d597e51a57f26e03cd5d0f9366fd",
+   "tool": null,
+   "toolPin": null,
+   "audience": "host",
+   "batch": "host-zone-settings-read",
+   "request": {
+    "protocol": "rest",
+    "method": "GET",
+    "path": "/zones/{zone_id}/settings/{setting_id}",
+    "fixed": null
+   },
+   "scope": {
+    "level": "zone",
+    "resources": "a test zone",
+    "input": [
+     "target",
+     "zone",
+     "setting"
+    ],
+    "approval": "grant",
+    "accountWide": false,
+    "everyResource": false
+   },
+   "permission": {
+    "use": "Zone Settings Read",
+    "accepted": [
+     "Zone Settings Read"
+    ],
+    "basis": "openapi"
+   },
+   "expected": {
+    "status": 200,
+    "shape": "one",
+    "at": "result",
+    "fields": [
+     {
+      "name": "setting",
+      "type": "string",
+      "required": true
+     },
+     {
+      "name": "value",
+      "type": "json",
+      "required": false
+     }
+    ]
+   },
+   "checks": [
+    "The credential holds only \"Zone Settings Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
+    "No record appears in a log, an audit entry, a tool result or a report."
+   ],
+   "open": [
+    "plan: The OpenAPI document lists only the plans business and enterprise."
+   ],
+   "redaction": {
+    "replaced": [
+     "setting"
+    ],
+    "typeOnly": [
+     "value"
+    ]
+   },
+   "observations": [
+    {
+     "profile": "named",
+     "steps": [
+      {
+       "pageSize": null,
+       "next": false
+      }
+     ]
+    }
+   ],
+   "budget": {
+    "requests": 1,
+    "limit": 2,
+    "credentialChecks": 1
+   },
+   "callers": [
+    "host"
+   ]
+  }
+ ]
+}

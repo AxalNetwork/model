@@ -13,7 +13,7 @@ import { SourceFile, type CallFact, type FunctionFacts, type Place, type Refusal
 
 /** Reads blobs by id at the graph's commit. `ReadOnlyGit` fits. */
 export interface BlobReader { readBlobs(ids: string[], onBlob: (id: string, content: Buffer) => void): Promise<void> }
-export interface TraceOptions { graph: GraphQueries; source: BlobReader; /** Calls followed from the handler. */ depth?: number; /** Most functions read. */ functions?: number; errors?: ThrownErrors }
+export interface TraceOptions { graph: GraphQueries; source: BlobReader; /** Calls followed from the handler. */ depth?: number; /** Most functions read. */ functions?: number; errors?: ThrownErrors; /** Called before each function is read. It may throw, to end a trace that takes too long. */ onVisit?: () => void }
 
 const DEPTH = 5;
 const FUNCTIONS = 400;
@@ -216,7 +216,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   view.middleware.forEach((use, index) => {
     link('passes', view.route.id, use.target, use.ref, use.target ? null : 'the middleware function is not known');
     if (use.target === null) missing('middleware whose function is not known', use.ref);
-    else if (use.target.startsWith('pkg:')) missing('middleware from a package, whose source is not indexed', use.ref);
+    else if (use.target.startsWith('pkg:')) missing(QUIET.test(use.target) ? 'middleware from a package that sets headers or a size limit' : 'middleware from a package, whose source is not indexed', use.ref);
     else visits.push({ id: use.target, depth: 0, order: [-1000 + index], chain: [use.ref], conditional: use.applies === 'maybe', caught: false, resumes: false, catchers: [], lost: false, path: [], used: 'answered', via: view.route.id, decides: null });
   });
   const handlers = view.handlers.filter((edge) => edge.to !== null);
@@ -354,6 +354,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
     // Breadth first, so that a limit cuts the far end and never the handler.
     visits.sort((a, b) => a.depth - b.depth || (before(a.order, b.order) ? -1 : before(b.order, a.order) ? 1 : 0));
     const visit = visits.shift()!;
+    options.onVisit?.();
     if (done.has(visit.id)) { if (visit.order[0]! >= 0 && !visit.conditional) firmer.push({ visit }); continue; }
     if (done.size >= limit) { missing(`functions beyond the limit of ${limit} were not read`, null, visits.length + 1); break; }
     done.set(visit.id, visit);
@@ -376,7 +377,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
       const resolved = (keys: string[]): string[] => [...new Set(keys.flatMap((key) => body.targets.get(key) ?? []).filter((edge) => edge.resolution === 'resolved' && edge.to?.includes('#')).map((edge) => edge.to!))];
       const direct = resolved(refusal.decidedBy);
       const deciders = direct.length ? direct : resolved(refusal.inputs);
-      if (refusal.thrown && !written.length && (visit.used === null || visit.used === 'answered')) missing('a thrown error whose status is not known', place(body.node, refusal.place));
+      if (refusal.thrown && !written.length && (visit.used === null || visit.used === 'answered')) missing(refusal.made !== null && refusal.made !== 'Error' && !/^(?:Type|Range|Syntax)Error$/.test(refusal.made) || ABOUT_ACCESS.test(refusal.message ?? '') ? 'a refusal is thrown, and its status is not known' : 'a thrown error whose status is not known', place(body.node, refusal.place));
       if (written.length && refusal.returnedAt !== null) guardsAt.add(`${visit.id}@${refusal.returnedAt}`);
       for (const item of written) {
         const kind = kindOf(item.status);
@@ -406,6 +407,7 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
           beforeFirstWrite: null, conditional: visit.conditional, ref: item.ref, chain: visit.chain,
         });
         const guard = guards.at(-1)!;
+        if (refusal.avoidable) guard.avoidable = true;
         if (guard.reaches === 'caught' && !visit.resumes && !refusal.resumes && !((refusal.caught || refusal.catchers.length) && visit.used !== null)) guard.stops = true;
         if (strong) pending.push({ guard: guards.at(-1)!, body, refusal, rows });
       }
@@ -647,8 +649,12 @@ export async function traceWorkflow(entry: { method: string; path: string }, opt
   return { ...trace, digest: digestOf(trace) };
 }
 
+/** Parts of Hono that never look at who asks. `cors` tells a browser what it may read, and `bodyLimit` refuses by size. */
+const QUIET = /^pkg:hono#(?:cors|bodyLimit)$/;
+/** A plain error is a fault of the program, unless its text is about who may do something. */
+const ABOUT_ACCESS = /access|permi|allow|account|sign(?:ed)?[ -]?in|forbid|denied|unauthori|your|owner|member|role|only/i;
 /** Unknowns that can hide a guard or its absence. */
-const HIDES = /^(?:middleware |a handler |a function |functions beyond|calls |a call whose|the URL also|the request is handed)/;
+const HIDES = /^(?!middleware from a package that sets)(?:middleware |a handler |a function |functions beyond|calls |a call whose|the URL also|the request is handed|a refusal is thrown|an answer whose status)/;
 function accessOf(guards: Guard[], exits: Exit[], unknowns: string[]): Access {
   const missed = new Set(exits.flatMap((exit) => exit.skips));
   const state = (list: Guard[]): Access['authentication'] => {
@@ -667,6 +673,7 @@ function accessOf(guards: Guard[], exits: Exit[], unknowns: string[]): Access {
     limits: [
       ...count(allows.length - based.length, 'authorization refusal(s) show nothing that they compare'),
       ...count([...asks, ...allows].filter((guard) => guard.conditional).length, 'access guard(s) run in some branches only'),
+      ...count([...asks, ...allows].filter((guard) => guard.avoidable).length, 'access guard(s) run only for what the caller chooses to send'),
       ...count([...asks, ...allows].filter((guard) => guard.reaches === 'caught').length, 'access guard(s) can be swallowed by a catch'),
       ...count(guards.filter((guard) => guard.reaches === 'assumed' && ['authentication', 'authorization', 'plan'].includes(guard.kind)).length, 'access refusal(s) in helpers whose use was not followed'),
       ...count(based.filter((guard) => guard.beforeFirstWrite === false).length, 'authorization guard(s) come after the first write'),
@@ -677,7 +684,7 @@ function accessOf(guards: Guard[], exits: Exit[], unknowns: string[]): Access {
   };
 }
 /** Every request that comes this far meets the refusal, and the caller gets it. */
-const firm = (guard: Guard): boolean => guard.reaches === 'answered' && !guard.conditional;
+const firm = (guard: Guard): boolean => guard.reaches === 'answered' && !guard.conditional && !guard.avoidable;
 
 /** Authority facts written in the refusing condition itself. */
 function conditionBasis(node: SymbolNode, facts: FunctionFacts, refusal: RefusalFact): Guard['basis'] {

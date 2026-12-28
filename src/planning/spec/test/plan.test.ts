@@ -427,3 +427,26 @@ test('what a changed route refuses now stays a criterion with a test, and a rout
   assert.ok(!codes(planned).includes('already-exists'));
   assert.deepEqual([planned.specification.capabilities[0]!.state, /not built/.test(planned.specification.capabilities[0]!.detail)], ['partial', true]);
 });
+
+test('a new route goes to the file that serves the routes beside it, and several files are a question', async () => {
+  const request = { title: 'Archive a deal', body: '## Goal\n- `POST /api/deals/:id/notes/archive` returns the archived notes.', kind: 'feature' as const };
+  // The router of `deals` is in a file whose name nobody could guess from the path.
+  const moved = Object.fromEntries(Object.entries(TREE).map(([path, text]) => [path === ROUTES ? 'cloudflare-worker/src/routes/pipeline.ts' : path, text.replaceAll("'./routes/deals'", "'./routes/pipeline'")]));
+  const one = await openWorld(moved);
+  const notes = `import { Hono } from 'hono';\nconst r = new Hono();\nr.get('/:id/files', (c) => c.json([]));\nr.get('/:id/label', (c) => c.json({}));\nexport default r;\n`;
+  const two = await openWorld({ ...TREE, 'cloudflare-worker/src/routes/dealFiles.ts': notes, 'cloudflare-worker/src/index.ts': TREE['cloudflare-worker/src/index.ts']!.replace("app.route('/api/deals', deals);", "app.route('/api/deals', deals);\napp.route('/api/deals', files);").replace("import deals from './routes/deals';", "import deals from './routes/deals';\nimport files from './routes/dealFiles';") });
+  try {
+    assert.deepEqual(roles(run(seed(request), {}, one), 'write'), ['cloudflare-worker/src/routes/pipeline.ts']);
+    const open = run(seed(request), {}, two);
+    assert.deepEqual([roles(open, 'write'), roles(open, 'candidate')], [[], ['cloudflare-worker/src/routes/dealFiles.ts', ROUTES]]);
+    assert.ok(open.specification.unknowns.some((item) => /2 files serve routes under \/api\/deals\/:/.test(item)));
+    assert.equal(open.specification.steps[0]!.id, 'locate');
+  } finally { one.close(); two.close(); }
+  const fresh = run(seed({ ...request, body: '## Goal\n- `POST /api/brand-new/things` returns a thing.' }));
+  assert.deepEqual(roles(fresh, 'create').filter((path) => path.includes('/routes/')), ['cloudflare-worker/src/routes/brand_new.ts']);
+});
+
+test('a column of a table that nobody declares is a question', () => {
+  const result = run(seed({ title: 'Note on a pipeline', body: '## Goal\n- Add a column `note` to the `pipelines` table.\n- The page shows the note.', kind: 'feature' }));
+  assert.ok(result.specification.unknowns.some((item) => /No schema or code of this commit names the table pipelines/.test(item)));
+});

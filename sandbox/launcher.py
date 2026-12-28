@@ -127,7 +127,7 @@ def build_root(spec, pivot):
     if spec["dependencies"] is not None:
         bind_read_only(spec["dependencies"], f"{root}/work/node_modules")
     for name in ("tmp", "out"):
-        mount("tmpfs", f"{root}/{name}", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, f"size={limits['storageBytes'] // 2},nr_inodes={limits['files']},mode=0700")
+        mount("tmpfs", f"{root}/{name}", "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, f"size={limits['storageBytes'] // 2},nr_inodes={max(1, limits['files'] // 2)},mode=0700")
     for name in ("null", "zero", "full", "random", "urandom"):
         os.close(os.open(f"{root}/dev/{name}", os.O_CREAT | os.O_WRONLY | os.O_CLOEXEC, 0o600))
         mount(f"/dev/{name}", f"{root}/dev/{name}", None, MS_BIND)

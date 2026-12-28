@@ -10,8 +10,8 @@ export const START = '2026-12-24T12:00:00.000Z';
 
 export function lab() {
   const clock = new ManualClock(START); const db = openDatabase(':memory:', { clock }); const platform = new MockPlatform(clock); const who = people(clock);
-  const scope = { live: true };
-  const engine = (holder = 'engine-1', database: Database = db): OperationEngine => new OperationEngine({ db: database, port: platform, rules: who.rules, clock, holder, scopeIsCurrent: () => scope.live });
+  const scope: { live: boolean; ref: string | null } = { live: true, ref: null };
+  const engine = (holder = 'engine-1', database: Database = db): OperationEngine => new OperationEngine({ db: database, port: platform, rules: who.rules, clock, holder, scopeIsCurrent: () => scope.live, scopeRef: scope.ref === null ? undefined : () => scope.ref ?? '' });
   const plan = async (change: Change, target: Target = TARGET): Promise<Plan> => makePlan({ project: PROJECT, change, target, from: await platform.read(target), requestedBy: 'agent:planner-1' }, { clock, profile: PROFILE });
   return { clock, db, platform, who, scope, engine, plan };
 }

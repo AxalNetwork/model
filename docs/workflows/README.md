@@ -19,6 +19,9 @@ Import from [`index.ts`](../../src/workflows/map/index.ts). The types are in [`c
 | `diffTraces` | `diff` | What moved between two traces. `weakened` lists guards that went away or now come after the first write. `review` lists guards that are still there, while their condition or something that decides them changed |
 | `routeGuards`, `routeAccess` | | Give the [planner](../planning/README.md) the guards of routes that have a trace. `routeAccess` adds what is not shown about who may act |
 | `coverRoutes`, `joinCoverage`, `renderCoverage` | `cover`, `coverage` | Traces every route of the Worker, and reports by [part of the platform](#every-route) |
+| `isolationOf`, `standingOf` | `standing` | Whether each statement [stays with one tenant](#one-tenant-or-every-row), and what is built, planned or not known |
+| `rowTies`, `sweepRows` | `rows`, `sweep`, `swept` | Follows each value of a statement and says [whose value it is](#whose-value-it-is), for one route or for all |
+| `evidenceChain`, `requestChain` | `chain`, `chains`, `chained` | [From the page to the tests](CHAINS.md): five questions, each with its evidence and what to read next |
 | `readClaims`, `checkClaims` | `claims` | Compares [what planning documents say](#planned-or-built) with the routes that exist |
 | `analyseWorkflow`, `admitAnalysis` | `analyse` | The [venture-workflow analyst](#venture-workflow-analyst): a cited analysis, and the check of one that somebody else made |
 | `routeChecks` | `ask` | Answers questions such as "what does POST /api/x check?" in the graph's question interface |
@@ -169,6 +172,114 @@ node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts coverage par
   unsubscribe links. The list is not in Git, because this repository is public. `--lists` prints it for a reviewer.
 - **The sweep is also a test of the tracer.** Reading that list showed three faults: a handler that a loop registers for several routes, a `catch` that ends the request, and a request
   handed to another router. All three had made routes look unchecked. They are fixed or reported as unknown, and have tests.
+
+## One tenant or every row
+
+A route can check one project and then change a row that it finds by the row's own key. If nothing ties the row to the checked project, a member of one project can reach a row of another.
+`isolationOf` sorts every read and write of a route by that question:
+
+| `tie` | Meaning |
+| --- | --- |
+| `tied` | The statement names a column that holds the row to a person, project, sponsor, partner, founder, investor or advisor, or a secret token |
+| `checked-elsewhere` | A check comes first, and the statement names no such column. Whether the row belongs to what was checked is not shown |
+| `role-only` | The only check is of a role, as on an admin route. Everybody with that role reaches every row |
+| `not-tied` | Neither was found |
+| `no-holder` | The table has no such column. `through` names the tables it points to that have one |
+| `unknown` | The table, its columns or part of the statement are not known |
+
+`readFirst` says that the route also reads the table it changes, so the row may have been compared then. `review` puts changes before reads, and the least tied first.
+
+```bash
+node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts standing POST /api/research/ask --graph graph.db --git-dir mirror.git
+```
+
+`standing` puts three lists side by side, and nothing moves from one to another:
+
+- **Implemented:** checks and writes in the source, each with its line.
+- **Planned:** what the route map says about this route and no source has.
+- **Unknown at run time:** whether the commit is deployed, whether a switch is on, whom a row belongs to, and what the trace could not follow.
+
+### Whose value it is
+
+A column named `project_id` proves little if the value beside it came with the request. `rowTies` follows each value of a statement to where it comes from, through helpers, objects and rows, and compares it with what the checks compared:
+
+| Verdict | Meaning |
+| --- | --- |
+| `held` | A value that must match is the caller, something that a check compared, a secret, or new in this request. For a new row: everybody it names is |
+| `other-value` | A check of a person or project comes first, and this row is chosen by some other value |
+| `no-check` | No such check was found |
+| `role-only` | The only check is of a role |
+| `no-value` | The statement is chosen by fixed values only, such as a state or an age |
+| `unsettled` | A value could not be followed. `open` says why, and `lost` gives the kind and the expression |
+
+`evidence` is `complete` only if nothing that was left unread could hold the missing check. So `other-value` with `incomplete` evidence is a question, not a finding.
+
+```bash
+node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts rows POST /api/research/ask --graph graph.db --git-dir mirror.git
+```
+
+```bash
+node --disable-warning=ExperimentalWarning src/workflows/map/cli.ts sweep 0/3 --graph graph.db --git-dir mirror.git > part-0.json
+```
+
+`swept part-*.json` joins the parts. The parts name routes, so they stay out of Git.
+
+### Every changing endpoint of StudioOS
+
+At `2a85ae8db3306a75749bc232564cf662d1b6e39a`: 2,804 endpoints of the production Worker that change something. 141 of them change no table that was found, and all could be traced. The report before this one had a sample of 240.
+Four parts side by side take four minutes. [How values are followed](VALUES.md) has the numbers before and after #216, and why the rest is `unsettled`. Each number is an update or a delete of one endpoint, so a statement in a shared function counts once for each endpoint that runs it.
+
+| Part of the platform | All | `held` | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| fundraising | 1184 | 733 | 108 | 14 | 17 | 51 | 261 |
+| investor-relationships | 177 | 129 | 16 | 1 | 14 | 3 | 14 |
+| investor-matching | 135 | 63 | 9 | 21 | 1 | 19 | 22 |
+| due-diligence | 263 | 155 | 16 | 56 | 5 | 4 | 27 |
+| research | 703 | 492 | 38 | 37 | 1 | 11 | 124 |
+| venture-management | 1074 | 532 | 51 | 202 | 28 | 94 | 167 |
+| fund-operations | 215 | 82 | 18 | 19 | 16 | 4 | 76 |
+| teams | 479 | 155 | 8 | 4 | 4 | 15 | 293 |
+| ai-workflows | 256 | 129 | 29 | 53 | 13 | 12 | 20 |
+| advisors-and-partners | 640 | 258 | 35 | 77 | 10 | 13 | 247 |
+| community-and-growth | 584 | 233 | 31 | 122 | 24 | 72 | 102 |
+| administration | 808 | 79 | 92 | 459 | 18 | 40 | 120 |
+| account-and-platform | 791 | 430 | 50 | 17 | 0 | 120 | 174 |
+| **All updates and deletes** | 7309 | 3470 | 501 | 1082 | 151 | 458 | 1647 |
+
+| Kind | All | `held` | `no-value` | `role-only` | `other-value` | `no-check` | `unsettled` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Sets a status, stage, role or approval | 2451 | 1048 | 216 | 410 | 71 | 225 | 481 |
+| Table that belongs to somebody | 6445 | 3234 | 68 | 1021 | 149 | 428 | 1545 |
+| Different places in the source | 2949 | 1298 | 61 | 637 | 74 | 335 | 544 |
+| New rows, by whom they name | 11697 | 4940 | 0 | 1052 | 172 | 677 | 4856 |
+
+**Three changes of an owned row have complete evidence that nothing holds them, and none is a fault.** The author read them: one counts visits of a public page, and two answer signed messages from an outside service. For the other 574
+changes under `other-value` and `no-check`, something was left unread that could hold the check:
+
+| Left unread | Updates and deletes |
+| --- | ---: |
+| an authorization refusal shows nothing that it compares | 1486 |
+| an answer whose status is computed | 1204 |
+| calls more than 5 steps from the handler were not followed | 1131 |
+| a field of a row which was itself chosen by a value that was not followed | 995 |
+| an authorization refusal runs on some ways only, or after a write | 568 |
+| a refusal is thrown, and its status is not known | 283 |
+| a refusal reads this row, and what it compares was not recognized | 263 |
+| the result of a function that was not followed to its end | 256 |
+| the request is handed to another router, whose checks were not read | 180 |
+| checked on some ways only, or in one of several tables | 144 |
+| a key gets a value that is written in the source, so this way may never run | 109 |
+| a part of the statement is built at run time | 109 |
+| an argument that this caller leaves out | 85 |
+| functions beyond the limit of 400 were not read | 52 |
+
+**No vulnerability is claimed.** `other-value`, `no-check` and `unsettled` are places to read, and most of the middle column is what this tool cannot follow.
+
+- **Reading the results changed the tool.** The first full sweep gave five changes with complete evidence. Three were wrong: the row was checked, but under a longer name, as `territory_licences` and `licence_id`. A foreign key
+  between the two tables now settles it, and without one the verdict is `unsettled`. That moved 149 statements to `held`. Of 14 picked from those with a fixed seed, the author read six in the source, and all six are right.
+- **What is measured only in part.** Two samples were read by other model sessions: [22 of 24 `held`, and 4 of 24 `other-value` and `no-check`](VALUES.md#checked-by-others) were confirmed. No other person has read them. How many of the `unsettled` are held is not known.
+- **`held` is about the row, not the right.** A viewer of a project may still change what only an editor should.
+- The synthetic tests run each kind of statement in SQLite, and the row of another project is reached exactly where the verdict is not `held`. One of them checks one project and changes a record by an unrelated value.
 
 ## Planned or built
 
