@@ -98,6 +98,7 @@ npm run first-run -- revoke --name <name> --home <folder>
 ## The receipt
 
 `runs/<id>/receipt.json` is signed, and it is written for every run that began. It holds no question, answer or path.
+`codes` counts why answers or benchmark calls did not work. Read it also when the state is `finished`: that only means that the program came to its end.
 
 | Field | Meaning |
 | --- | --- |
@@ -139,6 +140,7 @@ npm run first-run -- runtime-ended --id <n> --by human:<you> --home <folder>
 ## Grade
 
 The operator collects a finished run. The folder `handover/<id>` holds the questions and answers, so hand it over privately.
+It has the approval, rights and gates that the run began with, from `runs/<id>/`, also when newer ones have replaced them. If the command was interrupted, give it again.
 
 ```bash
 npm run first-run -- handover --id <id> --home <folder>
@@ -201,6 +203,8 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 | `RUN_ENDED` | The run has its receipt already. Do nothing |
 | `RUN_ACTIVE` | Another window runs this. Wait, or stop it there |
 | `RUN_INTERRUPTED`, `RECEIPT_LOST` | See [after a crash](#after-a-crash) |
+| `RIGHTS_CHANGED` | Another rights decision is there than the one of this run. Look who changed it, and ask for a new run |
+| `REVOCATION_FORGED` | The grader cannot check a withdrawal of the host. Compare `principals.json` of both folders |
 | `CANCELLED` | You stopped it. The receipt holds what happened until then |
 | `HARDWARE_UNKNOWN`, `MEMORY_UNKNOWN`, `INSUFFICIENT_MEMORY` | Close other programs, or choose a smaller model. Unknown memory counts as none |
 | `MODEL_BUSY` | A model is loaded, or was when a program died. Unload it, or see [after a crash](#after-a-crash) |

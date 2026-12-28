@@ -187,6 +187,7 @@ export class FirstRunHost {
     try {
       await onWholeMachine(m.memory, `first-run-${purpose}`, [adapter], async () => {
         this.#journal.begin(taskId, purpose, this.#remember(l, plan, authority.reference)); began = true;
+        this.#keep(taskId, l, approval, plan.candidate?.binding ? profileDigest(plan.candidate.binding.profile) : null);
         unwatch = every(() => { const why = still(); if (why && !stoppedBy) { stoppedBy = why; own.abort(); } });
         done = purpose === 'candidate' ? await this.#ask(l, plan, authority, adapter, either) : await this.#measure(l, approval, adapter, either);
         // Written while the computer is still reserved, so that nothing else can push the result out of memory first.
@@ -199,7 +200,7 @@ export class FirstRunHost {
     const found = d && !broken ? { counts: d.counts, cost: { currency: 'USD' as const, knownMicros: d.known, unknown: d.unknown, maxMicros: plan.scope.maxCostMicros }, resultDigest: d.result.digest } : { ...this.#fromLedger(taskId, plan.planned, plan.scope.maxCostMicros), resultDigest: null };
     // A run counts as finished only when its files were looked at again and are the same.
     const code = broken ?? (filesAfter === 'changed' ? 'FILES_CHANGED' : ended ?? (filesAfter === 'same' ? null : 'FILES_NOT_CHECKED'));
-    return this.#finish(taskId, { ...this.#facts(purpose, l, plan, authority.reference), ...found, state: broken || filesAfter === 'changed' ? 'broken' : ended ? 'stopped' : filesAfter === 'same' ? 'finished' : 'broken', code, filesAfter, startedAt, finishedAt: nowUtc(clock) });
+    return this.#finish(taskId, { ...this.#facts(purpose, l, plan, authority.reference), ...found, state: broken || filesAfter === 'changed' ? 'broken' : ended ? 'stopped' : filesAfter === 'same' ? 'finished' : 'broken', code, codes: d && !broken ? codesOf(d.result) : {}, filesAfter, startedAt, finishedAt: nowUtc(clock) });
   }
   #facts(purpose: Purpose, l: Loaded, plan: Planned, verification: Verification) {
     const { entry } = l;
@@ -212,6 +213,13 @@ export class FirstRunHost {
   /** Enough to write a receipt for a run whose program died. It names no question and no path. */
   #remember(l: Loaded, plan: Planned, verification: Verification) {
     return { facts: this.#facts(plan.candidate ? 'candidate' : 'benchmark', l, plan, verification), planned: plan.planned, maxMicros: plan.scope.maxCostMicros, pack: plan.candidate?.binding?.pack ?? null, systemId: plan.candidate ? systemIdOf(l.entry, candidatePlanDigest(plan.candidate, this.#read(l))) : null };
+  }
+  /** The signed files of this run stay with it. The ones in the folder above can be replaced by those of a later run. */
+  #keep(taskId: string, l: Loaded, approval: SignedApproval, gates: Sha256Digest | null): void {
+    const rights = readSigned(this.#home, 'rights.json', 'rights');
+    if (rights.decision.id !== l.entry.license.decisionId) throw new AxalError('RIGHTS_CHANGED', 'another rights decision was put there while the run began');
+    this.#home.write(`runs/${taskId}/approval.json`, approval); this.#home.write(`runs/${taskId}/rights.json`, rights);
+    if (gates) this.#home.write(`runs/${taskId}/gates.json`, this.#home.json('gates.json', 100_000));
   }
   #finish(taskId: string, body: Parameters<typeof sealReceipt>[0]): SignedReceipt {
     const signed = sealReceipt(body, this.#signer, this.#engine.project, this.#o.clock);
@@ -261,8 +269,8 @@ export class FirstRunHost {
     if (open.owner !== 'gone') throw new AxalError('RUN_ACTIVE', 'the program of this run has not ended');
     const file = `runs/${open.taskId}/receipt.json`;
     if (this.#home.has(file)) { const signed = this.#home.json(file) as SignedReceipt; this.#journal.end(open.taskId, signed.receipt.digest); return signed; }
-    const p = open.plan as { facts: Omit<RunReceipt, 'counts' | 'cost' | 'state' | 'code' | 'filesAfter' | 'startedAt' | 'finishedAt' | 'resultDigest' | 'grants' | 'digest'>; planned: number; maxMicros: number };
-    return this.#finish(open.taskId, { ...p.facts, ...this.#fromLedger(open.taskId, p.planned, p.maxMicros), state: 'broken', code: 'RUN_INTERRUPTED', filesAfter: 'not_checked', resultDigest: null, startedAt: open.startedAt, finishedAt: nowUtc(this.#o.clock) });
+    const p = open.plan as { facts: Omit<RunReceipt, 'counts' | 'cost' | 'state' | 'code' | 'codes' | 'filesAfter' | 'startedAt' | 'finishedAt' | 'resultDigest' | 'grants' | 'digest'>; planned: number; maxMicros: number };
+    return this.#finish(open.taskId, { ...p.facts, ...this.#fromLedger(open.taskId, p.planned, p.maxMicros), state: 'broken', code: 'RUN_INTERRUPTED', codes: {}, filesAfter: 'not_checked', resultDigest: null, startedAt: open.startedAt, finishedAt: nowUtc(this.#o.clock) });
   }
   /** Models that this computer still counts as loaded. */
   async loaded(signal: AbortSignal = new AbortController().signal): Promise<HostResident[]> { const m = this.#memory(await this.#load(signal)); try { return m.memory.residents(); } finally { m.close(); } }
@@ -280,20 +288,29 @@ export class FirstRunHost {
 
   /** Puts everything that a grader needs into one folder. It holds the questions and answers, so it stays private. */
   async handover(taskId: string): Promise<string> {
-    const row = this.#journal.get(taskId), folder = `handover/${taskId}`;
+    const row = this.#journal.get(taskId), folder = `handover/${taskId}`, partial = `handover/partial-${taskId}`, from = (name: string): string => `runs/${taskId}/${name}.json`;
     if (row?.state !== 'ended') throw new AxalError('RUN_UNKNOWN', 'there is no finished run with this id');
     if (this.#home.has(folder)) throw new AxalError('FILE_EXISTS', 'this run was handed over already');
-    const signed = this.#home.json(`runs/${taskId}/receipt.json`) as SignedReceipt, approval = readSigned(this.#home, `approvals/${row.purpose}.json`, 'approval');
+    const signed = this.#home.json(from('receipt')) as SignedReceipt, approval = readSigned(this.#home, from('approval'), 'approval'), rights = readSigned(this.#home, from('rights'), 'rights');
     if (signed.receipt.digest !== row.receipt) throw new AxalError('RECEIPT_CHANGED', 'the receipt is not the one that was written down');
-    if (approval.task.id !== taskId) throw new AxalError('APPROVAL_MISSING', 'approvals/ holds the approval of another run now');
-    this.#home.folder(folder);
-    if (this.#home.has(`runs/${taskId}/result.json`)) this.#home.write(`${folder}/result.json`, this.#home.json(`runs/${taskId}/result.json`, 2 ** 30));
-    this.#home.write(`${folder}/approval.json`, approval); this.#home.write(`${folder}/rights.json`, readSigned(this.#home, 'rights.json', 'rights'));
-    if (signed.receipt.gates) this.#home.write(`${folder}/gates.json`, this.#home.json('gates.json', 100_000));
-    await this.#db.backupTo(this.#home.at(`${folder}/state.db`));
-    this.#home.write(`${folder}/receipt.json`, signed);
+    if (approval.task.id !== taskId) throw new AxalError('APPROVAL_MISSING', 'this is the approval of another run');
+    if (rights.decision.id !== signed.receipt.rightsDecisionId) throw new AxalError('RIGHTS_CHANGED', 'this is the rights decision of another run');
+    // Built under another name, so a folder with the right name is always whole. What an interrupted attempt left is made again.
+    this.#home.removeFolder(partial); this.#home.folder(partial);
+    if (this.#home.has(from('result'))) this.#home.write(`${partial}/result.json`, this.#home.json(from('result'), 2 ** 30));
+    this.#home.write(`${partial}/approval.json`, approval); this.#home.write(`${partial}/rights.json`, rights);
+    if (signed.receipt.gates) this.#home.write(`${partial}/gates.json`, this.#home.json(from('gates'), 100_000));
+    await this.#db.backupTo(this.#home.at(`${partial}/state.db`));
+    this.#home.write(`${partial}/receipt.json`, signed);
+    this.#home.rename(partial, folder);
     return folder;
   }
+}
+/** How often each code appears in a result: the answers of a candidate, or the calls and cells of a benchmark. */
+function codesOf(result: unknown): Record<string, number> {
+  const r = result as { rows?: { code: string | null }[]; observations?: { code: string | null }[]; cells?: { reason: string | null }[] }, out = new Map<string, number>();
+  for (const c of [...(r.rows ?? []), ...(r.observations ?? [])].map((x) => x.code).concat((r.cells ?? []).map((x) => x.reason))) if (c !== null) { const name = /^[A-Z][A-Z0-9_]{0,59}$/.test(c) ? c : 'OTHER'; out.set(name, (out.get(name) ?? 0) + 1); }
+  return Object.fromEntries([...out].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 const ledgerUnknown = (ledger: BudgetLedger, taskId: string, any: number): number => (any ? ledger.attempts([taskId]).filter((r) => r.state === 'unresolved').length : 0);
 export const minutesLeft = (expiresAt: string, clock: Clock): number => Math.floor((parseUtc(expiresAt) - clock.nowMs()) / 60_000);
