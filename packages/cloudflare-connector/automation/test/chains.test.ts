@@ -40,3 +40,10 @@ test('hours that nobody read, or that contradict themselves, break the chain bet
   const doubt = past(bad).map((v): Verdict => (v.window.to === toUtc(NOW - HOUR) ? { ...v, contested: ['READS_DIFFER'] } : v)); assert.deepEqual(told(bad, [change('cache', 1, 1)], live(), doubt).about, [`cache: ${weak}`], 'an older good hour does not replace the contradicted one');
   assert.deepEqual(told(bad, [], live(version('b', 1.5))).link, 'NORMAL_BEFORE_BAD_AFTER', 'a deployment inside an hour that was read leaves no gap');
 });
+test('a list of deployments that does not say when it was read supports nothing, and blames no version', () => {
+  const deployed = live(version('b', 1)) as Extract<ReleaseHistory, { state: 'read' }>; const { readAt: _, ...undated } = deployed;
+  const [good, open] = [told(bad, [], deployed), told(bad, [], undated)]; assert.deepEqual([good.about, good.link], [['site-dev: supported_correlation'], 'NORMAL_BEFORE_BAD_AFTER']);
+  assert.equal(open.link, 'HISTORY_UNDATED'); assert.ok(open.about.every((x) => x.includes('possible_explanation')), open.about.join()); assert.ok(open.codes.includes('NOT_READ deployments of site-dev: history_undated'), open.codes.join('; '));
+  const kind = (history: ReleaseHistory) => { const [i] = classify(detect(bad, new ManualClock(NOW)), { topology: PARTS, releases: { 'dev-account/site-dev': { ...history, resource: SITE } as ReleaseHistory }, before: past(bad) }); return [i!.class, i!.version.state === 'unbound' ? i!.version.reason : 'bound']; };
+  assert.deepEqual([kind(deployed), kind(undated)], [['release-regression', 'bound'], ['worker-errors', 'history_undated']], 'only the first one can lead to a proposed rollback');
+});

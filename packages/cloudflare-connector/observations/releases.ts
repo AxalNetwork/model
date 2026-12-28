@@ -21,6 +21,7 @@ export type UnboundReason =
   | 'mixed_versions' // a deployment lies inside the window
   | 'split_traffic'
   | 'history_unknown' // not read, not complete, or nothing before the window
+  | 'history_undated' // the list does not say when it was read
   | 'history_outdated' // read before the window ended
   | 'window_invalid' // no time, or no length
   | HistoryProblem;
@@ -67,7 +68,9 @@ export function bindVersion(window: TimeWindow, history: ReleaseHistory): Versio
   if (from === null || to === null || from >= to) return no('window_invalid');
   if (history.state !== 'read' || !history.complete) return no('history_unknown');
   const problem = historyProblem(history.deployments); if (problem) return no(problem);
-  if (history.readAt !== undefined) { const read = time(history.readAt); if (read === null) return no('history_malformed'); if (read < to) return no('history_outdated'); }
+  // Without the time of the read, nobody knows whether a deployment in the window could be missing from the list.
+  if (history.readAt === undefined) return no('history_undated');
+  const read = time(history.readAt); if (read === null) return no('history_malformed'); if (read < to) return no('history_outdated');
   const active = history.deployments.find((d) => parseUtc(d.at) <= from);
   if (!active) return no('history_unknown');
   if (history.deployments.some((d) => parseUtc(d.at) > from && parseUtc(d.at) < to)) return no('mixed_versions');

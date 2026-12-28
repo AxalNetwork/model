@@ -10,7 +10,7 @@ export type Correlation = {
     | 'NORMAL_BEFORE_BAD_AFTER' // every alarm was normal when the version before was last seen
     | 'ALREADY_BAD_BEFORE' // the version before had the same alarm
     | 'NORMAL_UNDER_THIS_VERSION' // this version ran normally for at least three windows first
-    | 'DEPLOYED_DURING_INCIDENT' | 'SPLIT_TRAFFIC' | 'SAME_VERSION' | 'NO_EARLIER_READING' | /** Hours between the last good one and the first bad one were not read. */ 'EARLIER_HOURS_NOT_READ' | 'NO_EARLIER_DEPLOYMENT' | 'HISTORY_UNKNOWN' | 'HISTORY_INVALID' | 'HISTORY_OUTDATED' | 'NOT_A_WORKER';
+    | 'DEPLOYED_DURING_INCIDENT' | 'SPLIT_TRAFFIC' | 'SAME_VERSION' | 'NO_EARLIER_READING' | /** Hours between the last good one and the first bad one were not read. */ 'EARLIER_HOURS_NOT_READ' | 'NO_EARLIER_DEPLOYMENT' | 'HISTORY_UNKNOWN' | 'HISTORY_INVALID' | 'HISTORY_OUTDATED' | 'HISTORY_UNDATED' | 'NOT_A_WORKER';
   deployment: { version: string; at: string; minutesBefore: number } | null;
   cause: 'not_established';
 };
@@ -22,7 +22,9 @@ export function correlate(incident: Incident, history: ReleaseHistory | undefine
   if (history?.state !== 'read' || !history.complete || historyIsAbout(history, incident) === 'no') return say('inconclusive', 'HISTORY_UNKNOWN');
   const [from, to] = [parseUtc(incident.firstWindow), parseUtc(incident.lastWindow)];
   if (historyProblem(history.deployments)) return say('inconclusive', 'HISTORY_INVALID');
-  if (history.readAt !== undefined && parseUtc(history.readAt) < to) return say('inconclusive', 'HISTORY_OUTDATED');
+  // Without the time of the read, nobody knows whether a deployment during the incident could be missing from the list.
+  if (history.readAt === undefined) return say('inconclusive', 'HISTORY_UNDATED');
+  if (parseUtc(history.readAt) < to) return say('inconclusive', 'HISTORY_OUTDATED');
   if (history.deployments.some((d) => parseUtc(d.at) > from && parseUtc(d.at) < to)) return say('inconclusive', 'DEPLOYED_DURING_INCIDENT');
   const at = history.deployments.findIndex((d) => parseUtc(d.at) <= from); const last = history.deployments[at]; const previous = history.deployments[at + 1];
   if (!last) return say('inconclusive', 'NO_EARLIER_DEPLOYMENT');

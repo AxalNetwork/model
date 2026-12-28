@@ -28,7 +28,7 @@ test('the same alias in two accounts is two resources', () => {
   const c = coverageOf([want(), want({ account: 'two' })], [at({ value: 3 })], clock); assert.deepEqual(c.counts, { current: 1, stale: 0, unknown: 0, conflicting: 0, missing: 1, ambiguous: 0 }); assert.equal(c.complete, false);
 });
 
-const history = (over: Partial<Extract<ReleaseHistory, { state: 'read' }>> = {}): ReleaseHistory => ({ state: 'read', complete: true, resource: SITE, deployments: [{ at: toUtc(NOW - 3.5 * HOUR), versions: [{ ref: 'new', percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: 'old', percentage: 100 }] }], ...over });
+const history = (over: Partial<Extract<ReleaseHistory, { state: 'read' }>> = {}): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), resource: SITE, deployments: [{ at: toUtc(NOW - 3.5 * HOUR), versions: [{ ref: 'new', percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: 'old', percentage: 100 }] }], ...over });
 const SITE = { alias: 'site', kind: 'worker', environment: 'production', account: 'one' } as const;
 const hours = [1, 2, 3, 4, 5, 6, 7]; const errors = hours.map((h) => at({ hoursAgo: h, value: h <= 3 ? 50 : 1 })); const requests = hours.map((h) => at({ hoursAgo: h, value: 1_000, metric: 'requests' }));
 test('a release is compared only over windows with one version, and the cause stays open', () => {

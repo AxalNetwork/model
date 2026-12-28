@@ -91,7 +91,6 @@ did not help or was taken back. Only a plan that was refused before its first st
 
 | Reason | What it means |
 | --- | --- |
-| `history_undated` | The list does not say when it was read, so the change could be missing from it |
 | `history_stale` | The list was read more than an hour ago |
 | `not_the_live_version` | A newer deployment came after the window |
 | `change_not_in_history` | The live deployment is older than the change |

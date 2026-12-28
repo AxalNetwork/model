@@ -69,6 +69,7 @@ Otherwise the window is `unbound`, with one of these reasons. Nothing is sorted,
 | `split_traffic` | More than one version was served |
 | `history_unknown` | Not read, not complete, or no deployment before the window |
 | `history_outdated` | The list was read before the window ended (`readAt`) |
+| `history_undated` | The list does not say when it was read, so a deployment in the window could be missing from it |
 | `window_invalid` | The window has no valid time or no length |
 | `history_malformed` | A time, a version or the list itself is broken |
 | `history_unsorted` | Not newest first, so the first entry may not be the live one |

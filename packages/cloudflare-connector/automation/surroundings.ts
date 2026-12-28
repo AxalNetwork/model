@@ -37,7 +37,7 @@ export function surroundings(incident: Incident, at: { topology: Topology; relea
     const problem = historyProblem(h.deployments); if (problem) { unread.push(`deployments of ${resource}: ${problem}`); continue; }
     // The list has to reach over the whole time, and not only over one window of a metric.
     const oldest = h.deployments.at(-1); if (!h.complete || !oldest || parseUtc(oldest.at) > start) unread.push(`deployments of ${resource}: history_too_short`);
-    if (h.readAt !== undefined && parseUtc(h.readAt) < last) unread.push(`deployments of ${resource}: history_outdated`);
+    if (h.readAt === undefined || parseUtc(h.readAt) < last) unread.push(`deployments of ${resource}: ${h.readAt === undefined ? 'history_undated' : 'history_outdated'}`);
     for (const d of h.deployments) add({ kind: 'deployment', resource, what: d.versions.length === 1 ? 'one_version' : 'split_traffic', notBefore: d.at, notAfter: d.at, evidence: d.versions.map((v) => v.ref).sort().join('+') });
   }
   if (!at.infrastructure) unread.push('infrastructure: not_read');
