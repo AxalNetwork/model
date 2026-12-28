@@ -46,7 +46,8 @@ type Gate = string | null;
 /** Runs approved plans against a mock, one at a time for each target. Every change is written down before it is sent. */
 export class OperationEngine {
   readonly #o: Required<Omit<EngineOptions, 'scopeRef'>> & Pick<EngineOptions, 'scopeRef'>;
-  readonly #active = new Set<string>();
+  /** The operations that this process runs now, with the fence that it holds for each. */
+  readonly #active = new Map<string, number>();
   constructor(options: EngineOptions) {
     if (options.port.kind !== 'mock') throw new AxalError('LIVE_EXECUTION_DISABLED', 'only a mock executor is allowed');
     this.#o = { settleMs: 120_000, leaseMs: 60_000, ...options };
@@ -123,7 +124,7 @@ export class OperationEngine {
     if (FINAL.has(state)) return this.result(id);
     if (this.#active.has(id)) throw new AxalError('TARGET_BUSY', 'this operation is already running', { retryable: true });
     const fence = this.#lock(plan);
-    this.#active.add(id);
+    this.#active.set(id, fence);
     try {
       if (state === 'approved') {
         // First look, before anything is sent. Whatever is wrong here costs nothing.
@@ -133,7 +134,7 @@ export class OperationEngine {
         if (stateDigest(state) !== plan.previous.digest) return this.#finish(plan, 'refused', 'STALE_STATE');
         // The live state can be the same while the version to go back to is gone. And no step counts that the change does not ask for.
         try { if (digestOf(deriveSteps(plan.change, state)) !== digestOf(plan.steps)) return this.#finish(plan, 'refused', 'STEPS_NOT_FROM_CHANGE'); } catch (error) { return this.#finish(plan, 'refused', error instanceof AxalError ? error.code : 'STATE_UNREADABLE'); }
-        this.#o.db.run("UPDATE cf_operations SET state = 'running' WHERE id = ?", [id]);
+        this.#write(plan, "UPDATE cf_operations SET state = 'running' WHERE id = ?", [id]);
       }
       return await this.#continue(plan, decision, fence);
     } finally {
@@ -178,7 +179,7 @@ export class OperationEngine {
    * not block it: leaving a half-made change in place is worse than finishing the way back.
    */
   async #undo(plan: Plan, fence: number, reason: string): Promise<OperationResult> {
-    this.#o.db.run('UPDATE cf_operations SET reason = COALESCE(reason, ?) WHERE id = ?', [reason, plan.id]);
+    this.#write(plan, 'UPDATE cf_operations SET reason = COALESCE(reason, ?) WHERE id = ?', [reason, plan.id]);
     const why = this.#reason(plan.id) ?? reason;
     const done = this.#steps(plan.id);
     const finished = done.filter((s) => s.direction === 'do' && s.state === 'done').map((s) => s.seq).sort((a, b) => b - a);
@@ -222,9 +223,9 @@ export class OperationEngine {
     });
     let outcome;
     try { outcome = await port.apply(plan.target, step, `${plan.id}:${seq}:${direction}`); } catch { outcome = null; }
-    if (outcome?.outcome === 'refused') { this.#mark(plan.id, seq, direction, 'refused', outcome.code); return { done: false, code: outcome.code }; }
+    if (outcome?.outcome === 'refused') { this.#mark(plan, seq, direction, 'refused', outcome.code); return { done: false, code: outcome.code }; }
     if (outcome === null) {
-      this.#mark(plan.id, seq, direction, 'unknown', 'NO_ANSWER');
+      this.#mark(plan, seq, direction, 'unknown', 'NO_ANSWER');
       const settled = await this.#settle(plan, seq, direction, nowUtc(clock));
       if (settled) return { done: false, code: '', end: settled };
       const state = this.#steps(plan.id).find((s) => s.seq === seq && s.direction === direction)?.state;
@@ -232,9 +233,9 @@ export class OperationEngine {
     }
     // An answer is not enough. The state has to show it.
     const seen = await this.#read(plan.target);
-    if (seen !== after) { this.#mark(plan.id, seq, direction, 'unknown', 'NOT_VISIBLE'); return { done: false, code: '', end: seen === null || seen === expected ? this.#pause(plan, 'NOT_VISIBLE') : this.#finish(plan, 'needs_person', 'CONCURRENT_CHANGE') }; }
-    if (direction === 'do' && step.action === 'upload_version' && !await this.#uploaded(plan, seq)) { this.#mark(plan.id, seq, direction, 'unknown', 'NOT_VISIBLE'); return { done: false, code: '', end: this.#pause(plan, 'NOT_VISIBLE') }; }
-    this.#mark(plan.id, seq, direction, 'done', null);
+    if (seen !== after) { this.#mark(plan, seq, direction, 'unknown', 'NOT_VISIBLE'); return { done: false, code: '', end: seen === null || seen === expected ? this.#pause(plan, 'NOT_VISIBLE') : this.#finish(plan, 'needs_person', 'CONCURRENT_CHANGE') }; }
+    if (direction === 'do' && step.action === 'upload_version' && !await this.#uploaded(plan, seq)) { this.#mark(plan, seq, direction, 'unknown', 'NOT_VISIBLE'); return { done: false, code: '', end: this.#pause(plan, 'NOT_VISIBLE') }; }
+    this.#mark(plan, seq, direction, 'done', null);
     return { done: true, code: '' };
   }
 
@@ -247,13 +248,13 @@ export class OperationEngine {
     const after = plan.steps[seq]?.after ?? '';
     const [from, to] = direction === 'do' ? [before, after] : [after, before];
     const now = await this.#read(plan.target);
-    if (now === to && to !== from) { this.#mark(plan.id, seq, direction, 'done', null); return null; }
+    if (now === to && to !== from) { this.#mark(plan, seq, direction, 'done', null); return null; }
     if (now !== null && now !== from) return this.#finish(plan, 'needs_person', 'CONCURRENT_CHANGE');
     // Uploading a version does not change the live state, so ask the service for the version itself.
-    if (now !== null && to === from && await this.#uploaded(plan, seq)) { this.#mark(plan.id, seq, direction, 'done', null); return null; }
+    if (now !== null && to === from && await this.#uploaded(plan, seq)) { this.#mark(plan, seq, direction, 'done', null); return null; }
     if (now === null || this.#o.clock.nowMs() < parseUtc(sentAt) + this.#o.settleMs) return this.#pause(plan, 'AMBIGUOUS_COMPLETION');
-    this.#mark(plan.id, seq, direction, 'not_applied', 'NOT_APPLIED');
-    this.#o.db.run('UPDATE cf_operations SET reason = COALESCE(reason, ?) WHERE id = ?', ['NOT_APPLIED', plan.id]);
+    this.#mark(plan, seq, direction, 'not_applied', 'NOT_APPLIED');
+    this.#write(plan, 'UPDATE cf_operations SET reason = COALESCE(reason, ?) WHERE id = ?', ['NOT_APPLIED', plan.id]);
     return null;
   }
   async #uploaded(plan: Plan, seq: number): Promise<boolean> {
@@ -318,17 +319,30 @@ export class OperationEngine {
     db.run('UPDATE cf_locks SET until = ? WHERE target = ?', [toUtc(clock.nowMs() + leaseMs), key(plan.target)]);
   }
 
+  /**
+   * Every note of a run goes through here. A process that slept through its lease must not write either: another one can have
+   * finished or undone the change meanwhile, and a late `succeeded` would hide that.
+   */
+  #write(plan: Plan, sql: string, values: (string | number | null)[]): void {
+    const { db } = this.#o;
+    db.transaction(() => {
+      const row = db.get('SELECT fence FROM cf_locks WHERE target = ?', [key(plan.target)]);
+      if (row?.['fence'] !== this.#active.get(plan.id)) throw new AxalError('LEASE_LOST', 'another process took over this target');
+      db.run(sql, values);
+    });
+  }
+
   async #read(target: Target): Promise<string | null> { try { return stateDigest((await this.#o.port.read(target)).state); } catch { return null; } }
   #stop(): { stopped: boolean; at: string } | null { const row = this.#o.db.get('SELECT stopped, at FROM cf_stop'); return row ? { stopped: row['stopped'] === 1, at: String(row['at']) } : null; }
   #stepOf(plan: Plan, seq: number, direction: 'do' | 'undo'): Step { const s = plan.steps[seq]; const step = direction === 'do' ? s?.do : s?.undo; if (!step) throw new AxalError('STORAGE_CORRUPT', 'the journal names a step that the plan does not have'); return step; }
   #steps(id: string): { seq: number; direction: 'do' | 'undo'; state: string; sentAt: string; code: string | null }[] {
     return this.#o.db.all("SELECT * FROM cf_steps WHERE operation = ? ORDER BY direction, CASE direction WHEN 'do' THEN seq ELSE -seq END", [id]).map((r) => ({ seq: Number(r['seq']), direction: r['direction'] as 'do' | 'undo', state: String(r['state']), sentAt: String(r['sent_at']), code: r['code'] === null ? null : String(r['code']) }));
   }
-  #mark(id: string, seq: number, direction: string, state: string, code: string | null): void { this.#o.db.run('UPDATE cf_steps SET state = ?, code = ? WHERE operation = ? AND seq = ? AND direction = ?', [state, code, id, seq, direction]); }
+  #mark(plan: Plan, seq: number, direction: string, state: string, code: string | null): void { this.#write(plan, 'UPDATE cf_steps SET state = ?, code = ? WHERE operation = ? AND seq = ? AND direction = ?', [state, code, plan.id, seq, direction]); }
   #reason(id: string): string | null { const r = this.#o.db.get('SELECT reason FROM cf_operations WHERE id = ?', [id])?.['reason']; return typeof r === 'string' ? r : null; }
-  #pause(plan: Plan, reason: string): OperationResult { this.#o.db.run("UPDATE cf_operations SET state = 'unknown' WHERE id = ?", [plan.id]); return { ...this.result(plan.id), reason }; }
+  #pause(plan: Plan, reason: string): OperationResult { this.#write(plan, "UPDATE cf_operations SET state = 'unknown' WHERE id = ?", [plan.id]); return { ...this.result(plan.id), reason }; }
   #finish(plan: Plan, state: OperationState, reason: string | null): OperationResult {
-    this.#o.db.run('UPDATE cf_operations SET state = ?, reason = ?, finished_at = ? WHERE id = ?', [state, reason, nowUtc(this.#o.clock), plan.id]);
+    this.#write(plan, 'UPDATE cf_operations SET state = ?, reason = ?, finished_at = ? WHERE id = ?', [state, reason, nowUtc(this.#o.clock), plan.id]);
     return this.result(plan.id);
   }
   #load(id: string): { plan: Plan; decision: Decision; state: OperationState; reason: string | null; finishedAt: string | null } {
