@@ -106,7 +106,9 @@ safe one is left, lookups stop until a new generation is approved.
 - **Identity (#4).** `signedTrust` connects the policy engine. See below.
 - **Sealed cases (#5, #24).** The keeper of the sealed set runs `holdoutPort`, or makes a file of hashes with `SealedStore.holdout`.
   Without one of them no lesson can be staged.
-- **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file.
+- **Answers from retrieval.** `toRecords` returns the `sourceKeys` a lesson needs, with the digest of each whole file. Its `origins` say where
+  a cached copy came from, down to the page. Pass `serves` of the index to `TaskCache.get` and `documentState` to the code state, so that a page that is held back
+  later takes the copy and the lesson with it.
 - **Code state (#8).** `symbolDigests` makes symbol digests from the code graph and the files of one commit. The
   caller supplies the current versions of dependencies and digests of decisions.
 
