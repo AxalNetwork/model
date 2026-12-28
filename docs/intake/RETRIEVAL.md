@@ -16,6 +16,8 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
+   An answer that used a code graph is kept for that very graph: repository, commit, manifest, indexer version and digest. If the graph does not give all of them, nothing is kept.
+   A graph for another commit, one that cannot be read, and one that is replaced while a question runs are refused, with or without a kept answer.
 
 ## Path of a question
 
