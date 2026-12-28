@@ -290,9 +290,9 @@ long, control tokens, cancellation, and a runtime that is killed in the middle o
 
 | Observed on 2026-12-28, on Linux x64 without a GPU | Result |
 | --- | --- |
-| MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 16 of 16 |
-| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 22 of 22 |
-| Ollama 0.40.26 | 12 of 12 |
+| MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 17 of 17 |
+| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 23 of 23 |
+| Ollama 0.40.26 | 13 of 13 |
 
 Before the changes that came with this check, 28 of the first 47 passed. **Not observed:** Metal, a Mac, any published model, images, and more than one
 call at a time. CI has no runtime, so its tests use fixed messages, a real local socket and stub MLX modules.

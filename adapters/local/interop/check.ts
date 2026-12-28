@@ -49,6 +49,7 @@ async function chatChecks(check: Check, a: ModelAdapter, has: { counts: boolean;
   await check('stops at the limit, and reports it', ['length', 24], async () => { const r = await a.chat!(ask(), limit()); return [r.finishReason, r.usage.outputTokens]; });
   await check('the same seed gives the same text, also with a temperature', true, async () => { const r = ask({ temperatureMilli: 900, seed: 5 }), one = await a.chat!(r, limit()), two = await a.chat!(r, limit()); return one.text === two.text; });
   await check('another seed gives another text', false, async () => (await a.chat!(ask({ temperatureMilli: 900, seed: 5 }), limit())).text === (await a.chat!(ask({ temperatureMilli: 900, seed: 6 }), limit())).text);
+  await check('a question in between changes no later answer', true, async () => { const same = 'the same question '.repeat(8), first = (await a.chat!(says(same), limit())).text; await a.chat!(says(`${same.slice(0, 60)}another case`), limit()); return (await a.chat!(says(same), limit())).text === first; });
   await check('streams pieces that are exactly the text', [true, true], async () => { const pieces: string[] = [], r = await a.chat!(ask({ maxOutputTokens: 80 }), limit(), (p) => pieces.push(p)); return [pieces.length > 1, pieces.join('') === r.text]; });
   await check('a document cannot open another turn', 'CONTROL_TOKEN', () => codeOf(a.chat!(says(INTRUDER), limit())));
   await check('a prompt that is too long is refused, never cut', 'CONTEXT_EXCEEDED', () => codeOf(a.chat!(says('x'.repeat(CONTEXT * 2)), limit())));
