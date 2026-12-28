@@ -26,7 +26,8 @@ push to main, deploy or start a workflow.
 | Change | It touches workflows, agent rules, code owners, the change log or an existing migration; it names another branch pattern; or its text looks like it holds a secret. |
 | Authority | The grant or approval is missing, expired, revoked or for other content. The publisher must be a separate principal. |
 
-While main is red, only a packet with the purpose `main_repair` passes, and only if no repair exists.
+While main is red, only a packet with the purpose `main_repair` passes, and only if no repair exists. A repair that this system
+handed over earlier counts too, until its pull request is seen closed.
 
 The list of required checks and the need for a merge queue always come from the live rules. If a rule names
 no app, `fallbackAppId` must name one, or the check does not count.

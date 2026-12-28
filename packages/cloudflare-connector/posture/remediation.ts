@@ -16,8 +16,9 @@ const AREA: Record<string, Pick<Remediation, 'owner' | 'change'>> = {
   dns: { owner: 'dns-operator', change: 'dns' }, tls: { owner: 'edge-operator', change: 'tls' }, waf: { owner: 'edge-operator', change: 'waf' }, access: { owner: 'access-operator', change: 'access' }, api: { owner: 'edge-operator', change: 'api' },
   worker: { owner: 'worker-owner', change: 'worker' }, token: { owner: 'credential-owner', change: 'token' }, events: { owner: 'security-owner', change: 'review' }, drift: { owner: 'security-owner', change: 'review' },
 };
+export const areaOf = (control: string): Pick<Remediation, 'owner' | 'change'> => AREA[control.split('.')[0] ?? ''] ?? { owner: 'security-owner', change: 'review' };
 /** One proposal for each finding, worst first. An unknown control has no proposal: read it first. */
 export const remediationOf = (report: PostureReport): Remediation[] => report.findings.map((f) => ({
   id: deriveId('art', 'posture-remediation', f.id, f.evidence.digest, report.baseline), finding: f.id, control: f.control, severity: f.severity, confidence: f.confidence, resource: f.resource,
-  ...(AREA[f.control.split('.')[0] ?? ''] ?? { owner: 'security-owner', change: 'review' }), proposal: f.remediation, validation: f.validation, evidenceDigest: f.evidence.digest, baseline: report.baseline, next: f.standing === 'verified' ? 'plan' : 'confirm', execution: 'disabled',
+  ...areaOf(f.control), proposal: f.remediation, validation: f.validation, evidenceDigest: f.evidence.digest, baseline: report.baseline, next: f.standing === 'verified' ? 'plan' : 'confirm', execution: 'disabled',
 }));

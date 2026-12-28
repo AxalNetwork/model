@@ -54,6 +54,17 @@ const result = shadowAnalysis({ trace, task, overlap, driver: { kind: 'scripted'
 // result.refused is null or one code, such as ANALYSIS_PERMISSION_INVENTED
 ```
 
+`shadowResearch` does the same for the research task that S01 and S06 suggest for the analyst (#104). **The mapping is an assumption and not a decision.**
+Its evidence is structured, so code can check each claim:
+
+- The newest result holds. A plan or an estimate never counts as one.
+- Two different results at the same time are a conflict. The answer has to say so and name both.
+- Code calculates each figure. The number in the answer only has to agree.
+- A question about customers stops before the script is asked, and customer data is never shown for other questions.
+- Project, commit and permission are asked before and after.
+
+This works only for evidence with topics and dates. Free text needs a person or the graded questions below.
+
 ## Research, investors and operations of a venture
 
 42 frozen questions in `dossier/`, 14 for each of `venture_research`, `investor_intelligence` and `venture_operations`. Each shows a
@@ -90,3 +101,9 @@ Not every defect is about security.
 runs. The denominator is the whole set, unknown costs stay unknown, and `qualifies` is always `false`.
 
 A sealed set uses `ventureSuite(prompts, labels, digests, false)` and stays outside Git.
+
+### A model that is not qualified yet
+
+`runLocal` cannot ask it, because the gateway refuses it. `runCandidate` can, for one frozen set of questions and with a signed approval for
+exactly that. It gets no labels, answers nobody but `gradeCandidate`, and writes to no registry. It serves only `codebase_reasoning`
+so far. [FIRST_RUN.md](../../docs/qualification/FIRST_RUN.md) has the steps, and says what is still missing.

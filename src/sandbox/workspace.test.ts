@@ -233,3 +233,26 @@ test('control groups version 2 get every limit, and a memory kill spares the lau
   assert.deepEqual([value('memory.max'), value('pids.max'), value('cpu.max')], [String(128 << 20), '64', '100000 100000']);
   assert.ok(!existsSync(join(path, 'memory.oom.group')));
 });
+
+test('a file can take the name of a folder that is empty now', async () => {
+  const w = new SandboxWorld(), id = await w.opened({}, snapshot({ 'src/a/deep/index.mjs': 'x', 'src/b.mjs': 'y' }));
+  assert.ok((await w.write(id, 'src/a/deep/index.mjs', null, 'x')).ok);
+  assert.ok((await w.write(id, 'src/a', 'z', null)).ok);
+  assert.deepEqual(w.executor.patch(id).manifest.files.map((f) => [f.path, f.before !== null, f.after !== null]), [['src/a', false, true], ['src/a/deep/index.mjs', true, false]]);
+});
+
+test('what is stored is what was signed, also when the caller changes its own copy meanwhile', async () => {
+  const w = new SandboxWorld(), files = snapshot({ 'src/a.mjs': 'x', 'test/a.test.mjs': 'y' });
+  const spec = { writePaths: ['src/'], ttlMs: 600_000, dependencies: null };
+  const making = w.executor.create({ signed: w.signed('create', { treeDigest: files.treeDigest, spec }, 'sandbox.create', { type: 'snapshot', id: SOURCE_SHA }), spec, snapshot: files });
+  spec.writePaths.push('test/');
+  const made = await making;
+  assert.ok(made.ok);
+  const wider = await w.write(made.workspaceId, 'test/a.test.mjs', 'changed', 'y');
+  assert.equal(wider.ok ? 'OK' : wider.code, 'PATH_NOT_GRANTED');
+  const content = Buffer.from('one'), path = 'src/a.mjs', baseDigest = sha256('x');
+  const writing = w.executor.write({ signed: w.signed('write', { workspaceId: made.workspaceId, path, contentDigest: sha256(content), executable: false, baseDigest }, 'patch.write', { type: 'path', id: path }), workspaceId: made.workspaceId, path, content, baseDigest });
+  content.write('two');
+  assert.ok((await writing).ok);
+  assert.equal(w.executor.patch(made.workspaceId).contents.get(path)?.toString(), 'one');
+});

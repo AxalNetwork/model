@@ -1,0 +1,28 @@
+{
+  "id": "d1-cursor-ties",
+  "title": "Deals that changed at the same time are missing on the next page",
+  "domain": "d1",
+  "modeledOn": "no product file; a common mistake",
+  "task": "The list of deals leaves out rows when several deals changed at the same time and a page ends between them. Every deal must appear exactly once over all pages, in an order that does not change. A cursor stays a text that callers do not read.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/cursor-ties.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "deals of one moment are all listed, once each"
+  ],
+  "mustPassAfter": [
+    "deals of one moment are all listed, once each",
+    "deals of different moments are listed as before"
+  ],
+  "writePaths": [
+    "src/page.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

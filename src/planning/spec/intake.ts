@@ -51,7 +51,7 @@ const EMAIL = /[\w.+-]{1,64}@[\w-]{1,63}\.[\w.-]{2,100}/;
 const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]|[\u{e0000}-\u{e007f}]/gu;
 
 const VAGUE = /\b(?:better|nicer?|improved?|intuitive|robust|seamless|user[- ]friendly|modern|clean(?:er)?|easier|properly|correctly|faster?|quick(?:ly|er)?|smooth(?:er|ly)?|as expected|works? well|etc)\b/i;
-const OBSERVABLE = /\b(?:must|should|shall|can|cannot|can't|may|will|shows?|returns?|displays?|sends?|receives?|sees?|records?|lists?|refuses?|answers?|stays?|keeps?|fails?|opens?|exports?|downloads?|gets?|contains?|includes?|appears?|resolves?|passes|accepts?|rejects?|stores?|creates?|removes?|deletes?|updates?|loses?|loads?|counts?)\b/i;
+const OBSERVABLE = /\b(?:must|should|shall|can|cannot|can't|may|will|shows?|returns?|displays?|sends?|receives?|sees?|records?|lists?|refuses?|answers?|stays?|keeps?|fails?|opens?|exports?|downloads?|gets?|contains?|includes?|appears?|resolves?|passes|accepts?|rejects?|stores?|creates?|removes?|deletes?|updates?|loses?|loads?|counts?|lets?|allows?)\b/i;
 const UNCHANGED = /\b(?:is|are|must|should|do|does|will)\s+not\s+(?:be\s+)?(?:changed?|edited|touched)\b|\b(?:is|are|stays?|remains?)\s+(?:unchanged|as (?:it is|they are))\b/i;
 const HEADINGS: [RegExp, Section][] = [
   [/^(?:out of scope|not in scope|exclusions?|non-?goals?|excluded)\b/i, 'exclusions'],

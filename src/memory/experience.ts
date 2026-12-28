@@ -1,6 +1,6 @@
 import { assertRecord, AxalError, canonicalize, decisionRefusal, digestOf, nowUtc, type Clock, type ContractRecord, type Database, type Decision, type Migration, type OperationReceipt, type Review } from '#shared';
 import type { LedgerEntry } from '../intake/index.ts';
-import { authentic, checkAdmission, checkEvidence, checkHoldout, checkRights, isWithdrawn, RESOLVE, writersOf, type Bundle, type Trust } from './admission.ts';
+import { apart, authentic, checkAdmission, checkEvidence, checkHoldout, checkRights, isWithdrawn, RESOLVE, writersOf, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import type { HoldoutCheck } from './holdout-port.ts';
 import { isNegative, type Lesson } from './lesson.ts';
@@ -96,7 +96,7 @@ export class ExperienceStore {
       const rivals = this.#load(['conflicting']).filter((x) => disagree(w.lesson, x.lesson)), losers = rivals.map((x) => x.lesson.id);
       const named = d.links.filter((x) => x.rel === 'supersedes').map((x) => `${x.id} ${x.digest}`).sort();
       if (named.join() !== rivals.map((x) => `${x.lesson.id} ${x.lesson.digest}`).sort().join()) refuse('ADMISSION_REFUSED', 'the decision does not name exactly the lessons that lose');
-      if (rivals.some((x) => writersOf(x.lesson, x.records).has(d.actor.id))) refuse('SELF_PROMOTION', 'an author of either side cannot settle the conflict');
+      if (rivals.some((x) => writersOf(x.lesson, x.records).has(d.actor.id) || !apart(this.#o.trust, d.actor.id, writersOf(x.lesson, x.records)))) refuse('SELF_PROMOTION', 'an author of either side cannot settle the conflict');
       for (const x of losers) this.#set(x, 'superseded', 'CONFLICT_LOST', d.actor.id);
       this.#set(winner, 'verified', 'CONFLICT_WON', d.actor.id);
       return losers;
@@ -204,6 +204,7 @@ export class ExperienceStore {
     if (no || d.decisionType !== 'memory_admission' || d.actor.type !== 'human') refuse('ADMISSION_REFUSED', 'no person has decided this');
     if (writersOf(l, records).has(d.actor.id)) refuse('SELF_PROMOTION', 'the author of a lesson or of its change cannot decide on it');
     if (!authentic(this.#o.trust, d)) refuse('NOT_AUTHENTIC', 'the decision is not authentic or was withdrawn');
+    if (!apart(this.#o.trust, d.actor.id, writersOf(l, records))) refuse('SELF_PROMOTION', 'whoever decides is not independent of everyone who wrote the lesson or its change');
     return d;
   }
   #see(ledger: LedgerEntry[]) { this.#db.transaction(() => remember(this.#db, ledger)); }

@@ -54,9 +54,30 @@ says how much.
 
 Percentiles cannot be added or averaged, so a longer window reports its worst hour as `max_of_buckets`.
 
-**Versions.** `bindVersion` ties a window to a version only if that version had all traffic from start to end.
-`validatesCurrent` also needs that deployment to be the live one. Evidence from before a rollback does not count for
-the same version after it.
+**Versions.** `bindVersion` ties a window to one deployment, and only if one version had all traffic from start to end.
+A window `[from, to)` holds its start and not its end. A deployment at `from` serves all of it, one at `to` serves
+nothing of it, and one in between makes it `mixed_versions`.
+
+The answer has `ref`, the version, and `since`, the start of its deployment. After A, B and A again there are three
+deployments: evidence from the first A says nothing about the second one. `validatesCurrent` needs the live deployment.
+
+Otherwise the window is `unbound`, with one of these reasons. Nothing is sorted, repaired or guessed.
+
+| Reason | What it means |
+| --- | --- |
+| `mixed_versions` | A deployment lies inside the window |
+| `split_traffic` | More than one version was served |
+| `history_unknown` | Not read, not complete, or no deployment before the window |
+| `history_outdated` | The list was read before the window ended (`readAt`) |
+| `window_invalid` | The window has no valid time or no length |
+| `history_malformed` | A time, a version or the list itself is broken |
+| `history_unsorted` | Not newest first, so the first entry may not be the live one |
+| `history_conflicting` | Two deployments at one instant |
+| `traffic_invalid` | A share is not from 0 to 100, or they do not add up to 100 |
+| `version_repeated` | One version twice in one deployment |
+
+`rest.deployments` answers `inconsistent` for two different deployments at one instant, and `malformed` for the other
+broken lists.
 
 **Cost.** A bill names a product and sometimes a zone, never a Worker. That cost stays `shared` until an owner approves
 an attribution rule. The report lists every rule it did not use. The cost of a zone outside the session counts in the
@@ -73,8 +94,74 @@ corrects nothing. Errors that only the log shows are a `hint`, because a Worker 
 time, visitor latency, failed D1 queries, Durable Objects, Vectorize, Hyperdrive, and buckets in a jurisdiction. Each
 has a reason. Ask it before you take a missing number for good news.
 
-**Before and after a release. `compareRelease` uses only windows in which one version had all traffic, at least three
-on each side. It never names the deployment as the cause.
+**Before and after a release.** `compareRelease` uses only windows in which one version had all traffic, at least three
+on each side. It never names the deployment as the cause. A history that contradicts itself gives `HISTORY_INVALID`.
+
+## Readings that contradict each other
+
+`examineReadings` returns the conflicts of `conflictsOf`, and also what it did not compare. The order of the readings
+and the number of copies change nothing:
+
+```ts
+const zero = reading('requests', 0);           // read at 12:00
+const later = reading('requests', 7);          // the same hour, read at 12:05
+const events = reading('log_events', 40);      // the log of that hour
+
+examineReadings([zero, later, events]);
+examineReadings([events, later, zero, zero]);  // the same conflicts, and copies: 1
+// conflicts: ONLY_LOGS_SHOW_TRAFFIC (zero, events) and READS_DIFFER (zero, later)
+```
+
+| Situation | Answer |
+| --- | --- |
+| A record arrives twice, word for word | One measurement. It is counted in `copies` |
+| One identifier has two contents | `SAME_ID_DIFFERENT_CONTENT`. Nobody knows which record was meant |
+| The same number is read again later with the same result | No conflict |
+| Two exact reads differ, for example after a late event | `READS_DIFFER`. Both stay visible, and none is called right |
+| Two totals of one read differ | `READS_DIFFER`. `PARTS_ABOVE_TOTAL` only if the parts exceed every total |
+| A sampled number differs from another | No conflict, because an estimate changes |
+| A sampled zero beside a log with events | A `hint`: a sample can miss everything |
+| The value is unknown | Never zero. Its lower bound can contradict a smaller exact value, and it is not added to the parts |
+| Another account, resource, kind, environment or hour | Never compared, however similar the name |
+| Another unit, or another way of adding up | `UNITS_MIXED` in `setAside`. Each unit is compared only with itself |
+| A value, window or sampling that makes no sense | `VALUE_INVALID`, `WINDOW_INVALID` or `SAMPLING_INVALID` in `setAside` |
+
+The identifier of an observation contains its environment since version 2 of the record. For older records see
+[stored observations](stored-observations.md).
+
+**Size.** `examineReadings` compares one place at a time: one resource of one environment in one window. While it works it
+holds the list it was given, a small index of identifiers, and the lists of the largest place. Then come the answers, and a
+conflict names every reading it rests on. The time grows with the number of readings, and sorting the answer adds little.
+
+`examineStream` takes readings that are not all in memory, one after another. All readings of one place have to follow
+each other. It holds one place and the index. Only if an identifier comes back in another place does it open the source a
+second time. The answer is that of `examineReadings`, or it is `partial`, with what was found and one of these reasons:
+
+| Reason | When |
+| --- | --- |
+| `NOT_GROUPED` | A place came back after another one. Sort the source by resource and window |
+| `TOO_MANY_HELD` | One place has more than `maxHeld` readings (50,000), or as many texts came back elsewhere |
+| `TOO_MANY_INDEXED` | More than `maxIndexed` identifiers and places (1,000,000) |
+| `SOURCE_CHANGED` | The second pass over the source gave something else |
+
+`partial` is not good news: what was not compared is unknown.
+
+Medians of nine processes each, Node 22.24, one shared Xeon at 2.1 GHz with four cores, 50,000 synthetic readings. The
+version before is commit `bc0f139`. All three gave the same digest for every row, and for 1,000 and 10,000 readings:
+
+| Readings | Time before and now | 95% of runs, before and now | Extra memory at the peak, before and now | As a stream | Output |
+| --- | --- | --- | --- | --- | --- |
+| all in one hour | 323 and 295 ms | 347 and 333 ms | 41 and 26 MiB | 768 ms, 96 MiB | 1.7 MiB |
+| ten, repeated | 833 and 860 ms | 855 and 914 ms | 8 and 9 MiB | 1,305 ms, 69 MiB | nothing |
+| half of them lower bounds | 300 and 264 ms | 310 and 273 ms | 33 and 20 MiB | 696 ms, 88 MiB | 2.4 MiB |
+| 5,000 hours | 389 and 244 ms | 501 and 268 ms | 87 and 9 MiB | 605 ms, 27 MiB | nothing |
+| 2,084 hours, two environments, every contradiction | 505 and 368 ms | 532 and 379 ms | 88 and 11 MiB | 1,017 ms, 25 MiB | 1.4 MiB |
+
+The memory of the first two columns does not contain the list of readings. A stream makes its readings while it runs, so its
+time and memory contain them. It helps with many windows and does not help when one place holds everything. In a heap of
+24 MiB, 60,000 readings of the last kind go through the stream, and the list alone does not fit.
+
+Repeat it with `node packages/cloudflare-connector/testing/conflict-bench.ts <shape> [another conflicts.ts]`.
 
 ## For the incident engine (#29)
 

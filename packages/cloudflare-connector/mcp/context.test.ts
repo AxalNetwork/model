@@ -104,26 +104,31 @@ test('a call that takes too long is stopped and answered in time, in both protoc
 test('a call that waited too long sends nothing, and a cancelled one is not answered late', async () => {
   const w = new ConnectorWorld(), { connector } = w.connect(), s = new McpSession(connector, { callMs: 100 });
   assert.equal(JSON.parse((await ask(s, 'tools/call', LIST, 100)).result.content[0].text).code, 'TIMEOUT');
+  // With hardly any time left, a request would only cost a place. A call that did not wait may be as short as the host wants.
+  const long = new McpSession(connector, { callMs: 60_000 });
+  assert.equal(JSON.parse((await ask(long, 'tools/call', LIST, 59_100)).result.content[0].text).code, 'TIMEOUT');
   assert.equal(w.mock.sent.length, 0);
+  assert.equal((await ask(long, 'tools/call', LIST, 50_000)).result.isError, false);
+  assert.equal(w.mock.sent.length, 1);
   // Over stdio: one call hangs, and the others wait behind it.
   w.mock.fault = (_, how) => new Promise((resolve) => { how.signal.addEventListener('abort', () => resolve(json({}, 503))); });
   const input = new PassThrough(), output = new PassThrough(), got: Rpc[] = [], at = new Map<number, number>(), start = performance.now();
   output.on('data', (d) => { for (const l of String(d).split('\n').filter(Boolean)) { const m = JSON.parse(l) as Rpc; got.push(m); at.set(Number(m.id), performance.now() - start); } });
-  const served = serveStdio(connector, { input, output, maxInFlight: 1, callMs: 150 });
+  const served = serveStdio(connector, { input, output, maxInFlight: 1, callMs: 500 });
   const send = (m: object): void => { input.write(`${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`); };
   for (const id of [1, 2, 3, 4]) send({ id, method: 'tools/call', params: { ...LIST, _meta: META } });
   send({ id: 5, method: 'server/discover', params: { _meta: META } });
   send({ method: 'notifications/cancelled', params: { requestId: 3 } });
   while (got.length < 4) await new Promise((r) => setTimeout(r, 5));
   assert.deepEqual(got.map((m) => m.id).sort(), [1, 2, 4, 5]);
-  for (const id of [1, 2, 4]) { assert.equal(JSON.parse(got.find((m) => m.id === id)!.result.content[0].text).code, 'TIMEOUT'); assert.ok(at.get(id)! >= 140 && at.get(id)! < 1500, `${id} after ${at.get(id)}`); }
+  for (const id of [1, 2, 4]) { assert.equal(JSON.parse(got.find((m) => m.id === id)!.result.content[0].text).code, 'TIMEOUT'); assert.ok(at.get(id)! >= 390 && at.get(id)! < 5000, `${id} after ${at.get(id)}`); }
   assert.ok(got.find((m) => m.id === 5)!.result.capabilities);
   w.mock.fault = null;
   send({ id: 6, method: 'tools/call', params: { ...LIST, _meta: META } });
   while (got.length < 5) await new Promise((r) => setTimeout(r, 5));
   assert.equal(got.at(-1)?.result.isError, false);
   input.end();
-  assert.deepEqual([(await served).undelivered, w.mock.sent.length], [0, 2], 'the one that hung, and the last one');
+  assert.deepEqual([(await served).undelivered, w.mock.sent.length], [0, 3], 'the one before, the one that hung, and the last one');
 });
 
 test('a waiting call is answered in its own time, also while the one before it does not stop', async () => {
