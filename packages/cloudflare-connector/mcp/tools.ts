@@ -3,9 +3,10 @@ import { inputSchemaOf, outputSchemaOf } from '../architecture/define.ts';
 import type { Connector, Operation, Rendering } from '../architecture/types.ts';
 
 /** One tool, in the words of the Model Context Protocol. Everything in it comes from the registry. */
-export type Tool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; outputSchema: Record<string, unknown>; annotations: { readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: true } };
+export type Tool = { name: string; title: string; description: string; inputSchema: Record<string, unknown>; outputSchema?: Record<string, unknown>; annotations: { readOnlyHint: true; destructiveHint: false; idempotentHint: true; openWorldHint: true } };
 export type ToolResult = { ok: true; data: Record<string, unknown>; flags: string[] } | { ok: false; error: { code: string; message: string; retryable: boolean; retryAfterMs: number | null } };
 
+export const TOO_LARGE = { code: 'RESULT_TOO_LARGE', message: 'The result is too large for one message. Ask for a smaller pageSize.', retryable: false, retryAfterMs: null };
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true } as const;
 /** Model APIs accept letters, digits, `_` and `-` in a tool name, but no dot. */
 export const toolName = (operationId: string): string => `cloudflare_${operationId.replaceAll('.', '_')}`;
@@ -31,42 +32,71 @@ export type ToolPins = Readonly<Record<string, string>>;
  */
 export const toolPin = (op: Operation): string => digestOf({ name: toolName(op.id), title: op.title, description: describe(op), input: inputSchemaOf(op), output: outputSchemaOf(op), operation: op });
 export const toolPins = (operations: readonly Operation[]): ToolPins => Object.fromEntries([[TARGETS_TOOL, digestOf(targetsTool)] as const, ...operations.map((op) => [toolName(op.id), toolPin(op)] as const)].sort(([a], [b]) => (a < b ? -1 : 1)));
-/** With pins, a tool without one is not offered, so an upgrade adds nothing by itself. */
-const offered = (connector: Connector, pins: ToolPins | undefined) => connector.discover().filter((d) => !pins || Object.hasOwn(pins, toolName(d.operation.id)));
+/** What the host leaves of the tools that a caller may use. It only ever takes away. */
+export type ToolChoice = {
+  /** From `toolPins`. A tool without a pin is not offered, so an upgrade adds nothing by itself. */
+  pins?: ToolPins;
+  /** Names of the tools that a task needs. A name that is not granted stays unavailable. */
+  tools?: readonly string[];
+  /** False leaves `outputSchema` out of the list, which is two thirds of it. Pins and results stay the same. */
+  outputSchemas?: boolean;
+};
+const chosen = (o: ToolChoice, name: string): boolean => (!o.pins || Object.hasOwn(o.pins, name)) && (!o.tools || o.tools.includes(name));
+const offered = (connector: Connector, o: ToolChoice, only?: string) => {
+  const wanted = (id: string): boolean => chosen(o, toolName(id)) && (only === undefined || toolName(id) === only);
+  // Both: a connector that somebody wrapped may show more than it was asked for.
+  return connector.discover(wanted).filter((d) => wanted(d.operation.id));
+};
 /** The tools that differ from their pin. */
 export const changedTools = (connector: Connector, pins: ToolPins): string[] => {
-  const now = toolPins(offered(connector, pins).map((d) => d.operation));
+  const now = toolPins(offered(connector, { pins }).map((d) => d.operation));
   return Object.keys(now).filter((name) => Object.hasOwn(pins, name) && pins[name] !== now[name]);
 };
 
 /** The tools that this caller can use now, in a fixed order. */
-export function toolsOf(connector: Connector, pins?: ToolPins): Tool[] {
-  const found = offered(connector, pins).map(({ operation: op, inputSchema, outputSchema }): Tool => ({ name: toolName(op.id), title: op.title, description: describe(op), inputSchema, outputSchema, annotations: READ_ONLY }));
+export function toolsOf(connector: Connector, choice: ToolChoice = {}): Tool[] {
+  const found = offered(connector, choice).map(({ operation: op, inputSchema, outputSchema }): Tool => ({ name: toolName(op.id), title: op.title, description: describe(op), inputSchema, outputSchema, annotations: READ_ONLY }));
   if (new Set(found.map((t) => t.name)).size !== found.length) throw new AxalError('TOOL_NAME_CLASH', 'two operations have the same tool name');
-  return [targetsTool, ...found];
+  // The list of targets is always there: without it, no other tool can be called.
+  const all = [targetsTool, ...found];
+  return choice.outputSchemas === false ? all.map(({ outputSchema: _, ...t }) => t) : all;
 }
 
 /** Null when there is no such tool for this caller. */
-export async function callTool(connector: Connector, name: unknown, args: unknown, options: { signal?: AbortSignal; maxResultBytes?: number; pins?: ToolPins } = {}): Promise<ToolResult | null> {
+export async function callTool(connector: Connector, name: unknown, args: unknown, options: { signal?: AbortSignal; maxResultBytes?: number } & ToolChoice = {}): Promise<ToolResult | null> {
   if (name === TARGETS_TOOL) {
     const empty = args === undefined || (args !== null && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0);
     return empty ? { ok: true, data: { targets: connector.targets() }, flags: [] } : { ok: false, error: { code: 'INPUT_INVALID', message: 'This tool takes no input.', retryable: false, retryAfterMs: null } };
   }
-  const found = offered(connector, options.pins).find((d) => toolName(d.operation.id) === name);
+  const find = () => typeof name === 'string' ? offered(connector, options, name)[0] : undefined;
+  let found = find();
+  // After a quiet time the lease of the credential has ended, and nothing is offered until it is checked again.
+  if (!found && connector.refresh) { await connector.refresh(options.signal); found = find(); }
   if (!found) return null;
   if (options.pins && options.pins[String(name)] !== toolPin(found.operation)) return { ok: false, error: { code: 'TOOL_CHANGED', message: 'This tool differs from the version that was approved.', retryable: false, retryAfterMs: null } };
   const answer = await connector.invoke(found.operation.id, args ?? {}, options.signal ? { signal: options.signal } : {});
   if (!answer.ok) return { ok: false, error: { code: answer.code, message: answer.message, retryable: answer.retryable, retryAfterMs: answer.retryAfterMs } };
-  if (options.maxResultBytes !== undefined && Buffer.byteLength(JSON.stringify(answer.data)) > options.maxResultBytes) return { ok: false, error: { code: 'RESULT_TOO_LARGE', message: 'The result is too large for one message. Ask for a smaller pageSize.', retryable: false, retryAfterMs: null } };
+  if (options.maxResultBytes !== undefined && Buffer.byteLength(JSON.stringify(answer.data)) > options.maxResultBytes) return { ok: false, error: TOO_LARGE };
   return { ok: true, data: answer.data, flags: answer.data.flags };
 }
 
 /** Tool definitions for a local model whose chat template takes function tools, such as MLX models. */
-export const functionTools = (connector: Connector) => toolsOf(connector).map((t) => ({ type: 'function' as const, function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+export type FunctionTool = { type: 'function'; function: { name: string; description: string; parameters: Record<string, unknown> } };
+/**
+ * After a quiet time, call `await connector.refresh?.()` first. Otherwise a lapsed credential shows no tools.
+ * With `maxBytes`, a list that is larger is an error and never a part of a list. The host then chooses
+ * fewer `tools`. Give the same choice to `runFunctionCall`.
+ */
+export function functionTools(connector: Connector, choice: ToolChoice & { maxBytes?: number } = {}): FunctionTool[] {
+  const list = toolsOf(connector, choice).map((t): FunctionTool => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.inputSchema } }));
+  const bytes = Buffer.byteLength(JSON.stringify(list));
+  if (choice.maxBytes !== undefined && bytes > choice.maxBytes) throw new AxalError('TOOLS_TOO_LARGE', `${list.length} tools take ${bytes} bytes and the limit is ${choice.maxBytes}`);
+  return list;
+}
 export const localSystemRule = (rendering: Pick<Rendering, 'rule'>): string => `${INSTRUCTIONS} ${rendering.rule}`;
 
 /** Runs one call that a local model wrote, and returns the message for its next turn. A bad call is an answer, not an exception. */
-export async function runFunctionCall(connector: Connector, call: { name: unknown; arguments: unknown }, options: { rendering: Rendering; signal?: AbortSignal; maxResultBytes?: number; nonce?: string }): Promise<{ role: 'tool'; name: string; content: string }> {
+export async function runFunctionCall(connector: Connector, call: { name: unknown; arguments: unknown }, options: { rendering: Rendering; signal?: AbortSignal; maxResultBytes?: number; nonce?: string } & ToolChoice): Promise<{ role: 'tool'; name: string; content: string }> {
   const { nonce, rendering, ...rest } = options;
   const name = typeof call.name === 'string' ? call.name : 'unknown';
   const say = (error: object) => ({ role: 'tool' as const, name: 'cloudflare', content: JSON.stringify({ error }) });

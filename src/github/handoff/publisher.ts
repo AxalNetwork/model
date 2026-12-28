@@ -1,7 +1,7 @@
-import { AxalError, digestOf, type Clock, type Database, type Migration } from '#shared';
+import { AxalError, digestOf, nowUtc, parseUtc, type Clock, type Database, type Migration } from '#shared';
 import type { PolicyEngine, SignedRequest } from '../../../security/index.ts';
 import { processIdentity } from '../../sandbox/index.ts';
-import { refuse, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffFailure, type HandoffRefusal, type ProductReader, type ProductState } from './contract.ts';
+import { refuse, type DraftPort, type HandoffBundle, type HandoffConfig, type HandoffFailure, type HandoffPacket, type HandoffRefusal, type ProductReader, type ProductState } from './contract.ts';
 import { assertAdmissible, assertReadable, rulesDigestOf } from './live.ts';
 import { buildPacket, renderBody, renderTitle, verifyBundle, type PacketDraft } from './packet.ts';
 
@@ -13,6 +13,9 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'handoffs', sql: `
 ` }, { id: 2, name: 'who is sending a draft', sql: `
   ALTER TABLE handoff_drafts ADD COLUMN claim TEXT;
   ALTER TABLE handoff_drafts ADD COLUMN owner TEXT;
+` }, { id: 3, name: 'which draft repairs main', sql: `
+  ALTER TABLE handoff_drafts ADD COLUMN repair_branch TEXT;
+  ALTER TABLE handoff_drafts ADD COLUMN settled_at TEXT;
 ` }];
 export type HandoffOptions = { db: Database; clock: Clock; engine: PolicyEngine; config: HandoffConfig; reader: ProductReader; drafts: DraftPort };
 export type Prepared = { ok: true; bundle: HandoffBundle; title: string; body: string } | HandoffFailure;
@@ -55,6 +58,7 @@ export class HandoffDesk {
       const state = await this.#o.reader.read(this.#o.config.repository, bundle.packet.issue);
       this.#authorize(call.signed, bundle, 'handoff.prepare');
       assertAdmissible(bundle.packet, state, this.#o.config, this.#o.clock);
+      this.#onlyRepair(bundle.packet, state);
       this.#audit('prepared', id, null, bundle.packet.digest);
       return { ok: true, bundle, title: renderTitle(bundle.packet), body: renderBody(bundle.packet) };
     } catch (error) { return this.#failed(error, id); }
@@ -90,7 +94,11 @@ export class HandoffDesk {
       // From here to the call nothing waits, so nothing can change in between inside this process.
       // The id of this one request marks the claim. Whoever settles it later settles exactly this claim and no newer one.
       const claim = signed.request.id;
-      if (this.#db.run("INSERT INTO handoff_drafts VALUES (?, ?, ?, 'sending', NULL, ?, ?) ON CONFLICT DO NOTHING", [key, packet.id, packet.digest, claim, processIdentity()]).changes !== 1) refuse('HANDOFF_IN_FLIGHT', 'another process just claimed this issue');
+      const claimed = this.#db.transaction(() => {
+        this.#onlyRepair(packet, state);
+        return this.#db.run("INSERT INTO handoff_drafts (key, packet_id, packet_digest, state, claim, owner, repair_branch) VALUES (?, ?, ?, 'sending', ?, ?, ?) ON CONFLICT DO NOTHING", [key, packet.id, packet.digest, claim, processIdentity(), packet.purpose === 'main_repair' ? packet.branch : null]).changes === 1;
+      });
+      if (!claimed) refuse('HANDOFF_IN_FLIGHT', 'another process just claimed this issue');
       try {
         const { draftId } = await this.#o.drafts.createDraft({ idempotencyKey: key, repository: packet.repository, branch: packet.branch, base: packet.base, patchDigest: packet.patch.digest, title: renderTitle(packet), body: renderBody(packet) });
         if (!this.#done(key, claim, draftId)) throw new Error('the claim is gone');
@@ -123,7 +131,17 @@ export class HandoffDesk {
     return found ? { state: 'done', draftId: found.draftId } : { state: 'not_created' };
   }
 
-  #done(key: string, claim: string | null, draftId: string): boolean { return this.#db.run("UPDATE handoff_drafts SET state = 'done', draft_id = ? WHERE key = ? AND claim IS ? AND state <> 'done'", [draftId, key, claim]).changes === 1; }
+  #done(key: string, claim: string | null, draftId: string): boolean { return this.#db.run("UPDATE handoff_drafts SET state = 'done', draft_id = ?, settled_at = ? WHERE key = ? AND claim IS ? AND state <> 'done'", [draftId, nowUtc(this.#o.clock), key, claim]).changes === 1; }
+
+  /**
+   * One repair of main at a time, and our own drafts count. Their branches look like those of any other change, so only this
+   * table knows them. The product state may not show a draft that is newer than `maxStateAgeMs`, so such a draft counts as open.
+   */
+  #onlyRepair(packet: HandoffPacket, state: ProductState): void {
+    if (packet.purpose !== 'main_repair') return;
+    const others = this.#db.all('SELECT state, repair_branch, settled_at FROM handoff_drafts WHERE repair_branch IS NOT NULL AND key <> ?', [keyOf(packet.repository, packet.issue)]);
+    if (others.some((r) => r['state'] !== 'done' || parseUtc(String(r['settled_at'])) + this.#o.config.maxStateAgeMs >= parseUtc(state.readAt) || state.pulls.some((p) => p.state === 'open' && p.headRef === r['repair_branch']))) refuse('REPAIR_EXISTS', 'this system already made the one allowed repair');
+  }
 
   #authorize(signed: SignedRequest, { packet }: HandoffBundle, capability: string): string {
     const q = signed.request;
