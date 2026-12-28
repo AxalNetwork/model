@@ -39,6 +39,7 @@ const NUMBER = /\d|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|
 const ALSO: Partial<Record<Kind, (question: string, claim: string) => boolean>> = {
   date: (_, c) => /\b(?:after|within|before|until|every|once|as soon as|when|at noon|at midnight)\b/i.test(c),
   money: (q, c) => /\d/.test(c) && (/%|per ?cent/i.test(c) ? /\b(?:drop|fall|fell|rise|rose|grow|grew|push|increase|decrease|cut|save|change|fee)\w*\b/i.test(q) : !/\b(?:how much|costs?|price|salary|pays?|paid|valuation|valued|worth|raised?|invoice|loan|grant|cheque|earn|spen[dt])\b/i.test(q)),
+  time: (q, c) => /\bhow often\b/i.test(q) && /\b(?:every|each|daily|weekly|monthly|once|twice)\b/i.test(c),
   count: (_, c) => /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) (?:(?:out )?of|and) (?:the )?(?:\d+|\w+)\b|\bup to\b/i.test(c) || /\d,\d{3}\b/.test(c),
   multiple: (_, c) => NUMBER.test(c) && /\btimes\b/i.test(c),
 };

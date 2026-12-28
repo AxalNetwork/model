@@ -76,16 +76,17 @@ const ENDS = /^(?:[.,;:()|—–]|and|but|or|while|whereas|which|who|because|so|
 /** Where the next statement begins. */
 const PART = (x: Token, next?: Token) => /^(?:[;.]|but|while|whereas|otherwise)$/.test(x.w) || (x.w === ',' && next?.w === 'and');
 /** The same statement in the other voice, or with the phrase that opens it put at the end. */
-function forms(r: Token[], anywhere: boolean): Token[][] {
+function forms(r: Token[]): Token[][] {
   const out = [r], open = r.findIndex((x) => x.t || SILENT.has(x.w));
   // The phrase moves to the end of its own clause, so a condition stays with what it limits.
   const put = (rest: Token[], open: Token[]) => { const end = rest.findIndex((x, i) => PART(x, rest[i + 1])); return end < 0 ? [...rest, ...open] : [...rest.slice(0, end), ...open, ...rest.slice(end)]; };
   const moved = (x: Token[]) => {
     if (!x.length || !(OPENS.test(x[0]!.w) || /^per-/.test(x[0]!.t))) return;
-    for (let k = 1; k < x.length; k++) if (anywhere ? x[k]!.t || SILENT.has(x[k]!.w) || x[k]!.w === ',' : x[k]!.w === ',') { const rest = x.slice(x[k]!.w === ',' ? k + 1 : k); if (words(rest).length < 2) continue;
+    // It ends at the first comma or where the next statement begins, at the latest.
+    for (let k = 1; k < x.length && !PART(x[k]!) && x[k - 1]!.w !== ','; k++) { const rest = x.slice(x[k]!.w === ',' ? k + 1 : k); if (words(rest).length < 2) continue;
       out.push(put(rest, x.slice(0, k)));
       // "In Norway, staff get 25 days" is "Staff in Norway get 25 days", and "in production, evidence" is "production evidence".
-      if (anywhere && x[k]!.w === ',') { if (ENVIRONMENT.test(x[1]?.w ?? '') && k === 2) out.push([x[1]!, ...rest]); for (let j = 1; j < rest.length && j < 6; j++) out.push([...rest.slice(0, j), ...x.slice(0, k), ...rest.slice(j)]); }
+      if (x[k]!.w === ',') { if (ENVIRONMENT.test(x[1]?.w ?? '') && k === 2) out.push([x[1]!, ...rest]); for (let j = 1; j < rest.length && j < 6; j++) out.push([...rest.slice(0, j), ...x.slice(0, k), ...rest.slice(j)]); }
     }
   };
   moved(r.slice(Math.max(0, open)));
@@ -97,7 +98,7 @@ function forms(r: Token[], anywhere: boolean): Token[][] {
     let from = be, to = be + 1;
     while (from > 1 && (/^~(?:may|must|maynot|neednot)$/.test(x[from - 1]!.w) || /^(?:not|never|should|has|have|had|been)$/.test(x[from - 1]!.w) || x[from - 1]!.t === 'not')) from--;
     while (to < x.length - 1 && (BE.test(x[to]!.w) || x[to]!.t === 'not' || x[to]!.t === 'more')) to++;
-    const verb = x[to], subject = x.slice(0, from), aux = [...x.slice(from, be), ...x.slice(be + 1, to)].filter((y) => y.t);
+    const verb = x[to], subject = x.slice(0, from), aux = [...x.slice(from, be), ...x.slice(be, to)];
     if (!verb?.t || !/(?:ed|en|wn|ld|id|pt|ade|ught|ound|ut|et|un|ead|ent|eld|uilt|one)$/.test(verb.w)) continue;
     if (by > to) { let end = by + 1; while (end < x.length && !ENDS.test(x[end]!.w) && !(OPENS.test(x[end]!.w) && end > by + 1)) end++; out.push([...x.slice(by + 1, end), ...aux, verb, ...subject, ...x.slice(to + 1, by), ...x.slice(end)]); }
     else if (by < 0) out.push([...aux, verb, ...subject, ...x.slice(to + 1)]);
@@ -105,10 +106,12 @@ function forms(r: Token[], anywhere: boolean): Token[][] {
   return out;
 }
 
-const LIMITS = /^(?:only|unless|except|if|until|when|once|provided|subject|approval|propos|plan|expect|estimat|draft|target|intend|would|should|could|might|perhap|probab|likel|maybe|hope|not|~\w+|partl|partial|most|almost|near|without|pending|depend|assum)/;
+const LIMITS = /^(?:only|unless|except|if|until|when|once|provided|subject|approval|propos|plan|expect|estimat|draft|target|intend|would|should|could|might|perhap|probab|likel|maybe|hope|not|~\w+|partl|partial|most|almost|near|without|pending|depend|assum|accord|sai|say|claim|think|thought|believ|report|alleg|rumou?r|argu|suggest)/;
+/** Words that open a condition. If one more part of it follows, the claim gives half a condition. */
+const CONDITION = /^(?:if|unless|when|only|except|until|once|provided)$/;
 const PLACE = /^(?:in|for|on)$/, ENVIRONMENT = /^(?:production|prod|staging|preview|previews|development|dev|test|testing)$/;
 /** Why leaving these words out changes what is said, or `null`. `next` is what follows the claim in the statement. */
-function dropped(before: Token[], after: Token[], amount: boolean, capital: (w: string) => boolean, asked: ReadonlySet<string>): string | null {
+function dropped(before: Token[], after: Token[], amount: boolean, capital: (w: string) => boolean, asked: ReadonlySet<string>, conditional: boolean): string | null {
   // What the question says already need not be said again: "production evidence", asked for, may be called "evidence".
   const free = (x: Token) => !x.t || (asked.has(x.t) && !LIMITS.test(x.t));
   let k = before.length; while (k > 0 && (free(before[k - 1]!)) && !ENDS.test(before[k - 1]!.w)) k--;
@@ -118,37 +121,43 @@ function dropped(before: Token[], after: Token[], amount: boolean, capital: (w: 
   const opening = before.slice(cut);
   if (opening.some((x) => LIMITS.test(x.t))) return 'condition_or_qualifier_dropped';
   // "In Norway, staff get 25 days" does not say what staff get.
-  const opener = opening.find((x) => x.t || SILENT.has(x.w));
-  if (opener && !opening.every(free) && (OPENS.test(opener.w) || /^per-/.test(opener.t))) return opening.some((x) => ENVIRONMENT.test(x.w)) ? 'quote_is_about_another_environment' : 'scope_dropped';
+  if (lead?.w === ',' && !opening.every(free)) return opening.some((x) => ENVIRONMENT.test(x.w)) ? 'quote_is_about_another_environment' : 'scope_dropped';
   // "30 days in production and 7 days in staging": a second amount after "and" is a second fact.
+  const next1 = after.find((x) => x.t || ENDS.test(x.w));
+  if (next1 && (next1.w === 'or' || (conditional && next1.w === 'and'))) return 'condition_or_qualifier_dropped';
   const stop = after.findIndex((x, i) => PART(x, after[i + 1]) || (amount && ((x.w === 'and' && after.slice(i).some((y) => y.t[0] === '#')) || (x.w === ',' && after[i + 1]?.t === '~about')))), rest = stop < 0 ? after : after.slice(0, stop);
   // "At most 5 times" may be left out as a whole. Only the number without "at most" would be wrong.
   if (rest.some((x, i) => LIMITS.test(x.t) && !(/^~(?:atmost|atleast|about|over|under)$/.test(x.t) && rest[i + 1]?.t[0] === '#'))) return 'condition_or_qualifier_dropped';
   if (rest.some((x) => ENVIRONMENT.test(x.w) && !free(x))) return 'quote_is_about_another_environment';
   const next = rest.find((x) => x.w === 'of' ? !free(rest[rest.indexOf(x) + 1] ?? x) || !words(rest).every(free) : !free(x) || ENDS.test(x.w));
   if (next && !ENDS.test(next.w) && !OPENS.test(next.w)) return /^per-/.test(next.t) ? 'unit_dropped' : 'scope_dropped';
-  if (amount && rest.some((x, i) => /^per-/.test(x.t) || (PLACE.test(x.w) && rest.slice(i + 1, i + 3).some((y) => capital(y.w) && !free(y))))) return 'scope_dropped';
+  if (rest.some((x, i) => (amount && (/^per-/.test(x.t) || /^(?:per|each|every)$/.test(x.w) || (/^(?:for|during|in|over)$/.test(x.w) && /^(?:the)$/.test(rest[i + 1]?.w ?? '') && /^(?:first|last|next)$/.test(rest[i + 2]?.w ?? '')))) || (PLACE.test(x.w) && rest.slice(i + 1, i + 3).some((y) => capital(y.w) && !free(y))))) return 'scope_dropped';
   return null;
 }
 
-const IS = /^(?:is|are|has|have|do|does)$/, WAS = /^(?:was|were|had|did)$/;
-/** What was so is not what is so. A claim in one time is not shown by a statement that is only in the other. */
-function anotherTime(claim: Token[], say: Token[]): boolean {
-  const of = (r: Token[]) => ({ is: r.some((x) => IS.test(x.w)), was: r.some((x) => WAS.test(x.w)) }), c = of(claim), s = of(say);
-  return (c.is && !c.was && s.was && !s.is) || (c.was && !c.is && s.is && !s.was);
+const IS = /^(?:is|are|has|have|does|do)$/, WAS = /^(?:was|were|had|did)$/, PAST = new Set(Object.keys(IRREGULAR).filter((w) => !/^(?:leads|people|put|set|cut|read)$/.test(w)));
+/** Whether a verb tells of now or of then, from the word itself or the "is" and "was" in front of it. */
+function timeOf(r: Token[], i: number): 'now' | 'then' | null {
+  let k = i - 1;
+  while (k > 0 && (/^(?:been|being|also|still|already)$/.test(r[k]!.w) || /^(?:not|more)$/.test(r[k]!.t))) k--;
+  const w = r[i]!.w, be = r[k]?.w ?? '';
+  if (IS.test(be) || WAS.test(be)) return IS.test(be) ? 'now' : 'then';
+  return PAST.has(w) || /[^e]ed$/.test(w) ? 'then' : /[^s]s$/.test(w) ? 'now' : null;
 }
+/** What was so is not what is so. */
+const anotherTime = (claim: Token[], say: Token[], pairs: readonly [number, number][]): boolean => pairs.some(([a, b]) => { const x = timeOf(claim, a), y = timeOf(say, b); return x !== null && y !== null && x !== y && !(claim[a]!.w === say[b]!.w && !BE.test(claim[a - 1]?.w ?? '') !== !BE.test(say[b - 1]?.w ?? '')); });
 
 /** Finds the claim in the statement, in order. Only a finished part of a list of facts may be skipped: "Burn was 180 in May and 210 in June". */
 function within(claim: Token[], say: Token[], capital: (w: string) => boolean, asked: ReadonlySet<string>): { ok: boolean; reason: string } {
-  const c = words(claim).map((x) => x.t), amount = c.some((x) => x[0] === '#');
+  const at0 = claim.flatMap((x, i) => (x.t ? [i] : [])), c = at0.map((i) => claim[i]!.t), pairs: [number, number][] = [], amount = c.some((x) => x[0] === '#');
   let why = 'relation_not_in_quote', budget = 4000;
   const walk = (ci: number, at: number, first: number): boolean => {
     if (budget-- < 0) return false;
-    if (ci === c.length) { const d = anotherTime(claim, say.slice(first, at)) ? 'time_differs' : dropped(say.slice(0, first), say.slice(at), amount, capital, asked); if (d) why = d; return !d; }
+    if (ci === c.length) { const d = anotherTime(claim, say, pairs) ? 'time_differs' : dropped(say.slice(0, first), say.slice(at), amount, capital, asked, say.slice(0, at).some((x) => CONDITION.test(x.t))); if (d) why = d; return !d; }
     for (let i = at, skipped: Token[] = []; i < say.length; i++) {
       if (say[i]!.t === c[ci]) {
         const real = skipped.filter((x) => x.t), fair = real.every((x) => asked.has(x.t) && !LIMITS.test(x.t) && !/^#|^and$/.test(x.t)) || (ci > 0 && /^(?:and|but)$/.test(real.at(-1)!.w) && !skipped.some((x) => /^[;.]$/.test(x.w)) && !real.some((x) => /^(?:only|unless|except|if)$/.test(x.t)));
-        if ((ci === 0 || fair) && walk(ci + 1, i + 1, ci === 0 ? i : first)) return true;
+        if (ci === 0 || fair) { pairs.push([at0[ci]!, i]); if (walk(ci + 1, i + 1, ci === 0 ? i : first)) return true; pairs.pop(); }
         if (ci > 0 && !fair && real.length < 4 && ci > c.length / 2) why = real.some((x) => LIMITS.test(x.t)) ? 'condition_or_qualifier_dropped' : why;
       }
       skipped.push(say[i]!);
@@ -185,7 +194,7 @@ function one(claim: string, quote: string, question: string): Relation {
   if (parts.some((p) => flat(p) === said)) return { holds: true, reason: 'quote_entails_claim', contradicts: false };
   const table = lines.filter((l) => l.trim().startsWith('|'));
   if (table.length > 1) { const t = inTable(claim, table); if (t.holds) return t; }
-  const own = forms(row(claim), true), names = new Set([...quote.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]*/gu)].map((m) => m[0].toLowerCase())), months = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|q[1-4])$/;
+  const own = forms(row(claim)), names = new Set([...quote.matchAll(/(?<![\p{L}\p{N}])\p{Lu}[\p{L}\p{N}]*/gu)].map((m) => m[0].toLowerCase())), months = /^(?:january|february|march|april|may|june|july|august|september|october|november|december|q[1-4])$/;
   const capital = (w: string) => names.has(w) && !months.test(w);
   let reason = 'relation_not_in_quote', before: Token[] = [];
   const denied = (r: Token[]) => r.filter((x) => x.t !== 'not'), allowed = (r: Token[]) => r.map((x) => (x.t === '~maynot' ? { ...x, t: '~may' } : x));
@@ -193,10 +202,10 @@ function one(claim: string, quote: string, question: string): Relation {
   for (const p of parts) {
     if (p.startsWith('|') || /\?["')\]*`]*$/.test(p)) continue;
     let say = row(p.replace(/^\s*(?:[-*+•]|\d+[.)])\s+/, ''));
-    // "It is disabled in staging" speaks of what the sentence before it opened with.
-    if (/^(?:it|they|he|she|this)$/.test(say[0]?.w ?? '')) { const stop = before.findIndex((x, i) => i > 0 && (/^(?:is|are|was|were|has|have|had)$/.test(x.w) || /^~/.test(x.w))); if (stop > 0) say = [...before.slice(0, stop), ...say.slice(1)]; }
+    // "It is disabled in staging" speaks of what the sentence before it opened with, if that sentence names nothing else that it could mean.
+    if (/^(?:it|they|he|she|this)$/.test(say[0]?.w ?? '')) { const stop = before.findIndex((x, i) => i > 0 && (/^(?:is|are|was|were)$/.test(x.w) || /^~/.test(x.w)) && !before.slice(i).some((y) => y.w === 'by' || capital(y.w))); if (stop > 0) say = [...before.slice(0, stop), ...say.slice(1)]; }
     before = say;
-    for (const s of forms(say, false)) for (const c of own) {
+    for (const s of forms(say)) for (const c of own) {
       const r = within(c, s, capital, asked);
       if (r.ok) return { holds: true, reason: 'quote_entails_claim', contradicts: false };
       if (r.reason !== 'relation_not_in_quote') reason = r.reason;
