@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ask, type Answer } from '../index.ts';
+import { chunkBlocks, sha256, type Block } from '../../intake/index.ts';
+import { ask, EvidenceStore, type Answer } from '../index.ts';
 import { bestRow, sameTable } from '../quote.ts';
-import { build } from './corpus.ts';
+import { build, corpus, decide, PURPOSE, reader } from './corpus.ts';
 import { studio } from './venture.ts';
 
 const NAMES = ['Alder', 'Birch', 'Cedar', 'Elm', 'Fir', 'Hazel', 'Juniper', 'Larch', 'Maple', 'Oak', 'Pine', 'Rowan', 'Spruce', 'Willow', 'Yew', 'Aspen', 'Beech', 'Linden', 'Poplar', 'Sorrel'], NOTE = 'closed to new investors, with a side letter for early backers';
@@ -41,6 +42,20 @@ test('another table of the same document does not silence this one', async () =>
   assert.deepEqual([a.status, a.reason, a.conflicts.map((c) => [c.a.sourceId, c.b.sourceId])], ['abstained', 'conflicting_evidence', [['v-queue-runbook', 'v-worker-inventory']]]);
 });
 
+test('each row of a sheet answers for itself, also where the tab was cut', async () => {
+  // A reader of sheets puts the column names beside every value, so all rows share the words of the question.
+  const names = ['Fund', 'Quarter', 'Monthly burn', 'Reserve'], rows = NAMES.slice(0, 15).flatMap((n, i) => ['first', 'second', 'third', 'fourth'].map((q, j) => [n, `${q} quarter`, `${120 + i * 7 + j * 3},000`, `${6 + ((i * 5 + j) % 19)} months`])), heading = ['Reports'];
+  const blocks: Block[] = rows.map((r, i) => ({ text: r.map((v, c) => `${names[c]}: ${v}`).join(' | '), heading, locator: { kind: 'range', tab: 'Reports', range: `A${i + 2}:D${i + 2}` } }));
+  const store = new EvidenceStore(':memory:'); store.putDecisions(decide('src_costs', 'r1'));
+  store.putSource({ rightsKey: 'src_costs', sourceId: 'costs', lane: 'research', scope: 'engineering', revision: 'r1', contentDigest: sha256('costs'), title: 'Fund reports', reliability: 60, observedAt: '2026-01-15T11:58:00Z', chunks: chunkBlocks(blocks, { sourceKey: 'costs', revision: 'r1' }) }, { purpose: PURPOSE, now: '2026-01-15T00:00:00Z', ledger: [] });
+  const wrong: string[] = [];
+  for (const [i, r] of rows.entries()) {
+    const a = await ask(`What was the monthly burn of ${r[0]} in the ${r[1]}?`, { store, reader, now: () => corpus.now, ledger: () => [] });
+    if (a.status !== 'answered' || !quotes(a).includes(blocks[i]!.text)) wrong.push(`${r[0]} ${r[1]}: ${a.reason}`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
 test('a quote that starts at a table takes its column names in', async () => {
   assert.match(quotes(await ask('What percentage of salary does the company pay into the pension?', studio('b').options)), /^(?!\| ?---)[\s\S]*\| Benefit \| What you get \| From when \|\n/);
 });
@@ -48,6 +63,8 @@ test('a quote that starts at a table takes its column names in', async () => {
 test('pieces of one table are known by their column names, and a header row is no answer', () => {
   const first = { heading: ['Funds'], text: '| Fund | Fee |\n|---|---|\n| Alder | 1% |' }, next = { heading: ['Funds', '| Fund | Fee |'], text: '| Birch | 2% |' }, other = { heading: ['Funds', '| Fund | Owner |'], text: '| Alder | Ada |' }, prose = { heading: ['Funds'], text: 'Fund Alder is closed.' };
   assert.deepEqual([[first, next], [next, first], [next, next], [first, other], [other, next], [first, prose], [next, prose], [prose, prose]].map(([a, b]) => sameTable(a!, b!)), [true, true, true, false, false, false, false, false]);
+  const at = (tab: string) => ({ heading: [tab], text: 'Fund: Alder | Fee: 1%', locator: { kind: 'range' as const, tab, range: 'A2:B2' } });
+  assert.deepEqual([sameTable(at('Fees'), at('Fees')), sameTable(at('Fees'), at('Costs')), sameTable(at('Fees'), first)], [true, false, false]);
   const weights = new Map([['fund', 1], ['fee', 1], ['alder', 3]]);
   assert.deepEqual([bestRow('fee fund', first.text, weights), bestRow('alder fee', first.text, weights), bestRow('alder', prose.text, weights)], [0, 3, 0]);
 });

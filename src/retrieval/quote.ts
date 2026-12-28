@@ -1,3 +1,4 @@
+import type { Locator } from '../intake/index.ts';
 import { related, type Related } from './expand.ts';
 import { FORMS, wants } from './rank.ts';
 import { sentences, terms, type Sentence } from './text.ts';
@@ -6,9 +7,10 @@ export type Part = Sentence & { ok: boolean };
 export type Window = { from: number; to: number; focusFrom: number; focusTo: number };
 
 const isRow = (t: string) => t.includes(' | '), isRule = (t: string | undefined) => t !== undefined && /^\|[\s:|-]+$/.test(t);
-type Piece = { text: string; heading: readonly string[] };
-/** Whether two passages were cut from one table. The later ones carry its column names as their last heading, and the first one has them in its text. */
+type Piece = { text: string; heading: readonly string[]; locator?: Locator };
+/** Whether two passages were cut from one table. The later ones carry its column names as their last heading, and the first one has them in its text. A tab of a sheet is one table. */
 export function sameTable(a: Piece, b: Piece): boolean {
+  if (a.locator?.kind === 'range' && b.locator?.kind === 'range') return a.locator.tab === b.locator.tab;
   const [x, y] = [a, b].map((p) => { const h = p.heading.at(-1); return h !== undefined && isRow(h) ? h : null; });
   return x ? x === y || b.text.includes(x) : !!y && a.text.includes(y);
 }
