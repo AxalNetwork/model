@@ -141,7 +141,7 @@ await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a
 | The account cannot be written | The new model does not start. What has ended leaves the account, or stays charged and can be ended again |
 | Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
 | Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
-| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |
+| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged, and again after each start of the program, until a person uses `recover` |
 | The same model id on two runtimes that a gateway starts | Two charges |
 | Another host name or capacity for the same file | `HOST_CONFLICT`. No request can name either |
 | The file is locked or broken | The call is refused |
