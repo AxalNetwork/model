@@ -86,7 +86,8 @@ from its resource. See [stored observations](stored-observations.md).
 `recovered`, `not_recovered` or `unproven`, with a reason for each alarm.
 
 After a change, the good windows must also be about the deployment that is live since then. These reasons keep the
-incident at `verifying`, besides those of `bindVersion` in [observations](observations.md):
+incident where it is, besides those of `bindVersion` in [observations](observations.md). They also count when the change
+did not help or was taken back. Only a plan that was refused before its first step needs no history:
 
 | Reason | What it means |
 | --- | --- |
@@ -94,6 +95,8 @@ incident at `verifying`, besides those of `bindVersion` in [observations](observ
 | `history_stale` | The list was read more than an hour ago |
 | `not_the_live_version` | A newer deployment came after the window |
 | `change_not_in_history` | The live deployment is older than the change |
+
+A bad hour that `verify` has seen stays bad. Only a later hour can close the incident, not a better reading of that one.
 
 A release regression is named only if the version just before was measured as normal. If a deployment in between was
 never measured, no version is blamed.
