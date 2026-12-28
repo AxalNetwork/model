@@ -7,7 +7,7 @@
 import type { SymbolKind } from './contract.ts';
 
 /** Bump when any extractor changes what it emits. Part of every cache key and of the graph digest. */
-export const EXTRACTOR_VERSION = 'extract/11';
+export const EXTRACTOR_VERSION = 'extract/12';
 
 /** startLine, endLine (1-based, inclusive), startByte, endByte (UTF-8, end exclusive). */
 export type Span = [number, number, number, number];
@@ -117,7 +117,7 @@ export interface FileFacts {
   bindings: FactBinding[];
   pages: FactPage[];
   /** GitHub workflow: its name, the workflows it runs after, and the local workflows and actions that its jobs use. */
-  workflow?: { name: string; after: { name: string; span: Span }[]; uses: { by: number; path: string; span: Span }[] };
+  workflow?: { name: string; after: { name: string; span: Span }[]; uses: { by: number; path: string; span: Span }[]; /** Variables under `env:`. `by` is the job, or -1 for the whole workflow. */ sets: { by: number; name: string; span: Span }[] };
   /** Wrangler: Worker name and entry module. */
   worker?: { name: string; main: string; span: Span };
   /** Exported values made by calling something: symbol index and the callee. A router built by a factory is one. */
