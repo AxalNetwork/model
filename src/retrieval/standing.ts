@@ -5,21 +5,44 @@ export type Standing = 'current' | 'outdated' | 'draft';
 /** How much of the beginning counts. Further down, such words are about the subject and not about the document. */
 export const HEAD_CHARS = 700;
 
-const LEAD = String.raw`^[\s>*_#|:-]*`, END = String.raw`(?=[\s*_|]*(?:$|[.,;:!(\u2013\u2014-]|by\b|on\b|in favou?r of\b|since\b|as of\b|and\b|for (?:comments?|review|discussion|reference|information)\b|\d))`;
-const PUT_AWAY = String.raw`(?:superseded|obsolete|outdated|archived|deprecated|retired|withdrawn|replaced|no longer (?:valid|current|in force|in use|appl(?:y|ies|icable)|binding)|do not use)`;
-const UNAPPROVED = String.raw`(?:(?:working |early |rough |first )?draft|not (?:yet )?(?:approved|in force|agreed|final)|unapproved|proposal only|for discussion only)`;
-const LABEL = String.raw`(?:(?:document |doc |current )?(?:status|state)[*_\s]*[:|=\u2013-][*_\s|]*)`;
-const NOTICE = String.raw`(?:(?:this|the|these|all) (?:document|doc|memo|note|page|policy|version|plan|file|record|report|rules?|terms|figures|text|guide|run ?book)\b[^.\n]{0,60}?\b(?:is|are|was|were|has been|have been)\s+(?:now\s+)?)`;
-const re = (what: string) => [new RegExp(`${LEAD}${LABEL}${what}\\b${END}`, 'im'), new RegExp(`${LEAD}${NOTICE}${what}\\b${END}`, 'im')];
-const OUTDATED = [...re(PUT_AWAY), new RegExp(`${LEAD}(?:superseded|replaced|obsoleted) by\\b`, 'im'), new RegExp(`${LEAD}(?:superseded|obsolete|outdated|archived|deprecated|do not use)[*_\\s]*(?:$|[.:;!(\\u2013\\u2014-])`, 'im')];
-/** The same said by a verb: "these terms no longer apply". It may follow another sentence, but it must speak of the document or stand alone. */
-const SPOKEN = new RegExp(`(?:^|[.!:]\\s)[\\s>*_#|]*(?:please note[:,]?\\s+)?(?:(?:this|the|these|all) (?:document|doc|memo|note|page|policy|version|plan|record|report|rules?|terms|figures|text|guide|run ?book)s?\\s+)?no longer (?:appl(?:y|ies)|valid|in force|binds?)\\b`, 'im');
-const DRAFT = [...re(UNAPPROVED), new RegExp(`${LEAD}(?:draft|not (?:yet )?approved)[*_\\s]*(?:$|[.,:;!(\\u2013\\u2014-]|for (?:comments?|review|discussion|approval)\\b)`, 'im')];
+const any = (...x: string[]) => `(?:${x.join('|')})`;
+/** What a document can call itself. "The contract" or "the 2023 policy" is something that it speaks about. */
+const KIND = String.raw`(?:documents?|docs?|memos?|notes?|pages?|polic(?:y|ies)|versions?|plans?|files?|records?|reports?|rules?|terms|figures|numbers|prices|price list|list|table|text|guide(?:lines?)?|manual|handbook|checklist|procedure|process|standard|agreement|edition|run ?book|playbook|template|budget|forecast|sheet|paper|proposal|draft)`;
+/** The document itself: "this price list", "it" at the start of a sentence, or "the document". */
+const SELF = any(String.raw`th(?:is|ese)(?: \p{L}+){0,3}? ${KIND}(?: (?:of|from|for|on) [^.;:!\n]{1,40}?)?`, String.raw`the (?:document|doc|memo|note|page|file|text|(?:rules?|terms|figures|numbers|prices|text|version) (?:below|here|on this page))`, 'all rules', 'this', 'these', 'it', '(?:every|any)thing (?:below|here|on this page)');
+const IS = String.raw`(?:is|are|was|were|has|have|had)(?: (?:been|now|since|already|formally|officially|long|therefore|only|still|just|currently|merely|all))*`;
+const GONE = any('superseded', 'obsolete', 'out-?dated', 'out[- ]of[- ]date', 'archived', 'deprecated', 'retired', 'withdrawn', 'replaced', 'rescinded', 'revoked', 'repealed', 'cancell?ed', 'discontinued', 'expired', 'lapsed', 'void', String.raw`no longer (?:valid|current|in force|in use|in effect|used|binding|appl(?:y|ies|icable)|followed|correct|maintained|up to date)`, 'not (?:valid|in force|in use) any ?more', 'of historical interest only');
+const RAW = any(String.raw`(?:(?:working|early|rough|first|second|third|final|internal|preliminary|initial|unapproved|discussion)[ -])*draft`, String.raw`(?:not|never) (?:yet |been |formally |officially )*(?:approved|in force|agreed|final|adopted|signed off|decided|ratified|binding)`, 'unapproved', 'provisional', 'work in progress', '(?:a )?proposal only', '(?:only )?a proposal', 'for discussion only', String.raw`(?:awaiting|pending|waiting for|subject to) (?:\p{L}+ ){0,3}?(?:approval|sign-?off|agreement|decision|vote)`);
+/** What may follow such a word when it is all that is said. "Replaced parts" and "draft contracts" go on differently. */
+const END = String.raw`(?=[\s*_|\])]*(?:$|[.,;:!?(\u2013\u2014-]|by\b(?! draft\b)|in favou?r of\b|since\b|as of\b|from\b|until\b|and\b|but\b|see\b|with effect\b|on (?:\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\b)|for (?:(?:your |further |internal )?(?:comments?|review|discussion|approval|reference|information)|the)\b|\d))`;
+const WARN = String.raw`(?:(?:please note|note(?: well)?|nb|n\.b\.|heads[ -]?up|warning|attention|caution|important|careful|notice|reminder)[*_\s]*[:,.!\u2013\u2014-]*[\s*_]*(?:that )?)?`;
+/** The start of a line or of a sentence, with whatever marks stand there. */
+const LINE = String.raw`^[\s>*_#|:~\[(\u26a0\ufe0f-]*`, SENTENCE = String.raw`(?:^|[.!:;?)\]][*_]*\s)[\s>*_#|:~\[(\u26a0\ufe0f-]*`;
+const LABEL = String.raw`(?:(?:document |doc |current |approval )?(?:status|state)[*_\s]*[:|=\u2013-][*_\s|]*)`;
+const re = (...parts: string[]) => new RegExp(parts.join(''), 'imu');
 
-/** Reads the notice at the top of a document. Only whole lines that speak of the document count. */
+const OUTDATED = [
+  re(LINE, LABEL, GONE, '\\b', END), re(SENTENCE, WARN, SELF, ' ', IS, ' ', GONE, '\\b', END), re(SENTENCE, WARN, SELF, ' no longer (?:appl(?:y|ies)|counts?|holds?|binds?)\\b'), re(SENTENCE, WARN, SELF, ' (?:expired|lapsed)\\b', END), re(LINE, GONE, String.raw`\s*[\])]`),
+  re(LINE, WARN, GONE, '\\b', END), re(SENTENCE, WARN, String.raw`(?:(?:out-?dated|out[- ]of[- ]date|obsolete|superseded|archived|withdrawn|no longer (?:appl(?:y|ies)|valid|in force|in use))\b(?=[\s*_]*(?:$|[.!;:,(\u2013\u2014]))|(?:superseded|replaced|obsoleted) by\b)`),
+  // Said by naming what came after: "The standard of August has replaced this page", "the 2026 rules took its place".
+  re(String.raw`\b(?:has |have |now |which )?(?:replace[sd]?|supersede[sd]?|overrides?) th(?:is|ese)(?: \p{L}+)? ${KIND}\b`), re(String.raw`\b(?:took|takes?|taken) (?:the place of th(?:is|ese)|its place|their place)\b`),
+  // Said by what the reader must not do, or by why it is still here.
+  re(SENTENCE, WARN, String.raw`(?:please )?(?:do not|don['\u2019]t|never) (?:use|follow|rely on|apply|quote from) (?:(?:it|them|this|these)(?=[\s*_]*(?:$|[.;!,]| any ?more\b| any longer\b))|(?:this|these|the) (?:\p{L}+ )?`, KIND, String.raw`(?=[\s*_]*(?:$|[.;!,]| any ?more\b| any longer\b)))`), re(SENTENCE, String.raw`nothing (?:below|here|on this page) `, any('should', 'may', 'must', 'can', 'is', 'still', 'applies', 'counts')),
+  re(SENTENCE, WARN, String.raw`(?:(?:it|this \p{L}+) is )?(?:only )?(?:kept|stored|left here|preserved|retained) (?:here )?(?:only |just |purely )?(?:for|as) (?:the |our |an? )?(?:records?|reference|archives?|audit(?:ors?)?|history|historical)\b`),
+];
+const DRAFT = [
+  re(LINE, LABEL, any(RAW, 'proposal', 'proposed', 'under review', 'in review'), '\\b', END), re(SENTENCE, WARN, SELF, ' ', IS, ' ', '(?:an? |the )?', any(RAW, 'proposal'), '\\b', END), re(LINE, WARN, RAW, '\\b', END),
+  re(SENTENCE, WARN, String.raw`(?:not|never) (?:yet |been )*(?:approved|agreed|adopted|signed off)\b`, END), re(SENTENCE, WARN, SELF, String.raw` (?:still |first )?(?:needs|awaits|requires|waits for) (?:\p{L}+ ){0,3}?(?:approval|sign-?off|vote|decision)\b`),
+  re(LINE, RAW, String.raw`\s*[\])]`),
+  re(SENTENCE, String.raw`(?:nobody|no one|no partner|neither \p{L}+) has (?:yet )?(?:approved|agreed (?:to )?|signed off(?: on)?) (?:th(?:is|ese)|it|them)\b`),
+  // In a title, at its end: "Remote work rules (draft)".
+  re(String.raw`^[^\n]{3,90}?\s*[(\[,:\u2013\u2014-]\s*(?:(?:first|second|early|rough|working) )?draft(?: (?:\d+|v\d+|for \p{L}+))?\s*[)\]]?\s*$`),
+];
+
+/** Reads the notice at the top of a document. Only what speaks of the document itself counts. A replaced draft is outdated. */
 export function standingOf(head: string): Standing {
   const top = head.slice(0, HEAD_CHARS);
-  return OUTDATED.some((r) => r.test(top)) || SPOKEN.test(top) ? 'outdated' : DRAFT.some((r) => r.test(top)) ? 'draft' : 'current';
+  return OUTDATED.some((r) => r.test(top)) ? 'outdated' : DRAFT.some((r) => r.test(top)) ? 'draft' : 'current';
 }
 /** Code and observations have no such notice. A document in the repository can be outdated, and there a draft is what the code ships. */
 export const hasNotice = (h: Pick<Hit, 'lane' | 'sourceId'>): boolean => h.lane === 'research' || (h.lane === 'code' && /\.mdx?$/.test(h.sourceId));
