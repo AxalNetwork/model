@@ -1,5 +1,5 @@
 /** Everything other modules may use from intake. */
-export { openPairReviews, runExport, runIntake, type IntakeConfig, type PairReviews } from './cli.ts';
+export { openPairReviews, rightsIn, runExport, runIntake, type IntakeConfig, type PairReviews } from './cli.ts';
 export { GoogleContentReader, type Content, type ContentReader } from './content.ts';
 export { DriveAccessError, GoogleReader, walkApproved, type FetchLike } from './drive.ts';
 export { openExport, readInside, type Authority, type ExportIndex, type FileReader, type OpenedExport } from './export.ts';
@@ -14,6 +14,7 @@ export { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnFile, type W
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 export { evaluateRights, isRevoked, validateDecision, type RightsQuery, type RightsVerdict } from './rights.ts';
 export { checkRightsReviewers, type RightsReviewers } from './rights-reviewers.ts';
+export { draftRightsApproval, type RightsApproval, type SignedRightsApproval } from './rights-approval.ts';
 export { chunkBlocks, type Chunk } from './chunk.ts';
 export { ingest, type IngestedSource, type IngestOutcome } from './ingest.ts';
 export { parseMarkdown } from './parsers/markdown.ts';

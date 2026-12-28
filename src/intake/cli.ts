@@ -12,6 +12,7 @@ import type { Scope } from './provenance.ts';
 import { reconcile } from './reconcile.ts';
 import { readTab, type Tab, type TabConfig } from './register.ts';
 import type { LedgerEntry } from './revocations.ts';
+import { draftRightsApproval, signedDecisions } from './rights-approval.ts';
 import { checkRightsReviewers } from './rights-reviewers.ts';
 import type { Observation, RightsDecision } from './types.ts';
 import { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnHead } from './withdrawn-reviews.ts';
@@ -22,6 +23,7 @@ import { readXlsx } from './xlsx.ts';
  * node src/intake/cli.ts reconcile --register register.xlsx --config config.json --private-out <folder> [--reviews reviews.json --reviewers reviewers.json]
  * node src/intake/cli.ts verify    --register register.xlsx --config config.json --reviews reviews.json --reviewers reviewers.json
  * node src/intake/cli.ts pairs     --register register.xlsx --config config.json --private-out <folder> --reviewers reviewers.json --as <principal>
+ * node src/intake/cli.ts rights    --config config.json --private-out <folder> --reviewers reviewers.json --as <principal>
  * node src/intake/cli.ts draft     --packet pairs.json --decided decided.json --private-out <folder> --reviewers reviewers.json --as <principal>
  *
  * The private folder, reviews and packets have to lie outside Git. Standard output is counts and digests. Rows, ids and locators go to the private folder only.
@@ -33,20 +35,24 @@ export type IntakeConfig = {
   observations?: Observation[]; decisions?: RightsDecision[]; revocations?: LedgerEntry[];
   /** The form used before reviews were signed. Each line is refused as `unsigned`. */ adjudications?: unknown[];
   /** Count an approval only if the list of reviewers shows two people under different controllers, and it names this project. */ knownReviewersOnly?: boolean;
+  /** Signed lists of approvals, see `rights-approval.ts`. */ rightsApprovals?: unknown[];
 };
 /** The reviews are asked for again before the manifest leaves, so one that is taken back meanwhile does not count. */
 export type PairReviews = { trust: PairTrust; reviews: () => readonly unknown[]; /** Every review that was ever seen to be withdrawn, read again now. */ withdrawn?: () => ReadonlySet<string>; /** Where the record of them ends. */ head?: () => WithdrawnHead };
+
+/** The decisions of a config that count, after the names and signatures behind them were checked. */
+export const rightsIn = (c: Pick<IntakeConfig, 'decisions' | 'knownReviewersOnly' | 'rightsApprovals'>, trust: PairTrust | null) => checkRightsReviewers(c.decisions ?? [], trust, { strict: c.knownReviewersOnly, approvals: c.rightsApprovals });
 
 export function runIntake(tabs: Tab[], cfg: IntakeConfig, beforeReading = false, by: PairReviews | null = null) {
   const r = readTab(tabs, cfg.resource), e = readTab(tabs, cfg.evidence);
   const at = { register: registerDigest(r.rows, e.rows), scope: scopeDigest(cfg.scope), purpose: cfg.purpose, asOf: cfg.asOf };
   const verify = () => verifyPairReviews([...(cfg.adjudications ?? []).map(() => null), ...(by?.reviews() ?? [])], by?.trust ?? null, at);
   const verified = verify(), reconciliation = reconcile(r.rows, e.rows, verified);
-  const rights = checkRightsReviewers(cfg.decisions ?? [], by?.trust ?? null, cfg.knownReviewersOnly);
+  const rights = rightsIn(cfg, by?.trust ?? null);
   const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: rights.decisions, revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf, beforeReading });
   const summary = { ...sanitizedSummary(reconciliation, manifest), blankRows: r.blankRows + e.blankRows, unapprovedColumnsDropped: r.unapprovedColumns + e.unapprovedColumns };
   if (digestOf(verify()) !== digestOf(verified)) throw new IntakeError('a review changed while the manifest was made; run again');
-  return { reconciliation, manifest, summary, at, rightsReviewers: { refused: rights.refused, unproven: rights.unproven } };
+  return { reconciliation, manifest, summary, at, rightsReviewers: { refused: rights.refused, unproven: rights.unproven, unsigned: rights.unsigned, refusedSignatures: rights.refusedSignatures } };
 }
 
 /** Two passes over an export: what the index and the register say decides which files are opened, and only then are digests taken. */
@@ -62,7 +68,8 @@ export const WITHDRAWN = 'withdrawn-reviews.json';
  * the list the first time it is seen, so that an older `reviews.json` or `reviewers.json` does not put the review in force again.
  */
 export function openPairReviews(reviews: string | undefined, reviewers: string | undefined, pin = process.env['AXAL_REVIEWERS_SHA256'] ?? '', clock = systemClock, seen = process.env['AXAL_WITHDRAWN_REVIEWS_SEEN'] ?? ''): PairReviews | null {
-  if (!reviewers) { if (reviews) throw new IntakeError('reviews need the list of reviewers'); return null; }
+  // A host that pinned a list relies on it. Leaving it out must not be the way around what it demands.
+  if (!reviewers) { if (reviews || pin) throw new IntakeError(reviews ? 'reviews need the list of reviewers' : 'the host approved a list of reviewers, so --reviewers is required'); return null; }
   const base = openTrust(readPrivate(reviewers), pin, sha256, clock), withdrawn = new Set(base.withdrawn), trust = { ...base, withdrawn }, record = join(dirname(reviewers), WITHDRAWN);
   const stored = () => openWithdrawn(existsSync(record) ? json(record) : null, seen);
   const read = () => {
@@ -81,14 +88,23 @@ export function openPairReviews(reviews: string | undefined, reviewers: string |
 const seenAs = (by: PairReviews | null): string => { const h = by?.head?.() ?? { seq: 0, digest: 'genesis' }; return `${h.seq}:${h.digest}`; };
 function main(argv: string[]): number {
   const { positionals: [command = ''], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['register', 'config', 'private-out', 'reviews', 'reviewers', 'as', 'packet', 'decided'].map((k) => [k, { type: 'string' as const }])) });
-  const needs: Record<string, string[]> = { count: ['register', 'config'], reconcile: ['register', 'config', 'private-out'], verify: ['register', 'config', 'reviews', 'reviewers'], pairs: ['register', 'config', 'private-out', 'reviewers', 'as'], draft: ['packet', 'decided', 'private-out', 'reviewers', 'as'] };
-  if (!needs[command]?.every((k) => v[k])) { console.error('usage: cli.ts count|reconcile|verify|pairs|draft, see the top of the file for the options'); return 2; }
+  const needs: Record<string, string[]> = { count: ['register', 'config'], reconcile: ['register', 'config', 'private-out'], verify: ['register', 'config', 'reviews', 'reviewers'], pairs: ['register', 'config', 'private-out', 'reviewers', 'as'], draft: ['packet', 'decided', 'private-out', 'reviewers', 'as'], rights: ['config', 'private-out', 'reviewers', 'as'] };
+  if (!needs[command]?.every((k) => v[k])) { console.error('usage: cli.ts count|reconcile|verify|pairs|draft|rights, see the top of the file for the options'); return 2; }
   const by = openPairReviews(v['reviews'] as string, v['reviewers'] as string), as = v['as'] as string;
   if (command === 'draft') {
     const decided = json(v['decided'] as string) as { decidedAt: string; expiresAt: string; pairs: PairReview['pairs'] };
     const review = draftPairReview(json(v['packet'] as string) as PairPacket, { reviewer: as, ...decided }, by!.trust);
     writePrivate(privateDir(v['private-out'] as string), 'review.json', review);
     console.log(JSON.stringify({ toSign: { purpose: 'review', project: review.project, digest: review.digest }, pairs: review.pairs.length }, null, 2));
+    return 0;
+  }
+  if (command === 'rights') {
+    const c = json(v['config'] as string) as IntakeConfig, { has } = signedDecisions(c.rightsApprovals ?? [], by!.trust), open = (c.decisions ?? []).filter((d) => d.verdict === 'allow' && d.reviewer === as && !has(d));
+    if (!open.length) { console.log(JSON.stringify({ toSign: null, decisions: 0 }, null, 2)); return 0; }
+    const approval = draftRightsApproval(open, as, by!.trust);
+    // The reviewer signs digests, so the decisions behind them lie beside the approval, to be read first.
+    writePrivate(privateDir(v['private-out'] as string), 'rights-approval.json', { approval, decisions: open });
+    console.log(JSON.stringify({ toSign: { purpose: 'review', project: approval.project, digest: approval.digest }, decisions: open.length }, null, 2));
     return 0;
   }
   const bytes = readFileSync(v['register'] as string), tabs: Tab[] = bytes[0] === 0x50 ? readXlsx(bytes) : (JSON.parse(bytes.toString('utf8')) as { tabs: Tab[] }).tabs;

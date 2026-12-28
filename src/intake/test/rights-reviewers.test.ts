@@ -22,7 +22,7 @@ const trustOf = (directory?: unknown) => { const b = Buffer.from(JSON.stringify(
 const by = (over: Partial<RightsDecision> = {}) => allow(1, 'storage', { preparedBy: PREPARER, reviewer: REVIEWER, project: PROJECT, ...over });
 /** The same list with one principal changed. */
 const changed = (id: string, over: object) => { const d = directoryDocument() as { principals: { id: string }[] }; return { ...d, principals: d.principals.map((p) => (p.id === id ? { ...p, ...over } : p)) }; };
-const check = (d: RightsDecision, strict = false, trust = trustOf() as ReturnType<typeof trustOf> | null) => { const r = checkRightsReviewers([d], trust, strict); return [r.decisions.length, Object.keys(r.refused).join(), r.unproven]; };
+const check = (d: RightsDecision, strict = false, trust = trustOf() as ReturnType<typeof trustOf> | null) => { const r = checkRightsReviewers([d], trust, { strict }); return [r.decisions.length, Object.keys(r.refused).join(), r.unproven]; };
 
 test('an approval counts when two people under different controllers stand behind it', () => {
   assert.deepEqual([check(by()), check(by(), true)], [[1, '', 0], [1, '', 0]]);
@@ -51,8 +51,8 @@ test('an import with known reviewers approves only what they decided', () => {
   const named = allowRag(1).map((d) => ({ ...d, preparedBy: PREPARER, reviewer: REVIEWER, project: PROJECT }));
   assert.equal(run(named, { knownReviewersOnly: true }).manifest.entries.length, 1);
   const r = run(allowRag(1), { knownReviewersOnly: true });
-  assert.deepEqual([r.manifest.entries.length, r.rightsReviewers, r.manifest.quarantine[0]!.reasons], [0, { refused: { reviewer_unknown: 3 }, unproven: 0 }, ['rights_unknown']]);
-  assert.deepEqual(run(allowRag(1)).rightsReviewers, { refused: {}, unproven: 3 });
+  assert.deepEqual([r.manifest.entries.length, r.rightsReviewers, r.manifest.quarantine[0]!.reasons], [0, { refused: { reviewer_unknown: 3 }, unproven: 0, unsigned: 0, refusedSignatures: {} }, ['rights_unknown']]);
+  assert.deepEqual(run(allowRag(1)).rightsReviewers, { refused: {}, unproven: 3, unsigned: 3, refusedSignatures: {} });
 });
 
 test('the import command holds to it for every file, and names nobody', () => {
@@ -71,12 +71,12 @@ test('the import command holds to it for every file, and names nobody', () => {
     writeFileSync(at('export/one.md'), 'The invented relay stops after five deliveries.\n', { mode: 0o600 });
     writeFileSync(at('export/export.json'), JSON.stringify({ schemaVersion: 'intake-export/1', capturedAt: '2026-01-14T00:00:00Z', files: [{ file: 'one.md', locator: o.locator, revision: 'r1', mimeType: o.mimeType, parents: o.parents, isShortcut: false, trashed: false }] }), { mode: 0o600 });
     const refused = sync(allowRag(1), { knownReviewersOnly: true });
-    assert.deepEqual([refused.rightsReviewers, refused.sync.added], [{ refused: { reviewer_unknown: 3 }, unproven: 0 }, 0]);
+    assert.deepEqual([refused.rightsReviewers, refused.sync.added], [{ refused: { reviewer_unknown: 3 }, unproven: 0, unsigned: 0, refusedSignatures: {} }, 0]);
     // The index keeps approvals of its own and asks them at each question, so a refused one must not get there.
     const kept = () => { const db = new DatabaseSync(at('research.db'), { readOnly: true }); try { return db.prepare('SELECT count(*) AS n FROM decision').get()!['n']; } finally { db.close(); } };
     assert.equal(kept(), 0);
     const good = sync(allowRag(1).map((d) => ({ ...d, id: `${d.id}-2`, preparedBy: PREPARER, reviewer: REVIEWER, project: PROJECT })), { knownReviewersOnly: true, asOf: '2026-01-15T00:00:01Z' });
-    assert.deepEqual([good.rightsReviewers, good.sync.added], [{ refused: {}, unproven: 0 }, 1]);
+    assert.deepEqual([good.rightsReviewers, good.sync.added], [{ refused: {}, unproven: 0, unsigned: 3, refusedSignatures: {} }, 1]);
     assert.equal(kept(), 3);
     assert.ok(![refused.text, good.text].some((t) => t.includes(REVIEWER) || t.includes('SYNTHETIC')));
   } finally { rmSync(home, { recursive: true, force: true }); }

@@ -20,6 +20,7 @@ export type PairTrust = {
   project: string; policyVersion: string; directory: Directory; clock: Clock;
   signatureRefusal: (proof: unknown, expected: { purpose: Purpose; digest: string; principalId: string }) => string | null;
   /** Reviews that the operator no longer accepts, by digest. */ withdrawn?: ReadonlySet<string>;
+  /** What a rights decision has to show here. Without it, unknown names and unsigned decisions are only counted. */ rights?: 'known' | 'signed';
 };
 export type PairContext = { register: string; scope: string; purpose: string; asOf: string };
 export type PairRefusal =
@@ -109,9 +110,9 @@ function refusal(x: unknown, t: PairTrust | null, at: PairContext): PairRefusal 
   return null;
 }
 
-export type TrustFile = { schemaVersion: 'intake-reviewers/1'; policyVersion: string; directory: unknown; revokedKeys: string[]; revokedPrincipals: string[]; withdrawnReviews: string[] };
+export type TrustFile = { schemaVersion: 'intake-reviewers/1'; policyVersion: string; directory: unknown; revokedKeys: string[]; revokedPrincipals: string[]; withdrawnReviews: string[]; /** Demanded of every approval of a right. */ rightsDecisions?: 'known' | 'signed' };
 const words = { type: 'array', items: text };
-const trustShape = compileSchema(closed({ schemaVersion: { const: 'intake-reviewers/1' }, policyVersion: text, directory: { type: 'object' }, revokedKeys: words, revokedPrincipals: words, withdrawnReviews: words }));
+const trustShape = compileSchema(closed({ schemaVersion: { const: 'intake-reviewers/1' }, policyVersion: text, directory: { type: 'object' }, revokedKeys: words, revokedPrincipals: words, withdrawnReviews: words, rightsDecisions: { enum: ['known', 'signed'] } }, ['rightsDecisions']));
 /** The operator's list of reviewers for a program without a policy engine. `pin` is its digest, which the host sets apart from the file. */
 export function openTrust(bytes: Buffer, pin: string, digestOfBytes: (b: Buffer) => string, clock: Clock): PairTrust {
   if (!pin || digestOfBytes(bytes) !== pin) throw new IntakeError('the list of reviewers is not the one that the host approved');
@@ -119,7 +120,7 @@ export function openTrust(bytes: Buffer, pin: string, digestOfBytes: (b: Buffer)
   if (trustShape(f).length) throw new IntakeError('the list of reviewers is malformed');
   const directory = parseDirectory(f.directory), gone = { key: new Set(f.revokedKeys), principal: new Set(f.revokedPrincipals) };
   return {
-    project: directory.project, policyVersion: f.policyVersion, directory, clock, withdrawn: new Set(f.withdrawnReviews),
+    project: directory.project, policyVersion: f.policyVersion, directory, clock, withdrawn: new Set(f.withdrawnReviews), ...(f.rightsDecisions ? { rights: f.rightsDecisions } : {}),
     signatureRefusal: (proof, e) => attestationRefusal(proof, { ...e, directory, nowMs: clock.nowMs(), skewMs: 0, isRevoked: (type, id) => gone[type].has(id) }),
   };
 }

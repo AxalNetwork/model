@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError } from '#shared';
-import { changeSummary, checkRightsReviewers, DriveAccessError, GoogleContentReader, GoogleReader, openExport, openPairReviews, privateFile, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
+import { changeSummary, DriveAccessError, GoogleContentReader, GoogleReader, openExport, openPairReviews, privateFile, readPrivate, readXlsx, rightsIn, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { EvidenceStore } from './store.ts';
 import { removeDenied, syncResearch } from './sync.ts';
@@ -30,7 +30,7 @@ async function main(argv: string[]): Promise<number> {
     store.purge(cfg.revocations ?? [], now());
     const denied = removeDenied(store, { decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, now: now() });
     // The config is read again for every check, so a withdrawal written to it during the run counts.
-    const authority: Authority = { decisions: () => { const c = read(); return checkRightsReviewers(c.decisions ?? [], by?.trust ?? null, c.knownReviewersOnly).decisions; }, revocations: () => read().revocations ?? [], now };
+    const authority: Authority = { decisions: () => { const c = read(); return rightsIn(c, by?.trust ?? null).decisions; }, revocations: () => read().revocations ?? [], now };
     const bytes = readPrivate(register), tabs = bytes[0] === 0x50 ? readXlsx(bytes) : JSON.parse(bytes.toString('utf8')).tabs;
     let run: ReturnType<typeof runIntake> & { notOpened?: Record<string, number> }, reader: ContentReader;
     if (v.export) { const e = openExport(v.export); run = runExport(tabs, cfg, e, authority, by); reader = e.reader; } else {
