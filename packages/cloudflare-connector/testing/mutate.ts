@@ -4,6 +4,7 @@
  *
  *   node packages/cloudflare-connector/testing/mutate.ts                 all of them
  *   node packages/cloudflare-connector/testing/mutate.ts '<what>' ...    only these
+ *   node packages/cloudflare-connector/testing/mutate.ts --check         only whether each still fits the code
  */
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -37,7 +38,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a named listing gives a cursor', C, 'if (listed) state = null;', ''],
   ['a named listing reads one page only', C, 'while (listed && state && items.length < scope.length)', 'while (false)'],
   ['a timeout does not end the call', C, 'response = await Promise.race([exchange, stopped]);', 'response = await exchange;'],
-  ['a late credential is used', C, "if (stop.signal.aborted) return refuse(why);\n        // One admission is one request, also when a provider of credentials calls this twice or too late.\n        if (!mine.dispatch()) return refuse('INTERNAL');", 'mine.dispatch();'],
+  ['a late credential is used', C, "        if (stop.signal.aborted) return refuse(why);\n        mine.dispatch();", '        mine.dispatch();'],
   ['the number of calls is not limited', C, "if (running >= limits.maxConcurrent) refuse('BUSY', 1000);", ''],
   ['a slot is never freed', C, 'if (held) running -= 1;', ''],
   ['a failed envelope passes', C, "return answer['success'] === false ? refuse('PROVIDER_REFUSED', null, codes) : refuse('RESPONSE_DRIFT');", 'return answer;'],
@@ -124,8 +125,8 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a connector starts without a budget', C, "throw new AxalError('BUDGET_REQUIRED', 'a connector does not start without a request budget');", ';'],
   ['a refused budget is ignored', C, "if (!place.ok) { used.refusal = place.code; return refuse('BUDGET_EXHAUSTED'); }\n    const { id } = place;", "const id = place.ok ? place.id : '';"],
   ['a new attempt is not admitted', C, 'signal, () => admit(attempt)); }', "signal, () => (attempt === 1 ? admit(attempt) : { dispatch: () => true, answered() {}, end() {} })); }"],
-  ['a next page is not admitted', C, '(attempt) => takeTicket(r, receipt, page, attempt, used)', '(attempt) => (page === 1 ? takeTicket(r, receipt, page, attempt, used) : { dispatch: () => true, answered() {}, end() {} })'],
-  ['one admission sends twice', C, "if (!mine.dispatch()) return refuse('INTERNAL');", 'mine.dispatch();'],
+  ['a next page is not admitted', C, '(attempt) => takeTicket(op, r, receipt, page, attempt, used)', '(attempt) => (page === 1 ? takeTicket(op, r, receipt, page, attempt, used) : { dispatch() {}, answered() {}, end() {} })'],
+  ['one admission sends twice', C, "if (over || begun) refuse('INTERNAL');", ''],
   ['a lost answer gives its place back', C, "outcome = 'unknown'; used.requests += 1;", 'used.requests += 1;'],
   ['a budget is not settled', C, 'budget.settle(id, outcome);', ''],
   ['a budget fault is tried again', C, "used.refusal = 'BUDGET_UNAVAILABLE'; return refuse('INTERNAL');", "used.refusal = 'BUDGET_UNAVAILABLE'; throw new Error('x');"],
@@ -157,7 +158,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['the limit forgets the cursor', Y, "digest, nextCursor: this.#box.seal({ next: longest, expiresAt }, context) }", 'digest, nextCursor: null }'],
   ['a page may have more tools', Y, 'limits.maxTools ?? Infinity', 'Infinity'],
   ['a cursor opens without pages', Y, 'if (cursor !== undefined && (!limits ||', 'if (cursor !== undefined && ('],
-  ['a tool outside the task can be called', N, 'offered(connector, options).find(', "offered(connector, options.pins ? { pins: options.pins } : {}).find("],
+  ['a tool outside the task can be called', N, 'offered(connector, options, name)[0]', 'offered(connector, options.pins ? { pins: options.pins } : {}, name)[0]'],
   ['a list over its limit is given', N, 'if (choice.maxBytes !== undefined && bytes > choice.maxBytes)', 'if (false)'],
   ['one approval serves many reads', G, ' && grant.maxUses !== 1)', ' && false)'],
   ['a grant for many reads is shown', G, 'return grant.maxUses === 1 && ', 'return '],
@@ -276,6 +277,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
+process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
 const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
@@ -298,6 +300,7 @@ try {
   // Before anything slow runs: a mutation that no longer fits the code would test nothing.
   const stale = MUTANTS.filter(([, file, from]) => readFileSync(join(root, 'packages/cloudflare-connector', file), 'utf8').split(from).length !== 2);
   if (stale.length) throw new Error(`these mutations do not match exactly one place: ${stale.map(([what]) => what).join('; ')}`);
+  if (process.argv.includes('--check')) { console.log(`${MUTANTS.length} mutations fit the code`); process.exit(0); }
   if (!(await run(copy('original')))) throw new Error('the tests fail without any mutation');
   const only = process.argv.slice(2);
   const queue = MUTANTS.map((m, i) => ({ m, i })).filter(({ m }) => !only.length || only.includes(m[0]));
@@ -310,11 +313,11 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));
   console.log(`${total - survived.length} of ${total} mutants were caught`);
   for (const what of survived) console.log(`survived: ${what}`);
   process.exitCode = survived.length ? 1 : 0;
-} finally { rmSync(work, { recursive: true, force: true }); }
+} catch (error) { console.error(String((error as Error).message)); process.exitCode = 1; }

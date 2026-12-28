@@ -146,6 +146,12 @@ test('one admission is one request, also when a credential provider calls back t
   twice.w.credentials.withCredential = async (ref, use) => { await real(ref, use); return real(ref, use); };
   assert.equal(code(await twice.connector.invoke('workers.list', list)), 'INTERNAL');
   assert.equal(twice.w.mock.sent.length, 1);
+  // The credential arrives in the moment of the cancellation, before the call has given its place back.
+  const moment = limited(5), stop = new AbortController();
+  moment.w.credentials.withCredential = <T>(_: string, use: (credential: string) => Promise<T>) => new Promise<T>((resolve, reject) => { stop.signal.addEventListener('abort', () => { use('synthetic-credential-alpha').then(resolve, reject); }); });
+  const asked = moment.connector.invoke('workers.list', list, { signal: stop.signal });
+  setTimeout(() => stop.abort(), 5);
+  assert.deepEqual([code(await asked), moment.w.mock.sent.length, moment.view()?.notSent], ['CANCELLED', 0, 1]);
   const late = limited(5);
   let after: Promise<unknown> = Promise.resolve();
   late.w.credentials.withCredential = async (ref, use) => { after = new Promise((r) => setTimeout(r, 5)).then(() => real(ref, use)); throw new Error('gave up'); };

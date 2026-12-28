@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { assertSeparated, coreOperations, createHttpTransport, createRegistry, operationProblem, parseProfile, type Field, type Operation, type ProjectProfile } from '../index.ts';
@@ -146,4 +148,10 @@ test('drift is found in a path, a permission, a type, a limit and a missing oper
   const edits: ((g: any) => void)[] = [(g) => { g['x-api-token-group'] = ['New Group Read']; }, (g) => { g.deprecated = true; }, (g) => { g.parameters[1].schema.maximum = 100; }, (g) => { g.responses[200].content['application/json'].schema.allOf[1].properties.result.items.properties.title.type = 'integer'; }, (g) => { delete g.responses[200].content['application/json'].schema.allOf[1].properties.result.items.properties.id; }];
   for (const edit of edits) assert.equal(drift(base, extract(doc(edit), 'b', only)).length, 1);
   assert.throws(() => extract(doc((g: any) => { g.operationId = 'renamed'; }), 'b', only), /no GET operation/);
+});
+
+test('each mutation still fits the code, so none of them tests nothing', () => {
+  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('./mutate.ts', import.meta.url)), '--check'], { encoding: 'utf8' });
+  assert.deepEqual([r.status, r.stderr], [0, '']);
+  assert.match(r.stdout, /^\d+ mutations fit the code\n$/);
 });
