@@ -116,13 +116,15 @@ function routesOf(graph: GraphQueries, symbol: string, limit: number): { routes:
 }
 
 /** The changes a problem comes from: those of its table and column first, then those of its table. */
-function causes(problem: { table: string | null; column: string | null; kind: Problem['kind'] }, changes: SchemaDifference[]): SchemaDifference[] {
+function causes(problem: { table: string | null; column: string | null; kind: Problem['kind']; among?: string[] | undefined; via?: string | undefined }, changes: SchemaDifference[]): SchemaDifference[] {
   const names = new Set((problem.column ?? '').split(', '));
-  const at = changes.filter((change) => (problem.table === null || change.table === problem.table || change.to === problem.table) && change.kind !== 'table-added');
+  const at = changes.filter((change) => (problem.table === null ? !problem.among || problem.among.includes(change.table) || problem.among.includes(change.to ?? '') : change.table === problem.table || change.to === problem.table) && change.kind !== 'table-added');
   const exact = at.filter((change) => (change.name !== null && (names.has(change.name) || (change.to !== null && names.has(change.to)))) || (problem.column === null && change.name === null));
   if (exact.length) return exact;
-  const kinds: Partial<Record<Problem['kind'], SchemaChangeKind[]>> = { 'conflict-target-missing': ['unique-dropped'], 'insert-count': ['column-added', 'column-dropped'], 'index-missing': ['index-dropped', 'unique-dropped'], 'insert-omits-required': ['column-added', 'not-null-added', 'default-removed'], 'table-missing': ['table-dropped', 'table-renamed'] };
-  return at.filter((change) => kinds[problem.kind]?.includes(change.kind) ?? change.kind.startsWith('column'));
+  const kinds: Partial<Record<Problem['kind'], SchemaChangeKind[]>> = { 'conflict-target-missing': ['unique-dropped'], 'insert-count': ['column-added', 'column-dropped'], 'index-missing': ['index-dropped', 'unique-dropped'], 'parent-missing': ['table-dropped', 'table-renamed'], 'view-write': ['view-added', 'trigger-dropped'], 'view-circular': ['view-added', 'view-changed', 'table-renamed'], 'column-count': ['column-added', 'column-dropped', 'view-changed'], 'insert-omits-required': ['column-added', 'not-null-added', 'default-removed'], 'table-missing': ['table-dropped', 'table-renamed'] };
+  const near = at.filter((change) => kinds[problem.kind]?.includes(change.kind) ?? change.kind.startsWith('column'));
+  // What is written in a new or changed view or trigger comes with it, also when the table that it names never changed.
+  return near.length ? near : changes.filter((change) => ['view-added', 'view-changed', 'trigger-added', 'trigger-changed'].includes(change.kind) && problem.via === `${change.kind.split('-')[0]} ${change.name}`);
 }
 
 const SAY: Record<Problem['kind'], (problem: Problem) => string> = {
@@ -131,6 +133,12 @@ const SAY: Record<Problem['kind'], (problem: Problem) => string> = {
   'insert-omits-required': (one) => `adds a row to ${one.table} without ${one.column}, which is required and has no default`,
   'insert-count': (one) => `adds a row to ${one.table} without naming columns, and the number of values no longer fits`,
   'conflict-target-missing': (one) => `uses ON CONFLICT(${one.column}) on ${one.table}, and no unique key covers it`,
+  'column-ambiguous': (one) => `names ${one.column}, which ${one.among && one.among.length > 1 ? `${one.among.join(' and ')} have` : 'more than one table has'}`,
+  'column-count': (one) => `joins or names results${one.table ? ` of ${one.table}` : ''} with another number of columns`,
+  'generated-write': (one) => `writes ${one.table}.${one.column}, which is generated`,
+  'view-write': (one) => `writes to the view ${one.table}, and no trigger takes the write`,
+  'view-circular': (one) => `reads the view ${one.table}, which reads itself`,
+  'parent-missing': (one) => `writes a row with a key to ${one.table}, which is not there, and SQLite refuses it if the database enforces foreign keys, as D1 does`,
   'index-missing': (one) => `asks for an index of ${one.table ?? 'a table'} that is not there`,
 };
 
@@ -172,7 +180,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       const ref = one.origin ? to.sources.origin(one.origin) : null;
       if (old && one.code !== 'baseline-unknown') continue;
       gap(one.code, one.detail, ref);
-      if (one.code === 'unsupported-sql' || one.code === 'does-not-apply') out.drafts.push({ class: one.code === 'unsupported-sql' ? 'unsupported' : 'definite', changes: [], database: rule.database, worker: 'candidate', schema: 'candidate', what: one.code === 'unsupported-sql' ? `${one.detail}: what it does to ${one.table ?? 'the schema'} is not known` : `the migration does not apply: ${one.detail}`, consumer: { symbol: one.origin!.path, ref: ref!, kind: 'migration', role: null, text: null }, definition: ref });
+      if (one.code === 'unsupported-sql' || one.code === 'does-not-apply' || one.code === 'may-not-apply') out.drafts.push({ class: one.code === 'unsupported-sql' ? 'unsupported' : one.code === 'does-not-apply' ? 'definite' : 'probable', changes: [], database: rule.database, worker: 'candidate', schema: 'candidate', what: one.code === 'unsupported-sql' ? `${one.detail}: what it does to ${one.table ?? 'the schema'} is not known` : `the migration ${one.code === 'does-not-apply' ? 'does not apply' : 'may not apply'}: ${one.detail}`, consumer: { symbol: one.origin!.path, ref: ref!, kind: 'migration', role: null, text: null }, definition: ref });
     }
     const differences = diffSchemas(from.schema, to.schema);
     const idOf = new Map(differences.map((change) => [change, digestOf([rule.database, change.kind, change.table, change.name, change.to]).slice(7, 19)]));
@@ -203,7 +211,8 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       const why = cls_ === cls ? '' : consumer.binding === 'unknown' ? '. The database it goes to is not written beside it' : `. ${rewritten.get(table!)} was edited, so an existing database may differ`;
       out.drafts.push({ class: cls_, changes: by.map((change) => idOf.get(change)!).sort(), database: rule.database, worker: one.side, schema, what: `${what}${why}`, consumer: { symbol: consumer.symbol, ref, kind: 'statement', role, text: squeeze(consumer.text) }, definition: by[0] ? refOf(by[0]) : null });
     };
-    const key = (problem: Problem): string => `${problem.kind} ${problem.table} ${problem.column}`;
+    const key = (problem: Problem): string => `${problem.kind} ${problem.table} ${problem.column} ${problem.via ?? ''}`;
+    const say = (problem: Problem): string => `${SAY[problem.kind](problem)}${problem.via ? `, in the ${problem.via}` : ''}`;
     const seen = new Map<string, [StatementCheck, StatementCheck]>();
     const checked = (text: string): [StatementCheck, StatementCheck] => {
       let both = seen.get(text);
@@ -221,7 +230,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
           if (!by.length) continue;
           // SQLite rewrites nothing in code, so a use is lost with the name.
           const use = good.uses.find((item) => item.column === problem.column && item.at.start === problem.at.start);
-          report(one, schema, consumer, consumer.place(problem.at.start, problem.at.end), problem.certainty, problem.table, use?.role ?? null, SAY[problem.kind](problem), by);
+          report(one, schema, consumer, consumer.place(problem.at.start, problem.at.end), problem.certainty, problem.table, use?.role ?? null, say(problem), by);
         }
       };
       compare('candidate', now, old);
@@ -257,6 +266,10 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       const met = fits.tables.map((item) => item.name).filter((name) => tables.has(name));
       const lost = differences.filter((change) => ['column-dropped', 'column-renamed', 'type-changed'].includes(change.kind));
       if (fits.stars.some((name) => lost.some((change) => change.table === name))) starred[one.side].push({ symbol: consumer.symbol, tables: fits.stars });
+      // A piece of SQL, or a change of the schema in code, was not read. When it names a changed table, that is said.
+      const near = fits.unread.length ? [...tables].filter((name) => !met.includes(name) && new RegExp(`\\b${name.replace(/[^\w]/g, '\\$&')}\\b`, 'i').test(consumer.text)) : [];
+      const about = differences.filter((change) => near.includes(change.table) && !['table-added', 'index-added', 'index-dropped'].includes(change.kind));
+      if (about.length) report(one, 'candidate', consumer, consumer.whole, 'unknown', null, null, `names ${[...new Set(about.map((change) => change.table))].join(', ')} in a text that was not read: ${fits.unread.join(', ')}`, about);
       if (met.length && fits.partial) {
         const hidden = differences.filter((change) => met.includes(change.table) && (change.kind.startsWith('column-') || change.kind === 'type-changed') && change.kind !== 'column-added' && !fits.uses.some((use) => use.table === change.table && use.column === change.name));
         if (hidden.length) report(one, 'candidate', consumer, consumer.whole, 'unknown', null, null, `uses ${[...new Set(hidden.map((change) => change.table))].join(', ')}, and part of its text is put together at run time, so it may name ${hidden.map((change) => change.name).join(', ')}`, hidden);
@@ -305,10 +318,10 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       const known = from.schema.attached.get(`${item.kind}:${item.name}`);
       const before = known ? new Set(checkStatement(known.body, from.schema, { table: known.table }).problems.map(key)) : new Set<string>();
       for (const problem of checkStatement(item.body, to.schema, { table: item.table }).problems) {
-        if (before.has(key(problem)) || item.renamed.some((rename) => rename.from === problem.column || rename.from === problem.table)) continue;
-        const by = causes(problem, differences);
+        if (before.has(key(problem))) continue;
+        const by = causes({ ...problem, via: problem.via ?? `${item.kind} ${item.name}` }, differences);
         if (!by.length) continue;
-        out.drafts.push({ class: problem.certainty, changes: by.map((change) => idOf.get(change)!).sort(), database: rule.database, worker: 'both', schema: 'candidate', what: `${item.kind} ${item.name} ${SAY[problem.kind](problem)}`, consumer: { symbol: item.origin.path, ref: to.sources.origin(item.origin), kind: item.kind as 'view' | 'trigger', role: null, text: squeeze(item.body) }, definition: refOf(by[0]!) });
+        out.drafts.push({ class: problem.certainty, changes: by.map((change) => idOf.get(change)!).sort(), database: rule.database, worker: 'both', schema: 'candidate', what: `${item.kind} ${item.name} ${say(problem)}`, consumer: { symbol: item.origin.path, ref: to.sources.origin(item.origin), kind: item.kind as 'view' | 'trigger', role: null, text: squeeze(item.body) }, definition: refOf(by[0]!) });
       }
     }
     for (const change of differences) {
