@@ -54,6 +54,9 @@ npm run check
 | Forged or missing signature, same controller, withdrawn key, review or decision, missing rights, stale symbol | Met on synthetic data, with the real policy engine | `signed.test.ts` |
 | Holdout guard missing, silent, unsigned, stale, or about another set, policy or candidate | Met on synthetic data | `holdout-port.test.ts` |
 | All of it wired together | Met on synthetic data | `signedMemory`, in `holdout-port.test.ts` |
+| Whoever wrote a lesson or its change cannot admit it, or settle a conflict about it, through another account of the same controller; a controller that changes later; a missing entry (**new**) | Met on synthetic data, with the real policy engine | `signed.test.ts` |
+| Whoever built a generation cannot approve it through another account of the same controller, now or later; an unknown builder is refused (**new**) | Met on synthetic data, with the real policy engine | `signed.test.ts` |
+| After a restart: rights that ran out by themselves, reverted fix, replaced decision, symbol of an older graph (**new**) | Met on synthetic data | `signed.test.ts` |
 | Reverted, rejected or unmerged change, replaced decision, replaced or missing document (**new**) | Met on synthetic data | `code-state.test.ts`, `experience.test.ts` |
 | The host can name each holdout question before it is asked (**new**) | Met on synthetic data | `holdoutQuestion`, in `holdout-port.test.ts` |
 | The integration test uses the new `Trust` | Done by Session 01 in [PR 79](https://github.com/AxalNetwork/model/pull/79) | `test/integration/knowledge.test.ts` there |
