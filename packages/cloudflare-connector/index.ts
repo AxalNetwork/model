@@ -17,5 +17,6 @@ export { nodeIdOf, readInventory, reconcile, staleSources, type Conflict, type C
 export { compareInventories, impactOf, reconcileBindings, unreferenced, type BindingState, type Doubt, type Impact, type IntendedBinding, type InventoryDifference, type NodeChange, type Unreferenced } from './inventory/relations.ts';
 export { callTool, functionTools, localSystemRule, runFunctionCall, TASKS, toolName, toolPin, toolPins, toolsOf, type FunctionTool, type Task, type Tool, type ToolChoice, type ToolPins, type ToolResult } from './mcp/tools.ts';
 export type { DiscoveryLimits } from './mcp/discovery.ts';
+export { PROFILE_SELECTOR, selectTools, type Intent, type ProfileOptions, type ToolProfile } from './mcp/profile.ts';
 export { McpSession, type McpOptions } from './mcp/server.ts';
 export { serveStdio, type StdioOptions, type StdioReport } from './mcp/stdio.ts';

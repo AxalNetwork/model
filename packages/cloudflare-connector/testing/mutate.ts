@@ -11,7 +11,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts', E = 'tools/qualification.ts', B = 'tools/replay.ts', B2 = 'mcp/stdio.ts', F = 'security/state-file.ts', O = 'security/policy.ts';
+const Q = 'security/quota.ts', L = 'host/ledger-port.ts', A = 'security/access.ts', N = 'mcp/tools.ts', G = 'host/engine-port.ts', Y = 'mcp/discovery.ts', C = 'architecture/connector.ts', P = 'security/profile.ts', R = 'security/response.ts', K = 'security/cursor.ts', H = 'transport/http.ts', M = 'mcp/server.ts', D = 'architecture/define.ts', I = 'inventory/inventory.ts', T = 'security/rate.ts', V = 'security/credentials.ts', X = 'security/vault.ts', J = 'architecture/host-records.ts', E = 'tools/qualification.ts', B = 'tools/replay.ts', B2 = 'mcp/stdio.ts', F = 'security/state-file.ts', O = 'security/policy.ts', W = 'mcp/profile.ts';
 /** What is broken, the file, the text to replace and its replacement. */
 const MUTANTS: readonly [string, string, string, string][] = [
   ['the input schema is not checked', C, "if (!validatorsOf(op).input(given)) refuse('INPUT_INVALID');", ''],
@@ -289,6 +289,20 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['the validator does not replay', B, 'if (digestOf(await rerun(b)) !== digestOf(b.seen)) fail(', 'if (false) fail('],
   ['a short key makes the stand-ins', B, 'if (key.byteLength < 32)', 'if (false)'],
   ['a jurisdiction that was not asked is no gap', I, 'if (!(j in r2)) coverageGaps.push(', 'if (false) coverageGaps.push('],
+  ['a choice goes over its limit', W, 'if (bytes + size <= maxBytes) {', 'if (bytes <= maxBytes) {'],
+  ['a choice stops at the first tool without room', W, 'else omitted.push(name);', 'else { omitted.push(name); break; }'],
+  ['a choice does not say what had no room', W, 'else omitted.push(name);', ''],
+  ['a named task is cut to its limit', W, 'if (bytes > maxBytes) tooLarge(bytes);', ''],
+  ['words leave the named task', W, '...(tasks ? { tasks } : {})', '...(tasks && text === undefined ? { tasks } : {})'],
+  ['any word is a sign', W, 'if (found.some((f) => f.named)) {', 'if (found.length) {'],
+  ['words that name nothing hide the tools', W, "basis = 'fallback'; choice = shape;", "basis = 'fallback'; choice = { ...shape, tools: [] };"],
+  ['a choice forgets the pins', W, '...(pins ? { pins } : {})', ''],
+  ['a choice forgets the form of the schemas', W, '...(outputSchemas === undefined ? {} : { outputSchemas })', ''],
+  ['a choice with no tool is no error', W, 'if (tools.length === 0) tooLarge(', 'if (false) tooLarge('],
+  ['a choice accepts any length of text', W, ' || text.length > MAX_TEXT', ''],
+  ['common words count', W, '.filter((w) => !COMMON.has(w)).map((w) => {', '.map((w) => {'],
+  ['the record does not cover the tools', W, 'digest: digestOf(profile), choice', "digest: digestOf(profile.selector), choice"],
+  ['a rare word counts like any other', W, 'Math.log(1 + (docs.length - df + 0.5) / (df + 0.5))', '1'],
   ['an unknown binding is no gap', I, 'if (!COVERED.has(String(b[\'type\'])))', 'if (false)'],
 ];
 
@@ -296,7 +310,7 @@ const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'security/credential-status', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'mcp/context', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'security/credential-status', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'mcp/context', 'mcp/profile', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -330,7 +344,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, /^(a token status|the status|a failed check is missing|the message has the reason|an audit that fails)/.test(what) ? 'security/credential-status' : /idle session/.test(what) ? 'security/host-state' : /starts with changed tools/.test(what) ? 'mcp/compatibility' : /task|short schema|limit of the context|size of the list|waited too long|late call|time limit/.test(what) && [N, Y, M, B2].includes(file) ? 'mcp/context' : /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === W ? 'mcp/profile' : /^(a token status|the status|a failed check is missing|the message has the reason|an audit that fails)/.test(what) ? 'security/credential-status' : /idle session/.test(what) ? 'security/host-state' : /starts with changed tools/.test(what) ? 'mcp/compatibility' : /task|short schema|limit of the context|size of the list|waited too long|late call|time limit/.test(what) && [N, Y, M, B2].includes(file) ? 'mcp/context' : /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

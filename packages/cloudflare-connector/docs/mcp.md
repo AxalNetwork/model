@@ -96,7 +96,8 @@ host makes it smaller with these settings, and a client can change none of them:
 | --- | --- |
 | Grant fewer operations | The best one. A tool that is not granted is not listed and cannot be called |
 | `tasks` | Only the tools of these tasks, as far as they are granted. `cloudflare_targets` is always there |
-| `tools` | The same with names of tools. With `tasks`, both are offered |
+| `selectTools` | Chooses `tools` from the words of a request. See [below](#tools-for-the-words-of-a-request) |
+| `tools` | The same as `tasks`, with names of tools. With `tasks`, both are offered |
 | `outputSchemas: false` | Leaves out every output schema. Results do not change |
 | `outputSchemas: 'compact'` | Keeps the name and type of every field, and leaves out lengths, fixed words and required fields. A client can still check a result with it |
 | `maxToolBytes` | A limit for all definitions together. If the list is larger, the server does not start, and nothing is cut |
@@ -183,10 +184,13 @@ node packages/cloudflare-connector/tools/discovery-bench.ts
 
 ### Which way for a small local model
 
-**Give it a task profile without output schemas.** In this comparison that takes about a tenth of the whole list, and the
-right tool is always there. It uses the 76 public questions of the [tool-choice test](../../../eval/connector/README.md)
-that need one tool with a standing grant. The six questions about D1 schemas need an approval for each read. A task profile
-here holds the tools that one of the four groups of questions needs, and the row shows the largest.
+**Leave out the output schemas, and offer only the tools for the work at hand.** If the host knows the work, use `tasks`. If it
+only has the words of a request, use [`selectTools`](#tools-for-the-words-of-a-request).
+
+The table uses the 76 public questions of the [tool-choice test](../../../eval/connector/README.md) that need one tool with a
+standing grant. The six questions about D1 schemas need an approval for each read. **The two rows "upper bound" are made from
+the right answers:** they hold the tools that one of the four groups of questions needs, and show the largest group. No host can
+know that before, so they say how small a list could be and not what a host gets.
 
 | Way | Definitions, bytes | Tokens, a guess | Largest answer, bytes | Requests for all | Until the right tool: requests, mean and most | Bytes, mean | Right tool shown | On the first page | Requests when a tool is withdrawn |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -196,19 +200,74 @@ here holds the tools that one of the four groups of questions needs, and the row
 | short output schemas | 54,051 | 13,500 to 18,000 | 54,383 | 1 | 1 and 1 | 54,383 | 100% | 100% | 1 |
 | no output schemas | 25,241 | 6,300 to 8,400 | 25,573 | 1 | 1 and 1 | 25,573 | 100% | 100% | 1 |
 | no output schemas, pages of 8 kB | 25,241 | 6,300 to 8,400 | 7,988 | 4 | 2.3 and 4 | 17,453 | 100% | 29% | 6 |
-| task profile, no output schemas | 8,680 | 2,200 to 2,900 | 9,012 | 1 | 1 and 1 | 7,143 | 100% | 100% | 1 |
-| task profile, function tools | 7,321 | 1,800 to 2,400 | 7,321 | 0 | 0 and 0 | 5,713 | 100% | 100% | 0 |
+| upper bound: only the right tools, no output schemas | 8,680 | 2,200 to 2,900 | 9,012 | 1 | 1 and 1 | 7,143 | 100% | 100% | 1 |
+| upper bound: only the right tools, function tools | 7,321 | 1,800 to 2,400 | 7,321 | 0 | 0 and 0 | 5,713 | 100% | 100% | 0 |
 
 - "Definitions" is what a model has to hold when its client passes on every tool. Pages do not make it smaller.
 - **A client that reads only the first page sees the right tool for a small part of the questions.** Do not use pages there.
 - The bytes are exact. The tokens are bytes divided by four and by three, and no tokenizer was used.
-- The right tool was there after 13 ms with a task profile, 61 ms with the whole list and 299 ms with pages of 8 kB, on
+- The right tool was there after 13 ms with the upper bound, 61 ms with the whole list and 299 ms with pages of 8 kB, on
   Node 22.24 and one computer. Each page checks all grants again.
 - When a tool is withdrawn after the first page, the next cursor fails and the list starts again. No finished list had it.
 - No model was called. Whether a model then picks the right tool is [issue #64](https://github.com/AxalNetwork/model/issues/64).
 
 ```bash
 node packages/cloudflare-connector/tools/small-model-bench.ts
+```
+
+### Tools for the words of a request
+
+Before it starts a server for one piece of work, a host can let the words of the request choose the tools. No model is asked:
+
+```ts
+const profile = await selectTools(connector, { text: request }, { maxBytes: 8000, outputSchemas: false });
+await serveStdio(connector, { input, output, ...profile.choice, discovery: { clock, maxBytes: profile.maxBytes } });
+```
+
+- **It reads** the words, or `tasks`, or both, the metadata of the tools that this caller may use now, and the limit. It compares
+  words, so it knows no synonyms and no other language.
+- **It only takes away.** Each list and each call still checks the grant, the profile, the pins and the credential. Words that ask for
+  more get nothing more. A tool that was not chosen cannot be called.
+- **`maxBytes`** is for the whole answer. A tool that has no room is in `omitted`, best first, and no schema is cut. With `tasks` alone,
+  all tools of the task have to fit, or the error is `PROFILE_TOO_LARGE` with the size.
+- **`basis: 'fallback'`** means that no word names a tool. The whole list then stays, in pages of at most `maxBytes`. A client
+  that reads only the first page sees part of it, so give such a client `tasks` instead.
+- **The record** names the version of the rules, the tools, the bytes, the digest of the list and its own digest. It has no word of the
+  request. The rules and tasks of a version are in `contracts/tool-profiles.json`.
+- **To turn it off,** leave out `profile.choice`. Nothing uses it by itself, and the usual list has not changed.
+
+**Use it for a client that reads one page or has little room.** A client that follows all pages sees every tool without it, and with it
+can miss one. How often the right tool was on the first page, for the 76 questions from above:
+
+| Limit, output schemas | Right tool on the first page: whole list | Chosen list | Worst group | On any page | Whole list kept | Tools on the first page, mean | First page, bytes, mean | Largest answer, bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8,000, none | 22 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 7.9 | 5,295 | 7,988 |
+| 16,000, none | 44 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 11.3 | 7,700 | 15,969 |
+| 8,000, short | 8 of 76 | 74 of 76 | platform, 15 of 16 | 75 | 1 | 4.9 | 6,648 | 7,987 |
+| 16,000, short | 20 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 7.6 | 10,551 | 15,997 |
+| 8,000, full | 6 of 76 | 73 of 76 | workers, 22 of 24 | 74 | 1 | 3.8 | 7,035 | 7,987 |
+| 16,000, full | 12 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 6.1 | 12,198 | 15,947 |
+
+These questions name products much as the registry does, so they flatter any comparison of words. For 24 requests in freer words
+(`testing/unseen-requests.json`), written after the rules and before the first run, it is weaker. Four have no read that answers them:
+
+| Limit, output schemas | Right tool on the first page: whole list | Chosen list | Worst group | On any page | Whole list kept | Tools on the first page, mean | First page, bytes, mean | Largest answer, bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 8,000, none | 7 of 20 | 12 of 20 | all, 12 of 20 | 19 | 12 | 9.1 | 6,037 | 7,988 |
+| 16,000, none | 13 of 20 | 15 of 20 | all, 15 of 20 | 19 | 12 | 15.7 | 10,872 | 15,969 |
+| 8,000, short | 1 of 20 | 7 of 20 | all, 7 of 20 | 19 | 12 | 4.7 | 6,367 | 7,849 |
+| 16,000, short | 6 of 20 | 11 of 20 | all, 11 of 20 | 19 | 12 | 8.5 | 11,900 | 15,825 |
+| 8,000, full | 1 of 20 | 7 of 20 | all, 7 of 20 | 19 | 12 | 3.9 | 7,172 | 7,969 |
+| 16,000, full | 3 of 20 | 9 of 20 | all, 9 of 20 | 19 | 12 | 6.1 | 12,349 | 15,604 |
+
+- With `outputSchemas: false` and 8 kB, 12 of these 20 kept the whole list, because no word named a tool.
+- One of the 20 lost its tool: "Which domains does this company own at the provider?" got the domains of Workers and not the zones.
+- No question lost a tool that was on the first page before.
+- The lists were fixed with a digest before the program read the labels. Other labels change the score and not one list.
+- **A tool that is visible is not yet a right choice.** Which tool a model then picks, and whether it refuses correctly, needs a model and was not measured.
+
+```bash
+node packages/cloudflare-connector/tools/profile-bench.ts
 ```
 
 ## Time limits
@@ -301,7 +360,7 @@ node --expose-gc packages/cloudflare-connector/tools/stdio-bench.ts
 | --- | --- |
 | A tool is missing | The grant, the profile or the credential does not cover it now. The list is made new for each request |
 | `TIMEOUT` | Try again, or ask for a smaller `pageSize`. See [Time limits](#time-limits) |
-| `TOOLS_TOO_LARGE` | The host chooses fewer `tasks`, or leaves out output schemas |
+| `TOOLS_TOO_LARGE`, `PROFILE_TOO_LARGE` | The host chooses fewer `tasks`, leaves out output schemas or raises the limit |
 | `RESULT_TOO_LARGE` | Ask for a smaller `pageSize` |
 | `RESPONSE_TOO_LARGE` | The host raises `maxMessageBytes`, offers fewer tools or sets `discovery` |
 | Answers stop | The client does not read its input. See [Slow clients](#slow-clients) |

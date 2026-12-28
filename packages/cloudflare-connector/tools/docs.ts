@@ -9,6 +9,7 @@ import { createHostRegistry, createRegistry, type Registry } from '../architectu
 import { hostOperations } from '../architecture/host-operations.ts';
 import { coreOperations, unsupported } from '../architecture/operations.ts';
 import { ERRORS, INTERFACE_VERSION, JURISDICTIONS, type Field, type Operation, type ResourceKind } from '../architecture/types.ts';
+import { profileManifest } from '../mcp/profile.ts';
 import { toolName, toolPins } from '../mcp/tools.ts';
 import * as client from '../index.ts';
 import * as hostOnly from '../host-only.ts';
@@ -34,6 +35,9 @@ export const PLAN = new URL('../contracts/qualification-programme.json', import.
 /** The tools as they were reviewed last. A host can give its server a part of them; see docs/mcp.md. */
 export const PINS = new URL('../contracts/tool-pins.json', import.meta.url);
 export const pins = (): string => `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, tools: toolPins(createRegistry(coreOperations).operations) }, null, 2)}\n`;
+/** The rules and tasks by which `selectTools` chooses. A test asks for a new version when they change. */
+export const PROFILES = new URL('../contracts/tool-profiles.json', import.meta.url);
+export const profiles = (): string => `${JSON.stringify(profileManifest(createRegistry(coreOperations).operations), null, 1)}\n`;
 /** The names that the package exports, by entry point. */
 export const EXPORTS = new URL('../contracts/public-exports.json', import.meta.url);
 const publicNames = (): string => `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, exports: Object.fromEntries(Object.entries({ '.': client, './host-only': hostOnly, './testing': kit }).map(([entry, m]) => [entry, Object.keys(m).sort()])) }, null, 2)}\n`;
@@ -161,7 +165,7 @@ export function checklist(report: Report): string {
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const report = publishedReport(systemClock.nowMs());
   const extract = JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract, plan = programme(extract);
-  const pages = [[PROGRAMME, programmePage(plan, summary(report))], [APPROVAL, approvalPage(plan, summary(report))], [PLAN, `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, digest: programmeDigest(plan), batches: batches(plan), entries: plan }, null, 1)}\n`], [REFERENCE, render(extract, report)], [CHECKLIST, checklist(report)], [PINS, pins()], [EXPORTS, publicNames()], [MATRIX, matrix(report)]] as const;
+  const pages = [[PROGRAMME, programmePage(plan, summary(report))], [APPROVAL, approvalPage(plan, summary(report))], [PLAN, `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, digest: programmeDigest(plan), batches: batches(plan), entries: plan }, null, 1)}\n`], [REFERENCE, render(extract, report)], [CHECKLIST, checklist(report)], [PINS, pins()], [PROFILES, profiles()], [EXPORTS, publicNames()], [MATRIX, matrix(report)]] as const;
   for (const [file, text] of pages) {
     if (!process.argv.includes('--check')) writeFileSync(file, text);
     else if (readFileSync(file, 'utf8') !== text) { console.error(`${file.pathname} is not current: run node packages/cloudflare-connector/tools/docs.ts`); process.exitCode = 1; }

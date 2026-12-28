@@ -22,7 +22,7 @@ export const questionsOf = (labels: readonly Label[]): { standing: Question[]; e
   return { standing: all.filter((q) => !EXACT.has(q.tool)), exact: all.filter((q) => EXACT.has(q.tool)).length };
 };
 const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
-type Setting = { name: string; maxBytes?: number; choice?: ToolChoice; /** A profile holds the tools that the questions of one family need. */ profile?: true; way?: 'functions' };
+type Setting = { name: string; maxBytes?: number; choice?: ToolChoice; /** Made from the labels: the tools that the questions of one family need. No host can know them, so this is a bound and not a way to offer tools. */ profile?: true; way?: 'functions' };
 const SETTINGS: readonly Setting[] = [
   { name: 'whole list' },
   { name: 'pages of 16 kB', maxBytes: 16_000 },
@@ -30,8 +30,8 @@ const SETTINGS: readonly Setting[] = [
   { name: 'short output schemas', choice: { outputSchemas: 'compact' } },
   { name: 'no output schemas', choice: { outputSchemas: false } },
   { name: 'no output schemas, pages of 8 kB', choice: { outputSchemas: false }, maxBytes: 8000 },
-  { name: 'task profile, no output schemas', choice: { outputSchemas: false }, profile: true },
-  { name: 'task profile, function tools', profile: true, way: 'functions' },
+  { name: 'upper bound: only the right tools, no output schemas', choice: { outputSchemas: false }, profile: true },
+  { name: 'upper bound: only the right tools, function tools', profile: true, way: 'functions' },
 ];
 export type Cost = {
   name: string;
@@ -52,7 +52,7 @@ export type Cost = {
 type Page = { names: string[]; bytes: number; ms: number };
 type Rpc = { result?: { tools: { name: string }[]; nextCursor?: string }; error?: unknown };
 
-async function pagesOf(connector: Connector, options: McpOptions, change?: () => void): Promise<{ pages: Page[]; requests: number }> {
+export async function pagesOf(connector: Connector, options: McpOptions, change?: () => void): Promise<{ pages: Page[]; requests: number }> {
   const session = new McpSession(connector, options);
   let pages: Page[] = [], requests = 0, cursor: string | undefined;
   const start = performance.now();
