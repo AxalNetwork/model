@@ -22,7 +22,7 @@ export type Finding = {
 };
 export type Contradiction = { question: string; /** The question of the second finding. */ other: string; a: string; b: string; kind: 'number' | 'polarity'; resolution: string; needsHuman: boolean };
 export type Merged = {
-  findings: Finding[]; contradictions: Contradiction[]; unanswered: string[]; rejected: { reader: string; question: string; reason: string }[]; needsHuman: string[];
+  findings: Finding[]; contradictions: Contradiction[]; unanswered: string[]; /** Questions on which the sources contradict each other and nothing settles it, whether or not a finding came of it. */ disputed: string[]; rejected: { reader: string; question: string; reason: string }[]; needsHuman: string[];
   /** Nobody has reviewed this. Agreement between readers does not change that. */
   trust: 'unreviewed'; counts: { reported: number; duplicates: number; distinctEvidence: number };
 };
@@ -45,13 +45,15 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
   const rejected: Merged['rejected'] = [], groups = new Map<string, { question: string; statement: string; citations: Map<string, Citation>; readers: Set<string> }>();
   let reported = 0, dropped = 0;
   const disputed = new Set<string>(), touched = new Set<string>();
+  // A search that refuses because two sources disagree has found something. Without this it would look like a question nobody could answer.
+  for (const { reader, report } of reports) for (const u of report.unanswered) if (u.reason === 'conflicting_evidence' && asked(reader, u.question)) disputed.add(u.question);
   for (const { reader, report } of reports) for (const f of report.findings) {
     reported++;
     const note = (reason: string) => rejected.push({ reader, question: f.question, reason }), drop = (reason: string) => { dropped++; note(reason); };
     if (!asked(reader, f.question)) { drop('question_not_assigned'); continue; }
     const q = questions.get(f.question)!, read = (id: string) => resolve(id, q);
-    const checked = f.citations.map((c) => ({ c, v: verifyClaim({ text: f.statement, citations: [c] }, read) })), good = checked.filter((x) => x.v.verdict === 'supported').map((x) => x.c);
-    if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, read).reason); continue; }
+    const checked = f.citations.map((c) => ({ c, v: verifyClaim({ text: f.statement, citations: [c] }, read, q.text) })), good = checked.filter((x) => x.v.verdict === 'supported').map((x) => x.c);
+    if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, read, q.text).reason); continue; }
     // A reader that cites a source against its own finding has found a dispute. It must not vanish with the citation.
     for (const { v } of checked) if (v.verdict !== 'supported') { note(v.reason); if (v.verdict === 'contradicted') disputed.add(f.question); }
     // A true quotation about something else proves nothing here. Without an index, every word of the question weighs the same.
@@ -81,9 +83,10 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
     if (!c) continue;
     contradictions.push({ question: a.question, other: b.question, a: a.id, b: b.id, kind: c.kind, resolution: c.resolution, needsHuman: c.resolution === 'unresolved' || qa.highRisk || qb.highRisk });
   }
+  const open = new Set([...disputed, ...contradictions.filter((c) => c.resolution === 'unresolved').flatMap((c) => [c.question, c.other])]);
   const answered = new Set(findings.map((f) => f.question));
   return {
-    findings, contradictions, unanswered: [...questions.keys()].filter((q) => !answered.has(q)).sort(), trust: 'unreviewed',
+    findings, contradictions, unanswered: [...questions.keys()].filter((q) => !answered.has(q)).sort(), disputed: [...open].sort(), trust: 'unreviewed',
     rejected: rejected.sort((a, b) => byText(canonicalize(a), canonicalize(b))),
     needsHuman: [...new Set([...contradictions.filter((c) => c.needsHuman).flatMap((c) => [c.question, c.other]), ...disputed, ...[...questions.values()].filter((q) => q.highRisk && !touched.has(q.id)).map((q) => q.id)])].sort(),
     counts: { reported, duplicates: reported - dropped - findings.length, distinctEvidence: new Set(findings.flatMap((f) => f.citations.map(place))).size },

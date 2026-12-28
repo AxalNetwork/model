@@ -155,3 +155,24 @@ test('a job cannot write its own receipt or hide its failure', { skip }, async (
   assert.ok(!answer.ok && answer.run && answer.signed);
   assert.deepEqual([answer.code, answer.run.exitCode, answer.signed.receipt.exitCode, answer.signed.receipt.actor.id], ['COMMAND_FAILED', 1, 1, 'tool:test-runner']);
 });
+
+test('a test has the name of the suite around it, also when a helper opened that suite', { skip }, async () => {
+  const w = await SandboxWorld.isolated(), file = 'a.test.mjs';
+  const id = await w.opened({}, snapshot({
+    'helper.mjs': "import test, { describe } from 'node:test'; export const group = (name, body) => describe(name, body); export const shared = () => test('shared', () => {});",
+    [file]: "import test from 'node:test'; import { group, shared } from './helper.mjs'; test('admins', () => {}); group('users', () => { test('adds', () => {}); shared(); }); test('last', () => {});",
+    'b.test.mjs': "import test, { describe } from 'node:test'; describe('b', () => { test('adds', () => {}); });",
+  }));
+  const said = async (name: string, of = file): Promise<string> => { const a = await w.run(id, { files: [file, 'b.test.mjs'], expected: [{ file: of, name }] }); return a.ok ? 'OK' : a.code; };
+  assert.deepEqual([await said('users > adds'), await said('last'), await said('b > adds', 'b.test.mjs')], ['OK', 'OK', 'OK']);
+  assert.deepEqual([await said('admins > adds'), await said('adds'), await said('users > last')], ['TESTS_NOT_PROVEN', 'TESTS_NOT_PROVEN', 'TESTS_NOT_PROVEN'], 'no such test exists');
+  await w.executor.destroy(id);
+});
+
+test('the limit of files holds for both writable folders together', { skip }, async () => {
+  const w = await SandboxWorld.isolated();
+  const { answer } = await w.job("import { writeFileSync } from 'node:fs'; let n = 0; for (const d of ['/tmp', '/out']) try { for (let i = 0; i < 100; i++) { writeFileSync(`${d}/${i}`, ''); n++; } } catch {} console.log('FILES ' + n);", { files: 20 });
+  assert.ok(answer.ok);
+  const made = Number(/FILES (\d+)/.exec(answer.run.output.stdout)?.[1]);
+  assert.ok(made > 0 && made <= 20, String(made));
+});

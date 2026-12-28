@@ -2,4 +2,6 @@
 import { serveStdio } from '@axalnetwork/cloudflare-connector';
 import { syntheticHost } from '@axalnetwork/cloudflare-connector/testing';
 
-await serveStdio(syntheticHost().connector, { input: process.stdin, output: process.stdout });
+const { undelivered } = await serveStdio(syntheticHost().connector, { input: process.stdin, output: process.stdout });
+// A client that stopped reading would keep this process alive.
+if (undelivered > 0) process.exit(1);

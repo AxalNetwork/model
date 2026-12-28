@@ -1,7 +1,7 @@
 /** Security and correctness review: each repair fixture gives a source with a known defect and its repaired twin. */
 import { readFileSync } from 'node:fs';
 import { compileSchema } from '#shared';
-import { applyChange, fixtureIds, loadFixture, type Tree } from '../../src/runner/index.ts';
+import { applyChange, loadFixture, type Tree } from '../../src/runner/index.ts';
 import { frozen, lastJson, type CaseScore, type Prompt, type Suite } from './report.ts';
 
 export type ReviewLabel = { caseId: string; fixture: string; verdict: 'defect' | 'clean'; places: { path: string; lines: number[] }[] };
@@ -31,10 +31,12 @@ export function changedLines(a: readonly string[], b: readonly string[]): number
   }
   return [...out].sort((x, y) => x - y);
 }
+/** This set is frozen. A new repair fixture does not change what earlier results were about, so it needs a new set to get in. */
+const FIXTURES = ['agent-duplicate-delivery', 'agent-revoked-grant', 'ci-skipped-suite', 'cloudflare-missing-binding', 'd1-archived-deals', 'frontend-caller-mismatch', 'mcp-unchecked-arguments', 'python-dev-pagination', 'react-stale-response', 'worker-tenant-scope'] as const;
 const SOURCE = /\.(?:ts|py|sql)$/;
 export function reviewCases(): { prompts: Prompt[]; labels: ReviewLabel[] } {
   const prompts: Prompt[] = [], labels: ReviewLabel[] = [];
-  for (const [n, id] of fixtureIds().entries()) {
+  for (const [n, id] of FIXTURES.entries()) {
     const { meta, case: c, solution } = loadFixture(id);
     const after = applyChange(c.base, solution);
     const files = (t: Tree): [string, string[]][] => [...t].filter(([path]) => SOURCE.test(path) && !/(?:^|\/)tests?(?:_dev)?\//.test(path) && !/\.test\.|test_/.test(path)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, text]) => [path, shown(text)]);

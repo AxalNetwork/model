@@ -42,7 +42,7 @@ gateway asks everything again for each request.
 | `profile_scope` | Can it use the right kind of local model, and only read where reading is enough? | `PROFILE_INCOMPATIBLE` |
 | `task` | Does the profile allow the task, and does it stand for the class of the gateway? | `TASK_NOT_ALLOWED`, `TASK_UNMAPPED` |
 | `policy` | Did the policy in force permit it? | `POLICY_NOT_ASKED`, `POLICY_CHANGED`, `POLICY_DENIED` |
-| `sources` | May every source be used? | `SOURCES_MISSING`, `SOURCE_DENIED`, `SOURCE_UNKNOWN` |
+| `sources` | May every source be used, and is it from this project and the current commit? | `SOURCES_MISSING`, `SOURCE_DENIED`, `SOURCE_UNKNOWN`, `SOURCE_OF_ANOTHER_PROJECT`, `SOURCE_STALE` |
 | `model` | Is it the registered local model, with current rights? | `MODEL_MISSING`, `MODEL_CHANGED`, `MODEL_HOSTED`, `RIGHTS_MISSING` |
 | `qualification` | Was exactly this model measured on this work and machine, reviewed, and is that current? | `QUALIFICATION_MISSING`, `_OF_ANOTHER_MODEL`, `_REJECTED`, `_EXPIRED`, `_NOT_REVIEWED` |
 | `route` | Does the gateway accept this work at all? | `ROUTE_DISABLED`, `ROUTE_OF_ANOTHER_PROFILE`, `SPECIALTY_UNKNOWN` |
@@ -50,6 +50,13 @@ gateway asks everything again for each request.
 **Venture workflow analysis today:** the planner has the profile `venture-workflow-analyst`, and its scope fits. Everything
 else is open. The gateway asks for `planning`, which is the name of no planner task, so somebody has to decide which task stands for it.
 Code never picks one. The route is switched off on purpose.
+
+### Assuming that `research` stands for `planning`
+
+S01 and S06 suggest `research` to the project owner. `rehearseMapping(input, 'research', clock)` shows what would remain: policy, sources, model,
+qualification and route. It is for scripted models only, and it refuses a registry with a real one. The real report stands beside it
+unchanged, `clear` is always false, and no mapping comes back that somebody could take for a decision. A mapping without the id of a decision
+(`dec_...`) counts as none.
 
 ### Switching it on later
 
