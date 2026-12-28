@@ -11,7 +11,7 @@ import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.t
 import { commandPaths, deployments } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/9';
+export const LINKER_VERSION = 'link/11';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -199,6 +199,10 @@ export class World {
       }
       if (external) return external;
     }
+    // A JavaScript module can have its types in a file beside it.
+    const types = /\.[cm]?js$/.test(path) ? path.replace(/\.([cm]?)js$/, '.d.$1ts') : null;
+    const typed = types && this.files.has(types) ? this.head(types)?.exports.find((entry) => entry.name === name) : undefined;
+    if (typed?.target) return this.target(types!, this.head(types!)!, typed.target);
     if (/\.(?:json|css|svg|png|jpe?g|webp|md|sql|html|txt|woff2?|wasm)$/.test(path)) return `F${path}`;
     return NO('the module does not export this name');
   }
