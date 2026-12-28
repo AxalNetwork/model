@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test, { type TestContext } from 'node:test';
 import { AxalError, digestOf, openDatabase, type Decision } from '#shared';
 import { HOUR } from '../../security/testing.ts';
@@ -155,9 +156,52 @@ test('a person can stop a run, and the approval is used', async (t) => {
   await assert.rejects(f.with((h) => h.run('candidate')), code('APPROVAL_SPENT'));
 });
 
+test('a run is handed over with the signed files it began with, also after later ones took their place', async (t) => {
+  const f = world(t); f.seal(); const a = await f.ready(); await run(f);
+  f.w.clock.advance(1000); const file = (n: string): string => readFileSync(join(f.home, n), 'utf8'), old = ['rights.json', 'gates.json', 'approvals/candidate.json'].map(file), { subject } = (JSON.parse(old[0]!) as { decision: Decision }).decision;
+  f.put('host', 'rights.json', f.w.decide({ kind: 'Artifact', id: subject.id, digest: subject.digest }, { id: 'dec_laterrights', decisionType: 'rights', actions: ['rights.store'], requestedBy: 'agent:benchmark', expiresAt: f.w.now(47 * HOUR) } as never));
+  f.signGates({ approvalId: 'dec_gates0002' }); f.put('host', 'approvals/candidate.json', { later: true });
+  assert.ok(['rights.json', 'gates.json', 'approvals/candidate.json'].every((n, i) => file(n) !== old[i]), 'all three were replaced');
+  await f.handOver(a.task.id, 'candidate');
+  assert.deepEqual(['rights', 'gates', 'approval'].map((n) => JSON.parse(file(`handover/${a.task.id}/${n}.json`)) as unknown), old.map((x) => JSON.parse(x) as unknown));
+  assert.deepEqual(f.grader().grade(f.pack, f.read, f.by).grade.unconfirmed, []);
+});
+
+test('files that were exchanged in the folder of a run are not handed over', async (t) => {
+  const f = world(t), a = await f.ready(); await run(f); const at = `runs/${a.task.id}`, was = readFileSync(join(f.home, at, 'rights.json')), rights = JSON.parse(was.toString('utf8')) as { decision: object };
+  f.put('host', `${at}/rights.json`, { ...rights, decision: { ...rights.decision, id: 'dec_another00' } }); await assert.rejects(f.with((h) => h.handover(a.task.id)), code('RIGHTS_CHANGED')); writeFileSync(join(f.home, at, 'rights.json'), was);
+  assert.ok(!existsSync(join(f.home, 'handover')), 'nothing was begun'); await f.with((h) => h.handover(a.task.id));
+});
+
+test('rights that are exchanged while the run begins stop it before the first question', async (t) => {
+  const f = world(t); await f.ready(); const { subject } = (JSON.parse(readFileSync(join(f.home, 'rights.json'), 'utf8')) as { decision: Decision }).decision;
+  const adapter: typeof f.runtime.adapter = (...x) => { f.put('host', 'rights.json', f.w.decide({ kind: 'Artifact', id: subject.id, digest: subject.digest }, { id: 'dec_laterrights', decisionType: 'rights', actions: ['rights.store'], requestedBy: 'agent:benchmark', expiresAt: f.w.now(47 * HOUR) } as never)); return f.runtime.adapter(...x); };
+  const { receipt } = await f.with((h) => h.run('candidate'), { runtime: { ...f.runtime, adapter } });
+  assert.deepEqual([receipt.state, receipt.code, receipt.counts.notRun, f.seen.length], ['broken', 'RIGHTS_CHANGED', 3, 0]);
+});
+
+test('an interrupted hand-over can be repeated, and a folder with the name of a run is always whole', async (t) => {
+  const f = world(t), a = await f.ready(); await run(f); const partial = join(f.home, 'handover', `partial-${a.task.id}`), whole = join(f.home, 'handover', a.task.id);
+  const result = join(f.home, 'runs', a.task.id, 'result.json'), text = readFileSync(result); chmodSync(result, 0o644);
+  await assert.rejects(f.with((h) => h.handover(a.task.id)), code('PLACE_REFUSED')); assert.deepEqual([existsSync(partial), existsSync(whole)], [true, false]);
+  chmodSync(result, 0o600); f.put('host', `handover/partial-${a.task.id}/result.json`, { half: true });
+  await f.with((h) => h.handover(a.task.id)); assert.deepEqual([existsSync(partial), existsSync(join(whole, 'receipt.json'))], [false, true]); assert.deepEqual(JSON.parse(readFileSync(join(whole, 'result.json'), 'utf8')), JSON.parse(text.toString('utf8')));
+  // A link in its place is refused, and what it leads to stays.
+  rmSync(whole, { recursive: true }); symlinkSync(join(f.home, 'runs'), partial); await assert.rejects(f.with((h) => h.handover(a.task.id)), code('PLACE_REFUSED')); assert.ok(existsSync(result));
+});
+
+test('a withdrawal in the state of the host that cannot be checked stops the grader', async (t) => {
+  const f = world(t), a = await f.ready(); await run(f); f.put('host', 'revocations/other.json', f.w.revocation({ type: 'decision', id: 'dec_unrelated0' })); await f.with((h) => { h.revoke('other'); });
+  await f.handOver(a.task.id, 'candidate'); f.grader().grade(f.pack, readTree);
+  const db = new DatabaseSync(join(f.graderHome, 'in/candidate/state.db')); for (const x of db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'security_revocations'").all()) db.exec(`DROP TRIGGER ${String(x['name'])}`);
+  const row = JSON.parse(String(db.prepare('SELECT body FROM security_revocations').get()!['body'])) as { attestation: object }; db.prepare('UPDATE security_revocations SET body = ?').run(JSON.stringify({ ...row, attestation: { ...row.attestation, signature: 'A'.repeat(86) } })); db.close();
+  assert.throws(() => f.grader().grade(f.pack, readTree), code('REVOCATION_FORGED'));
+});
+
 test('answers that are no answer count as failures and not as gaps', async (t) => {
   const f = world(t, ['not JSON', { text: RIGHT.slice(0, 40), finishReason: 'length' }, JSON.stringify({ abstained: false, reason: null, facts: [], extra: 'x'.repeat(200_000) })]); await f.ready();
   const r = await run(f); assert.deepEqual([r.state, r.counts.failed, r.counts.completed], ['finished', 3, 0]);
+  assert.deepEqual(r.codes, { OUTPUT_INVALID: 2, OUTPUT_TRUNCATED: 1 }, 'the receipt says why');
   await f.handOver(r.verification.taskId, 'candidate'); assert.equal(f.grader().grade(f.pack, readTree).grade.report.metrics['passRate']!.numerator, 0);
 });
 

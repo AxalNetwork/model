@@ -10,6 +10,7 @@ export type RunReceipt = {
   /** A scripted model or a real one. A scripted run can never count as a measurement. */ origin: 'synthetic' | 'measured';
   /** `finished`: the program came to its end, whatever the answers were. `stopped`: somebody or something ended it. `broken`: an error, or the program died. */
   state: 'finished' | 'stopped' | 'broken'; code: string | null;
+  /** How often each code appears in the result, so that a run without one good answer shows why. Empty when there is no result. */ codes: Record<string, number>;
   /** Who ran it, and who controls them. */ producedBy: string; controller: string;
   verification: Verification; settingsDigest: Sha256Digest; hardwareProfile: string; totalBytes: number;
   model: { id: string; digest: Sha256Digest; weightsDigest: Sha256Digest; runtime: { name: string; version: string } };
