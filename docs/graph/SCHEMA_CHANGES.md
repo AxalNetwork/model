@@ -48,7 +48,11 @@ findings with the comparison quoted, and never hidden.
   before one that is there already is a gap, and nothing that rests on an edited file is definite.
 - **Databases.** A rule names each database, its bindings and its migrations. Two tables with the same name in two databases are two
   tables. A statement whose binding is not written goes to `unknown`, unless the Worker has one database.
-- **SQL.** Names are looked up as SQLite does it: aliases, subqueries, `WITH`, views, `excluded`, `new` and `old`.
+- **SQL.** Names are looked up as SQLite does it: aliases, subqueries, `WITH`, views, `excluded`, `new` and `old`. A column that two tables have and no table names is `definite`,
+  so a new column can break an old query. [`SQLITE_REFERENCE.md`](SQLITE_REFERENCE.md) compares this with SQLite.
+- **Views and triggers.** A rename changes their text, as SQLite does it. A write is followed into the triggers it fires. A migration that SQLite refuses, such as a rename under a broken view, is `definite`.
+- **A step that depends on rows.** `ADD COLUMN x NOT NULL` without a default runs only on a table with no row. It is `probable`: "may not apply".
+- **Text that is not read.** DDL in code, a broken-off piece and an unknown function have a fixed reason. If the text names a changed table, the finding is `unknown`.
 - **Foreign keys.** A key that is added, dropped, points to another table or gets another `ON DELETE` is a change. Inserts and updates of its column are `probable` findings, because
   a value without a parent is now refused. So are deletes of the parent, with what happens to the child rows now and before. This holds if the database enforces keys, as D1 does.
 - **Text that a condition chooses.** In `prepare(all ? A : B)`, and in `const text = all ? A : B`, both texts are checked against the database that runs them. A constant that two databases run stays `unknown`.
@@ -60,9 +64,9 @@ findings with the comparison quoted, and never hidden.
 
 | Check | Result |
 | --- | --- |
-| 4,000 made statements, against `node:sqlite` | The same answer every time, in both directions |
+| Made and drawn cases and StudioOS, against `node:sqlite` | Nothing is wrongly definite. Four made statements are missed: [`SQLITE_REFERENCE.md`](SQLITE_REFERENCE.md) |
 | Schema of StudioOS at `f1bd610` | 914 files, 1,473 tables, 17,163 columns; no statement fails to apply |
-| 19,055 statements of its Worker against that schema | 14 do not fit. A person has to look at them |
+| 19,241 statements of its Worker against that schema | 13 do not fit. A person has to look at them |
 | Foreign keys of StudioOS at `2a85ae8` | 2,218 are read. None points to a table that is gone |
 | Statements whose binding is found beside them or through their constant, at `2a85ae8` | 15,322 of 19,279. Before constants were followed: 14,838 |
 | `f1bd610` to `2a85ae8`, a real change | One new table and its index. Old and new fit in all four combinations |
@@ -71,7 +75,7 @@ findings with the comparison quoted, and never hidden.
 | The same, reading every statement instead of those near the table | The same findings |
 
 For the rename, a text search finds 114 lines with the old name. Every SQL statement among them that reads `team_agents` has a finding, and those of
-another table with a column of the same name have none. The what-if commits exist only in a scratch copy. 112 of the unknown
+another table with a column of the same name have none. The what-if commits exist only in a scratch copy. This rename was measured before unread text was reported, so the number of unknown findings is now higher. 112 of the unknown
 findings are the statements that compute their table name; they appear for any change of a table, and the report counts them in one line.
 A report takes about 20 s and 1.1 GB, or 42 s with guards.
 
