@@ -10,6 +10,7 @@ import { ask, type AskOptions } from './ask.ts';
 import { sourcesFromGit } from './code-source.ts';
 import { arms, compareSearch, table } from './compare.ts';
 import { OverlapReranker, TrigramEmbedder } from './embed.ts';
+import { diagnose, stageTable } from './diagnose.ts';
 import { RetrievalError } from './error.ts';
 import { evaluate, type CaseSet } from './evaluate.ts';
 import { ROLES, type Role } from './rank.ts';
@@ -19,6 +20,7 @@ import { EvidenceStore, type Reader } from './store.ts';
  * node src/retrieval/cli.ts index-code --db <file> --access access.json --repo <clone> --commit <sha> --match <regex>
  * node src/retrieval/cli.ts ask        --db <file> --access access.json --commit <sha> "question"
  * node src/retrieval/cli.ts eval       --db <file> --access access.json --commit <sha> --cases cases.json
+ * node src/retrieval/cli.ts diagnose   --db <file> --access access.json --commit <sha> --cases cases.json [--graph graph.db]
  * node src/retrieval/cli.ts compare    --db <file> --access access.json --commit <sha> --cases cases.json [--graph graph.db] [--models name,name]
  *
  * `ask` also takes `--in <path,path/>`, `--role code|guide|decision|schema|config` and `--type ts,sql`. `--models` chooses
@@ -40,7 +42,7 @@ function readAccess(path: string): Access {
 export async function main(argv: string[], drivers: Readonly<Record<string, Driver>> = {}): Promise<number> {
   const { positionals: [command, ...rest], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['db', 'access', 'repo', 'commit', 'match', 'cases', 'now', 'graph', 'models', 'in', 'role', 'type'].map((k) => [k, { type: 'string' as const }])) });
   const need = (k: string): string => { const x = v[k]; if (typeof x !== 'string') throw new RetrievalError(`--${k} is required`); return x; };
-  if (!['index-code', 'ask', 'eval', 'compare'].includes(command ?? '')) throw new RetrievalError('usage: cli.ts index-code|ask|eval|compare');
+  if (!['index-code', 'ask', 'eval', 'diagnose', 'compare'].includes(command ?? '')) throw new RetrievalError('usage: cli.ts index-code|ask|eval|diagnose|compare');
   const accessPath = need('access'), access = (): Access => readAccess(accessPath);
   const now = () => (typeof v.now === 'string' ? v.now : new Date().toISOString());
   const commit = need('commit'), a = access(), db = need('db');
@@ -73,12 +75,18 @@ export async function main(argv: string[], drivers: Readonly<Record<string, Driv
     // The file is read again for every check, so a withdrawal written to it takes effect at once.
     const o: AskOptions = { store, reader: a.reader, commit, now, ledger: () => access().revocations, ...(where ? { where } : {}), ...(graph ? { graph } : {}) };
     if (command === 'eval') { console.log(JSON.stringify(await evaluate(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o), null, 2)); return 0; }
+    if (command === 'diagnose') {
+      const t = await diagnose(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, () => performance.now());
+      console.log(stageTable(t));
+      for (const x of t) if (x.lostAt) console.log(JSON.stringify(x));
+      return 0;
+    }
     if (command === 'compare') {
       const r = await compareSearch(JSON.parse(readFileSync(need('cases'), 'utf8')) as CaseSet, o, arms(models), { clock: () => performance.now(), memory: () => process.memoryUsage().rss });
       console.log(table(r));
       // Ids only: the questions and answers of an evaluation set stay in its own file.
       console.log(JSON.stringify({ ...r, rows: r.rows.map(({ failures, ...x }) => ({ ...x, failed: failures.map((f) => f.id) })) }));
-      return 0;
+      return r.comparable ? 0 : 3;
     }
     const r = await ask(rest.join(' '), o);
     if (r.status === 'abstained') { console.log(`No answer: ${r.reason}`); return 3; }
