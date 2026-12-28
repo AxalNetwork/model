@@ -146,6 +146,8 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | #63 Live reads | Permission for one scoped live call for each read |
 | #1 Programme | All of the above |
 
+The parts also run together on one invented question: see the [rehearsal](REHEARSAL.md).
+
 ## Order of review
 
 The code is in `main`, so a review now reads folders and not pull requests. The reviewer needs another controller than the
