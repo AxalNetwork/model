@@ -71,3 +71,8 @@ test('every issue names the reads that answer it again', () => {
   const a = assessPosture([report(0, (c) => { for (const k of Object.keys(c)) if (c[k]?.state) c[k] = { state: 'unknown', reason: 'rate_limited' }; })], { clock: { nowMs: () => T } });
   assert.equal(a.issues.length, CONTROLS.filter((c) => a.issues.some((i) => i.control === c.id)).length); assert.ok(a.issues.length > 20 && a.issues.every((i) => i.action.reads.length > 0 && i.action.execution === 'disabled'));
 });
+test('what became of an accepted risk is said, also when nobody could look or the baseline changed', () => {
+  const now = (...edits: ((c: any, b: any) => void)[]) => compareScans(report(0, both(expose, excuse)), report(30, both(...edits))).acceptances;
+  for (const [want, edits] of [['open', [expose, excuse]], ['not_answered', [deny, excuse]], ['gone', [excuse]], ['not_comparable', [relax, excuse]], ['open', [expose]]] as const) assert.deepEqual(now(...edits), [{ control: ID, resource: 'app', now: want }], want);
+  assert.deepEqual(compareScans(report(0, both(expose, excuse)), report(10, both(expose, excuse))).acceptances.map((a) => a.now), ['accepted']); assert.deepEqual(compareScans(report(0, expose), report(10)).acceptances, []);
+});
