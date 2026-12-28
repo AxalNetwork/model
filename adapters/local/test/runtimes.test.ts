@@ -58,6 +58,17 @@ function served(t: TestContext, over: object = {}): { entry: ModelEntry; asked: 
 }
 const unknown = { generate: null, reason: null, tool_proposal: null, embed: null, rerank: null, image_input: null };
 
+test('a server that was started without embeddings or rankings is not ready for them', async () => {
+  const found = async (mode: 'embedding' | 'reranking', status: number) => {
+    const sent: unknown[] = [], transport: Transport = async ({ method, path, body }) => { if (method === 'POST') sent.push([path, body]); return { status: method === 'POST' ? status : 200, chunks: (async function* () { yield '{}'; })() }; };
+    return [await new LlamaCppAdapter({ transport, weightFiles: [], mode }).discover(AbortSignal.timeout(1000)), sent];
+  };
+  assert.deepEqual(await found('embedding', 501), [{ embed: false }, [['/v1/embeddings', {}]]], 'the request is empty');
+  assert.deepEqual(await found('reranking', 501), [{ rerank: false }, [['/v1/rerank', {}]]]);
+  assert.deepEqual((await found('embedding', 400))[0], {}, 'an answer that proves nothing stays unknown');
+  await assert.rejects(found('embedding', 503), { code: 'ADAPTER_UNAVAILABLE' });
+});
+
 test('discovery tells which approved runtime is ready, without running a model', async (t) => {
   const s = served(t);
   assert.deepEqual(await discoverRuntimes([s]), [{ modelId: 'm', state: 'ready', code: null, discovered: { ...unknown, image_input: false } }]);

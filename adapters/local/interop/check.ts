@@ -121,6 +121,7 @@ async function llamaChecks(check: Check, m: RandomModels, program: string, folde
     await chatChecks(check, a, { counts: true, schema: true });
     await check('the server stops working for a cancelled answer', false, async () => { await sleep(300); return ((await json(transport, { method: 'GET', path: '/slots', signal: limit() })) as { is_processing: boolean }[]).some((s) => s.is_processing); });
     await check('refuses what the model cannot do', ['UNSUPPORTED_CAPABILITY', 'UNSUPPORTED_CAPABILITY'], async () => [await codeOf(new LlamaCppAdapter({ transport, weightFiles: [], mode: 'embedding' }).embed!(['a'], limit())), await codeOf(new LlamaCppAdapter({ transport, weightFiles: [], mode: 'reranking' }).rerank!('a', ['b'], limit()))]);
+    await check('a server without embeddings and rankings says so before the first call', [false, false], async () => { const of = (mode: 'embedding' | 'reranking') => new LlamaCppAdapter({ transport, weightFiles: [], mode }).discover(limit()); return [(await of('embedding')).embed, (await of('reranking')).rerank]; });
     plain = (await a.chat!(ask(), limit())).text;
     await check('a killed server is reported, and works again after a restart', ['ADAPTER_UNAVAILABLE', 'ADAPTER_UNAVAILABLE', 'length'], async () => {
       const code = await codeOf(a.chat!(ask({ maxOutputTokens: 1900 }), limit(), () => { child().kill('SIGKILL'); })), after = await codeOf(a.ping(limit()));
@@ -130,6 +131,7 @@ async function llamaChecks(check: Check, m: RandomModels, program: string, folde
   await using(m.chat, 'chat', [...chat, '--lora', m.lora], async (a) => { await check('an adapter next to the weights is another model', 'MODEL_MISMATCH', () => codeOf(a.describe(limit()))); });
   await using(m.chat, 'chat', [...chat, '--repeat-penalty', '3', '--presence-penalty', '2', '--top-k', '1', '--dry-multiplier', '2'], async (a) => { await check('flags of the server do not change the answers', true, async () => (await a.chat!(ask(), limit())).text === plain); });
   await using(m.embedding, 'embedding', ['-c', '512', '--embedding'], async (a) => {
+    await check('a server with embeddings denies nothing', { image_input: false }, () => a.discover(limit()));
     await check('gives one vector for each text, in order', [3, 64, true, false], async () => { const { vectors: v } = await a.embed!(['a b', 'c d', 'a b'], limit()); return [v.length, v[0]!.length, JSON.stringify(v[0]) === JSON.stringify(v[2]), JSON.stringify(v[0]) === JSON.stringify(v[1])]; });
     await check('a text that is too long is refused, never cut', 'CONTEXT_EXCEEDED', () => codeOf(a.embed!(['a '.repeat(900)], limit())));
   });

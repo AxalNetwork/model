@@ -169,7 +169,8 @@ comparable.
 An operator writes down where each approved model runs. `parseRuntimeSettings` checks that list, `openRuntime` makes
 one of the three adapters from it, and `discoverRuntimes` looks at exactly those: `ready`, `not_started`,
 `unavailable`, `mismatch` or `incapable`. It scans no ports, generates nothing and downloads nothing. The list holds
-local paths, so keep it out of Git.
+local paths, so keep it out of Git. A `llama-server` without `--embedding` or `--rerank` is `incapable` for a model of that kind. An embedding
+model on a server for rankings is noticed only at the first call.
 
 ## Adapters
 
@@ -232,7 +233,7 @@ long, control tokens, cancellation, and a runtime that is killed in the middle o
 | Observed on 2026-12-28, on Linux x64 without a GPU | Result |
 | --- | --- |
 | MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 16 of 16 |
-| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 20 of 20 |
+| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 22 of 22 |
 | Ollama 0.40.26 | 12 of 12 |
 
 Before the changes that came with this check, 28 of the first 47 passed. **Not observed:** Metal, a Mac, any published model, images, and more than one
