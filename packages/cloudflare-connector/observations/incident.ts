@@ -1,4 +1,5 @@
 import { digestOf, type Sha256Digest } from '../contracts.ts';
+import { pairProblem } from './coverage.ts';
 import { requireCurrent } from './identity.ts';
 import type { Observation, UnknownReason } from './observation.ts';
 
@@ -32,7 +33,7 @@ export function toReading(o: Observation, facts: ReleaseFacts, threshold: number
   let value: number | null = null; let gap: Gap | null = null; let samples = 1;
   if (o.value.state === 'unknown') gap = GAPS[o.value.reason];
   else if (metric !== 'error-rate') value = o.value.value;
-  else if (!requests || requests.metric !== 'requests' || requests.window.from !== o.window.from || requests.window.to !== o.window.to || requests.resource.alias !== o.resource.alias || Object.keys(requests.labels).length > 0) gap = 'result-unusable';
+  else if (!requests || requests.metric !== 'requests' || pairProblem(o, requests) !== null) gap = 'result-unusable';
   else if (requests.value.state === 'unknown') gap = GAPS[requests.value.reason];
   else if (requests.value.value === 0) gap = 'not-collected';
   else if (o.value.value > requests.value.value) gap = 'result-unusable'; // the two counters contradict each other

@@ -6,7 +6,7 @@ Version 4.0.0, 56 operations: 41 for clients and 15 for trusted host code. For [
 
 **This is a plan and no permission.** No operation has been run against a real account: 0 of 56 are live-qualified. What the owner has to decide is in the [approval packet](approval-packet.md), and how to work is in the [runbook](runbook.md).
 
-Digest of this plan: `sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c676d5a46d68a91e`
+Digest of this plan: `sha256:67a666d39473c0d735dade5ba1e38f8ddd3edcb70e33c0c840a053370378ef66`
 
 ## The same for every operation
 
@@ -265,7 +265,6 @@ Digest of this plan: `sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c67
   - `modifiedOn`: string
 - **Check:**
   - The credential holds only "Workers Containers Read", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.
-  - The permission is confirmed. The OpenAPI document does not name it for this path.
   - Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.
   - A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.
   - The account id in the answer is the one of the target.
@@ -273,7 +272,6 @@ Digest of this plan: `sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c67
 - **Requests:** two pages of 1, then one of 500; then one read with a profile that names one resource, as evidence of its own. 4 for each caller, limit 8
 - **Receipts:** `code`, `claude-code`, `codex`, `local-model`
 - **To confirm or correct:**
-  - permission: the API document does not name it for this path
   - plan: Needs the Workers Paid plan.
 
 ## d1.columns.list

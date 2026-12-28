@@ -73,7 +73,6 @@ test('a definite problem is one SQLite has too, and what it refuses for a name i
   for (let index = 0; index < 4000; index += 1) {
     const sql = make();
     const real = refused(db, sql);
-    if (real && /ambiguous/.test(real)) continue;
     const found = checkStatement(sql, schema).problems.filter((problem) => problem.certainty === 'definite' && problem.kind !== 'insert-omits-required');
     assert.equal(found.length > 0, real !== null, `${sql}\n  SQLite: ${real}\n  here: ${JSON.stringify(found)}`);
     if (real) broken += 1; else fine += 1;
@@ -156,7 +155,16 @@ test('foreign keys are the ones SQLite has, also after a rename of either end', 
   const kinds = (sql: string) => diffSchemas(from, replay(PAIR, sql).schema).map((change) => `${change.kind} ${change.table}.${change.name}`);
   assert.deepEqual(kinds('ALTER TABLE p RENAME TO parent;'), ['table-renamed p.null']);
   assert.deepEqual(kinds('ALTER TABLE p RENAME COLUMN code TO label;'), ['column-renamed p.code']);
-  assert.ok(replay(PAIR, 'ALTER TABLE k DROP COLUMN p_id;').schema.gaps.some((gap) => /used by a foreign key/.test(gap.detail)));
+  // A key of the table keeps its column. A key that is written beside the column goes with it.
+  for (const [drop, kept] of [['ALTER TABLE k DROP COLUMN code;', true], ['ALTER TABLE k DROP COLUMN p_id;', false]] as const) {
+    const db = new DatabaseSync(':memory:');
+    db.exec(PAIR);
+    let refusedBySqlite = false;
+    try { db.exec(drop); } catch { refusedBySqlite = true; }
+    db.close();
+    assert.equal(refusedBySqlite, kept);
+    assert.equal(replay(PAIR, drop).schema.gaps.some((gap) => /used by a foreign key/.test(gap.detail)), kept, drop);
+  }
 });
 
 // Two Workers with a table of the same name, each in its own database.
@@ -232,7 +240,8 @@ test('a compatible change, an unrelated table and a changed comment give no defi
 });
 
 test('a changed foreign key is met by the writes of both tables, as SQLite does it', async () => {
-  const child = (key: string) => `CREATE TABLE audit_new (id INTEGER PRIMARY KEY, note_id INTEGER${key});\nINSERT INTO audit_new SELECT id, note_id FROM audit;\nDROP TABLE audit;\nALTER TABLE audit_new RENAME TO audit;\n`;
+  // `ALTER TABLE` stops at a trigger that writes to the table while it is gone, so the trigger goes first.
+  const child = (key: string) => `DROP TRIGGER IF EXISTS notes_audit;\nCREATE TABLE audit_new (id INTEGER PRIMARY KEY, note_id INTEGER${key});\nINSERT INTO audit_new SELECT id, note_id FROM audit;\nDROP TABLE audit;\nALTER TABLE audit_new RENAME TO audit;\n`;
   const code = `${APP['worker/src/notes.ts']}export const log = (env: any, note: number) => env.DB.prepare('INSERT INTO audit (note_id) VALUES (?)').bind(note).run();\nexport const bare = (env: any) => env.DB.prepare('INSERT INTO audit (id) VALUES (1)').run();\nexport const remove = (env: any, id: number) => env.DB.prepare('DELETE FROM notes WHERE id = ?').bind(id).run();\n`;
   const of = (report: SchemaImpact, symbol: string): string[] => report.findings.filter((item) => item.database === 'main' && item.consumer.symbol.endsWith(`#${symbol}`)).map((item) => `${item.class} ${item.what}`);
   const strict = await impact({ [`${M}/002_key.sql`]: child(' REFERENCES notes(id)'), 'worker/src/notes.ts': code });
@@ -244,7 +253,7 @@ test('a changed foreign key is met by the writes of both tables, as SQLite does 
   // The same three writes, run by SQLite.
   for (const [key, insert, left] of [[' REFERENCES notes(id)', false, 1], [' REFERENCES notes(id) ON DELETE CASCADE', false, 0], ['', true, 1]] as const) {
     const db = new DatabaseSync(':memory:');
-    db.exec(`${APP[`${M}/001_base.sql`]}DROP TRIGGER notes_audit;\n${child(key)}INSERT INTO notes (id, owner_id) VALUES (1, 1);\nINSERT INTO audit (note_id) VALUES (1);`);
+    db.exec(`${APP[`${M}/001_base.sql`]}${child(key)}INSERT INTO notes (id, owner_id) VALUES (1, 1);\nINSERT INTO audit (note_id) VALUES (1);`);
     const runs = (sql: string): boolean => { try { db.exec(sql); return true; } catch { return false; } };
     assert.equal(runs('INSERT INTO audit (note_id) VALUES (99)'), insert);
     if (insert) db.exec('DELETE FROM audit WHERE note_id = 99');
@@ -266,6 +275,61 @@ test('views and triggers break with the schema, and SQLite rewrites them on a re
   const dropped = await impact({ [`${M}/002_drop.sql`]: 'DROP TABLE audit;\n' });
   assert.ok(dropped.findings.some((item) => item.class === 'definite' && item.consumer.kind === 'trigger' && /notes_audit/.test(item.what)));
   assert.ok(!(await impact(RENAME)).findings.some((item) => item.consumer.kind === 'view'), 'the view follows the rename');
+});
+
+test('a new column can break an old query, and a view or a trigger can pass a break on', async () => {
+  const code = `${APP['worker/src/notes.ts']}export const pair = (env: any) => env.DB.prepare('SELECT n FROM plain JOIN notes ON notes.id = plain.id').all();\nexport const own = (env: any) => env.DB.prepare('SELECT owner_id FROM owned').all();\nexport const edit = (env: any) => env.DB.prepare('UPDATE notes SET label = 1').run();\nexport const part = (env: any) => env.DB.prepare(['SELECT p.n', 'FROM plain p'].join(' ')).all();\n`;
+  const of = (report: SchemaImpact, symbol: string): string[] => report.findings.filter((item) => item.database === 'main' && item.worker !== 'base' && item.consumer.symbol.endsWith(`#${symbol}`)).map((item) => `${item.class} ${item.schema} ${item.what}`);
+  const added = await impact({ [`${M}/002_add.sql`]: 'ALTER TABLE notes ADD COLUMN n INTEGER;\n', 'worker/src/notes.ts': code });
+  assert.deepEqual(of(added, 'pair'), ['definite candidate names n, which plain and notes have']);
+  assert.deepEqual(of(added, 'plain'), [], 'a query of one table does not meet it');
+  const both = await impact({ [`${M}/002_add.sql`]: 'ALTER TABLE notes ADD COLUMN n INTEGER;\nALTER TABLE audit ADD COLUMN n INTEGER;\n', 'worker/src/notes.ts': code });
+  const cited = both.findings.filter((item) => item.class === 'definite' && item.consumer.symbol.endsWith('#pair')).flatMap((item) => item.changes);
+  assert.deepEqual(both.changes.filter((change) => cited.includes(change.id)).map((change) => change.table), ['notes'], 'the same name in a table that the query does not read is no cause');
+  const renamed = await impact({ ...RENAME, 'worker/src/notes.ts': code });
+  assert.deepEqual(of(renamed, 'own'), ['definite candidate names a column owner_id, which is not there'], 'the view gives the new name');
+  const dropped = await impact({ [`${M}/002_drop.sql`]: 'DROP TABLE audit;\n', 'worker/src/notes.ts': code });
+  assert.match(of(dropped, 'edit').join(), /^definite candidate names the table audit, which is not there, in the trigger notes_audit/);
+  const lost = await impact({ [`${M}/002_drop.sql`]: 'ALTER TABLE plain DROP COLUMN n;\n', 'worker/src/notes.ts': code });
+  assert.match(of(lost, 'part').join(), /^unknown candidate names plain in a text that was not read: it is not a whole statement/);
+  // A step that only an empty table takes is no fault that is certain, and no step without a word either.
+  const filled = await impact({ [`${M}/002_add.sql`]: 'ALTER TABLE plain ADD COLUMN must TEXT NOT NULL;\n' });
+  assert.ok(filled.findings.some((item) => item.class === 'probable' && item.consumer.kind === 'migration' && /may not apply: plain\.must can only be added while plain has no row/.test(item.what)));
+});
+
+test('a harmless migration stays harmless: the name a star gives, a rebuild with the old rules, and a trigger that waits', async () => {
+  const code = `${APP['worker/src/notes.ts']}export const pair = (env: any) => env.DB.prepare('SELECT notes.*, plain.n AS plain_n FROM notes JOIN plain ON plain.id = notes.id ORDER BY label DESC').all();\nexport const add = (env: any) => env.DB.prepare('INSERT INTO plain (n) VALUES (1)').run();\n`;
+  const sure = (report: SchemaImpact): string[] => report.findings.filter((item) => item.class === 'definite' && item.schema === 'candidate').map((item) => `${item.consumer.symbol} ${item.what}`);
+  assert.deepEqual(sure(await impact({ [`${M}/002_add.sql`]: 'ALTER TABLE plain ADD COLUMN label TEXT;\n', 'worker/src/notes.ts': code })), []);
+  const rebuild = 'CREATE TABLE notes2 (id INTEGER PRIMARY KEY, owner_id INTEGER NOT NULL, body TEXT, label TEXT);\nINSERT INTO notes2 SELECT * FROM notes;\nDROP TABLE notes;\nALTER TABLE notes2 RENAME TO notes;\n';
+  assert.deepEqual(sure(await impact({ [`${M}/002_rebuild.sql`]: `PRAGMA legacy_alter_table = ON;\n${rebuild}`, 'worker/src/notes.ts': code })), []);
+  assert.match(sure(await impact({ [`${M}/002_rebuild.sql`]: rebuild, 'worker/src/notes.ts': code })).join(), /does not apply: notes2 cannot become notes: view owned names notes/, 'without the option SQLite stops there');
+  const waits = await impact({ [`${M}/002_wait.sql`]: 'CREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL);\nCREATE TRIGGER late AFTER INSERT ON plain WHEN new.n > 100 BEGIN INSERT INTO log (id) VALUES (1); END;\nINSERT INTO plain (n) VALUES (1);\n', 'worker/src/notes.ts': code });
+  assert.deepEqual(sure(waits), []);
+  assert.ok(waits.findings.some((item) => item.class === 'probable' && item.consumer.symbol.endsWith('#add') && /without what, which is required.*in the trigger late/.test(item.what)));
+});
+
+test('a new trigger or view that is broken itself is the cause, and a break that was there before is none', async () => {
+  const code = `${APP['worker/src/notes.ts']}export const add = (env: any) => env.DB.prepare('INSERT INTO plain (n) VALUES (1)').run();\nexport const part = (env: any) => env.DB.prepare(['SELECT p.n', 'FROM plain p'].join(' ')).all();\n`;
+  const said = (report: SchemaImpact, end: string): string[] => report.findings.filter((item) => item.worker !== 'base' && item.database === 'main' && item.consumer.symbol.endsWith(end)).map((item) => `${item.class} ${item.what}`);
+  const big = 'CREATE TRIGGER big AFTER INSERT ON plain BEGIN DELETE FROM gone; END;\n';
+  const report = await impact({ [`${M}/002_big.sql`]: big, 'worker/src/notes.ts': code });
+  assert.ok(said(report, '#add').includes('definite names the table gone, which is not there, in the trigger big'));
+  assert.deepEqual(said(report, '002_big.sql'), ['definite trigger big names the table gone, which is not there']);
+  assert.deepEqual(report.changes.filter((change) => report.findings.find((item) => item.class === 'definite')!.changes.includes(change.id)).map((change) => change.kind), ['trigger-added']);
+  // The same fault before and after a change of its table.
+  const before = { ...APP, [`${M}/001_base.sql`]: `${APP[`${M}/001_base.sql`]}CREATE VIEW stale AS SELECT lost FROM plain;\n${big}`, 'worker/src/notes.ts': code };
+  const after = { ...before, [`${M}/002_again.sql`]: 'DROP TABLE plain;\nCREATE TABLE plain (id INTEGER PRIMARY KEY, n INTEGER, more TEXT);\nCREATE TRIGGER other AFTER INSERT ON plain BEGIN DELETE FROM gone; END;\nCREATE INDEX plain_n ON plain (n);\n' };
+  const [one, two] = [await bench.build(before, { conventions }), await bench.build(after, { conventions })];
+  const again = await schemaImpact({ graph: one.graph, manifest: manifestOf(before), source: source(before) }, { graph: two.graph, manifest: manifestOf(after), source: source(after) }, { rules: [rule(), other] });
+  assert.ok(!again.findings.some((item) => /stale/.test(item.what)), 'the view was broken already');
+  assert.ok(said(again, '#add').includes('definite names the table gone, which is not there, in the trigger other'), 'another trigger is another fault');
+  // An index changes nothing for a text that was not read.
+  const index = await impact({ [`${M}/002_index.sql`]: 'CREATE INDEX plain_n ON plain (n);\n', 'worker/src/notes.ts': code });
+  assert.deepEqual(said(index, '#part'), []);
+  // What a migration does that is not read is no silence.
+  const unread = await impact({ [`${M}/002_fill.sql`]: 'UPDATE notes SET body = made_up(body);\n' });
+  assert.ok(unread.findings.some((item) => item.class === 'unsupported' && /it calls made_up/.test(item.what)));
 });
 
 test('an edited, removed or late migration is never read as a safe change', async () => {

@@ -118,6 +118,7 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 | `PLAN_CHANGED`, `SUBJECT_CHANGED` | The plan or the approval is about something else |
 | `APPROVAL_STALE`, `APPROVAL_BEFORE_STOP`, `NOT_AUTHENTIC` | The approval no longer counts |
 | `TARGET_BUSY`, `TARGET_UNSETTLED` | Another operation on this target is not finished |
+| `LEASE_LOST` | The process slept longer than its lease and another one took over. It may neither send nor write anything more. Ask for the `result` again |
 | `DURABLE_OBJECT_MIGRATION`, `BOUND_RESOURCE_GONE`, `VERSION_NOT_AVAILABLE`, `SPLIT_DEPLOYMENT` | Cloudflare would refuse the rollback, or there is no single version to return to |
 
 ## Recovery by a person
@@ -141,7 +142,8 @@ back the approval. It sends nothing.
 | `failed` | A look after the change shows the problem |
 | `unverified` | Something is missing, unknown, too old or from before the change; the target changed since (`STATE_CHANGED_SINCE`); or the approval no longer holds (`DECISION_WITHDRAWN:…`). That it only ran out does not matter |
 
-`postureCheck` turns a posture report into such a check. An exception is not a fix.
+`postureCheck(before, after, control, resource)` turns a posture report into such a check. An exception is not a fix. `before`
+is the report that showed the problem. With a relaxed baseline or another zone the check is `unknown`, and never good.
 
 ## Evidence
 

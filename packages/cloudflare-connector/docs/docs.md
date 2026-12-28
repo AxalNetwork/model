@@ -3,7 +3,7 @@
 **Status:** proposed. Issue #39.
 
 [operations.md](operations.md), [checklist.md](checklist.md), [qualification-matrix.md](qualification-matrix.md),
-`contracts/tool-pins.json` and `contracts/public-exports.json` are generated. A test fails when one is out of date.
+`contracts/tool-pins.json`, `contracts/tool-profiles.json` and `contracts/public-exports.json` are generated. A test fails when one is out of date.
 Read the difference before you commit it: a changed pin means that a client sees another tool.
 
 ```bash

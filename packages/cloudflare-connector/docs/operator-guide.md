@@ -16,7 +16,8 @@ that can.
 
 ## Set up a host
 
-1. Store the token in the vault under a new name. Put it nowhere else.
+1. Make an account token with read permissions only, one account and an end date. Store it in the vault under a new name, and
+   put it nowhere else.
 2. Have the owner sign the manifest: project, environment, account, zones, permission groups, token id, end date.
    One credential serves one project and one environment.
 3. Write the profile. Name each resource. Use `"*"` only where one project owns the account.
@@ -97,9 +98,44 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 | `RATE_POLICY_OUTDATED`, `RATE_POLICY_CHANGED` | The policy was changed. Start this process again with the new one |
 | `RATE_POLICY_ACTIVE`, `STATE_IN_USE` | Stop the processes, wait for the seconds in the message, and try again |
 | `STATE_CORRUPT`, `STATE_REPLACED`, `STATE_UNAVAILABLE` | Send nothing. See [A damaged state file](#a-damaged-state-file) |
-| `CREDENTIAL_UNAVAILABLE` | `status()` shows the lease. The limit for checks may be used up |
+| `CREDENTIAL_UNAVAILABLE` | `status()` shows the lease and why the last check failed. See [Credentials that fail or end](#credentials-that-fail-or-end) |
 
 The other codes are in [Security](security.md#refusals-and-recovery).
+
+## Credentials that fail or end
+
+`status()` of `CredentialHost` is for the operator, and never for a client. It has no secret. Look at it each day:
+
+| `attention` | Do |
+| --- | --- |
+| `TOKEN_ENDS_SOON` | Rotate the token. The warning comes 14 days before the end, or as early as `warnBeforeMs` says |
+| `TOKEN_HAS_NO_END` | Make a new token with an end date, and rotate |
+| `MANIFEST_ENDS_SOON` | Have the owner sign a manifest with a higher revision |
+| `LAST_CHECK_FAILED` | Look at `lastFailure`. The next check can start at `nextCheckAt`, when a read asks for it |
+
+If Cloudflare or the vault does not answer, a lease that still holds is used until its end. After a refusal it ends at once.
+The audit has an entry for each installed, renewed, rejected and revoked credential and for each failed check, with the reason:
+
+| `reason` | Means | Do |
+| --- | --- | --- |
+| `VAULT_FAILED` | The vault gave no answer or an error | Unlock or repair the vault. Look for the name in `secretRef` |
+| `VAULT_VALUE_INVALID` | The value does not look like a token | Store it again, without a line end or a second line |
+| `TOKEN_REFUSED` | Cloudflare does not know the token | It was deleted or rolled. Rotate |
+| `TOKEN_NOT_THE_ONE` | It is valid, but has another id than the manifest | Compare the vault with the manifest. The wrong token was stored |
+| `TOKEN_NOT_ACTIVE` | Somebody turned it off at Cloudflare | Ask why before you turn it on |
+| `TOKEN_NOT_YET_VALID` | Its start is in the future | Wait, or compare the clock of the host |
+| `TOKEN_EXPIRED` | Its end has passed | Rotate |
+| `MANIFEST_EXPIRED` | The end that the owner signed has passed | Get a new manifest |
+| `POLICY_DIFFERS` | The token has other permissions, zones or another account than the manifest, or the evidence is too old | Correct the one that is wrong. Do not sign what you find without asking the owner |
+| `POLICY_UNREADABLE` | The separate credential could not read the policy | Repair that credential |
+| `BUDGET_REFUSED` | The limit for checks, `maxChecks`, is used up | The owner opens a new one |
+| `RATE_REFUSED` | No room in the rate policy, or Cloudflare asked for a pause | Wait |
+| `RATE_STATE_FAILED` | The state file or its policy is not usable | See [A damaged state file](#a-damaged-state-file) |
+| `PROVIDER_UNAVAILABLE` | No connection, status 429 or 5xx | Wait. Then look at the network and at Cloudflare's status |
+| `ANSWER_UNREADABLE` | The answer has another form | Run `openapi.ts --check`, and open an issue |
+| `TIME_LIMIT` | The vault and the check took over 15 seconds | Look at the vault first |
+| `WITHDRAWN` | It was revoked or cancelled during the check | Nothing |
+| `UNKNOWN` | None of these | Open an issue with the audit entry |
 
 ## Qualify an operation
 
