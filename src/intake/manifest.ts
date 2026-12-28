@@ -5,6 +5,7 @@ import { verifyProvenance, type Scope } from './provenance.ts';
 import type { Reconciliation } from './reconcile.ts';
 import { ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 import { evaluateRights, isRevoked, type RightsVerdict } from './rights.ts';
+import { replacedFiles } from './supersession.ts';
 import { USES, type Observation, type RegisterRow, type RightsDecision, type RowRef, type Use } from './types.ts';
 
 export type ManifestEntry = {
@@ -75,6 +76,7 @@ export function buildManifest(input: {
   const linkedKeys = new Map<string, number>();
   for (const r of byResource.keys()) linkedKeys.set(keyOf(r), (linkedKeys.get(keyOf(r)) ?? 0) + 1);
 
+  const replaced = replacedFiles(rec);
   let entries: ManifestEntry[] = [];
   for (const [resource, evidence] of byResource) {
     const key = keyOf(resource);
@@ -83,6 +85,8 @@ export function buildManifest(input: {
     const reasons = checks.flatMap((c) => c.reasons).filter((r) => !input.beforeReading || r !== 'content_digest_missing');
     // Two IDs claiming one file is a register conflict for a person to settle.
     if (linkedKeys.get(key)! > 1) reasons.push('locator_shared_by_ids');
+    // One row says that another file took its place, and this row offers it as current. Only a person can tell which is out of date.
+    if (replaced.has(canonicalLocator(resource.locator) ?? '')) reasons.push('replaced_by_other_source');
     const o = checks[0]!.observation;
     if (reasons.length || !o) { hold(key, refs, reasons.length ? reasons : ['origin_not_observed']); continue; }
     const q = { sourceKey: key, revision: o.revision, ...(o.contentDigest ? { contentDigest: o.contentDigest } : {}), purpose, now: asOf };

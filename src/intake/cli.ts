@@ -11,6 +11,7 @@ import type { Scope } from './provenance.ts';
 import { reconcile } from './reconcile.ts';
 import { readTab, type Tab, type TabConfig } from './register.ts';
 import type { LedgerEntry } from './revocations.ts';
+import { successionIssues, type SuccessionReason } from './supersession.ts';
 import type { Observation, RightsDecision } from './types.ts';
 import { readXlsx } from './xlsx.ts';
 
@@ -40,7 +41,8 @@ export function runIntake(tabs: Tab[], cfg: IntakeConfig, beforeReading = false,
   const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf, beforeReading });
   const summary = { ...sanitizedSummary(reconciliation, manifest), blankRows: r.blankRows + e.blankRows, unapprovedColumnsDropped: r.unapprovedColumns + e.unapprovedColumns };
   if (digestOf(verify()) !== digestOf(verified)) throw new IntakeError('a review changed while the manifest was made; run again');
-  return { reconciliation, manifest, summary, at };
+  const listed = new Set(manifest.entries.map((x) => x.locator)), succession = successionIssues(reconciliation, (l) => listed.has(l));
+  return { reconciliation, manifest, summary, at, succession };
 }
 
 /** Two passes over an export: what the index and the register say decides which files are opened, and only then are digests taken. */
@@ -69,7 +71,7 @@ function main(argv: string[]): number {
     return 0;
   }
   const bytes = readFileSync(v['register'] as string), tabs: Tab[] = bytes[0] === 0x50 ? readXlsx(bytes) : (JSON.parse(bytes.toString('utf8')) as { tabs: Tab[] }).tabs;
-  const { reconciliation: rec, manifest, summary, at } = runIntake(tabs, JSON.parse(readFileSync(v['config'] as string, 'utf8')) as IntakeConfig, false, by);
+  const { reconciliation: rec, manifest, summary, at, succession } = runIntake(tabs, JSON.parse(readFileSync(v['config'] as string, 'utf8')) as IntakeConfig, false, by);
   if (command === 'count') console.log(JSON.stringify({ counts: summary.counts, everyRowHasOneDisposition: summary.everyRowHasOneDisposition }, null, 2));
   else if (command === 'verify') console.log(JSON.stringify({ settledPairs: rec.links.filter((l) => l.basis === 'adjudicated').length, openPairs: summary.counts.candidatePairs, refused: summary.rejectedAdjudications }, null, 2));
   else if (command === 'pairs') {
@@ -77,8 +79,10 @@ function main(argv: string[]): number {
     console.log(JSON.stringify({ openPairs: rec.candidates.length, register: at.register }, null, 2));
   } else {
     const out = privateDir(v['private-out'] as string);
-    writePrivate(out, 'manifest.json', manifest); writePrivate(out, 'reconciliation.json', rec); writePrivate(out, 'summary.json', summary);
-    console.log(JSON.stringify(summary, null, 2));
+    writePrivate(out, 'manifest.json', manifest); writePrivate(out, 'reconciliation.json', rec); writePrivate(out, 'summary.json', summary); writePrivate(out, 'succession.json', succession);
+    const issues: Partial<Record<SuccessionReason, number>> = {};
+    for (const i of succession) issues[i.reason] = (issues[i.reason] ?? 0) + 1;
+    console.log(JSON.stringify({ ...summary, succession: issues }, null, 2));
   }
   return 0;
 }

@@ -94,6 +94,18 @@ proof, then sign a new review. The operator can also list the digest in `withdra
 
 A withdrawal counts only as long as it is in the file, so keep `reviews.json` and `reviewers.json` under backup.
 
+### Replaced documents
+
+A row with the status `superseded`, or with an id under `Superseded By`, is not imported. `cli.ts reconcile` follows each one to the row that counts today, prints
+how many lines do not work out under `succession`, and writes the rows to `succession.json` in the private folder.
+
+| Reason | What to do |
+|---|---|
+| `successor_not_named`, `successor_missing` | Write the exact id of the new document into the register. A similar id is not taken |
+| `successor_ambiguous`, `succession_loop` | Several rows, or a circle: correct the register |
+| `successor_not_approved` | The new document is held back, so neither version answers. Look up why in `manifest.json` |
+| `replaced_but_listed` | Another row still offers the replaced file as current. **The file is held back** (`replaced_by_other_source`) until the register says one thing |
+
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 
 **After an update of the PDF reader**, PDFs are not served until the import has run again. Run the same import command with a new `asOf`. It reads the PDFs again
