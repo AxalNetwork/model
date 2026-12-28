@@ -35,7 +35,7 @@ const GiB = 1024 ** 3;
 
 export class FirstRunWorld {
   readonly w = new World(); readonly top: string; readonly home: string; readonly graderHome: string; readonly models: string;
-  readonly state = { sha: SHA, clean: true, files: 'same' as 'same' | 'changed', availableBytes: 40 * GiB as number | null, totalBytes: 64 * GiB as number | null, started: 0, onChat: (_n: number, _r: ChatRequest): void => {}, tick: [] as (() => void)[] };
+  readonly state = { sha: SHA, clean: true, files: 'same' as 'same' | 'changed', /** The tokenizer and the settings next to the weights. */ config: digestOf('configuration'), availableBytes: 40 * GiB as number | null, totalBytes: 64 * GiB as number | null, started: 0, onChat: (_n: number, _r: ChatRequest): void => {}, tick: [] as (() => void)[] };
   readonly seen: ChatRequest[] = []; replies: readonly SyntheticReply[]; settings: Record<string, unknown>; pack: readonly Labelled[] = PACK; by: GradingInput | undefined; #n = 0; entry: ModelEntry | null = null;
 
   constructor(replies: readonly SyntheticReply[] = THREE) {
@@ -76,8 +76,8 @@ export class FirstRunWorld {
 
   readonly runtime: HostRuntime = {
     origin: 'synthetic',
-    check: (request, _signal, host) => { const a = loadCatalogue().artifacts.find((x) => x.id === ARTIFACT)!; return prepareMeasurement(request, { clock: this.w.clock, ...(host ? { host } : {}), files: async () => ({ weights: this.state.files === 'same' ? digestOfArtifact(a) : digestOf('other'), template: a.templateDigest }) }); },
-    model: (c) => { const a = c.approval.artifacts[0]!, entry: ModelEntry = { ...candidate, runtime: { name: 'synthetic', version: c.subjects[0]!.runtimeVersion! }, license: { ...candidate.license, decisionId: a.rightsDecisionId, expiresAt: a.rightsExpiresAt ?? null } }; this.entry = entry; return { entry, rateCard: CARD(START, c.approval.expiresAt) }; },
+    check: (request, _signal, host) => { const a = loadCatalogue().artifacts.find((x) => x.id === ARTIFACT)!; return prepareMeasurement(request, { clock: this.w.clock, ...(host ? { host } : {}), files: async () => ({ weights: this.state.files === 'same' ? digestOfArtifact(a) : digestOf('other'), template: a.templateDigest, config: this.state.config }) }); },
+    model: (c) => { const a = c.approval.artifacts[0]!, entry: ModelEntry = { ...candidate, ...(c.subjects[0]!.configDigest ? { configDigest: c.subjects[0]!.configDigest } : {}), runtime: { name: 'synthetic', version: c.subjects[0]!.runtimeVersion! }, license: { ...candidate.license, decisionId: a.rightsDecisionId, expiresAt: a.rightsExpiresAt ?? null } }; this.entry = entry; return { entry, rateCard: CARD(START, c.approval.expiresAt) }; },
     // Benchmark cases have a name with a slash. Everything else is a question of the pack.
     adapter: () => new SyntheticModel(this.entry!, (r) => { this.state.started += 1; this.seen.push(r); this.state.onChat(this.seen.length, r); return r.requestId.includes('/') ? JSON.stringify(ANSWERS[r.requestId.split('/').at(-1)!]) : this.replies[this.#n++ % this.replies.length]!; }),
     sample: () => ({ totalBytes: this.state.totalBytes, availableBytes: this.state.availableBytes, swapUsedBytes: 0, milliwatts: 60_000 }), modelBytesAllowed: () => 30 * GiB,

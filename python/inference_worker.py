@@ -3,6 +3,9 @@
 Request:  {"v": 1, "id": "...", "method": "describe" | "generate", "params": {...}}
 Response: {"v": 1, "id": "...", "ok": true, "result": {...}}
       or  {"v": 1, "id": "...", "ok": false, "error": {"code": "...", "message": "..."}}
+A generate request with "stream": true also gets pieces of the text before its response:
+          {"v": 1, "id": "...", "piece": "..."}
+The backend then gets a second argument, a function that takes one piece.
 
 Standard library only. A real backend (for example MLX, owned by issue #11) is a Python file with
 create() returning an object that has describe() and generate(params). Pass its path with --backend.
@@ -12,7 +15,10 @@ Nothing here downloads weights: the parent process sets the offline variables.
 import argparse
 import importlib.util
 import json
+import os
 import sys
+import threading
+import time
 
 
 class BackendError(Exception):
@@ -30,9 +36,11 @@ class SyntheticBackend:
             "weightsDigest": None, "quantization": None, "locality": "synthetic",
         }
 
-    def generate(self, params):
+    def generate(self, params, emit=None):
         words = params["messages"][-1]["content"].split()
         kept = words[: params["maxOutputTokens"]]
+        for i, word in enumerate(kept if emit else []):
+            emit(word if i == 0 else f" {word}")
         return {
             "requestId": params["requestId"], "text": " ".join(kept),
             "finishReason": "length" if len(kept) < len(words) else "stop",
@@ -51,7 +59,7 @@ def load_backend(name):
     return module.create()
 
 
-def handle(backend, line):
+def handle(backend, line, send=lambda message: None):
     request_id = None
     try:
         message = json.loads(line)
@@ -64,7 +72,11 @@ def handle(backend, line):
         if method == "describe":
             result = backend.describe()
         elif method == "generate":
-            result = backend.generate(message["params"])
+            params = message["params"]
+            if params.get("stream"):
+                result = backend.generate(params, lambda piece: send({"v": 1, "id": request_id, "piece": piece}))
+            else:
+                result = backend.generate(params)
         else:
             raise BackendError("ADAPTER_PROTOCOL", "unknown method")
         return {"v": 1, "id": request_id, "ok": True, "result": result}
@@ -72,13 +84,24 @@ def handle(backend, line):
         code, text = error.code, str(error)
     except Exception as error:  # Name the type only: a message could repeat the prompt.
         code, text = "ADAPTER_PROTOCOL", type(error).__name__
+        # A backend cannot import BackendError, so it marks an error whose message is safe to pass on.
+        if isinstance(getattr(error, "axal_code", None), str):
+            code, text = error.axal_code, str(error)
     return {"v": 1, "id": request_id, "ok": False, "error": {"code": code, "message": text}}
+
+
+def end_with(parent):
+    """Ends this process when its parent is gone. Otherwise a model would keep working, and keep its memory, for nobody."""
+    while os.getppid() == parent:
+        time.sleep(0.5)
+    os._exit(4)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--backend", default="synthetic")
     args = parser.parse_args()
+    threading.Thread(target=end_with, args=(os.getppid(),), daemon=True).start()
     protocol = sys.stdout
     sys.stdout = sys.stderr  # A library that prints cannot corrupt the protocol.
     try:
@@ -86,9 +109,13 @@ def main():
     except Exception as error:
         print(f"backend failed to load: {type(error).__name__}", file=sys.stderr)
         return 3
-    for line in sys.stdin:
-        protocol.write(json.dumps(handle(backend, line), ensure_ascii=True, separators=(",", ":")) + "\n")
+
+    def send(message):
+        protocol.write(json.dumps(message, ensure_ascii=True, separators=(",", ":")) + "\n")
         protocol.flush()
+
+    for line in sys.stdin:
+        send(handle(backend, line, send))
     return 0
 
 

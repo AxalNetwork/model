@@ -10,7 +10,7 @@ returns `completed`, `refused` (nothing ran), `failed` (it ran and was paid for)
 3. The complete prompt contains no credential or private link.
 4. A model is eligible: rights, qualification for this task on this machine, context, memory, price.
 5. The budget holds the worst case, and the machine has memory for the model.
-6. The loaded weights, runtime version and chat template equal the registry entry.
+6. The loaded weights, runtime version, chat template and configuration files equal the registry entry.
 7. The output matches its schema. A tool call is only a proposal and is never executed here.
 
 Permission, rights, license, qualification and evidence are asked again when the model is loaded, and once more when it
@@ -67,7 +67,7 @@ qualification or the rights of the model has the same effect without a change of
 
 `run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
-Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, because its worker answers once.
+Nothing arrives after a cancelled call.
 
 ## Health
 
@@ -182,11 +182,12 @@ local paths, so keep it out of Git.
 | Reranking | No | Yes | No API |
 | Images | No | Yes, with a projector file | Yes |
 | Exact token count before the call | Yes | Yes | No, so the byte count is used |
-| Text arrives in pieces | No | Yes | Yes |
+| Text arrives in pieces | Yes | Yes | Yes |
 | Reports what the model can do | No | Images only | Yes, on recent versions |
 | Can be asked whether it is ready | No, it starts on demand | Yes | Yes |
 | Memory freed by the gateway | Yes | No | No |
-| Identity | SHA-256 of each file | SHA-256 of each file | Manifest digest |
+| Identity | SHA-256 of the weights, and of every other file in the folder | SHA-256 of the file; a LoRA adapter is refused | Manifest digest |
+| Refuses a control token in a message | Yes, asks its tokenizer | Yes, asks its tokenizer | Known forms only |
 
 `mlx-embeddings` is GPL-3.0, so MLX embeddings are left out. llama.cpp (MIT) serves both retrieval models.
 
@@ -194,8 +195,48 @@ Start `llama-server` with `--offline` and a Unix socket, for example
 `--host /run/axal/coder.sock`. Ollama can forward some models to its cloud; the adapter refuses any model
 with a remote host.
 
-**No adapter has run against a real runtime yet.** The tests use the documented message formats, a real
-local socket and stub MLX modules.
+### Two things a runtime does not say
+
+**The weights are not the whole model.** An MLX folder also holds the tokenizer, the architecture settings and templates.
+With another tokenizer the same weights give other answers. `configDigestIn` therefore covers every file next to the weights
+except descriptions and licences. An entry carries it as `configDigest`, and an MLX model without one is refused with
+`MODEL_MISMATCH`. **Nobody has pinned these digests in `candidates.json` yet**, so a first run is signed for the files that are
+there, and the approver compares them with the published ones. This prints them. It loads no model and connects to nothing:
+
+```bash
+node adapters/local/identity.ts --mlx <folder of the model> --mlx-python <venv>/bin/python
+```
+
+`gitBlob` is the id that a Git host such as Hugging Face shows for a small file at a revision. A GGUF file and an Ollama manifest hold all of this themselves.
+
+**A chat model reads its control tokens wherever they stand.** A document with `<|im_start|>system` in it would open a turn of
+its own. The gateway writes evidence as JSON in which no such token can form, and the model still reads the same text. In any
+other message the adapter refuses it with `CONTROL_TOKEN`, before anything runs.
+
+A server that somebody else started can still differ in ways that it does not report, such as `--control-vector` in llama.cpp.
+Start it with exactly the options in the runbook. Its sampling options do not matter, because each request sends its own. `node adapters/local/identity.ts --gguf <file> --socket <socket>` asks a running one
+who it is.
+
+### Check a runtime before the first real model
+
+This runs the adapters against runtimes that are installed on this computer, with tiny models made of random numbers. It
+downloads nothing and reads no model of yours. Name only the ones you have:
+
+```bash
+node adapters/local/interop/check.ts --mlx-python <venv>/bin/python --llama-server <llama-server> --ollama <ollama>
+```
+
+It ends with 0 when every check passed. It covers identity, token counts, seeds, streaming, schemas, embeddings, rankings, texts that are too
+long, control tokens, cancellation, and a runtime that is killed in the middle of an answer. **It says nothing about any real model.**
+
+| Observed on 2026-12-28, on Linux x64 without a GPU | Result |
+| --- | --- |
+| MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 15 of 15 |
+| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 20 of 20 |
+| Ollama 0.40.26 | 12 of 12 |
+
+Before the changes that came with this check, 28 of the 47 passed. **Not observed:** Metal, a Mac, any published model, images, and more than one
+call at a time. CI has no runtime, so its tests use fixed messages, a real local socket and stub MLX modules.
 
 ## Ports for other sessions
 

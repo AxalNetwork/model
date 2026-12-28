@@ -4,6 +4,9 @@ import { count, json, stream, type Transport } from './http.ts';
 
 export type OllamaOptions = { transport: Transport; model: string; contextTokens: number; mode: 'chat' | 'embedding'; monotonicMs?: () => number; /** See `ModelAdapter.residence`. */ residence?: string };
 
+/** Ollama reads control tokens inside a message, and it has no tokenizer to ask. These are the forms that chat models use. */
+const CONTROL = /<[|｜][^<>\s]{1,60}[|｜]>|<\/?s>|\[\/?INST\]|<(?:start|end)_of_turn>|<\/?(?:bos|eos)>/;
+
 /**
  * For a local Ollama server. Ollama can forward some models to its cloud, so a model with a remote host
  * is refused before and after each call. Ollama has no rerank API and no token counter. Its identity is
@@ -44,9 +47,12 @@ export class OllamaAdapter implements ModelAdapter {
   }
   async ping(signal: AbortSignal): Promise<void> { await json(this.#o.transport, { method: 'GET', path: '/api/version', signal }); }
   chat? = async (r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> => {
+    if (r.messages.some((m) => CONTROL.test(m.content))) throw new AxalError('CONTROL_TOKEN', 'a message holds a control token of a chat model');
     const last = r.messages.length - 1;
     const body = {
       model: this.#o.model, messages: r.messages.map((m, i) => (i === last && r.images.length ? { ...m, images: r.images.map((x) => x.base64) } : m)), stream: true, think: r.reasoning,
+      // Without these a long prompt loses its middle or its rules, and the answer looks normal.
+      truncate: false, shift: false,
       options: { num_ctx: this.#o.contextTokens, num_predict: r.maxOutputTokens, temperature: r.temperatureMilli / 1000, seed: r.seed }, ...(r.jsonSchema ? { format: r.jsonSchema } : {}),
     };
     const began = this.#now();

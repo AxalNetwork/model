@@ -52,7 +52,7 @@ function served(t: TestContext, over: object = {}): { entry: ModelEntry; asked: 
   const dir = mkdtempSync(join(tmpdir(), 'axal-runtime-')); t.after(() => { rmSync(dir, { recursive: true, force: true }); });
   const file = join(dir, 'm.gguf'); writeFileSync(file, 'synthetic weights');
   const asked: string[] = [];
-  const replies: Record<string, object> = { '/health': { status: 'ok' }, '/props': { model_path: file, build_info: 'b1', default_generation_settings: { n_ctx: 100 }, modalities: { vision: false } }, ...over };
+  const replies: Record<string, object> = { '/health': { status: 'ok' }, '/props': { model_path: file, build_info: 'b1', default_generation_settings: { n_ctx: 100 }, modalities: { vision: false } }, '/lora-adapters': [], ...over };
   const transport: Transport = async ({ path }) => { asked.push(path); return { status: replies[path] ? 200 : 503, chunks: (async function* () { yield JSON.stringify(replies[path] ?? {}); })() }; };
   return { asked, adapter: new LlamaCppAdapter({ transport, weightFiles: [file], mode: 'chat' }), entry: model('m', { weightsDigest: weightsDigest([{ name: 'm.gguf', size: 17, sha256: sha256('synthetic weights').slice(7) }]) }) };
 }
@@ -61,7 +61,7 @@ const unknown = { generate: null, reason: null, tool_proposal: null, embed: null
 test('discovery tells which approved runtime is ready, without running a model', async (t) => {
   const s = served(t);
   assert.deepEqual(await discoverRuntimes([s]), [{ modelId: 'm', state: 'ready', code: null, discovered: { ...unknown, image_input: false } }]);
-  assert.deepEqual([...new Set(s.asked)].sort(), ['/health', '/props'], 'nothing was generated');
+  assert.deepEqual([...new Set(s.asked)].sort(), ['/health', '/lora-adapters', '/props'], 'nothing was generated');
   const off = served(t, { '/health': undefined });
   const loading = served(t, { '/health': { status: 'loading model' } });
   const states = await discoverRuntimes([

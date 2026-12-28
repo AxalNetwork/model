@@ -66,7 +66,7 @@ export type SignedDecision = { decision: Decision; attestation: Attestation };
 const RIGHTS_ACTION = 'rights.store';
 /** What the owner allows: to keep exactly these files on this class of machine and to measure them there. It is no permission to serve them. */
 export function rightsSubject(entry: ModelEntry, hardwareProfile: string, project: string): { id: string; digest: Sha256Digest; project: string } {
-  const digest = digestOf({ schemaVersion: 'axal.run-rights/1', use: 'offline_evaluation', modelId: entry.id, source: entry.source, weightsDigest: entry.weightsDigest, templateDigest: entry.templateDigest, quantization: entry.quantization, runtime: entry.runtime, license: { spdx: entry.license.spdx, evidenceDigest: entry.license.evidenceDigest }, hardwareProfile });
+  const digest = digestOf({ schemaVersion: 'axal.run-rights/1', use: 'offline_evaluation', modelId: entry.id, source: entry.source, weightsDigest: entry.weightsDigest, templateDigest: entry.templateDigest, configDigest: entry.configDigest ?? null, quantization: entry.quantization, runtime: entry.runtime, license: { spdx: entry.license.spdx, evidenceDigest: entry.license.evidenceDigest }, hardwareProfile });
   return { id: deriveId('art', 'run-rights', digest), digest, project };
 }
 /** Admits the signed rights decision and says why it does not cover this model, or null. */

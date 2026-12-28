@@ -39,8 +39,11 @@ export function localTransport(target: LocalTarget): Transport {
   });
 }
 
-function checkStatus(status: number): void {
+/** How llama.cpp and Ollama say that a prompt is too long. It is the request that is wrong then, not the runtime. */
+const TOO_LONG = /exceed_context_size_error|exceeds the (?:available )?context (?:size|length)|longer than the context length|too large to process/;
+function checkStatus(status: number, body = ''): void {
   if (status === 200) return;
+  if ((status === 400 || status === 500) && TOO_LONG.test(body)) throw new AxalError('CONTEXT_EXCEEDED', 'the input is longer than the context of the runtime');
   if (status === 501 || status === 404) throw new AxalError('UNSUPPORTED_CAPABILITY', `the runtime does not offer this (${status})`);
   if (status === 503 || status === 429) throw new AxalError('ADAPTER_UNAVAILABLE', `the runtime is busy or still loading (${status})`, { retryable: true });
   // The body can repeat the prompt, so only the status is reported.
@@ -50,14 +53,14 @@ export async function json(transport: Transport, request: LocalRequest): Promise
   const { status, chunks } = await transport(request);
   let text = '';
   for await (const c of chunks) text += c;
-  checkStatus(status);
+  checkStatus(status, text);
   try { return JSON.parse(text); } catch { throw new AxalError('ADAPTER_PROTOCOL', 'the runtime sent invalid JSON'); }
 }
 /** Yields each JSON message of a stream: NDJSON lines, or the `data:` lines of server-sent events. */
 export async function* stream(transport: Transport, request: LocalRequest): AsyncGenerator<any> {
   const { status, chunks } = await transport(request);
-  checkStatus(status);
   let buffer = '';
+  if (status !== 200) { for await (const c of chunks) if (buffer.length < 10_000) buffer += c; checkStatus(status, buffer); }
   const parse = (line: string): any => {
     const body = line.startsWith('data:') ? line.slice(5).trim() : line.trim();
     if (body === '' || body === '[DONE]' || body.startsWith(':') || /^(?:event|id|retry):/.test(body)) return undefined;

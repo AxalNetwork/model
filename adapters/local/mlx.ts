@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { isAbsolute } from 'node:path';
 import { AxalError, PythonAdapter, type InferenceRequest, type InferenceResult } from '#shared';
-import type { ChatRequest, ChatResult, Message, ModelAdapter, RuntimeIdentity } from '../../src/inference/contract.ts';
+import type { ChatRequest, ChatResult, Message, ModelAdapter, OnText, RuntimeIdentity } from '../../src/inference/contract.ts';
 import { count } from './http.ts';
-import { hashWeights, safetensorsIn, templateDigestIn } from './weights.ts';
+import { configDigestIn, hashWeights, safetensorsIn, templateDigestIn } from './weights.ts';
 
 const BACKEND = fileURLToPath(new URL('./mlx_backend.py', import.meta.url));
 export type MlxOptions = {
@@ -22,8 +22,7 @@ type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakM
  */
 export class MlxAdapter implements ModelAdapter {
   readonly managed = true;
-  /** The worker answers once for each request, so nothing arrives before the end. */
-  readonly streams = false;
+  readonly streams = true;
   readonly #o: MlxOptions;
   readonly #worker: PythonAdapter;
   constructor(options: MlxOptions) {
@@ -38,17 +37,18 @@ export class MlxAdapter implements ModelAdapter {
     try { files = safetensorsIn(dir); } catch { throw new AxalError('ADAPTER_UNAVAILABLE', 'the model directory is missing. Nothing is downloaded'); }
     // Hash first: weights that do not match must not be loaded and run.
     const weightsDigest = await hashWeights(files, signal);
+    const configDigest = await configDigestIn(dir, signal);
     const id = await this.#worker.describe(signal);
-    return { runtime: 'mlx-lm', runtimeVersion: id.revision, weightsDigest, templateDigest: templateDigestIn(dir), contextTokens: this.#o.contextTokens, locality: 'local' };
+    return { runtime: 'mlx-lm', runtimeVersion: id.revision, weightsDigest, templateDigest: templateDigestIn(dir), contextTokens: this.#o.contextTokens, locality: 'local', configDigest };
   }
   async countTokens(messages: readonly Message[], signal: AbortSignal): Promise<number> {
     const r = await this.#call({ requestId: 'count', countOnly: true }, messages, 1, 0, 0, signal);
     return r.usage.inputTokens;
   }
-  async chat(r: ChatRequest, signal: AbortSignal): Promise<ChatResult> {
+  async chat(r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> {
     if (r.images.length) throw new AxalError('UNSUPPORTED_CAPABILITY', 'this runtime does not read images');
     const began = performance.now();
-    const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal);
+    const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal, onText);
     const totalMs = Math.round(performance.now() - began);
     // The worker answers one call at a time and sees only its own work. The caller also waits for the call before.
     const after = count(x.axal?.afterFirstTokenMs);
@@ -56,9 +56,9 @@ export class MlxAdapter implements ModelAdapter {
     return { text: x.text, finishReason: x.finishReason, usage: { inputTokens: known ? x.usage.inputTokens : null, cachedInputTokens: known ? 0 : null, outputTokens: known ? x.usage.outputTokens : null }, timeToFirstTokenMs: after === null || after > totalMs ? null : totalMs - after, peakMemoryBytes: count(x.axal?.peakMemoryBytes) };
   }
   close(): Promise<void> { return this.#worker.close(); }
-  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal): Promise<MlxResult> {
+  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };
-    return this.#worker.generate(request, signal);
+    return this.#worker.generate(request, signal, onText);
   }
 }

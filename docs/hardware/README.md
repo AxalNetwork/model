@@ -71,7 +71,7 @@ up yet. A flag or a field in the configuration cannot replace it.
 node bench/models/run.ts --preflight "$HOME/axal-bench/run.json"
 ```
 
-It needs two more kinds of field in the private configuration: `approval.notBefore`, and `runtimeVersion` for each
+It needs three more kinds of field in the private configuration: `approval.notBefore`, `configDigest` for each MLX model, and `runtimeVersion` for each
 subject. `rightsExpiresAt` on an artifact is optional. The output names no path and no person.
 
 **2. A person with the `approve` role signs a `budget` decision** with the action `budget.reserve` on

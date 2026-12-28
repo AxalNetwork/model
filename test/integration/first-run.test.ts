@@ -94,6 +94,14 @@ test('changed model files are refused before the run and break the receipt after
   await f.handOver(r.verification.taskId, 'candidate'); assert.throws(() => f.grader().grade(f.pack, readTree), code('RUN_NOT_FINISHED'));
 });
 
+test('the signature covers the tokenizer and every other file next to the weights', async (t) => {
+  const f = world(t); await f.ready(); f.state.config = digestOf('another tokenizer'); await refused(f, 'RIGHTS_SCOPE_MISMATCH');
+  await f.signRights(); await refused(f, 'MODEL_MISMATCH');
+  // The right ones at the start, and others at the end.
+  const g = world(t); await g.ready(); g.state.onChat = () => { g.state.config = digestOf('another tokenizer'); };
+  const r = await run(g); assert.deepEqual([r.state, r.code, r.filesAfter], ['broken', 'FILES_CHANGED', 'changed']);
+});
+
 test('a run whose files could not be looked at again is not finished', async (t) => {
   const f = world(t); await f.ready(); let looks = 0; const check = f.runtime.check;
   const r = (await f.with((h) => h.run('candidate'), { runtime: { ...f.runtime, check: (...a) => (looks++ ? Promise.reject(new Error('the disk is gone')) : check(...a)) } })).receipt;

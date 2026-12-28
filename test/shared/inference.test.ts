@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { PythonAdapter, SyntheticAdapter, type InferenceRequest } from '#shared';
 
 const request = (content: string, maxOutputTokens = 100): InferenceRequest => ({ requestId: 'r1', messages: [{ role: 'user', content }], maxOutputTokens, temperatureMilli: 0, seed: 1 });
@@ -65,4 +66,35 @@ test('a closed adapter answers nothing, not even a call that was waiting', { ski
   await adapter.close();
   for (const r of await calls) assert.equal(r.status === 'rejected' && (r.reason as { code: string }).code, 'CANCELLED');
   await assert.rejects(adapter.describe(), { code: 'CANCELLED' });
+});
+
+test('pieces arrive before the result, and have to be its text', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const pieces: string[] = [], collect = (p: string): void => { pieces.push(p); };
+  const echo = new PythonAdapter(); t.after(() => echo.close());
+  assert.equal((await echo.generate(request('a b c', 2), undefined, collect)).text, 'a b'); assert.deepEqual(pieces, ['a', ' b']);
+  const source = (body: string): string => backend(`pass\n    ${body}\n    ${answer('"one two"')}`).replace('generate(self, p)', 'generate(self, p, emit=None)');
+  await assert.rejects(adapterWith(t, source('emit("one ")')).generate(request('x'), undefined, collect), { code: 'ADAPTER_PROTOCOL' });
+  await assert.rejects(adapterWith(t, source('emit(1)')).generate(request('x'), undefined, collect), { code: 'ADAPTER_PROTOCOL' });
+  // Nobody asked for pieces here, so one is a fault of the worker.
+  await assert.rejects(adapterWith(t, source('sys.__stdout__.write(json.dumps({"v": 1, "id": "1", "piece": "x"}) + "\\n")')).generate(request('x')), { code: 'ADAPTER_PROTOCOL' });
+  // After a cancellation nothing more arrives, and a reader that fails ends the work.
+  const slow = adapterWith(t, source('[(emit(str(i)), time.sleep(0.02)) for i in range(500)]')), c = new AbortController(), before = pieces.length;
+  await assert.rejects(slow.generate(request('x'), c.signal, (p) => { collect(p); c.abort(); }), { code: 'CANCELLED' });
+  await new Promise((r) => { setTimeout(r, 100); }); assert.equal(pieces.length, before + 1);
+  await assert.rejects(slow.generate(request('x'), undefined, () => { throw new Error('the window is closed'); }), /the window is closed/);
+});
+
+test('a worker does not outlive a program that was killed', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'axal-orphan-')), file = join(dir, 'backend.py'), pidFile = join(dir, 'pid');
+  t.after(() => { rmSync(dir, { recursive: true, force: true }); });
+  // It is busy, so it does not read that its input has ended.
+  writeFileSync(file, backend(`open(${JSON.stringify(pidFile)}, "w").write(str(os.getpid())); time.sleep(60)`));
+  const parent = spawn(process.execPath, ['--no-warnings', '--input-type=module-typescript', '-e', `import { PythonAdapter } from '#shared'; await new PythonAdapter({ backend: ${JSON.stringify(file)} }).generate({ requestId: 'r', messages: [], maxOutputTokens: 1, temperatureMilli: 0, seed: 1 });`], { cwd: fileURLToPath(new URL('../../', import.meta.url)), stdio: 'ignore' });
+  const until = async (what: () => boolean, tries: number): Promise<boolean> => { for (let i = 0; i < tries; i += 1) { if (what()) return true; await new Promise((r) => { setTimeout(r, 50); }); } return false; };
+  const pid = (): number => { try { return Number(readFileSync(pidFile, 'utf8')); } catch { return 0; } };
+  const running = (): boolean => { try { return !/^\d+ \(.*\) Z/.test(readFileSync(`/proc/${pid()}/stat`, 'utf8')); } catch { try { process.kill(pid(), 0); return !existsSync('/proc/self/stat'); } catch { return false; } } };
+  assert.ok(await until(() => pid() > 0, 200), 'the worker started'); assert.ok(running());
+  parent.kill('SIGKILL');
+  const ended = await until(() => !running(), 100); if (!ended) process.kill(pid(), 'SIGKILL');
+  assert.ok(ended, 'the worker ended by itself');
 });

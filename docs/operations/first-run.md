@@ -3,7 +3,9 @@
 For #214. It runs a model that nobody has qualified, once, on the owner's computer, under a signature. The result is a
 measurement. It qualifies nothing, and the gateway refuses the model afterwards as before.
 
-**No real model has been run.** Everything here was tried with a scripted model and test keys.
+**No real model has been run.** Everything here was tried with a scripted model and test keys. The adapters were tried with real
+runtimes and models made of random numbers ([result](../inference/README.md#check-a-runtime-before-the-first-real-model)).
+
 What the owner has to decide first is in [the list for the first evaluation](../qualification/FIRST_RUN.md).
 
 ## Try it without a model
@@ -53,7 +55,26 @@ checks what the files say. It cannot see whether one person plays two parts.
 }
 ```
 
-3. See what is missing. This starts nothing, and it may be repeated.
+3. Try the runtime with random numbers. On a Mac this is the first proof that the adapters work with Metal, so stop here if a check fails.
+
+```bash
+node adapters/local/interop/check.ts --mlx-python <venv>/bin/python
+```
+
+4. Read off `runtimeVersion` for `host.json`, and the files that will be signed. It loads no model.
+
+```bash
+node adapters/local/identity.ts --mlx <folder of the model> --mlx-python <venv>/bin/python
+```
+
+   For llama.cpp, start the server with these options and no others, and read `runtimeVersion` with
+   `node adapters/local/identity.ts --gguf <file> --socket <socket>`:
+
+```bash
+llama-server --offline --host <folder of the model files>/model.sock -m <file> -c <context of the plan> -np 1
+```
+
+5. See what is missing. This starts nothing, and it may be repeated.
 
 ```bash
 npm run first-run -- prepare --home <folder>
@@ -69,7 +90,9 @@ npm run first-run -- request --what rights --home <folder>
 ```
 
 The answer is `rights.json`: `{ "decision": …, "attestation": … }`, a `rights` decision with the action `rights.store`. It covers these
-files with this runtime on this computer, and nothing else. Then the same for each run:
+files with this runtime on this computer, and nothing else. **`configDigest` in the request stands for the tokenizer and every other file next to
+the weights of an MLX model, and nobody has pinned it.** The approver compares each `gitBlob` from `identity.ts` with the file list of the model at the
+pinned revision, and signs only if all are equal. Then the same for each run:
 
 ```bash
 npm run first-run -- request --what benchmark --home <folder>

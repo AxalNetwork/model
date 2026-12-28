@@ -10,7 +10,7 @@ import { isAbsolute, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError, compileSchema, digestOf, isUtc, nowUtc, systemClock, type Clock, type Sha256Digest } from '#shared';
-import { hashWeights, safetensorsIn, templateDigestIn } from '../../adapters/local/index.ts';
+import { configDigestIn, hashWeights, safetensorsIn, templateDigestIn } from '../../adapters/local/index.ts';
 import type { IntakeStatement } from '../../eval/holdout/index.ts';
 import { loadProfiles, profileDigest, profileFor, shortages, type GateProfile, type Shortage } from '../../eval/spec/index.ts';
 import { SPECIALTIES, type Specialty } from '../../src/inference/index.ts';
@@ -60,13 +60,13 @@ export function parseRequest(value: unknown): PrepareRequest {
 }
 
 /** Reads and hashes the files that the operator named. It loads no model. */
-export type FileCheck = (l: NonNullable<PrepareRequest['local']>, signal: AbortSignal) => Promise<{ weights: Sha256Digest | null; template: Sha256Digest | null }>;
+export type FileCheck = (l: NonNullable<PrepareRequest['local']>, signal: AbortSignal) => Promise<{ weights: Sha256Digest | null; template: Sha256Digest | null; /** The other files of an MLX model. Nobody pinned them, so the run is signed for what is here now. */ config?: Sha256Digest | null }>;
 export const checkFiles: FileCheck = async (l, signal) => {
   if (l.runtime === 'ollama') return { weights: null, template: null };
   if (l.runtime === 'llama.cpp') return { weights: await hashWeights([l.weightFile], signal), template: null };
   let files: string[] = [];
   try { files = safetensorsIn(l.modelDirectory); } catch { /* An unreadable folder has no files. */ }
-  return { weights: await hashWeights(files, signal), template: templateDigestIn(l.modelDirectory) };
+  return { weights: await hashWeights(files, signal), template: templateDigestIn(l.modelDirectory), config: await configDigestIn(l.modelDirectory, signal) };
 };
 
 export type PrepareOptions = { specs?: SpecRow[]; catalogue?: Catalogue; tiers?: Tiers; clock?: Clock; files?: FileCheck; signal?: AbortSignal; profiles?: ReadonlyMap<string, GateProfile>;
@@ -93,6 +93,7 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
   add('memory', !row ? 'MEMORY_UNKNOWN' : row.memory === 'FITS' ? null : row.memory, 'A class of machine with a known size on which the model fits');
   add('speed', row?.speedPossible === false ? 'TOO_SLOW' : null, 'A smaller model or more memory bandwidth');
   add('rights', !r.approval ? 'RIGHTS_MISSING' : r.approval.expiresAt <= now ? 'RIGHTS_EXPIRED' : null, 'A decision of a person about these exact files');
+  let besides: Sha256Digest | null = null;
   add('files', ...await fileStep());
   add('sealed_set', !r.sealed ? 'SEALED_SET_MISSING' : !intake ? 'INTAKE_NOT_CHECKED' : intake.statement.pack !== r.sealed.pack ? 'PACK_CHANGED' : intake.refusals.length ? 'INTAKE_REFUSED' : null, 'A fresh sealed set with a signed protocol and a signed intake (eval/holdout/FRESH-HOLDOUT.md)');
   add('cases', missingCases.length ? 'TOO_FEW_CASES' : null, 'Cases from independent authors, as listed under `gates.missingCases`');
@@ -111,6 +112,7 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
     if (!r.approval || r.approval.expiresAt <= now) return ['FILES_NOT_CHECKED', 'The rights decision first'];
     try {
       const found = await (o.files ?? checkFiles)(r.local, o.signal ?? AbortSignal.timeout(3_600_000));
+      besides = found.config ?? null;
       if (found.weights !== digestOfArtifact(artifact)) return ['FILES_DIFFER', needs];
       return r.local.runtime === 'mlx-lm' && found.template !== artifact.templateDigest ? ['TEMPLATE_DIFFERS', 'The pinned chat template'] : [null, needs];
     } catch (e) { return [e instanceof AxalError && e.code === 'CANCELLED' ? 'CANCELLED' : 'FILES_MISSING', needs]; }
@@ -121,7 +123,7 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
   const l = r.local;
   const config: RunConfig | null = state === 'blocked' || !l || l.runtime === 'ollama' || !r.approval ? null : {
     profile: r.hostId, seed: r.seed, approval: { approver: r.approval.approver, expiresAt: r.approval.expiresAt, maxCostMicros: r.approval.maxCostMicros, artifacts: [{ id: r.artifactId, rightsDecisionId: r.approval.rightsDecisionId }] },
-    subjects: [{ artifactId: r.artifactId, contextTokens: spec.contextTokens, parallel: 1, ...(l.runtime === 'mlx-lm' ? { mlx: { modelDirectory: l.modelDirectory } } : { llamaCpp: { socketPath: l.socketPath, weightFile: l.weightFile } }) }],
+    subjects: [{ artifactId: r.artifactId, contextTokens: spec.contextTokens, parallel: 1, ...(besides ? { configDigest: besides } : {}), ...(l.runtime === 'mlx-lm' ? { mlx: { modelDirectory: l.modelDirectory } } : { llamaCpp: { socketPath: l.socketPath, weightFile: l.weightFile } }) }],
     rounds: spec.repeats, contexts: [...new Set([8192, spec.contextTokens])], builds: [false], parallel: [1], callTimeoutMs: spec.longestCallMs * 2,
   };
   return { report: { ...body, digest: digestOf(body) }, config };
