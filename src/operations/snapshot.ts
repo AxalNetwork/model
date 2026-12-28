@@ -7,6 +7,7 @@ import { closeRestoredAuthority, holdsAuthority, NAMED, type WithdrawnAuthority 
 import type { PlannerEngine } from '../planner/index.ts';
 import { operatorEngine, type Operator } from './engine.ts';
 import { closeRestoredPins } from './models.ts';
+import { markRestored } from './refusals.ts';
 
 /** Where everything lives. `state.sqlite` is the only file that cannot be rebuilt. */
 export const STATE_FILE = 'state.sqlite';
@@ -112,6 +113,7 @@ export function restoreSnapshot(path: string, target: string, options: Operator 
       const halt = engine.afterRestore({ actorId: options.actorId, reason: 'Restored from a snapshot.' });
       const applied = revokeIn(db, engine, options);
       closeRestoredPins(db, options.clock);
+      markRestored(db, options.clock);
       if (holdsAuthority(db)) {
         if (!list.authority) throw new AxalError('REVOCATIONS_REQUIRED', 'the snapshot holds grants, so the list must also name what was withdrawn. See `ops withdrawn`');
         closeRestoredAuthority(db, { project: options.project, clock: options.clock, withdrawn: list.authority });
