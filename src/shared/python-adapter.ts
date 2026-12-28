@@ -17,7 +17,7 @@ export type PythonAdapterOptions = {
   /** Extra variables for the backend. Nothing else is inherited except PATH, HOME and the locale. */
   env?: Readonly<Record<string, string>>;
 };
-type Pending = { id: string; onPiece: ((piece: string) => void) | null; resolve: (value: unknown) => void; reject: (error: Error) => void };
+type Pending = { id: string; onPiece: ((piece: string) => void) | null; length: number; resolve: (value: unknown) => void; reject: (error: Error) => void };
 
 /**
  * Runs a local Python worker. One request at a time. The parent environment is not inherited, so
@@ -85,7 +85,7 @@ export class PythonAdapter implements InferenceAdapter {
       const onAbort = (): void => this.#stop(new AxalError('CANCELLED', 'inference was cancelled'));
       const timer = setTimeout(() => this.#stop(new AxalError('TIMEOUT', 'the inference worker timed out', { retryable: true })), this.#options.timeoutMs ?? 120_000);
       const done = (): void => { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); this.#pending = null; };
-      this.#pending = { id, onPiece: onPiece ?? null, resolve: (v) => { done(); resolve(v); }, reject: (e) => { done(); reject(e); } };
+      this.#pending = { id, onPiece: onPiece ?? null, length: 0, resolve: (v) => { done(); resolve(v); }, reject: (e) => { done(); reject(e); } };
       signal?.addEventListener('abort', onAbort, { once: true });
       child.stdin.write(`${JSON.stringify({ v: 1, id, method, params, ...(onPiece ? { stream: true } : {}) })}\n`);
     });
@@ -120,6 +120,7 @@ export class PythonAdapter implements InferenceAdapter {
       if (!pending || message?.v !== 1 || message.id !== pending.id) return this.#stop(new AxalError('ADAPTER_PROTOCOL', 'the worker sent an unexpected message'));
       if (message.piece !== undefined) {
         if (!pending.onPiece || typeof message.piece !== 'string') return this.#stop(new AxalError('ADAPTER_PROTOCOL', 'the worker sent an unexpected piece'));
+        if ((pending.length += message.piece.length) > MAX_LINE_BYTES) return this.#stop(new AxalError('ADAPTER_PROTOCOL', 'the worker sent too much output'));
         pending.onPiece(message.piece); continue;
       }
       if (message.ok === true) pending.resolve(message.result);

@@ -110,3 +110,8 @@ test('a worker that sends pieces nobody asked for is stopped', { skip: hasPython
   const adapter = adapterWith(t, `import json, os\nclass B:\n  def describe(self): return {}\n  def generate(self, p):\n    os.write(1, (json.dumps({"v": 1, "id": "1", "piece": "x"}) + "\\n").encode())\n    ${answer('"x"')}\ndef create(): return B()\n`);
   await assert.rejects(adapter.generate(request('x')), { code: 'ADAPTER_PROTOCOL' });
 });
+
+test('pieces without an end are stopped', { skip: hasPython ? false : 'python3 is not installed' }, async (t) => {
+  const adapter = adapterWith(t, `class B:\n  def describe(self): return {}\n  def generate(self, p, emit=None):\n    while True: emit("x" * 1000000)\ndef create(): return B()\n`);
+  let seen = 0; await assert.rejects(adapter.generate(request('x'), undefined, (p) => { seen += p.length; }), { code: 'ADAPTER_PROTOCOL', message: 'the worker sent too much output' }); assert.ok(seen > 0);
+});
