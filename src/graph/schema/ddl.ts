@@ -20,6 +20,8 @@ export type KeyAction = 'NO ACTION' | 'RESTRICT' | 'SET NULL' | 'SET DEFAULT' | 
 export interface ForeignKey { columns: string[]; to: string; keys: string[] | null; onDelete: KeyAction; onUpdate: KeyAction; at: At }
 export type Ddl = { at: At } & (
   | { op: 'create-table'; table: string; ifNotExists: boolean; temporary: boolean; columns: ColumnDef[]; unique: UniqueKey[]; foreign: ForeignKey[] }
+  /** `CREATE TABLE a AS SELECT x, y AS z FROM b`: a snapshot of one table. `columns` is null for `*`. */
+  | { op: 'create-table-as'; table: string; ifNotExists: boolean; temporary: boolean; from: string; columns: { name: string; from: string }[] | null }
   | { op: 'drop-table'; table: string; ifExists: boolean }
   | { op: 'rename-table'; table: string; to: string }
   | { op: 'rename-column'; table: string; column: string; to: string }
@@ -97,6 +99,35 @@ function column(item: Token[]): { column: ColumnDef; unique: UniqueKey[]; foreig
   };
 }
 
+/** The table and the plain columns of `AS SELECT …`. Null for a join, a union, a subquery or an expression, whose columns are not worked out. */
+function snapshot(tokens: Token[], at: number): { from: string; columns: { name: string; from: string }[] | null } | null {
+  if (word(tokens, at) !== 'AS' || word(tokens, at + 1) !== 'SELECT') return null;
+  const end = tokens.findIndex((token, i) => i > at && token.kind === 'word' && token.upper === 'FROM');
+  const source = end < 0 ? null : named(tokens, end + 1);
+  if (!source) return null;
+  // What follows the table may choose rows. It may not add a table.
+  let depth = 0;
+  let clause = false;
+  for (const token of tokens.slice(source.next)) {
+    if (token.kind === 'other') { if (token.text === '(') depth += 1; else if (token.text === ')') depth -= 1; else if (token.text === ',' && depth === 0 && !clause) return null; continue; }
+    if (depth > 0 || token.kind !== 'word') continue;
+    if (['JOIN', 'UNION', 'INTERSECT', 'EXCEPT'].includes(token.upper)) return null;
+    if (['WHERE', 'GROUP', 'ORDER', 'LIMIT'].includes(token.upper)) clause = true;
+  }
+  const from = key(source.token);
+  const listed = tokens.slice(at + 2, end);
+  if (listed.length === 1 && listed[0]!.text === '*') return { from, columns: null };
+  const columns: { name: string; from: string }[] = [];
+  for (const item of items([{ ...tokens[at]!, kind: 'other', text: '(' }, ...listed, { ...tokens[at]!, kind: 'other', text: ')' }], 0).list) {
+    const one = named(item, 0);
+    if (!one) return null;
+    const alias = item.slice(word(item, one.next) === 'AS' ? one.next + 1 : one.next);
+    if (alias.length > 1 || (alias.length === 0 && one.next !== item.length) || (alias.length === 1 && !isName(alias[0]))) return null;
+    columns.push({ name: key(alias[0] ?? one.token), from: key(one.token) });
+  }
+  return columns.length && new Set(columns.map((one) => one.name)).size === columns.length ? { from, columns } : null;
+}
+
 export function schemaChanges(sql: string): Ddl[] {
   const out: Ddl[] = [];
   for (const tokens of statements(tokenize(sql))) {
@@ -119,6 +150,8 @@ export function schemaChanges(sql: string): Ddl[] {
       if (!target) { push({ op: 'unsupported', table: null, what: `CREATE ${object || '?'} without a name` }); continue; }
       const name = key(target.token);
       if (object === 'TABLE') {
+        const taken = snapshot(tokens, target.next);
+        if (taken) { push({ op: 'create-table-as', table: name, ifNotExists, temporary, ...taken }); continue; }
         if (tokens[target.next]?.text !== '(') { push({ op: 'unsupported', table: name, what: 'CREATE TABLE … AS, whose columns come from a query' }); continue; }
         const columns: ColumnDef[] = [];
         const unique: UniqueKey[] = [];

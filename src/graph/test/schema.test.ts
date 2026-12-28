@@ -112,6 +112,32 @@ test('a rename, a rebuild and a changed type are told apart, each with its state
   assert.deepEqual(kinds('SELECT 1;'), []);
 });
 
+test('a snapshot of a table has the columns that SQLite gives it, and any other query stays unsupported', () => {
+  const SOURCE = "CREATE TABLE src (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, ratio REAL, flag BOOLEAN, raw BLOB, untyped, code VARCHAR(8) UNIQUE, parent_id BIGINT REFERENCES src(id));";
+  const read = ['SELECT * FROM src', "SELECT * FROM src WHERE name IN ('a', 'b') ORDER BY id, name LIMIT 3", 'SELECT id, src.name, cents AS amount, raw bytes FROM src', 'SELECT "ratio" FROM main.src', "SELECT seq FROM sqlite_sequence WHERE name = 'src'", 'SELECT name, seq FROM sqlite_sequence', 'SELECT flag FROM src AS s WHERE id IN (SELECT id FROM src)'];
+  for (const query of read) for (const after of ['', 'ALTER TABLE snap ADD COLUMN extra TEXT;', 'ALTER TABLE snap RENAME TO kept;']) {
+    const db = new DatabaseSync(':memory:');
+    const text = `CREATE TABLE snap AS ${query}; ${after}`;
+    db.exec(`${SOURCE}\n${text}`);
+    const { schema } = replay(SOURCE, text);
+    const name = after.includes('kept') ? 'kept' : 'snap';
+    const table = schema.tables.get(name)!;
+    const real = db.prepare(`PRAGMA table_info("${name}")`).all() as { name: string; type: string; notnull: number; dflt_value: unknown; pk: number }[];
+    assert.deepEqual([...table.columns.values()].map((one) => [one.name, one.type, one.notNull, one.hasDefault, one.primaryKey]), real.map((row) => [row.name, row.type, row.notnull === 1, row.dflt_value !== null, row.pk > 0]), text);
+    assert.deepEqual([table.opaque, table.unique, table.foreign, schema.gaps], [false, [], [], []], text);
+    db.close();
+  }
+  for (const query of ['SELECT count(*) AS n FROM src', 'SELECT id, 1 FROM src', 'SELECT a.id FROM src a JOIN src b', 'SELECT * FROM src, src AS b', 'SELECT * FROM src s, src b', 'SELECT id FROM src UNION SELECT cents FROM src', 'SELECT * FROM (SELECT id FROM src)', 'SELECT DISTINCT id FROM src',
+    'SELECT id, id FROM src', 'SELECT rowid FROM src', 'SELECT src.* FROM src', 'SELECT 1 AS one', 'WITH q AS (SELECT 1 AS a) SELECT a FROM q', 'SELECT id FROM nowhere']) {
+    const { schema } = replay(SOURCE, `CREATE TABLE snap AS ${query};`);
+    assert.deepEqual([schema.gaps.map((gap) => gap.code), schema.tables.get('snap')?.opaque], [['unsupported-sql'], true], query);
+  }
+  assert.deepEqual(replay(SOURCE, 'CREATE TEMP TABLE snap AS SELECT * FROM src;').schema.tables.has('snap'), false);
+  assert.deepEqual(replay(SOURCE, 'CREATE TABLE snap (a); CREATE TABLE IF NOT EXISTS snap AS SELECT * FROM src;').schema.gaps, []);
+  // A copy of a table that is not certain is not certain either.
+  assert.ok(replay(SOURCE, 'ALTER TABLE src ADD COLUMN name TEXT; CREATE TABLE snap AS SELECT * FROM src;').schema.uncertain.has('snap'));
+});
+
 test('foreign keys are the ones SQLite has, also after a rename of either end', () => {
   const PAIR = 'CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT UNIQUE);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER NOT NULL REFERENCES p(id) ON DELETE CASCADE, code TEXT, FOREIGN KEY (code) REFERENCES p (code) ON UPDATE SET NULL ON DELETE RESTRICT);\nCREATE TABLE plain (id INTEGER PRIMARY KEY, k INTEGER REFERENCES k);';
   for (const extra of ['SELECT 1;', 'ALTER TABLE p RENAME TO parent;', 'ALTER TABLE p RENAME COLUMN code TO label;', 'ALTER TABLE k RENAME COLUMN p_id TO parent_id;', 'ALTER TABLE plain ADD COLUMN p INTEGER REFERENCES p(id) ON DELETE SET NULL;',
@@ -249,8 +275,10 @@ test('an edited, removed or late migration is never read as a safe change', asyn
   assert.equal(edited.findings.filter((item) => item.database === 'main' && item.consumer.kind === 'statement' && item.class === 'definite').length, 0, 'an existing database may still have the old shape');
   const late = await impact({ [`${M}/000_early.sql`]: 'CREATE TABLE early (id INTEGER);\n' });
   assert.ok(late.gaps.some((gap) => gap.code === 'unordered-migration'));
-  const copy = await impact({ [`${M}/002_copy.sql`]: 'CREATE TABLE made AS SELECT * FROM notes;\n' });
+  const copy = await impact({ [`${M}/002_copy.sql`]: 'CREATE TABLE made AS SELECT count(*) AS n FROM notes;\n' });
   assert.equal(copy.counts.unsupported, 1);
+  const plain = await impact({ [`${M}/002_copy.sql`]: 'CREATE TABLE made AS SELECT * FROM notes;\n' });
+  assert.deepEqual([plain.counts.unsupported, plain.counts.definite], [0, 0]);
 });
 
 test('the report is the same again, from an incremental or a full graph, and when every statement is read', async () => {
