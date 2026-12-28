@@ -5,11 +5,11 @@ export { about, checkAnswer, type Checked, type CheckOptions } from './check.ts'
 export { arms, compareSearch, table, type Gauge, type SearchArm, type SearchComparison } from './compare.ts';
 export { conflictBetween, judge, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 export { sourcesFromGit, type Chunking, type CodeOptions } from './code-source.ts';
-export { OverlapReranker, TrigramEmbedder, type Embedder, type Reranker } from './embed.ts';
+export { OverlapReranker, TrigramEmbedder, type Embedder, type Judge, type Reranker } from './embed.ts';
 export { evaluate, gives, needsOf, ratio, THRESHOLD, type Case, type CaseSet, type Need, type Ratio, type Spot } from './evaluate.ts';
 export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, type FindResult, type Strategy } from './find.ts';
 export { placesFor, type CodeGraph } from './graph.ts';
-export { toRecords, type RecordContext, type SourceKey } from './records.ts';
+export { toRecords, type Origin, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';
 export { EvidenceStore, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
 export { syncResearch, type SyncReceipt } from './sync.ts';

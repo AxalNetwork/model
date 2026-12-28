@@ -101,6 +101,9 @@ const MIGRATIONS: readonly Migration[] = [{
   CREATE TRIGGER ledger_rate_cards_no_delete BEFORE DELETE ON ledger_rate_cards BEGIN SELECT RAISE(ABORT, 'rate cards are append-only'); END;`,
 }];
 const GENESIS = digestOf('axal ledger');
+const COLUMNS = ['seq', 'project', 'task_id', 'reservation_id', 'type', 'at', 'body', 'previous', 'digest'] as const;
+/** Rows that one ledger remembers. After that it starts again, so the memory stays small. */
+const MOST_CHECKED = 10_000;
 
 /**
  * Hard spending limits for engineering tasks. Every balance is recomputed from append-only events
@@ -111,6 +114,10 @@ const GENESIS = digestOf('axal ledger');
 export class BudgetLedger {
   readonly #db: Database;
   readonly #o: Required<LedgerOptions>;
+  /** Rows whose digest was right when they were last read. */
+  readonly #checked = new Map<number, Row>();
+  /** What the transaction that runs now has read, or null outside of one. */
+  #read: Map<string, State | null> | null = null;
   constructor(db: Database, options: LedgerOptions) {
     this.#db = db;
     this.#o = { startWithinMs: 600_000, ...options };
@@ -120,7 +127,7 @@ export class BudgetLedger {
   addRateCard(value: RateCard): 'inserted' | 'duplicate' {
     const card = assertRateCard(value);
     const digest = rateCardDigest(card);
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const existing = this.#db.get('SELECT digest FROM ledger_rate_cards WHERE id = ? AND version = ?', [card.id, card.version]);
       if (existing) return existing['digest'] === digest ? 'duplicate' : refuse('RATE_CARD_CONFLICT', `${card.id} version ${card.version} already has other prices`);
       this.#db.run('INSERT INTO ledger_rate_cards VALUES (?, ?, ?, ?)', [card.id, card.version, digest, canonicalize(card)]);
@@ -147,7 +154,7 @@ export class BudgetLedger {
     const decision = assertRecord(input.decision, { project: this.#o.project, kind: 'Decision' });
     assertQuantity(input.maxCalls, 'maxCalls');
     const subject: Subject = { id: task.id, digest: task.digest, project: task.project };
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const existing = this.#load(task.id);
       if (existing) return existing.subject.digest === task.digest && existing.maxCalls === input.maxCalls ? 'existing' : refuse('ACCOUNT_CONFLICT', 'the task already has a different budget');
       this.#authorize(decision, subject);
@@ -168,7 +175,7 @@ export class BudgetLedger {
   /** Replaces an expired approval. The limits do not change; a larger budget needs a new task. */
   renew(taskId: string, value: Decision): void {
     const decision = assertRecord(value, { project: this.#o.project, kind: 'Decision' });
-    this.#db.transaction(() => {
+    this.#atomic(() => {
       const state = this.#need(taskId);
       if (state.closed) refuse('ACCOUNT_CLOSED', 'the budget is closed');
       this.#authorize(decision, state.subject);
@@ -178,7 +185,7 @@ export class BudgetLedger {
 
   /** Ends a budget. Refused while any charge is open or unknown, so nothing is returned by mistake. */
   close(taskId: string): AccountView {
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const state = this.#need(taskId);
       if (state.closed) return view(state);
       if ([...state.children.values()].some((c) => c.open)) refuse('ACCOUNT_BUSY', 'a child budget is still open');
@@ -198,7 +205,7 @@ export class BudgetLedger {
     const r = checkRequest(request);
     const id = deriveId('rsv', this.#o.project, r.taskId, r.idempotencyKey, r.attempt);
     const requestDigest = digestOf(r);
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       let state = this.#need(r.taskId);
       const siblings = [...state.reservations.values()].filter((x) => x.idempotencyKey === r.idempotencyKey);
       if (siblings.some((x) => intentOf(x) !== intentOf(r))) refuse('INTENT_CHANGED', 'this idempotency key belongs to a different operation');
@@ -238,7 +245,7 @@ export class BudgetLedger {
     if (!/^[A-Za-z0-9][A-Za-z0-9:._-]{0,199}$/.test(key)) refuse('QUANTITY_INVALID', 'invalid key');
     assertQuantity(micros, 'micros');
     const id = this.#holdId(key);
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       if (this.#db.get("SELECT 1 FROM ledger_events WHERE reservation_id = ? AND type = 'reserved'", [id])) {
         const { reservation: r } = this.#find(id);
         if (r.taskId !== taskId || r.currency !== currency || r.reservedMicros !== micros) refuse('INTENT_CHANGED', 'this key holds another amount');
@@ -261,7 +268,7 @@ export class BudgetLedger {
   settleHold(key: string, billedMicros: number | null): Reservation {
     if (billedMicros !== null) assertQuantity(billedMicros, 'billedMicros');
     const id = this.#holdId(key);
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const { state, reservation: r } = this.#find(id);
       const end = (type: EventType, body: Record<string, unknown>): Reservation => { this.#append(type, state.taskId, id, { evidenceDigest: null, ...body }); return this.#find(id).reservation; };
       if (r.state === 'reserved') return billedMicros === null ? end('unresolved', { reason: 'USAGE_UNKNOWN' }) : billedMicros === 0 ? end('released', {}) : end('settled', { micros: billedMicros, byMeter: null });
@@ -273,7 +280,7 @@ export class BudgetLedger {
 
   /** Call immediately before the effect. Succeeds once, so two workers cannot run the same attempt. */
   start(reservationId: string): Reservation {
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const { state, reservation } = this.#find(reservationId);
       if (reservation.state !== 'reserved') refuse('RESERVATION_STATE', `the reservation is ${reservation.state}`);
       if (reservation.startedAt !== null) refuse('ALREADY_STARTED', 'this attempt already started');
@@ -293,7 +300,7 @@ export class BudgetLedger {
     checkDigest(settlement.evidenceDigest);
     const body = { usage, wallMs: settlement.wallMs, outcome: settlement.outcome, evidenceDigest: settlement.evidenceDigest };
     const digest = digestOf(body);
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const { state, reservation: r } = this.#find(reservationId);
       const previous = state.settlements.get(reservationId);
       if (previous === digest) return { status: 'duplicate', reservation: r };
@@ -313,7 +320,7 @@ export class BudgetLedger {
 
   /** For a crash, a lost reply or a timeout: something may have been charged. The amount stays held. */
   markUnknown(reservationId: string, reason: string, evidenceDigest: Sha256Digest): Reservation {
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const { state, reservation } = this.#find(reservationId);
       if (reservation.state === 'unresolved') return reservation;
       if (reservation.state !== 'reserved' || reservation.startedAt === null) refuse('RESERVATION_STATE', 'only a started attempt can have an unknown charge');
@@ -324,7 +331,7 @@ export class BudgetLedger {
 
   /** Returns the held amount of an attempt that never started. A started attempt needs `reconcile`. */
   release(reservationId: string): Reservation {
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const { state, reservation } = this.#find(reservationId);
       if (reservation.state === 'released') return reservation;
       if (reservation.state !== 'reserved' || reservation.startedAt !== null) refuse('RESERVATION_STATE', 'the attempt started, so its charge must be settled or reconciled');
@@ -338,7 +345,7 @@ export class BudgetLedger {
     if (by.type === 'agent') refuse('AUTHORIZATION_REFUSED', 'an agent cannot reconcile a charge');
     checkDigest(evidenceDigest);
     if (finding.result === 'charged') assertQuantity(finding.micros, 'micros');
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const { state, reservation } = this.#find(reservationId);
       if (reservation.state !== 'unresolved') refuse('RESERVATION_STATE', `the reservation is ${reservation.state}`);
       if (finding.result === 'charged') this.#append('settled', state.taskId, reservationId, { digest: digestOf([finding, evidenceDigest]), micros: finding.micros, byMeter: null, evidenceDigest, by: by.id });
@@ -349,7 +356,7 @@ export class BudgetLedger {
 
   /** After a restart: releases what never started and marks overdue attempts as unknown. Never repeats work. */
   recover(graceMs = 60_000): { released: string[]; unresolved: string[] } {
-    return this.#db.transaction(() => {
+    return this.#atomic(() => {
       const now = this.#o.clock.nowMs();
       const out = { released: [] as string[], unresolved: [] as string[] };
       for (const taskId of this.#taskIds()) {
@@ -409,6 +416,8 @@ export class BudgetLedger {
     const last = this.#db.get('SELECT seq, digest FROM ledger_events ORDER BY seq DESC LIMIT 1');
     const row = { seq: Number(last?.['seq'] ?? 0) + 1, project: this.#o.project, task_id: taskId, reservation_id: reservationId, type, at: nowUtc(this.#o.clock), body: canonicalize(body), previous: String(last?.['digest'] ?? GENESIS) };
     this.#db.run('INSERT INTO ledger_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [row.seq, row.project, row.task_id, row.reservation_id, row.type, row.at, row.body, row.previous, eventDigest(row)]);
+    // A parent holds what its children used, so every history of this transaction is read again.
+    this.#read?.clear();
   }
 
   #authorize(decision: Decision, subject: Subject): void {
@@ -453,12 +462,40 @@ export class BudgetLedger {
     return { state, reservation: state.reservations.get(reservationId)! };
   }
 
+  /** Nobody else can write during a transaction, so a history that was read in it stays right until something is added. */
+  #atomic<T>(work: () => T): T {
+    if (this.#read) return this.#db.transaction(work);
+    this.#read = new Map();
+    try { return this.#db.transaction(work); } finally { this.#read = null; }
+  }
+
   #need(taskId: string): State { return this.#load(taskId) ?? refuse('ACCOUNT_MISSING', 'the task has no budget'); }
 
   #load(taskId: string): State | null {
+    const read = this.#read?.get(taskId);
+    if (read !== undefined) return read;
+    const state = this.#replay(taskId);
+    this.#read?.set(taskId, state);
+    return state;
+  }
+
+  /**
+   * Every row is read from the file each time. Its digest is calculated once, and again whenever any column differs from
+   * what was checked. So a changed row is found as before, without hashing the whole history for every call.
+   */
+  #intact(row: Row): boolean {
+    const seq = Number(row['seq']), known = this.#checked.get(seq);
+    if (known && COLUMNS.every((c) => known[c] === row[c])) return true;
+    if (row['digest'] !== eventDigest(row)) return false;
+    if (this.#checked.size >= MOST_CHECKED) this.#checked.clear();
+    this.#checked.set(seq, row);
+    return true;
+  }
+
+  #replay(taskId: string): State | null {
     let state: State | null = null;
     for (const row of this.#db.all('SELECT * FROM ledger_events WHERE project = ? AND task_id = ? ORDER BY seq', [this.#o.project, taskId])) {
-      if (row['digest'] !== eventDigest(row)) refuse('LEDGER_TAMPERED', `event ${String(row['seq'])} changed`);
+      if (!this.#intact(row)) refuse('LEDGER_TAMPERED', `event ${String(row['seq'])} changed`);
       const event: Event = { type: row['type'] as EventType, reservationId: row['reservation_id'] as string | null, at: String(row['at']), body: JSON.parse(String(row['body'])) as Event['body'] };
       state = apply(state, taskId, event);
     }

@@ -1,0 +1,8 @@
+import { Hono } from 'hono';
+import ventures from './routes/ventures.ts';
+import { AUTH_ERROR_STATUSES } from './util/authErrors.ts';
+
+const app = new Hono();
+app.route('/api/ventures', ventures);
+app.onError((error, c) => c.json({ code: error.message }, AUTH_ERROR_STATUSES[error.message] ?? 500));
+export default app;
