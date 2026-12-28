@@ -14,6 +14,8 @@ import { questions, SETS, studio, type VentureName } from './venture.ts';
 const NAMES = Object.keys(RERANK.weights) as (keyof Features)[];
 /** One softmax step is worth this many points, so that distances keep about the size that later steps expect. */
 export const SCALE = 2, PENALTY = 0.1;
+/** Replaced documents whose notice was not yet recognized when the weights were set and measured. Leaving them in gives the same weights again. */
+const THEN_CURRENT = new Set(['eng-01', 'cf-01', 'kf-042']);
 type Row = { set: VentureName; x: number[][]; y: boolean[] };
 
 export async function rows(): Promise<Row[]> {
@@ -23,7 +25,7 @@ export async function rows(): Promise<Row[]> {
     for (const c of questions(set).cases) {
       const needs = needsOf(c);
       if (!needs.length) continue;
-      const r = await find(c.question, f, { store: o.store, strategy: STRATEGIES.linked }, RERANK.topK), list = r.candidates.filter((x) => o.store.standing(x.hit) === 'current');
+      const r = await find(c.question, f, { store: o.store, strategy: STRATEGIES.linked }, RERANK.topK), list = r.candidates.filter((x) => o.store.standing(x.hit) === 'current' || THEN_CURRENT.has(x.hit.sourceId));
       out.push({ set, x: featuresOf(c.question, list, r).map((v) => NAMES.map((n) => v[n])), y: list.map((x) => needs.some((n) => holds(n, x.hit, x.hit.text))) });
     }
   }

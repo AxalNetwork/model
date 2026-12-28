@@ -186,7 +186,7 @@ test('the weights come from the four development sets and from nothing else', as
   const w = fit(await rows()); assert.deepEqual(w, Object.values(RERANK.weights)); assert.equal(rerankDigest().slice(0, 23), 'sha256:55ccf268ab749efb');
 });
 
-for (const [set, first, before] of [['e', 69, 65], ['f', 74, 69]] as const) test(`the spent blind set ${set} gives its recorded results`, async () => {
+for (const [set, first, before] of [['e', 72, 69], ['f', 77, 73]] as const) test(`the spent blind set ${set} gives its recorded results`, async () => {
   const load = (n: string) => JSON.parse(readFileSync(new URL(`../../../fixtures/intake/venture/${n}-${set}.json`, import.meta.url), 'utf8')), input: Input = { name: set, documents: load('corpus').documents, cases: load('cases').cases };
   const a = summary(await run([input], STRATEGIES.linked)), b = summary(await run([input], STRATEGIES.reranked));
   assert.deepEqual([a.first, b.first], [[before, 96], [first, 96]]); assert.ok(b.in5[0] >= a.in5[0]); assert.ok(b.in20[0] >= 95);

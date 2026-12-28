@@ -289,6 +289,28 @@ before the call and after it. `compare` never counts a failed model as measured:
 cache, because its approval can end. The key of a kept answer holds the limits and weights of the second look, and adapters from the host's list carry the digest of their weights in
 their name, so other weights meet neither old vectors nor old answers. Vectors stored under a name without a digest are made again once.
 
+### Replaced documents and drafts
+
+`ask` never quotes a document that calls itself replaced, withdrawn, expired or a draft. `standing.ts` reads the title and the first 700 characters for such a notice. It must speak of the
+document itself: "Version 1 is withdrawn", "replaces the 2023 text" and a table row `Cancelled | 12%` are no notices.
+
+The rules were widened after sets E and F showed two drafts and four replaced documents that were quoted as current. Two lists of invented notices were then written by models that had not seen the rules:
+
+| List | Rules | Outdated recognized | Drafts recognized | Current taken for something else |
+|---|---|---|---|---|
+| `notices-a`, unseen | before | 5/35 | 2/30 | 0/55 |
+| | first widening | 18/35 | 9/30 | 0/55 |
+| `notices-b`, unseen | before | 6/40 | 3/35 | 0/65 |
+| | now | **13/40** | **15/35** | 1/65 |
+
+- **Most freely worded notices are still missed**: 47 of 75 on the unseen list. Wording has no end, so the safe way is to say it in the register or in a plain line such as `Status: replaced by …`.
+- List A was read to widen the rules a second time, so its present 34/35 and 27/30 show only that. List B was measured once on fixed rules (`a14cab1`). Afterwards the rules were narrowed once, because a
+  table row in set D was taken for a notice. The figures of both lists stayed the same. The one false alarm is a glossary that explains the word "superseded".
+- Both lists are now published in `fixtures/intake/` and spent. They come from models run by the author's account, so they were unseen but not independent.
+- On the six spent sets the default now refuses 20 of 20 questions that only a draft answers (18 before), puts the current document first in 33 of 37 (26 before), and gives 164 right answers of 462 (158 before)
+  with 187 of 210 right refusals (185 before). The rules were written after seeing these sets, so this is no evidence. The tables above keep the figures measured then.
+  The weights of the second look are unchanged, and `fit.ts` names the three documents whose notice was not recognized when they were set.
+
 ### Comparing searches fairly
 
 `compare` runs each arm over the same questions, index, rights, graph, filters and number of passages. It now also gives:
@@ -399,7 +421,7 @@ while it writes, nothing is released. No real model has been run with it.
 - A code line of more than 2,400 characters is kept in pieces. Each piece cites the whole line.
 - It often finds the right file and quotes the wrong part of it. Longer questions in everyday words are worst.
 - A question about something close to what the sources describe can be answered with the neighbour.
-- A document is only known to be replaced or a draft if it says so near its top, in one of the usual ways, or if the register says so.
+- A document is only known to be replaced or a draft if it says so near its top, in one of the usual ways, or if the register says so. Many free wordings are missed: 47 of 75 on an unseen list.
 - Whether a passage names the right company or year is read from the words. A nickname or a translated name causes a refusal.
 - Two documents that both answer can be taken for a disagreement if they measure slightly different things. The refusal shows both.
 - When a question asks who, any two words in a row count as a full name, because the rule in `kind.ts` ignores capitals. Repaired, it changes 1 of 210 refusals and no answer of the

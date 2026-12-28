@@ -1,0 +1,845 @@
+{
+ "note": "Invented beginnings of documents with the standing a reader gives them. Spent. Measured once on fixed rules, then published.",
+ "notices": [
+  {
+   "id": "p001",
+   "title": "Tender for cleaning services, instructions",
+   "text": "# Tender for cleaning services, instructions\nThis tender was withdrawn on 8 February and no bids will be considered.\nBidders submit a price for each of the four buildings, along with two references from clients of similar size. Site visits can be arranged with the facilities desk on Tuesday mornings.",
+   "is": "outdated"
+  },
+  {
+   "id": "p002",
+   "title": "Whistleblowing procedure",
+   "text": "# Whistleblowing procedure\nStatus: draft for comment. Please send remarks to the legal team by Friday.\nAnyone who suspects serious wrongdoing can report it to the confidential adviser, by letter or in person. The adviser confirms receipt within seven days and tells the reporter what will happen next.",
+   "is": "draft"
+  },
+  {
+   "id": "p003",
+   "title": "Uniform policy, shop floor",
+   "text": "# Uniform policy, shop floor\n*Revoked by the board, 14 October 2020.*\nShop staff wear the navy polo shirt, black trousers and closed shoes. Two shirts are issued at the start of employment and one further shirt each year. Name badges are worn on the left side.",
+   "is": "outdated"
+  },
+  {
+   "id": "p004",
+   "title": "Tree inspection report, park entrance",
+   "text": "# Tree inspection report, park entrance\nEleven trees were inspected on 17 May. Two are dying and should be replaced by young limes in the autumn.\nThe felling permit has not been approved yet; the town expects to decide in June. Until then, the path under tree 9 is closed with a fence.",
+   "is": "current"
+  },
+  {
+   "id": "p005",
+   "title": "Spring brochure prices",
+   "text": "# Spring brochure prices\nSorry, you're too late for these! The offer ran out when the clocks went back, and orders are now charged from the winter sheet.\nRaised beds from 65, cold frames from 48, and a free pair of gloves with each order above 120. Delivery within ten working days.",
+   "is": "outdated"
+  },
+  {
+   "id": "p006",
+   "title": "Research note: customer waiting times",
+   "text": "# Research note: customer waiting times\nPreliminary draft. Figures are unchecked, please do not cite.\nWe timed 640 visits to the service counter over three weeks. The median wait was six minutes, with a peak on Monday mornings. Customers who had booked online waited about a third as long as those who had not.",
+   "is": "draft"
+  },
+  {
+   "id": "p007",
+   "title": "Greenhouse watering schedule",
+   "text": "# Greenhouse watering schedule\nWater the seedlings at seven in the morning and again at four in the afternoon. On cloudy days, one round is enough.\nTomatoes get two litres per plant, cucumbers three. Keep the leaves dry. Check the tank level every evening and open the main valve if it is below the blue line.",
+   "is": "current"
+  },
+  {
+   "id": "p008",
+   "title": "Drone use on building sites",
+   "text": "# Drone use on building sites\nEmbargoed until ratified. The executive hasn't ratified it.\nFlights take place only with the consent of the site manager and never above people. The pilot holds a licence, keeps a log of each flight, and deletes pictures that show neighbours or their gardens within a week.",
+   "is": "draft"
+  },
+  {
+   "id": "p009",
+   "title": "Partner commission scheme",
+   "text": "# Partner commission scheme\nStraw man for Thursday's workshop. Shoot holes in it; we'll write the actual scheme afterwards.\nPartners earn 8 percent on the first order of a new customer and 3 percent on later orders in the same year. Commission is paid each quarter, once the customer has settled the invoice.",
+   "is": "draft"
+  },
+  {
+   "id": "p010",
+   "title": "Price list, spring season (proposal)",
+   "text": "# Price list, spring season (proposal)\nThese prices are proposed only and have not been signed off by the sales director.\n| Product | Price per box |\n| Tulip bulbs, mixed colours, fifty pieces, for delivery from the first of March | 18.40 |\n| Seed potatoes, five kilos | 9.95 |",
+   "is": "draft"
+  },
+  {
+   "id": "p011",
+   "title": "Return-to-work conversations",
+   "text": "# Return-to-work conversations\nPlaceholder text from HR, waiting for the works council's blessing. Managers: carry on as before for the moment.\nThe manager speaks with the employee on the first day back after an absence of more than two weeks. The talk is private, takes half an hour at most, and does not ask about the diagnosis.",
+   "is": "draft"
+  },
+  {
+   "id": "p012",
+   "title": "Food storage rules for the canteen",
+   "text": "# Food storage rules for the canteen\nCheck the use-by date of chilled goods each morning. Expired products are thrown away at once and entered on the waste list.\nRaw meat is kept on the lowest shelf. Opened packs carry a label with the date of opening and are used within three days.",
+   "is": "current"
+  },
+  {
+   "id": "p013",
+   "title": "Draft: Remote Work Policy",
+   "text": "# Draft: Remote Work Policy\nEmployees may work from another location for up to three days a week, if the team agrees and the work allows it. The employer supplies a laptop and a headset. Costs for heating and electricity are not refunded.",
+   "is": "draft"
+  },
+  {
+   "id": "p014",
+   "title": "Document control procedure",
+   "text": "# Document control procedure\nOwner: Quality. Approved 6 February.\nEvery new document starts as a draft and carries the word DRAFT in its header until the owner approves it. Superseded documents are moved to the archive folder within five days and stamped \"obsolete\".",
+   "is": "current"
+  },
+  {
+   "id": "p015",
+   "title": "Data Retention Schedule v2",
+   "text": "# Data Retention Schedule v2\n**Version 3 was approved in September and takes the place of this document.**\nInvoices are kept for seven years after the end of the financial year. Unsuccessful job applications are kept for six months. Paper copies go to the locked bins on the second floor.",
+   "is": "outdated"
+  },
+  {
+   "id": "p016",
+   "title": "Hot weather working rules",
+   "text": "# Hot weather working rules\nNot live yet! The safety committee sees this on the 20th and may well send it back.\nAt 30 degrees in the hall, extra breaks of ten minutes are given every two hours. At 35 degrees, heavy lifting stops. Water is free at all machines from May to September.",
+   "is": "draft"
+  },
+  {
+   "id": "p017",
+   "title": "Training budget rules",
+   "text": "# Training budget rules\nTo be approved. Until the finance committee has voted, these rules have no effect.\nEach employee has 600 a year for courses. Unused money does not move to the next year. Courses longer than five days require a short plan showing how the work will be covered.",
+   "is": "draft"
+  },
+  {
+   "id": "p018",
+   "title": "Water filter maintenance",
+   "text": "# Water filter maintenance\nFilters in the canteen and on floors 2 to 6 are replaced on the first Monday of each month. Used filters go into the grey container.\nWrite the date on the new cartridge, run the tap for two minutes, and sign the sheet inside the cupboard door.",
+   "is": "current"
+  },
+  {
+   "id": "p019",
+   "title": "Visitor Parking (ARCHIVED)",
+   "text": "# Visitor Parking (ARCHIVED)\nVisitors may use bays 14 to 30 behind the loading dock. Reception hands out a paper permit, which must be visible on the dashboard. Bays 1 to 13 are for the maintenance vans and are never available to guests.",
+   "is": "outdated"
+  },
+  {
+   "id": "p020",
+   "title": "First aid boxes",
+   "text": "# First aid boxes\nThere is a first aid box on every floor, beside the lift, and a further one in the workshop.\nAfter using a box, tell the first aider on your floor, who fills it up again. Accidents are written in the accident book, even small ones such as a cut finger.",
+   "is": "current"
+  },
+  {
+   "id": "p021",
+   "title": "Memo: gift rules, a reminder",
+   "text": "# Memo: gift rules, a reminder\nSeveral colleagues have asked whether the 30 limit still holds. It does not: that rule was repealed last year.\nWhat holds today is chapter 7 of the Integrity Manual. All gifts are entered in the register, whatever their value, and invitations need the consent of your director.",
+   "is": "current"
+  },
+  {
+   "id": "p022",
+   "title": "Seasonal staff pay rates",
+   "text": "# Seasonal staff pay rates\nLast season's sheet. It stopped counting the day the new wage round was signed, so please don't quote from it to applicants.\nPickers start at 11.20 an hour, packers at 11.60, and tractor drivers at 14.10. A completion bonus of 150 is paid with the final wage.",
+   "is": "outdated"
+  },
+  {
+   "id": "p023",
+   "title": "Quarterly sales report, second quarter",
+   "text": "# Quarterly sales report, second quarter\nSales came to 3.4 million, up six percent on the same quarter last year. Growth came mainly from the two coastal branches.\nGarden products sold well thanks to a dry May. Tools were flat. Online orders now make up a fifth of the total, with an average basket of 71.",
+   "is": "current"
+  },
+  {
+   "id": "p024",
+   "title": "Procurement rules 0.3",
+   "text": "# Procurement rules 0.3\nWork in progress. Do not use this for real purchases yet.\nPurchases below 1,000 need one quotation, and purchases up to 25,000 need three. A purchase may not be split to stay below a limit. The buyer files the quotations with the order.",
+   "is": "draft"
+  },
+  {
+   "id": "p025",
+   "title": "Memo: change on the audit committee",
+   "text": "# Memo: change on the audit committee\nTo: all heads of department\nThe external member has withdrawn from the audit committee for family reasons. The deputy member takes the seat from Monday until the general meeting in May. Please send papers to the secretary as usual.",
+   "is": "current"
+  },
+  {
+   "id": "p026",
+   "title": "Information Security Policy",
+   "text": "# Information Security Policy\n**DRAFT - not yet approved by the management board**\nAll staff lock their screens when they leave their desks. Company data may be stored only on devices managed by the IT department, and lost devices are reported within one hour.",
+   "is": "draft"
+  },
+  {
+   "id": "p027",
+   "title": "Refund procedure",
+   "text": "# Refund procedure\nHistoric copy. Since the till upgrade, refunds are handled as described in \"Returns at the counter\".\nTake the original receipt, check that the goods are unopened, and fill in the yellow slip. The shift supervisor signs every refund above 50 before cash leaves the drawer.",
+   "is": "outdated"
+  },
+  {
+   "id": "p028",
+   "title": "Withdrawal of consent: how we respond",
+   "text": "# Withdrawal of consent: how we respond\nA customer may withdraw consent to marketing at any time, by letter, by email or at the counter.\nRecord the withdrawal on the same day and set the marketing flag to \"no\". Confirm in writing. Records needed for the accounts are kept even when consent has been withdrawn.",
+   "is": "current"
+  },
+  {
+   "id": "p029",
+   "title": "Test report: adhesive for floor tiles",
+   "text": "# Test report: adhesive for floor tiles\nFinal report. An earlier draft of this report showed a wrong value for sample C, which is corrected here.\nSix samples were kept under water for 28 days and then pulled off. The mean strength was 1.4 newtons per square millimetre, well above the required 0.5.",
+   "is": "current"
+  },
+  {
+   "id": "p030",
+   "title": "Supplier code of conduct (old)",
+   "text": "# Supplier code of conduct (old)\nWe have retired this document. Please send suppliers the Responsible Sourcing Code instead.\nSuppliers shall pay at least the legal minimum wage and shall not hold identity papers of their workers. We may visit a production site with five working days' notice.",
+   "is": "outdated"
+  },
+  {
+   "id": "p031",
+   "title": "Announcement: new head of operations",
+   "text": "# Announcement: new head of operations\nWe are pleased to announce that our head of logistics becomes head of operations on 1 April. She replaces the present head, who retires after 24 years.\nHer first tour of the branches starts on 8 April. Until then, please keep sending operations matters to the present head.",
+   "is": "current"
+  },
+  {
+   "id": "p032",
+   "title": "Snow clearing plan",
+   "text": "# Snow clearing plan\nJotted down after the caretakers' meeting so that it doesn't get lost. The site manager still has to say whether we do it this way.\nThe main gate and the ambulance lane are cleared first, by six o'clock. Footpaths follow. Grit is kept in the yellow bins beside entrances A, C and F.",
+   "is": "draft"
+  },
+  {
+   "id": "p033",
+   "title": "Minutes of the parents' association, 9 November",
+   "text": "# Minutes of the parents' association, 9 November\nThese minutes were adopted without changes on 14 December.\nThe treasurer reported a balance of 2,310. A proposal to raise the membership fee was withdrawn before the vote. The summer fair will take place on the second Saturday in June.",
+   "is": "current"
+  },
+  {
+   "id": "p034",
+   "title": "Fire drill instructions",
+   "text": "# Fire drill instructions\nWhen the bell rings, leave by the nearest exit and do not use the lifts. Wardens in yellow vests check the rooms on their floor.\nThe assembly point has moved: it is no longer the car park, but the lawn in front of building D. Stay there until the chief warden sends you back.",
+   "is": "current"
+  },
+  {
+   "id": "p035",
+   "title": "Badge and access rules",
+   "text": "# Badge and access rules\nValid from 1 October. Earlier rules on access cards no longer apply.\nWear your badge where people can see it. A badge that has expired will not open the doors: ask reception for a new one and bring an identity document with you.",
+   "is": "current"
+  },
+  {
+   "id": "p036",
+   "title": "Night shift staffing on ward 4",
+   "text": "# Night shift staffing on ward 4\nDRAFT 2, comments in the margin welcome, changes since draft 1 in italics.\nTwo nurses and one assistant are on duty from 21:30 to 07:00. *A third nurse is called in when more than eighteen beds are occupied.* Breaks are taken in turn.",
+   "is": "draft"
+  },
+  {
+   "id": "p037",
+   "title": "Rebooking fees",
+   "text": "# Rebooking fees\nWhat we would like to charge, if the directors let us:\n| Change | Fee |\n| Date change more than fourteen days ahead of departure, same route and same number of travellers | none |\n| Date change inside fourteen days | 35 |",
+   "is": "draft"
+  },
+  {
+   "id": "p038",
+   "title": "Smoking areas on site",
+   "text": "# Smoking areas on site\nThe rules here lapsed when the whole site went smoke-free, and nothing below may be relied on.\nSmoking is allowed in the shelter behind hall 3 and at the picnic tables. Ash bins are emptied by the cleaning crew each morning. Visitors are told at reception.",
+   "is": "outdated"
+  },
+  {
+   "id": "p039",
+   "title": "Welcome to the design team",
+   "text": "# Welcome to the design team\nYou will find three kinds of file in our folder: sketches, drafts and released drawings. Only released drawings go to the workshop.\nOn your first day you get a login and a desk. In your first week you sit beside a senior designer and follow one part from sketch to release.",
+   "is": "current"
+  },
+  {
+   "id": "p040",
+   "title": "Maternity Leave Handbook 2016",
+   "text": "# Maternity Leave Handbook 2016\nThis is an old version. The handbook in force is the 2022 edition, on the People pages.\nTell your line manager about your pregnancy no later than the fifteenth week before the baby is due. Your manager will arrange a risk assessment of your work station within ten days.",
+   "is": "outdated"
+  },
+  {
+   "id": "p041",
+   "title": "On-call rota rules",
+   "text": "# On-call rota rules\nDo not follow this page: it is out of date and the contacts have left the company. The live rules are in the operations handbook.\nEach engineer is on call for one week in six. The handover takes place on Monday at ten, with a written note of open incidents.",
+   "is": "outdated"
+  },
+  {
+   "id": "p042",
+   "title": "Quarterly review of access rights",
+   "text": "# Quarterly review of access rights\nEach quarter, system owners get a list of accounts and mark those that are no longer needed.\nMarked accounts are revoked within two days. Temporary accounts expire on their own after ninety days. An owner who does not reply within two weeks gets a reminder, with a copy to the department head.",
+   "is": "current"
+  },
+  {
+   "id": "p043",
+   "title": "Data protection notice for applicants",
+   "text": "# Data protection notice for applicants\nThis notice applies to all applications that reach us, by post or online.\nWe store your application for six months after the post has been filled, and then delete it. If you withdraw your application, we delete it within a week. You can ask for a copy of your data at any time.",
+   "is": "current"
+  },
+  {
+   "id": "p044",
+   "title": "Price list, workshop services",
+   "text": "# Price list, workshop services\nValid until further notice. All previous price lists are void.\n| Service | Price |\n| Annual inspection of a light trailer, including brake test and written report | 95.00 |\n| Replacement of a worn tyre, fitting and balancing included, tyre extra | 22.00 |",
+   "is": "current"
+  },
+  {
+   "id": "p045",
+   "title": "Notice of road works at the main gate",
+   "text": "# Notice of road works at the main gate\nFrom 5 to 16 May the main gate is closed for lorries. The previous notice, which gave other dates, is cancelled.\nLorries use the south gate and turn left at the weighbridge. Cars and bicycles can use the main gate as usual, but please drive at walking pace.",
+   "is": "current"
+  },
+  {
+   "id": "p046",
+   "title": "Volunteer handbook",
+   "text": "# Volunteer handbook\nSleeves rolled up, text unfinished. The trustees haven't laid eyes on it so far, so don't hand it to volunteers.\nVolunteers work no more than eight hours a week. We pay bus fares and a sandwich. Each volunteer has a named contact, and [contact to be filled in] handles worries and complaints.",
+   "is": "draft"
+  },
+  {
+   "id": "p047",
+   "title": "Software update: point of sale 8.2",
+   "text": "# Software update: point of sale 8.2\nVersion 8.1 is deprecated and will get no more fixes. Please install 8.2 before the end of the month.\nNew in this version: refunds to a different card, faster search by article number, and a larger font on the customer display. The update takes about ten minutes for each till.",
+   "is": "current"
+  },
+  {
+   "id": "p048",
+   "title": "Backup tape rotation",
+   "text": "# Backup tape rotation\nWe don't do it like this any more; nothing has been written to tape since the move to the second data hall. I've left the text up so that people can make sense of the old labels.\nMonday to Thursday tapes are overwritten weekly. Friday tapes go to the bank vault and come back after five weeks.",
+   "is": "outdated"
+  },
+  {
+   "id": "p049",
+   "title": "Memo: draft beer lines at the clubhouse",
+   "text": "# Memo: draft beer lines at the clubhouse\nThe draft beer lines are cleaned every second Wednesday, before the bar opens. Two people are needed.\nClose the gas, flush with cold water, let the cleaner stand for fifteen minutes and flush again until the test strip stays white. Enter the date on the card by the cellar door.",
+   "is": "current"
+  },
+  {
+   "id": "p050",
+   "title": "Exit interview guide",
+   "text": "# Exit interview guide\nHold the interview in the final week, when the replacement for the leaver has usually been named.\nAsk what the person liked, what they would change and why they are going. Notes are kept by HR for one year. Do not try to persuade someone to withdraw their notice during this talk.",
+   "is": "current"
+  },
+  {
+   "id": "p051",
+   "title": "Newsletter for branch managers, week 32",
+   "text": "# Newsletter for branch managers, week 32\nThe draft opening hours for the holidays are on the noticeboard until Friday; tell your regional manager what you think of them.\nThe card terminals get an update on Tuesday night. Two branches won the display competition, and the pictures hang in the head office lobby.",
+   "is": "current"
+  },
+  {
+   "id": "p052",
+   "title": "Clean desk rule",
+   "text": "# Clean desk rule\nStill on the workbench. When the security officer has put her name under it we'll announce it on the intranet, and only then does it count.\nPapers with personal data go into a locked cabinet at the end of the day. Whiteboards are wiped before you leave the room.",
+   "is": "draft"
+  },
+  {
+   "id": "p053",
+   "title": "Terms of reference, ethics panel",
+   "text": "# Terms of reference, ethics panel\nTabled for a first reading. The panel cannot rely on these terms before the council has passed them.\nThe panel has five members, two of them from outside the organisation. It meets every second month and gives written advice on research that involves patients or their records.",
+   "is": "draft"
+  },
+  {
+   "id": "p054",
+   "title": "Catering order form guide",
+   "text": "# Catering order form guide\nDiscontinued. The canteen takes orders through the booking portal now, and paper forms are thrown away.\nFill in the number of guests, the room and the time of service. Hand the form to the canteen two full working days ahead, and three days ahead for groups above forty.",
+   "is": "outdated"
+  },
+  {
+   "id": "p055",
+   "title": "Memo: end of the parking agreement",
+   "text": "# Memo: end of the parking agreement\nThe agreement with the car park across the road expires on 31 August and will not be renewed.\nFrom September, staff can park behind the sports hall for 20 a month. Send your number plate to facilities by the 20th, and hand back the old cards at reception.",
+   "is": "current"
+  },
+  {
+   "id": "p056",
+   "title": "Laboratory waste sorting",
+   "text": "# Laboratory waste sorting\nReader beware: the colours changed in the new contract, and what is said here will put solvents in the wrong drum. The poster by the sink has it right.\nBlue drums take halogen-free solvents, red drums take halogenated ones. Label each drum with the date of the first filling.",
+   "is": "outdated"
+  },
+  {
+   "id": "p057",
+   "title": "Database naming conventions",
+   "text": "# Database naming conventions\nRFC, open until the end of the sprint. No team is bound by this so far.\nTable names are plural nouns in lower case. Foreign keys end in `_id`. Columns that hold a moment in time end in `_at` and are stored in UTC, without exception.",
+   "is": "draft"
+  },
+  {
+   "id": "p058",
+   "title": "Contract handling guide",
+   "text": "# Contract handling guide\nSales staff may send a draft contract to a customer only after legal has looked at it. Mark it \"draft, subject to contract\" and send it as a PDF.\nSigned contracts are stored in the contract register within two days. Expired contracts stay there for ten years.",
+   "is": "current"
+  },
+  {
+   "id": "p059",
+   "title": "Cash handling in shops",
+   "text": "# Cash handling in shops\nMandatory for all branches. It takes the place of the former till instruction and of all local notes.\nCount the drawer at the start and end of each shift. Banknotes that have been withdrawn from circulation are not accepted; send the customer to the central bank with a friendly word.",
+   "is": "current"
+  },
+  {
+   "id": "p060",
+   "title": "Machine guarding standard",
+   "text": "# Machine guarding standard\nConsultation copy: replies to the engineering office are welcome until the 15th, after which a final text goes to the plant manager for adoption.\nEvery moving part within reach has a fixed guard or an interlocked door. Guards are removed only with the power locked off. The operator checks the guards at the start of each shift.",
+   "is": "draft"
+  },
+  {
+   "id": "p061",
+   "title": "Status report, website project, March",
+   "text": "# Status report, website project, March\nOverall status: amber. The design is approved. The texts for eleven of forty pages are still drafts, and the legal notice is waiting for approval.\nThe launch date of 6 May holds if the texts are ready by 12 April. We have spent 61 percent of the budget.",
+   "is": "current"
+  },
+  {
+   "id": "p062",
+   "title": "Expansion plan for the northern depot",
+   "text": "# Expansion plan for the northern depot\nFor discussion only. The executive team has taken no decision on this plan.\nThe depot would gain 1,800 square metres of racking and four loading doors. Building would take around seven months, during which two doors stay open at all times for outbound pallets.",
+   "is": "draft"
+  },
+  {
+   "id": "p063",
+   "title": "Tool lending rules",
+   "text": "# Tool lending rules\nJust me thinking out loud here, nobody has said yes to any of it.\nYou could borrow a drill or sander over the weekend if you put your name on the board by Friday noon. Broken tools would be replaced by the workshop, unless someone was plainly careless.",
+   "is": "draft"
+  },
+  {
+   "id": "p064",
+   "title": "Price list, garden furniture",
+   "text": "# Price list, garden furniture\nThese prices expired on 31 March 2021 and we no longer sell at them.\n| Item | Unit price |\n| Oak bench, two seats, with untreated finish and delivery inside the county | 189.00 |\n| Folding table, round, 90 cm, supplied with cover | 74.50 |",
+   "is": "outdated"
+  },
+  {
+   "id": "p065",
+   "title": "Social media guidelines",
+   "text": "# Social media guidelines\nAwaiting approval from the communications director; not in force until then.\nSay that you work here when you write about our products. Do not answer customer complaints from a private account, but pass them on to the support team with a link to the message.",
+   "is": "draft"
+  },
+  {
+   "id": "p066",
+   "title": "Gift and hospitality rules",
+   "text": "# Gift and hospitality rules\nStand-down notice: the compliance committee took these rules off the books at its March meeting. Refer to chapter 7 of the Integrity Manual.\nGifts worth less than 30 may be accepted and need no entry in the register. Invitations to sporting events always need the consent of a director.",
+   "is": "outdated"
+  },
+  {
+   "id": "p067",
+   "title": "Forklift charging instructions",
+   "text": "# Forklift charging instructions\nWhoever finds this pinned to a wall, please take it down. The lead-acid trucks it was written for went to the scrapyard two summers ago, and the new sheet hangs next to charger 3.\nTop up the cells with distilled water every Friday, and never charge with the hood closed.",
+   "is": "outdated"
+  },
+  {
+   "id": "p068",
+   "title": "Runbook: failover of the booking database",
+   "text": "# Runbook: failover of the booking database\nDANGER, stale. The replica named here was switched off last winter and following these steps will lose bookings. Use the managed failover runbook.\n1. Stop the booking workers and wait until the queue is empty.\n2. Promote the replica in rack 12 and point the application at its address.",
+   "is": "outdated"
+  },
+  {
+   "id": "p069",
+   "title": "Purchase memo: second forklift",
+   "text": "# Purchase memo: second forklift\nFrom the warehouse manager to the plant director. Approval of the purchase is still pending with the finance department.\nOur only forklift was out of use for nine days in the last quarter. A used machine costs about 14,000, and two dealers can deliver within three weeks.",
+   "is": "current"
+  },
+  {
+   "id": "p070",
+   "title": "Office wiki: printers",
+   "text": "# Office wiki: printers\nThe old printer on floor 3 was retired in May and its driver no longer works. If your computer still shows it, remove it from the list.\nTo add the new printer, open the settings page, choose \"Floor 3 colour\", and hold your badge to the reader to collect your pages.",
+   "is": "current"
+  },
+  {
+   "id": "p071",
+   "title": "Supplier change: paper and envelopes",
+   "text": "# Supplier change: paper and envelopes\nOur framework contract with the former stationer was cancelled, and a new supplier delivers from 1 February.\nOrder through the same catalogue as before. The article numbers have changed; the list below shows the old number beside the new one. Orders placed before noon arrive on the next working day.",
+   "is": "current"
+  },
+  {
+   "id": "p072",
+   "title": "Style guide: naming files",
+   "text": "# Style guide: naming files\nBegin with the date, then the subject, then the version, for example `0412-budget-v2`.\nPut \"DRAFT\" at the end while a text is unfinished and remove it when the text is final. Never write \"new\", \"old\" or \"latest\" in a file name, because it stops being true.",
+   "is": "current"
+  },
+  {
+   "id": "p073",
+   "title": "Fleet policy v0.9 DRAFT",
+   "text": "# Fleet policy v0.9 DRAFT\nCompany cars are assigned to staff who drive more than 20,000 kilometres a year on business. The driver checks oil and tyre pressure each month, and reports damage on the same day. Private use is taxed according to law.",
+   "is": "draft"
+  },
+  {
+   "id": "p074",
+   "title": "Loan agreement summary for the board",
+   "text": "# Loan agreement summary for the board\nStatus of this summary: final. Status of the agreement: draft, under discussion with the bank.\nThe bank offers 1.2 million over eight years at a fixed rate. Open points are the early repayment fee and the security over the machinery. The bank expects our answer by the end of the month.",
+   "is": "current"
+  },
+  {
+   "id": "p075",
+   "title": "Opening hours and contact",
+   "text": "# Opening hours and contact\nOur service counter is open from Monday to Friday, 8:30 to 17:00, and on Saturday from 9:00 to 12:30.\nYou can reach us by telephone during the same hours. Appointments are not needed for collection of goods, but please bring your order number and an identity card.",
+   "is": "current"
+  },
+  {
+   "id": "p076",
+   "title": "Records management policy",
+   "text": "# Records management policy\nApproved by the executive board and binding on all departments.\nDrafts, notes and duplicate copies may be destroyed once the final version has been filed. Approved versions are kept for the period shown in the retention table, even after they have been replaced.",
+   "is": "current"
+  },
+  {
+   "id": "p077",
+   "title": "Escalation path for the payments gateway",
+   "text": "# Escalation path for the payments gateway\n~~Valid~~ Not valid. We changed provider in week 19, so ringing these numbers gets you a very confused stranger. Go to \"Payments: who to call\".\nFirst line rings the provider's hotline and quotes our merchant number. After thirty minutes without progress, wake up the head of platform.",
+   "is": "outdated"
+  },
+  {
+   "id": "p078",
+   "title": "Accessibility standard for web pages",
+   "text": "# Accessibility standard for web pages\nDraft version, not for distribution outside the design group.\nEvery image carries a text alternative. Forms can be filled in with the keyboard alone, and error messages say in words what is wrong. Text has a contrast of at least 4.5 to 1 against its background.",
+   "is": "draft"
+  },
+  {
+   "id": "p079",
+   "title": "Vacation carry-over",
+   "text": "# Vacation carry-over\nOverruled! The works agreement signed in December says something different, and it wins. This page only survives because three old contracts link to it.\nUp to five days of unused leave can be taken into the next year. They must be used before the end of March, otherwise they are lost without payment.",
+   "is": "outdated"
+  },
+  {
+   "id": "p080",
+   "title": "Minutes of the finance committee, 4 June",
+   "text": "# Minutes of the finance committee, 4 June\nApproved at the meeting of 2 July.\nPresent: five members. The committee looked at the draft budget for next year and asked for a lower figure for consultants. The draft investment policy was put off until September.",
+   "is": "current"
+  },
+  {
+   "id": "p081",
+   "title": "Discount approval limits",
+   "text": "# Discount approval limits\nCancelled with effect from 1 May 2019. Sales managers should follow the new pricing authority matrix instead.\nAccount managers may give up to 5 percent without asking. Area managers may give up to 12 percent, provided the order is worth more than 10,000 and the margin stays above a fifth.",
+   "is": "outdated"
+  },
+  {
+   "id": "p082",
+   "title": "Bicycle shed",
+   "text": "# Bicycle shed\nThe shed behind building B has room for sixty bicycles. Your staff badge opens the door between six in the morning and ten at night.\nLock your bicycle to the frame. Charging of batteries is allowed only at the two marked sockets, and never overnight. Pumps and simple tools hang by the door.",
+   "is": "current"
+  },
+  {
+   "id": "p083",
+   "title": "Kitchen rota",
+   "text": "# Kitchen rota\nThis rota stays in effect until everybody has had two turns; then we start again from the top.\nMonday and Tuesday: accounts. Wednesday: design. Thursday and Friday: sales. Empty the dishwasher in the morning, wipe the tables after lunch, and throw out anything in the fridge that is past its date.",
+   "is": "current"
+  },
+  {
+   "id": "p084",
+   "title": "Key performance indicators for the warehouse",
+   "text": "# Key performance indicators for the warehouse\nPencil, not ink. Numbers will move before the operations director puts her initials to this.\nWe measure lines picked per hour, wrong items per thousand lines and the share of orders shipped on the same day. The target for wrong items is two per thousand, measured weekly.",
+   "is": "draft"
+  },
+  {
+   "id": "p085",
+   "title": "Runbook: certificate renewal",
+   "text": "# Runbook: certificate renewal\nUse this runbook when the monitor warns that a certificate expires in less than 21 days, or has already expired.\n1. Request a new certificate from the internal authority with the host's full name.\n2. Install it, reload the proxy, and check the date in a browser. Then delete the old file.",
+   "is": "current"
+  },
+  {
+   "id": "p086",
+   "title": "Cold chain instructions for drivers",
+   "text": "# Cold chain instructions for drivers\nVersion 0.1. Signature block at the bottom is empty on purpose: quality has yet to look at the temperatures.\nCheck the display before loading: the compartment should be between 2 and 6 degrees. Doors stay open no longer than four minutes at a stop. Write any reading above 8 on the trip sheet.",
+   "is": "draft"
+  },
+  {
+   "id": "p087",
+   "title": "Archive reading room rules",
+   "text": "# Archive reading room rules\nThe archive holds the papers of the company up to 1985, including withdrawn product files and cancelled patents.\nBags and pens stay in the lockers; pencils are provided. Order up to five boxes a day. Archived maps may be photographed without flash, and the staff will help you to unfold them.",
+   "is": "current"
+  },
+  {
+   "id": "p088",
+   "title": "Glossary of project terms",
+   "text": "# Glossary of project terms\n**Baseline**: the approved plan against which we measure progress. **Draft**: a text that nobody has approved. **Superseded**: replaced by a newer version, and not to be used.\n**Milestone**: a date on which something can be shown to be finished. Suggestions for new entries go to the project office.",
+   "is": "current"
+  },
+  {
+   "id": "p089",
+   "title": "Research note: why staff ignore policies",
+   "text": "# Research note: why staff ignore policies\nWe interviewed 38 employees at four sites. Two thirds had at some time followed a policy that was no longer in force, mostly because a search returned the old copy first.\nThose who used the start page instead of the search box were right far more often. We suggest three changes to the search results.",
+   "is": "current"
+  },
+  {
+   "id": "p090",
+   "title": "Release checklist for the mobile app",
+   "text": "# Release checklist for the mobile app\nHalf-baked, I know. TODO: ask QA whether they can live with step 2, then get a green light from Product.\n1. Run the full regression suite on two phones and one tablet.\n2. Freeze the translations three days before submission and tell the support team what is new.",
+   "is": "draft"
+  },
+  {
+   "id": "p091",
+   "title": "Contractor Induction Checklist",
+   "text": "# Contractor Induction Checklist\nNo longer in force since the site moved to the online induction in autumn 2020.\n- Show the contractor the fire exits, the assembly point and the first aid room.\n- Check the insurance certificate and copy the card number to the green register.",
+   "is": "outdated"
+  },
+  {
+   "id": "p092",
+   "title": "Recipe card: vegetable soup, 50 portions",
+   "text": "# Recipe card: vegetable soup, 50 portions\nPeel and dice 4 kilos of carrots, 3 kilos of potatoes and 2 kilos of leeks. Fry the leeks gently in oil for five minutes.\nAdd 14 litres of stock and the other vegetables, bring to the boil and simmer for 25 minutes. Season at the end and serve with bread.",
+   "is": "current"
+  },
+  {
+   "id": "p093",
+   "title": "Lease agreement, unit 7",
+   "text": "# Lease agreement, unit 7\nUnsigned negotiating text, third round. Neither side is committed to anything written below.\nThe landlord lets unit 7, with 340 square metres of floor space and two parking bays, to the tenant for five years. The rent is payable on the first day of each quarter, in advance.",
+   "is": "draft"
+  },
+  {
+   "id": "p094",
+   "title": "Policy on old electrical equipment",
+   "text": "# Policy on old electrical equipment\nObsolete computers, screens and telephones are company property until the disposal firm has collected them.\nIT wipes each disk and records the serial number. Staff may buy a retired laptop for a fixed price of 60, once a year, at the sale before the summer break.",
+   "is": "current"
+  },
+  {
+   "id": "p095",
+   "title": "Incident severity definitions",
+   "text": "# Incident severity definitions\nTombstone page. Content moved, reworked and renamed: look for \"Impact levels\" in the reliability section.\nWhat follows is how we used to grade. Severity 1 meant that no customer could place an order. Severity 2 meant that one region or one payment method was down for more than ten minutes.",
+   "is": "outdated"
+  },
+  {
+   "id": "p096",
+   "title": "Customer survey results, city branch",
+   "text": "# Customer survey results, city branch\nIn April, 418 customers filled in the card at the exit. Nine out of ten were satisfied or very satisfied with the advice they got.\nLower marks went to the changing rooms and to the queue on Saturdays. The branch manager will open a third till at peak times and have the rooms painted.",
+   "is": "current"
+  },
+  {
+   "id": "p097",
+   "title": "Password rules for staff accounts",
+   "text": "> Superseded by the Sign-in Standard (June 2023). Kept for reference only.\n# Password rules for staff accounts\nPasswords must have at least eight characters and must be changed every sixty days. The service desk will never ask you for your password over the phone.",
+   "is": "outdated"
+  },
+  {
+   "id": "p098",
+   "title": "Key holder list and alarm codes procedure",
+   "text": "# Key holder list and alarm codes procedure\nStamped OUT OF SERVICE by building security, 3 Nov.\nKey holders collect the envelope from the safe and sign for it. When the alarm sounds at night, the first key holder waits for the patrol at gate B and does not enter the building alone.",
+   "is": "outdated"
+  },
+  {
+   "id": "p099",
+   "title": "Onboarding buddy programme",
+   "text": "# Onboarding buddy programme\nThis one has had its day. HR folded the programme into the mentoring scheme, whose guide is what you want.\nEach new starter gets a buddy from another team for the first eight weeks. The buddy arranges a lunch in week one and a tour of the workshop in week two.",
+   "is": "outdated"
+  },
+  {
+   "id": "p100",
+   "title": "Travel and Subsistence Policy, version 4",
+   "text": "# Travel and Subsistence Policy, version 4\nIn force from 1 January. This policy replaces the Travel Expenses Policy of 2017, which has been withdrawn.\nStaff book trains and hotels through the travel desk. The evening meal allowance is 28, and receipts are uploaded within thirty days.",
+   "is": "current"
+  },
+  {
+   "id": "p101",
+   "title": "Complaint reply handbook",
+   "text": "# Complaint reply handbook\nPublished by customer care, second edition, applies to all channels.\nIf a customer quotes an expired voucher, accept it for up to thirty days after the printed date. If a customer quotes a price from an out-of-date catalogue, explain the difference and offer the lower price once.",
+   "is": "current"
+  },
+  {
+   "id": "p102",
+   "title": "Minutes template for team leads",
+   "text": "# Minutes template for team leads\nPlease bin your copies of this template. Since January the secretariat only accepts minutes made with the short form.\nWrite the names of those present, those excused and the chair. Record each agenda item under its own number, with the decision in bold and the responsible person at the end of the line.",
+   "is": "outdated"
+  },
+  {
+   "id": "p103",
+   "title": "Child protection policy",
+   "text": "# Child protection policy\nAdopted by the trustees on 21 January. Next review in two years.\nEvery adult who works with children has a current background check. If a check has expired, the person does not work with children until a new one has arrived. Worries are taken to the protection officer on the same day.",
+   "is": "current"
+  },
+  {
+   "id": "p104",
+   "title": "Pet policy for the office",
+   "text": "# Pet policy for the office\nCirculated to sound people out. It becomes a policy if and when the house committee adopts it, which has not happened.\nOne dog per room, and only if everyone in the room is content. Dogs stay out of the kitchen and the canteen. The owner cleans up and carries insurance.",
+   "is": "draft"
+  },
+  {
+   "id": "p105",
+   "title": "Deprecated: customer export job",
+   "text": "# Deprecated: customer export job\nThe nightly export copies new customer records to the reporting database at 02:15. If the job fails, check the free disk space on the staging host first, then run the script by hand with yesterday's date as its only argument.",
+   "is": "outdated"
+  },
+  {
+   "id": "p106",
+   "title": "Lone Working Guidance",
+   "text": "# Lone Working Guidance\nStatus: Withdrawn\nAnyone who works alone on a customer site rings the duty manager on arrival and again on leaving. If no call has come in by 18:30, the duty manager tries the mobile number and then the customer's switchboard.",
+   "is": "outdated"
+  },
+  {
+   "id": "p107",
+   "title": "Tenancy rules, student house",
+   "text": "# Tenancy rules, student house\nThese rules are part of your tenancy and apply throughout the academic year.\nQuiet hours begin at 22:00. Tell the office a month ahead if you withdraw from your course, because the room is tied to your enrolment. Broken bulbs are replaced by the caretaker, free of charge.",
+   "is": "current"
+  },
+  {
+   "id": "p108",
+   "title": "Bicycle loan scheme terms",
+   "text": "# Bicycle loan scheme terms\nClosed scheme: the last loans were repaid in 2018 and these terms bind nobody today.\nEmployees could borrow up to 900 for a bicycle and repay it from salary over twelve months. The bicycle remained company property until the final instalment was paid.",
+   "is": "outdated"
+  },
+  {
+   "id": "p109",
+   "title": "Translation workflow",
+   "text": "# Translation workflow\nSend only approved source texts to the translators. Translating a draft costs us twice, because every later change is charged again.\nOpen a ticket with the text, the languages and the date you need it. A normal page takes two working days. The terminology list is attached to every job automatically.",
+   "is": "current"
+  },
+  {
+   "id": "p110",
+   "title": "Lift out of service: what to do",
+   "text": "# Lift out of service: what to do\nWhen a lift is out of order, hang the red sign on every floor and call the maintenance firm. The number is inside the control cabinet.\nTell reception, so that visitors who cannot use the stairs are met at the goods lift. Take the signs down only when the engineer has signed the log.",
+   "is": "current"
+  },
+  {
+   "id": "p111",
+   "title": "Minutes of the works council, 12 March",
+   "text": "# Minutes of the works council, 12 March\nUnconfirmed minutes. They will be put to the next meeting for adoption.\nPresent: seven members and the secretary. The chair opened the meeting at 14:05. The council discussed the new break times in the packing hall and asked management for figures on overtime.",
+   "is": "draft"
+  },
+  {
+   "id": "p112",
+   "title": "Sampling plan for incoming resin",
+   "text": "# Sampling plan for incoming resin\nEdition 5. NB: edition 6 is the one auditors will ask you for; it came into effect on 2 May and knocks this one out.\nTake three samples from every tenth sack and dry them at 80 degrees for four hours. Reject the lot if the moisture is above 0.2 percent in any sample.",
+   "is": "outdated"
+  },
+  {
+   "id": "p113",
+   "title": "Customer complaints handling",
+   "text": "# Customer complaints handling\nFirst draft, written by the support team. Nothing here has been agreed yet.\nWe answer every complaint within two working days. If we were at fault, we say so plainly and offer a remedy. A complaint about a member of staff goes to that person's manager.",
+   "is": "draft"
+  },
+  {
+   "id": "p114",
+   "title": "Equal opportunities statement",
+   "text": "# Equal opportunities statement\nPending board approval.\nWe recruit, train and promote people on the basis of ability. Job advertisements avoid wording that would put off any group, and every interview panel has at least two members. Complaints are heard by a manager from another department.",
+   "is": "draft"
+  },
+  {
+   "id": "p115",
+   "title": "Shift allowance table",
+   "text": "# Shift allowance table\nRIP this table, 2015 to 2021. Payroll calculates from the collective agreement appendix these days.\n| Shift | Supplement |\n| Late, starting after 14:00 on a normal weekday, not combined with overtime | 12 percent |\n| Night, starting after 22:00 | 25 percent |",
+   "is": "outdated"
+  },
+  {
+   "id": "p116",
+   "title": "Loyalty card terms",
+   "text": "# Loyalty card terms\n[[ legal to check paras 2-5 before anyone publishes this ]]\nA card holder collects one point for each full euro spent in our shops. Points can be used from the following day. [[ do points lapse? ask marketing ]] The card is personal and cannot be passed on to somebody else.",
+   "is": "draft"
+  },
+  {
+   "id": "p117",
+   "title": "Style guide for customer letters",
+   "text": "# Style guide for customer letters\nFrozen in 2017 and left behind by the rebrand. For anything you send out today, open the Brand Voice book.\nBegin with \"Dear\" and the surname, use the green letterhead, and close with the name of the case handler. Paragraphs should be no longer than five lines.",
+   "is": "outdated"
+  },
+  {
+   "id": "p118",
+   "title": "Brake pad replacement, delivery vans",
+   "text": "# Brake pad replacement, delivery vans\nReplace the pads when less than 3 millimetres is left, and always on both wheels of an axle.\nLift the van at the marked points and take off the wheel. Push the piston back slowly while you watch the fluid level. Obsolete pads with a red backing plate must not be fitted.",
+   "is": "current"
+  },
+  {
+   "id": "p119",
+   "title": "How to propose a new policy",
+   "text": "# How to propose a new policy\nTalk to the policy desk before you write anything. They will tell you whether a similar text exists or was rejected in the past.\nYour draft is open for comment for ten working days. The board then approves it, sends it back or turns it down. Until approval, the existing policy continues to apply.",
+   "is": "current"
+  },
+  {
+   "id": "p120",
+   "title": "Insurance overview for managers",
+   "text": "# Insurance overview for managers\nReviewed in January and correct as of this year.\nThe liability policy covers damage to third parties up to five million. The former glass insurance lapsed and was not taken out again, so broken windows are paid from the building budget. Report any damage within three days.",
+   "is": "current"
+  },
+  {
+   "id": "p121",
+   "title": "Mentoring scheme outline",
+   "text": "# Mentoring scheme outline\nEarly days! This is the skeleton, the meat comes after the budget talks, and it may yet be dropped.\nPairs would meet once a month for a year. Mentors would come from a different department and get half a day of training. [Section on matching to be written]",
+   "is": "draft"
+  },
+  {
+   "id": "p122",
+   "title": "Approval matrix for spending",
+   "text": "# Approval matrix for spending\n| Amount | Who approves |\n| Up to 2,000, provided that the item is in the approved budget of the department | Team lead |\n| From 2,000 to 20,000 | Head of department |\nOrders without approval are not paid. A request that has not been approved after ten days is closed.",
+   "is": "current"
+  },
+  {
+   "id": "p123",
+   "title": "Telephone greeting",
+   "text": "# Telephone greeting\nPick up within four rings. Give the company name, your first name and an offer to help, in that order.\nIf you need to put a caller on hold, ask first and come back within a minute. Before you transfer a call, tell your colleague who is calling and what it is about.",
+   "is": "current"
+  },
+  {
+   "id": "p124",
+   "title": "Incident response runbook",
+   "text": "# Incident response runbook\nThis document is a draft and has not been reviewed.\nThe first responder opens an incident channel, names a coordinator and writes down the time. The coordinator posts an update every twenty minutes until customers can use the service again.",
+   "is": "draft"
+  },
+  {
+   "id": "p125",
+   "title": "Kilometre rates for private cars",
+   "text": "# Kilometre rates for private cars\nWas true until the tax office moved the figures; is not true now. The current rates hang on the payroll page.\nPrivate cars are paid at 0.30 per kilometre and motorcycles at 0.20. Passengers add nothing to the rate. Claims are entered in the travel form by the fifth of the month.",
+   "is": "outdated"
+  },
+  {
+   "id": "p126",
+   "title": "Annual leave policy",
+   "text": "# Annual leave policy\nVersion 7, approved by the managing director on 3 December. Supersedes version 6.\nFull-time staff have 27 days of paid leave. Requests are made in the leave system at least two weeks ahead, and the line manager answers within three working days.",
+   "is": "current"
+  },
+  {
+   "id": "p127",
+   "title": "Research note: demand for refill packs",
+   "text": "# Research note: demand for refill packs\nThe findings below have been overtaken by our 2023 survey, which reached the opposite conclusion. Please quote that one.\nIn a panel of 212 households, only one in nine said they would buy a refill pack at the same price per litre. Interest was lowest among people living alone.",
+   "is": "outdated"
+  },
+  {
+   "id": "p128",
+   "title": "Terms of hire for the hall",
+   "text": "# Terms of hire for the hall\nWe let the trustees' resolution of 9 June speak for itself: \"The 2014 terms of hire are hereby laid to rest.\" New hirers sign the 2024 terms.\nThe hall is let by the half day. The hirer pays a deposit of 200 and leaves the floor swept and the chairs stacked.",
+   "is": "outdated"
+  },
+  {
+   "id": "p129",
+   "title": "Incident report: wrong dosage of cleaning agent",
+   "text": "# Incident report: wrong dosage of cleaning agent\nOn 11 April a cleaner followed an outdated instruction sheet that was still hanging in the store room and mixed the agent at four times the right strength. Nobody was hurt.\nThe sheet has been removed. We checked the other eleven store rooms on the same day and found one more.",
+   "is": "current"
+  },
+  {
+   "id": "p130",
+   "title": "Working from home, temporary arrangements",
+   "text": "# Working from home, temporary arrangements\nThese arrangements ended on 30 June 2022 and do not apply any more.\nOffice staff may work from home up to five days a week. Managers hold a short team call each morning, and equipment on loan is recorded with the IT desk before it leaves the building.",
+   "is": "outdated"
+  },
+  {
+   "id": "p131",
+   "title": "Decision record: message queue",
+   "text": "# Decision record: message queue\nStatus: accepted. Replaces decision 14, in which we had chosen to build our own queue.\nWe use the managed queue for all traffic between the order service and the warehouse service. It costs more per message, but nobody has to get up at night to repair it.",
+   "is": "current"
+  },
+  {
+   "id": "p132",
+   "title": "Product notice: valve series 200",
+   "text": "# Product notice: valve series 200\nThe series 200 valve is discontinued and has been replaced by series 240. Spare seals stay available for eight years.\nThis notice explains which series 240 valve fits which pipe. The bolt pattern is the same; the housing is 12 millimetres longer, so check the clearance before you order.",
+   "is": "current"
+  },
+  {
+   "id": "p133",
+   "title": "How to restart the label printer server",
+   "text": "# How to restart the label printer server\n**Obsolete - do not use.** The printers now talk directly to the warehouse system.\n1. Log on to the print host with the operations account and open the services panel.\n2. Stop the spool service, wait thirty seconds, then start it again and print a test label.",
+   "is": "outdated"
+  },
+  {
+   "id": "p134",
+   "title": "Emergency contact sheet, plant 2",
+   "text": "# Emergency contact sheet, plant 2\nIssue 12. Destroy issue 11 and earlier.\nShift supervisor: extension 410, day and night. Plant nurse: extension 432, from seven to four. For fire and ambulance, call the public number first and then the gate, so that somebody can open the barrier.",
+   "is": "current"
+  },
+  {
+   "id": "p135",
+   "title": "Recruitment guide for hiring managers",
+   "text": "# Recruitment guide for hiring managers\nA candidate who withdraws gets a short, friendly message on the same day. Ask for the reason, but don't press.\nAdvertise each post for at least two weeks. Invite no more than five people for interview, and tell all others the outcome within ten days of the closing date.",
+   "is": "current"
+  },
+  {
+   "id": "p136",
+   "title": "Meeting room etiquette",
+   "text": "# Meeting room etiquette\nYou have landed on the museum version of this page. What we actually do nowadays is written up under Rooms and Desks.\nBook a room through the front desk, leave it five minutes before the hour, and wipe the whiteboard. Food is allowed in rooms 2 and 5 only.",
+   "is": "outdated"
+  },
+  {
+   "id": "p137",
+   "title": "Volunteer drivers: guidance",
+   "text": "# Volunteer drivers: guidance\nTell us straight away if your licence has been withdrawn or has run out. You may not drive for us until it is valid again.\nCollect the van keys from the porter, check lights and tyres, and note the mileage. Fuel is paid with the card in the glove box.",
+   "is": "current"
+  },
+  {
+   "id": "p138",
+   "title": "Travel Expenses Policy",
+   "text": "# Travel Expenses Policy\n**This policy has been replaced by the Travel and Subsistence Policy, version 4.**\nStaff may claim the cost of standard-class rail travel, and a meal allowance of up to 22 per evening when they stay away overnight. Receipts go to the finance desk within thirty days.",
+   "is": "outdated"
+  },
+  {
+   "id": "p139",
+   "title": "Lessons learned: price error in the autumn campaign",
+   "text": "# Lessons learned: price error in the autumn campaign\nFour shops sold at the wrong price for two days, because the draft price list had been sent out in place of the approved one.\nWhat we changed: only the pricing desk can now mail lists to shops, and each list carries a release number that the till checks on import.",
+   "is": "current"
+  },
+  {
+   "id": "p140",
+   "title": "Drug store procedure, veterinary clinic",
+   "text": "# Drug store procedure, veterinary clinic\nIn use at both clinics since March.\nCount the controlled drugs at the end of each day, with two people present. Medicines past their expiry date are placed in the red box, written off in the book, and collected by the pharmacy every quarter.",
+   "is": "current"
+  }
+ ]
+}

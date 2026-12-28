@@ -1,0 +1,725 @@
+{
+ "note": "Invented beginnings of documents with the standing a reader gives them. Spent. The rules were changed after reading it.",
+ "notices": [
+  {
+   "id": "n001",
+   "title": "Filter maintenance, ventilation unit 3",
+   "text": "Owner: Building services\nThe filters are replaced every month, on the first Monday. Expired filters go in the grey container. Write the date of the change on the card inside the door and sign it.",
+   "is": "current"
+  },
+  {
+   "id": "n002",
+   "title": "Lone working policy",
+   "text": "Version 2.1 | Approved 8 May 2026 | Owner: Health and Safety\nAnyone working alone in the workshop carries an alarm button. The guard calls every two hours, and if there is no answer he goes to the workshop in person.",
+   "is": "current"
+  },
+  {
+   "id": "n003",
+   "title": "Security incident guide",
+   "text": "You are looking at an earlier edition. A newer one exists and is the one to follow during an incident.\nStep one: write down the time and what you saw. Step two: call the security desk. Step three: leave the computer on and disconnect the network cable.",
+   "is": "outdated"
+  },
+  {
+   "id": "n004",
+   "title": "Battery replacement in smoke detectors",
+   "text": "Facilities instruction 31, current edition\nBatteries are replaced each October. Detectors older than ten years are obsolete and must be exchanged as a whole. Test every detector after the work by holding the button for five seconds.",
+   "is": "current"
+  },
+  {
+   "id": "n005",
+   "title": "Remote working guidelines",
+   "text": "Last edited: 14 March 2023 by People Operations\nPlease don't use this page any more, we moved everything to the new handbook. Left here only so old links don't break.\nEmployees may work from home up to two days a week after agreeing the days with their manager.",
+   "is": "outdated"
+  },
+  {
+   "id": "n006",
+   "title": "Data sheet, pump series K",
+   "text": "Provisional data. Final values follow once the document is released by Engineering.\nFlow rate: about 45 litres per minute\nMaximum pressure: about 6 bar, measured at room temperature with clean water and the standard hose fitted.",
+   "is": "draft"
+  },
+  {
+   "id": "n007",
+   "title": "Meeting room etiquette",
+   "text": "Shared for early reactions, will be rewritten before anyone signs it.\nRelease rooms you do not need. Leave the table clear, clean the whiteboard and close the windows. Meetings end five minutes before the hour so that the next group can settle in.",
+   "is": "draft"
+  },
+  {
+   "id": "n008",
+   "title": "Contract renewal guide for buyers",
+   "text": "Status: approved\nLook through the contract list each quarter. If a supplier contract expires within ninety days, tell the budget holder, collect fresh quotes and decide whether to extend or to change supplier.",
+   "is": "current"
+  },
+  {
+   "id": "n009",
+   "title": "Welcome letter for new colleagues",
+   "text": "We are glad you are here. Your first day begins at nine in the reception area, where your buddy will meet you.\nYou will receive your laptop, badge and locker key, and in the afternoon we show you around the site.",
+   "is": "current"
+  },
+  {
+   "id": "n010",
+   "title": "Travel expenses policy",
+   "text": "**Status:** Superseded by the 2026 travel policy\nOwner: Finance\nStaff may claim rail travel in standard class and hotel rooms up to 120 per night. Receipts must reach the finance desk within thirty days of the trip.",
+   "is": "outdated"
+  },
+  {
+   "id": "n011",
+   "title": "[ARCHIVED] Onboarding checklist for warehouse staff",
+   "text": "Prepared by the Harrow Lane site team\nOn the first morning, collect a badge from reception, watch the forklift safety film and sign the locker form. The shift lead introduces the new colleague to the picking team.",
+   "is": "outdated"
+  },
+  {
+   "id": "n012",
+   "title": "Allergen labelling instruction",
+   "text": "Kitchen management\nUnder review before first release. Please do not print or hang up.\nEach dish carries a card listing the allergens by letter. The cook on duty fills in the card and a second person checks it against the recipe.",
+   "is": "draft"
+  },
+  {
+   "id": "n013",
+   "title": "Disaster recovery plan",
+   "text": "Heading towards version 1.0, currently at 0.8. Has never been through the approval round.\nIf the main data centre fails, the duty manager decides within thirty minutes whether to move to the second site. Payroll and order entry are restored first.",
+   "is": "draft"
+  },
+  {
+   "id": "n014",
+   "title": "FAQ on the new time recording system",
+   "text": "Published by the payroll team\n**Do the old paper sheets still count?** No, paper sheets are no longer valid since June. Record your hours in the system by Friday evening. Your team lead confirms them on Monday.",
+   "is": "current"
+  },
+  {
+   "id": "n015",
+   "title": "Home office equipment",
+   "text": "Author: People team\nI'm still writing this, half the sections are missing, so don't quote me on any of the numbers.\nEach remote employee could receive a chair, a screen and a one-off amount of 200 for a desk lamp and smaller items.",
+   "is": "draft"
+  },
+  {
+   "id": "n016",
+   "title": "Brand colours and logo use",
+   "text": "Version 1.4, Marketing\n[Retired – current brand guide is version 2.0]\nUse the dark green logo on white backgrounds and the white logo on photographs. Leave clear space around the mark equal to the height of its first letter.",
+   "is": "outdated"
+  },
+  {
+   "id": "n017",
+   "title": "Contractor safety handbook",
+   "text": "[DRAFT 2 - NOT FOR USE ON SITE]\nContractors report to the gatehouse before starting. They show their training cards, receive a radio and walk the route to the assembly point with the site supervisor.",
+   "is": "draft"
+  },
+  {
+   "id": "n018",
+   "title": "DEPRECATED - Invoice approval workflow",
+   "text": "Accounts payable, revision 7\nInvoices below 500 are paid after the department head signs them. Larger invoices go to the controller, who compares the amount with the purchase order before releasing payment on Fridays.",
+   "is": "outdated"
+  },
+  {
+   "id": "n019",
+   "title": "Whistleblowing procedure",
+   "text": "Document 88-B, Legal\n**Repealed.** Document 91-A governs reports made after 1 March 2025.\nEmployees who suspect misconduct write to the compliance mailbox. The compliance officer confirms receipt within seven days and tells the reporter what will happen next.",
+   "is": "outdated"
+  },
+  {
+   "id": "n020",
+   "title": "Editorial calendar 2027",
+   "text": "Agreed by the editors on 10 December 2026\nJanuary: energy saving at home. First drafts are due on the fifth, final texts on the fifteenth. February: spring planting. Pictures come from the archive unless the author supplies new ones.",
+   "is": "current"
+  },
+  {
+   "id": "n021",
+   "title": "Newsletter to customers, November",
+   "text": "Dear customers,\nwe have withdrawn the blue kettle from sale because its lid can come loose. If you own one, send it to us free of charge and you will receive a new kettle or your money back.",
+   "is": "current"
+  },
+  {
+   "id": "n022",
+   "title": "Access badge rules",
+   "text": "Badges expire after two years. Pick up a new badge at reception during the last month and hand in the expired one.\nBadges are worn visibly in all buildings. Lending a badge to somebody else is not permitted, even for a short errand.",
+   "is": "current"
+  },
+  {
+   "id": "n023",
+   "title": "Standard terms of delivery",
+   "text": "Edition 2019\nFor orders from 1 July 2025 onwards our 2025 edition has taken the place of these terms, which we keep online for reference.\nGoods travel at the risk of the buyer once they leave our yard. Delivery dates are estimates unless confirmed in writing.",
+   "is": "outdated"
+  },
+  {
+   "id": "n024",
+   "title": "Notice of a cancelled training day",
+   "text": "Sent by the learning team on 1 December 2026\nThe first aid course on 9 December is cancelled because the trainer is ill. Everybody who booked has a place on 20 January. You do not need to register again.",
+   "is": "current"
+  },
+  {
+   "id": "n025",
+   "title": "Complaints procedure (preliminary)",
+   "text": "Customer Care, December 2026\nPreliminary version, open for feedback, and not to be applied to real cases.\nComplaints are sorted into three groups by urgency. Urgent cases get a call on the same day, all others a written reply within one week.",
+   "is": "draft"
+  },
+  {
+   "id": "n026",
+   "title": "Memo on hot desking",
+   "text": "To: department heads\nThis is a proposal. It takes effect only if the directors adopt it, which has not happened.\nFrom spring, desks on the third floor would be shared. Each team would have a zone with lockers, and quiet rooms could be booked by the hour.",
+   "is": "draft"
+  },
+  {
+   "id": "n027",
+   "title": "Quality policy",
+   "text": "Signed by the managing director, 12 January 2026\nSupersedes edition 6\nWe deliver what we have promised, on time and without defects. Every employee may stop a line when something looks wrong, and nobody is blamed for doing so.",
+   "is": "current"
+  },
+  {
+   "id": "n028",
+   "title": "Announcement: change of cleaning company",
+   "text": "To everyone at the Orchard Street office\nThe contract with our former cleaning company ended in September. The new team starts at six each evening. Please keep floors clear and report anything missed to the facilities desk.",
+   "is": "current"
+  },
+  {
+   "id": "n029",
+   "title": "Minutes of the logistics meeting, 3 June 2026",
+   "text": "Present: seven colleagues from dispatch and transport\nThe northern tour now starts at six instead of seven. Pallet returns went up slightly. The team lead will order twenty more roll cages before the summer season.",
+   "is": "current"
+  },
+  {
+   "id": "n030",
+   "title": "Draft: Policy on use of company phones",
+   "text": "Prepared by IT services, November 2026\nCompany phones are intended for work. Limited private use is allowed as long as it causes no extra cost. Lost phones must be reported on the same day.",
+   "is": "draft"
+  },
+  {
+   "id": "n031",
+   "title": "Guide to version numbers",
+   "text": "Issued by Document Control and binding for all departments\nNumbers below 1.0 mean that a document is a draft. From 1.0 on it is approved. When a new version appears, mark the previous one \"superseded\" and move it to the archive folder.",
+   "is": "current"
+  },
+  {
+   "id": "n032",
+   "title": "Price list spring 2024",
+   "text": "These prices are no longer valid. Ask the sales desk for the present list.\n| Item | Unit | Price |\n| Oak shelf, 90 cm | each | 42.00 |\n| Steel bracket, pair, painted white or grey | pack | 7.50 |",
+   "is": "outdated"
+  },
+  {
+   "id": "n033",
+   "title": "Statutes of the staff sports club",
+   "text": "Text for the founding meeting, which will vote on it\nUntil that vote these statutes have no force.\nThe club offers running, badminton and table tennis to all employees. Members pay 24 a year, and the treasurer reports on the money every spring.",
+   "is": "draft"
+  },
+  {
+   "id": "n034",
+   "title": "Code review guidelines",
+   "text": "Very rough first pass, feel free to scribble all over it. We'll vote on it in January.\nEvery change needs one reviewer who did not write it. Keep changes small, explain the reason in the description and answer comments within a day.",
+   "is": "draft"
+  },
+  {
+   "id": "n035",
+   "title": "Telephone greeting",
+   "text": "Service standard for the front office\nAnswer within four rings. Say good morning or good afternoon, then the company name and your own first name. Ask how you can help, and repeat the caller's request before transferring the call.",
+   "is": "current"
+  },
+  {
+   "id": "n036",
+   "title": "Cleaning rota for the shared kitchen",
+   "text": "This is just my suggestion, folks. If nobody objects at Thursday's meeting we'll make it official.\nEach team takes one week. Empty the dishwasher in the morning, wipe the counters after lunch and take the bins down on Friday afternoon.",
+   "is": "draft"
+  },
+  {
+   "id": "n037",
+   "title": "Discount matrix for resellers (old)",
+   "text": "Superseded, see the matrix dated January 2026 on the partner site.\nResellers with yearly purchases above 50,000 receive twelve percent. Those above 100,000 receive fifteen percent, credited at the end of each quarter by the accounts team.",
+   "is": "outdated"
+  },
+  {
+   "id": "n038",
+   "title": "Travel policy 2026",
+   "text": "In force from 1 January 2026. This policy replaces the travel policy of 2022.\nRail travel is booked in standard class. Flights are allowed when the train journey would take longer than six hours, and hotels are booked through the travel desk.",
+   "is": "current"
+  },
+  {
+   "id": "n039",
+   "title": "Work clothing regulation",
+   "text": "Owner: Operations\nDate: 2 April 2020\nRescinded with effect from 1 January 2025\nWorkshop employees receive two pairs of trousers and three jackets a year. Safety shoes are ordered through the store and must be worn in all marked zones.",
+   "is": "outdated"
+  },
+  {
+   "id": "n040",
+   "title": "How to handle draft documents",
+   "text": "Approved by the document board, 4 March 2026\nEvery draft carries the word DRAFT on each page until it is approved. Drafts are stored in the working folder and must not be sent to customers or suppliers.",
+   "is": "current"
+  },
+  {
+   "id": "n041",
+   "title": "Rate card, meeting venue",
+   "text": "Prices per day, valid for all of 2026\nSmall room for up to ten people: 180\nLarge hall for up to ninety people: 740. Projector, microphones and water are included; lunch is charged per person at 22.",
+   "is": "current"
+  },
+  {
+   "id": "n042",
+   "title": "Minutes of the works meeting, 12 November 2026",
+   "text": "UNCONFIRMED - to be approved at the next meeting\nPresent: nine members. Apologies: two. The chair opened the meeting at two o'clock and reported on the repairs to the loading bay, which should finish before the holidays.",
+   "is": "draft"
+  },
+  {
+   "id": "n043",
+   "title": "Procedure for approving marketing texts",
+   "text": "Owner: Communications, version 5, released\nThe author sends a draft to the editor, who has two days to comment. No text may be published before approval. Rejected drafts go back to the author with reasons.",
+   "is": "current"
+  },
+  {
+   "id": "n044",
+   "title": "Minutes, safety committee, 2 September 2026",
+   "text": "Confirmed without changes\nThe draft evacuation plan for the new hall was presented. Members asked for a second assembly point. The safety officer will send a new draft to the committee by the end of the month.",
+   "is": "current"
+  },
+  {
+   "id": "n045",
+   "title": "Procurement thresholds",
+   "text": "Revoked by board resolution of 11 November 2025.\nPurchases up to 2,000 need one quote. Purchases between 2,000 and 20,000 need three quotes, which the buyer keeps in the project folder together with the reason for the choice.",
+   "is": "outdated"
+  },
+  {
+   "id": "n046",
+   "title": "Homepage of the Lindenwerk project",
+   "text": "Project finished in 2023. This space has been archived and is read-only.\nThe team meets on Tuesdays at ten. Open tasks are on the board, and requests for the test rig should reach the lab by Wednesday evening.",
+   "is": "outdated"
+  },
+  {
+   "id": "n047",
+   "title": "Framework price agreement, packaging film",
+   "text": "Ran out at the end of June 2025. New orders under this agreement are not possible.\nThe supplier delivers stretch film in rolls of 300 metres at 6.10 per roll. Orders above forty rolls are delivered without freight charge.",
+   "is": "outdated"
+  },
+  {
+   "id": "n048",
+   "title": "Policy 17: Bicycle leasing",
+   "text": "*Entwurf / draft text, version of 3 December, subject to change*\nEmployees may lease one bicycle through the company. The monthly amount is taken from gross salary, and the lease runs for thirty-six months from the day of delivery.",
+   "is": "draft"
+  },
+  {
+   "id": "n049",
+   "title": "Sabbatical policy",
+   "text": "**Status:** draft, not yet approved by the management board\nEmployees with five years of service may take up to three months of unpaid leave. Applications are made six months ahead and discussed with the team lead.",
+   "is": "draft"
+  },
+  {
+   "id": "n050",
+   "title": "Wiki: booking a pool car",
+   "text": "Open the calendar \"Pool cars\", choose a free slot and enter your destination. Keys are in the box at reception.\nFill the tank when it is less than half full, and note the mileage in the logbook when you return the car.",
+   "is": "current"
+  },
+  {
+   "id": "n051",
+   "title": "Planning permission: status note for neighbours",
+   "text": "19 November 2026\nOur application for the new loading ramp is awaiting approval by the town. No building work begins before the permit arrives. Deliveries continue to use the west gate between seven and four.",
+   "is": "current"
+  },
+  {
+   "id": "n052",
+   "title": "Job description: logistics coordinator",
+   "text": "Not yet released by HR, wording may still move\nThe coordinator plans the daily tours, talks to the carriers and keeps the delivery calendar up to date. The post reports to the head of logistics and is based at Fernhill.",
+   "is": "draft"
+  },
+  {
+   "id": "n053",
+   "title": "Overtime compensation",
+   "text": "Awaiting sign-off from Legal and the works council; until both agree, these rules do not apply.\nOvertime is first balanced with time off within three months. Hours that cannot be balanced are paid out with a supplement of twenty percent.",
+   "is": "draft"
+  },
+  {
+   "id": "n054",
+   "title": "Information security policy",
+   "text": "**Document status: Approved.** Next review: June 2027\nOld encryption methods that are marked as deprecated in annex B must not be used in new systems. Laptops are encrypted, updates are installed within fourteen days and lost devices are reported at once.",
+   "is": "current"
+  },
+  {
+   "id": "n055",
+   "title": "Expense approval limits",
+   "text": "Approved by the finance committee and effective since 1 May 2026\nTeam leads approve up to 1,000, department heads up to 10,000. Claims without approval are returned unpaid. While a claim awaits approval, the employee sees it as pending in the portal.",
+   "is": "current"
+  },
+  {
+   "id": "n056",
+   "title": "Price list 2026, garden tools",
+   "text": "Valid until further notice. All earlier price lists are void.\n| Tool | Price |\n| Spade with ash handle | 34.00 |\n| Rake, twelve teeth, replacement handle available on request | 19.50 |",
+   "is": "current"
+  },
+  {
+   "id": "n057",
+   "title": "Waste sorting guide",
+   "text": "Site services, 2026 edition\nPaper goes in the blue bin, plastic in the yellow bin and food in the brown bin. Glass is collected in the crate by the back door. Ask the caretaker about batteries and paint.",
+   "is": "current"
+  },
+  {
+   "id": "n058",
+   "title": "Warranty conditions",
+   "text": "Applies to appliances bought from 1 January 2026\nThe warranty runs for three years. Once it has expired, repairs are charged at the hourly rate. Parts replaced under warranty do not extend the original period, and wear parts are excluded.",
+   "is": "current"
+  },
+  {
+   "id": "n059",
+   "title": "Return policy for online orders",
+   "text": "DRAFT DRAFT DRAFT\nCustomers can send goods back within thirty days. We pay the postage for faulty goods, while the customer pays when the item simply did not suit. Refunds follow within a week.",
+   "is": "draft"
+  },
+  {
+   "id": "n060",
+   "title": "Style guide for product names",
+   "text": "Reviewed and approved in August 2026\nWrite product names with a capital letter and without a hyphen. Do not use outdated names such as \"Classic Line\"; that range was discontinued. The table lists each old name with its successor.",
+   "is": "current"
+  },
+  {
+   "id": "n061",
+   "title": "Training budget rules 2023",
+   "text": "In effect for the 2023 financial year only, which has closed\nEach team has 900 per person for courses and books. Team leads may move money between colleagues, but unspent amounts return to the central budget in December.",
+   "is": "outdated"
+  },
+  {
+   "id": "n062",
+   "title": "Minutes of the canteen committee, 6 May 2024",
+   "text": "These minutes were replaced by a corrected version issued on 20 May 2024. Rely on the corrected version only.\nPresent: five members and the caterer. The committee looked at the spring menu and agreed to offer two hot vegetarian dishes each day.",
+   "is": "outdated"
+  },
+  {
+   "id": "n063",
+   "title": "Recruitment process TBC",
+   "text": "Nobody has approved this yet! Keep using the existing process for now.\nHiring managers write a one-page profile, choose two interviewers and agree on the questions beforehand. Every candidate hears from us within ten days of the interview.",
+   "is": "draft"
+  },
+  {
+   "id": "n064",
+   "title": "Induction plan for apprentices",
+   "text": "Training office, valid for the 2026 intake\nWeek one covers safety and a tour of all departments. In week two each apprentice drafts a short report, which the mentor corrects. Drafts are not graded; only the final report counts.",
+   "is": "current"
+  },
+  {
+   "id": "n065",
+   "title": "Investment guideline",
+   "text": "Finance has written this text and the supervisory board will be asked to pass it in February. It is not binding before then.\nSpare cash is placed in short-term deposits at no fewer than three banks. No deposit runs longer than twelve months.",
+   "is": "draft"
+  },
+  {
+   "id": "n066",
+   "title": "Shift allowance table",
+   "text": "Note from Payroll: do not calculate with these rates, they were overtaken by the pay agreement of October 2025.\nEvening shifts carry a supplement of 14 percent and night shifts one of 25 percent. Sunday work is paid at one and a half times the hourly wage.",
+   "is": "outdated"
+  },
+  {
+   "id": "n067",
+   "title": "Letter to residents about the bridge works",
+   "text": "12 October 2026\nThe temporary footbridge will be removed on 2 November and replaced by the finished bridge. Until then please use the marked path. The permit for night work has expired, so work stops at eight in the evening.",
+   "is": "current"
+  },
+  {
+   "id": "n068",
+   "title": "Minutes of the parents' council, 14 April 2026",
+   "text": "Final version, adopted on 12 May\nThe council voted against the proposed uniform, so the proposal is off the table. The summer fair takes place on 20 June. Volunteers for the cake stall sign up at the office.",
+   "is": "current"
+  },
+  {
+   "id": "n069",
+   "title": "Ordering office supplies",
+   "text": "Orders are collected every Tuesday at noon. Enter the article number, the quantity and your cost centre in the form.\nDeliveries arrive on Thursday and are placed on the shelf beside the post room. Larger items are brought to your desk.",
+   "is": "current"
+  },
+  {
+   "id": "n070",
+   "title": "Lease agreement, storage unit 14",
+   "text": "Unsigned working copy, terms still being negotiated\nThe landlord lets the storage unit of 85 square metres to the tenant. The rent is 640 a month and is due on the third working day.",
+   "is": "draft"
+  },
+  {
+   "id": "n071",
+   "title": "Special offer: garden furniture",
+   "text": "Offer ended 15 August 2025\nOrder a table and four chairs and we deliver free of charge within forty kilometres. The set comes in teak or grey aluminium, and cushions are available at half price.",
+   "is": "outdated"
+  },
+  {
+   "id": "n072",
+   "title": "Service level agreement, basic tier",
+   "text": "The term of this agreement ended on 30 April 2025 and it was not renewed.\nThe provider answers urgent tickets within four working hours and ordinary tickets within two working days. Planned maintenance is announced one week ahead by email.",
+   "is": "outdated"
+  },
+  {
+   "id": "n073",
+   "title": "Wiki: VPN setup for laptops",
+   "text": "This article is stale: the client it describes was switched off in August and the steps will fail. See \"Secure access\" instead.\nDownload the installer from the software shelf, enter your staff number and choose the gateway nearest to your office.",
+   "is": "outdated"
+  },
+  {
+   "id": "n074",
+   "title": "Memo about the pension proposal",
+   "text": "From: HR to all staff\nThe proposal to change the pension scheme has been dropped. Nothing changes for you: contributions stay at five percent and the company adds the same amount. Questions are answered at the Wednesday drop-in session.",
+   "is": "current"
+  },
+  {
+   "id": "n075",
+   "title": "Proposed price list 2027",
+   "text": "FOR DISCUSSION ONLY. Nothing here has been signed off by Sales.\n| Product | Proposed price |\n| Standard box, 20 litres | 3.90 |\n| Heavy box with reinforced base, 40 litres | 6.20 |",
+   "is": "draft"
+  },
+  {
+   "id": "n076",
+   "title": "Tender withdrawal: what suppliers need to know",
+   "text": "Purchasing information sheet, edition 2026\nA bidder may withdraw a bid in writing until the closing date. Withdrawn bids are returned unopened. After the closing date a bid is binding for sixty days.",
+   "is": "current"
+  },
+  {
+   "id": "n077",
+   "title": "Job advert: records clerk",
+   "text": "Apply by 31 January 2027\nYou sort incoming files, scan withdrawn and archived records and help colleagues find what they need. You bring patience, good eyesight and a tidy hand. We offer thirty days of holiday and flexible hours.",
+   "is": "current"
+  },
+  {
+   "id": "n078",
+   "title": "Memo: end of support for the K2 scanner",
+   "text": "To: all branches\nThe K2 scanner is outdated and is no longer sold. Branches keep their devices until the new model arrives. Return old scanners to the central store with the enclosed label, one box per branch.",
+   "is": "current"
+  },
+  {
+   "id": "n079",
+   "title": "Holiday booking procedure",
+   "text": "Responsible: HR service desk\nWe have stopped using this procedure. Holidays are now booked in the staff portal.\nFill in the yellow form, have it signed by your team lead and put it in the tray outside room 114 at least two weeks ahead.",
+   "is": "outdated"
+  },
+  {
+   "id": "n080",
+   "title": "Tyre change instruction for delivery vans",
+   "text": "Fleet department, in force\nTyres with less than three millimetres of tread are replaced in pairs. Do not refit an outdated tyre, meaning one more than six years old. Tighten the bolts again after fifty kilometres.",
+   "is": "current"
+  },
+  {
+   "id": "n081",
+   "title": "Visitor rules for the laboratory",
+   "text": "Work in progress, please don't share outside the team yet.\nVisitors sign the register, wear a coat and glasses and stay with their host at all times. Children under fourteen may watch only from the gallery.",
+   "is": "draft"
+  },
+  {
+   "id": "n082",
+   "title": "Quality manual, section 4",
+   "text": "Validity: 1 January 2022 to 31 December 2023 (lapsed)\nEvery batch is sampled at the start, middle and end of the run. The inspector writes the results on the batch card and signs it before the pallet leaves.",
+   "is": "outdated"
+  },
+  {
+   "id": "n083",
+   "title": "Project status, week 41",
+   "text": "Prepared by the project office\nPurchase of the second press is still pending approval by the finance director. All other work is on schedule. The foundation has been poured, and the electricians start on Monday.",
+   "is": "current"
+  },
+  {
+   "id": "n084",
+   "title": "Supplier code of conduct, version 2",
+   "text": "> This version was replaced by version 3 on 1 June 2025 and applies only to orders placed before that date.\nSuppliers must pay their workers on time, keep accident records and allow announced visits to their production sites.",
+   "is": "outdated"
+  },
+  {
+   "id": "n085",
+   "title": "Recipe card: lemon drizzle cake, large tray",
+   "text": "Bakery production, approved recipe 204\nNote: since May the powdered lemon has been replaced with fresh juice.\nBeat 3 kilos of butter with the sugar, add the eggs slowly and fold in the flour. Bake for 35 minutes.",
+   "is": "current"
+  },
+  {
+   "id": "n086",
+   "title": "Quarterly sales summary",
+   "text": "Second quarter 2026\nSales rose by four percent compared with the first quarter. The strongest region was the south, thanks to two large orders for shelving. Margins were steady, and the number of new customers reached thirty-one.",
+   "is": "current"
+  },
+  {
+   "id": "n087",
+   "title": "Volunteering day",
+   "text": "Policy note from the People team, applies to all permanent staff\nEveryone may spend one paid working day a year helping a charity. Agree the date with your team lead and send a short confirmation from the charity afterwards.",
+   "is": "current"
+  },
+  {
+   "id": "n088",
+   "title": "Legal briefing: draft supply contract with a paper mill",
+   "text": "Final advice, issued 9 July 2026\nWe have examined the draft contract you sent. Two clauses need attention. The liability cap in the draft is too low, and the notice period should be shortened to three months.",
+   "is": "current"
+  },
+  {
+   "id": "n089",
+   "title": "Food storage instruction",
+   "text": "Applies to all kitchens\nCheck use-by dates each morning. Expired products are thrown away and written on the waste sheet. Older goods are placed at the front so that they are used first.",
+   "is": "current"
+  },
+  {
+   "id": "n090",
+   "title": "Quarterly report, legal department",
+   "text": "Third quarter 2026, released to the management board\nFour new cases were opened and six closed. In one case the claimant withdrew the claim. Two draft settlements are with the other side, and we expect answers in December.",
+   "is": "current"
+  },
+  {
+   "id": "n091",
+   "title": "Bicycle parking at Quarry Road",
+   "text": "Facilities, March 2026\nBicycles are parked in the covered racks behind building A. The gate opens with your staff badge. Electric bicycles can be charged at the six sockets along the back wall.",
+   "is": "current"
+  },
+  {
+   "id": "n092",
+   "title": "Works agreement on flexible hours",
+   "text": "Signed by both parties on 30 January 2026\nThis agreement takes the place of the agreement of 2017, which ceases to apply on the same day. Core hours are ten until three. Outside these hours employees choose when they work.",
+   "is": "current"
+  },
+  {
+   "id": "n093",
+   "title": "Decision record 12: message queue",
+   "text": "Decision: accepted, 17 June 2026\nWe replace the home-made queue with a standard product. The old queue is deprecated and will be switched off in spring. Teams move their services over in the order shown below.",
+   "is": "current"
+  },
+  {
+   "id": "n094",
+   "title": "Guest wireless access",
+   "text": "Hi all, scrap this one. The new instructions went up on Monday and work differently, so anything below will just confuse visitors.\nAsk reception for a paper voucher, open the browser and type in the twelve-character code. Vouchers last a single day.",
+   "is": "outdated"
+  },
+  {
+   "id": "n095",
+   "title": "Lunch allowance",
+   "text": "Page history only! The allowance was folded into the general benefits policy last year, so what you read below doesn't count anymore.\nEach employee receives a card loaded with 60 every month, which works in the canteen and in four nearby cafes.",
+   "is": "outdated"
+  },
+  {
+   "id": "n096",
+   "title": "Selection of the new works council chair",
+   "text": "Result announced on 22 September 2026\nOne of the three candidates withdrew before the vote. Of the remaining two, the candidate from the paint shop received 61 votes and takes up the post on 1 October.",
+   "is": "current"
+  },
+  {
+   "id": "n097",
+   "title": "Kitchen opening hours",
+   "text": "From the canteen team\nBreakfast is served from half past seven until ten, lunch from half past eleven until two. Coffee and fruit are available all day at the small counter next to the lifts.",
+   "is": "current"
+  },
+  {
+   "id": "n098",
+   "title": "Terms of reference, audit committee",
+   "text": "Submitted to the board for approval on 18 December 2026; decision outstanding.\nThe committee has three members and meets four times a year. It reviews the accounts, meets the external auditor and reports its findings to the board.",
+   "is": "draft"
+  },
+  {
+   "id": "n099",
+   "title": "Clean desk policy",
+   "text": "Version 3, valid. The earlier policy on paper files was withdrawn when this one came into force.\nLock away confidential papers when you leave your desk. Screens lock after five minutes, and printouts are collected from the printer straight away.",
+   "is": "current"
+  },
+  {
+   "id": "n100",
+   "title": "Customer credit policy",
+   "text": "Edition 4, applicable now\nThe temporary rules from the supply crisis have been revoked, and normal limits apply again. New customers pay in advance for the first three orders, then receive a limit of 2,500.",
+   "is": "current"
+  },
+  {
+   "id": "n101",
+   "title": "Customer complaint handling",
+   "text": "Rev. C / Customer Care / EXPIRED DOCUMENT, REV. D IS IN USE\nLog every complaint on the day it arrives. Send the customer a confirmation, find out which order is concerned and pass the case to the responsible product team.",
+   "is": "outdated"
+  },
+  {
+   "id": "n102",
+   "title": "How we do code releases",
+   "text": "Heads up: this is how we used to do it back when we had one server. Kept for the history buffs.\nEvery Thursday the release captain collects finished changes, builds the package by hand and copies it over after the office has gone home.",
+   "is": "outdated"
+  },
+  {
+   "id": "n103",
+   "title": "Whom to call: escalation matrix",
+   "text": "Placeholder page, content not agreed with the teams concerned\nLevel one is the service desk. Level two is the engineer on duty. Level three is the head of operations, who may call in the supplier when a fault lasts longer than two hours.",
+   "is": "draft"
+  },
+  {
+   "id": "n104",
+   "title": "Marketing plan first quarter",
+   "text": "Early sketch by the campaign group\nNot agreed, not budgeted, not final.\nWe would open with a letter to existing customers in January, followed by two trade fairs and a short film about the workshop in March.",
+   "is": "draft"
+  },
+  {
+   "id": "n105",
+   "title": "Fire evacuation plan, Building C",
+   "text": "Owner: Site Safety | Issued: May 2021\n**No longer in force since the building was refitted in 2024.**\nOn hearing the alarm, leave by the north stairs and gather beside the bicycle shed. Floor wardens check the meeting rooms and report to the duty officer.",
+   "is": "outdated"
+  },
+  {
+   "id": "n106",
+   "title": "Data retention schedule",
+   "text": "WITHDRAWN 3 FEBRUARY 2025\nCustomer correspondence is kept for six years after the last contact. Job applications are kept for twelve months, and visitor logs for ninety days, after which they are shredded.",
+   "is": "outdated"
+  },
+  {
+   "id": "n107",
+   "title": "Machine cleaning instruction, line 2",
+   "text": "Historical copy\nNot to be used on the shop floor; the valid instruction hangs beside the machine.\nSwitch off the main drive, wait until the rollers stop and remove the guard. Wipe the rollers with a lint-free cloth and mild cleaner.",
+   "is": "outdated"
+  },
+  {
+   "id": "n108",
+   "title": "Specification for the new customer portal",
+   "text": "Revision: pre-release, unapproved\nOpen points are marked with question marks.\nCustomers log in with an email address and see their orders for the last two years (or three??). Invoices can be downloaded singly or as a yearly bundle.",
+   "is": "draft"
+  },
+  {
+   "id": "n109",
+   "title": "Password rules",
+   "text": "OBSOLETE. Do not follow.\nAll passwords must be changed every thirty days and must contain two digits. Users who forget a password should visit the help desk on the second floor with their staff badge.",
+   "is": "outdated"
+  },
+  {
+   "id": "n110",
+   "title": "Archiving procedure",
+   "text": "Effective 1 February 2026, Records Office\nClosed project files are archived after six months. The project lead removes duplicates, labels the boxes and fills in the transfer form. Archived files can be ordered back within two working days.",
+   "is": "current"
+  },
+  {
+   "id": "n111",
+   "title": "Environmental statement 2026",
+   "text": "Version for internal consultation\nThe board has yet to consider this text.\nOur workshops used eight percent less electricity than in the year before. Most of the saving came from new compressors and from switching off heating at weekends.",
+   "is": "draft"
+  },
+  {
+   "id": "n112",
+   "title": "Employee referral bonus",
+   "text": "*Programme closed on 31 December 2024; this page describes how it worked and nobody can claim under it now.*\nAnyone who recommended a successful candidate received 750 after the new colleague had finished the probation period of three months.",
+   "is": "outdated"
+  },
+  {
+   "id": "n113",
+   "title": "Minutes of the board meeting, 8 October 2026",
+   "text": "Approved on 5 November 2026\nThe board discussed the draft lease for the Fernhill site and asked for two changes. The draft will return in December. The sales report was noted without comments.",
+   "is": "current"
+  },
+  {
+   "id": "n114",
+   "title": "Medicine cabinet checks",
+   "text": "First aid team, standing instruction\nLook through the cabinet on the first working day of each quarter. Take out anything past its expiry date, note it on the list and order a replacement from the pharmacy the same day.",
+   "is": "current"
+  },
+  {
+   "id": "n115",
+   "title": "Memo: parking permits",
+   "text": "To: all staff at Quarry Road\nFrom: Facilities\nThis memo was cancelled by the memo of 9 September on the same subject.\nPermits are issued on a first come, first served basis. Bring your registration certificate to the front desk before Friday noon.",
+   "is": "outdated"
+  },
+  {
+   "id": "n116",
+   "title": "Winter opening hours",
+   "text": "(expired: these hours ran until 28 February 2025)\nThe Millbrook counter opens at nine on weekdays and at ten on Saturdays. Telephone orders are taken until half an hour before closing time.",
+   "is": "outdated"
+  },
+  {
+   "id": "n117",
+   "title": "Software licence register: instructions",
+   "text": "Revision 9, in use since April 2026\nEnter each licence with its owner, cost and expiry date. The register sends a reminder sixty days before a licence expires. Licences nobody uses are cancelled at the next due date.",
+   "is": "current"
+  },
+  {
+   "id": "n118",
+   "title": "Artificial intelligence usage policy",
+   "text": "Owner: Digital Office | Approval date: pending | Effective date: to be decided\nStaff may use approved assistants for summaries and translations. Customer names and contract details must not be entered. Results are checked by a person before they leave the company.",
+   "is": "draft"
+  },
+  {
+   "id": "n119",
+   "title": "Emergency contact list 2022",
+   "text": "!! OUT OF DATE - several of these numbers have been disconnected, use the list on the intranet home page !!\nDuty electrician: extension 410\nDuty plumber: extension 412. For anything involving gas, leave the building first and then call the caretaker from outside.",
+   "is": "outdated"
+  },
+  {
+   "id": "n120",
+   "title": "Gifts and hospitality rules v0.3",
+   "text": "Comments welcome until 15 January, then it goes to the executive team for a decision.\nGifts worth less than 30 may be accepted. Anything above that is politely declined or handed to the charity raffle, and the giver receives a friendly explanation.",
+   "is": "draft"
+  }
+ ]
+}

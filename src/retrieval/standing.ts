@@ -17,14 +17,14 @@ const RAW = any(String.raw`(?:draft[ -])*draft`, String.raw`${DRAFTY}(?: (?:work
 /** What may follow such a word when it is all that is said. "Replaced parts" and "draft contracts" go on differently. */
 const END = String.raw`(?=[\s*_|\])]*(?:$|[.,;:!?(\u2013\u2014-]|by\b(?! draft\b)|in favou?r of\b|since\b|as of\b|from\b|until\b|and\b|but\b|see\b|with effect\b|on (?:\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\b)|for (?:(?:your |further |internal )?(?:comments?|review|discussion|approval|reference|information)|the)\b|\d))`;
 const WARN = String.raw`(?:(?:please note|note(?: well)?|nb|n\.b\.|heads[ -]?up|warning|attention|caution|important|careful|notice|reminder)[*_\s]*[:,.!\u2013\u2014-]*[\s*_]*(?:that )?)?`;
-/** The start of a line or of a sentence, with whatever marks stand there. */
-const LINE = String.raw`^[\s>*_#|:~!\[(\u26a0\ufe0f-]*`, SENTENCE = String.raw`(?:^|[.!:;,?)\]\u2013\u2014-][*_]*\s)[\s>*_#|:~!\[(\u26a0\ufe0f-]*`;
+/** The start of a line or of a sentence, with whatever marks stand there. A table row such as "Cancelled | 12%" counts something, so a bare word there is no notice. */
+const LINE = String.raw`^[\s>*_#|:~!\[(\u26a0\ufe0f-]*`, BARE = LINE.replace('|', ''), SENTENCE = String.raw`(?:^|[.!:;,?)\]\u2013\u2014-][*_]*\s)[\s>*_#|:~!\[(\u26a0\ufe0f-]*`;
 const LABEL = String.raw`(?:(?:document |doc |current |approval )?(?:status|state)[*_\s]*[:|=\u2013-][*_\s|]*)`;
 const re = (...parts: string[]) => new RegExp(parts.join(''), 'imu');
 
 const OUTDATED = [
   re(LINE, LABEL, GONE, '\\b', END), re(SENTENCE, WARN, SELF, ' ', IS, ' ', GONE, '\\b', END), re(SENTENCE, WARN, SELF, ' no longer (?:appl(?:y|ies)|counts?|holds?|binds?)\\b'), re(SENTENCE, WARN, SELF, ' (?:expired|lapsed)\\b', END), re(LINE, GONE, String.raw`\s*[\])]`),
-  re(LINE, WARN, GONE, '\\b', END), re(SENTENCE, WARN, String.raw`(?:(?:out-?dated|out[- ]of[- ]date|obsolete|superseded|archived|withdrawn|no longer (?:appl(?:y|ies)|valid|in force|in use))\b(?=[\s*_]*(?:$|[.!;:,(\u2013\u2014]))|(?:superseded|replaced|obsoleted) by\b)`),
+  re(BARE, WARN, GONE, '\\b', END), re(SENTENCE, WARN, String.raw`(?:(?:out-?dated|out[- ]of[- ]date|obsolete|superseded|archived|withdrawn|no longer (?:appl(?:y|ies)|valid|in force|in use))\b(?=[\s*_]*(?:$|[.!;:,(\u2013\u2014]))|(?:superseded|replaced|obsoleted) by\b)`),
   // Said by naming what came after: "The standard of August has replaced this page", "the 2026 rules took its place".
   re(String.raw`\b(?:has |have |now |which )?(?:replace[sd]?|supersede[sd]?|overrides?) th(?:is|ese)(?: \p{L}+)? ${KIND}\b`), re(String.raw`\b(?:took|takes?|taken) (?:the place of th(?:is|ese)|its place|their place)\b`),
   // Said by what the reader must not do, or by why it is still here.
@@ -40,8 +40,8 @@ const OUTDATED = [
   re(LINE, String.raw`(?:valid(?:ity)?|in (?:effect|force)|version|rev(?:ision)?|edition)\b[^\n]{0,80}?(?:[\[(](?:expired|lapsed|withdrawn|superseded|obsolete|replaced)[\])]|\bwhich ha(?:s|ve) (?:now |since )?(?:closed|ended|expired|passed)\b)`),
 ];
 const DRAFT = [
-  re(LINE, LABEL, any(RAW, 'proposal', 'proposed', 'under review', 'in review'), '\\b', END), re(SENTENCE, WARN, SELF, ' ', IS, ' ', '(?:an? |the )?', any(RAW, 'proposal'), '\\b', END), re(LINE, WARN, RAW, '\\b', END),
-  re(SENTENCE, WARN, String.raw`(?:not|never) (?:yet |been )*(?:approved|agreed|adopted|signed off)\b`, END), re(SENTENCE, WARN, SELF, String.raw` (?:still |first )?(?:needs|awaits|requires|waits for) (?:\p{L}+ ){0,3}?(?:approval|sign-?off|vote|decision)\b`),
+  re(LINE, LABEL, any(RAW, 'proposal', 'proposed', 'under review', 'in review'), '\\b', END), re(SENTENCE, WARN, SELF, ' ', IS, ' ', '(?:an? |the )?', any(RAW, 'proposal'), '\\b', END), re(BARE, WARN, RAW, '\\b', END),
+  re(SENTENCE.replaceAll('|:~', ':~'), WARN, String.raw`(?:not|never) (?:yet |been )*(?:approved|agreed|adopted|signed off)\b`, END), re(SENTENCE, WARN, SELF, String.raw` (?:still |first )?(?:needs|awaits|requires|waits for) (?:\p{L}+ ){0,3}?(?:approval|sign-?off|vote|decision)\b`),
   re(LINE, RAW, String.raw`\s*[\])]`),
   re(SENTENCE, String.raw`(?:nobody|no one|no partner|neither \p{L}+) has (?:yet )?(?:approved|agreed (?:to )?|signed off(?: on)?) (?:th(?:is|ese)|it|them)\b`),
   re(SENTENCE, WARN, String.raw`(?:(?:this|it) is |here is )?(?:(?:just|only|merely) )?(?:my|our|an?|a (?:first|rough|very rough)) (?:(?:first|early|rough|very|own|personal) ){0,3}(?:suggestion|sketch|pass|attempt|thoughts?|idea|outline)\b`, END), re(SENTENCE, String.raw`(?:(?:just|only|very|first|early) ){0,3}(?:rough|first|early) (?:(?:first|early) )?(?:pass|sketch|outline|ideas|thoughts|attempt)\b`, END),

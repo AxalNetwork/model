@@ -12,8 +12,8 @@ const of = (text: string, title = 'Notes', heading: string[] = []) => ({ title, 
 
 /** Quotations that hold, quotations given, right answers and right refusals. A rise is good news: record it. A fall is a regression. */
 const RECORDED = {
-  linked: { a: [20, 25, 20, 37], b: [24, 27, 24, 32], c: [23, 28, 23, 31], d: [27, 31, 27, 36] },
-  stated: { a: [36, 37, 36, 39], b: [27, 32, 27, 31], c: [26, 28, 26, 34], d: [29, 34, 29, 35] },
+  linked: { a: [20, 25, 20, 37], b: [26, 29, 26, 32], c: [23, 28, 23, 31], d: [27, 31, 27, 36] },
+  stated: { a: [36, 37, 36, 39], b: [29, 34, 29, 31], c: [26, 28, 26, 34], d: [29, 34, 29, 35] },
 } as const;
 for (const set of SETS) test(`the invented studio ${set} gives its recorded results, and qualifies nothing`, async () => {
   for (const s of ['linked', 'stated'] as const) {
