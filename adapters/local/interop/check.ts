@@ -3,12 +3,12 @@
  *
  *   node adapters/local/interop/check.ts --mlx-python <venv>/bin/python --llama-server <llama-server> --ollama <ollama>
  *
- * Name the runtimes to check. It downloads nothing, reads no model of yours, listens only on a Unix socket (Ollama: on
+ * With `--confined` it also starts MLX-LM and llama.cpp through `confine.ts`, as for a real run. Name the runtimes to check. It downloads nothing, reads no model of yours, listens only on a Unix socket (Ollama: on
  * loopback), and deletes its folder at the end. It says whether an adapter and a runtime understand each other. It says
  * nothing about any real model. It ends with 0 only if every check of every named runtime passed.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError } from '#shared';
 import type { ChatRequest, ModelAdapter } from '../../../src/inference/index.ts';
+import { assertConfinement, confined, installationOf } from '../confine.ts';
 import { json } from '../http.ts';
 import { LlamaCppAdapter, localTransport, MlxAdapter, OllamaAdapter, type Transport } from '../index.ts';
 import { CONTEXT, writeRandomModels, type RandomModels } from './random-models.ts';
@@ -106,6 +107,21 @@ async function end(child: ChildProcess): Promise<void> {
   const done = new Promise((r) => child.once('exit', r)), force = setTimeout(() => child.kill('SIGKILL'), 5000); child.kill('SIGTERM'); await done; clearTimeout(force);
 }
 
+/** The same model has to answer the same inside a confinement, and has to end with it. */
+async function confinedChecks(check: Check, m: RandomModels, programs: { mlxPython?: string; llamaServer?: string }, folder: string): Promise<void> {
+  await check('this computer can confine a runtime', 'yes', async () => { await assertConfinement(); return 'yes'; });
+  if (programs.mlxPython) {
+    const [free, held] = [false, true].map((is) => new MlxAdapter({ modelDirectory: m.mlx, contextTokens: CONTEXT, python: programs.mlxPython!, confined: is })) as [MlxAdapter, MlxAdapter];
+    try { await check('MLX-LM answers the same, also after it was closed', [true, true], async () => { const text = (await free.chat(ask(), limit())).text, one = (await held.chat(ask(), limit())).text; await held.close(); return [one === text, (await held.chat(ask(), limit())).text === text]; }); } finally { await free.close(); await held.close(); }
+  }
+  if (programs.llamaServer) {
+    const out = join(folder, 'socket'), socketPath = join(out, 'model.sock'), a = new LlamaCppAdapter({ transport: localTransport({ socketPath }), weightFiles: [m.chat], mode: 'chat' }); mkdirSync(out);
+    const args = ['--offline', '--host', socketPath, '-m', m.chat, '-t', '2', '-np', '1', '-c', String(CONTEXT)], real = realpathSync(programs.llamaServer), ready = (): Promise<void> => a.ping(AbortSignal.timeout(1000));
+    const text = async (argv: string[]): Promise<string> => { const child = await start(argv[0]!, argv.slice(1), {}, ready); try { return (await a.chat!(ask(), limit())).text; } finally { await end(child); rmSync(socketPath, { force: true }); } };
+    await check('llama.cpp answers the same', true, async () => (await text([real, ...args])) === (await text(confined({ read: [m.chat, ...installationOf(real)], write: [out] }, [real, ...args]))));
+  }
+}
+
 async function llamaChecks(check: Check, m: RandomModels, program: string, folder: string): Promise<void> {
   let n = 0;
   const using = async (file: string, mode: 'chat' | 'embedding' | 'reranking', args: string[], work: (a: LlamaCppAdapter, t: Transport, restart: () => Promise<void>, child: () => ChildProcess) => Promise<void>): Promise<void> => {
@@ -160,7 +176,7 @@ async function ollamaChecks(check: Check, m: RandomModels, program: string, fold
   } finally { await end(child); }
 }
 
-export async function runInterop(programs: { mlxPython?: string; llamaServer?: string; ollama?: string }): Promise<Row[]> {
+export async function runInterop(programs: { mlxPython?: string; llamaServer?: string; ollama?: string; confined?: boolean }): Promise<Row[]> {
   const folder = mkdtempSync(join(tmpdir(), 'axal-interop-')), rows: Row[] = [];
   try {
     const m = writeRandomModels(folder);
@@ -168,13 +184,14 @@ export async function runInterop(programs: { mlxPython?: string; llamaServer?: s
       if (program === undefined) continue;
       try { await checks(checker(runtime, rows), m, program, folder); } catch (e) { rows.push({ runtime, check: 'the runtime can be used at all', ok: false, seen: `${e instanceof AxalError ? e.code : (e as Error).name}: ${(e as Error).message.split('\n')[0]}` }); }
     }
+    if (programs.confined) await confinedChecks(checker('confined', rows), m, programs, folder);
   } finally { rmSync(folder, { recursive: true, force: true }); }
   return rows;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { values } = parseArgs({ options: { 'mlx-python': { type: 'string' }, 'llama-server': { type: 'string' }, ollama: { type: 'string' } } });
-  const rows = await runInterop({ ...(values['mlx-python'] ? { mlxPython: values['mlx-python'] } : {}), ...(values['llama-server'] ? { llamaServer: values['llama-server'] } : {}), ...(values.ollama ? { ollama: values.ollama } : {}) });
+  const { values } = parseArgs({ options: { 'mlx-python': { type: 'string' }, 'llama-server': { type: 'string' }, ollama: { type: 'string' }, confined: { type: 'boolean' } } });
+  const rows = await runInterop({ confined: values.confined === true, ...(values['mlx-python'] ? { mlxPython: values['mlx-python'] } : {}), ...(values['llama-server'] ? { llamaServer: values['llama-server'] } : {}), ...(values.ollama ? { ollama: values.ollama } : {}) });
   for (const r of rows) console.log(`${r.ok ? 'ok  ' : 'FAIL'} ${r.runtime}: ${r.check}${r.ok ? '' : `\n     seen: ${r.seen}`}`);
   const failed = rows.filter((r) => !r.ok).length;
   console.log(rows.length ? `${rows.length - failed} of ${rows.length} passed. The models were random numbers, so this says nothing about a real model.` : 'Name at least one runtime. See the head of this file.');

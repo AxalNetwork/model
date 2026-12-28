@@ -193,6 +193,22 @@ So does the end of the approval, which every entry needs. An answer that arrives
 Long lists are embedded in several calls. A ranking that is too long is refused, because its parts would not be
 comparable.
 
+## What a runtime can reach
+
+`adapters/local/confine.ts` starts MLX-LM or `llama-server` without a network and with only the files it was given. `MlxAdapter` does it with
+`confined: true`. For `llama-server` the file is also a command, shown at its head.
+
+| | Linux | Mac |
+| --- | --- | --- |
+| How | Own namespaces and an own file system, an ordinary user without rights, no new namespaces | `sandbox-exec` with rules that take away |
+| Network | No interface except its own loopback | Refused. Only a Unix socket in the folder it may write |
+| Files | Only the system folders and what was given | What was given, and everything outside `/Users`, `/Volumes` and the temporary folders |
+| Other processes | Not visible | No signals, and only the given programs can be started |
+| Tried | Yes, with MLX-LM and llama.cpp on the CPU. No graphics card is passed on | **Never.** Only the text of the rules is tested |
+
+Before the first use, a program tries seven ways out, and a second one tries them without the confinement to show that the test can see
+them. If one works, nothing starts (`CONFINEMENT_NOT_HELD`). It shares the kernel and limits no memory. For untrusted code use `sandbox/`.
+
 ## No Rust or other native code of our own
 
 Measured on 2026-12-28 in a Linux container with 4 cores and no GPU. The worker was a stub, so no model time is in it.

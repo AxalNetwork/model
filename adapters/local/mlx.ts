@@ -1,7 +1,9 @@
 import { fileURLToPath } from 'node:url';
-import { isAbsolute } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import { AxalError, PythonAdapter, type InferenceRequest, type InferenceResult } from '#shared';
 import type { ChatRequest, ChatResult, Message, ModelAdapter, OnText, RuntimeIdentity } from '../../src/inference/contract.ts';
+import { assertConfinement, confined, installationOf } from './confine.ts';
 import { count } from './http.ts';
 import { configDigestIn, hashWeights, safetensorsIn, templateDigestIn } from './weights.ts';
 
@@ -12,9 +14,16 @@ export type MlxOptions = {
   /** The interpreter of a virtual environment with the pinned mlx-lm. */
   python?: string; backend?: string;
   /** How long the process may take to end. */ exitMs?: number;
+  /** The process reaches no network and only its own files. Needs `python`. The first use tries to break out, and nothing starts if that works. */ confined?: boolean;
 };
 type Extra = { requestId: string; countOnly?: boolean; reasoning?: boolean };
 type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakMemoryBytes?: unknown; runtimeVersion?: unknown } };
+
+/** The model, the interpreter with its packages, and the two files of this repository. Nothing can be written. */
+const confine = (o: MlxOptions) => (command: readonly string[]): string[] => {
+  const python = command[0]!, venv = dirname(dirname(python));
+  return confined({ read: [o.modelDirectory, command[3]!, command[5]!, ...(existsSync(join(venv, 'pyvenv.cfg')) ? [venv] : []), ...installationOf(python)] }, command);
+};
 
 /**
  * MLX-LM in its own process, one request at a time. Closing it ends the process, and with it the memory of the
@@ -31,11 +40,12 @@ export class MlxAdapter implements ModelAdapter {
   #ending: Promise<void> | null = null; #stuck = false;
   constructor(options: MlxOptions) {
     if (!isAbsolute(options.modelDirectory)) throw new AxalError('ADAPTER_UNAVAILABLE', 'give the absolute path of a local model directory. Nothing is downloaded');
+    if (options.confined && !isAbsolute(options.python ?? '')) throw new AxalError('CONFINEMENT_INVALID', 'give the absolute path of the interpreter');
     this.#o = options;
     this.#worker = this.#fresh();
   }
   // The gateway owns the time limit. This one only catches a worker that nobody waits for.
-  #fresh(): PythonAdapter { const o = this.#o; return new PythonAdapter({ backend: o.backend ?? BACKEND, timeoutMs: 3_600_000, ...(o.python ? { python: o.python } : {}), ...(o.exitMs ? { exitMs: o.exitMs } : {}), env: { AXAL_MLX_MODEL: o.modelDirectory, AXAL_MLX_CONTEXT: String(o.contextTokens) } }); }
+  #fresh(): PythonAdapter { const o = this.#o; return new PythonAdapter({ backend: o.backend ?? BACKEND, timeoutMs: 3_600_000, ...(o.python ? { python: o.python } : {}), ...(o.exitMs ? { exitMs: o.exitMs } : {}), ...(o.confined ? { launch: confine(o) } : {}), env: { AXAL_MLX_MODEL: o.modelDirectory, AXAL_MLX_CONTEXT: String(o.contextTokens) } }); }
   async describe(signal: AbortSignal): Promise<RuntimeIdentity> {
     // Closed while the files are read: then this call ends too, and no process starts for it.
     const dir = this.#o.modelDirectory, worker = await this.#ready();
@@ -68,7 +78,7 @@ export class MlxAdapter implements ModelAdapter {
     return this.#ending;
   }
   /** After a process that did not end, every call fails until another `close` succeeds. */
-  async #ready(): Promise<PythonAdapter> { await this.#ending; return this.#worker; }
+  async #ready(): Promise<PythonAdapter> { if (this.#o.confined) await assertConfinement(); await this.#ending; return this.#worker; }
   #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };

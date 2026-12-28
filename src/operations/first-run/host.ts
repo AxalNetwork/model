@@ -178,7 +178,7 @@ export class FirstRunHost {
     stop(this.#room(l), 'the model does not fit into the memory that is free now');
     const authority = this.#approve(purpose, approval, plan.scope); stop(authority.refusal(), 'the approval does not hold');
     if (signal.aborted) throw new AxalError('CANCELLED', 'stopped before it began');
-    const m = this.#memory(l), adapter = runtime.adapter(l.config), taskId = approval.task.id, startedAt = nowUtc(clock);
+    const m = this.#memory(l), adapter = runtime.adapter(l.config, { confined: l.settings.confined === true }), taskId = approval.task.id, startedAt = nowUtc(clock);
     // Also while the model works, a withdrawal ends the run at once and not after the next answer.
     const own = new AbortController(), either = AbortSignal.any([signal, own.signal]); let stoppedBy: string | null = null;
     const still = (): string | null => { try { return authority.refusal() ?? this.#rights(l) ?? this.#sealed(plan.candidate, l, { taskId, startedAt }); } catch (e) { return codeOf(e); } };

@@ -78,10 +78,28 @@ node adapters/local/identity.ts --mlx <folder of the model> --mlx-python <venv>/
    `node adapters/local/identity.ts --gguf <file> --socket <socket>`:
 
 ```bash
-llama-server --offline --host <folder of the model files>/model.sock -m <file> -c <context of the plan> -np 1
+llama-server --offline --host <folder of the socket>/model.sock -m <file> -c <context of the plan> -np 1
 ```
 
-5. See what is missing. This starts nothing, and it may be repeated.
+   The folder of the socket has to be a folder of its own inside one of the `modelFolders`.
+
+5. Confine the runtime. It then reaches no network and only its own files. First see whether this computer can do it, and whether the
+   runtime still works. **On a Mac nobody has tried this yet.** If a line fails there, report it and do not start the real run.
+
+```bash
+node adapters/local/confine.ts --check
+node adapters/local/interop/check.ts --confined --mlx-python <venv>/bin/python
+node test/integration/first-run-real.ts --confined --mlx-python <venv>/bin/python
+```
+
+   For MLX-LM, add `"confined": true` to `host.json`, and `"python": "<venv>/bin/python"` to `local`. Start `llama-server` like this:
+
+```bash
+node adapters/local/confine.ts --read <file> --read <installation of llama.cpp> --write <folder of the socket> -- \
+  llama-server --offline --host <folder of the socket>/model.sock -m <file> -c <context of the plan> -np 1
+```
+
+6. See what is missing. This starts nothing, and it may be repeated.
 
 ```bash
 npm run first-run -- prepare --home <folder>
@@ -206,7 +224,8 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 
 ## What this does not do
 
-- It isolates no runtime. The llama.cpp server and the MLX process run with the rights of the operator. Use a user account without other files, and cut its network.
+- Without `confined`, a runtime runs with the rights of the operator. With it, the runtime still shares the kernel, and nobody limits its memory. This program does not see how a server of llama.cpp was started.
+- **A confined runtime is not an observed one.** The receipt still says `not_observed`, and no gate can pass. Whether "it could not" may count like "somebody watched, and it did not" has to be decided by the owners of the gates (#5, #129).
 - It downloads no model, and it does not start the server of llama.cpp.
 - Whoever can read the folder can read the key of the policy engine. That key can forge receipts and no approval.
 
@@ -240,6 +259,8 @@ Grading trusts only the keys in the folder of the grader. It checks the receipt,
 | `MODEL_BUSY` | A model is loaded, or was when a program died. Unload it, or see [after a crash](#after-a-crash) |
 | `MODEL_NOT_LOCAL`, `RUNTIME_UNSUPPORTED` | Only MLX-LM and llama.cpp on this computer can be used |
 | `FILES_CHANGED`, `FILES_NOT_CHECKED` | The model files changed during the run, or nobody could look again. The result does not count. Find out why |
+| `CONFINEMENT_NOT_HELD`, `CONFINEMENT_UNAVAILABLE` | Something got out in the test, or this system has no way to confine. Run `node adapters/local/confine.ts --check` |
+| `CONFINEMENT_INVALID` | A path is missing, or opens too much. The message says which rule |
 | `EFFECTS_NOT_OBSERVED`, `INDEPENDENT_REVIEW_MISSING` | Expected today. They stay open until somebody watches the runtime and somebody else reviews |
 | `RECEIPT_CHANGED`, `RECEIPT_NOT_VERIFIED`, `RECEIPT_OF_ANOTHER_RUN`, `RESULT_CHANGED` | The hand-over is not what the host wrote. Do not grade it. Ask for it again and keep both |
 | `RUN_NOT_FINISHED`, `RUNS_INCOMPLETE`, `RUN_UNKNOWN` | Only a finished run is graded. A stopped one stays as a record |

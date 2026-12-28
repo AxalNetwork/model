@@ -17,7 +17,7 @@ export type HostRuntime = {
   origin: 'synthetic' | 'measured';
   /** Checks files, memory and rights with the program of #129. It loads no model. */ check(request: PrepareRequest, signal: AbortSignal, host?: PrepareOptions['host']): Promise<{ report: Preparation; config: RunConfig | null }>;
   model(c: RunConfig, clock: Clock): { entry: ModelEntry; rateCard: RateCard };
-  /** Makes the object that can start the runtime. Making it starts nothing. */ adapter(c: RunConfig): ModelAdapter;
+  /** Makes the object that can start the runtime. Making it starts nothing. */ adapter(c: RunConfig, how?: { confined: boolean }): ModelAdapter;
   sample(): HostSample; modelBytesAllowed(totalBytes: number): number | null;
   benchScope(c: RunConfig, at: { totalBytes: number; sourceSha: string; clock: Clock }): BenchScope;
   openBench(c: RunConfig, o: { authority: Omit<AuthorityOptions, 'clock'>; db: Database; clock: Clock; adapter: ModelAdapter; sample: () => HostSample }, signal: AbortSignal): Promise<BenchOptions>;
@@ -33,9 +33,9 @@ export function localRuntime(o: { /** For the check with random numbers. The com
     origin: 'measured', sample, effects: null,
     check: (request, signal, host) => prepareMeasurement(request, { signal, catalogue, ...(host ? { host } : {}) }),
     model: (c, clock) => { subject(c); const { rateCard, listed } = listModels(c, catalogue, tiers, clock); return { entry: listed[0]!.entry, rateCard }; },
-    adapter: (c) => {
+    adapter: (c, how) => {
       const s = subject(c);
-      if (s.mlx) return new MlxAdapter({ ...s.mlx, contextTokens: s.contextTokens });
+      if (s.mlx) return new MlxAdapter({ ...s.mlx, contextTokens: s.contextTokens, confined: how?.confined === true });
       if (s.llamaCpp) return new LlamaCppAdapter({ transport: localTransport({ socketPath: s.llamaCpp.socketPath }), weightFiles: [s.llamaCpp.weightFile], mode: 'chat' });
       throw new AxalError('RUNTIME_UNSUPPORTED', 'only MLX-LM and llama.cpp have an approved adapter');
     },

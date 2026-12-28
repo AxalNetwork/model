@@ -14,6 +14,8 @@ export type PythonAdapterOptions = {
   timeoutMs?: number;
   /** How long a killed worker may take to end. After that, `close` fails and no new worker starts. */
   exitMs?: number;
+  /** Changes how the worker is started, for example inside a confinement. It gets the whole command and returns another one. */
+  launch?: (command: readonly string[]) => readonly string[];
   /** Extra variables for the backend. Nothing else is inherited except PATH, HOME and the locale. */
   env?: Readonly<Record<string, string>>;
 };
@@ -95,7 +97,8 @@ export class PythonAdapter implements InferenceAdapter {
     if (this.#child) return this.#child;
     const env: Record<string, string> = { ...this.#options.env, HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', PYTHONDONTWRITEBYTECODE: '1' };
     for (const name of ['PATH', 'HOME', 'LANG', 'LC_ALL']) { const value = process.env[name]; if (value !== undefined) env[name] = value; }
-    const child = spawn(this.#options.python ?? 'python3', ['-I', '-B', WORKER, '--backend', this.#options.backend ?? 'synthetic'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const plain = [this.#options.python ?? 'python3', '-I', '-B', WORKER, '--backend', this.#options.backend ?? 'synthetic'], [program, ...args] = this.#options.launch?.(plain) ?? plain;
+    const child = spawn(program!, args, { env, stdio: ['pipe', 'pipe', 'pipe'] });
     this.#child = child;
     this.#buffer = '';
     // A replaced child can still emit; only the current one may settle a request.
@@ -135,7 +138,7 @@ export class PythonAdapter implements InferenceAdapter {
     this.#pending?.reject(error);
     // Without a number, it never started.
     if (!child || child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
-    const end = new Promise<void>((resolve) => { child.once('exit', () => resolve()); }).then(() => { this.#ending.delete(end); });
+    const end = new Promise<void>((resolve) => { /* Not `exit`: with `launch`, the first process can end before the one that holds the model. */ child.once('close', () => resolve()); }).then(() => { this.#ending.delete(end); });
     this.#ending.add(end);
     child.kill('SIGKILL');
   }

@@ -247,6 +247,9 @@ test('open, linked, foreign and misplaced files are refused, and no message name
   rmSync(join(g.models, 'x'), { recursive: true }); symlinkSync(join(g.top, 'source'), join(g.models, 'x')); g.put('host', 'host.json', g.settings); await refused(g, 'PLACE_REFUSED');
   g.put('host', 'host.json', { ...g.settings, endpoint: 'http://192.0.2.1' }); await refused(g, 'CONFIG_INVALID');
   g.put('host', 'host.json', { ...g.settings, request: { ...request, local: { runtime: 'llama.cpp', weightFile: join(g.models, 'w'), socketPath: join(g.top, 'other.sock') } } }); await refused(g, 'PLACE_REFUSED');
+  // The server of llama.cpp is not started here, so this program cannot promise that it is confined.
+  g.put('host', 'host.json', { ...g.settings, confined: true, request: { ...request, local: { runtime: 'llama.cpp', weightFile: join(g.models, 'w'), socketPath: join(g.models, 'x.sock') } } }); await refused(g, 'CONFIG_INVALID');
+  g.put('host', 'host.json', { ...g.settings, confined: 'yes' }); await refused(g, 'CONFIG_INVALID');
 });
 
 test('what this program writes is private and is never replaced', async (t) => {

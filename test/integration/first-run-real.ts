@@ -4,12 +4,16 @@
  *
  *   node test/integration/first-run-real.ts --mlx-python <venv>/bin/python
  *   node test/integration/first-run-real.ts --llama-server <llama-server>
+ *
+ * With `--confined` the runtime reaches no network and only its own files. See `adapters/local/confine.ts`.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { AxalError, systemClock } from '#shared';
+import { assertConfinement, confined, installationOf } from '../../adapters/local/confine.ts';
 import { ggufIdentity, mlxIdentity } from '../../adapters/local/identity.ts';
 import { writeRandomModels } from '../../adapters/local/interop/random-models.ts';
 import { localTransport, LlamaCppAdapter } from '../../adapters/local/index.ts';
@@ -21,16 +25,20 @@ import type { HostRuntime } from '../../src/operations/first-run/runtime.ts';
 import { HOUR } from '../../security/testing.ts';
 import { ARTIFACT, FirstRunWorld } from './first-run-world.ts';
 
-const { values: v } = parseArgs({ options: { 'mlx-python': { type: 'string' }, 'llama-server': { type: 'string' } } });
+const { values: v } = parseArgs({ options: { 'mlx-python': { type: 'string' }, 'llama-server': { type: 'string' }, confined: { type: 'boolean' } } });
 if (!v['mlx-python'] === !v['llama-server']) { console.error('Name either --mlx-python or --llama-server'); process.exit(1); }
 const f = new FirstRunWorld(), show = (title: string, x: unknown): void => { console.log(`${title}: ${JSON.stringify(x)}`); };
 let server: ChildProcess | null = null;
 for (const s of ['SIGINT', 'SIGTERM'] as const) process.once(s, () => { server?.kill('SIGKILL'); f.end(); process.exit(1); });
 try {
-  const signal = AbortSignal.timeout(280_000), m = writeRandomModels(f.models, 65_536), gguf = v['llama-server'] !== undefined, socketPath = join(f.models, 'model.sock');
+  const signal = AbortSignal.timeout(280_000), m = writeRandomModels(f.models, 65_536), gguf = v['llama-server'] !== undefined, run = join(f.models, 'run'), socketPath = join(run, 'model.sock');
+  mkdirSync(run);
   if (gguf) {
     // As in docs/operations/first-run.md.
-    server = spawn(v['llama-server']!, ['--offline', '--host', socketPath, '-m', m.chat, '-c', '32768', '-np', '1'], { stdio: 'ignore' });
+    const plain = [realpathSync(v['llama-server']!), '--offline', '--host', socketPath, '-m', m.chat, '-c', '32768', '-np', '1'];
+    if (v.confined) await assertConfinement();
+    const [program, ...args] = v.confined ? confined({ read: [m.chat, ...installationOf(plain[0]!)], write: [run] }, plain) : plain;
+    server = spawn(program!, args, { stdio: 'ignore' });
     const a = new LlamaCppAdapter({ transport: localTransport({ socketPath }), weightFiles: [m.chat], mode: 'chat' });
     for (let i = 0; ; i += 1) { try { await a.ping(signal); break; } catch (e) { if (i > 200) throw e; await sleep(100); } }
   }
@@ -49,9 +57,9 @@ try {
   f.w.clock.advance(systemClock.nowMs() - f.w.clock.nowMs());
   const s = f.settings as { request: Record<string, unknown> } & Record<string, unknown>;
   const plan = s['plan'] as { limits: object };
-  f.settings = { ...s, plan: { ...plan, limits: { ...plan.limits, callTimeoutMs: 60_000 } }, notBefore: f.w.now(), runtimeVersion: id.runtimeVersion, request: { ...s.request, approval: { ...s.request['approval'] as object, expiresAt: f.w.now(48 * HOUR) }, local: gguf ? { runtime: 'llama.cpp', weightFile: m.chat, socketPath } : { runtime: 'mlx-lm', modelDirectory: m.mlx, python: v['mlx-python'] } } };
+  f.settings = { ...s, ...(v.confined && !gguf ? { confined: true } : {}), plan: { ...plan, limits: { ...plan.limits, callTimeoutMs: 60_000 } }, notBefore: f.w.now(), runtimeVersion: id.runtimeVersion, request: { ...s.request, approval: { ...s.request['approval'] as object, expiresAt: f.w.now(48 * HOUR) }, local: gguf ? { runtime: 'llama.cpp', weightFile: m.chat, socketPath } : { runtime: 'mlx-lm', modelDirectory: m.mlx, python: v['mlx-python'] } } };
   f.put('host', 'host.json', f.settings);
-  console.log('A real runtime with random numbers as a model, and test keys. This is no measurement.\n'); show('Runtime', { runtime: id.runtime, version: id.runtimeVersion });
+  console.log('A real runtime with random numbers as a model, and test keys. This is no measurement.\n'); show('Runtime', { runtime: id.runtime, version: id.runtimeVersion, confined: v.confined === true });
   show('Open at the start', (await f.with((h) => h.prepare(signal))).findings.filter((x) => !x.ready).map((x) => `${x.step} ${x.code}`));
   const began = systemClock.nowMs();
   await f.ready('benchmark'); show('Open before the run', (await f.with((h) => h.prepare())).findings.filter((x) => !x.ready).map((x) => `${x.step} ${x.code}`));
