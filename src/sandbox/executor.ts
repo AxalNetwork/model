@@ -111,7 +111,9 @@ export class SandboxExecutor {
   get execution(): { enabled: boolean; reason: string | null } { return this.#o.isolation?.isCurrent(this.#o.clock) ? { enabled: true, reason: null } : { enabled: false, reason: 'ISOLATION_UNVERIFIED' }; }
 
   async create(call: { signed: SignedRequest; spec: WorkspaceSpec; snapshot: Snapshot }): Promise<CreateAnswer> {
-    const { signed, spec, snapshot } = call;
+    // Private copies, because the caller keeps its own while this waits.
+    const { signed, spec } = structuredClone({ signed: call.signed, spec: call.spec });
+    const snapshot: Snapshot = { treeDigest: call.snapshot.treeDigest, files: call.snapshot.files.map((f) => ({ ...f, content: Buffer.from(f.content) })) };
     const startedAt = nowUtc(this.#o.clock);
     let use: Allowed | null = null;
     const input = digestOf({ treeDigest: snapshot.treeDigest, spec });
@@ -144,7 +146,8 @@ export class SandboxExecutor {
 
   /** Changes one file. `content` null deletes it. The base digest must match, so no change is lost without notice. */
   async write(call: { signed: SignedRequest; workspaceId: string; path: string; content: Buffer | null; executable?: boolean; baseDigest: string | null }): Promise<WriteAnswer> {
-    const { signed, workspaceId, path, content, executable = false, baseDigest } = call;
+    const { workspaceId, path, executable = false, baseDigest } = call;
+    const signed = structuredClone(call.signed), content = call.content === null ? null : Buffer.from(call.content); // the caller keeps its own while this waits
     const startedAt = nowUtc(this.#o.clock);
     let use: Allowed | null = null;
     const intent: WriteIntent = { workspaceId, path, contentDigest: content === null ? null : sha256(content), executable, baseDigest };
@@ -176,7 +179,7 @@ export class SandboxExecutor {
   }
 
   async run(call: { signed: SignedRequest } & RunIntent, signal?: AbortSignal): Promise<RunAnswer> {
-    const { signed, workspaceId, commandId } = call;
+    const { workspaceId, commandId } = call, signed = structuredClone(call.signed);
     // Copies, because the caller keeps its own while this waits.
     const { files, limits: asked, expected, inventory } = structuredClone({ files: call.files, limits: call.limits, expected: call.expected, inventory: call.inventory });
     const intent: RunIntent = { workspaceId, commandId, files, limits: asked, ...(expected ? { expected } : {}), ...(inventory === undefined ? {} : { inventory }) };
@@ -243,7 +246,9 @@ export class SandboxExecutor {
     if (running) { running.stop('CANCELLED'); await running.ended; }
     const { groups } = this.#o.isolation ?? { groups: null };
     const hostId = Number(this.#db.get('SELECT host_id FROM sandbox_workspaces WHERE id = ?', [row.id])?.['host_id'] ?? 0);
-    if (hostId > 0 && !(groups && await groups.destroy(`user-${hostId}`) && (process.getuid?.() !== 0 || await allGone(hostId)))) return this.#stuck(row.id);
+    // The group reserves the user. It goes last, so a user with a process left is never given to another job.
+    const user = `user-${hostId}`;
+    if (hostId > 0 && !(groups && await groups.empty(user) && (process.getuid?.() !== 0 || await allGone(hostId)) && await groups.destroy(user))) return this.#stuck(row.id);
     try { rmSync(join(this.#jobs, row.id), { recursive: true, force: true }); } catch { return this.#stuck(row.id); }
     if (existsSync(join(this.#jobs, row.id))) return this.#stuck(row.id);
     this.#db.run("UPDATE sandbox_workspaces SET state = 'closed', host_id = NULL WHERE id = ? AND state = 'closing'", [row.id]);
