@@ -9,7 +9,8 @@
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { AxalError, nowUtc, systemClock } from '#shared';
-import { checkStatus, commitWindow } from './query.ts';
+import { contradictions } from './agree.ts';
+import { checkStatus, commitWindow, pullStatus } from './query.ts';
 import { EvidenceStore } from './store.ts';
 import { syncChecks, syncCommit, syncHistory, syncIssues, syncPull, syncPulls, syncRules, syncRuns, type SyncReport } from './sync.ts';
 import { API, ENDPOINTS, ReadOnlyGitHub, type Send } from './transport.ts';
@@ -63,6 +64,8 @@ export async function qualify({ repository, head, branch, until, pull, send, clo
       schemaVersion: 'axal.github-read-receipt/1', repository, head, branch, observedAt: nowUtc(clock), methods: ['GET'], requests: github.requests,
       answers: Object.fromEntries([...seen].sort(([a], [b]) => (a < b ? -1 : 1))), reads: reads.map(show), repeated: show(again),
       required: { verdict: status.verdict, states: status.required.map((item) => item.state) }, window: window && { from: until, commits: window.commits.length, complete: window.complete, gaps: window.gaps },
+      contradictions: contradictions(store, head).map((item) => item.kind),
+      pull: pull ? (({ verdict, upToDate, reasons }) => ({ verdict, upToDate, reasons }))(pullStatus(store, { number: pull, clock })) : null,
       notExercised: ENDPOINTS.filter((item) => ![...seen.keys()].some((name) => name === item.path.replaceAll('[1-9][0-9]{0,18}', '{n}').replaceAll('[0-9a-f]{40}', '{sha}').replace('[A-Za-z0-9._%-]+', '{branch}'))).map((item) => item.why),
     };
   } finally { store.close(); }
