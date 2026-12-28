@@ -54,6 +54,7 @@ test('contrast sets: what is accepted among claims that differ in one thing', ()
   const of = (n: string) => { const r = measureContrast(contrastSet(n)); return [r.verbatim, r.paraphrase, r.falseAccepted, r.answersAccepted, r.neighboursAccepted].map((x) => `${x.passed}/${x.of}`); };
   assert.deepEqual(of('dev'), ['49/52', '41/52', '0/104', '12/12', '5/12']);
   assert.deepEqual(of('b'), ['51/65', '0/65', '0/130', '27/30', '21/30']);
+  assert.deepEqual(of('c'), ['29/52', '0/52', '0/104', '18/20', '14/20']);
 });
 test('the closest sentence of another document is turned away more often than before, and the answer is not', () => {
   const sum = (['a', 'b', 'c', 'd'] as const).map((n) => neighbours(n)).reduce((s, r) => [s[0]! + r.answers.accepted, s[1]! + r.answers.of, s[2]! + r.neighbours.accepted, s[3]! + r.neighbours.of], [0, 0, 0, 0]);

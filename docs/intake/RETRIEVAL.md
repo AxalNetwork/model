@@ -214,9 +214,66 @@ measured**: no weights are approved.
 | Sources disagree, or the code or an observation says otherwise | `sources_disagree`, `the_code_says_otherwise`, `an_observation_says_otherwise` |
 | It is about now, and no fresh observation says so | `needs_live_observation` |
 
-On development questions it accepted 90 of 106 true citations and 6 of 526 quotations picked from unrelated questions. It
-cannot tell a near miss: 94 of 106 quotations from the right area that miss the fact were accepted. Up to one word in five of a
-claim may be missing from its quotation, unless it is a name, a number or an environment. So an invented adverb, or a name in small letters, can pass.
+### Whether the quotation says what the claim says
+
+Sharing words is not enough: "A bought B" and "B bought A" share all of them. So each sentence of a claim has to be found in one statement of
+its quotation, in order, by `entails` in `src/retrieval/relation.ts`. Active and passive, a phrase moved to the front, number words, units,
+currencies and a short list of plain synonyms count as the same. Nothing is taken from a second source to complete a claim. What cannot be
+shown is dropped, with one of these reasons:
+
+| Reason | What is wrong with the claim |
+|---|---|
+| `relation_not_in_quote`, `word_order_differs` | It joins two facts, or swaps who does what |
+| `condition_or_qualifier_dropped` | It leaves out "only if", "unless", "at most", "planned", or half of a condition |
+| `scope_dropped` | It says of all what is said of some, or leaves out a place, or who said it |
+| `quote_is_about_another_environment` | It leaves out that the statement is about one environment |
+| `unit_dropped`, `unit_not_in_quote` | It leaves out "a month", or gives another unit |
+| `time_differs` | It says that something is so, and the quotation says that it was |
+| `opposite_polarity` | It denies what the quotation says, or says may for may not |
+| `subject_not_in_quote` | The row of the table is about something else |
+| `claim_is_another_kind_of_answer` | It gives no person for "who", no amount of money for "how much", and so on |
+
+What the question names already may be left out, except a condition or a limit. Lines of code have no grammar to go by, so there the words, names,
+numbers and units have to agree, as before. In documents, whether a quotation is about the question is now counted with words of the same meaning.
+
+### How it was measured
+
+`node src/retrieval/test/contrast.ts [dev|b|c] [--failures]` reads sets in which four claims share a passage: one in its own words, one
+rewording and two that change a single thing. There are 13 such things, such as the actor, the currency or the condition.
+`node src/retrieval/test/neighbours.ts` takes each answerable question of the four invented studios and compares the sentence that answers with the
+closest sentence of another document. "Before" is commit `b9879f3`.
+
+| Accepted | Before | Now |
+|---|---|---|
+| **Set B, unseen when measured:** false claims | 62/130 | **1/130** |
+| true claims in the passage's words | 40/65 | 50/65 |
+| true claims, freely reworded | 0/65 | 0/65 |
+| **Set C, unseen when measured, after the last change:** false claims | 57/104 | **0/104** |
+| true claims in the passage's words | 34/52 | 29/52 |
+| true claims, reworded | 6/52 | 0/52 |
+| Development set: false claims | 69/104 | 0/104 |
+| true claims in the passage's words, and reworded | 47/52, 9/52 | 49/52, 41/52 |
+| Questions of the studios: the sentence that answers | 176/267 | 190/267 |
+| the closest sentence of another document | 193/270 | 117/270 |
+| Engineering questions: true citations | 90/106 | 90/106 |
+| quotations from unrelated questions | 6/526 | 6/526 |
+| **quotations from the right area that miss the fact** | **94/106** | **94/106** |
+
+What follows from it:
+
+- **False claims are stopped, at a price.** On the two unseen sets together the true claims that pass went from 80 to 79 of 234. On set C alone
+  they fell from 40 to 29 of 104.
+- **It does not understand a free rewording.** Not one of 117 passed. A model has to stay with the words of the passage, and it is told so. Most
+  others that fail need "it" traced over two sentences, or a table put into prose. Rules that guess there let false claims in.
+- **Near misses among code and repository documents are not better.** The new rule for the kind of answer turned away 18 of the 94, but also 20 of the 90
+  true citations, so it is not used there.
+- All sets are published now, so none of them can qualify anything. One session's helpers wrote them, and no second person checked the labels.
+  The 98% target for citations is not shown to be met.
+
+Answers without a model are quotations, and they are the same as before on all four studios. A kept answer passes the same check
+again before it is shown. A check takes 0.14 ms (95%: 0.36 ms), and took 0.04 ms (0.08 ms).
+
+**To go back**, revert the change. Nothing stored depends on it.
 
 ## Let a local model word the answer
 
