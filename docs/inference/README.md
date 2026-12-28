@@ -67,7 +67,7 @@ qualification or the rights of the model has the same effect without a change of
 
 `run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
-Nothing arrives after a cancelled call.
+Nothing arrives after a cancelled call. For MLX-LM, the pieces together have to be the returned text. Otherwise the call fails.
 
 ### What is released, and when
 
@@ -137,9 +137,11 @@ await onWholeMachine(host, 'bench', adapters, () => runBenchmark(options)); // a
 | Two gateways ask at the same time | The check and the charge are one step in the file, so one of them is refused with `INSUFFICIENT_MEMORY` |
 | A model is idle | It stays charged. Its own gateway replaces it when it needs the room, or ends it with `unloadIdle()` |
 | A call is cancelled, or its runtime does not end | It stays charged until `close` has worked |
+| A model has to end for another one, and does not | The caller gets `TIMEOUT` or `CANCELLED` at its own limit. The old model stays charged and takes no calls until it is known what became of it |
+| The account cannot be written | The new model does not start. What has ended leaves the account, or stays charged and can be ended again |
 | Budget refuses a call after its model was admitted | A model that no call started is closed and leaves the account; a loaded one stays |
 | Another call still uses the runtime of a cancelled one | The runtime ends after that call, not under it |
-| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged |
+| Two adapters for one server of the operator | One charge, because `openRuntime` gives both the same `residence`. Without that name each one is charged, and again after each start of the program, until a person uses `recover` |
 | The same model id on two runtimes that a gateway starts | Two charges |
 | Another host name or capacity for the same file | `HOST_CONFLICT`. No request can name either |
 | The file is locked or broken | The call is refused |
@@ -196,7 +198,8 @@ comparable.
 An operator writes down where each approved model runs. `parseRuntimeSettings` checks that list, `openRuntime` makes
 one of the three adapters from it, and `discoverRuntimes` looks at exactly those: `ready`, `not_started`,
 `unavailable`, `mismatch` or `incapable`. It scans no ports, generates nothing and downloads nothing. The list holds
-local paths, so keep it out of Git.
+local paths, so keep it out of Git. A `llama-server` without `--embedding` or `--rerank` is `incapable` for a model of that kind. An embedding
+model on a server for rankings is noticed only at the first call.
 
 ## Adapters
 
@@ -259,7 +262,7 @@ long, control tokens, cancellation, and a runtime that is killed in the middle o
 | Observed on 2026-12-28, on Linux x64 without a GPU | Result |
 | --- | --- |
 | MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 16 of 16 |
-| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 20 of 20 |
+| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 22 of 22 |
 | Ollama 0.40.26 | 12 of 12 |
 
 Before the changes that came with this check, 28 of the first 47 passed. **Not observed:** Metal, a Mac, any published model, images, and more than one

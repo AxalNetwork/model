@@ -102,7 +102,7 @@ export class InferenceGateway {
   elapsedMs(): number { return this.#now(); }
 
   /** Ends the managed models that no call uses. A host program calls it before it shuts down, or when another program waits for memory. */
-  unloadIdle(): Promise<string[]> { return this.#governor.unloadIdle(); }
+  unloadIdle(signal?: AbortSignal): Promise<string[]> { return this.#governor.unloadIdle(signal); }
 
   /** The highest price of one call, or null without a valid price. Use it as the cost of a signed request. */
   quote(modelId: string, use: { inputTokensMax: number; maxOutputTokens: number; wallMs: number }): number | null {
@@ -206,7 +206,8 @@ export class InferenceGateway {
     };
     if (limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped before any work');
 
-    const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter);
+    const slot = entry.locality === 'hosted' ? (): void => {} : await this.#governor.acquire(entry, adapter, limit);
+    if (typeof slot === 'string' && limit.aborted) return stop('refused', timeout.aborted ? 'TIMEOUT' : 'CANCELLED', 'stopped while another model had to end', timeout.aborted);
     if (typeof slot === 'string') return stop('refused', slot, 'the machine has no room for this call now', true);
     const { ledger } = this.#o;
     let working: Promise<unknown> | null = null;
@@ -274,7 +275,8 @@ export class InferenceGateway {
       let answer: Answer;
       try { answer = await untilAborted(job, limit); } catch (error) {
         const aborted = limit.aborted;
-        if (aborted) await this.#governor.abandon(slot);
+        // The caller has waited long enough. A runtime that does not end stays charged, and the governor goes on waiting for it.
+        if (aborted) await within(this.#governor.abandon(slot), GRACE_MS / 2);
         const code = aborted ? (timeout.aborted ? 'TIMEOUT' : 'CANCELLED') : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL';
         this.#health.failed(entry.id, code);
         settle(ran ? UNKNOWN : NOTHING, aborted && !timeout.aborted ? 'cancelled' : 'failed', { code });
@@ -292,7 +294,7 @@ export class InferenceGateway {
       };
     } finally {
       // Memory is free only when the adapter really stopped, not when the caller stopped waiting.
-      if (working) void working.then(() => slot()); else if (entry.locality !== 'hosted') await this.#governor.unused(slot);
+      if (working) void working.then(() => slot()); else if (entry.locality !== 'hosted') await within(this.#governor.unused(slot), GRACE_MS / 2);
     }
   }
 
@@ -396,6 +398,12 @@ function relay(onText: OnText, signal: AbortSignal, allowed: () => boolean): OnT
 }
 /** A batch of texts does not share one context, so it has no share to report. */
 const contextUsed = (e: ModelEntry, u: RawUsage, chat: boolean): number | null => (!chat || u.inputTokens === null || u.outputTokens === null ? null : Math.round(((u.inputTokens + u.outputTokens) * 1e6) / e.contextTokens));
+
+/** Waits for the work, but not longer than this. */
+async function within(work: Promise<void>, ms: number): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  try { await Promise.race([work, new Promise<void>((done) => { timer = setTimeout(done, ms); })]); } finally { clearTimeout(timer); }
+}
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   return new Promise((resolve, reject) => {

@@ -47,10 +47,20 @@ export class LlamaCppAdapter implements ModelAdapter {
     };
   }
 
-  /** The server reports only what it can read. The rest stays unknown. */
+  /**
+   * The server reports only what it can read. An empty request computes nothing, and a server that was started without this
+   * function says so. Any other answer is no proof that it works, so the rest stays unknown.
+   */
   async discover(signal: AbortSignal): Promise<Discovered> {
     const p = await json(this.#o.transport, { method: 'GET', path: '/props', signal });
-    return typeof p?.modalities?.vision === 'boolean' ? { image_input: p.modalities.vision } : {};
+    const found: Discovered = typeof p?.modalities?.vision === 'boolean' ? { image_input: p.modalities.vision } : {};
+    if (this.#o.mode === 'chat') return found;
+    const [path, capability] = this.#o.mode === 'embedding' ? ['/v1/embeddings', 'embed'] as const : ['/v1/rerank', 'rerank'] as const;
+    try { await json(this.#o.transport, { method: 'POST', path, body: {}, signal }); } catch (e) {
+      const code = e instanceof AxalError ? e.code : null;
+      if (code === 'UNSUPPORTED_CAPABILITY') found[capability] = false; else if (code !== 'ADAPTER_PROTOCOL') throw e;
+    }
+    return found;
   }
   /** The server answers 503 while it loads. */
   async ping(signal: AbortSignal): Promise<void> {
