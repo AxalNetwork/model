@@ -1,7 +1,7 @@
 /** Defects that the evaluation session (#5) found and reproduced. Each test failed before its fix. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -79,6 +79,15 @@ test('a withdrawn model needs a new decision', () => {
   assert.throws(() => { pins.pin(m('r2'), d); }, { code: 'REAUTHORIZATION_REQUIRED' });
   pins.pin(m('r2'), decide(h, pinSubject(m('r2'), PROJECT), ['model.pin']));
   assert.equal(pins.current().revision, 'r2');
+});
+test('a snapshot id that leaves the backup folder is refused before anything is deleted or made', async (t) => {
+  const dir = folder(t), h = harness(), theirs = join(dir, 'notes.partial'), kept = join(theirs, 'keep');
+  mkdirSync(theirs); writeFileSync(kept, 'not ours');
+  for (const id of ['../notes', 'a/../../notes', '..', '', 'One', 'one.partial', 'x'.repeat(65)]) {
+    await assert.rejects(createSnapshot(h.db, join(dir, 'b'), { id, project: PROJECT, clock: h.clock }), { code: 'SCHEMA_INVALID' }, id);
+  }
+  assert.equal(readFileSync(kept, 'utf8'), 'not ours');
+  assert.equal(existsSync(join(dir, 'b')), false);
 });
 test('retire lists interrupted copies', async (t) => {
   const dir = folder(t);
