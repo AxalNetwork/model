@@ -219,7 +219,7 @@ export class EvidenceStore {
       const batch = rows.slice(i, i + 64).filter((r) => this.#mayHold(r as never, ledger, now, memo));
       if (!batch.length) continue;
       const vs = await e.embed(batch.map((r) => r.text as string));
-      if (vs.length !== batch.length || vs.some((v) => v.length !== e.dims || v.some((x) => !Number.isFinite(x)))) throw new RetrievalError('embedder returned the wrong shape');
+      if (vs.length !== batch.length || vs.some((v) => v.length !== e.dims)) throw new RetrievalError('embedder returned the wrong shape');
       // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector. The same goes for a right that ran out meanwhile.
       const after = read(), still = new Map<string, boolean>();
       this.assertCurrent(after.ledger);

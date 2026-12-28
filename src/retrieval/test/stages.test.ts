@@ -39,6 +39,11 @@ test('gains and losses are counted case by case, and a cell that was not measure
   assert.match(table(r), /not measured: linked \+ a local model \(no_approved_driver\)/);
 });
 
+test('on questions that are often answered wrongly, gains less losses is the difference of the totals', async () => {
+  const r = await compareSearch(questions('d'), studio('d').options, arms({}).filter((a) => a.name !== 'context' && a.name !== 'ranked'), gauge), of = (n: string) => r.rows.find((x) => x.arm === n)!, words = r.matched.find((m) => m.arm === 'words')!;
+  assert.ok(words.answersGained.length + words.answersLost.length > 0);
+  for (const m of r.matched) { assert.equal(of(m.arm).correctAnswers.passed - of('linked').correctAnswers.passed, m.answersGained.length - m.answersLost.length); assert.equal(of(m.arm).correctAbstentions.passed - of('linked').correctAbstentions.passed, m.refusalsGained.length - m.refusalsLost.length); }
+});
 test('a right that ends by the clock alone, between two arms, spoils the comparison', async () => {
   const b = early(), before = b.store.view({ reader: b.options.reader, now: EARLY, ledger: [], commit: corpus.commit });
   assert.notEqual(before, b.store.view({ reader: b.options.reader, now: LATE, ledger: [], commit: corpus.commit }), 'the ledger is the same and the view is not');
@@ -59,6 +64,11 @@ test('a right that ends while passages are embedded leaves no vector, and what w
   b.state.now = EARLY;
   const q = (await real.embed([lapsed.text]))[0]!, seen = b.store.search('zzzz', { reader: b.options.reader, now: EARLY, ledger: [], commit: corpus.commit }, 200, { model: 'slow', query: q }).hits;
   assert.ok(seen.length > 0); assert.ok(!seen.some((h) => h.sourceId === lapsed.id));
+});
+test('a model that breaks while a right ends does not hide that the right ended', async () => {
+  const b = early(), embedder: Embedder = { local: true, model: 'slow', dims: 3, embed: async () => { b.state.now = LATE; throw new Error('gone'); } };
+  const r = await compareSearch(set, b.options, arms({ embedder }).slice(-1), gauge);
+  assert.deepEqual([r.comparable, r.unavailable[0]], [false, { arm: 'linked + slow', reason: 'conditions_changed' }]);
 });
 test('after its right has ended a source is neither quoted nor named', async () => {
   const b = early(), q = lapsed.text.split('\n').filter((l) => l && !l.startsWith('#'))[0]!;
