@@ -13,6 +13,10 @@ returns `completed`, `refused` (nothing ran), `failed` (it ran and was paid for)
 6. The loaded weights, runtime version and chat template equal the registry entry.
 7. The output matches its schema. A tool call is only a proposal and is never executed here.
 
+Permission, rights, license, qualification and evidence are asked again when the model is loaded, and once more when it
+has answered. If one of them ended meanwhile, the caller gets no answer, and the work is still billed. Pieces that were
+already streamed cannot be taken back.
+
 ## Kinds of work
 
 A request may name a `specialty`. Then only a model that was qualified for exactly that kind of work may
@@ -68,7 +72,7 @@ Nothing arrives after a cancelled call. MLX-LM sends nothing before the end, bec
 ## Health
 
 After three failures of a runtime in a row the gateway leaves it alone for a minute, then allows one more
-try. Wrong answers and cancelled calls do not count. `gateway.health()` asks each local runtime whether it
+try. Other calls wait for the result of that one. Wrong answers and cancelled calls do not count. `gateway.health()` asks each local runtime whether it
 answers; that loads no model and costs nothing. A runtime that answers but fails to generate stays paused.
 A request for a paused model is refused with `MODEL_UNHEALTHY`. No other model takes over unless the caller
 excludes the paused one.
@@ -81,6 +85,13 @@ the call. One that the runtime does not mention is unknown and does not.
 
 `result.route.considered` lists every registered model with all the reasons that ruled it out. Among the
 eligible models the cheapest wins, then the fastest, then the most accurate, then the lowest id.
+
+## When memory runs short
+
+The gateway plans with `capacityBytes` and the peak of each model. Other programs use memory too, so a host can also give
+`freeBytes`, a reading of what is free now. A model that the gateway has to load is then refused with
+`INSUFFICIENT_MEMORY` if its peak is not free, or if nobody can read it. Idle models leave first. A model that is loaded
+already goes on, and so does a server that an operator started, because its memory is already taken.
 
 ## Offline by default
 
@@ -98,6 +109,9 @@ all. The caller opts in for each request. It goes on only when the runtime or th
 refusal, a cancelled call or a wrong answer. Each try needs its own permission, qualification and reservation. It
 stops when somebody already read part of an answer, and it never applies to embeddings or rankings, because the
 vectors of two models cannot be compared. The caller gets every model that failed, with its code.
+
+All tries together get the `wallMs` of the request. After a timeout nothing is left of it, so somebody who wants a second
+try then has to give `totalMs`. `authorize` learns how much time the next try has.
 
 ## Models for retrieval
 
