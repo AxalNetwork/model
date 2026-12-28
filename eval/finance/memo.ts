@@ -19,20 +19,25 @@ export type MemoCheck = {
 const line = { type: 'string', minLength: 1, maxLength: 600 };
 const memoIssues = compileSchema({ type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['section', 'text', 'figures'], properties: { section: { enum: [...MEMO_SECTIONS] }, text: line, figures: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['result', 'key'], properties: { result: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, key: line } } } } } });
 const WEAK: readonly FinanceState[] = ['claim', 'forecast', 'estimate', 'committed', 'actual'];
+const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', '€', '$', '£', '¥'], LARGER = /^(?:[A-Za-z]*[-\s]?(?:hundred|thousand|million|billion|trillion)|\s?-?(?:k|m|mm|mn|mio|bn|b|tn|tsd)\b)/i;
 /** The unit has to stand beside the number, or a multiple could be read as money. */
 function unitShown(kind: Kind, before: string, after: string, currency: string): boolean {
-  if (kind === 'money' || kind === 'price') return new RegExp(`\\b${currency} ?-?$`).test(before) || new RegExp(`^ ?${currency}\\b`).test(after);
+  // `EUR 200,000 million` is another number, and `USD 5 EUR` is two currencies.
+  const money = /([A-Z]{3}|[€$£¥]) ?-?$/.exec(before)?.[1], isMoney = kind === 'money' || kind === 'price';
+  if (money && CURRENCIES.includes(money) && !(isMoney && money === currency)) return false;
+  if (LARGER.test(isMoney ? after.replace(new RegExp(`^ ?${currency}\\b`), '') : after)) return false;
+  if (kind === 'money' || kind === 'price') return (new RegExp(`\\b${currency} ?-?$`).test(before) && !/^ ?(?:%|percent\b|x\b|times\b|months?\b|shares\b|(?:EUR|USD|GBP|CHF)\b)/.test(after)) || new RegExp(`^ ?${currency}\\b`).test(after);
   if (kind === 'share') return /^ ?(?:%|percent\b)/.test(after);
-  if (kind === 'multiple') return /^ ?(?:x\b|times\b|months\b)/.test(after);
-  if (kind === 'months') return /^ ?months?\b/.test(after);
-  return kind === 'shares' ? /^ ?(?:new )?shares\b/.test(after) : true;
+  if (kind === 'multiple') return /^ ?(?:x\b|times\b)/.test(after);
+  if (kind === 'months' || kind === 'duration') return /^ ?months?\b/.test(after);
+  return kind === 'shares' ? /^ ?(?:new )?shares\b/.test(after) : !/^ ?(?:%|percent\b|x\b|times\b|months?\b|shares\b|(?:EUR|USD|GBP|CHF)\b)/.test(after);
 }
 /** `results`: what `resolve` gave for these tables. Results for other tables are stale. */
-export function checkMemo(memo: readonly MemoStatement[], results: readonly { currency: string; result: FinanceResult }[], tables: readonly FinanceTable[]): MemoCheck {
+export function checkMemo(memo: readonly MemoStatement[], results: readonly FinanceResult[], tables: readonly FinanceTable[]): MemoCheck {
   if (memoIssues(memo).length) throw new AxalError('MEMO_INVALID', 'the memorandum has a wrong form');
-  const now = digestOf(tables), known = new Map(results.map((r) => [r.result.digest, r]));
+  const now = digestOf(tables), known = new Map(results.map((r) => [r.digest, r]));
   const statements = memo.map((s) => {
-    const used = s.figures.map((f) => known.get(f.result)), basis = new Set(used.flatMap((u) => u?.result.basis ?? [])), sources = [...new Set(used.flatMap((u) => u?.result.inputs.map((i) => `${i.source} ${i.revision} row ${i.row}`) ?? []))].sort();
+    const used = s.figures.map((f) => known.get(f.result)), basis = new Set(used.flatMap((u) => u?.basis ?? [])), sources = [...new Set(used.flatMap((u) => u?.inputs.map((i) => `${i.source} ${i.revision} row ${i.row}`) ?? []))].sort();
     const end = (code: MemoCode | null) => ({ section: s.section, code, basis: code ? [] : WEAK.filter((b) => basis.has(b)), sources: code ? [] : sources });
     // A date is no figure. A number in words is not found, and the documentation says so.
     const dates = [...s.text.matchAll(/\b\d{4}-\d{2}-\d{2}\b/g)].map((m) => [m.index, m.index + m[0].length] as const);
@@ -41,12 +46,12 @@ export function checkMemo(memo: readonly MemoStatement[], results: readonly { cu
     if (numbers.length < s.figures.length) return end('FIGURE_NOT_USED');
     for (const [i, f] of s.figures.entries()) {
       const u = used[i], n = numbers[i]!; if (!u) return end('RESULT_UNKNOWN');
-      const { digest, picked: _, ...body } = u.result as FinanceResult & { picked?: unknown };
+      const { digest, picked: _, ...body } = u as FinanceResult & { picked?: unknown };
       if (digestOf(body) !== digest) return end('RESULT_CHANGED'); if (body.tablesDigest !== now) return end('RESULT_STALE'); if (body.state !== 'calculated') return end('RESULT_WITHHELD');
       const v = Object.hasOwn(body.values, f.key) ? body.values[f.key]! : null; if (!v) return end('RESULT_UNKNOWN');
       const before = s.text.slice(0, n.index), said = parseNumber(n[0]), minus = v.value.startsWith('-'), right = parseNumber(v.value.replace('-', ''));
       if (!said || !right || !sameNumber(said, right) || /[-\u2212]$/.test(before) !== minus) return end('NUMBER_DIFFERS');
-      if (!unitShown(v.kind, before, s.text.slice(n.index + n[0].length), u.currency)) return end('UNIT_NOT_SHOWN');
+      if (!unitShown(v.kind, before, s.text.slice(n.index + n[0].length), body.currency)) return end('UNIT_NOT_SHOWN');
     }
     return end(null);
   });

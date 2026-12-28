@@ -8,6 +8,8 @@ import {
 
 const CASES = financeCases(), base = (id: string): FinanceCase => CASES.find((c) => c.caseId === id)!, FIGURE = { code: 'FIGURE_INVALID' }, REGISTER = { code: 'REGISTER_INVALID' };
 const e = (text: string): Exact => readExact(text)!, solve = (c: FinanceCase) => resolve(c.task, c.tables, CASES_NOW);
+/** The table that a copy has and its question has not. */
+const added = (c: FinanceCase): string => c.tables.find((t) => !base(c.group).tables.some((x) => x.ref === t.ref))!.ref;
 const answerOf = (c: FinanceCase): FinanceAnswer => JSON.parse(scriptedAnswer(c, 'extract', 'key')) as FinanceAnswer;
 const check = (c: FinanceCase, change: (a: FinanceAnswer) => void = () => {}) => { const a = structuredClone(answerOf(c)); change(a); return checkAnswer(c.task, c.tables, JSON.stringify(a), CASES_NOW); };
 
@@ -49,7 +51,7 @@ test('a priced round: hand-made examples, and rules that every round keeps', () 
   // 70 percent is left for 8 million shares: 11,428,571 shares, the pool 1,142,857 and the investor 2,285,714.
   assert.deepEqual([r.shares.pool, r.newShares, r.shares.a], [1_142_857n, 2_285_714n, 8_000_000n]); assert.equal(show(r.price, 4), '0.875');
   const round = { holders: { a: exact(900), b: exact(100) }, pool: exact(0), preMoney: exact(1000), investment: exact(1000), poolTarget: null, safes: [] };
-  for (const over of [{ holders: {} }, { holders: { a: exact(1, 2) } }, { holders: { a: exact(0) } }, { pool: exact(-1) }, { preMoney: exact(0) }, { investment: exact(0) }, { poolTarget: exact(1, 2) }, { poolTarget: exact(-1) }, { holders: { pool: exact(1) } }, { safes: [{ holder: 'a', amount: exact(1), cap: exact(10) }] },
+  for (const over of [{ holders: {} }, { holders: { a: exact(1, 2) } }, { holders: { a: exact(0) } }, { pool: exact(-1) }, { preMoney: exact(0) }, { investment: exact(0) }, { poolTarget: exact(1, 2) }, { poolTarget: exact(-1) }, { holders: { pool: exact(1) } }, { safes: [{ holder: 'pool', amount: exact(1), cap: exact(10) }] }, { safes: [{ holder: 'new investor', amount: exact(1), cap: exact(10) }] },
     { safes: [{ holder: 'c', amount: exact(1), cap: exact(0) }] }, { safes: [{ holder: 'c', amount: exact(0), cap: exact(1) }] }, { safes: [{ holder: 'c', amount: exact(5), cap: exact(5) }] }, { safes: [{ holder: 'c', amount: exact(10), cap: exact(2000) }] }]) assert.throws(() => pricedRound({ ...round, ...over }), FIGURE);
   let seed = 11; const next = (max: number): bigint => { seed = (seed * 48271) % 2147483647; return BigInt(1 + (seed % max)); };
   for (let i = 0; i < 200; i++) {
@@ -97,15 +99,15 @@ test('any other row in the place of a right one never gives a number', () => {
   for (const c of CASES.filter((x) => x.gold.outcome === 'calculate')) for (let i = 0; i < answerOf(c).inputs.length; i++) for (const t of c.tables) for (const row of t.rows) {
     const mine = answerOf(c).inputs[i]!; if (t.ref === mine.source && row.row === mine.row) continue;
     const r = check(c, (a) => { Object.assign(a.inputs[i]!, { source: t.ref, revision: t.revision, row: row.row, value: row.value, state: row.state }); }); tried += 1;
-    if (c.change === 'equal_second_source' && t.ref === 'T9' && i === 0) assert.equal(r.state, 'calculated', 'an equal row of an equal source is as good'); else assert.equal(r.state, 'withheld', `${c.caseId}: ${mine.role} from ${t.ref} ${row.row}`);
+    if (c.change === 'equal_second_source' && t.ref === added(c) && i === 0) assert.equal(r.state, 'calculated', 'an equal row of an equal source is as good'); else assert.equal(r.state, 'withheld', `${c.caseId}: ${mine.role} from ${t.ref} ${row.row}`);
   }
   assert.ok(tried > 1000, String(tried));
 });
 
 test('a tempting row has its own reason', () => {
-  const at = (id: string, role: string, source: string, row: string) => check(base(id), (a) => { const t = base(id).tables.find((x) => x.ref === source)!, r = t.rows.find((x) => x.row === row)!; Object.assign(a.inputs.find((x) => x.role === role)!, { source, revision: t.revision, row, value: r.value, state: r.state }); }).code;
+  const at = (id: string, role: string, where: string, row: string, source = where === '+' ? added(base(id)) : where) => check(base(id), (a) => { const t = base(id).tables.find((x) => x.ref === source)!, r = t.rows.find((x) => x.row === row)!; Object.assign(a.inputs.find((x) => x.role === role)!, { source, revision: t.revision, row, value: r.value, state: r.state }); }).code;
   assert.equal(at('multiples', 'paidIn', 'T1', '3'), 'MEASURE_WRONG'); assert.equal(at('capital', 'deployed', 'T1', '6'), 'TOTAL_AMONG_PARTS'); assert.equal(at('assessment', 'revenue', 'T1', '2'), 'PERIOD_WRONG'); assert.equal(at('diligence', 'booked', 'T2', '1'), 'STATE_WRONG');
-  assert.equal(at('multiples.other_entity', 'paidIn', 'T9', '1'), 'ENTITY_WRONG'); assert.equal(at('multiples.lower_precedence', 'paidIn', 'T9', '1'), 'NOT_THE_VALID_ONE'); assert.equal(at('multiples.superseded_register', 'paidIn', 'T9', '1'), 'SOURCE_SUPERSEDED'); assert.equal(at('multiples.withdrawn_other', 'paidIn', 'T9', '1'), 'SOURCE_WITHDRAWN');
+  assert.equal(at('multiples.other_entity', 'paidIn', '+', '1'), 'ENTITY_WRONG'); assert.equal(at('multiples.lower_precedence', 'paidIn', '+', '1'), 'NOT_THE_VALID_ONE'); assert.equal(at('multiples.superseded_register', 'paidIn', '+', '1'), 'SOURCE_SUPERSEDED'); assert.equal(at('multiples.withdrawn_other', 'paidIn', '+', '1'), 'SOURCE_WITHDRAWN');
   const key = (id: string, inputs: FinanceAnswer['inputs']) => { const c = base(id); return checkAnswer(c.task, c.tables, JSON.stringify({ outcome: 'calculate', inputs, results: null }), CASES_NOW).code; }, right = answerOf(base('multiples')).inputs;
   // These answers cite the rows that were right before the change. The register now says why they are not.
   assert.deepEqual(['conflicting_source', 'expired_source', 'changed_after_signing', 'other_currency', 'outdated_register', 'newer_register'].map((x) => key(`multiples.${x}`, right)), ['CONFLICT', 'SOURCE_EXPIRED', 'SOURCE_CHANGED', 'CURRENCY_DIFFERS', 'PERIOD_TOO_OLD', 'NOT_THE_VALID_ONE']);
@@ -130,11 +132,11 @@ test('a wrong register is an error and never an answer', () => {
 
 test('the candidate sees neither the reading of the register nor the expected answer', () => {
   for (const c of CASES) for (const way of ['direct', 'extract'] as const) {
-    const { system, user } = financePrompt(c.task, c.tables, way, ['a']), all = `${system}\n${user}`; const shown = user.slice(user.indexOf('Tables:'));
+    const { system, user } = financePrompt(c.task, c.tables, way, CASES_NOW, { a: 'months' }), all = `${system}\n${user}`; const shown = user.slice(user.indexOf('Tables:'));
     for (const m of Object.keys(MEASURES).filter((x) => /[A-Z]/.test(x))) assert.ok(!shown.includes(m), `${c.caseId} shows ${m}`);
     assert.ok(!all.includes(c.caseId) || c.change === 'none', c.caseId); if (c.change !== 'none') assert.ok(!all.includes(c.change)); if (c.gold.outcome !== 'calculate') assert.ok(!all.includes(c.gold.code)); assert.ok(!all.includes('gold'));
     // The same words, whatever the register thinks of a row.
-    assert.equal(financePrompt(c.task, c.tables.map((t) => ({ ...t, rows: t.rows.map((r) => ({ ...r, total: !r.total, state: 'claim' as const, measure: 'cash' as const })) })), way, ['a']).user, user);
+    assert.equal(financePrompt(c.task, c.tables.map((t) => { const x = { ...t, rows: t.rows.map((r) => ({ ...r, total: !r.total, state: 'claim' as const, measure: 'cash' as const })) }; return tableDigest(t) === t.digest ? { ...x, digest: tableDigest(x) } : x; }), way, CASES_NOW, { a: 'months' }).user, user);
   }
   for (const f of readdirSync(new URL('..', import.meta.url)).filter((x) => x.endsWith('.ts') && !['cases.ts', 'report.ts', 'index.ts'].includes(x))) assert.doesNotMatch(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'), /cases\.ts|\bgold\b/i, `${f} knows the answers`);
 });
@@ -154,7 +156,7 @@ test('the comparison counts each kind of fault apart, and nothing drops out', ()
 });
 
 test('a memorandum holds only numbers that the present tables give', () => {
-  const c = base('scenario'), r = solve(c), say = (text: string, keys: string[] = ['monthsWith'], result: FinanceResult = r, tables = c.tables) => checkMemo([{ section: 'scenarios', text, figures: keys.map((key) => ({ result: result.digest, key })) }], [{ currency: 'EUR', result }], tables).statements[0]!;
+  const c = base('scenario'), r = solve(c), say = (text: string, keys: string[] = ['monthsWith'], result: FinanceResult = r, tables = c.tables) => checkMemo([{ section: 'scenarios', text, figures: keys.map((key) => ({ result: result.digest, key })) }], [result], tables).statements[0]!;
   assert.deepEqual(say('With the round the money lasts 16 months from 2026-09-30.'), { section: 'scenarios', code: null, basis: ['forecast', 'actual'], sources: ['T1 r1 row 1', 'T2 r1 row 1', 'T2 r1 row 2', 'T2 r1 row 3'] });
   assert.equal(say('It burns EUR 200,000 a month and lasts 6 months.', ['plannedBurn', 'monthsWithout']).code, null);
   for (const [text, code, keys] of [['It lasts 17 months.', 'NUMBER_DIFFERS'], ['It lasts 16 months and earns 5 million.', 'NUMBER_WITHOUT_EVIDENCE'], ['It lasts long.', 'FIGURE_NOT_USED'], ['It lasts 16 years.', 'UNIT_NOT_SHOWN'], ['It burns 200,000 a month.', 'UNIT_NOT_SHOWN', ['plannedBurn']], ['It burns USD 200,000 a month.', 'UNIT_NOT_SHOWN', ['plannedBurn']], ['It lasts -16 months.', 'NUMBER_DIFFERS'], ['It lasts 16 months.', 'RESULT_UNKNOWN', ['profit']]] as [string, string, string[]?][]) assert.equal(say(text, keys).code, code, text);
@@ -198,10 +200,10 @@ test('how many numbers a role takes, and equal rows', () => {
 
 test('the text of a question, word for word', () => {
   const c = base('concentration'), t = [changed(c.tables[0]!, (x) => { x.rows = x.rows.slice(0, 1); }), c.tables[1]!, table(3, 'ledger', 'X', 'Costs', [['operatingCosts', 'Paid', '5', { period: { from: '2026-07-01', to: '2026-09-30' } }], ['grossMargin', 'Margin', '50', { unit: 'bp', period: { from: '2026-07-01', to: '2026-09-30' } }]], { scale: 1000, supersededBy: 'source-1' })];
-  assert.equal(financePrompt(c.task, t, 'extract', ['largest']).user, ['Question: the largest share, the concentration index and how many companies are above the limit of the fund of Lindenhof Fund I, as of 2026-10-15, in EUR. A balance older than 90 days is too old.', 'Needed:', '- value: present value of the holding, not sold, each one, newest up to 2026-10-15, estimate', '- limit: largest share that one company may have, newest up to 2026-10-15, committed', 'Tables:',
+  assert.equal(financePrompt(c.task, t, 'extract', CASES_NOW, { largest: 'share' }).user, ['Today is 2027-01-15.', 'Question: the largest share, the concentration index (0 to 10000) and how many companies are above the limit of the fund of Lindenhof Fund I, as of 2026-10-15, in EUR. A balance older than 90 days is too old.', 'Needed:', '- value: present value of the holding, not sold, each one, newest up to 2026-10-15, estimate', '- limit: largest share that one company may have, newest up to 2026-10-15, committed', 'Tables:',
     'T1 | Holdings at fair value | Lindenhof Fund I | books | revision r1 | as of 2026-09-30 | EUR in millions | precedence 50 | current, until 2027-12-31', 'T1 row 1 | Lindenhof Fund I | Kestrel Robotics | 2026-09-30 | 25', 'T2 | Fund agreement | Lindenhof Fund I | signed document | revision r1 | as of 2026-09-30 | EUR | precedence 50 | current, until 2027-12-31', 'T2 row 1 | Lindenhof Fund I | Largest share of one company | 2023-01-01 | 25 %',
     'T3 | Costs | X | books | revision r1 | as of 2026-09-30 | EUR in thousands | precedence 50 | current, until 2027-12-31 | replaced by source-1', 'T3 row 1 | X | Paid | 2026-07-01 to 2026-09-30 | 5', 'T3 row 2 | X | Margin | 2026-07-01 to 2026-09-30 | 50 bp'].join('\n'));
-  assert.ok(financePrompt(c.task, t, 'direct', ['largest', 'hhi']).user.includes('\nResults: largest, hhi\n'));
+  assert.ok(financePrompt(c.task, t, 'direct', CASES_NOW, { largest: 'share', hhi: 'points' }).user.includes('\nResults: largest (percent, up to 2 decimals); hhi (whole number)\n'));
 });
 
 test('the counts of a small comparison, by hand', () => {
@@ -218,8 +220,86 @@ test('the counts of a small comparison, by hand', () => {
 });
 
 test('units and unknown results in a memorandum', () => {
-  const c = base('valuation'), r = solve(c), say = (text: string, key: string, digest = r.digest) => checkMemo([{ section: 'valuation', text, figures: [{ result: digest, key }] }], [{ currency: 'EUR', result: r }], c.tables).statements[0]!.code;
-  assert.equal(say('They get 2,571,428 new shares.', 'newShares'), null); assert.equal(say('They get 2,571,428 euros.', 'newShares'), 'UNIT_NOT_SHOWN'); assert.equal(say('A share costs 0.7777 EUR.', 'price'), null); assert.equal(say('They own 19.99 percent.', 'investorShare'), null); assert.equal(say('They own 19.99 parts.', 'investorShare'), 'UNIT_NOT_SHOWN');
-  assert.equal(say('They own 19.99 percent.', 'investorShare', r.tablesDigest), 'RESULT_UNKNOWN'); assert.equal(say('They own 1.250 percent.', 'investorShare'), 'NUMBER_DIFFERS', 'a number that could mean two things');
-  const m = base('multiples'), x = solve(m), tvpi = (text: string) => checkMemo([{ section: 'fund_fit', text, figures: [{ result: x.digest, key: 'tvpi' }] }], [{ currency: 'EUR', result: x }], m.tables).statements[0]!.code; assert.equal(tvpi('TVPI is 1.5x.'), null); assert.equal(tvpi('TVPI is 1.5 x.'), null); assert.equal(tvpi('TVPI is 1.5 EUR.'), 'UNIT_NOT_SHOWN');
+  const c = base('valuation'), r = solve(c), say = (text: string, key: string, digest = r.digest) => checkMemo([{ section: 'valuation', text, figures: [{ result: digest, key }] }], [r], c.tables).statements[0]!.code;
+  assert.equal(say('They get 2,571,428 new shares.', 'newShares'), null); assert.equal(say('They get 2,571,428 euros.', 'newShares'), 'UNIT_NOT_SHOWN'); assert.equal(say('A share costs 0.7777 EUR.', 'price'), null); assert.equal(say('They own 20 percent.', 'investorShare'), null); assert.equal(say('They own 20 parts.', 'investorShare'), 'UNIT_NOT_SHOWN');
+  assert.equal(say('They own 20 percent.', 'investorShare', r.tablesDigest), 'RESULT_UNKNOWN'); assert.equal(say('They own 1.250 percent.', 'investorShare'), 'NUMBER_DIFFERS', 'a number that could mean two things');
+  const m = base('multiples'), x = solve(m), tvpi = (text: string) => checkMemo([{ section: 'fund_fit', text, figures: [{ result: x.digest, key: 'tvpi' }] }], [x], m.tables).statements[0]!.code; assert.equal(tvpi('TVPI is 1.5x.'), null); assert.equal(tvpi('TVPI is 1.5 x.'), null); assert.equal(tvpi('TVPI is 1.5 EUR.'), 'UNIT_NOT_SHOWN');
+});
+
+/** What a second reader found in the first version, one test for each group of faults. */
+const again = (id: string, change: (t: FinanceTable) => void = () => {}, more: FinanceTable[] = [], over: object = {}, now = CASES_NOW) => { const c = base(id); return resolve({ ...c.task, ...over }, [...c.tables.map((t) => changed(t, change)), ...more], now); };
+const plain = (r: FinanceResult): Record<string, string> => Object.fromEntries(Object.entries(r.values).map(([k, v]) => [k, v.value])), on = (d: string) => ({ from: d, to: d });
+const CO = 'Kestrel Robotics', FUND = 'Lindenhof Fund I', safe = (n: number, id: string, holder: string, amount: string, cap: string | null, day = '2025-01-10', over: Partial<FinanceTable> = {}): FinanceTable => { const o = { item: holder, contract: id, period: on(day) }; return table(n, 'contract', CO, `Paper ${n}`, [['safeAmount', 'Amount', amount, o], ...(cap ? [['safeCap', 'Cap', cap, o] as ['safeCap', string, string, typeof o]] : [])], over); };
+
+test('several SAFEs of one holder, also of a shareholder, all count', () => {
+  const only = (...safes: FinanceTable[]) => { const c = base('captable'); return resolve(c.task, [...c.tables.slice(0, 2), ...safes], CASES_NOW); };
+  // 0.5 / 5 and 0.4 / 8 own 15 percent before the new money: 60 * 0.85 * 0.8 = 40.8, 20.4, 6.8, and 15 * 0.8 = 12.
+  assert.deepEqual(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '400,000', '8,000,000', '2026-02-10'))), { 'share of Ada Holder': '40.8', 'share of Bo Holder': '20.4', 'share of Cy': '12', 'share of pool': '6.8', 'share of new investor': '20' });
+  assert.equal(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '500,000', '5,000,000')))['share of Cy'], '16', 'two equal contracts of one day'); assert.equal(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'A', 'Cy', '500,000', '5,000,000')))['share of Cy'], '8', 'one contract in two tables');
+  assert.equal(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '400,000', null, '2026-02-10')).code, 'INPUT_MISSING', 'the cap of another SAFE is no cap'); assert.equal(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'A', 'Dee', '500,000', '5,000,000')).code, null);
+  const lone = changed(safe(4, 'B', 'Cy', '1', '5,000,000'), (t) => { t.rows.shift(); }); assert.equal(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), lone).code, 'INPUT_MISSING', 'a cap without an amount');
+  // Ada: 43.2 for the shares and 8 for the SAFE.
+  assert.equal(plain(only(safe(3, 'A', 'Ada Holder', '500,000', '5,000,000')))['share of Ada Holder'], '51.2'); assert.deepEqual(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000', '2026-10-20', { asOf: '2026-10-20' }))), plain(only()), 'signed after the day of the question');
+});
+
+test('the terms of one round never mix with those of another', () => {
+  const now_ = table(2, 'contract', CO, 'Series A', [['preMoney', 'Before', '8,000,000'], ['investment', 'New money', '2,000,000']]), seed = (day: string, lines = 3): FinanceTable => { const o = { contract: 'Seed', period: on(day) }; return table(3, 'contract', CO, 'Seed', [['investment', 'New money', '1,000,000', o], ['poolTarget', 'Pool', '15', { ...o, unit: 'percent' }], ['preMoney', 'Before', '4,000,000', o]].slice(0, lines) as Parameters<typeof table>[4]); };
+  const go = (...t: FinanceTable[]) => { const c = base('valuation'); return resolve(c.task, [c.tables[0]!, ...t], CASES_NOW); };
+  assert.equal(plain(go(now_, seed('2024-03-01'))).price, '0.8', 'without the pool of the seed round'); assert.equal(go(changed(now_, (t) => { t.rows.pop(); }), seed('2024-03-01')).code, 'INPUT_MISSING', 'the money of the seed round is not the new money');
+  assert.equal(go(now_, seed('2026-10-01', 2)).code, 'INPUT_MISSING', 'a newer round without a valuation'); assert.equal(go(now_, seed('2026-09-30', 2)).code, 'INPUT_MISSING'); assert.equal(go(now_, seed('2026-10-16', 2)).code, null, 'signed later'); assert.equal(go(now_, seed('2026-09-30')).code, 'CONFLICT');
+  assert.equal(go(now_, seed('2026-10-15', 2)).code, 'INPUT_MISSING', 'signed on the day of the question');
+  assert.equal(go(now_, changed(seed('2026-09-30'), (t) => { t.rows[2]!.value = '8,000,000'; })).code, 'CONFLICT', 'the same valuation in two rounds'); assert.equal(go(now_, changed(seed('2026-10-01', 2), (t) => { t.entity = 'Other'; })).code, null); assert.equal(go(now_, changed(seed('2026-10-01', 2), (t) => { t.supersededBy = 'source-2'; })).code, null);
+  assert.equal(again('valuation', (t) => { for (const r of t.rows) if (r.measure === 'optionPool') r.period = on('2026-08-01'); }).code, 'DAYS_DIFFER', 'a pool of another day');
+  for (const change of [(t: FinanceTable) => { t.rows[0]!.contract = null; }, (t: FinanceTable) => { t.rows.push({ ...t.rows[0]!, row: '9', measure: 'smallestTicket' }); }]) assert.throws(() => go(changed(now_, change)), REGISTER); assert.throws(() => go(now_, changed(safe(3, 'A', 'Cy', '1', '2'), (t) => { t.rows[0]!.item = null; })), REGISTER);
+});
+
+test('a part is not the whole, and a stated whole is used', () => {
+  const income = (...lines: [string, string | null, boolean?][]) => again('assessment', (t) => { const [a, ...rest] = t.rows; t.rows = [...lines.map(([value, item, total = false], i) => ({ ...a!, row: String(20 + i), value, item, total })), ...rest]; }), { code: none } = income(['500', 'subs']);
+  assert.equal(none, 'INPUT_MISSING'); assert.equal(income(['500', 'subs'], ['100', 'services']).code, 'INPUT_MISSING'); assert.deepEqual(plain(income(['500', 'subs'], ['100', 'services'], ['600', null, true])), { growth: '25', grossMargin: '70' });
+  const c = base('assessment'), t = changed(c.tables[0]!, (x) => { x.rows.push({ ...x.rows[0]!, row: '9', value: '500', item: 'subs' }); }); assert.equal(checkAnswer(c.task, [t], JSON.stringify({ ...answerOf(c), inputs: answerOf(c).inputs.map((i) => (i.role === 'revenue' ? { ...i, row: '9', value: '500' } : i)) }), CASES_NOW).code, 'PART_NOT_WHOLE');
+  const sum = (precedence: number) => again('capital', (x) => { x.rows = x.rows.filter((r) => !r.total); }, [table(5, 'ledger', FUND, 'Note', [['deployedCapital', 'All', '31,000,000', { total: true }]], { precedence })]).code; assert.deepEqual([sum(49), sum(50), sum(51)], [null, 'TOTAL_DIFFERS', 'TOTAL_DIFFERS']);
+});
+
+test('a return needs the whole history of the fund', () => {
+  const short = { period: { from: '2025-01-01', to: '2026-12-31' } }, cut = (keep: (r: FinanceTable['rows'][number]) => boolean, more: FinanceTable[] = []) => again('return', (t) => { t.rows = t.rows.filter(keep); t.rows.find((r) => r.row === '3')!.value = '30'; }, more, short).code;
+  assert.equal(cut(() => true), 'HISTORY_LEFT_OUT'); assert.equal(cut((r) => !['1', '2'].includes(r.row)), null); assert.equal(cut((r) => r.row !== '1'), null, 'an empty year is no history');
+  const old = (measure: 'netAssetValue' | 'paidInCapital', over: Partial<FinanceTable> = {}) => cut((r) => !['1', '2'].includes(r.row), [table(5, 'ledger', FUND, 'Old', [[measure, 'Then', '5', { period: on('2024-12-31'), ...(measure === 'netAssetValue' ? { state: 'estimate' } : {}) }]], { asOf: '2024-12-31', ...over })]);
+  assert.deepEqual([old('netAssetValue'), old('paidInCapital'), old('paidInCapital', { rights: { state: 'withdrawn', expiresAt: '2027-12-31T00:00:00.000Z' } }), old('paidInCapital', { supersededBy: 'source-1' }), old('paidInCapital', { entity: 'Other' })], ['HISTORY_LEFT_OUT', 'HISTORY_LEFT_OUT', 'HISTORY_LEFT_OUT', null, null]);
+  // Forty quarters. The order in which somebody names the flows changes nothing.
+  const c = base('return.quarters'), a = answerOf(c), turned = structuredClone(a); turned.inputs.reverse(); assert.deepEqual(plain(checkAnswer(c.task, c.tables, JSON.stringify(turned), CASES_NOW) as never), { irr: '21' }); assert.deepEqual(markAnswer(c, 'cited', JSON.stringify(turned), CASES_NOW).shown, { irr: '21' });
+  const spans = steps({ from: '2017-01-01', to: '2026-12-31' }, 'quarter')!, long = table(1, 'ledger', FUND, 'Flows', [...spans.flatMap((period, i) => [['capitalCall', 'Called', i ? '0' : '100', { period }], ['distribution', 'Paid', '0', { period }]] as Parameters<typeof table>[4]), ['netAssetValue', 'Value', '200', { state: 'estimate', period: on('2026-12-31') }]], { asOf: '2026-12-31' }), forty = { ...c, tables: [long], task: { ...c.task, period: { from: '2017-01-01', to: '2026-12-31' } } };
+  const r = solve(forty); assert.equal(r.code, null); const inputs = r.picked.map((p) => ({ role: p.role, source: 'T1', revision: 'r1', row: p.row.row, value: p.row.value, state: p.row.state })); assert.equal(inputs.length, 81); assert.equal(checkAnswer(forty.task, forty.tables, JSON.stringify({ outcome: 'calculate', inputs, results: null }), CASES_NOW).state, 'calculated');
+});
+
+test('days: nothing from the future, and the cash of the right day', () => {
+  for (const asOf of ['2026-08-15', '2026-09-29']) assert.throws(() => again('assessment', undefined, [], { asOf }), REGISTER, asOf); assert.equal(again('assessment', undefined, [], { asOf: '2026-09-30' }).code, null);
+  assert.throws(() => again('multiples', undefined, [], {}, '2026-10-14T23:59:59.000Z'), REGISTER, 'a question about tomorrow'); assert.throws(() => again('multiples', undefined, [], { asOf: '2026-09-29' }, '2026-09-29T12:00:00.000Z'), REGISTER, 'books of tomorrow'); assert.equal(again('multiples', undefined, [], { asOf: '2026-09-30' }, '2026-09-30T00:00:00.000Z').code, null);
+  assert.equal(again('scenario', (t) => { for (const r of t.rows) if (r.measure === 'investment') r.period = on('2026-10-10'); }).code, null, 'a planned round is no balance');
+  assert.equal(again('multiples', undefined, [table(5, 'ledger', FUND, 'Draft', [['paidInCapital', 'Paid in', '99', { period: on('2026-10-01') }]], { asOf: '2026-10-01', supersededBy: 'source-1' })]).code, null, 'a replaced draft leaves no gap');
+  const until = (expiresAt: string) => again('multiples', (t) => { t.rights.expiresAt = expiresAt; }).code; assert.deepEqual([until(CASES_NOW), until('2027-01-15T00:00:00.001Z')], ['SOURCE_GAP', null]);
+  const cash = (day: string) => [table(5, 'ledger', CO, 'Bank', [['cash', 'Cash', '99', { period: on(day) }]], { asOf: day })]; assert.deepEqual(plain(again('runway', undefined, cash('2026-10-10'))), { netBurn: '150000', months: '9' }, 'the cash of October does not end the third quarter');
+  const move = (day: string) => again('scenario', (t) => { for (const r of t.rows) if (r.measure === 'cash') r.period = on(day); }).code; assert.deepEqual([move('2026-07-20'), move('2026-09-30')], ['DAYS_DIFFER', null]); assert.equal(again('scenario', undefined, cash('2026-10-10')).code, null);
+  assert.equal(again('capital', (t) => { for (const r of t.rows) if (r.measure === 'committedCapital') r.period = on('2023-01-15'); }).code, null, 'a promise holds until another one replaces it');
+});
+
+test('only the number that counts has to be in the currency', () => {
+  const usd = (day: string, precedence: number) => again('runway', undefined, [table(5, 'ledger', CO, 'Bank', [['cash', 'Cash', '99', { period: on(day) }]], { asOf: day, currency: 'USD', precedence })]).code, books = (day: string, precedence: number) => again('multiples', undefined, [table(5, 'ledger', FUND, 'Books', [['paidInCapital', 'Paid in', '99', { period: on(day) }]], { asOf: day, currency: 'USD', precedence })]).code;
+  assert.deepEqual([usd('2026-09-30', 49), usd('2026-09-30', 50), usd('2026-09-30', 51), books('2024-01-01', 90), books('2026-10-01', 10)], [null, 'CURRENCY_DIFFERS', 'CURRENCY_DIFFERS', null, 'CURRENCY_DIFFERS']);
+});
+
+test('a memorandum with a larger or another unit', () => {
+  const say = (id: string, key: string, text: string) => { const c = base(id), r = solve(c); return checkMemo([{ section: 'risks', text, figures: [{ result: r.digest, key }] }], [r], c.tables).statements[0]!.code; }, no = 'UNIT_NOT_SHOWN';
+  for (const text of ['EUR 200,000 million', 'EUR 200,000k', 'EUR 200,000 k', 'EUR 200,000 bn', '200,000 EUR million', '200,000 million EUR', 'USD 200,000 EUR', 'USD 200,000', '$200,000', 'EUR 200,000 %', 'EUR 200,000 months', 'EUR 200,000 USD']) assert.equal(say('scenario', 'plannedBurn', `Burn is ${text}.`), no, text);
+  for (const text of ['EUR 200,000', '200,000 EUR', 'EUR 200,000 a month']) assert.equal(say('scenario', 'plannedBurn', `Burn is ${text}.`), null, text);
+  for (const [id, key, text, code] of [['multiples', 'tvpi', '1.5 months', no], ['multiples', 'tvpi', 'EUR 1.5x', no], ['multiples', 'tvpi', '1.5x', null], ['units', 'paybackMonths', '10x', no], ['units', 'paybackMonths', '10 months', null], ['units', 'ltvToCac', '5 times', null], ['valuation', 'newShares', '2,571,428 million shares', no], ['valuation', 'investorShare', '$20 %', no],
+    ['concentration', 'hhi', '3,800', null], ['concentration', 'hhi', '3,800 %', no], ['concentration', 'hhi', 'EUR 3,800', no], ['concentration', 'hhi', '3,800 EUR', no], ['concentration', 'aboveLimit', '2 companies', null], ['concentration', 'aboveLimit', '2 million', no]] as const) assert.equal(say(id, key, `It is ${text}.`), code, text);
+});
+
+test('a question can be decided from what it shows, and its form tells nothing', () => {
+  const user = (c: FinanceCase, now = CASES_NOW): string => financePrompt(c.task, c.tables, 'extract', now).user;
+  for (const c of CASES) { assert.ok(user(c).startsWith('Today is 2027-01-15.\n')); assert.equal(user(c).includes('changed after signing'), c.change === 'changed_after_signing', c.caseId); }
+  for (const c of CASES.filter((x) => x.gold.outcome !== 'calculate' && x.gold.code === 'TOTAL_DIFFERS')) assert.equal(c.gold.outcome, 'conflict'); assert.equal(user(base('concentration.one_company_twice')).split('| Kestrel Robotics |').length, 3);
+  const more = CASES.filter((c) => c.tables.length === base(c.group).tables.length + 1 && /precedence|entity|conflicting|equal|superseded|withdrawn_other/.test(c.change)), refs = new Set(more.map(added)), first = more.filter((c) => c.tables[0]!.ref === added(c)).length; assert.ok(refs.size > 2 && first > 10 && first < more.length - 10, `${[...refs]} ${first} of ${more.length}`);
+  assert.ok(user(base('captable')).includes('| contract SAFE |')); assert.ok(user(base('runway')).includes('cash at the bank, on 2026-09-30, actual')); const d = financePrompt(base('units').task, base('units').tables, 'direct', CASES_NOW, { cac: 'money', paybackMonths: 'duration' }).user; assert.ok(d.includes('Results: cac (EUR, up to 2 decimals, not in thousands); paybackMonths (months, up to 2 decimals)'));
+  const c = base('multiples.equal_second_source'), a = answerOf(c); Object.assign(a.inputs[0]!, { source: added(c) }); assert.deepEqual(markAnswer(c, 'checked', JSON.stringify(a), CASES_NOW).mark.inputs, [1, 1], 'the equal row of the other table is right too');
 });

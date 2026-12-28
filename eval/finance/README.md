@@ -50,18 +50,31 @@ another. Only `scenario.financing` accepts a forecast. Each result lists in `bas
 ## What stops a calculation
 
 `CONFLICT`, `SOURCE_GAP` (a withdrawn, expired or changed table holds a needed number), `CURRENCY_DIFFERS`, `PERIOD_TOO_OLD`,
-`PERIOD_WRONG`, `STATE_WRONG`, `DAYS_DIFFER`, `TOTAL_DIFFERS`, `INPUT_MISSING` and `FIGURE_INVALID`. No exchange rate and no missing
+`PERIOD_WRONG`, `STATE_WRONG`, `DAYS_DIFFER`, `TOTAL_DIFFERS`,
+`HISTORY_LEFT_OUT` (a return that starts after the first flows of the fund), `INPUT_MISSING` and `FIGURE_INVALID`. No exchange rate and no missing
 number is assumed. An empty quarter needs a row with 0.
+
+## Which rows belong together
+
+- **Contracts:** each signed term of a round or a SAFE names its contract. Terms of two rounds never mix, and each SAFE of a holder counts.
+- **Parts and sums:** a row with an `item` is a part. Where a question needs the whole, a part alone stops it with `INPUT_MISSING`.
+- **Days:** cash counts on the last day of the period, or on the day before a plan starts. Holders and pool are of the same day. Books from
+  after today are an error.
+- **Precedence:** a weaker source neither overrides nor blocks a stronger one, also when its currency or its sum differs.
 
 ## Conventions and limits
 
-- **IRR:** whole quarters or years, each flow at the end of its step. Flows that change direction more than once are refused.
-- **SAFEs:** post-money, with a cap only. Discounts, notes with interest, a round below a cap and liquidation preferences are not
-  covered. The pool increase comes before the round and does not dilute the new investor.
+- **IRR:** whole quarters or years, each flow at the end of its step. Flows that change direction more than once are refused, because more
+  than one rate may fit. Some of them have only one, and are refused too.
+- **SAFEs:** post-money, with a cap only. A round below a cap is refused. The register has no field for a discount, interest or a
+  liquidation preference, so code cannot notice one. Do not register such a contract as a plain SAFE. The pool increase comes before the round and does not dilute the new investor.
+- **Shares of a cap table** are exact before rounding. Only the count of new shares is rounded to whole ones.
+- **Planned round:** its money counts from the start of the plan. A round dated inside the plan is refused.
 - **Lifetime value:** contribution divided by churn, with constant churn.
 - **Capital account:** a fund that calls more than was promised, for example after recycling, is refused.
 - **Numbers below zero** are refused in tables. A form such as `1.250` is refused as well, because it can mean two numbers.
 - **Tables only.** Sentences are read by `eval/specialty/statements.ts`.
+- **`state` in an answer** repeats what the question asks for. It is a check on the citation and no measure of understanding.
 - `checkMemo` does not judge words, and it does not find a number that is written in words.
 - The register is trusted. If its owner labels a row wrongly, the result is wrong.
 

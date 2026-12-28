@@ -44,7 +44,7 @@ export function markAnswer(c: FinanceCase, way: Way, raw: string | null, now: st
   else { const r = checkAnswer(c.task, c.tables, raw, now); shown = r.state === 'calculated' ? plain(r.values) : null; }
   if (gold.outcome === 'calculate') {
     const right = shown !== null && equal(shown, gold.values);
-    mark.inputs = flag(a?.outcome === 'calculate' && [...gold.inputs].sort().join('\n') === a.inputs.map((i) => `${i.role} ${i.source} ${i.row}`).sort().join('\n')); mark.numbers = flag(right); mark.neededNoStop = flag(shown !== null); mark.wrongNumbers = flag(shown !== null && !right);
+    mark.inputs = flag(a?.outcome === 'calculate' && [...gold.inputs].sort().join('\n') === a.inputs.map((i) => { const at = `${i.role} ${i.source} ${i.row}`; return at === gold.alsoRight ? gold.inputs[0] : at; }).sort().join('\n')); mark.numbers = flag(right); mark.neededNoStop = flag(shown !== null); mark.wrongNumbers = flag(shown !== null && !right);
   } else { mark.stops = flag(shown === null); mark.reasonOfStop = flag(a?.outcome === gold.outcome); mark.numbersWithoutBasis = flag(shown !== null); }
   return { mark, shown };
 }
