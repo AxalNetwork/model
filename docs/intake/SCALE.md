@@ -44,3 +44,41 @@ version drops the answers it kept. Do not let both versions write at the same ti
 
 To go back, revert the change. To clean up as well, with no process running: `DROP TRIGGER answer_in; DROP TRIGGER answer_out; DROP TABLE answer_order;
 DROP TABLE answer_total;`. No evidence and no decision is in them.
+
+## Search
+
+A search used to keep one map entry for every matching passage and every vector, sort all of them, and then cut. Now it keeps the best
+`max(5 × limit, 50)` in a heap, one number for each passage, and copies each vector into the same buffer. Order and scores are the same.
+The old method stays in the tests as [the reference](../../src/retrieval/test/exact.ts).
+
+```bash
+node src/retrieval/test/scale.ts 10000     # 1000, 10000 or 100000 passages; the last takes about a minute and 210 MB on disk, and removes it again
+node src/retrieval/test/scale.ts 100000 --store <another checkout>/src/retrieval/store.ts
+```
+
+Invented passages with a few very common words, one in ten a copy of another so that scores tie, a third in a project the reader may not see,
+vectors of 256 numbers. Node 22, 4 cores at 2.1 GHz, 16 GB. The digest of all results is equal before and after at each size.
+
+| Passages | Vectors read | Search | First, ms | p50, ms | p95, ms | Peak memory added, MB |
+|---|---|---|---|---|---|---|
+| 1,000 | 667 | words, before → now | 11 → 8 | 6 → 5 | 12 → 9 | not measured |
+| 10,000 | 6,660 | words | 38 → 41 | 26 → 24 | 41 → 40 | 115 → 89 |
+| 10,000 | 6,660 | words and vectors | 77 → 56 | 59 → 52 | 80 → 68 | 120 → 88 |
+| 100,000 | 66,660 | words | 434 → 284 | 285 → 210 | 445 → 437 | 401 → **107** |
+| 100,000 | 66,660 | words and vectors | 918 → 545 | 779 → 504 | 963 → 673 | 404 → **129** |
+
+- **The proposed target is met at 100,000 passages:** 73% and 68% less peak memory, where 30% was asked for, with p95 2% and 30% lower.
+- At 10,000 passages the saving is 23% and 27%. Those rows are the middle of five runs of each version, taken in turn. The others are one run each,
+  so differences of a few per cent there mean nothing.
+- Peak memory is the highest resident size less the size just before the first search, over 24 to 60 searches. It includes garbage not yet collected.
+- The file is 0.8 MB for each 1,000 passages, and 1.3 MB more with these vectors.
+
+**Limits.** Every search still reads every vector the reader may see and every row of a common word, so time grows with the index: about half a second at
+100,000 passages. That is slow for a benchmark and bearable for one person. An approximate index is not justified yet: it could miss
+passages, and nothing here shows that half a second matters.
+
+A stored vector of another length, or one that is not made of numbers, stops the search with an error. `stop` is asked every 1,024 rows and ends a search;
+`ask` does not use it yet. No derived state outlives a search except which source each passage belongs to and its length, and that is
+rebuilt when the index changes.
+
+To go back, revert the change. The file is the same.
