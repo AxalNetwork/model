@@ -5,7 +5,7 @@ import { explainFailure, type CausalAnswer, type FailedRun, type Observation } f
 import { replaySchema } from '../../../graph/index.ts';
 import { Workbench, type Tree } from '../../../graph/test/helpers.ts';
 import { changeBrief, dropSample, dropSql, renderChangeBrief, type ChangeBrief } from '../index.ts';
-import { CASES, clock, MIGRATION, readChange, RULE, SERVICE, TREE } from './changes.ts';
+import { CASES, clock, filled, MIGRATION, readChange, RULE, SERVICE, TREE } from './changes.ts';
 
 const bench = new Workbench();
 after(() => bench.remove());
@@ -19,45 +19,160 @@ test('the order of release follows from how old and new fit together', async () 
   assert.deepEqual(seen, {
     'drop-with-reader': ['blocked', 'shown', 'repair'], 'missing-client': ['blocked', 'shown', 'repair'], 'late-guard': ['blocked', 'shown', 'repair'], 'ui-only-guard': ['blocked', 'shown', 'repair'],
     // Nothing breaks either way, so what takes something away comes last.
-    'drop-unused': ['worker-first', 'shown', 'worker migration'],
-    additive: ['migration-first', 'shown', 'migration worker'], 'additive-used': ['migration-first', 'shown', 'migration worker'], 'new-table': ['migration-first', 'shown', 'migration worker'],
+    'drop-unused': ['worker-first', 'possible', 'worker migration'],
+    additive: ['migration-first', 'possible', 'migration worker'], 'additive-used': ['migration-first', 'possible', 'migration worker'], 'new-table': ['migration-first', 'possible', 'migration worker'],
+    'computed-column': ['migration-first', 'possible', 'migration worker'], 'computed-table': ['migration-first', 'possible', 'migration worker'], 'made-by-worker': ['migration-first', 'possible', 'migration worker'], 'used-before': ['migration-first', 'possible', 'migration worker'],
+    'required-column': ['in-steps', 'shown', 'expand switch contract'], 'common-column': ['worker-first', 'unknown', 'settle worker migration'], 'does-not-apply': ['blocked', 'shown', 'repair'],
     'drop-after-reader': ['worker-first', 'unknown', 'settle worker migration'],
     rename: ['in-steps', 'shown', 'expand switch contract'], unsupported: ['not-known', 'unknown', 'read'],
   });
 });
 
-test('SQLite agrees: a combination breaks exactly when a statement of that Worker fails on that schema', async () => {
+test('SQLite agrees: `breaks` stands exactly where a statement of that Worker is refused, except in the cells named here', async () => {
   const files = (tree: Tree, folder: string): string[] => Object.keys(tree).filter((path) => path.startsWith(folder)).sort().map((path) => tree[path]!);
   const schema = (tree: Tree) => { const db = openDatabase(':memory:', { clock }); for (const file of files(tree, 'cloudflare-worker/sql/migrations/')) for (const sql of file.split(';\n').filter((text) => text.trim())) db.run(sql); return db; };
-  const statements = (tree: Tree): string[] => files(tree, 'cloudflare-worker/src/').flatMap((text) => [...text.matchAll(/prepare\((["'])(.*?)\1\)/g)].map((match) => match[2]!));
+  // DDL of the Worker is left out: whether it runs before the other statements is what nobody knows.
+  const statements = (tree: Tree, fill: Record<string, string>): string[] => files(tree, 'cloudflare-worker/src/').flatMap((text) => [...text.matchAll(/prepare\((["'`])(.*?)\1\)/g)].map((match) => match[2]!.replace(/\$\{(\w+)\}/g, (_, name: string) => fill[name]!))).filter((sql) => !/^(?:CREATE|ALTER)/.test(sql));
+  /** Refused by SQLite, and the brief says that it is not certain. */
+  const unsure: string[] = [];
   let checked = 0;
   for (const name of CASES) {
     const { before, tree, brief } = await readChange(bench, name);
     for (const [worker, code_] of [['old', before], ['new', tree]] as const) for (const [side, files_] of [['old', before], ['new', tree]] as const) {
+      const cell = brief.compatibility.find((one) => one.worker === worker && one.schema === side)!;
+      const at = `${name}: ${worker}/${side}`;
+      if (name === 'does-not-apply' && side === 'new') { assert.throws(() => schema(files_), /no such column/); assert.equal(cell.verdict, worker === 'new' ? 'breaks' : 'not-known'); continue; }
       const db = schema(files_);
-      const refused = statements(code_).filter((sql) => { try { db.all(`EXPLAIN ${sql}`, Array.from(sql.matchAll(/\?/g), () => 1)); return false; } catch (error) { assert.match(String(error), /no such|no column/); return true; } });
-      checked += statements(code_).length;
-      const verdict = verdicts(brief)[`${worker}/${side}`];
-      if (verdict === 'not-known') assert.equal(name, 'unsupported'); else assert.equal(verdict === 'breaks', refused.length > 0, `${name}: the ${worker} Worker on the ${side} schema: ${refused.join()}`);
+      const all = statements(code_, filled(name));
+      const refused = all.filter((sql) => { try { db.all(sql, Array.from(sql.matchAll(/\?/g), () => 1)); return false; } catch (error) { assert.match(String(error), /no such|no column|NOT NULL/, at); return true; } });
+      checked += all.length;
+      if (cell.verdict === 'breaks') assert.ok(refused.length > 0, at);
+      else if (refused.length) { assert.notEqual(cell.verdict, 'fits', `${at}: ${refused.join()}`); assert.notEqual(cell.evidence, 'shown'); unsure.push(`${at} ${cell.verdict} ${cell.evidence}`); }
+      if (cell.verdict === 'not-known') assert.ok(['unsupported', 'does-not-apply'].includes(name), at);
     }
   }
-  assert.ok(checked > 200);
+  assert.deepEqual(unsure, ['computed-column: new/old at-risk unknown', 'computed-table: new/old at-risk unknown', 'made-by-worker: new/old at-risk possible']);
+  assert.ok(checked > 400);
 });
 
-test('a table that only the new schema has is needed by the new Worker, which the schema report alone does not say', async () => {
-  const { impact, brief } = await readChange(bench, 'new-table');
-  assert.equal(impact.combinations.find((one) => one.worker === 'candidate' && one.schema === 'base')!.verdict, 'fits');
-  assert.equal(verdicts(brief)['new/old'], 'breaks');
-  assert.ok(brief.risks.some((risk) => risk.evidence === 'shown' && /needs a table that only the migration makes/.test(risk.text)));
+const cell = (brief: ChangeBrief, worker: 'old' | 'new', schema: 'old' | 'new'): string => { const one = brief.compatibility.find((item) => item.worker === worker && item.schema === schema)!; return `${one.verdict} ${one.evidence}`; };
+
+test('a table that only the new schema has is needed by each Worker that names it, and the same code gets the same answer', async () => {
+  const { brief } = await readChange(bench, 'new-table');
+  assert.deepEqual([cell(brief, 'old', 'old'), cell(brief, 'new', 'old')], ['fits possible', 'breaks shown']);
+  assert.ok(brief.risks.some((risk) => risk.evidence === 'shown' && /new Worker names a table or view that the old schema lacks/.test(risk.text)));
+  const before = (await readChange(bench, 'used-before')).brief;
+  assert.deepEqual([cell(before, 'old', 'old'), cell(before, 'new', 'old')], ['breaks shown', 'breaks shown']);
+  assert.match(before.rollback.beforeMigration.text, /the old Worker does not fit that schema either/);
+});
+
+test('`fits` only says that nothing was found, and what could not be looked up is never `fits`', async () => {
+  for (const name of CASES) { const { brief, impact } = await readChange(bench, name); if (impact.changes.length) assert.ok(brief.compatibility.every((one) => one.verdict !== 'fits' || one.evidence === 'possible'), name); }
+  const same = (await readChange(bench, { [SERVICE]: `${TREE[SERVICE]!}\n// nothing\n` })).brief;
+  assert.deepEqual([same.rollout, same.compatibility.map((one) => `${one.verdict} ${one.evidence}`)], [{ order: 'none-needed', evidence: 'shown', steps: [] }, Array.from({ length: 4 }, () => 'fits shown')]);
+
+  for (const name of ['computed-column', 'computed-table']) { const { brief } = await readChange(bench, name); assert.equal(cell(brief, 'new', 'old'), 'at-risk unknown', name); assert.ok(brief.risks.some((risk) => risk.evidence === 'unknown' && /does not say whether it needs what the migration adds/.test(risk.text)), name); assert.ok(brief.unknowns.some((text) => /^1 finding could not be judged/.test(text))); }
+  // SQL that was not read can make what the new Worker needs.
+  const unread = (await readChange(bench, 'unsupported')).brief;
+  assert.deepEqual([cell(unread, 'new', 'old'), cell(unread, 'old', 'old')], ['not-known unknown', 'fits possible']);
+  // A row of the old schema gives the new Worker no such value.
+  const ROUTES = 'cloudflare-worker/src/routes/notes.ts';
+  const reads = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\n', [ROUTES]: TREE[ROUTES]!.replace('if (note?.owner_user_id !== user.id)', "if (note?.color !== 'red')") }, {}, { ...TREE, [SERVICE]: TREE[SERVICE]!.replace('SELECT id, owner_user_id FROM notes', 'SELECT * FROM notes') })).brief;
+  assert.equal(cell(reads, 'new', 'old'), 'at-risk possible');
+  assert.ok(reads.risks.some((risk) => risk.evidence === 'possible' && /^1 read of a value that a row of the old schema does not have/.test(risk.text)));
+  // The far read misses the column in both Workers, and the report only says that it did not look there.
+  const far = (await readChange(bench, 'common-column')).brief;
+  assert.deepEqual([cell(far, 'old', 'new'), cell(far, 'new', 'new'), cell(far, 'old', 'old'), far.rollback.afterMigration.evidence], ['at-risk unknown', 'at-risk unknown', 'fits possible', 'unknown']);
+  // `--counts` prints the reasons, so they name nothing.
+  assert.doesNotMatch(far.compatibility.flatMap((one) => one.because).join(), /legacy_code/);
+  assert.ok(far.unknowns.some((text) => /legacy_code is a column of more than 3 tables/.test(text)));
+  // The gap about routes does not say anything about a schema.
+  const wide = await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN label;\n', [SERVICE]: TREE[SERVICE]!.replace('UPDATE notes SET label = ? WHERE id = ?', 'UPDATE notes SET closed_at = ? WHERE id = ?'), 'cloudflare-worker/src/routes/notes.ts': TREE['cloudflare-worker/src/routes/notes.ts']!.replace('export default notes', `${Array.from({ length: 45 }, (_, i) => `notes.post('/:note/l${i}', async (c) => { await labelNote(c.env, 1, ''); return c.json({ ok: true }); });\n`).join('')}export default notes`) }, {}, { ...TREE, 'cloudflare-worker/src/routes/notes.ts': TREE['cloudflare-worker/src/routes/notes.ts']!.replace('export default notes', `${Array.from({ length: 45 }, (_, i) => `notes.post('/:note/l${i}', async (c) => { await labelNote(c.env, 1, ''); return c.json({ ok: true }); });\n`).join('')}export default notes`) });
+  assert.ok(wide.impact.gaps.some((gap) => /routes of \d+ findings were not followed/.test(gap.detail)));
+  assert.deepEqual(wide.chains.readNear, []);
+});
+
+test('a table or column that the Worker makes itself is a possible break, and only in that Worker', async () => {
+  const { brief, chains } = await readChange(bench, 'made-by-worker');
+  assert.deepEqual([cell(brief, 'new', 'old'), chains.makes.map((one) => [one.worker, one.schema, one.table])], ['at-risk possible', [['candidate', 'base', 'note_events'], ['candidate', 'base', 'notes']]]);
+  assert.match(brief.compatibility.find((one) => one.worker === 'new' && one.schema === 'old')!.because.join(), /^2 places that fail unless the Worker first makes what is missing/);
+  assert.ok(brief.risks.filter((risk) => risk.basis === 'schema').every((risk) => risk.evidence === 'possible'));
+  // One of the two is made, and the other still breaks.
+  const half = (await readChange(bench, { [MIGRATION]: 'CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\nALTER TABLE notes ADD COLUMN color TEXT;\n', [SERVICE]: (await readChange(bench, 'made-by-worker')).tree[SERVICE]!.replace('ADD COLUMN color', 'ADD COLUMN tint') })).brief;
+  assert.equal(cell(half, 'new', 'old'), 'breaks shown');
+  // One statement needs both columns, and only one of them is made.
+  const both = { [MIGRATION]: 'ALTER TABLE boards ADD COLUMN kind TEXT;\nALTER TABLE boards ADD COLUMN size TEXT;\n', [SERVICE]: `${TREE[SERVICE]!}export async function add(env: Env): Promise<void> {\n  await env.DB.prepare('ALTER TABLE boards ADD COLUMN kind TEXT').run();\n  await env.DB.prepare("INSERT INTO boards VALUES (1, 'a', NULL, 'b', 'c')").run();\n}\n` };
+  assert.equal(cell((await readChange(bench, both)).brief, 'new', 'old'), 'breaks shown');
+  // It makes the new name on the old schema. On the new schema it still writes the old one.
+  const renamed = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes RENAME COLUMN closed_at TO finished_at;\n', [SERVICE]: `${TREE[SERVICE]!}export async function finish(env: Env): Promise<void> {\n  await env.DB.prepare('ALTER TABLE notes ADD COLUMN finished_at TEXT').run();\n  await env.DB.prepare('UPDATE notes SET finished_at = 1').run();\n}\n` })).brief;
+  assert.deepEqual([cell(renamed, 'new', 'old'), cell(renamed, 'new', 'new')], ['at-risk possible', 'breaks shown']);
+  // The old Worker named the table and did not make it.
+  const { tree } = await readChange(bench, 'used-before');
+  const now = (await readChange(bench, { [MIGRATION]: tree[MIGRATION]!, [SERVICE]: (await readChange(bench, 'made-by-worker')).tree[SERVICE]!.replace(/.*color.*\n/g, '') }, {}, { ...TREE, [SERVICE]: tree[SERVICE]! })).brief;
+  assert.deepEqual([cell(now, 'old', 'old'), cell(now, 'new', 'old')], ['breaks shown', 'at-risk possible']);
+  // The old Worker makes the dropped table again, so its statements may still run.
+  const make = "export async function log(env: Env): Promise<void> {\n  await env.DB.prepare('CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY)').run();\n  await env.DB.prepare('INSERT INTO logs (id) VALUES (1)').run();\n}\n";
+  const again = (await readChange(bench, { [MIGRATION]: 'DROP TABLE logs;\n', [SERVICE]: TREE[SERVICE]! }, {}, { ...TREE, [FIRST]: `${TREE[FIRST]!}CREATE TABLE logs (id INTEGER PRIMARY KEY);\n`, [SERVICE]: TREE[SERVICE]! + make })).brief;
+  assert.equal(cell(again, 'old', 'new'), 'at-risk possible');
+});
+
+test('a doubt beside a probable finding makes the whole cell unknown', async () => {
+  const before = { ...TREE, [SERVICE]: `${TREE[SERVICE]!.replace('SELECT id, owner_user_id FROM notes', 'SELECT * FROM notes')}export const codeOf = async (env: Env, id: string): Promise<string | undefined> => (await noteById(env, id) as { legacy_code?: string } | null)?.legacy_code;\nexport async function wipe(env: Env, table: string): Promise<void> { await env.DB.prepare(\`DELETE FROM \${table} WHERE id < 0\`).run(); }\n` };
+  const { impact, brief } = await readChange(bench, 'drop-unused', {}, before);
+  assert.ok(impact.counts.probable > 0 && impact.counts.unknown > 0 && impact.counts.definite === 0);
+  assert.deepEqual([cell(brief, 'old', 'new'), brief.rollout.steps[0]!.id], ['at-risk unknown', 'settle']);
+});
+
+test('a default that goes away is taken away, so the new Worker goes first', async () => {
+  const { impact, brief } = await readChange(bench, { [MIGRATION]: 'CREATE TABLE boards_new (id INTEGER PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT);\nINSERT INTO boards_new (id, title, archived_at) SELECT id, title, archived_at FROM boards;\nDROP TABLE boards;\nALTER TABLE boards_new RENAME TO boards;\n' }, {}, { ...TREE, [FIRST]: TREE[FIRST]!.replace('archived_at TEXT', "archived_at TEXT DEFAULT 'never'") });
+  assert.deepEqual([impact.changes.map((change) => change.kind), brief.rollout.order], [['default-removed'], 'worker-first']);
+});
+
+test('what a list leaves out is counted', async () => {
+  const ROUTES = 'cloudflare-worker/src/routes/notes.ts';
+  const { brief, chains } = await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', [ROUTES]: TREE[ROUTES]!.replace('export default notes', `${Array.from({ length: 35 }, (_, i) => `notes.post('/:note/x${i}', async (c) => { await closeNote(c.env, 1); return c.json({ ok: true }); });\n`).join('')}export default notes`) }, { limits: { fanOut: 30 } });
+  const open = chains.requests.filter((request) => request.stages.find((stage) => stage.stage === 'test')!.state !== 'shown').length;
+  assert.deepEqual([brief.tests.write.length, brief.tests.writeNotListed, chains.leftOut], [20, open - 20, 6]);
+  const { parts, counts, notListed } = brief.dependencies;
+  assert.ok(notListed > 0);
+  assert.equal(parts.length + notListed, Object.values(counts).reduce((sum, count) => sum + count, 0));
+  assert.ok(brief.unknowns.includes('6 walks left out by a limit (fanOut).'));
+  assert.ok(brief.unknowns[0]!.startsWith('What production holds is not known'));
+  assert.match(renderChangeBrief(brief), new RegExp(`- ${open - 20} more, not listed here`));
+  // Each statement that could not be read is a risk of its own.
+  const unread = (await readChange(bench, { [MIGRATION]: `ALTER TABLE notes DROP COLUMN closed_at;\n${Array.from({ length: 60 }, (_, i) => `CREATE TABLE copy_${i} AS SELECT * FROM notes;\n`).join('')}` })).brief;
+  assert.equal(unread.risks.length, 40);
+  assert.ok(unread.risksNotListed >= 20 && unread.risks.some((risk) => risk.evidence === 'shown') && unread.risks.some((risk) => risk.basis === 'gap'));
+  assert.match(renderChangeBrief(unread), new RegExp(`- ${unread.risksNotListed} more, not listed here`));
+  const cut = (await readChange(bench, 'drop-with-reader', { limits: { symbols: 1 } })).brief;
+  assert.ok(cut.unknowns.some((text) => /^The uses of 1 statement were not followed to the end/.test(text)));
+  assert.match(renderChangeBrief(cut), /and at least 1 are not/);
+  assert.ok(cut.risks.some((risk) => risk.basis === 'reach' && risk.evidence === 'unknown' && /^0 walks left out, and 1 statement whose uses/.test(risk.text)));
+  // One test that names many requests gives three reasons and the number of the others, and so does the list of what stays open.
+  const names = ['close', 'x0', 'x1', 'x2', 'x3'];
+  const wide = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n', [ROUTES]: TREE[ROUTES]!.replace('export default notes', `${names.slice(1).map((name) => `notes.post('/:note/${name}', async (c) => { await closeNote(c.env, 1); return c.json({ ok: true }); });\n`).join('')}export default notes`), 'cloudflare-worker/test/all.fixture.ts': `import app from '../src/routes/notes.ts';\n${names.map((name) => `test('${name}', async () => { assert.equal((await app.request('/notes/7/${name}', { method: 'POST' })).status, 200); });\n`).join('')}` })).brief;
+  assert.deepEqual(wide.tests.first.find((one) => one.path.endsWith('all.fixture.ts'))!.why.slice(3), ['and 2 more reasons']);
+  const reasons = Array.from({ length: 18 }, (_, i) => ({ stage: 'test' as const, code: 'test-open' as const, detail: `doubt ${i}`, walks: 1 }));
+  assert.match(renderChangeBrief({ ...wide, chains: { ...wide.chains, reasons } }), /doubt 14 \(1\)\n- 3 more, not listed here/);
 });
 
 test('the rollback says that the Worker going back leaves the schema, what is lost, and when nobody knows', async () => {
   const of = async (name: string | Tree) => (await readChange(bench, name)).brief.rollback;
   const [drop, additive, rename, unsupported] = [await of('drop-after-reader'), await of('additive'), await of('rename'), await of('unsupported')];
   for (const one of [drop, additive, rename, unsupported]) { assert.equal(one.workerUndoesSchema, false); assert.match(one.afterMigration.text, /does not undo the migration/); }
-  assert.deepEqual([drop, additive, rename, unsupported].map((one) => [one.afterMigration.verdict, one.afterMigration.evidence]), [['breaks', 'shown'], ['fits', 'shown'], ['breaks', 'shown'], ['not-known', 'unknown']]);
+  assert.deepEqual([drop, additive, rename, unsupported].map((one) => [one.afterMigration.verdict, one.afterMigration.evidence]), [['breaks', 'shown'], ['fits', 'possible'], ['breaks', 'shown'], ['not-known', 'unknown']]);
   assert.deepEqual([drop, additive, rename].map((one) => one.schema.map((item) => item.undo)), [['data-is-lost'], ['can-stay'], ['rename-back']]);
   assert.match(drop.schema[0]!.text, /Whether there is one is not known/);
+  // The old Worker adds rows without the new column, so the change cannot stay under it as it is.
+  const required = await of('required-column');
+  assert.deepEqual([required.afterMigration.verdict, required.schema.map((item) => `${item.undo} ${item.evidence}`)], ['breaks', ['cannot-stay shown']]);
+  const { tree, before } = await readChange(bench, 'required-column');
+  const undo = async (old: string): Promise<string[]> => (await readChange(bench, { [MIGRATION]: tree[MIGRATION]!, [SERVICE]: before[SERVICE]! }, {}, { ...TREE, [SERVICE]: old })).brief.rollback.schema.map((item) => `${item.undo} ${item.evidence}`);
+  assert.deepEqual(await undo(before[SERVICE]!.replace("'INSERT INTO boards (title) VALUES (?)'", '`INSERT INTO boards (title) VALUES (?) ${title}`')), ['not-known unknown'], 'the end of the text can save it');
+  assert.deepEqual(await undo(TREE[SERVICE]!), ['can-stay possible'], 'only the new Worker fails on it');
+  const refused = await of('does-not-apply');
+  assert.deepEqual([refused.afterMigration.verdict, refused.afterMigration.evidence], ['not-known', 'unknown']);
+  assert.match(refused.afterMigration.text, /The migration does not apply as it is written, so there is no new schema/);
   // Beside SQL that nobody could read, no change has a way back that is known.
   const both = await of({ [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\nCREATE TABLE note_copy AS SELECT * FROM notes;\n' });
   assert.deepEqual([...new Set(both.schema.map((item) => `${item.undo} ${item.evidence}`))], ['not-known unknown']);
@@ -67,7 +182,11 @@ test('an edited migration weakens what is said about the new schema', async () =
   const { brief } = await readChange(bench, { [FIRST]: TREE[FIRST]!.replace('label TEXT', 'label TEXT, color TEXT') });
   const now = brief.compatibility.find((one) => one.worker === 'old' && one.schema === 'new')!;
   assert.deepEqual([now.verdict, now.evidence, brief.rollout.evidence], ['fits', 'possible', 'possible']);
+  assert.match(now.because.join(), /1 migration edited, removed or out of order/);
   assert.ok(brief.risks.some((risk) => risk.basis === 'gap' && risk.evidence === 'unknown' && /^modified-migration/.test(risk.text)));
+  // The same schema comes out of it, and a database that ran the old text is still not known.
+  const edited = (await readChange(bench, { [FIRST]: `-- again\n${TREE[FIRST]!}` })).brief;
+  assert.deepEqual([edited.changes, cell(edited, 'old', 'new'), edited.rollout.order], [[], 'fits possible', 'none-needed']);
 });
 
 test('the tests to run first name the request, a guard that rests on the change comes first, and none may be skipped', async () => {
@@ -102,7 +221,7 @@ test('each risk and part says how it is known, and what stays open is counted', 
     const { brief, chains, impact } = await readChange(bench, name);
     assert.deepEqual([brief.chains.walks, brief.chains.complete, brief.chains.unresolved], [chains.counts.walks, chains.counts.complete, chains.counts.unresolved]);
     assert.ok([...brief.risks, ...brief.dependencies.parts].every((one) => ['shown', 'possible', 'unknown'].includes(one.evidence)));
-    for (const [cls, evidence] of [['definite', 'shown'], ['probable', 'possible'], ['unknown', 'unknown'], ['unsupported', 'unknown']] as const) if (impact.counts[cls]) assert.ok(brief.risks.some((risk) => risk.basis === 'schema' && risk.evidence === evidence), `${name} ${cls}`);
+    for (const [cls, evidence] of [['definite', 'shown'], ['probable', 'possible'], ['unknown', 'unknown'], ['unsupported', 'unknown']] as const) if (impact.counts[cls]) assert.ok(brief.risks.some((risk) => risk.basis === 'schema' && risk.evidence === (name === 'made-by-worker' ? 'possible' : evidence)), `${name} ${cls}`);
     const text = renderChangeBrief(brief);
     assert.doesNotMatch(text, /\bis safe\b|vulnerab|guarante|undefined|\[object/i);
     assert.match(text, /The full suite is always required/);
@@ -114,8 +233,8 @@ test('each risk and part says how it is known, and what stays open is counted', 
 
 // --- the cause of an incident ----------------------------------------------------
 const seen = (id: string, fact: object, commit: string | null, run: { id: number; attempt: number } | null = { id: 70, attempt: 1 }): Observation => ({ id, at: '2026-12-01T09:30:00.000Z', commit, run, ...fact }) as Observation;
-const explain = (commit: string, more: Observation[]): CausalAnswer => {
-  const failed: FailedRun = { repository: 'fixture/repo', commit, base: 'b'.repeat(40), runId: 70, attempt: 1, failedAt: '2026-12-01T09:20:00.000Z' };
+const explain = (commit: string, more: Observation[], repository = 'fixture/repo'): CausalAnswer => {
+  const failed: FailedRun = { repository, commit, base: 'b'.repeat(40), runId: 70, attempt: 1, failedAt: '2026-12-01T09:20:00.000Z' };
   return explainFailure({ failed, asOf: '2026-12-01T10:00:00.000Z', observations: [seen('job', { kind: 'job', state: 'ran' }, commit), seen('disk', { kind: 'checkout', sha: commit }, commit), seen('line', { kind: 'symptom', code: 'ts-error', subject: 'x.ts' }, commit), ...more] });
 };
 const proof = (commit: string): Observation[] => [seen('base', { kind: 'same-check', on: 'base', result: 'passed' }, 'b'.repeat(40), { id: 60, attempt: 1 }), seen('tree', { kind: 'compared', part: 'source', result: 'changed' }, commit), seen('lock', { kind: 'compared', part: 'dependencies', result: 'same' }, commit)];
@@ -130,6 +249,12 @@ test('a cause is shown only when the diagnosis supports it, and then with what s
   assert.equal(open.causes.find((one) => one.cause === 'near-in-time')!.evidence, 'possible');
   assert.ok(open.unknowns.some((text) => /^The cause is open\. Read /.test(text)));
 
+  // What came after the failure is no cause of it, and what was ruled out is not called possible.
+  const after = seen('later', { kind: 'event', what: 'deployment', name: 'elsewhere', reaches: 'unknown' }, null);
+  after.at = '2026-12-01T09:40:00.000Z';
+  const late = changeBrief({ impact, chains, causal: explain(commit, [...proof(commit), after]) }).causes;
+  assert.deepEqual(late.filter((one) => one.cause === 'near-in-time').map((one) => [one.evidence, one.against]), [['ruled-out', ['later']]]);
+
   // The other deployment was taken back, and the check still failed.
   const causal = explain(commit, [...proof(commit), near, seen('undone', { kind: 'without', part: 'deployment', result: 'failed-same' }, commit, { id: 90, attempt: 1 })]);
   assert.equal(causal.cause, 'source-defect', JSON.stringify(causal.alternatives));
@@ -137,6 +262,9 @@ test('a cause is shown only when the diagnosis supports it, and then with what s
   const shown = told.causes.filter((one) => one.evidence === 'shown');
   assert.deepEqual(shown.map((one) => one.cause), ['source-defect']);
   assert.deepEqual(shown[0]!.for, causal.alternatives[0]!.for);
+  const statuses = new Map(causal.alternatives.map((one) => [one.cause, one.status]));
+  assert.ok(told.causes.some((one) => one.evidence === 'ruled-out'));
+  for (const one of told.causes) if (one.cause !== 'near-in-time') assert.equal(one.evidence === 'ruled-out', statuses.get(one.cause) === 'ruled-out', one.cause);
   assert.ok(shown[0]!.instead.some((one) => one.status === 'ruled-out' && one.against.length > 0));
   // The commit is the cause. That this statement of it is, nobody has shown.
   assert.deepEqual(told.risks.filter((risk) => risk.basis === 'incident').map((risk) => risk.evidence), ['possible']);
@@ -158,6 +286,7 @@ test('evidence of another commit or a changed record is refused, and the same ev
   assert.throws(() => changeBrief({ impact: { ...impact, gaps: [] , sequence: [] }, chains }), code('BRIEF_INPUT_INVALID'));
   assert.throws(() => changeBrief({ impact, chains: { ...chains, quiet: ['x'] } }), code('CHANGE_CHAINS_INVALID'));
   assert.throws(() => changeBrief({ impact, chains, causal: explain('c'.repeat(40), []) }), code('BRIEF_COMMIT_MISMATCH'));
+  assert.throws(() => changeBrief({ impact, chains, causal: explain(impact.candidate.commit, [], 'fixture/other') }), /another repository/);
   assert.throws(() => changeBrief({ impact, chains, causal: { ...explain(impact.candidate.commit, []), verdict: 'supported' } }), code('BRIEF_INPUT_INVALID'));
   assert.equal(changeBrief({ impact, chains }).digest, changeBrief({ impact, chains }).digest);
 });

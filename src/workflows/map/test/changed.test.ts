@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { digestOf, type Clock } from '#shared';
 import { Workbench, type Tree } from '../../../graph/test/helpers.ts';
-import { clock, MIGRATION, readChange, SERVICE, TREE } from '../../../planning/technical/test/changes.ts';
+import { clock, MIGRATION, readChange, RULE, SERVICE, TREE } from '../../../planning/technical/test/changes.ts';
 import { assertChangeChains, CHANGE_STAGES, changeChains, type ChangeChains, type ChangeStage, type ChangeWalk } from '../index.ts';
 
 const bench = new Workbench();
@@ -74,6 +74,64 @@ test('a statement whose text says nothing is kept as not judged, and code that n
   assert.ok([of('reopen'), of('tidy')].every((walk) => walk.request === null && !walk.complete && states(walk).slice(2).every((state) => state.endsWith('open'))));
 });
 
+const ROUTES = 'cloudflare-worker/src/routes/notes.ts';
+const DROP = { [MIGRATION]: 'ALTER TABLE notes DROP COLUMN closed_at;\n' };
+const more = (count: number, call = 'await closeNote(c.env, 1);'): Tree => swap(ROUTES, 'export default notes', `${Array.from({ length: count }, (_, i) => `notes.post('/:note/x${i}', async (c) => { ${call} return c.json({ ok: true }); });\n`).join('')}export default notes`);
+
+test('a function that is named and not called, and an address with two routes, leave the route stage partial', async () => {
+  const named = (await readChange(bench, { ...DROP, ...swap(ROUTES, '  await closeNote(c.env, note.id);', '  const later = { closeNote };\n  void later;') })).chains.walks;
+  assert.deepEqual(named.map((walk) => [walk.stages[1]!.state, why(walk, 'route'), walk.complete]), [['partial', ['by-reference: a step names it and does not call it'], false]]);
+  const twice = (await readChange(bench, { ...DROP, ...swap(ROUTES, 'export default notes', "notes.post('/:note/close', async (c) => { await closeNote(c.env, 1); return c.json({ ok: true }); });\nexport default notes") })).chains.walks;
+  assert.deepEqual(twice.map((walk) => [walk.stages[1]!.state, why(walk, 'route')]), Array.from({ length: 2 }, () => ['partial', ['several-routes: more than one route can answer the address']]));
+});
+
+test('every route of a statement is counted, and one that was not followed to the end says so', async () => {
+  // The schema report keeps 40 routes of a statement.
+  const wide = (await readChange(bench, { ...DROP, ...more(60) })).chains;
+  assert.deepEqual([wide.counts.walks, wide.leftOut, wide.counts.walks + wide.leftOut, wide.counts.unresolved, wide.notFollowed], [20, 41, 61, 61 - wide.counts.complete, 0]);
+  const helpers = Array.from({ length: 12 }, (_, i) => `export async function step${i}(env: Env, id: number): Promise<void> { await ${i === 11 ? 'closeRow' : `step${i + 1}`}(env, id); }\n`).join('');
+  const chained = { ...DROP, [SERVICE]: `${swap(SERVICE, 'export async function closeNote(env: Env, id: number): Promise<void> {', 'export async function closeNote(env: Env, id: number): Promise<void> { await step0(env, id); }\nasync function closeRow(env: Env, id: number): Promise<void> {')[SERVICE]}${helpers}` };
+  const deep = (await readChange(bench, chained)).chains;
+  const ofNew = (chains: ChangeChains): ChangeWalk[] => chains.walks.filter((walk) => walk.worker === 'candidate');
+  assert.deepEqual([deep.reached, deep.notFollowed, ofNew(deep).map((walk) => why(walk, 'route'))], [['depth'], 1, [['limit: depth']]]);
+  const enough = (await readChange(bench, chained, { limits: { depth: 14 } })).chains;
+  assert.deepEqual([enough.reached, enough.notFollowed, ofNew(enough)[0]!.request], [[], 0, 'candidate POST /api/notes/:note/close']);
+  // A walk that goes on beside a route that was found is not lost either.
+  const beside = (await readChange(bench, { ...chained, ...swap(ROUTES, 'export default notes', "import { step9 } from '../services/notes.ts';\nnotes.post('/:note/now', async (c) => { await step9(c.env, 1); return c.json({ ok: true }); });\nexport default notes")})).chains;
+  assert.deepEqual([beside.notFollowed, ofNew(beside).map((walk) => walk.request)], [1, ['candidate POST /api/notes/:note/now']]);
+  // Helpers of a test go on for ever, and no route is lost with them.
+  const tested = (await readChange(bench, { ...DROP, 'cloudflare-worker/test/long.fixture.ts': "import { closeNote } from '../src/services/notes.ts';\nexport const one = (env) => closeNote(env, 1);\nexport const two = (env) => one(env);\nexport const three = (env) => two(env);\n" }, { limits: { depth: 1 } })).chains;
+  assert.deepEqual([tested.notFollowed, tested.counts.walks], [0, 1]);
+  const few = (await readChange(bench, { ...DROP, ...more(60) }, { limits: { symbols: 10 } })).chains;
+  assert.deepEqual([few.reached, few.notFollowed, few.counts.walks], [['symbols'], 1, 9]);
+});
+
+test('who needs what the migration adds: both Workers are asked, and only code that goes to that database', async () => {
+  const insert = "export async function log(env) { await env.DB.prepare('INSERT INTO note_events (note_id) VALUES (1)').run(); }\n";
+  const change = { [MIGRATION]: 'CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\nCREATE VIEW open_notes AS SELECT id, owner_user_id FROM notes;\n', ...swap(SERVICE, 'FROM notes', 'FROM open_notes'), 'other-worker/src/log.ts': insert, 'cloudflare-worker/test/log.fixture.ts': insert };
+  const seen = async (sources?: string): Promise<string[]> => (await readChange(bench, change, sources === undefined ? {} : { databases: [{ ...RULE, bindings: [{ ...RULE.bindings[0]!, sources }] }] })).chains.needs.map((need) => `${need.worker} ${need.symbol.split('/').at(-1)} ${need.table}`);
+  assert.deepEqual(await seen(), ['candidate notes.ts#noteById open_notes']);
+  assert.deepEqual(await seen('cloudflare-worker/'), ['candidate notes.ts#noteById open_notes'], 'a test is no user');
+  const before = (await readChange(bench, 'used-before')).chains;
+  assert.deepEqual([before.needs.map((need) => [need.worker, need.ref.commit === before[need.worker]]), before.walks.map((walk) => walk.worker)], [[['base', true], ['candidate', true]], ['candidate']]);
+});
+
+test('a statement that may need what the migration adds is not judged, and is told with its Worker and schema', async () => {
+  for (const name of ['computed-column', 'computed-table']) {
+    const { chains, tree } = await readChange(bench, name);
+    assert.deepEqual([chains.unjudged.map((item) => [item.class, item.worker, item.schema, item.changes]), chains.quiet, chains.walks.length], [[['unknown', 'candidate', 'base', chains.unjudged[0]!.changes]], [], 0], name);
+    const { ref } = chains.unjudged[0]!;
+    assert.equal(ref.commit, chains.candidate);
+    assert.match(Buffer.from(tree[ref.path]!).subarray(ref.startByte, ref.endByte).toString(), /\$\{/);
+  }
+  // A row of the old schema has no such value. Only the new Worker reads it, so its request is walked.
+  const { chains } = await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\n', ...swap(ROUTES, "if (!note) return c.json({ code: 'note_not_found' }, 404);", "if (!note) return c.json({ code: 'note_not_found' }, 404);\n  if (note.color === 'red') return c.json({ code: 'red' }, 409);") }, {}, { ...TREE, ...swap(SERVICE, 'SELECT id, owner_user_id FROM notes', 'SELECT * FROM notes') });
+  assert.deepEqual([chains.onOld.map((item) => item.worker), chains.walks.map((walk) => [walk.class, walk.worker, walk.request])], [['candidate'], [['probable', 'candidate', 'candidate POST /api/notes/:note/close']]]);
+  // Both Workers read it already. Nothing new needs the migration, and the change is met all the same.
+  const both = (await readChange(bench, { [MIGRATION]: 'ALTER TABLE notes ADD COLUMN color TEXT;\n' }, {}, { ...TREE, ...swap(SERVICE, 'SELECT id, owner_user_id FROM notes', 'SELECT * FROM notes'), ...swap(ROUTES, 'if (note?.owner_user_id !== user.id)', "if (note?.color !== 'red')") })).chains;
+  assert.deepEqual([both.onOld.map((item) => item.worker), both.walks.length, both.quiet], [['both'], 0, []]);
+});
+
 test('evidence of two commits is refused', async () => {
   const { impact, options } = await readChange(bench, 'rename');
   await assert.rejects(changeChains(impact, { ...options, base: options.candidate }), code('CHANGE_COMMIT_MIXED'));
@@ -83,6 +141,8 @@ test('evidence of two commits is refused', async () => {
   const { digest: _, ...rest } = impact;
   const moved = { ...rest, findings: rest.findings.map((item) => ({ ...item, consumer: { ...item.consumer, ref: { ...item.consumer.ref, commit: impact.base.commit } } })) };
   await assert.rejects(changeChains({ ...moved, digest: digestOf(moved) }, options), code('CHANGE_COMMIT_MIXED'));
+  await assert.rejects(changeChains(impact, { ...options, back: impact }), code('CHANGE_COMMIT_MIXED'));
+  await assert.rejects(changeChains(impact, { ...options, back: { ...options.back, changes: [] } }), code('CHANGE_IMPACT_INVALID'));
   assert.ok(await changeChains(impact, options));
 });
 

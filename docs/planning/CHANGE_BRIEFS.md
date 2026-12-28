@@ -15,7 +15,8 @@ The graphs of both commits must be built first. From code:
 
 ```ts
 const impact = await schemaImpact(base, candidate, { rules, boundaries });
-const chains = await changeChains(impact, { base, candidate, clock });
+const back = await schemaImpact(candidate, base, { rules });      // the same report from new to old
+const chains = await changeChains(impact, { back, base, candidate, clock });
 const brief = changeBrief({ impact, chains, causal }); // `causal` only for an incident
 ```
 
@@ -26,19 +27,33 @@ const brief = changeBrief({ impact, chains, causal }); // `causal` only for an i
 - **A stage is `shown`, `partial` or `open`.** `shown` means that nothing left unread could change it. The other two keep a reason with a
   stable code, such as `no-client`, `no-page`, `guard-open` or `limit`. A walk is complete only when all seven stages are `shown`.
 - **A check in the browser is never a guard.** A check after the first write leaves the guard stage `partial`.
-- **All work has a limit:** steps up to the route, routes of one statement, walks, requests, links and time. A walk that was left out counts as unresolved.
-- Statements that could not be judged are listed under `unjudged`, and changes that nothing was found to meet under `quiet`. Neither proves that nothing is hit.
+- **All work has a limit:** steps up to the route, functions and routes of one statement, walks, requests, links and time. A walk that was left out counts as unresolved.
+  The routes are followed here, because the schema report stops at 40 and does not say of which statement. When the uses of a statement were not followed to the end,
+  `notFollowed` counts it, a stage without a route says `limit`, and the number of unresolved walks is then the least there is.
+- **What the migration adds is asked for too.** The schema report looks at what a change takes away. Read from new to old, what was added is what goes away, so `back` finds the
+  statements that may need a new table or column and are put together at run time. Statements that name a new table or view are under `needs`, for both Workers.
+- Statements that could not be judged are listed under `unjudged`, with their Worker and the schema they may not fit, and changes that nothing was found to meet under `quiet`. Neither proves that nothing is hit.
 
 ## The brief
 
 | Section | Rule |
 | --- | --- |
 | Parts it reaches | Tables, functions, routes, guards, clients, components and pages. One behind a stage that is not `shown` is only `possible` |
-| Old and new together | `breaks`, `at-risk`, `fits` or `not-known` for each of the four combinations, with the evidence |
+| Old and new together | `breaks`, `at-risk`, `fits` or `not-known` for each of the four combinations, with the evidence. See below |
 | Order of release | See below |
-| Rollback | Putting back the Worker never undoes the migration. The brief says what the old Worker meets on the new schema, and for each change whether it can stay, loses data, or is not known |
+| Rollback | Putting back the Worker never undoes the migration. The brief says what the old Worker meets on the new schema, and for each change whether it can stay, cannot stay because the old Worker fails on it, loses data, or is not known |
 | Tests | Tests that name a reached request come first, before all those whose guard rests on the change. The full suite is always required |
-| Risks | `shown`, `possible` or `unknown`. Only a statement that SQLite refuses, a table that is not there yet and lost values are `shown` |
+| Risks | `shown`, `possible` or `unknown`. Only a statement that SQLite refuses, a table that is not there yet and lost values are `shown`. A list that is cut says how many it leaves out |
+
+**`fits` means that nothing was found.** It is never `shown` while the schema changes. What can weaken an answer:
+
+| What was read | Result |
+| --- | --- |
+| A statement that SQLite refuses, or one that names a table or view which that schema lacks | `breaks`, `shown`. The old Worker on the old schema can get it too |
+| The same, and a statement in the source of that Worker makes what is missing | `at-risk`, `possible`: whether it runs first was not followed |
+| A statement put together at run time that may name what is missing | `at-risk`, `unknown` |
+| A dropped column whose name more than three tables have, so that reads far from the query were not looked up | `at-risk`, `unknown` |
+| SQL of the migration that could not be read, or that does not apply | `not-known` on the new schema, and for the new Worker on the old one |
 
 | Old Worker, new schema | New Worker, old schema | Order |
 | --- | --- | --- |
@@ -49,10 +64,10 @@ const brief = changeBrief({ impact, chains, causal }); // `causal` only for an i
 | does not break | breaks | `migration-first` |
 | does not break | does not break | `worker-first` if something is taken away or made stricter, else `migration-first` |
 
-When statements that could not be judged stand behind the order, its evidence is `unknown` and its first step is to settle them.
+"Does not break" says that no break was found, so such an order is at most `possible`. When statements or reads that could not be judged stand behind it, its evidence is `unknown` and its first step is to settle them.
 
-The last row differs from the order in the schema report, which then puts the migration first. The brief also corrects one combination: the schema report calls
-the new Worker on the old schema `fits` when the Worker needs a table that the migration adds. The brief says `breaks`.
+The last row differs from the order in the schema report, which then puts the migration first. The brief can also differ from its four combinations: the schema report
+does not count the new Worker on the old schema when it needs a table that the migration adds.
 
 ## The cause of an incident
 
@@ -69,26 +84,31 @@ StudioOS, read only, with `--counts` on 28 December 2026. The author made both r
 | | `f1bd610` to `2a85ae8`, a real change | `2a85ae8` and 40 columns dropped, made up |
 | --- | --- | --- |
 | Changes | One table and one index added | 40 columns of 40 tables |
-| Statements that meet it | 14 | 157, and 329 findings not judged |
-| Walks | 70 | 630, of which 103 were left out by a limit |
-| **Complete walks** | **18** | **5** |
+| Statements that meet it | 14, and 112 that name their table at run time | 157, and 329 findings not judged |
+| Walks | 70 | at least 1,898, of which 1,371 were left out by a limit |
+| **Complete walks** | **18** | **8** |
 | Requests read, and complete ones | 20, 7 | 250, 5 |
-| Order | `migration-first`: 12 functions of the new Worker need the table | `blocked`: the Worker still uses the columns |
-| Time and memory | 31 s, 0.8 GB | 376 s, 2.2 GB |
+| Order | `migration-first`, `possible`: 12 functions of the new Worker need the table | `blocked`: SQLite refuses 121 findings of each Worker. It refuses 23 more unless the Worker first makes the column |
+| Time and memory | 35 s, 1.0 GB | 489 s, 2.4 GB |
 
 Stages that are `shown`, of 70 and of the 527 walks that were made:
 
 | Stage | Real change | Dropped columns |
 | --- | --- | --- |
 | Route | 68 | 293 |
-| Guard | 47 | 220 |
-| Client | 68 | 373 |
-| Component | 64 | 315 |
-| Page | 31 | 167 |
-| Test that names the request and a refusal | 26 | 63 |
+| Guard | 47 | 241 |
+| Client | 68 | 369 |
+| Component | 64 | 297 |
+| Page | 31 | 152 |
+| Test that names the request and a refusal | 26 | 74 |
 
 **Most walks stay open.** In the real change the reasons that stand in the most walks are: no test names the request (24), a refusal whose status is not known (21), and
-no page was found (20). For the dropped columns they are: a step that names something and does not call it (202), no test names the request (189), and an answer whose status is computed (150).
+no page was found (20). For the dropped columns they are: a step that names something and does not call it (202), no test names the request (175), and a test names it and no refusal (144).
+In the second run 1,371 walks were left out because a statement had more than 20 routes. An earlier version counted 103, because the schema report had cut the routes at 40 before.
+The uses of one statement were not followed to the end, and 65 walks end after the route, because 250 requests had been read.
+The 112 statements of the first run could name the new table on the old schema, in the old Worker too. That is said, and does not change the order.
+The first run was repeated and gave the same digest. The second was made once with this code. The machine did other work, so the times are rough.
+
 An open guard stage says that the reader could not settle it. It is no finding about the product.
 
 The 40 columns were chosen by a hash of their names, one for each table, from those that SQLite would let go. To make them again, build a graph of the commit, add this output as
@@ -100,9 +120,16 @@ node src/planning/technical/cli.ts drops 2a85ae8db3306a75749bc232564cf662d1b6e39
 
 ## Checked
 
-[`schema-change.json`](../../fixtures/planning/schema-change.json) holds a synthetic app and 11 changes: a dropped column with and without a reader, a missing client link, a check that only
-the page makes, a late check, additive changes, a new table, a rename, and SQL that cannot be read. For each, a test runs every statement of both Workers against both schemas in SQLite and compares the result with
-the four combinations.
+[`schema-change.json`](../../fixtures/planning/schema-change.json) holds a synthetic app and 18 changes: a dropped column with and without a reader, a missing client link, a check that only
+the page makes, a late check, additive changes, a new table, a rename, SQL that cannot be read, a new column and a new table named only at run time, parts that the Worker makes itself, a table
+that the old Worker names already, a new required column, a dropped column with a common name, and a migration that does not apply.
+
+A test runs every statement of both Workers against both schemas in SQLite, without the DDL of the Worker. Where the brief says `breaks`, SQLite refuses a statement. Where it says `fits`, SQLite refuses none.
+Not covered by that agreement:
+
+- In three cells SQLite refuses a statement and the brief says only `at-risk`: the two names given at run time, and the parts that the Worker makes itself.
+- `not-known` cells are not compared: the SQL that cannot be read, and the migration that does not apply.
+- A row that comes back without a value is no error in SQLite, so the read of the common column is not compared either.
 
 ## Limits
 
@@ -111,6 +138,8 @@ the four combinations.
 - **A constant that holds SQL** counts as a use without a call, so its route is `partial` even when the reader of the constant is certain.
 - **The order says nothing about how a release runs.** If one workflow applies migrations and then deploys, `worker-first` needs two releases.
 - What reads a view or fires a trigger is not followed.
+- **Tables made at run time** are seen only when the statement gives the name. `CREATE TABLE ${name}` lowers no `breaks`.
+- Whether a guard rests on a statement comes from the schema report, which looks at 40 routes of it.
 - A test that names a request and a refusal was not run.
 
 ## Undo

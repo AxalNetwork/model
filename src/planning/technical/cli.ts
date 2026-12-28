@@ -23,14 +23,16 @@ if (command === 'change') {
   try {
     const started = systemClock.nowMs();
     const impact = await schemaImpact({ ...base, source: git }, { ...candidate, source: git }, { rules: STUDIOOS_DATABASES, boundaries: boundaryReader(candidate.graph, git) });
-    const chains = await changeChains(impact, { base: { graph: base.graph, source: git }, candidate: { graph: candidate.graph, source: git }, clock: systemClock });
+    // From new to old, what is added is what goes away, so the same report says who needs it before the migration.
+    const back = await schemaImpact({ ...candidate, source: git }, { ...base, source: git }, { rules: STUDIOOS_DATABASES });
+    const chains = await changeChains(impact, { back, base: { graph: base.graph, source: git }, candidate: { graph: candidate.graph, source: git }, clock: systemClock });
     const brief = changeBrief({ impact, chains });
     if (values.counts) {
       const { compatibility, rollout, dependencies, risks } = brief;
       const kinds = (list: string[]): Record<string, number> => Object.fromEntries([...new Set(list)].sort().map((name) => [name, list.filter((one) => one === name).length]));
       console.log(JSON.stringify({
-        base: impact.base.commit, candidate: impact.candidate.commit, changes: kinds(impact.changes.map((one) => one.kind)), findings: impact.counts, chains: brief.chains, unjudged: chains.unjudged.length, inSchema: chains.inSchema.length, quiet: chains.quiet.length, reached: chains.reached,
-        compatibility, rollout: { order: rollout.order, evidence: rollout.evidence }, parts: dependencies.counts, risks: kinds(risks.map((one) => one.evidence)), tests: { first: brief.tests.first.length, others: brief.tests.others, write: brief.tests.write.length },
+        base: impact.base.commit, candidate: impact.candidate.commit, changes: kinds(impact.changes.map((one) => one.kind)), findings: impact.counts, chains: brief.chains, unjudged: chains.unjudged.length, needs: kinds(chains.needs.map((one) => one.worker)), onOld: chains.onOld.length, makes: chains.makes.length, inSchema: chains.inSchema.length, quiet: chains.quiet.length, reached: chains.reached,
+        compatibility, rollout: { order: rollout.order, evidence: rollout.evidence }, parts: dependencies.counts, risks: { ...kinds(risks.map((one) => one.evidence)), notListed: brief.risksNotListed }, tests: { first: brief.tests.first.length, others: brief.tests.others, write: brief.tests.write.length + brief.tests.writeNotListed },
         digest: brief.digest, cost: { ms: systemClock.nowMs() - started, peakMemoryMb: process.resourceUsage().maxRSS >> 10 },
       }, null, 2));
     } else console.log(values.json ? JSON.stringify(brief, null, 2) : renderChangeBrief(brief));

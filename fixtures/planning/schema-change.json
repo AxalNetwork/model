@@ -88,6 +88,68 @@
    "change": {
     "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_copy AS SELECT * FROM notes;\n"
    }
+  },
+  "computed-column": {
+   "about": "A new column. The new Worker writes a column whose name it is given.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes ADD COLUMN color TEXT;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nasync function setField(env: Env, field: string): Promise<void> {\n  await env.DB.prepare(`UPDATE notes SET ${field} = 1`).run();\n}\nexport async function paint(env: Env): Promise<void> { await setField(env, 'color'); }\n"
+   },
+   "filled": {
+    "field": "color"
+   }
+  },
+  "computed-table": {
+   "about": "A new table. The new Worker empties a table whose name it is given.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nasync function empty(env: Env, table: string): Promise<void> {\n  await env.DB.prepare(`DELETE FROM ${table} WHERE id < 0`).run();\n}\nexport async function clean(env: Env): Promise<void> { await empty(env, 'note_events'); }\n"
+   },
+   "filled": {
+    "table": "note_events"
+   }
+  },
+  "made-by-worker": {
+   "about": "A new table and a new column. The new Worker makes both itself before it writes them.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\nALTER TABLE notes ADD COLUMN color TEXT;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare('CREATE TABLE IF NOT EXISTS note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL)').run();\n  await env.DB.prepare('ALTER TABLE notes ADD COLUMN color TEXT').run();\n  await env.DB.prepare('INSERT INTO note_events (note_id) VALUES (?)').bind(id).run();\n  await env.DB.prepare(\"UPDATE notes SET color = 'red' WHERE id = ?\").bind(id).run();\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   }
+  },
+  "used-before": {
+   "about": "The migration adds a table that the running Worker names already. The Worker does not change.",
+   "before": {
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare('INSERT INTO note_events (note_id) VALUES (?)').bind(id).run();\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\n"
+   },
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE note_events (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL);\n"
+   }
+  },
+  "required-column": {
+   "about": "A table is made again with a required column, and only the new Worker fills it.",
+   "before": {
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nexport async function addBoard(env: Env, title: string): Promise<void> {\n  await env.DB.prepare('INSERT INTO boards (title) VALUES (?)').bind(title).run();\n}\n"
+   },
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "CREATE TABLE boards_new (id INTEGER PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT, kind TEXT NOT NULL);\nINSERT INTO boards_new (id, title, archived_at, kind) SELECT id, title, archived_at, 'plain' FROM boards;\nDROP TABLE boards;\nALTER TABLE boards_new RENAME TO boards;\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT id, owner_user_id FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nexport async function addBoard(env: Env, title: string): Promise<void> {\n  await env.DB.prepare(\"INSERT INTO boards (title, kind) VALUES (?, 'plain')\").bind(title).run();\n}\n"
+   }
+  },
+  "common-column": {
+   "about": "A dropped column whose name five tables have. It is read four calls away from the query that returns the row.",
+   "before": {
+    "cloudflare-worker/sql/migrations/001_notes.sql": "CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL);\nCREATE TABLE user_sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id));\nCREATE TABLE notes (id INTEGER PRIMARY KEY, owner_user_id INTEGER NOT NULL REFERENCES users(id), closed_at TEXT, pinned_at TEXT, label TEXT, legacy_code TEXT);\nCREATE TABLE boards (id INTEGER PRIMARY KEY, title TEXT NOT NULL, archived_at TEXT);\nCREATE TABLE other_1 (id INTEGER PRIMARY KEY, legacy_code TEXT);\nCREATE TABLE other_2 (id INTEGER PRIMARY KEY, legacy_code TEXT);\nCREATE TABLE other_3 (id INTEGER PRIMARY KEY, legacy_code TEXT);\nCREATE TABLE other_4 (id INTEGER PRIMARY KEY, legacy_code TEXT);\n",
+    "cloudflare-worker/src/services/notes.ts": "import type { Env, Note } from '../env.ts';\n\nexport async function noteById(env: Env, id: string): Promise<Note | null> {\n  return env.DB.prepare('SELECT * FROM notes WHERE id = ?').bind(id).first<Note>();\n}\nexport async function closeNote(env: Env, id: number): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET closed_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function pinNote(env: Env, id: string): Promise<void> {\n  await env.DB.prepare(\"UPDATE notes SET pinned_at = datetime('now') WHERE id = ?\").bind(id).run();\n}\nexport async function labelNote(env: Env, id: number, label: string): Promise<void> {\n  await env.DB.prepare('UPDATE notes SET label = ? WHERE id = ?').bind(label, id).run();\n}\nconst first = async (env: Env) => noteById(env, '1');\nconst second = async (env: Env) => first(env);\nconst third = async (env: Env) => second(env);\nexport const codeOf = async (env: Env) => ((await third(env)) as { legacy_code?: string } | null)?.legacy_code;\n"
+   },
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN legacy_code;\n"
+   }
+  },
+  "does-not-apply": {
+   "about": "The migration drops a column that is not there, so SQLite refuses it.",
+   "change": {
+    "cloudflare-worker/sql/migrations/002_change.sql": "ALTER TABLE notes DROP COLUMN nope;\n"
+   }
   }
  }
 }

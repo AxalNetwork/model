@@ -4,10 +4,12 @@
  *
  * `schemaImpact` finds the statements and their routes, and `evidenceChain` reads one request. This module joins the two for
  * every statement of a change. A stage that was not settled keeps its reason, and a walk that a limit left out is counted.
+ * The schema report asks what the change takes away. What the new Worker already needs from it is read from the same
+ * report made the other way round, `back`, where everything that is added is something that goes away.
  * A walk of the old Worker is read from the base commit, and one of the new Worker from the candidate. They are never mixed.
  */
 import { AxalError, digestOf, type Clock } from '#shared';
-import { STUDIOOS_DATABASES, type DatabaseRule, type Graph, type SchemaFinding, type SchemaImpact } from '../../graph/index.ts';
+import { STUDIOOS_DATABASES, type DatabaseRule, type Graph, type SchemaFinding, type SchemaImpact, type SymbolUse } from '../../graph/index.ts';
 import type { CommitSha, Digest, SourceRef } from '../../mirror/index.ts';
 import { evidenceChain, type ChainLimits, type ChainQuestion, type ChainStep, type EvidenceChain } from './chain.ts';
 import type { BlobReader } from './trace.ts';
@@ -19,7 +21,7 @@ export type ReasonCode =
   | 'no-caller' // nothing outside of tests uses the function
   | 'no-route' // something uses it, and no route was reached
   | 'by-reference' // a step names the function and does not call it, so it may not run
-  | 'several-routes' | 'other-route' // the address has more than one route, or another one answers it
+  | 'several-routes' // the address has more than one route, so another one can answer it
   | 'guard-open' | 'client-open' | 'test-open' // the request was read, and `detail` says what stands open
   | 'no-client' | 'no-action' | 'no-page'
   | 'earlier-stage' // a stage before it is open, so there was nothing to follow
@@ -44,13 +46,23 @@ export interface ChangeWalk {
   decides: boolean;
   complete: boolean;
 }
-export interface ChangeLimits { /** Uses followed from a statement up to its route. */ depth: number; /** Routes of one statement. */ fanOut: number; walks: number; /** Requests that are read. */ requests: number; hops: number; milliseconds: number }
-export const CHANGE_LIMITS: ChangeLimits = { depth: 10, fanOut: 20, walks: 2_000, requests: 250, hops: 20_000, milliseconds: 600_000 };
+/** What one Worker lacks on one schema: a table, a view or a column. */
+export interface ChangeNeed { worker: 'base' | 'candidate'; change: string; table: string; symbol: string; ref: SourceRef }
+export interface ChangeLimits { /** Uses followed from a statement up to its route. */ depth: number; /** Routes of one statement. */ fanOut: number; /** Functions followed from one statement up to its routes. */ symbols: number; walks: number; /** Requests that are read. */ requests: number; hops: number; milliseconds: number }
+export const CHANGE_LIMITS: ChangeLimits = { depth: 10, fanOut: 20, symbols: 3_000, walks: 2_000, requests: 250, hops: 20_000, milliseconds: 600_000 };
 export interface ChangeChains {
-  schemaVersion: typeof CHANGE_CHAINS; repository: string; base: CommitSha; candidate: CommitSha; impact: Digest;
+  schemaVersion: typeof CHANGE_CHAINS; repository: string; base: CommitSha; candidate: CommitSha; impact: Digest; back: Digest;
   requests: RequestReading[]; walks: ChangeWalk[];
   /** Findings that could not be judged, so there is no statement to walk from. */
-  unjudged: { finding: string; class: 'unknown' | 'unsupported'; changes: string[]; what: string; ref: SourceRef }[];
+  unjudged: { finding: string; class: 'unknown' | 'unsupported'; worker: 'base' | 'candidate' | 'both'; schema: 'base' | 'candidate'; changes: string[]; what: string; ref: SourceRef }[];
+  /** Statements that name a table or view which only the new schema has. The old Worker can name it too. */
+  needs: ChangeNeed[];
+  /** Reads of a row that has no such value on the old schema. */
+  onOld: { finding: string; worker: 'base' | 'candidate' | 'both'; changes: string[]; what: string; ref: SourceRef }[];
+  /** A statement in the source of a Worker makes what that schema lacks. Whether it runs first was not followed. */
+  makes: (ChangeNeed & { schema: 'base' | 'candidate' })[];
+  /** Columns whose name is too common to look up every read of it. `schema` is the one that lacks them. */
+  readNear: { schema: 'base' | 'candidate'; detail: string }[];
   /** Findings in the schema itself: a view, a trigger or a migration. What fires or reads them is not followed. */
   inSchema: { finding: string; what: string; ref: SourceRef }[];
   /** Changes that no statement was found to meet. That is no proof that none does. */
@@ -62,12 +74,16 @@ export interface ChangeChains {
     reasons: { stage: ChangeStage; code: ReasonCode; detail: string; walks: number }[];
   };
   limits: ChangeLimits; reached: (keyof ChangeLimits)[]; /** Walks that a limit left out. They count as unresolved. */ leftOut: number;
+  /** Statements whose uses were not followed to the end. More routes can lead to them, so `leftOut` and `unresolved` are then the least there are. */ notFollowed: number;
+ 
   digest: Digest;
 }
 export interface ChangeSide { graph: Graph; source: BlobReader }
-export interface ChangeOptions { base: ChangeSide; candidate: ChangeSide; clock: Clock; databases?: readonly DatabaseRule[]; limits?: Partial<ChangeLimits>; /** Limits of one request. */ chain?: Partial<ChainLimits> }
+export interface ChangeOptions { /** `schemaImpact` of the same two commits, from the candidate to the base. */ back: SchemaImpact; base: ChangeSide; candidate: ChangeSide; clock: Clock; databases?: readonly DatabaseRule[]; limits?: Partial<ChangeLimits>; /** Limits of one request. */ chain?: Partial<ChainLimits> }
 
-interface Seed { worker: 'base' | 'candidate'; class: ChangeWalk['class']; symbol: string; ref: SourceRef; text: string; changes: Set<string>; findings: Set<string>; routes: SchemaFinding['routes']; decides: Set<string> }
+interface Seed { worker: 'base' | 'candidate'; class: ChangeWalk['class']; symbol: string; ref: SourceRef; text: string; changes: Set<string>; findings: Set<string>; decides: Set<string> }
+type Route = Pick<SchemaFinding['routes'][number], 'method' | 'path' | 'route' | 'chain'>;
+interface Climb { routes: Route[]; cut: 'depth' | 'symbols' | null }
 const RANK: ChangeWalk['class'][] = ['definite', 'new-use', 'probable'];
 const REST: ChangeStage[] = ['guard', 'client', 'action', 'page', 'test'];
 /** A use that names a function without calling it. */
@@ -82,6 +98,10 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
   const { digest, ...rest } = impact;
   if (digestOf(rest) !== digest) throw new AxalError('CHANGE_IMPACT_INVALID', 'the schema report does not fit its digest');
   for (const side of ['base', 'candidate'] as const) { const info = options[side].graph.info(); if (info.commit !== impact[side].commit || info.digest !== impact[side].graphDigest || info.repository !== impact.repository) throw new AxalError('CHANGE_COMMIT_MIXED', `the ${side} graph is not the one that the schema report was made from`); }
+  const { back } = options;
+  const { digest: backDigest, ...backRest } = back;
+  if (digestOf(backRest) !== backDigest) throw new AxalError('CHANGE_IMPACT_INVALID', 'the schema report from new to old does not fit its digest');
+  for (const [one, other] of [['base', 'candidate'], ['candidate', 'base']] as const) if (back[one].commit !== impact[other].commit || back[one].graphDigest !== impact[other].graphDigest) throw new AxalError('CHANGE_COMMIT_MIXED', 'the schema report from new to old is about other graphs');
   const started = options.clock.nowMs();
   const late = (): boolean => options.clock.nowMs() - started > limits.milliseconds;
   const reached = new Set<keyof ChangeLimits>();
@@ -92,32 +112,62 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
   const seeds = new Map<string, Seed>();
   const unjudged: ChangeChains['unjudged'] = [];
   const inSchema: ChangeChains['inSchema'] = [];
+  // The report puts what is definite first, so the first finding of a statement gives its class and its place.
   const plant = (seed: Omit<Seed, 'changes' | 'findings' | 'decides'>, changes: string[], finding: string | null, decides: string[]): void => {
     const key = JSON.stringify([seed.worker, seed.symbol, seed.text]);
     const known = seeds.get(key) ?? { ...seed, changes: new Set<string>(), findings: new Set<string>(), decides: new Set<string>() };
-    if (RANK.indexOf(seed.class) < RANK.indexOf(known.class)) { known.class = seed.class; known.ref = seed.ref; }
     for (const id of changes) known.changes.add(id);
     if (finding) known.findings.add(finding);
     for (const id of decides) known.decides.add(id);
     seeds.set(key, known);
   };
   for (const item of impact.findings) {
-    if (item.class === 'unknown' || item.class === 'unsupported') { unjudged.push({ finding: item.id, class: item.class, changes: item.changes, what: item.what, ref: item.consumer.ref }); continue; }
+    if (item.class === 'unknown' || item.class === 'unsupported') { unjudged.push({ finding: item.id, class: item.class, worker: item.worker, schema: item.schema, changes: item.changes, what: item.what, ref: item.consumer.ref }); continue; }
     if (item.consumer.kind !== 'statement' && item.consumer.kind !== 'field') { inSchema.push({ finding: item.id, what: item.what, ref: item.consumer.ref }); continue; }
     const worker = item.worker === 'base' ? 'base' : 'candidate';
-    plant({ worker, class: item.class, symbol: item.consumer.symbol, ref: item.consumer.ref, text: `${item.consumer.text ?? ''}${item.consumer.kind === 'field' ? ` ${item.consumer.ref.startByte}` : ''}`, routes: item.routes }, item.changes, item.id, item.decides.map((one) => `${one.method} ${one.path}`));
+    plant({ worker, class: item.class, symbol: item.consumer.symbol, ref: item.consumer.ref, text: `${item.consumer.text ?? ''}${item.consumer.kind === 'field' ? ` ${item.consumer.ref.startByte}` : ''}` }, item.changes, item.id, item.decides.map((one) => `${one.method} ${one.path}`));
   }
-  // The schema report compares statements with changed tables. A table that is new breaks nobody old, and the new Worker still needs it first.
+  // A table that is new breaks nobody old, so the schema report does not follow it. Who names it needs the migration first.
   const rules = options.databases ?? STUDIOOS_DATABASES;
-  for (const change of impact.changes) if (change.kind === 'table-added' || change.kind === 'view-added') {
+  const inside = (database: string, path: string): boolean => rules.some((rule) => rule.database === database && rule.bindings.some((binding) => path.startsWith(binding.sources)));
+  const needs: ChangeNeed[] = [];
+  const makes: ChangeChains['makes'] = [];
+  for (const change of impact.changes) for (const worker of ['base', 'candidate'] as const) {
+    const { graph } = options[worker];
     const table = change.kind === 'view-added' ? change.name ?? change.table : change.table;
-    const roots = rules.filter((rule) => rule.database === change.database).flatMap((rule) => rule.bindings.map((binding) => binding.sources));
-    for (const use of options.candidate.graph.usersOf(`table:${table}`, 1_000).results) if (!use.test && (use.kind === 'reads' || use.kind === 'writes') && use.from.includes('#') && roots.some((root) => use.path.startsWith(root))) plant({ worker: 'candidate', class: 'new-use', symbol: use.from, ref: use.ref, text: `${use.kind} ${table}`, routes: routesFrom(options.candidate.graph, use.from, limits) }, [change.id], null, []);
+    // At a commit that has no DDL for it, the name in the statement leads nowhere yet.
+    const users = change.kind !== 'table-added' && change.kind !== 'view-added' ? [] : [
+      ...graph.usersOf(`${change.kind === 'table-added' ? 'table' : 'view'}:${table}`).results.filter((use) => !use.test).map(({ kind, from, ref }) => ({ kind, from, ref })),
+      ...(['reads', 'writes'] as const).flatMap((kind) => graph.unresolved(kind).filter((edge) => edge.label.toLowerCase() === table).map(({ from, ref }) => ({ kind, from, ref }))),
+    ];
+    for (const use of users) {
+      if ((use.kind !== 'reads' && use.kind !== 'writes') || !inside(change.database, use.ref.path)) continue;
+      needs.push({ worker, change: change.id, table, symbol: use.from, ref: use.ref });
+      if (worker === 'candidate') plant({ worker, class: 'new-use', symbol: use.from, ref: use.ref, text: `${use.kind} ${table}` }, [change.id], null, []);
+    }
+    for (const [schema, of, column] of lacks(change)) for (const edge of graph.tableHistory(of).results) {
+      if (!inside(change.database, edge.ref.path) || (column === null ? edge.kind !== 'creates' : edge.kind !== 'alters' || !['add column', `add column ${column}`].includes((edge.reason ?? '').trim().toLowerCase()))) continue;
+      makes.push({ worker, schema, change: change.id, table: of, symbol: edge.from, ref: edge.ref });
+    }
   }
+  // The other way round, a column that is new is one that goes away, and the report says who may miss it.
+  const added = new Map(impact.changes.filter((change) => ADDED.has(change.kind)).map((change) => [JSON.stringify([change.database, change.kind.replace('added', 'dropped'), change.table, change.name]), change.id]));
+  const onOld: ChangeChains['onOld'] = [];
+  for (const item of back.findings) {
+    const changes = back.changes.flatMap((change) => { const id = item.changes.includes(change.id) ? added.get(JSON.stringify([change.database, change.kind, change.table, change.name])) : undefined; return id ? [id] : []; }).sort();
+    // What SQLite refuses on the old schema stands in the first report already.
+    if (!changes.length || (item.class !== 'unknown' && (item.class !== 'probable' || item.consumer.kind !== 'field'))) continue;
+    const worker = item.worker === 'both' ? 'both' : item.worker === 'base' ? 'candidate' : 'base';
+    const entry = { finding: item.id, worker, changes, what: item.what, ref: item.consumer.ref } as const;
+    if (item.class === 'unknown') { unjudged.push({ ...entry, class: 'unknown', schema: 'base' }); continue; }
+    onOld.push(entry);
+    if (worker === 'candidate') plant({ worker, class: 'probable', symbol: item.consumer.symbol, ref: item.consumer.ref, text: `${item.consumer.text ?? ''} ${item.consumer.ref.startByte}` }, changes, null, []);
+  }
+  const readNear = ([[impact, 'candidate'], [back, 'base']] as const).flatMap(([report, schema]) => report.gaps.filter((gap) => gap.code === 'not-followed' && NEAR.test(gap.detail)).map((gap) => ({ schema, detail: gap.detail })));
 
   // --- One request ---------------------------------------------------------
   const requests = new Map<string, RequestReading>();
-  const read = async (worker: 'base' | 'candidate', route: { method: string; path: string; route: string }): Promise<RequestReading> => {
+  const read = async (worker: 'base' | 'candidate', route: Route): Promise<RequestReading> => {
     const id = `${worker} ${route.method} ${route.path}`;
     const known = requests.get(id);
     if (known) return known;
@@ -147,22 +197,25 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
   const walks: ChangeWalk[] = [];
   const views = new Map(impact.changes.map((change) => [change.id, change]));
   const sorted = [...seeds.values()].sort((a, b) => RANK.indexOf(a.class) - RANK.indexOf(b.class) || order(`${a.worker} ${a.symbol} ${String(a.ref.startByte).padStart(9, '0')} ${a.text}`, `${b.worker} ${b.symbol} ${String(b.ref.startByte).padStart(9, '0')} ${b.text}`));
+  const climbs = new Map<string, Climb>();
+  let notFollowed = 0;
   for (const seed of sorted) {
     const commit = impact[seed.worker].commit;
-    if (seed.routes.length > limits.fanOut) { reached.add('fanOut'); leftOut += seed.routes.length - limits.fanOut; }
-    for (const route of seed.routes.length ? seed.routes.slice(0, limits.fanOut) : [null]) {
+    const from = `${seed.worker} ${seed.symbol}`;
+    if (!climbs.has(from)) climbs.set(from, routesFrom(options[seed.worker].graph, seed.symbol, limits));
+    const { routes, cut } = climbs.get(from)!;
+    if (cut) { reached.add(cut); notFollowed += 1; }
+    if (routes.length > limits.fanOut) { reached.add('fanOut'); leftOut += routes.length - limits.fanOut; }
+    for (const route of routes.length ? routes.slice(0, limits.fanOut) : [null]) {
       if (walks.length >= limits.walks) { reached.add('walks'); leftOut += 1; continue; }
       const changes = [...seed.changes].sort();
       const hops: ChangeHop[] = changes.map((id) => { const view = views.get(id)!; return { id: `change:${id}`, stage: 'change', from: null, edge: 'changes', symbol: `${view.table}${view.name ? `.${view.name}` : ''}`, text: view.detail, ambiguity: 0, ref: view.definition }; });
-      hops.push({ id: 'statement', stage: 'statement', from: hops[0]!.id, edge: 'meets', symbol: seed.symbol, text: seed.class === 'new-use' ? `${seed.symbol.split('#')[1]} ${seed.text}, which is new` : `${seed.symbol.split('#')[1] ?? seed.symbol} ${seed.class === 'definite' ? 'fails on one of the two schemas' : 'runs, and what it gives can differ'}`, ambiguity: 0, ref: seed.ref });
+      hops.push({ id: 'statement', stage: 'statement', from: hops[0]!.id, edge: 'meets', symbol: seed.symbol, text: seed.class === 'new-use' ? `${seed.symbol.split('#')[1]} ${seed.text}, which is new` : `${seed.symbol.split('#')[1] ?? seed.symbol} ${seed.class === 'definite' ? 'does not fit one of the two schemas' : 'runs, and what it gives can differ'}`, ambiguity: 0, ref: seed.ref });
       const stages: StageReading[] = [{ stage: 'statement', state: 'shown', hops: ['statement'], because: [] }];
       let request: RequestReading | null = null;
       if (!route) {
         const users = options[seed.worker].graph.usersOf(seed.symbol).results.some((use) => !use.test);
-        stages.push({ stage: 'route', state: 'open', hops: [], because: [users ? { code: 'no-route', detail: 'the function is used, and no route was reached: a timer, a queue, or a use that was not resolved' } : { code: 'no-caller', detail: 'no use of the function was found outside of tests' }] }, ...REST.map(earlier));
-      } else if (route.chain.length > limits.depth) {
-        reached.add('depth');
-        stages.push({ stage: 'route', state: 'open', hops: [], because: [{ code: 'limit', detail: 'depth' }] }, ...REST.map(earlier));
+        stages.push({ stage: 'route', state: 'open', hops: [], because: [cut ? { code: 'limit', detail: cut } : users ? { code: 'no-route', detail: 'the function is used, and no route was reached: a timer, a queue, or a use that was not resolved' } : { code: 'no-caller', detail: 'no use of the function was found outside of tests' }] }, ...REST.map(earlier));
       } else {
         const up: string[] = [];
         for (const [i, step] of route.chain.entries()) { const id = `use:${i}`; hops.push({ id, stage: 'route', from: up.at(-1) ?? 'statement', edge: step.edge, symbol: step.at, text: `${step.at.split('#')[1] ?? step.at} ${step.edge} it`, ambiguity: 0, ref: step.ref }); up.push(id); }
@@ -171,7 +224,6 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
         const because: StageReason[] = route.chain.some((step) => WEAK.has(step.edge)) ? [{ code: 'by-reference', detail: 'a step names it and does not call it' }] : [];
         const answers = options[seed.worker].graph.route(route.method, route.path).results.map((one) => one.route.id);
         if (new Set(answers).size > 1) because.push({ code: 'several-routes', detail: 'more than one route can answer the address' });
-        if (!answers.includes(route.route)) because.push({ code: 'other-route', detail: 'the address leads to another route' });
         stages.push({ stage: 'route', state: stateOf(up, because), hops: up, because }, ...request.stages);
       }
       const own = hops.filter((hop) => hop.stage !== 'change').map((hop) => hop.ref.commit).concat(request?.hops.map((hop) => hop.ref.commit) ?? []);
@@ -187,15 +239,15 @@ export async function changeChains(impact: SchemaImpact, options: ChangeOptions)
     for (const why of stage.because) if (why.code !== 'earlier-stage') { const key = JSON.stringify([stage.stage, why.code, why.detail]); const known = reasons.get(key); if (known) known.walks += 1; else reasons.set(key, { stage: stage.stage, ...why, walks: 1 }); }
   }
   const complete = walks.filter((walk) => walk.complete).length;
-  const met = new Set([...walks.flatMap((walk) => walk.changes), ...unjudged.flatMap((item) => item.changes), ...impact.findings.flatMap((item) => item.changes)]);
+  const met = new Set([...walks.flatMap((walk) => walk.changes), ...unjudged.flatMap((item) => item.changes), ...onOld.flatMap((item) => item.changes), ...impact.findings.flatMap((item) => item.changes)]);
   const body: Omit<ChangeChains, 'digest'> = {
-    schemaVersion: CHANGE_CHAINS, repository: impact.repository, base: impact.base.commit, candidate: impact.candidate.commit, impact: digest,
-    requests: [...requests.values()].sort((a, b) => order(a.id, b.id)), walks, unjudged, inSchema, quiet: impact.changes.filter((change) => !met.has(change.id)).map((change) => change.id),
+    schemaVersion: CHANGE_CHAINS, repository: impact.repository, base: impact.base.commit, candidate: impact.candidate.commit, impact: digest, back: backDigest,
+    requests: [...requests.values()].sort((a, b) => order(a.id, b.id)), walks, unjudged, needs, onOld, makes, readNear, inSchema, quiet: impact.changes.filter((change) => !met.has(change.id)).map((change) => change.id),
     counts: {
       statements: seeds.size, walks: walks.length, complete, unresolved: walks.length - complete + leftOut, requests: requests.size, completeRequests: [...requests.values()].filter((one) => one.stages.every((stage) => stage.state === 'shown')).length, stages,
       reasons: [...reasons.values()].sort((a, b) => b.walks - a.walks || CHANGE_STAGES.indexOf(a.stage) - CHANGE_STAGES.indexOf(b.stage) || order(a.code + a.detail, b.code + b.detail)),
     },
-    limits, reached: [...reached].sort(), leftOut,
+    limits, reached: [...reached].sort(), leftOut, notFollowed,
   };
   return { ...body, digest: digestOf(body) };
 }
@@ -230,25 +282,48 @@ function stagesOf(chain: EvidenceChain, reading: RequestReading, cut: boolean): 
   return parts.map(([stage, list, why]) => ({ stage, hops: list, because: [...why, ...(why.some((one) => one.code === 'earlier-stage') ? [] : limit)], state: stateOf(list, [...why, ...limit]) }));
 }
 
-/** Uses from a function up to the routes that lead to it, breadth first, as the schema report follows them. */
-function routesFrom(graph: Graph, symbol: string, limits: ChangeLimits): SchemaFinding['routes'] {
+const ADDED = new Set<string>(['table-added', 'column-added', 'view-added']);
+/** How the schema report says that it did not look at every read of a column. Its other gap of that code is about routes, which are followed here. */
+const NEAR = /read of a row was followed only near its query/;
+/** What a schema does not have because of a change: a table, or a column of it. */
+function lacks({ kind, table, name, to }: SchemaImpact['changes'][number]): ['base' | 'candidate', string, string | null][] {
+  switch (kind) {
+    case 'table-added': return [['base', table, null]];
+    case 'table-dropped': return [['candidate', table, null]];
+    case 'table-renamed': return [['base', to!, null], ['candidate', table, null]];
+    case 'column-added': return [['base', table, name]];
+    case 'column-dropped': return [['candidate', table, name]];
+    case 'column-renamed': return [['base', table, to], ['candidate', table, name]];
+    default: return [];
+  }
+}
+
+/** Uses from a function up to the routes that lead to it, breadth first. The schema report stops at 40 routes and does not say of which statement. */
+function routesFrom(graph: Graph, symbol: string, limits: ChangeLimits): Climb {
   let served = SERVED.get(graph);
   if (!served) { served = new Map(); for (const end of graph.endpoints('/', 1_000_000).results) served.set(end.route, [...(served.get(end.route) ?? []), { method: end.method, path: end.path }]); SERVED.set(graph, served); }
-  const chains = new Map<string, SchemaFinding['routes'][number]['chain']>([[symbol, []]]);
-  const out: SchemaFinding['routes'] = [];
+  const chains = new Map<string, Route['chain']>([[symbol, []]]);
+  const routes: Route[] = [];
+  let cut: Climb['cut'] = null;
+  const above = (id: string): SymbolUse[] => {
+    const users = graph.usersOf(id);
+    if (users.truncated) cut = 'symbols';
+    return users.results.filter((use) => !use.test && use.from.includes('#'));
+  };
+  const arrive = (id: string): boolean => { for (const end of served.get(id) ?? []) routes.push({ ...end, route: id, chain: chains.get(id)! }); return id.includes('#route:'); };
   let level = [symbol];
-  // One step further than the limit, so that a walk which is too long is told and not lost.
-  for (let step = 0; step <= limits.depth && level.length && chains.size < 3_000; step += 1) {
+  for (let step = 0; step < limits.depth && level.length; step += 1) {
     const next: string[] = [];
-    for (const id of level) {
-      for (const end of served.get(id) ?? []) out.push({ ...end, route: id, chain: chains.get(id)!, frontend: [] });
-      if (served.has(id)) continue;
-      for (const use of graph.usersOf(id).results) if (!use.test && !chains.has(use.from) && use.from.includes('#') && !['requests', 'reads', 'writes'].includes(use.kind)) { chains.set(use.from, [...chains.get(id)!, { at: use.from, edge: use.kind, ref: use.ref }]); next.push(use.from); }
+    for (const id of level) if (!arrive(id)) for (const use of above(id)) {
+      if (chains.has(use.from)) continue;
+      if (chains.size >= limits.symbols) { cut = 'symbols'; continue; }
+      chains.set(use.from, [...chains.get(id)!, { at: use.from, edge: use.kind, ref: use.ref }]);
+      next.push(use.from);
     }
     level = next;
   }
-  for (const id of level) for (const end of served.get(id) ?? []) out.push({ ...end, route: id, chain: chains.get(id)!, frontend: [] });
-  return out.sort((a, b) => order(`${a.path} ${a.method}`, `${b.path} ${b.method}`));
+  for (const id of level) if (!arrive(id) && above(id).some((use) => !chains.has(use.from))) cut ??= 'depth';
+  return { routes: routes.sort((a, b) => order(`${a.path} ${a.method}`, `${b.path} ${b.method}`)), cut };
 }
 const SERVED = new WeakMap<Graph, Map<string, { method: string; path: string }[]>>();
 
