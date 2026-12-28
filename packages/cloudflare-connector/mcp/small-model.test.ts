@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import type { Connector } from '../index.ts';
 import { ConnectorWorld, registry } from '../testing/world.ts';
-import { costs, costTable, questionsOf, readLabels } from '../tools/small-model-bench.ts';
+import { costs, costTable, questionsOf, readLabels, taskTable } from '../tools/small-model-bench.ts';
 import { callTool, toolsOf } from './tools.ts';
 
 test('the comparison in the guide is the one of this version', async () => {
@@ -12,6 +12,7 @@ test('the comparison in the guide is the one of this version', async () => {
   assert.deepEqual([standing.length, exact], [76, 6], 'docs/mcp.md names these numbers');
   const guide = readFileSync(new URL('../docs/mcp.md', import.meta.url), 'utf8');
   assert.ok(guide.includes(costTable(rows)), `docs/mcp.md needs this table:\n${costTable(rows)}`);
+  assert.ok(guide.includes(taskTable()), `docs/mcp.md needs this table:\n${taskTable()}`);
   assert.ok(rows.every((r) => r.covered === 1), 'whoever follows the pages sees every tool');
 });
 

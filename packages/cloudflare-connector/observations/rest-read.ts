@@ -86,7 +86,7 @@ export class RestReader {
     const problem = historyProblem(list); if (failure === null && problem) failure = problem === 'history_conflicting' ? 'inconsistent' : 'malformed';
     const count = list.filter((d) => parseUtc(d.at) >= from && parseUtc(d.at) < to).length;
     const value = failure ? unknown(failure, list.length ? count : null) : list.length === 0 ? unknown('no_rows') : observed(count);
-    const history: ReleaseHistory = failure || list.length === 0 ? { state: 'unknown', reason: failure ?? 'no_rows' } : { state: 'read', deployments: list, complete, readAt };
+    const history: ReleaseHistory = failure || list.length === 0 ? { state: 'unknown', reason: failure ?? 'no_rows' } : { state: 'read', deployments: list, complete, readAt, resource: refOf(grant) };
     return { history, observations: [this.#one('cf.worker.deployments', grant, window, call, { metric: 'deployments', unit: 'deployments', value, caveats: ['A_DEPLOYMENT_IS_NOT_PROOF_OF_HEALTH'] })] };
   }
 
