@@ -15,6 +15,7 @@ is served, no private research is loaded, and no remote service is on.
 | See which rules protect `main`, and what the owner should set | [main-policy.md](main-policy.md) |
 | Ask a question about the source or a failure | [questions.md](questions.md) |
 | Who decides what, and what is off | [decisions.md](decisions.md) |
+| Why a model may or may not be used | [admission.md](admission.md) |
 | Repeat and record the drills | [verification.md](verification.md) |
 
 ## Stop

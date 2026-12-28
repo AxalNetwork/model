@@ -87,6 +87,7 @@ export class EvidenceStore {
       INSERT OR IGNORE INTO answer_total VALUES(1, 0, 0);
       CREATE TRIGGER IF NOT EXISTS answer_in AFTER INSERT ON answer_order BEGIN UPDATE answer_total SET entries=entries+1, bytes=bytes+new.bytes; END;
       CREATE TRIGGER IF NOT EXISTS answer_out AFTER DELETE ON answer_order BEGIN UPDATE answer_total SET entries=entries-1, bytes=bytes-old.bytes; END;
+      CREATE TABLE IF NOT EXISTS tree(revision TEXT PRIMARY KEY, rights_key TEXT NOT NULL, scope TEXT NOT NULL, paths TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS parsed(source INTEGER PRIMARY KEY REFERENCES source(id) ON DELETE CASCADE, parser TEXT NOT NULL, held TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS suspended(source_id TEXT PRIMARY KEY) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(body, head, tokenize="unicode61 remove_diacritics 0");
@@ -230,6 +231,8 @@ export class EvidenceStore {
   #drop(source: number) {
     this.#db.prepare('DELETE FROM lex WHERE rowid IN (SELECT id FROM chunk WHERE source=?)').run(source);
     this.#db.prepare('DELETE FROM suspended WHERE source_id=(SELECT source_id FROM source WHERE id=?)').run(source);
+    // The list of files goes too, or it would show that a file was removed here.
+    this.#db.prepare("DELETE FROM tree WHERE revision=(SELECT revision FROM source WHERE id=? AND lane='code')").run(source);
     this.#db.prepare('DELETE FROM source WHERE id=?').run(source);
   }
 
@@ -413,11 +416,43 @@ export class EvidenceStore {
 
   /** Whether this reader can see code at this commit: any, or a file whose path ends in `path`. */
   hasCode(f: Filter, path?: string): boolean {
+    // The reason why there is none stays here: a hidden file and a missing one look the same.
     this.assertCurrent(f.ledger);
     const memo = new Map<string, boolean>(), now = utcMs(f.now), held = this.#suspended();
-    const rows = path === undefined ? this.#db.prepare("SELECT * FROM source WHERE lane='code' AND revision=? LIMIT 50").all(f.commit ?? '')
-      : this.#db.prepare("SELECT * FROM source WHERE lane='code' AND revision=? AND (source_id=? OR substr(source_id, -length(?))=?)").all(f.commit ?? '', path, `/${path}`, `/${path}`);
-    return rows.some((s) => this.#gate(s, f, now, memo, held) === 'allowed');
+    for (const s of this.#code(f.commit ?? '', path)) if (this.#gate(s, f, now, memo, held) === 'allowed') return true;
+    return false;
+  }
+  /** The files of one commit, one row at a time and without their text, so that a caller can stop at the first that fits. */
+  #code(commit: string, path?: string): Iterable<Row> {
+    const q = "SELECT source_id, rights_key, lane, scope, revision, digest, observed_at FROM source WHERE lane='code' AND revision=?";
+    return path === undefined ? this.#db.prepare(q).iterate(commit) : this.#db.prepare(`${q} AND (source_id=? OR substr(source_id, -length(?))=?)`).iterate(commit, path, `/${path}`, `/${path}`);
+  }
+
+  /** The names of all files of one commit, indexed or not. Without this list nobody can say that a file is missing. */
+  putTree(t: { commit: string; paths: readonly string[]; rightsKey: string; scope: string }, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
+    this.#tx(() => {
+      this.#see(ctx.ledger); this.assertCurrent(ctx.ledger);
+      for (const use of ['indexing', 'retrieval'] as const) {
+        const v = evaluateRights(this.#decisions(t.rightsKey), ctx.ledger, { sourceKey: t.rightsKey, revision: t.commit, use, purpose: ctx.purpose, now: ctx.now });
+        if (!v.allowed) throw new RetrievalError(`indexing refused: ${v.reason}`);
+      }
+      this.#db.prepare('INSERT OR REPLACE INTO tree VALUES(?,?,?,?)').run(t.commit, t.rightsKey, t.scope, JSON.stringify(t.paths));
+      this.#bump();
+    });
+  }
+  /**
+   * Whether the commit has a file with this path or ending. `missing` needs the full list of files and a reader who may see every file of the commit.
+   * Everyone else gets `unknown`, for a hidden file just as for one that does not exist.
+   */
+  codePath(f: Filter, path: string): 'present' | 'missing' | 'unknown' {
+    if (this.hasCode(f, path)) return 'present';
+    if (!f.commit || f.where || f.reader.paths || !f.reader.lanes.includes('code')) return 'unknown';
+    const t = this.#db.prepare("SELECT 1 FROM sqlite_master WHERE name='tree'").get() && this.#db.prepare('SELECT * FROM tree WHERE revision=?').get(f.commit);
+    if (!t || !f.reader.scopes.includes(t.scope as string)) return 'unknown';
+    const memo = new Map<string, boolean>(), now = utcMs(f.now), held = this.#suspended();
+    if (!evaluateRights(this.#decisions(t.rights_key as string), f.ledger, { sourceKey: t.rights_key as string, revision: f.commit, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed) return 'unknown';
+    for (const s of this.#code(f.commit)) if (this.#gate(s, f, now, memo, held) !== 'allowed') return 'unknown';
+    return (JSON.parse(t.paths as string) as string[]).some((p) => p === path || p.endsWith(`/${path}`)) ? 'present' : 'missing';
   }
 
   /** The revision of a source that this reader may use now, or null. It does not say why there is none. */
@@ -482,6 +517,7 @@ export class EvidenceStore {
         r.sources++; r.chunks += count('SELECT count(*) n FROM chunk WHERE source=?', id); r.vectors += count('SELECT count(*) n FROM vector WHERE chunk IN (SELECT id FROM chunk WHERE source=?)', id);
         this.#drop(id);
       }
+      for (const t of this.#db.prepare('SELECT revision, rights_key FROM tree').all()) if (!this.#mayHold({ ...t, digest: '' } as never, ledger, now, memo)) this.#db.prepare('DELETE FROM tree WHERE revision=?').run(t.revision as string);
       r.remaining = gone().length + count('SELECT count(*) n FROM lex WHERE rowid NOT IN (SELECT id FROM chunk)') + count('SELECT count(*) n FROM vector WHERE chunk NOT IN (SELECT id FROM chunk)');
       this.#bump();
       return r;
