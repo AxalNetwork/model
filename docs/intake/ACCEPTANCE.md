@@ -22,11 +22,7 @@ npm run check
 | Interrupted, partial and repeated imports | Met on synthetic data | `sync.test.ts` |
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
 | A claim that swaps, widens or half-quotes its source is refused (**new**) | Met on synthetic data: 0 of 104 unseen false claims pass. True claims reworded freely are refused too | `src/retrieval/test/relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
-| Kept answers have a limit in number and in bytes (**new**) | Met on synthetic data | `src/retrieval/test/answer-budget.test.ts`, [SCALE](SCALE.md) |
-| Search with bounded memory returns what the exact search returned (**new**) | Met on synthetic data | `src/retrieval/test/scale.test.ts`, [SCALE](SCALE.md) |
-| Every failed question is explained by stage, and a comparison whose rights changed midway does not count (**new**) | Met on synthetic data. No real model was measured | `src/retrieval/test/stages.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
 | A kept answer is used again only with the same code graph; a wrong, unreadable or replaced graph is refused, cold and warm (**new**) | Met on synthetic data | `src/retrieval/test/graph-cache.test.ts`, [#149](https://github.com/AxalNetwork/model/issues/149) |
-| A second look puts the right passage first 10 points more often on unseen questions (**new**) | **Not met**: 143 against 134 of 192, 4.7 points. Support and refusals did not fall. It stays off. A local model: `NOT_RUN` | `src/retrieval/test/rerank.test.ts`, [RETRIEVAL](RETRIEVAL.md#a-second-look-at-the-first-passages), [#215](https://github.com/AxalNetwork/model/issues/215) |
 | No retrieval across projects, not even as a place to look (**new**) | Met on synthetic data | `src/retrieval/test/venture.test.ts` |
 | Live register read by this code | **Unavailable** | No access to Drive here. The 500, 500, 400 and 100 come from an earlier inspection |
 | The 100 unmatched pairs, and rights for each document | **Open** | Needs reviewers |
@@ -38,6 +34,8 @@ npm run check
 |---|---|---|
 | Contradiction, irrelevant citation, injection, empty rights, concurrent revocation, offline restart, two sources | Met on synthetic data | `src/retrieval/test/end-to-end.test.ts`, `guards.test.ts`, `check.test.ts`, `withdrawal.test.ts` |
 | Index only in a private folder; rights checked before the index is made | Met on synthetic data | `src/retrieval/test/cli.test.ts` |
+| Kept answers have a limit in number and in bytes (**new**) | Met on synthetic data | `src/retrieval/test/answer-budget.test.ts`, [SCALE](SCALE.md) |
+| Search with bounded memory returns what the exact search returned (**new**) | Met on synthetic data | `src/retrieval/test/scale.test.ts`, [SCALE](SCALE.md) |
 | Models only from a list pinned by the host, and only while their approval lasts | Met on synthetic data | `cli.test.ts`. With the real `LocalModels` in [PR 87](https://github.com/AxalNetwork/model/pull/87) |
 | Coverage over all questions beside support over given citations | Met | `citationCoverage` in `src/retrieval/evaluate.ts` |
 | 98% recall in 5 | **Not met**: 108/128 (84%) | Frozen set of 25 December, now spent |
@@ -46,8 +44,10 @@ npm run check
 | No answer from replaced documents, drafts, another company, year or quarter, or where documents disagree (**new**) | Met on synthetic data | `standing.test.ts`, `venture.test.ts` |
 | Venture questions, set D, first sight (**new**) | **Not met**: 27/31 quotations hold (87%), 27/70 answered (39%), 36/40 refused (90%), passage in 5 for 56/70 (80%) | [RETRIEVAL](RETRIEVAL.md#venture-documents). Invented text, no human reviewer |
 | A better method for documents than the default (**new**) | **Not shown**: 29/70 against 27/70 on set D, 9 questions better and 8 worse | The same section. The default stays |
+| A second look puts the right passage first 10 points more often on unseen questions (**new**) | **Not met**: 143 against 134 of 192, 4.7 points. Support and refusals did not fall. It stays off. A local model: `NOT_RUN` | `src/retrieval/test/rerank.test.ts`, [RETRIEVAL](RETRIEVAL.md#a-second-look-at-the-first-passages), [#215](https://github.com/AxalNetwork/model/issues/215) |
 | Interface for a local model that compares meaning, with the word rules as fallback (**new**) | Met on synthetic data. **No model approved** | `meaning.test.ts`, `cli.test.ts` |
 | Code questions, development set (**new**) | **Not met**: 61/97 citations (63%), 54/166 answered, 38/44 refused | Unchanged from before. Not a qualification |
+| Every failed question is explained by stage, and a comparison whose rights changed midway does not count (**new**) | Met on synthetic data. No real model was measured | `src/retrieval/test/stages.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
 | A fresh independent set | **Open** | Needs other authors and a reviewer |
 | Embedding, reranking and judging models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
 

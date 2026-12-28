@@ -222,20 +222,24 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   return out;
 }
 
-const AGE = new Set(['a_cited_document_was_last_checked_long_ago', 'a_cited_document_names_a_file_that_is_not_there']);
+const AGE = new Set(['a_cited_document_was_last_checked_long_ago', 'a_cited_document_names_a_file_that_is_not_there', 'a_cited_document_names_a_file_that_could_not_be_checked']);
 /** After this long without a fresh look at the source, an answer from a document says so. */
 const OLD = 180 * 86_400_000;
 /**
  * Signs that a cited text has fallen behind. They are notes and not refusals: an old document can still be right.
- * A path is only called missing if this reader may read all code of the scope, so the note reveals nothing hidden.
+ * A path is only called missing if the index knows every file of the commit and this reader may see them all. Otherwise the note says that it
+ * could not be checked, and that is the same for a hidden file and for one that does not exist.
  */
 function signsOfAge(claims: Answer['claims'], o: AskOptions, f: Filter): string[] {
-  const out = new Set<string>(), whole = !!o.commit && o.reader.lanes.includes('code') && !o.reader.paths && !o.where;
+  const out = new Set<string>();
   for (const c of claims.flatMap((x) => x.citations)) {
     const h = o.store.recheck(c.chunkId, f);
     if (!h || (h.lane === 'code' && !/\.mdx?$/.test(h.sourceId))) continue;
     if (h.lane === 'research' && utcMs(f.now) - utcMs(h.observedAt) > OLD) out.add('a_cited_document_was_last_checked_long_ago');
-    if (whole) for (const m of c.quote.matchAll(/(?<![\w./-])(?:[\w-]+\/)+[\w-]+\.(?:[cm]?[jt]sx?|py|sql|toml|ya?ml)\b(?!\/)/g)) if (o.store.hasCode(f) && !o.store.hasCode(f, m[0])) out.add('a_cited_document_names_a_file_that_is_not_there');
+    for (const m of c.quote.matchAll(/(?<![\w./-])(?:[\w-]+\/)+[\w-]+\.(?:[cm]?[jt]sx?|py|sql|toml|ya?ml)\b(?!\/)/g)) {
+      const x = o.store.codePath(f, m[0]);
+      if (x !== 'present') out.add(`a_cited_document_names_a_file_that_${x === 'missing' ? 'is_not_there' : 'could_not_be_checked'}`);
+    }
   }
   return [...out];
 }

@@ -209,6 +209,16 @@ test('a call that its budget refuses leaves no charge for a model that never sta
   assert.deepEqual([x.closed, host.usedBytes()], [closed, 60], 'a model that is loaded stays');
 });
 
+test('a call that was refused before the runtime does not make its model count as loaded', async () => {
+  let free = 1000, allowed = false, at = 0, down = false; const a = entry('a'), x = new SyntheticModel(a, () => (down ? { fail: 'ADAPTER_UNAVAILABLE' } : 'ok'));
+  const g = gateway({ models: [{ entry: a, adapter: x }], options: { freeBytes: () => free, monotonicMs: () => at, health: { failures: 1, pauseMs: 100 } }, authorizer: { authorize: () => ({ allowed: true, reason: 'fixture', humanReviewed: false, stillValid: () => allowed }) } });
+  assert.equal(code(await g.gw.run(g.request())), 'NOT_AUTHORIZED'); allowed = true; free = 0;
+  assert.deepEqual([code(await g.gw.run(g.request({ idempotencyKey: 'again:key:attempt-1' }))), x.calls], ['INSUFFICIENT_MEMORY', 0]);
+  // Nor does it use up the one try that a broken runtime gets after a pause.
+  free = 1000; down = true; assert.equal(code(await g.gw.run(g.request())), 'ADAPTER_UNAVAILABLE'); at = 200; down = false;
+  allowed = false; assert.equal(code(await g.gw.run(g.request())), 'NOT_AUTHORIZED'); allowed = true; assert.equal(code(await g.gw.run(g.request())), 'completed');
+});
+
 test('an unused place beside a call that runs', async () => {
   const a = model('a', 40, { parallel: 2 }), x = synthetic(a), governor = new MemoryGovernor(100);
   const runs = await governor.acquire(a, x) as () => void; await governor.unused(await governor.acquire(a, x) as () => void);
