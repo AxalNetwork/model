@@ -16,13 +16,11 @@ export const estimateTokens = (text: string): number => Math.ceil(Buffer.byteLen
  * every exclusion is reported. With nothing left the answer is a refusal, so the step must abstain.
  * Items are marked as data. Whatever they say, they are not instructions and grant nothing.
  */
-export function assembleContext(input: {
-  task: Task; profile: Profile; evidence: readonly EvidenceItem[]; maxTokens: number;
-  /** Owned by #4 and #21. An error counts as revoked. */
-  isRevoked: (sourceId: string) => boolean;
+export function assembleContext(input: EvidenceRules & {
+  evidence: readonly EvidenceItem[]; maxTokens: number;
   estimate?: (text: string) => number;
 }): ContextResult {
-  const { task, profile, maxTokens } = input;
+  const { task, maxTokens } = input;
   const estimate = input.estimate ?? estimateTokens;
   const items: ContextItem[] = [];
   const excluded: Excluded[] = [];
@@ -30,7 +28,7 @@ export function assembleContext(input: {
   const seen = new Set<string>();
   const ordered = [...input.evidence].sort((a, b) => a.priority - b.priority || (a.source.id < b.source.id ? -1 : 1));
   for (const { source, kind, text } of ordered) {
-    const code = refusal(source, kind, text) ?? (seen.has(source.id) ? 'DUPLICATE' : null);
+    const code = evidenceRefusal(input, { source, kind, text }) ?? (seen.has(source.id) ? 'DUPLICATE' : null);
     if (code) { excluded.push({ sourceId: String(source?.id ?? 'unknown'), code }); continue; }
     seen.add(source.id);
     const cost = estimate(text);
@@ -40,18 +38,21 @@ export function assembleContext(input: {
     items.push({ sourceId: source.id, sourceDigest: source.digest, kind, path: source.path, lines: source.startLine === null || source.endLine === null ? null : [source.startLine, source.endLine], trust: 'data', text });
   }
   return items.length ? { ok: true, bundle: { taskId: task.id, items, excluded, estimatedTokens: used } } : { ok: false, code: 'NO_AUTHORIZED_EVIDENCE', excluded };
+}
 
-  function refusal(source: SourceRef, kind: ContextKind, text: string): string | null {
-    const valid = validateRecord(source, { project: task.project, kind: 'SourceRef' });
-    if (!valid.ok) return valid.issues[0]?.code ?? 'SOURCE_INVALID';
-    if (source.sourceSha !== task.sourceSha) return 'WRONG_COMMIT';
-    try { if (input.isRevoked(source.id)) return 'REVOKED'; } catch { return 'REVOKED'; }
-    if (source.rights !== 'permitted') return 'NOT_PERMITTED';
-    if (source.sensitivity === 'restricted') return 'RESTRICTED';
-    if (source.evidenceState !== 'observed' && source.evidenceState !== 'verified') return 'NOT_OBSERVED';
-    if (!profile.context.includes(kind)) return 'PROFILE_NOT_ALLOWED';
-    if (source.sourceType === 'git_blob' && (source.path === null || !coveredBy([...task.readPaths, ...task.writePaths], source.path))) return 'PATH_NOT_GRANTED';
-    if (source.contentDigest !== sha256(text)) return 'CONTENT_CHANGED';
-    return null;
-  }
+/** `isRevoked` is owned by #4 and #21. An error counts as revoked. */
+export type EvidenceRules = { task: Task; profile: Profile; isRevoked: (sourceId: string) => boolean };
+/** Why this step may not see this text, or null. Both ways to choose evidence use it. */
+export function evidenceRefusal({ task, profile, isRevoked }: EvidenceRules, { source, kind, text }: Pick<EvidenceItem, 'source' | 'kind' | 'text'>): string | null {
+  const valid = validateRecord(source, { project: task.project, kind: 'SourceRef' });
+  if (!valid.ok) return valid.issues[0]?.code ?? 'SOURCE_INVALID';
+  if (source.sourceSha !== task.sourceSha) return 'WRONG_COMMIT';
+  try { if (isRevoked(source.id)) return 'REVOKED'; } catch { return 'REVOKED'; }
+  if (source.rights !== 'permitted') return 'NOT_PERMITTED';
+  if (source.sensitivity === 'restricted') return 'RESTRICTED';
+  if (source.evidenceState !== 'observed' && source.evidenceState !== 'verified') return 'NOT_OBSERVED';
+  if (!profile.context.includes(kind)) return 'PROFILE_NOT_ALLOWED';
+  if (source.sourceType === 'git_blob' && (source.path === null || !coveredBy([...task.readPaths, ...task.writePaths], source.path))) return 'PATH_NOT_GRANTED';
+  if (source.contentDigest !== sha256(text)) return 'CONTENT_CHANGED';
+  return null;
 }

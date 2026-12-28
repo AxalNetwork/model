@@ -3,18 +3,19 @@ import { test } from 'node:test';
 import { digestOf, ManualClock } from '#shared';
 import { T1 } from '#test-support/records';
 import { loadProfiles } from '../../planner/index.ts';
-import { ModelRegistry, SPECIALTY_RULES, specialtyPreflight, type ModelEntry, type PreflightInput, type Qualification, type Specialty } from '../index.ts';
+import { ModelRegistry, rehearseMapping, SPECIALTY_RULES, specialtyPreflight, type ModelEntry, type PreflightInput, type Qualification, type Specialty } from '../index.ts';
 import { entry, gateway, MACHINE, qualification } from './support.ts';
 
 const clock = new ManualClock(T1);
 const venture = loadProfiles().get('venture-workflow-analyst')!;
 const VENTURE = 'venture_workflow' as const;
+const AT = { project: 'studioos', commit: 'a'.repeat(40) };
 function world(over: Partial<PreflightInput> = {}, q: Partial<Qualification> | null = {}, model: Partial<ModelEntry> = {}): PreflightInput {
   const registry = new ModelRegistry(), e = entry('small', model), digest = registry.register(e);
   if (q) registry.qualify(qualification(e, { specialty: VENTURE, ...q }));
   return {
     specialty: VENTURE, profile: venture, taskType: 'question', mapping: { profileId: venture.id, taskType: 'question', taskClass: 'planning', decisionId: 'dec_synthetic1' },
-    policy: { decision: 'permit', code: null, revision: 'r1' }, policyRevision: 'r1', sources: [{ id: 'trace', permitted: true }], model: { id: 'small', digest }, registry, hardwareProfile: MACHINE, ...over,
+    policy: { decision: 'permit', code: null, revision: 'r1' }, policyRevision: 'r1', ...AT, sources: [{ ...AT, id: 'trace', permitted: true }], model: { id: 'small', digest }, registry, hardwareProfile: MACHINE, ...over,
   };
 }
 const look = (i: PreflightInput) => specialtyPreflight(i, clock);
@@ -55,8 +56,11 @@ test('each gate names its own problem and hides no other', () => {
     ['the mapping has no decision', world({ mapping: { profileId: venture.id, taskType: 'question', taskClass: 'planning', decisionId: '' } }), { task: 'TASK_UNMAPPED' }],
     ['policy denies', world({ policy: { decision: 'deny', code: 'GRANT_REVOKED', revision: 'r1' } }), { policy: 'POLICY_DENIED' }],
     ['old policy', world({ policy: { decision: 'permit', code: null, revision: 'r0' } }), { policy: 'POLICY_CHANGED' }],
-    ['a denied source', world({ sources: [{ id: 'a', permitted: true }, { id: 'b', permitted: false }, { id: 'c', permitted: null }] }), { sources: 'SOURCE_DENIED' }],
-    ['a source that nobody checked', world({ sources: [{ id: 'a', permitted: true }, { id: 'c', permitted: null }] }), { sources: 'SOURCE_UNKNOWN' }],
+    ['a denied source', world({ sources: [{ ...AT, id: 'a', permitted: true }, { ...AT, id: 'b', permitted: false }, { ...AT, id: 'c', permitted: null }] }), { sources: 'SOURCE_DENIED' }],
+    ['a source that nobody checked', world({ sources: [{ ...AT, id: 'a', permitted: true }, { ...AT, id: 'c', permitted: null }] }), { sources: 'SOURCE_UNKNOWN' }],
+    ['a source of another project', world({ sources: [{ ...AT, id: 'a', permitted: true }, { ...AT, project: 'other', id: 'b', permitted: true }] }), { sources: 'SOURCE_OF_ANOTHER_PROJECT' }],
+    ['a source at another commit', world({ sources: [{ ...AT, commit: 'b'.repeat(40), id: 'a', permitted: true }] }), { sources: 'SOURCE_STALE' }],
+    ['the mapping names something that is no decision', world({ mapping: { profileId: venture.id, taskType: 'question', taskClass: 'planning', decisionId: 'assumed' } }), { task: 'TASK_UNMAPPED' }],
     ['another model under the same name', world({ model: { id: 'small', digest: sha } }), { model: 'MODEL_CHANGED', qualification: 'QUALIFICATION_OF_ANOTHER_MODEL' }],
     ['an unknown model', world({ model: { id: 'big', digest: sha } }), { model: 'MODEL_MISSING', qualification: 'QUALIFICATION_MISSING' }],
     ['rights that ended', world({}, {}, { license: { ...entry('x').license, expiresAt: T1 } }), { model: 'RIGHTS_MISSING' }],
@@ -90,4 +94,18 @@ test('work with a route can be clear, which still grants nothing, and a hosted m
   const react = world({ specialty: 'typescript_react', profile: { ...coder, models: ['local_reasoner'] }, taskType: 'change', mapping: null }, { specialty: 'typescript_react', taskClass: 'code_change' });
   assert.deepEqual(codes(react), { profile_scope: 'PROFILE_INCOMPATIBLE' });
   assert.deepEqual(codes({ ...react, profile: coder }), {});
+});
+
+test('assuming that research stands for planning shows what would remain, and decides nothing', async () => {
+  const bare = world({ taskType: 'question', mapping: null, policy: null, sources: [], model: null, registry: new ModelRegistry() });
+  const r = rehearseMapping(bare, 'research', clock);
+  assert.deepEqual([r.open, r.clear, r.grants, r.origin, r.assumed], [['policy', 'sources', 'model', 'qualification', 'route'], false, 'nothing', 'synthetic', { profileId: venture.id, taskType: 'research', taskClass: 'planning', decided: false }]);
+  assert.deepEqual([r.today.open.includes('task'), r.today.digest], [true, look(bare).digest], 'the real report is the same as without the assumption');
+  // The profile still decides which tasks there are, and nobody widens it here.
+  assert.deepEqual(rehearseMapping(bare, 'planning', clock).gates.find((g) => g.gate === 'task')!.code, 'TASK_NOT_ALLOWED');
+  // With every gate met by scripts, the route still stops it, and the gateway asks no model.
+  const best = rehearseMapping(world({ mapping: null }, { origin: 'synthetic' }, { locality: 'synthetic' }), 'research', clock);
+  assert.deepEqual([best.open, best.clear], [['route'], false]);
+  assert.throws(() => rehearseMapping(world({}, null, { locality: 'local', runtime: { name: 'mlx-lm', version: '1' }, source: { repository: 'x/y', revision: 'a'.repeat(40), baseRepository: 'x/z', baseRevision: 'b'.repeat(40) } }), 'research', clock), { code: 'REHEARSAL_REFUSED' });
+  assert.throws(() => rehearseMapping({ ...bare, profile: null }, 'research', clock), { code: 'REHEARSAL_REFUSED' });
 });

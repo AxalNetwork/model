@@ -1,6 +1,6 @@
 import { AxalError, deriveId, digestOf, parseUtc, toUtc, type Clock } from '../contracts.ts';
 import { controlOf, CONTROLS } from './controls.ts';
-import type { Severity } from './contract.ts';
+import { SECTION_READS, type Severity } from './contract.ts';
 import type { Finding, PostureReport } from './evaluate.ts';
 import { areaOf, type Remediation } from './remediation.ts';
 
@@ -21,7 +21,7 @@ export type PostureIssue = {
   evidence: { readAt: string; section: string; field: string; saw: string; digest: string; reads: readonly string[]; report: string }[];
   /** After this time nobody should act on it without a new reading. */
   validUntil: string;
-  action: { next: 'plan' | 'confirm' | 'compare_readings' | 'read_again' | 'get_access'; owner: Remediation['owner']; change: Remediation['change']; proposal: string; validation: string; /** Nothing here starts anything. */ execution: 'disabled' };
+  action: { next: 'plan' | 'confirm' | 'compare_readings' | 'read_again' | 'get_access'; owner: Remediation['owner']; change: Remediation['change']; proposal: string; validation: string; /** The read-only operations that answer the control again. The next safe step is always a read. */ reads: readonly string[]; /** Nothing here starts anything. */ execution: 'disabled' };
 };
 export type Assessment = {
   schemaVersion: 'axal.cloudflare.posture-assessment/1'; zone: string; baseline: string; baselineDigest: string; reports: string[]; issues: PostureIssue[];
@@ -34,6 +34,8 @@ const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3
 /** What a session can only answer with another right or plan, and not by trying once more. */
 const NEEDS_ACCESS = /permission_denied|not_on_plan|not_collected/;
 
+/** `drift.changed` looks at every section. */
+export const readsOf = (control: string): string[] => { const { needs } = controlOf(control); return [...new Set((needs.length > 0 ? needs : Object.keys(SECTION_READS) as (keyof typeof SECTION_READS)[]).flatMap((n) => SECTION_READS[n]))].sort(); };
 /** Reports can be compared only when they ask the same questions about the same zone. */
 function assertSame(reports: readonly PostureReport[]): PostureReport {
   const [first] = reports;
@@ -66,7 +68,7 @@ export function assessPosture(reports: readonly PostureReport[], at: { clock: Cl
     issues.push({
       id: deriveId('pos', 'issue', first.zone, control, resource ?? ''), control, severity: c.severity, state, confidence, reasons: [...new Set(reasons)].sort(), resource, statement: c.says,
       evidence: seen.map(({ f, report }) => ({ readAt: f.provenance.readAt, section: f.evidence.section, field: f.evidence.field, saw: f.evidence.saw, digest: f.evidence.digest, reads: f.provenance.reads, report })), validUntil: toUtc(readAt + maxAge),
-      action: { next, ...areaOf(control), proposal: next === 'plan' || next === 'confirm' ? c.remediation : next === 'compare_readings' ? 'Read the configuration once more and compare it with both readings.' : next === 'get_access' ? 'Ask the owner for the missing read permission, or note that this cannot be answered.' : 'Read the configuration again.', validation: c.validation, execution: 'disabled' },
+      action: { next, ...areaOf(control), proposal: next === 'plan' || next === 'confirm' ? c.remediation : next === 'compare_readings' ? 'Read the configuration once more and compare it with both readings.' : next === 'get_access' ? 'Ask the owner for the missing read permission, or note that this cannot be answered.' : 'Read the configuration again.', validation: c.validation, reads: readsOf(control), execution: 'disabled' },
     });
   };
   const places = new Map<string, { control: string; resource: string }>(); for (const { r } of relevant) for (const x of [...r.findings, ...r.exceptions]) places.set(`${x.control} ${x.resource}`, { control: x.control, resource: x.resource });

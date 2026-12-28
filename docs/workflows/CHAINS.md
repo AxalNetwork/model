@@ -45,56 +45,86 @@ The [tests](../../src/workflows/map/test/chain.test.ts) use the synthetic produc
 | A table name or a clause that is built at run time | `database` and `isolation` are `partial` |
 | A `sponsor_id` that nothing compares | `isolation` is `partial`, even if the project is checked |
 | A value that was checked under another name | `isolation` is `partial`, unless a foreign key says that both are the same thing |
-| A test that only imports the route | `tests` is not `shown`. A test has to send this request and expect a refusal |
+| A test that only imports the route, or sends the request and expects something else | `tests` is not `shown`. One [case has to expect a refusal](#what-counts-as-a-test) |
 | A file whose source is missing | The route is given, and every answer is held back |
 | A graph and a reader of two commits | Refused with `CHAIN_COMMIT_MIXED` |
 
-Limits: 5 calls deep, 400 functions, 40 links of one kind from one step, 240 steps, 128 KB and 20 seconds. All can be lowered, or raised up to four times. One that is reached is in `reached`, and the answers it touches are
+Limits: 7 calls deep, 400 functions, 40 links of one kind from one step, 240 steps, 128 KB and 20 seconds. All can be lowered, or raised up to four times. One that is reached is in `reached`, and the answers it touches are
 `partial`. The far end is cut first, so the route always stays. The time is checked between the stages, so one stage can run over it.
+
+## What counts as a test
+
+[`asserts.ts`](../../src/workflows/map/asserts.ts) reads each test file that imports the route. It follows the helpers of that file, so `call(db, '/x/1')` is known as `GET /api/deals/x/1`.
+
+| Step | Shown as | Does it answer `tests`? |
+| --- | --- | --- |
+| The file imports the route | "it only imports the file of the route" | No |
+| A case sends this method and path | "it sends this request" | No |
+| A case compares the answer with a status or text | "… and compares 200" | Only if that is a refusal the route has |
+| The case ran and passed | Never | **Nothing is run. A case that is found here can be failing** |
+
+- A 404 counts only with the code of the refusal, because a missing record gives a 404 too.
+- If several refusals have the same status and the case names no code, `ambiguity` counts the others.
+- A skipped case, a comment, `assert.notEqual`, a method that is not written, a table of cases in a loop, and a helper that sends two requests do not count.
+- A path that fits another route as well counts only if this route answers it.
 
 ## On StudioOS
 
 The first 120 endpoints by a hash of their names, reads and writes, at `2a85ae8db3306a75749bc232564cf662d1b6e39a`:
 
+| Question shown | At `cf893eb` | With [followed values](VALUES.md), `54753e7` | Now |
+| --- | ---: | ---: | ---: |
+| action | 81 | 81 | 81 |
+| authorization | 68 | 68 | 67 |
+| database | 57 | 57 | 82 |
+| isolation | 10 | 14 | 24 |
+| tests | 19 | 19 | 25 |
+| **all five** | 2 | 2 | 4 |
+| p95, four parts side by side | 2.6 to 2.8 s | 2.8 to 3.1 s | 3.3 s |
+
+Seven calls instead of five gave most of `database` and `isolation`. Nine calls gave two more `database` and no other answer, so the limit stays at seven. Now, in full:
+
 | Question | Shown | Partial | Not shown |
 | --- | ---: | ---: | ---: |
 | action | 81 | 22 | 17 |
-| authorization | 68 | 51 | 1 |
-| database | 57 | 60 | 3 |
-| isolation | 10 | 89 | 21 |
-| tests | 19 | 99 | 2 |
+| authorization | 67 | 52 | 1 |
+| database | 82 | 35 | 3 |
+| isolation | 24 | 75 | 21 |
+| tests | 25 | 93 | 2 |
 
 | | Middle | p95 | Most |
 | --- | ---: | ---: | ---: |
-| hops | 54 | 108 | 143 |
-| functions | 94 | 160 | 400 |
-| bytes | 40048 | 89342 | 105507 |
-| ms | 736 | 2690 | 4030 |
+| hops | 55 | 117 | 143 |
+| functions | 95 | 191 | 400 |
+| bytes | 39968 | 93263 | 105083 |
+| ms | 669 | 3322 | 4935 |
 
 | Left open | Chains |
 | --- | ---: |
-| tests: no test names this request | 63 |
-| isolation: a value could not be followed | 57 |
-| database: calls more than 5 steps from the handler were not followed | 54 |
-| isolation: calls more than 5 steps from the handler were not followed | 54 |
-| tests: no test names a refusal of this request | 35 |
+| tests: no test that was read expects a refusal of this request | 64 |
+| isolation: a value could not be followed | 42 |
 | authorization: an answer whose status is computed | 29 |
+| tests: no test that was read sends this request | 26 |
 | isolation: no statement on a table that belongs to somebody was found | 21 |
+| isolation: only a role is checked | 21 |
 | authorization: an answer to a caught error whose status is computed | 19 |
 | action: the page that uses this API method was not found | 18 |
-| isolation: only a role is checked | 18 |
 | action: no caller in the frontend was found | 17 |
 | authorization: no refusal was found that compares a role, a person, a project or a sponsor | 16 |
-| authorization: calls more than 5 steps from the handler were not followed | 15 |
 | authorization: some requests can miss the sign-in check | 15 |
-| isolation: the row is chosen by a value that was not checked | 13 |
+| database: calls more than 7 steps from the handler were not followed | 12 |
+| isolation: calls more than 7 steps from the handler were not followed | 12 |
 | authorization: the check comes after the first write | 11 |
 | database: a write whose statement is partly built at run time | 10 |
+| database: n further statement link(s) were left out by a limit | 10 |
 | isolation: a write whose statement is partly built at run time | 10 |
+| isolation: n further statement link(s) were left out by a limit | 10 |
 
-- **Two chains are complete**, a read and an upload. The author read both. The other 118 have a refusal with a computed status, a value that is not followed, or no test that sends exactly this request. On the synthetic product, three
-  journeys of three domains are complete.
-- **Precision.** The author read the source of all 10 answers "isolation shown" of an earlier run and of 9 of the 68 "authorization shown". One was wrong: a variable `userId` that held a value from the
+- **Four chains are complete**, three reads and one change. The author read the test of each. The other 116 have a refusal with a computed status, a value that is not followed, or no test that expects a refusal of exactly this request. On the synthetic
+  product, three journeys of three domains are complete.
+- **Precision of the tests.** The author read the matching lines of all 26 tests that a first version named, and 25 were right. In one, `/api/admin/closings` was taken for `/api/closings/:uid`, because the test mounts another router. The router behind the mount and the route
+  that answers the path are compared now, and that one is gone.
+- **Precision of the rest.** The author read the source of all 10 answers "isolation shown" of an earlier run and of 9 of the 68 "authorization shown". One was wrong: a variable `userId` that held a value from the
   address was taken for the caller. The origin is now followed instead of the name, and the rest were right. No other person has checked them.
 - **The numbers count this product's style as well as the tool.** They are no measure of how safe a route is.
 

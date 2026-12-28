@@ -1,0 +1,4 @@
+/** Where a person goes after signing in. */
+export function returnTo(next: string | null): string {
+  return next?.startsWith('/') ? next : '/home';
+}

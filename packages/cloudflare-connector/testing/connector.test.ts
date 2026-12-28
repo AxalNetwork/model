@@ -118,7 +118,7 @@ test('a grant for one project does not serve another project on the same engine'
   assert.equal(code(await w.open(b.profile, a.grant).invoke('workers.list', { target: 'main' })), 'NOT_AVAILABLE');
   assert.equal(w.mock.sent.length, 0);
   const port = (project: string) => ({ project, binding: '', authorize: () => ({ allowed: false as const, code: '' }), recheck: () => null, visible: () => false, record: () => '' });
-  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota });
+  const make = (project: string) => createConnector({ registry, profile: a.profile, authorization: port(project), credentials: w.credentials, rest: w.mock, clock: w.clock, cursorKey: new Uint8Array(32), rendering: brokerRendering, budget: w.quota, rate: w.rate });
   assert.ok(make('project-a'));
   assert.throws(() => make('project-b'), /another project/);
 });
@@ -265,7 +265,7 @@ test('rate limits: the provider pause is kept, and the connector has a ceiling o
   assert.equal(code(await limited((_, __, answer) => ({ ...answer(), headers: { ratelimit: '"default";r=0;t=12' } }), 12_000)), 'OK');
 
   const w = new ConnectorWorld();
-  const { connector } = w.connect({ limits: { requestsPerWindow: 3 } });
+  const { connector } = w.connect({ rate: { requestsPerWindow: 3, graphqlPerWindow: 3, requestsPerOperation: 3 } });
   const codes: string[] = [];
   for (let i = 0; i < 4; i += 1) codes.push(code(await connector.invoke('workers.list', input)));
   assert.deepEqual(codes, ['OK', 'OK', 'OK', 'RATE_LIMITED']);
