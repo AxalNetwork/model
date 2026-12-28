@@ -41,4 +41,4 @@ reader of the answer cannot see such a file, so it can be wrong if the file is i
 1. Connect Drive or export the register, then work through section 7 of the [RUNBOOK](RUNBOOK.md#7-before-real-use-checks-that-still-need-the-real-thing).
 2. Approve weights for one embedding and one reranking model, then run `compare`. Most misses use other words than the code, so this
    is where the gain is.
-3. Write a new frozen question set, with a person reviewing it. All earlier sets are spent, and so are the venture sets A and B.
+3. Write a new frozen question set, with a person reviewing it. All earlier sets are spent, and so are the venture sets A to D.

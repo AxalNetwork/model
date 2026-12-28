@@ -50,8 +50,8 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
     const note = (reason: string) => rejected.push({ reader, question: f.question, reason }), drop = (reason: string) => { dropped++; note(reason); };
     if (!asked(reader, f.question)) { drop('question_not_assigned'); continue; }
     const q = questions.get(f.question)!, read = (id: string) => resolve(id, q);
-    const checked = f.citations.map((c) => ({ c, v: verifyClaim({ text: f.statement, citations: [c] }, read) })), good = checked.filter((x) => x.v.verdict === 'supported').map((x) => x.c);
-    if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, read).reason); continue; }
+    const checked = f.citations.map((c) => ({ c, v: verifyClaim({ text: f.statement, citations: [c] }, read, q.text) })), good = checked.filter((x) => x.v.verdict === 'supported').map((x) => x.c);
+    if (!good.length) { drop(verifyClaim({ text: f.statement, citations: f.citations }, read, q.text).reason); continue; }
     // A reader that cites a source against its own finding has found a dispute. It must not vanish with the citation.
     for (const { v } of checked) if (v.verdict !== 'supported') { note(v.reason); if (v.verdict === 'contradicted') disputed.add(f.question); }
     // A true quotation about something else proves nothing here. Without an index, every word of the question weighs the same.

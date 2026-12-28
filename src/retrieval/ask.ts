@@ -1,12 +1,13 @@
 import { utcMs, type LedgerEntry } from '../intake/index.ts';
 import { randomBytes } from 'node:crypto';
 import { conflictBetween, environments, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
-import type { Embedder, Reranker } from './embed.ts';
-import { relatedFor } from './expand.ts';
-import { DEFAULT_STRATEGY, find, type Strategy } from './find.ts';
+import type { Embedder, Judge, Reranker } from './embed.ts';
+import { amongDocuments, relatedFor } from './expand.ts';
+import { DEFAULT_STRATEGY, find, type Candidate, type Strategy } from './find.ts';
 import { pinGraph, type CodeGraph } from './graph.ts';
-import { closest, disagree, elsewhere } from './about.ts';
+import { closest, disagree, elsewhere, namesNothing } from './about.ts';
 import { windowFor } from './quote.ts';
+import { evidenceCertainty, evidenceFloor, MIN_EVIDENCE, MIN_OTHER_KIND, says } from './evidence.ts';
 import { certainty, CROWD, documentCertainty, givesAmount, MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, NO_CROWD, answersInForm } from './rank.ts';
 import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
@@ -29,7 +30,10 @@ export type AskOptions = {
   ledger: () => LedgerEntry[];
   /** Points at definitions and callers by name. It adds places to look, never text. */
   graph?: CodeGraph;
-  embedder?: Embedder; reranker?: Reranker; liveMaxAgeMs?: number; maxClaims?: number; useCache?: boolean;
+  embedder?: Embedder; reranker?: Reranker;
+  /** Decides instead of the word rules whether a document answers. If it fails in any way, the word rules decide as if it were not there. */
+  judge?: Judge;
+  liveMaxAgeMs?: number; maxClaims?: number; useCache?: boolean;
   /** Which parts of the search run. Left out, all of them do. */
   strategy?: Strategy; minCertainty?: number;
   /** Looks only at some sources. */
@@ -56,6 +60,16 @@ const CLOSE = 2;
 /** A further passage is shown only when it is practically as good. A weaker one adds a citation, not evidence. */
 const SHOW = 0.4;
 
+/** How many passages a local model reads, and what a passage that surely answers scores. */
+const JUDGED = 20, FULL = 20;
+/** Orders the passages by what the model says. `null` if it failed or returned anything but one number between 0 and 1 for each. */
+async function judge(question: string, list: readonly Candidate[], by: Judge): Promise<Candidate[] | null> {
+  let s: number[];
+  try { s = await by.support(question, list.map((c) => [c.hit.title, ...c.hit.heading, c.hit.text].join('\n'))); } catch { return null; }
+  if (!(by.minSupport > 0.5 && by.minSupport <= 1) || !Array.isArray(s) || s.length !== list.length || s.some((x) => typeof x !== 'number' || !(x >= 0 && x <= 1))) return null;
+  return list.map((c, i) => ({ ...c, hit: { ...c.hit, score: FULL * s[i]! } })).sort((a, b) => b.hit.score - a.hit.score || (a.hit.chunkId < b.hit.chunkId ? -1 : 1));
+}
+
 function cite(p: Passage, part: 'quote' | 'focus' = 'quote'): Citation {
   const text = p[part], from = part === 'quote' ? p.from : p.focusFrom;
   let locator = p.hit.locator;
@@ -75,10 +89,10 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   let f: Filter;
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return abstain('revocation_state_unavailable'); }
 
-  const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? [MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY];
+  const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? [MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, MIN_EVIDENCE, MIN_OTHER_KIND];
   // Before the cache is looked at, so that a graph which would be refused is refused for a kept answer too.
   const pinned = o.graph ? pinGraph(o.graph, o.commit) : null, useCache = o.useCache !== false && (!pinned || pinned.identity !== null);
-  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker?.model ?? null, max: o.maxClaims ?? 3 });
+  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker?.model ?? null, judge: o.judge ? [o.judge.model, o.judge.minSupport] : null, max: o.maxClaims ?? 3 });
   if (useCache) {
     const hit = o.store.cached(key) as Answer | undefined;
     // A cached answer that no longer passes is dropped, and the question is asked afresh.
@@ -92,12 +106,12 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const live = needsLive(question);
   // A document that says it was replaced or never approved cannot answer, and it does not count in the ranking either. It stays a place to look.
   const standing = all.map((c) => o.store.standing(c.hit)), first = standing[0] ?? 'current', valid = all.filter((_, i) => standing[i] === 'current'), listed = valid.length ? valid : all;
-  const candidates = listed.filter((c) => c.hit.lane !== 'research' || !elsewhere(question, c.hit, unseen));
+  let candidates = listed.filter((c) => c.hit.lane !== 'research' || !elsewhere(question, c.hit, unseen));
   if (!listed.length) return abstain(live ? 'needs_live_observation' : 'insufficient_authorized_evidence');
   leads = listed.slice(0, LEADS).map(({ hit }) => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator }));
 
   // The question is about something no readable source mentions, so whatever else matched is about another subject.
-  if (properNames(question).some((n) => terms(n).some((t) => unseen.has(t)))) return refuse(live ? 'needs_live_observation' : 'weak_evidence', ['the question names something no readable source mentions']);
+  if (properNames(question).some((n) => terms(n).some((t) => unseen.has(t))) && (listed.some((c) => c.hit.lane !== 'research') || namesNothing(question, listed.map((c) => c.hit)))) return refuse(live ? 'needs_live_observation' : 'weak_evidence', ['the question names something no readable source mentions']);
 
   const total = q.reduce((s, t) => s + weights.get(t)!, 0) || 1, unknown = q.reduce((s, t) => s + (unseen.has(t) ? weights.get(t)! : 0), 0) / total;
   const envs = environments(question), names = identifiers(question), notes = new Set<string>();
@@ -106,11 +120,19 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const most = Math.max(0, ...candidates.map((c) => named(c.hit)));
   // A name that is written nowhere we looked is a sign that the question is about something else.
   if (names.length && !most && !defined.size) return refuse(live ? 'needs_live_observation' : 'weak_evidence', ['the question names something the best passages do not mention']);
+  let judged = false;
+  if (o.judge && valid.length && candidates.length && amongDocuments(f) && !live) {
+    const list = await judge(question, candidates.slice(0, JUDGED), o.judge);
+    pinned?.steady();
+    // It took time, and a withdrawal may have come in.
+    try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return { ...abstain('revocation_state_unavailable'), leads: [] }; }
+    if (list) { judged = true; candidates = list.filter((c) => o.store.recheck(c.hit.chunkId, f)); } else notes.add('local_model_failed_so_word_rules_decided');
+  }
   const passages: Passage[] = [];
   let low = false;
   if (standing.includes('outdated')) notes.add('outdated_document_ignored');
   if (standing.includes('draft')) notes.add('draft_ignored');
-  for (const [i, { hit, signals: sg }] of candidates.slice(0, 12).entries()) {
+  for (const [i, { hit, signals: sg, evidence }] of candidates.slice(0, 12).entries()) {
     if (live && hit.lane !== 'live') continue;
     if (!valid.length) break;
     if (!defined.size && named(hit) < most) continue;
@@ -131,13 +153,19 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
       // Only passages that would be judged count. In a small collection there is no crowd to stand out from, which proves less.
       const others = candidates.slice(i + 1).filter((c) => !(live && c.hit.lane !== 'live'));
       sure = defined.size ? 1 : round(certainty(sg, others[CROWD - 1] ? hit.score - others[CROWD - 1]!.hit.score : NO_CROWD, unknown));
-      if (hit.lane === 'research' && !defined.size) {
-        const next = others.find((c) => c.hit.lane === 'research' && c.hit.sourceId !== hit.sourceId), inForm = closest(question, hit, weights, (t) => answersInForm(question, t) !== false), near = inForm.text ? inForm : closest(question, hit, weights);
+      if (judged) sure = round(hit.score / FULL);
+      else if (evidence) {
+        // A document that says the same is no rival. Two that say it are not less certain than one.
+        const next = others.find((c) => c.hit.lane === 'research' && c.hit.sourceId !== hit.sourceId && !(c.evidence && says(evidence.text, c.evidence.text)));
+        sure = round(evidenceCertainty(evidence, next ? hit.score - next.hit.score : NO_CROWD));
+      } else if (hit.lane === 'research' && !defined.size) {
+        // The same file stored twice is no rival to itself.
+        const next = others.find((c) => c.hit.lane === 'research' && c.hit.sourceId !== hit.sourceId && c.hit.text !== hit.text), inForm = closest(question, hit, weights, (t) => answersInForm(question, t) !== false), near = inForm.text ? inForm : closest(question, hit, weights);
         sure = round(documentCertainty({ cover: near.cover, form: answersInForm(question, near.text), lead: next ? hit.score - next.hit.score : NO_CROWD }));
       }
-      if (sure < (o.minCertainty ?? (hit.lane === 'research' ? MIN_DOCUMENT_CERTAINTY : MIN_CERTAINTY))) {
+      if (sure < (judged ? o.judge!.minSupport : o.minCertainty ?? (evidence ? evidenceFloor(evidence) : hit.lane === 'research' ? MIN_DOCUMENT_CERTAINTY : MIN_CERTAINTY))) {
         // Two documents that contradict each other are close by nature. Saying so is worth more than calling both weak.
-        if (hit.lane !== 'research' || sure < MIN_CERTAINTY) break;
+        if (hit.lane !== 'research' || judged || sure < MIN_CERTAINTY) break;
         low = true;
       }
     }
@@ -182,7 +210,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const out = release(answer, o, filter);
   if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
   pinned?.steady();
-  if (useCache) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
+  // What a model decided is not kept, because its approval can end. What the word rules decided for it is not kept either, because it may work again.
+  if (useCache && !(o.judge && amongDocuments(f))) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
   return out;
 }
 
