@@ -9,7 +9,7 @@ export { OverlapReranker, TrigramEmbedder, type Embedder, type Judge, type Reran
 export { evaluate, gives, needsOf, ratio, THRESHOLD, type Case, type CaseSet, type Need, type Ratio, type Spot } from './evaluate.ts';
 export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, type FindResult, type Strategy } from './find.ts';
 export { placesFor, type CodeGraph } from './graph.ts';
-export { toRecords, type RecordContext, type SourceKey } from './records.ts';
+export { toRecords, type Origin, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';
 export { ANSWER_BUDGET, EvidenceStore, type AnswerBudget, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
 export { syncResearch, type SyncReceipt } from './sync.ts';
