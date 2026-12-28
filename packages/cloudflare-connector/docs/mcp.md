@@ -89,28 +89,44 @@ know that one. The client then decides whether to go on.
 
 ## Small context windows
 
-The full list has 39 tools and takes about 81 kB. Output schemas are two thirds of that. Four settings of the
-host make it smaller, and a client can change none of them:
+The full list has 39 tools and takes about 81 kB. Output schemas are two thirds of that. The
+host makes it smaller with these settings, and a client can change none of them:
 
 | Setting | Effect |
 | --- | --- |
 | Grant fewer operations | The best one. A tool that is not granted is not listed and cannot be called |
-| `tools` | A task profile: only these names, as far as they are granted. `cloudflare_targets` is always there |
+| `tasks` | Only the tools of these tasks, as far as they are granted. `cloudflare_targets` is always there |
+| `tools` | The same with names of tools. With `tasks`, both are offered |
 | `outputSchemas: false` | Leaves out every output schema. Results do not change |
+| `outputSchemas: 'compact'` | Keeps the name and type of every field, and leaves out lengths, fixed words and required fields. A client can still check a result with it |
+| `maxToolBytes` | A limit for all definitions together. If the list is larger, the server does not start, and nothing is cut |
 | `discovery` | Splits the list into pages for clients that follow `nextCursor` |
 
 ```ts
 await serveStdio(connector, {
-  input, output, outputSchemas: false, tools: ['cloudflare_workers_list', 'cloudflare_workers_settings_get'],
-  discovery: { clock: systemClock, maxBytes: 8000 },
+  input, output, outputSchemas: false, tasks: ['workers'], maxToolBytes: 8000,
 });
 ```
 
-Pages limit the size of one message. **They do not make the context of the model smaller** if the client reads all
-pages and gives the model every tool. For that, use one of the first three.
+| Task | Tools | Bytes with output schemas | With short ones | Without |
+| --- | --- | --- | --- | --- |
+| `overview` | 8 | 15,029 | 10,193 | 4,794 |
+| `workers` | 10 | 20,931 | 13,697 | 5,885 |
+| `releases` | 7 | 15,618 | 10,292 | 4,557 |
+| `compute` | 9 | 17,888 | 12,102 | 5,627 |
+| `storage` | 7 | 12,392 | 8,623 | 4,375 |
+| `ai` | 6 | 10,678 | 7,321 | 3,310 |
+| `network` | 7 | 13,161 | 8,836 | 3,961 |
+| `observability` | 6 | 12,481 | 8,730 | 4,260 |
+| all | 39 | 80,849 | 54,051 | 25,241 |
 
-For a local model without MCP, `functionTools(connector, { tools, maxBytes })` ends with `TOOLS_TOO_LARGE` instead of
-cutting the list. Pass the same `tools` to `runFunctionCall`.
+The bytes are for one target. A task is in `TASKS` and follows the operations, so a new one is there without a new setting.
+
+Pages limit the size of one message. **They do not make the context of the model smaller** if the client reads all
+pages and gives the model every tool. For that, use one of the others.
+
+For a local model without MCP, `functionTools(connector, { tasks, maxBytes })` ends with `TOOLS_TOO_LARGE` instead of
+cutting the list. Pass the same `tasks` or `tools` to `runFunctionCall`.
 
 ### Pages
 
@@ -177,6 +193,7 @@ here holds the tools that one of the four groups of questions needs, and the row
 | whole list | 80,849 | 20,200 to 26,900 | 81,181 | 1 | 1 and 1 | 81,181 | 100% | 100% | 1 |
 | pages of 16 kB | 80,849 | 20,200 to 26,900 | 15,604 | 6 | 3.3 and 6 | 49,067 | 100% | 16% | 8 |
 | pages of 8 kB | 80,849 | 20,200 to 26,900 | 7,757 | 13 | 6.8 and 13 | 47,023 | 100% | 8% | 15 |
+| short output schemas | 54,051 | 13,500 to 18,000 | 54,383 | 1 | 1 and 1 | 54,383 | 100% | 100% | 1 |
 | no output schemas | 25,241 | 6,300 to 8,400 | 25,573 | 1 | 1 and 1 | 25,573 | 100% | 100% | 1 |
 | no output schemas, pages of 8 kB | 25,241 | 6,300 to 8,400 | 7,988 | 4 | 2.3 and 4 | 17,453 | 100% | 29% | 6 |
 | task profile, no output schemas | 8,680 | 2,200 to 2,900 | 9,012 | 1 | 1 and 1 | 7,143 | 100% | 100% | 1 |
@@ -192,6 +209,38 @@ here holds the tools that one of the four groups of questions needs, and the row
 
 ```bash
 node packages/cloudflare-connector/tools/small-model-bench.ts
+```
+
+## Time limits
+
+A client stops waiting at some time, and the official SDKs do so after 60 seconds. If the server went on, it would use up the
+request budget for an answer that nobody takes.
+
+- **`callMs`, by default 55 seconds,** is the longest time for a call or a tool list, with the time that it waited behind others.
+  Then the work stops, and the caller gets `TIMEOUT` with `retryable: true`. A call that waited too long sends nothing.
+- What was sent before stays counted in the budget and the rate, because the request may have arrived.
+- A client that gives up first should send `notifications/cancelled`. The two official SDKs and `stdio_client.py` do. No answer follows.
+- If the client has a shorter limit, set `callMs` below it. Each request to Cloudflare also has a limit of 15 seconds.
+- The server verifies the credential before it answers `initialize` if your entry file does that first, as the examples do.
+  Give the client enough time to start, for example `startup_timeout_sec` in Codex.
+
+### Real clients
+
+Run on 28 December 2026 against the offline demonstration. No model was called. "Server gives up" is a read that never ends with
+`callMs` of 0.7 seconds, and "client gives up" one with a limit of 0.5 seconds in the client.
+
+| Client | Tools, pages | Read | Server gives up | Client gives up | Next read |
+| --- | --- | --- | --- | --- | --- |
+| Official TypeScript SDK 1.32.3 | 39 in 4 | works | gets `TIMEOUT` | error -32001 | works |
+| Official Python SDK 2.4.1, which checks results against the schema | 39 in 4 | works | gets `TIMEOUT` | `RequestTimeoutError` | works |
+| `stdio_client.py` | 39 | works | gets `TIMEOUT` | `McpError` | works |
+| Codex 0.180.0, status of its servers | 39 | not measured | not measured | not measured | not measured |
+| Claude Code 2.1.358, `claude mcp list` | not measured | connects | not measured | not measured | not measured |
+
+With the clients installed, repeat it like this. Nothing is downloaded, and each client gets an empty home.
+
+```bash
+node packages/cloudflare-connector/tools/client-check.ts --sdk <folder> --mcp-python <python> --codex <file> --claude <file>
 ```
 
 ## Slow clients
@@ -251,6 +300,8 @@ node --expose-gc packages/cloudflare-connector/tools/stdio-bench.ts
 | Problem | Do |
 | --- | --- |
 | A tool is missing | The grant, the profile or the credential does not cover it now. The list is made new for each request |
+| `TIMEOUT` | Try again, or ask for a smaller `pageSize`. See [Time limits](#time-limits) |
+| `TOOLS_TOO_LARGE` | The host chooses fewer `tasks`, or leaves out output schemas |
 | `RESULT_TOO_LARGE` | Ask for a smaller `pageSize` |
 | `RESPONSE_TOO_LARGE` | The host raises `maxMessageBytes`, offers fewer tools or sets `discovery` |
 | Answers stop | The client does not read its input. See [Slow clients](#slow-clients) |

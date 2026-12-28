@@ -17,6 +17,7 @@
       "RESOURCE_KINDS",
       "RequestQuota",
       "SharedState",
+      "TASKS",
       "assertSeparated",
       "callTool",
       "changeRatePolicy",

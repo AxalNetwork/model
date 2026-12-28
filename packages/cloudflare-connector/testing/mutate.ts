@@ -94,7 +94,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['running calls take no room', B2, 'this.#bytes + (running + 1) *', 'this.#bytes +'],
   ['a written reply counts as taken', B2, "const more = this.#output.write(bytes, (error) => {\n        this.#count -= 1; this.#bytes -= bytes.length;", "this.#count -= 1; this.#bytes -= bytes.length;\n      const more = this.#output.write(bytes, (error) => {"],
   ['reading goes on without a limit', B2, 'if (full()) await', 'if (false) await'],
-  ['a cancelled call that waits runs', B2, 'waitingBytes -= waiting[at]!.size; waiting.splice(at, 1); asked -= 1;', ''],
+  ['a cancelled call that waits runs', B2, 'waitingBytes -= waiting[at]!.size; clearTimeout(waiting[at]!.timer); waiting.splice(at, 1); asked -= 1;', ''],
   ['a cancelled reply is sent', B2, 'replies.drop(id); asked -= 1;', ''],
   ['an id is free while its reply waits', B2, 'running.has(id) || replies.has(id) || ', 'running.has(id) || '],
   ['an id is free while its call waits', B2, " || waiting.some((e) => 'message' in e && e.id === id)", ''],
@@ -164,7 +164,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a grant for many reads is shown', G, 'return grant.maxUses === 1 && ', 'return '],
   ['a copied registry changes its audience', D, "if (!built.has(registry))", 'if (false)'],
   ['a host registry serves clients', D, 'if (registry.audience !== audience)', 'if (false)'],
-  ['a new tool is offered without a pin', N, '(!o.pins || Object.hasOwn(o.pins, name)) && ', ''],
+  ['a new tool is offered without a pin', N, 'if (o.pins && !Object.hasOwn(o.pins, name)) return false;', ''],
   ['a changed tool is called', N, "options.pins && options.pins[String(name)] !== toolPin(found.operation)", 'false'],
   ['a server starts with changed tools', M, 'if (changed.length)', 'if (false)'],
   ['records become JSON', J, "toJSON(): never { throw new AxalError('HOST_ONLY', 'host-only records do not become JSON'); }", ''],
@@ -197,6 +197,16 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a changed secret is used', V, ' || this.#fingerprint(secret) !== entry.lease?.fingerprint', ''],
   ['another process may use an old revision', V, "if (this.#state.revision(m.credentialRef) > m.revision) return 'superseded';", ''],
   ['a slow vault beats a revocation', V, "this.#entries.get(credentialRef) !== entry || this.#stateOf(entry) !== 'active' || ", ''],
+  ['a task offers every tool', N, 'id.startsWith(begin)', 'true'],
+  ['a wrong task is ignored', N, 'if (tasks?.some((t) => !Object.hasOwn(TASKS, t))) throw', 'if (false) throw'],
+  ['a short schema loses a field', N, 'Object.entries(properties).map(([k, v]) => [k, compact(v as Schema)])', 'Object.entries(properties).slice(1).map(([k, v]) => [k, compact(v as Schema)])'],
+  ['a field in a short schema is never null', N, "type: [one['type'], 'null']", "type: one['type']"],
+  ['a list over the limit of the context is sent', Y, 'if (bytes > this.#maxToolBytes)', 'if (false)'],
+  ['the start does not look at the size of the list', M, "if (list && !list.ok && list.reason === 'TOOLS_TOO_LARGE')", 'if (false)'],
+  ['a call that waited too long is still made', M, 'if (timed && leftMs <= 0)', 'if (false)'],
+  ['a late call is answered but not stopped', M, 'return null;\n        stop.abort();', 'return null;'],
+  ['a call has no time limit', M, 'if (timed) timer = setTimeout(() => resolve(null), leftMs);', ''],
+  ['a waiting call has no time limit', B2, 'entry.timer = setTimeout(() => expire(entry), callMs);', ';'],
   ['another policy may start', T, 'if (known.digest !== digest) throw', 'if (false) throw'],
   ['an older policy may start', T, 'if (known.policy.revision > policy.revision) throw', 'if (false) throw'],
   ['a start changes the policy', T, 'if (known.policy.revision < policy.revision) throw new AxalError(', 'if (known.policy.revision < policy.revision) { this.#write({ policy, digest }); return; } if (false) throw new AxalError('],
@@ -279,7 +289,7 @@ const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'security/rate-policy', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'mcp/context', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -313,7 +323,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, /idle session/.test(what) ? 'security/host-state' : /starts with changed tools/.test(what) ? 'mcp/compatibility' : /task|short schema|limit of the context|size of the list|waited too long|late call|time limit/.test(what) && [N, Y, M, B2].includes(file) ? 'mcp/context' : /Retry-After|empty allowance/.test(what) ? 'testing/connector' : /^a check (that is told|takes no place)/.test(what) ? 'security/host-state' : /short pause/.test(what) ? 'security/credentials' : file === Q || file === L || /budget|admi|check is free|late credential/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, F, O].includes(file) || /policy|in the options|count apart|another group|during a pause|failing rate/.test(what) ? 'security/rate-policy' : [V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));
