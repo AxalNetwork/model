@@ -126,6 +126,25 @@ test('a call that waited too long sends nothing, and a cancelled one is not answ
   assert.deepEqual([(await served).undelivered, w.mock.sent.length], [0, 2], 'the one that hung, and the last one');
 });
 
+test('a call with hardly any time left sends nothing, so a provider that hangs costs one place and not one for each call', async () => {
+  // Decided from the time that it waited, without a clock.
+  for (const [waited, requests] of [[0, 1], [8999, 1], [9000, 0], [9999, 0], [10_000, 0], [Infinity, 0]] as const) {
+    const w = new ConnectorWorld(), { connector } = w.connect(), s = new McpSession(connector, { callMs: 10_000 });
+    const a = JSON.parse((await ask(s, 'tools/call', LIST, waited)).result.content[0].text);
+    assert.deepEqual([w.mock.sent.length, w.rate.report()[0]?.sent, a.code ?? 'OK'], [requests, requests, requests ? 'OK' : 'TIMEOUT'], String(waited));
+  }
+  // The calls come a little after each other, so each one still has a moment when the one before it ends.
+  const w = new ConnectorWorld(), { connector } = w.connect(), input = new PassThrough(), output = new PassThrough();
+  let got = 0;
+  output.on('data', (d) => { got += String(d).split('\n').filter(Boolean).length; });
+  w.mock.fault = (_, how) => new Promise((resolve) => { how.signal.addEventListener('abort', () => resolve(json({}, 503))); });
+  const served = serveStdio(connector, { input, output, maxInFlight: 1, callMs: 1500 });
+  for (const id of [1, 2, 3]) { input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { ...LIST, _meta: META } })}\n`); await new Promise((r) => setTimeout(r, 5)); }
+  while (got < 3) await new Promise((r) => setTimeout(r, 5));
+  input.end();
+  assert.deepEqual([(await served).undelivered, w.mock.sent.length, w.rate.report()[0]?.sent], [0, 1, 1]);
+});
+
 test('a waiting call is answered in its own time, also while the one before it does not stop', async () => {
   const w = new ConnectorWorld(), { connector } = w.connect(), stuck: Connector = { ...connector, invoke: () => new Promise(() => {}) };
   const input = new PassThrough(), output = new PassThrough(), order: number[] = [];
