@@ -11,4 +11,7 @@ export * from './statements.ts';
 export * from './verified.ts';
 export * from './verified-cases.ts';
 export * from './verified-report.ts';
+export * from './shadow-research.ts';
 export * from './venture.ts';
+export * from './candidate.ts';
+export * from './codebase.ts';

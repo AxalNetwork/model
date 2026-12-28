@@ -9,16 +9,19 @@ export type LlamaCppOptions = {
   weightFiles: readonly string[];
   mode: 'chat' | 'embedding' | 'reranking';
   monotonicMs?: () => number;
+  /** See `ModelAdapter.residence`. */ residence?: string;
 };
 
 /** For a `llama-server` that somebody else started, for example with `--offline --host /run/axal/coder.sock`. */
 export class LlamaCppAdapter implements ModelAdapter {
   readonly managed = false;
+  readonly residence?: string;
   readonly streams = true;
   readonly #o: LlamaCppOptions;
   readonly #now: () => number;
   constructor(options: LlamaCppOptions) {
     this.#o = options;
+    if (options.residence) this.residence = options.residence;
     this.#now = options.monotonicMs ?? (() => performance.now());
     // The gateway reads an absent method as an unsupported capability.
     if (options.mode !== 'chat') { delete this.chat; delete this.countTokens; }

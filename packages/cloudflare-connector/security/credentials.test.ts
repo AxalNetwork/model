@@ -125,6 +125,11 @@ test('a lease ends, is renewed once for many calls, and holds through a fault bu
   await assert.rejects(s.host.withCredential(REF, async () => assert.fail('an expired lease lends nothing')), { code: 'CREDENTIAL_UNAVAILABLE' });
   assert.equal(await list(c), 'CREDENTIAL_UNAVAILABLE', 'the lease has ended');
   s.w.mock.fault = null;
+  // Right after a failure nothing is sent. The second failure in a row makes it two seconds.
+  const sent = s.verifications();
+  s.w.clock.advance(1999);
+  assert.deepEqual([await list(c), s.verifications()], ['CREDENTIAL_UNAVAILABLE', sent]);
+  s.w.clock.advance(1);
   assert.equal(await list(c), 'OK');
   s.w.clock.advance(8 * MIN);
   s.w.mock.tokens.set(SECRET, { id: id32('token', '1'), status: 'disabled' });

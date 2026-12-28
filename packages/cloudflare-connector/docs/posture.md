@@ -77,6 +77,42 @@ violated.
   `EVIDENCE_CHANGED`, `NOT_SPECULATIVE`, `NOTHING_TO_EXCEPT` or `NOT_ANSWERED`. It names the place in the baseline,
   because the resource can be private. Remove or renew them.
 
+## From reports to issues
+
+`assessPosture(reports, { clock })` takes one or more reports of one zone and gives a list for people. Each issue has its
+severity, state, confidence, resource, evidence, the time until which it holds, and a safe next step.
+
+| State | When | Next step |
+| --- | --- | --- |
+| `verified` | The newest reading shows it. Confidence is `medium` if an earlier fresh one did not | `plan` |
+| `suspected` | Only a name or a sampled count suggests it | `confirm` |
+| `conflicting` | An earlier fresh reading shows it and the newest does not, or could not look | `compare_readings` |
+| `stale` | Every reading that shows it is older than an hour (`maxAgeMs`) | `read_again` |
+| `unknown` | The control was not answered. It has no resource and is no good news | `read_again` or `get_access` |
+
+- **A problem does not disappear** because one of two readings missed it. Give `changedAt` for a change that you know
+  about. Then readings from before it are history.
+- **An exception that ended after the read** no longer covers anything: `EXCEPTION_ENDED_AFTER_THE_READ`. `accepted` lists
+  the others, and says `soon` in the last 14 days.
+- Reports of two zones (`REPORTS_NOT_COMPARABLE`) or made with two baselines (`BASELINE_CHANGED`) are refused. Each report
+  has a reference of the zone and the digest of its baseline. A report from before these fields is refused too.
+- `clean` needs a fresh report without any issue. A zone that was clean two hours ago is `unknown`.
+- `execution` is always `disabled`.
+
+## Is it fixed?
+
+`remediationProof(before, after, { finding, changedAt, clock })` answers `fixed`, `still_there` or `unproven`.
+
+| Reason for `unproven` | Meaning |
+| --- | --- |
+| `NO_LATER_REPORT`, `READ_BEFORE_CHANGE`, `EVIDENCE_TOO_OLD` | No fresh report from after the change |
+| `CONTROL_NOT_ANSWERED` | The control or a part of its section was not read |
+| `BASELINE_CHANGED` | A weaker baseline hides a problem and changes nothing in Cloudflare |
+| `ONLY_ACCEPTED` | An exception covers it now |
+| `OTHER_ZONE`, `FIRST_REPORT_AFTER_CHANGE` | The reports do not fit together |
+
+One of two places can be `fixed` while the other one is `still_there`.
+
 ## Only for the host
 
 `openHostPosture` is what other code gets. It keeps the raw configuration inside and returns the report only.

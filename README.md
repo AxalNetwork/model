@@ -31,6 +31,7 @@ npm run check
 | `npm run typecheck` | Strict TypeScript, no output |
 | `npm test` | All tests, with network access blocked |
 | `npm run ops` | Operator commands: status, halt, backup, restore, revoke. See [docs/operations](docs/operations/README.md) |
+| `npm run ask` | Answers one question about a pinned commit, offline. See [docs/operations/questions.md](docs/operations/questions.md) |
 | `npm run drills` | Rehearses recovery on synthetic data |
 | `npm run generate` | Rewrites the generated types and fixtures after a schema change |
 | `npm run pack` | Compiles and packs the workspace packages into a folder. It publishes nothing |
