@@ -41,6 +41,15 @@ const toHit = (r: Row, score: number): Hit => ({ chunkId: r.chunk_id, sourceId: 
 const under = (paths: readonly string[], id: string) => paths.some((p) => id === p || (p.endsWith('/') && id.startsWith(p)));
 const within = (w: Where, s: Row) => { const id = s.source_id as string; return (!w.lanes || w.lanes.includes(s.lane as Lane)) && (!w.paths || under(w.paths, id)) && (!w.roles || (s.lane === 'code' && w.roles.includes(roleOf(id)))) && (!w.types || w.types.some((t) => id.endsWith(`.${t}`))); };
 
+/**
+ * How much the answer cache may hold. `bytes` counts the kept answers as UTF-8, not the file. `largest` is the size above which one answer is never kept.
+ * With `entries` or `bytes` at zero nothing is kept.
+ */
+export type AnswerBudget = { entries: number; bytes: number; largest: number };
+export const ANSWER_BUDGET: Readonly<AnswerBudget> = { entries: 2_000, bytes: 16 * 1024 * 1024, largest: 256 * 1024 };
+
+/** SQLITE_BUSY. */
+const BUSY = 5;
 const SCHEMA = 'retrieval/1';
 const TEMP = `CREATE VIRTUAL TABLE IF NOT EXISTS temp.lex_term USING fts5vocab(main, lex, instance);
       CREATE TEMP TABLE IF NOT EXISTS allowed(source INTEGER PRIMARY KEY);`;
@@ -50,10 +59,12 @@ const RELATED = 0.4;
 
 export class EvidenceStore {
   readonly #db: DatabaseSync;
-  readonly #lanes: readonly Lane[] | null; readonly #readOnly: boolean;
+  readonly #lanes: readonly Lane[] | null; readonly #readOnly: boolean; readonly #budget: AnswerBudget;
 
   /** `lanes` keeps a file to its own kind of source. A read-only store must exist already, and caches no answers. */
-  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean } = {}) {
+  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean; answers?: Partial<AnswerBudget> } = {}) {
+    this.#budget = { ...ANSWER_BUDGET, ...o.answers };
+    if (Object.values(this.#budget).some((n) => !Number.isSafeInteger(n) || n < 0)) throw new RetrievalError('an answer budget is a whole number, zero or more');
     this.#lanes = o.lanes ?? null; this.#readOnly = o.readOnly ?? false;
     this.#db = new DatabaseSync(path, { readOnly: this.#readOnly });
     if (this.#readOnly) { this.#db.exec(TEMP); if (this.#meta('schema') !== SCHEMA) throw new RetrievalError('evidence index has another schema version'); return; }
@@ -69,6 +80,12 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS vector(chunk INTEGER NOT NULL REFERENCES chunk(id) ON DELETE CASCADE, model TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(chunk, model)) STRICT;
       CREATE TABLE IF NOT EXISTS answer(key TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS answer_source(key TEXT NOT NULL REFERENCES answer(key) ON DELETE CASCADE, rights_key TEXT NOT NULL, PRIMARY KEY(key, rights_key)) STRICT;
+      -- The order and size of the kept answers. The triggers keep the totals, also for rows that go with their answer, so no insert has to count.
+      CREATE TABLE IF NOT EXISTS answer_order(seq INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE REFERENCES answer(key) ON DELETE CASCADE, bytes INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS answer_total(id INTEGER PRIMARY KEY CHECK(id=1), entries INTEGER NOT NULL, bytes INTEGER NOT NULL) STRICT;
+      INSERT OR IGNORE INTO answer_total VALUES(1, 0, 0);
+      CREATE TRIGGER IF NOT EXISTS answer_in AFTER INSERT ON answer_order BEGIN UPDATE answer_total SET entries=entries+1, bytes=bytes+new.bytes; END;
+      CREATE TRIGGER IF NOT EXISTS answer_out AFTER DELETE ON answer_order BEGIN UPDATE answer_total SET entries=entries-1, bytes=bytes-old.bytes; END;
       CREATE TABLE IF NOT EXISTS suspended(source_id TEXT PRIMARY KEY) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(body, head, tokenize="unicode61 remove_diacritics 0");
       ${TEMP}
@@ -76,6 +93,9 @@ export class EvidenceStore {
     const v = this.#meta('schema');
     if (v === undefined) this.#set('schema', SCHEMA);
     else if (v !== SCHEMA) throw new RetrievalError('evidence index has another schema version');
+    // Answers kept by a version without a limit have no place in the order. They are only a cache, so all of it starts again.
+    if (this.cachedAnswers !== this.#db.prepare('SELECT count(*) n FROM answer_order').get()!.n) this.#tx(() => this.#db.exec('DELETE FROM answer'));
+    if (this.#over(0, 0)) this.#tx(() => this.#trim(0, 0));
   }
   close() { this.#db.close(); }
   #meta(key: string) { return this.#db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value as string | undefined; }
@@ -382,11 +402,27 @@ export class EvidenceStore {
     return digestOf({ question, ...rest, extra, head: ledgerHead(ledger), generation: this.generation });
   }
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
+  /** Kept answers in UTF-8 bytes. The file is larger, and keeps its size after answers are removed until `purge`. */
+  get cachedBytes(): number { return this.#readOnly ? this.#db.prepare('SELECT coalesce(sum(length(CAST(json AS BLOB))),0) n FROM answer').get()!.n as number : this.#db.prepare('SELECT bytes n FROM answer_total').get()!.n as number; }
+  #over(entries: number, bytes: number): boolean { const t = this.#db.prepare('SELECT entries, bytes FROM answer_total').get() as { entries: number; bytes: number }; return t.entries + entries > this.#budget.entries || t.bytes + bytes > this.#budget.bytes; }
+  /** Makes room for one more answer. The one written longest ago goes first, and no two have the same place. */
+  #trim(entries: number, bytes: number): void { const oldest = this.#db.prepare('DELETE FROM answer WHERE key=(SELECT key FROM answer_order ORDER BY seq LIMIT 1)'); while (this.#over(entries, bytes) && oldest.run().changes); }
   cached(key: string): unknown { const r = this.#db.prepare('SELECT json FROM answer WHERE key=?').get(key); return r ? JSON.parse(r.json as string) : undefined; }
   /** `generation` is the one the answer was made from. If a purge or a change came in between, nothing is kept. */
   cache(key: string, value: unknown, rightsKeys: string[], generation: number): void {
-    if (this.#readOnly) return;
-    this.#tx(() => { if (this.generation !== generation) return; this.#db.prepare('INSERT OR REPLACE INTO answer VALUES(?,?)').run(key, canonicalJson(value)); for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k); });
+    if (this.#readOnly || !this.#budget.entries || !this.#budget.bytes) return;
+    const json = canonicalJson(value), size = Buffer.byteLength(json);
+    const put = () => {
+      if (this.generation !== generation) return;
+      // What stood here did not pass its checks any more, or the question would not have been asked again.
+      this.#db.prepare('DELETE FROM answer WHERE key=?').run(key);
+      if (size > Math.min(this.#budget.largest, this.#budget.bytes)) return;
+      this.#trim(1, size);
+      this.#db.prepare('INSERT INTO answer VALUES(?,?)').run(key, json); this.#db.prepare('INSERT INTO answer_order(key, bytes) VALUES(?,?)').run(key, size);
+      for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k);
+    };
+    // Another process may be writing. The answer is right without being kept, so nobody waits for that.
+    try { this.#tx(put); } catch (e) { if ((e as { errcode?: number }).errcode !== BUSY) throw e; }
   }
 
   /**

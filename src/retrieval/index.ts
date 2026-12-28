@@ -11,7 +11,7 @@ export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, t
 export { placesFor, type CodeGraph } from './graph.ts';
 export { toRecords, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';
-export { EvidenceStore, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
+export { ANSWER_BUDGET, EvidenceStore, type AnswerBudget, type Filter, type Hit, type Lane, type PurgeReceipt, type Reader, type SourceInput, type Where } from './store.ts';
 export { syncResearch, type SyncReceipt } from './sync.ts';
 export { RULES, write, type Draft, type Evidence, type WriteOptions, type WriteRequest, type Writer, type Written } from './write.ts';
 export { looksLikeInstruction, terms } from './text.ts';
