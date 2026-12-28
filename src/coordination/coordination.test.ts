@@ -447,7 +447,8 @@ test('intake accepts one fresh, signed body from a known key', () => {
   let nonce = 0;
   const header = (over: Partial<c.SignedIntake> = {}): c.SignedIntake => {
     const h = { schemaVersion: '1.0.0', kind: 'SignedIntake' as const, project: PROJECT, keyId: 'engineer-1', nonce: String(++nonce).padStart(32, '0'), issuedAt: toUtc(w.clock.nowMs()), bodyDigest: sha256(body), ...over };
-    return c.sealMessage('SignedIntake', { ...(({ schemaVersion: _v, kind: _k, ...rest }) => rest)(h), signature: over.signature ?? c.signIntake(h, privateKey) });
+    const { schemaVersion: _v, kind: _k, ...rest } = h;
+    return over.signature === undefined ? c.sealIntake(rest, privateKey) : c.sealMessage('SignedIntake', { ...rest, signature: over.signature });
   };
   const check = (h: c.SignedIntake, text = body): c.SignedIntake => c.verifyIntake(h, text, { db: w.evidenceDb, clock: w.clock, project: PROJECT, key: (id) => keys[id] });
   const good = header();
