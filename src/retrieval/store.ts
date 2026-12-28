@@ -5,6 +5,7 @@ import { dot, unit, type Embedder } from './embed.ts';
 import { roleOf, type Role } from './rank.ts';
 import { HEAD_CHARS, hasNotice, standingOf, type Standing } from './standing.ts';
 import { terms, tokens } from './text.ts';
+import { Top } from './top.ts';
 
 /** Research documents, code at one commit, and dated observations of running systems. They answer different questions. */
 export type Lane = 'research' | 'code' | 'live';
@@ -34,6 +35,7 @@ export type PutContext = { purpose: string; now: string; ledger: LedgerEntry[]; 
 export type PurgeReceipt = { seq: number; head: string; sources: number; chunks: number; vectors: number; cachedAnswers: number; remaining: number };
 
 type Row = Record<string, unknown>;
+type Posting = { ids: Int32Array; tfs: Float64Array; length: number };
 export type Found = { hits: (Hit & { passageScore: number; fileScore: number })[]; allowed: number; withheld: number; weights: Map<string, number>; unseen: Set<string>; /** The same two scores for a passage found another way. */ scoresOf: (h: Hit) => { passageScore: number; fileScore: number } };
 const HIT = 'SELECT c.chunk_id, c.text, c.heading, c.locator, s.*, c.digest cd FROM chunk c JOIN source s ON s.id=c.source';
 const toHit = (r: Row, score: number): Hit => ({ chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, fileDigest: r.digest, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score }) as Hit;
@@ -291,7 +293,7 @@ export class EvidenceStore {
    * With `related`, another word can stand for a question's word at a discount. With `file`, the whole file a passage
    * belongs to adds to its score, because a passage often leaves out what its file is about.
    */
-  search(query: string, f: Filter, limit = 20, vector?: { model: string; query: Float32Array }, o: { related?: (term: string) => string[]; file?: number; /** Also every matching passage of this many leading files. */ deep?: number } = {}): Found {
+  search(query: string, f: Filter, limit = 20, vector?: { model: string; query: Float32Array }, o: { related?: (term: string) => string[]; file?: number; /** Also every matching passage of this many leading files. */ deep?: number; /** Asked now and then. When it says yes, the search ends with an error. */ stop?: () => boolean } = {}): Found {
     const auth = this.#authorize(f);
     const { source: srcOf, length: lenOf } = this.#layout(), files = auth.allowed;
     const open = new Uint8Array(1 + (this.#db.prepare('SELECT coalesce(max(id),0) m FROM source').get()!.m as number)), lengths = new Float64Array(open.length);
@@ -299,56 +301,72 @@ export class EvidenceStore {
     let n = 0, all = 0;
     for (let id = 0; id < srcOf.length; id++) if (open[srcOf[id]!]) { n++; all += lenOf[id]!; lengths[srcOf[id]!]! += lenOf[id]!; }
     const avg = all / n || 1, avgFile = all / (files || 1) || 1;
-    const lexical = new Map<number, number>(), weights = new Map<string, number>(), unseen = new Set<string>(), whole = new Map<number, number>();
+    // One number for each chunk instead of a map entry: a common word touches most of the index.
+    const size = srcOf.length, passage = new Float64Array(size), whole = new Float64Array(open.length), best = new Float64Array(size), bestFile = new Float64Array(open.length), weights = new Map<string, number>(), unseen = new Set<string>();
+    let ticks = 0; const go = () => { if (o.stop && !(++ticks & 1023) && o.stop()) throw new RetrievalError('search was stopped'); };
     const q = this.#db.prepare(`SELECT doc id, sum(CASE col WHEN 'head' THEN ${HEAD_WEIGHT} ELSE 1 END) tf FROM temp.lex_term WHERE term=? GROUP BY doc`);
-    const seen = new Map<string, { id: number; tf: number }[]>();
+    const seen = new Map<string, Posting>();
     // Rows of sources this reader may not see are dropped here, before anything is counted.
-    const posting = (t: string) => { let r = seen.get(t); if (!r) seen.set(t, r = (q.all(t) as { id: number; tf: number }[]).filter((x) => open[srcOf[x.id]!])); return r; };
+    const posting = (t: string): Posting => {
+      let r = seen.get(t); if (r) return r;
+      let ids = new Int32Array(64), tfs = new Float64Array(64), n = 0;
+      for (const x of q.iterate(t)) {
+        go(); const id = x.id as number; if (!open[srcOf[id]!]) continue;
+        if (n === ids.length) { const a = new Int32Array(2 * n), b = new Float64Array(2 * n); a.set(ids); b.set(tfs); ids = a; tfs = b; }
+        ids[n] = id; tfs[n++] = x.tf as number;
+      }
+      seen.set(t, r = { ids, tfs, length: n }); return r;
+    };
     const rarity = (df: number, of: number) => Math.log(1 + (of - df + 0.5) / (df + 0.5));
     for (const t of new Set(terms(query))) {
       const rows = posting(t), idf = rarity(rows.length, n);
       weights.set(t, idf);
       if (!rows.length) unseen.add(t);
-      const best = new Map<number, number>(), bestFile = new Map<number, number>();
+      const touched: Posting[] = [], hitFiles: number[] = [];
       for (const [word, share] of [[t, 1], ...(o.related?.(t) ?? []).map((w) => [w, RELATED] as const)] as const) {
         const list = word === t ? rows : posting(word), w = share * Math.min(idf, word === t ? idf : rarity(list.length, n)), perFile = new Map<number, number>();
-        for (const r of list) {
-          const tf = r.tf, id = r.id, src = srcOf[id]!, s = (w * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lenOf[id]!) / avg));
-          if (s > (best.get(id) ?? 0)) best.set(id, s);
+        for (let k = 0; k < list.length; k++) {
+          const tf = list.tfs[k]!, id = list.ids[k]!, src = srcOf[id]!, s = (w * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lenOf[id]!) / avg));
+          if (s > best[id]!) best[id] = s;
           if (o.file) perFile.set(src, (perFile.get(src) ?? 0) + tf);
         }
-        if (o.file) { const wf = share * rarity(perFile.size, files); for (const [src, tf] of perFile) { const s = (wf * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lengths[src]!) / avgFile)); if (s > (bestFile.get(src) ?? 0)) bestFile.set(src, s); } }
+        touched.push(list);
+        if (o.file) { const wf = share * rarity(perFile.size, files); for (const [src, tf] of perFile) { const s = (wf * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lengths[src]!) / avgFile)); if (s > bestFile[src]!) { bestFile[src] = s; hitFiles.push(src); } } }
       }
-      for (const [id, s] of best) lexical.set(id, (lexical.get(id) ?? 0) + s);
-      for (const [src, s] of bestFile) whole.set(src, (whole.get(src) ?? 0) + s);
+      // Adding clears the place, so a chunk that two words share is added once.
+      for (const l of touched) for (let k = 0; k < l.length; k++) { const id = l.ids[k]!; passage[id]! += best[id]!; best[id] = 0; }
+      for (const src of hitFiles) { whole[src]! += bestFile[src]!; bestFile[src] = 0; }
     }
-    const passage = new Map(lexical);
-    if (o.file) for (const [id, s] of lexical) lexical.set(id, s + o.file * whole.get(srcOf[id]!)!);
-    const order = (m: Map<number, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, Math.max(limit * 5, 50));
-    const ranked = order(lexical);
+    const depth = Math.max(limit * 5, 50), scoreOf = (id: number) => (o.file ? passage[id]! + o.file * whole[srcOf[id]!]! : passage[id]!);
+    const lexical = new Top(depth);
+    for (let id = 0; id < size; id++) if (passage[id]! > 0) lexical.add(id, scoreOf(id));
+    const ranked = lexical.sorted();
     let final = new Map(ranked);
     if (vector) {
-      const sim = new Map<number, number>();
+      const sim = new Top(depth), want = vector.query.length * 4;
+      const row = new Float32Array(vector.query.length), raw = new Uint8Array(row.buffer);
       for (const r of this.#db.prepare('SELECT v.chunk id, v.data FROM vector v JOIN chunk c ON c.id=v.chunk WHERE v.model=? AND c.source IN (SELECT source FROM allowed)').iterate(vector.model)) {
-        const b = r.data as Uint8Array;
-        const d = new Float32Array(b.slice().buffer);
-        if (d.length !== vector.query.length) throw new RetrievalError('stored vector has another size');
-        sim.set(r.id as number, dot(vector.query, d));
+        go(); const b = r.data as Uint8Array;
+        if (b.byteLength !== want) throw new RetrievalError('stored vector has another size');
+        // The bytes of a row need not start where a number may start, so they are copied, always into the same place.
+        raw.set(b); const x = dot(vector.query, row);
+        if (!Number.isFinite(x)) throw new RetrievalError('stored vector is not made of numbers');
+        sim.add(r.id as number, x);
       }
       // Reciprocal rank fusion: the two scores are on different scales, their ranks are not.
       final = new Map();
-      for (const list of [ranked, order(sim)]) list.forEach(([id], i) => final.set(id, (final.get(id) ?? 0) + 1 / (60 + i)));
+      for (const list of [ranked, sim.sorted()]) list.forEach(([id], i) => final.set(id, (final.get(id) ?? 0) + 1 / (60 + i)));
     }
     const get = this.#db.prepare(`${HIT} WHERE c.id=?`), chosen = [...final].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit);
     if (o.deep) {
       const lead = new Set<number>(), have = new Set(chosen.map(([id]) => id)), more: [number, number][] = [];
       for (const [id] of chosen) { if (lead.size >= o.deep) break; lead.add(srcOf[id]!); }
-      for (const [id, x] of lexical) if (lead.has(srcOf[id]!) && !have.has(id)) more.push([id, vector ? 0 : x]);
+      for (let id = 0; id < size; id++) if (passage[id]! > 0 && lead.has(srcOf[id]!) && !have.has(id)) more.push([id, vector ? 0 : scoreOf(id)]);
       chosen.push(...more.sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit));
     }
-    const hits = chosen.map(([id, score]) => ({ ...toHit(get.get(id)!, score), passageScore: passage.get(id) ?? 0, fileScore: whole.get(srcOf[id]!) ?? 0 }));
+    const hits = chosen.map(([id, score]) => ({ ...toHit(get.get(id)!, score), passageScore: passage[id]!, fileScore: whole[srcOf[id]!]! }));
     const rowOf = this.#db.prepare('SELECT id, source FROM chunk WHERE chunk_id=?');
-    const scoresOf = (h: Hit) => { const r = rowOf.get(h.chunkId); return { passageScore: passage.get(r?.id as number) ?? 0, fileScore: whole.get(r?.source as number) ?? 0 }; };
+    const scoresOf = (h: Hit) => { const r = rowOf.get(h.chunkId); return { passageScore: passage[r?.id as number] ?? 0, fileScore: whole[r?.source as number] ?? 0 }; };
     return { hits, ...auth, weights, unseen, scoresOf };
   }
 
