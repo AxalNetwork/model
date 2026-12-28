@@ -1,10 +1,11 @@
 """Optional local inference worker. JSON Lines over stdin and stdout, protocol version 1.
 
 Request:  {"v": 1, "id": "...", "method": "describe" | "generate", "params": {...}}
-          With "stream": true, a backend may send pieces of the text first. It is then called as generate(params, emit).
-Piece:    {"v": 1, "id": "...", "piece": "..."}
 Response: {"v": 1, "id": "...", "ok": true, "result": {...}}
       or  {"v": 1, "id": "...", "ok": false, "error": {"code": "...", "message": "..."}}
+A generate request with "stream": true also gets pieces of the text before its response:
+          {"v": 1, "id": "...", "piece": "..."}
+The backend then gets a second argument, a function that takes one piece.
 
 Standard library only. A real backend (for example MLX, owned by issue #11) is a Python file with
 create() returning an object that has describe() and generate(params). Pass its path with --backend.
@@ -35,9 +36,11 @@ class SyntheticBackend:
             "weightsDigest": None, "quantization": None, "locality": "synthetic",
         }
 
-    def generate(self, params):
+    def generate(self, params, emit=None):
         words = params["messages"][-1]["content"].split()
         kept = words[: params["maxOutputTokens"]]
+        for i, word in enumerate(kept if emit else []):
+            emit(word if i == 0 else f" {word}")
         return {
             "requestId": params["requestId"], "text": " ".join(kept),
             "finishReason": "length" if len(kept) < len(words) else "stop",
@@ -56,7 +59,7 @@ def load_backend(name):
     return module.create()
 
 
-def handle(backend, line, send=None):
+def handle(backend, line, send=lambda message: None):
     request_id = None
     try:
         message = json.loads(line)
@@ -69,13 +72,11 @@ def handle(backend, line, send=None):
         if method == "describe":
             result = backend.describe()
         elif method == "generate":
-            if message.get("stream") is True and send is not None:
-                def emit(piece):
-                    if piece:
-                        send({"v": 1, "id": request_id, "piece": str(piece)})
-                result = backend.generate(message["params"], emit)
+            params = message["params"]
+            if params.get("stream"):
+                result = backend.generate(params, lambda piece: send({"v": 1, "id": request_id, "piece": piece}))
             else:
-                result = backend.generate(message["params"])
+                result = backend.generate(params)
         else:
             raise BackendError("ADAPTER_PROTOCOL", "unknown method")
         return {"v": 1, "id": request_id, "ok": True, "result": result}
