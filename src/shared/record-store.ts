@@ -1,5 +1,5 @@
 import { assertRecord, AxalError, canonicalize, describe, parseRecord, type ContractKind, type ContractRecord, type RecordByKind } from '@axalnetwork/engineering-contracts';
-import type { Database, Migration, Row } from './sqlite.ts';
+import { schemaState, type Database, type Migration, type Row, type SchemaState } from './sqlite.ts';
 
 const MIGRATIONS: readonly Migration[] = [{
   id: 1,
@@ -11,6 +11,8 @@ const MIGRATIONS: readonly Migration[] = [{
   CREATE INDEX records_by_task ON records (project, task_id, kind, created_at, id);
   CREATE TRIGGER records_no_update BEFORE UPDATE ON records BEGIN SELECT RAISE(ABORT, 'records are append-only'); END;`,
 }];
+
+export const recordSchema = (db: Database): SchemaState => schemaState(db, 'records', MIGRATIONS);
 
 /**
  * Append-only store for sealed records of one project. Records are validated on the way in and again

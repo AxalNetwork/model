@@ -1,0 +1,28 @@
+{
+  "id": "security-login-return",
+  "title": "A sign-in link can send people to another site",
+  "domain": "security",
+  "modeledOn": "no product file; a common mistake",
+  "task": "After signing in, a person goes to the address in the query. Some addresses that begin with a slash lead to another site. Only addresses of this site may be used, with their query and fragment. Everything else leads to /home.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/login-return.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "an address of another site leads home"
+  ],
+  "mustPassAfter": [
+    "an address of another site leads home",
+    "an address of this site is kept"
+  ],
+  "writePaths": [
+    "src/return-to.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

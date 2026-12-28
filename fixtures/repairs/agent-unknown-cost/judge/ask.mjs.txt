@@ -1,0 +1,5 @@
+/** Asks for the spending of one run. */
+export default async function ask(q, load) {
+  const { spending } = await load('src/spending.ts');
+  return spending(q.calls, q.price, q.limit);
+}

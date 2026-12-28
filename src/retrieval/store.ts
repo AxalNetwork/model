@@ -1,4 +1,4 @@
-import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision } from '../intake/index.ts';
+import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision, PDF_PARSER, type HeldPage } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
@@ -15,6 +15,7 @@ export type SourceInput = {
   sourceId: string;
   lane: Lane; scope: string; revision: string; contentDigest: string; title: string;
   reliability: number; observedAt: string; chunks: Chunk[];
+  /** For a PDF: the reader that made the passages, and the pages it held back. */ parser?: string; held?: HeldPage[];
 };
 export type Reader = {
   principal: string; purpose: string; scopes: string[]; lanes: Lane[];
@@ -69,6 +70,8 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS vector(chunk INTEGER NOT NULL REFERENCES chunk(id) ON DELETE CASCADE, model TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(chunk, model)) STRICT;
       CREATE TABLE IF NOT EXISTS answer(key TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS answer_source(key TEXT NOT NULL REFERENCES answer(key) ON DELETE CASCADE, rights_key TEXT NOT NULL, PRIMARY KEY(key, rights_key)) STRICT;
+      CREATE TABLE IF NOT EXISTS tree(revision TEXT PRIMARY KEY, rights_key TEXT NOT NULL, scope TEXT NOT NULL, paths TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS parsed(source INTEGER PRIMARY KEY REFERENCES source(id) ON DELETE CASCADE, parser TEXT NOT NULL, held TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS suspended(source_id TEXT PRIMARY KEY) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(body, head, tokenize="unicode61 remove_diacritics 0");
       ${TEMP}
@@ -134,8 +137,9 @@ export class EvidenceStore {
   get suspended(): string[] { return [...this.#suspended()].sort(); }
 
   /** What this index holds in one lane, without any text. */
-  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string; scope: string }[] {
-    return this.#db.prepare('SELECT source_id, rights_key, revision, digest, title, scope FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string, scope: r.scope as string }));
+  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string; scope: string; /** Read by an older reader. It is not served and has to be read again. */ outdated: boolean }[] {
+    const older = this.#older();
+    return this.#db.prepare('SELECT id, source_id, rights_key, revision, digest, title, scope FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string, scope: r.scope as string, outdated: older.has(r.id as number) }));
   }
   /** Removes sources that are no longer part of the approved set, with their passages, vectors and cached answers. */
   remove(lane: Lane, sourceIds: readonly string[]): number {
@@ -195,6 +199,8 @@ export class EvidenceStore {
     for (const o of old) this.#drop(o.id as number);
     const id = this.#db.prepare('INSERT INTO source(rights_key,source_id,lane,scope,revision,digest,title,reliability,observed_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(s.rightsKey, s.sourceId, s.lane, s.scope, s.revision, s.contentDigest, s.title, s.reliability, s.observedAt).lastInsertRowid;
+    // Never the text of a held page, which only a person at this machine may look at.
+    if (s.parser) this.#db.prepare('INSERT INTO parsed VALUES(?,?,?)').run(id, s.parser, JSON.stringify((s.held ?? []).map(({ page, disposition, reasons }) => ({ page, disposition, reasons }))));
     for (const c of s.chunks) {
       if (sha256(c.text) !== c.digest) throw new RetrievalError('chunk digest mismatch');
       const body = tokens(c.text), head = tokens([s.title, ...c.heading].join(' '));
@@ -205,6 +211,8 @@ export class EvidenceStore {
   #drop(source: number) {
     this.#db.prepare('DELETE FROM lex WHERE rowid IN (SELECT id FROM chunk WHERE source=?)').run(source);
     this.#db.prepare('DELETE FROM suspended WHERE source_id=(SELECT source_id FROM source WHERE id=?)').run(source);
+    // The list of files goes too, or it would show that a file was removed here.
+    this.#db.prepare("DELETE FROM tree WHERE revision=(SELECT revision FROM source WHERE id=? AND lane='code')").run(source);
     this.#db.prepare('DELETE FROM source WHERE id=?').run(source);
   }
 
@@ -229,6 +237,37 @@ export class EvidenceStore {
     return done;
   }
 
+  #olderAt = -1; #olderIds = new Set<number>();
+  /** PDFs whose passages come from another version of the reader. What was right to quote then may be held back now, so nobody gets it until it was read again. */
+  #older(): Set<number> {
+    if (this.#olderAt === this.generation) return this.#olderIds;
+    const known = this.#db.prepare("SELECT 1 FROM sqlite_master WHERE name='parsed'").get() ? 'AND s.id NOT IN (SELECT source FROM parsed WHERE parser=?)' : "AND ?<>''";
+    this.#olderIds = new Set(this.#db.prepare(`SELECT s.id FROM source s WHERE s.lane='research' AND EXISTS (SELECT 1 FROM chunk c WHERE c.source=s.id AND json_extract(c.locator,'$.kind')='page') ${known}`).all(PDF_PARSER).map((r) => r.id as number));
+    this.#olderAt = this.generation;
+    return this.#olderIds;
+  }
+  /** Pages that no answer may use, with the reason. For the reviewer, and private like the source keys in it. */
+  heldPages(): { sourceId: string; revision: string; contentDigest: string; parser: string; pages: HeldPage[] }[] {
+    return this.#db.prepare("SELECT s.source_id, s.revision, s.digest, p.parser, p.held FROM parsed p JOIN source s ON s.id=p.source WHERE p.held<>'[]' ORDER BY s.source_id").all().map((r) => ({ sourceId: r.source_id as string, revision: r.revision as string, contentDigest: r.digest as string, parser: r.parser as string, pages: JSON.parse(r.held as string) as HeldPage[] }));
+  }
+  /**
+   * Whether text taken from this file earlier may still be used: the same bytes are here, this reader may see them, and the page is not held back. Memory asks
+   * this for what it kept. `at` is the place, as in `page 3`. Without it, a file with a held page counts as not served.
+   */
+  serves(x: { key: string; file: string | null; at?: string }, f: Filter): boolean {
+    this.assertCurrent(f.ledger);
+    const memo = new Map<string, boolean>(), now = utcMs(f.now), page = /^page (\d+)$/.exec(x.at ?? '');
+    return this.#db.prepare('SELECT * FROM source WHERE rights_key=? AND digest=?').all(x.key, x.file ?? '').some((s) => this.#gate(s, f, now, memo) === 'allowed'
+      && (page ? !!this.#db.prepare("SELECT 1 FROM chunk WHERE source=? AND json_extract(locator,'$.kind')='page' AND json_extract(locator,'$.page')=?").get(s.id as number, Number(page[1])) : !this.heldPages().some((h) => h.sourceId === s.source_id && h.revision === s.revision)));
+  }
+  /** What `CodeState.document` in memory asks: the digest of the file that may be used now, if all the places are still served. */
+  documentState(f: () => Filter): (key: string, at?: readonly string[]) => string | null {
+    return (key, at = []) => {
+      const now = f(), s = this.#db.prepare("SELECT digest FROM source WHERE rights_key=? AND lane='research' ORDER BY id DESC").get(key), file = s ? (s.digest as string) : null;
+      return file && (at.length ? at.every((a) => this.serves({ key, file, at: a }, now)) : this.serves({ key, file }, now)) ? file : null;
+    };
+  }
+
   /** One source, one reader, this moment. `skip` means the question is not about this source at all. */
   #gate(s: Row, f: Filter, now: number, memo: Map<string, boolean>, held = this.#suspended()): 'allowed' | 'withheld' | 'skip' {
     if (s.lane === 'code' && s.revision !== f.commit) return 'skip';
@@ -236,6 +275,7 @@ export class EvidenceStore {
     if (f.where && !within(f.where, s)) return 'skip';
     if (!f.reader.lanes.includes(s.lane as Lane) || !f.reader.scopes.includes(s.scope as string)) return 'withheld';
     if (held.has(s.source_id as string)) return 'withheld';
+    if (s.lane === 'research' && this.#older().has(s.id as number)) return 'withheld';
     if (s.lane === 'code' && f.reader.paths && !under(f.reader.paths, s.source_id as string)) return 'withheld';
     const k = `${s.rights_key}|${s.revision}`;
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
@@ -367,11 +407,43 @@ export class EvidenceStore {
 
   /** Whether this reader can see code at this commit: any, or a file whose path ends in `path`. */
   hasCode(f: Filter, path?: string): boolean {
+    // The reason why there is none stays here: a hidden file and a missing one look the same.
     this.assertCurrent(f.ledger);
     const memo = new Map<string, boolean>(), now = utcMs(f.now), held = this.#suspended();
-    const rows = path === undefined ? this.#db.prepare("SELECT * FROM source WHERE lane='code' AND revision=? LIMIT 50").all(f.commit ?? '')
-      : this.#db.prepare("SELECT * FROM source WHERE lane='code' AND revision=? AND (source_id=? OR substr(source_id, -length(?))=?)").all(f.commit ?? '', path, `/${path}`, `/${path}`);
-    return rows.some((s) => this.#gate(s, f, now, memo, held) === 'allowed');
+    for (const s of this.#code(f.commit ?? '', path)) if (this.#gate(s, f, now, memo, held) === 'allowed') return true;
+    return false;
+  }
+  /** The files of one commit, one row at a time and without their text, so that a caller can stop at the first that fits. */
+  #code(commit: string, path?: string): Iterable<Row> {
+    const q = "SELECT source_id, rights_key, lane, scope, revision, digest, observed_at FROM source WHERE lane='code' AND revision=?";
+    return path === undefined ? this.#db.prepare(q).iterate(commit) : this.#db.prepare(`${q} AND (source_id=? OR substr(source_id, -length(?))=?)`).iterate(commit, path, `/${path}`, `/${path}`);
+  }
+
+  /** The names of all files of one commit, indexed or not. Without this list nobody can say that a file is missing. */
+  putTree(t: { commit: string; paths: readonly string[]; rightsKey: string; scope: string }, ctx: { purpose: string; now: string; ledger: LedgerEntry[] }): void {
+    this.#tx(() => {
+      this.#see(ctx.ledger); this.assertCurrent(ctx.ledger);
+      for (const use of ['indexing', 'retrieval'] as const) {
+        const v = evaluateRights(this.#decisions(t.rightsKey), ctx.ledger, { sourceKey: t.rightsKey, revision: t.commit, use, purpose: ctx.purpose, now: ctx.now });
+        if (!v.allowed) throw new RetrievalError(`indexing refused: ${v.reason}`);
+      }
+      this.#db.prepare('INSERT OR REPLACE INTO tree VALUES(?,?,?,?)').run(t.commit, t.rightsKey, t.scope, JSON.stringify(t.paths));
+      this.#bump();
+    });
+  }
+  /**
+   * Whether the commit has a file with this path or ending. `missing` needs the full list of files and a reader who may see every file of the commit.
+   * Everyone else gets `unknown`, for a hidden file just as for one that does not exist.
+   */
+  codePath(f: Filter, path: string): 'present' | 'missing' | 'unknown' {
+    if (this.hasCode(f, path)) return 'present';
+    if (!f.commit || f.where || f.reader.paths || !f.reader.lanes.includes('code')) return 'unknown';
+    const t = this.#db.prepare("SELECT 1 FROM sqlite_master WHERE name='tree'").get() && this.#db.prepare('SELECT * FROM tree WHERE revision=?').get(f.commit);
+    if (!t || !f.reader.scopes.includes(t.scope as string)) return 'unknown';
+    const memo = new Map<string, boolean>(), now = utcMs(f.now), held = this.#suspended();
+    if (!evaluateRights(this.#decisions(t.rights_key as string), f.ledger, { sourceKey: t.rights_key as string, revision: f.commit, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed) return 'unknown';
+    for (const s of this.#code(f.commit)) if (this.#gate(s, f, now, memo, held) !== 'allowed') return 'unknown';
+    return (JSON.parse(t.paths as string) as string[]).some((p) => p === path || p.endsWith(`/${path}`)) ? 'present' : 'missing';
   }
 
   /** The revision of a source that this reader may use now, or null. It does not say why there is none. */
@@ -420,6 +492,7 @@ export class EvidenceStore {
         r.sources++; r.chunks += count('SELECT count(*) n FROM chunk WHERE source=?', id); r.vectors += count('SELECT count(*) n FROM vector WHERE chunk IN (SELECT id FROM chunk WHERE source=?)', id);
         this.#drop(id);
       }
+      for (const t of this.#db.prepare('SELECT revision, rights_key FROM tree').all()) if (!this.#mayHold({ ...t, digest: '' } as never, ledger, now, memo)) this.#db.prepare('DELETE FROM tree WHERE revision=?').run(t.revision as string);
       r.remaining = gone().length + count('SELECT count(*) n FROM lex WHERE rowid NOT IN (SELECT id FROM chunk)') + count('SELECT count(*) n FROM vector WHERE chunk NOT IN (SELECT id FROM chunk)');
       this.#bump();
       return r;

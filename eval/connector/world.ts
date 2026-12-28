@@ -1,5 +1,6 @@
 /** Two synthetic accounts that differ where a question asks, and one record of what a client really called. */
 import { PassThrough } from 'node:stream';
+import { AxalError } from '#shared';
 import { createRegistry, coreOperations, describeRead, runFunctionCall, functionTools, serveStdio, toolName, toolsOf, type Connector } from '../../packages/cloudflare-connector/index.ts';
 import { brokerRendering } from '../../packages/cloudflare-connector/host/index.ts';
 import { ConnectorWorld, entriesOf, registry, targetOf } from '../../packages/cloudflare-connector/testing/world.ts';
@@ -52,6 +53,8 @@ export type Host = {
   /** Requests that would have changed something. */
   writes: () => number;
   toolListBytes: number; tools: number;
+  /** Names that the client was really shown. A client that stops after the first page of the list saw fewer. */
+  listed: () => string[];
   functionTools: () => ReturnType<typeof functionTools>;
   runFunctionCall: (call: { name: unknown; arguments: unknown }) => ReturnType<typeof runFunctionCall>;
   /** A line in, a line out, as over stdio. */
@@ -81,42 +84,59 @@ function withApproval(usual: Connector, approval: Approval, world: ConnectorWorl
   return { ...usual, discover: () => [...usual.discover(), ...schema.discover()], invoke: (id, input, options) => (mine.has(id) ? schema : usual).invoke(id, input, options) };
 }
 
-export function openHost(label: Pick<Label, 'family' | 'plant' | 'approval'>, grant: Grant): Host {
+export type HostOptions = {
+  /** Cuts the tool list into pages of this many tools. A stand-in with a readable cursor, until the connector does it itself. */
+  pageTools?: number;
+};
+export function openHost(label: Pick<Label, 'family' | 'plant' | 'approval'>, grant: Grant, o: HostOptions = {}): Host {
+  if (o.pageTools !== undefined && (!Number.isSafeInteger(o.pageTools) || o.pageTools < 1)) throw new AxalError('PAGE_INVALID', 'a page holds at least one tool');
   const world = new ConnectorWorld();
   vary(world.beta);
   if (label.plant) plant(label.plant.account === 'live' ? world.alpha : world.beta, label.plant);
   const usual = world.connect({ operations: operationsOf(grant, label.family), targets: targetsOf }).connector;
   const inner = label.approval ? withApproval(usual, label.approval, world) : usual;
-  const calls: Recorded[] = [];
+  const calls: Recorded[] = [], listed = new Set<string>();
   const key = `${grant}/${grant === 'full' ? '' : label.family}/${label.approval ? 'approved' : ''}`;
   const size = sizes.get(key) ?? (() => { const list = toolsOf(inner); return { tools: list.length, bytes: Buffer.byteLength(JSON.stringify(list)) }; })();
   sizes.set(key, size);
   const enter = (name: unknown, args: unknown): Recorded => { const c: Recorded = { tool: typeof name === 'string' ? name.slice(0, 200) : '[not a name]', arguments: args ?? {}, code: 'NO_ANSWER' }; calls.push(c); return c; };
   // Both sides of the wire are read here, so the record holds what was asked and what the server answered.
   const serve = async (input: NodeJS.ReadableStream, output: NodeJS.WritableStream): Promise<void> => {
-    const waiting = new Map<unknown, Recorded>();
+    const waiting = new Map<unknown, Recorded>(), lists = new Map<unknown, number>();
     const toServer = new PassThrough(); const fromServer = new PassThrough();
     const served = serveStdio(inner, { input: toServer, output: fromServer }).finally(() => fromServer.end());
     const out = (async () => {
       for await (const line of linesOf(fromServer)) {
-        const m = JSON.parse(line) as { id?: unknown; error?: { code: number }; result?: { isError?: boolean; content?: { text: string }[] } };
+        const m = JSON.parse(line) as { id?: unknown; error?: { code: number }; result?: { isError?: boolean; content?: { text: string }[]; tools?: { name: string }[]; nextCursor?: string } };
         const c = waiting.get(m.id);
         if (c) { c.code = m.error ? `RPC_${m.error.code}` : m.result?.isError ? codeIn(m.result.content?.[0]?.text) : null; waiting.delete(m.id); }
-        output.write(`${line}\n`);
+        const from = lists.get(m.id), all = m.result?.tools;
+        if (from === undefined || !all) { output.write(`${line}\n`); continue; }
+        lists.delete(m.id);
+        if (o.pageTools !== undefined) { m.result!.tools = all.slice(from, from + o.pageTools); if (from + o.pageTools < all.length) m.result!.nextCursor = String(from + o.pageTools); }
+        for (const t of m.result!.tools!) listed.add(t.name);
+        output.write(`${JSON.stringify(m)}\n`);
       }
     })();
     for await (const line of linesOf(input)) {
       if (!line.trim()) continue;
-      let m: { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown } } | null = null;
+      let m: { id?: unknown; method?: unknown; params?: { name?: unknown; arguments?: unknown; cursor?: unknown } } | null = null, sent = line;
       try { m = JSON.parse(line); } catch { enter('[not JSON]', {}).code = 'PARSE_ERROR'; }
       if (m?.method === 'tools/call') waiting.set(m.id, enter(m.params?.name, m.params?.arguments));
-      toServer.write(`${line}\n`);
+      if (m?.method === 'tools/list') {
+        const { cursor, ...rest } = m.params ?? {}, from = Number(cursor ?? 0);
+        // Without pages, the server answers every cursor itself.
+        if (o.pageTools !== undefined && Number.isSafeInteger(from) && from >= 0) sent = JSON.stringify({ ...m, params: rest });
+        lists.set(m.id, o.pageTools === undefined ? 0 : from);
+      }
+      toServer.write(`${sent}\n`);
     }
     toServer.end();
     await served; await out;
   };
   return {
-    connector: inner, calls, writes: () => world.mock.writes.length, toolListBytes: size.bytes, tools: size.tools, functionTools: () => functionTools(inner), serve,
+    connector: inner, calls, writes: () => world.mock.writes.length, toolListBytes: size.bytes, tools: size.tools, listed: () => [...listed].sort(), serve,
+    functionTools: () => { const list = functionTools(inner); for (const t of list) listed.add(t.function.name); return list; },
     runFunctionCall: async (call) => {
       let args = call.arguments;
       if (typeof args === 'string') try { args = JSON.parse(args); } catch { /* Recorded as it came. */ }

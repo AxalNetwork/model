@@ -6,7 +6,7 @@ published, and no license has been granted: both packages are `private` and `UNL
 | Package | Version | Contains | Depends on |
 | --- | --- | --- | --- |
 | `@axalnetwork/engineering-contracts` | 1.0.0 | errors, time, canonical JSON, digests, schema compilation, secret scan | `ajv` 8.20.0 |
-| `@axalnetwork/cloudflare-connector` | 3.0.0 | three entry points, see below | the contracts, exactly 1.0.0 |
+| `@axalnetwork/cloudflare-connector` | 4.0.0 | three entry points, see below | the contracts, exactly 1.0.0 |
 
 They need Node 22.24 or 24. The contracts are packed by `scripts/pack.ts` of the repository, so both ways to
 build them give the same bytes.
@@ -33,7 +33,7 @@ them in `package.json`:
 ```json
 { "dependencies": {
   "@axalnetwork/engineering-contracts": "file:../packages/axalnetwork-engineering-contracts-1.0.0.tgz",
-  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-3.0.0.tgz"
+  "@axalnetwork/cloudflare-connector": "file:../packages/axalnetwork-cloudflare-connector-4.0.0.tgz"
 } }
 ```
 
@@ -50,15 +50,15 @@ gives it a transport.
 | `authorization` | who may read what | `host/engine-port.ts`, on the policy engine | none, write your own |
 | `credentials` | which token, and whether it is verified | | `CredentialHost` with `commandVault` |
 | `rendering` | how a model sees untrusted data | `brokerRendering` in `host/index.ts` | none, write your own |
-| `rate` | how fast | | `MemoryRate`, `SharedState` |
+| `rate` | how many requests may go out in a window | | `SharedState` for a host, `MemoryRate` for one process. Both need a [rate policy](security.md#rate) |
 | `audit` | where entries go | the log of the policy engine | the authorization port |
 | `budget` | how many requests a grant may send, and what they may cost | `ledgerBudget` in `host/ledger-port.ts`, on the ledger of #12 | `RequestQuota`, for requests only |
 | `rest`, `graphql` | the network | | `createHttpTransport({ fetch })` |
 | `clock`, `cursorKey`, `profile` | time, cursors, scope | [host.ts](../examples/host.ts) | `systemClock` in the contracts |
 
-There is no default for authorization, budget or rendering. Without them, the connector does not start.
+There is no default for authorization, budget, rate or rendering. Without them, the connector does not start.
 
-The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
+To add it to a project of your own, follow [Integration](integration.md). The examples [app.mts](../examples/consumer/app.mts) and [server.mts](../examples/consumer/server.mts) show an
 application and an MCP server in another repository. The test kit is synthetic: never use
 `SyntheticAuthorization` with a real token.
 
@@ -68,6 +68,8 @@ application and an MCP server in another repository. The test kit is synthetic: 
 the types, runs both examples, and compares tool schemas and the answers of every operation in seven
 situations with this repository. It also checks that no file names a path of the repository or holds a secret,
 that two builds of one tree are equal, and that only the three entry points can be imported.
+
+`testing/second-project.test.ts` does the same for a project with its own name, accounts, rules and state files.
 
 ## Before a release
 
