@@ -4,7 +4,7 @@ import { conflictBetween, environments, verifyClaim, type Citation, type Claim, 
 import type { Embedder, Reranker } from './embed.ts';
 import { relatedFor } from './expand.ts';
 import { DEFAULT_STRATEGY, find, type Strategy } from './find.ts';
-import type { CodeGraph } from './graph.ts';
+import { pinGraph, type CodeGraph } from './graph.ts';
 import { closest, disagree, elsewhere } from './about.ts';
 import { windowFor } from './quote.ts';
 import { certainty, CROWD, documentCertainty, givesAmount, MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, NO_CROWD, answersInForm } from './rank.ts';
@@ -37,7 +37,7 @@ export type AskOptions = {
 };
 /** Clock and ledger are read each time, so a later check sees what changed in between. */
 export const filterOf = (o: AskOptions): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), ...(o.where ? { where: o.where } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
-export const POLICY = 'ask/5';
+export const POLICY = 'ask/7';
 
 const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|did (?:the|our) (?:last|latest|most recent)|so far (?:this|today)|is there (?:an?|any) (?:open|ongoing|active)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b|\bnow\s*\?\s*$/i;
 /** Asks how to do or check something, which a document can answer even when it is about a running system. */
@@ -76,8 +76,10 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return abstain('revocation_state_unavailable'); }
 
   const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? [MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY];
-  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: !!o.graph, rerank: o.reranker?.model ?? null, max: o.maxClaims ?? 3 });
-  if (o.useCache !== false) {
+  // Before the cache is looked at, so that a graph which would be refused is refused for a kept answer too.
+  const pinned = o.graph ? pinGraph(o.graph, o.commit) : null, useCache = o.useCache !== false && (!pinned || pinned.identity !== null);
+  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker?.model ?? null, max: o.maxClaims ?? 3 });
+  if (useCache) {
     const hit = o.store.cached(key) as Answer | undefined;
     // A cached answer that no longer passes is dropped, and the question is asked afresh.
     const still = hit && release(hit, o, filter);
@@ -85,7 +87,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (still) { try { return { ...still, notes: [...new Set([...still.notes.filter((n) => !AGE.has(n)), ...signsOfAge(still.claims, o, filter())])].sort() }; } catch { return abstain('revocation_state_unavailable'); } }
   }
 
-  const { candidates: all, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(o.graph ? { graph: o.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
+  const { candidates: all, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(pinned ? { graph: pinned.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
+  pinned?.steady();
   const live = needsLive(question);
   // A document that says it was replaced or never approved cannot answer, and it does not count in the ranking either. It stays a place to look.
   const standing = all.map((c) => o.store.standing(c.hit)), first = standing[0] ?? 'current', valid = all.filter((_, i) => standing[i] === 'current'), listed = valid.length ? valid : all;
@@ -178,7 +181,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const answer: Answer = { status: 'answered', question, answer: claims.map((c, i) => `${c.text} [${i + 1}]`).join('\n'), claims, conflicts, reason: null, notes: [...notes].sort(), certainty: sure, leads: [] };
   const out = release(answer, o, filter);
   if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
-  if (o.useCache !== false) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
+  pinned?.steady();
+  if (useCache) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
   return out;
 }
 
