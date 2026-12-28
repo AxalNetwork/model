@@ -23,7 +23,8 @@ function start(folder: string, name: string, limits: readonly number[]) {
   let left = '', id = 0, errors = '';
   const over = new Promise<void>((resolve) => { child.on('close', () => { for (const done of waiting.values()) done({ code: 'ENDED', next: null }); resolve(); }); });
   child.stdin.on('error', () => {});
-  child.stderr.on('data', (d) => { errors += String(d); });
+  // The server says how its credential check went once it is up.
+  const ready = new Promise<void>((resolve) => { child.stderr.on('data', (d) => { errors += String(d); if (errors.includes('\n')) resolve(); }); void over.then(resolve); });
   child.stdout.on('data', (d) => {
     const parts = (left + String(d)).split('\n'); left = parts.pop() ?? '';
     for (const p of parts) {
@@ -40,7 +41,7 @@ function start(folder: string, name: string, limits: readonly number[]) {
   /** Follows pages, and begins again after an error, until it has asked `times` or the budget is clearly used up. */
   const work = async (times: number): Promise<string[]> => { const codes: string[] = []; for (let cursor: string | null = null; codes.length < times && codes.at(-1) !== 'ENDED' && codes.slice(-3).filter((c) => c === 'BUDGET_EXHAUSTED').length < 3;) { const a: Answer = await ask(cursor); codes.push(a.code); cursor = a.next; } return codes; };
   open.add(child); void over.then(() => open.delete(child));
-  return { work, kill: () => { child.kill('SIGKILL'); return over; }, end: () => { child.stdin.end(); return over; }, errors: () => errors };
+  return { work, ready, kill: () => { child.kill('SIGKILL'); return over; }, end: () => { child.stdin.end(); return over; }, errors: () => errors };
 }
 const logged = (folder: string, kind: string): number => (existsSync(join(folder, 'provider.log')) ? readFileSync(join(folder, 'provider.log'), 'utf8').split('\n').filter((l) => l.startsWith(`${kind} `)).length : 0);
 async function inFolder(run: (folder: string) => Promise<void>): Promise<void> { const folder = mkdtempSync(join(tmpdir(), 'connector-shared-')); try { await run(folder); } finally { for (const c of open) c.kill('SIGKILL'); rmSync(folder, { recursive: true, force: true }); } }
@@ -48,6 +49,8 @@ async function inFolder(run: (folder: string) => Promise<void>): Promise<void> {
 test('servers that read, repeat, are killed and start again never send more than one limit allows', () => inFolder(async (folder) => {
   const READS = 60, CHECKS = 5, limits = [READS, CHECKS];
   const first = ['a', 'b', 'c'].map((n) => start(folder, n, limits));
+  // One that is killed while it starts can lose its check in the same way as a read, so all are up first.
+  await Promise.all(first.map((s) => s.ready));
   const running = first.map((s) => s.work(100));
   while (logged(folder, 'read') < 15) await new Promise((r) => setTimeout(r, 2));
   // Two die in the middle of their work, and others take their place.
