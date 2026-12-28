@@ -1,5 +1,5 @@
 import { digestOf, parseUtc, type Clock } from '#shared';
-import { isStale, type Observation, type Unit } from '../observations/index.ts';
+import { examineReadings, isStale, type Conflict, type Observation, type Unit } from '../observations/index.ts';
 
 /**
  * One rule for one number. `limit` compares with a fixed value, `baseline` with the median of earlier
@@ -28,6 +28,8 @@ export type Verdict = {
   state: 'anomaly' | 'normal' | 'unknown';
   reason: string; value: number | null; expected: number | null; /** The value from which this is an anomaly, `minimum` included. Null when it could not be worked out. */ threshold: number | null; unit: Unit;
   window: Observation['window']; evidence: Observation[];
+  /** Contradictions that name a piece of this evidence. The verdict still warns, and it proves neither health nor recovery. */
+  contested: Conflict['code'][];
 };
 
 export const RULES: readonly DetectionRule[] = [
@@ -46,8 +48,6 @@ export const RULES: readonly DetectionRule[] = [
   { id: 'storage.growth', signal: 'r2.storage', metric: 'payload_bytes', also: [{ signal: 'd1.storage', metric: 'database_bytes' }], labels: {}, kind: 'baseline', threshold: 1.5, minimum: 1_000_000_000, history: 5 },
 ];
 
-const sameResource = (a: Observation['resource'], b: Observation['resource']): boolean => a.account === b.account && a.alias === b.alias && a.environment === b.environment;
-const same = (o: Observation, r: Pick<DetectionRule, 'signal' | 'metric' | 'labels'>, at: Observation['resource']): boolean => o.signal === r.signal && o.metric === r.metric && sameResource(o.resource, at) && JSON.stringify(Object.entries(o.labels).sort()) === JSON.stringify(Object.entries(r.labels).sort());
 const median = (list: number[]): number => { const s = [...list].sort((a, b) => a - b); const m = s.length / 2; return Number.isInteger(m) ? ((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2 : s[Math.floor(m)] ?? 0; };
 /** Fewer stored events than this cannot carry an estimate. */
 const MIN_STORED = 10;
@@ -55,25 +55,58 @@ const MIN_STORED = 10;
 const MAX_LAG_WINDOWS = 3;
 const MIN_LAG_MS = 3 * 3_600_000;
 
-/** Judges the newest window of each resource. Older observations are only a baseline. */
-export function detect(observations: readonly Observation[], clock: Clock, rules: readonly DetectionRule[] = RULES): Verdict[] {
-  return rules.flatMap(({ also, ...first }) => [first, ...(also ?? []).map((o) => ({ ...first, ...o }))]).flatMap((rule) => {
-    const resources = [...new Map(observations.filter((o) => o.signal === rule.signal).map((o) => [`${o.resource.account}/${o.resource.alias}/${o.resource.environment}`, o.resource] as const)).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, r]) => r);
-    return resources.flatMap((resource) => {
-      const mine = observations.filter((o) => same(o, rule, resource)).sort((a, b) => (a.window.to < b.window.to ? -1 : a.window.to > b.window.to ? 1 : a.freshness.readAt < b.freshness.readAt ? -1 : 1));
-      const now = mine.at(-1);
-      if (!now) return [];
-      const earlier = mine.slice(0, -1).filter((o) => o.window.to <= now.window.from);
-      const verdict = judge(rule, now, earlier, observations, clock);
-      // A second read of the same window that said "too much" is not outvoted by a later "all is well".
-      const other = verdict.state === 'normal' ? mine.slice(0, -1).filter((o) => o.window.from === now.window.from && o.window.to === now.window.to).find((o) => judge(rule, o, earlier, observations, clock).state === 'anomaly') : undefined;
-      return [other ? { ...verdict, state: 'unknown' as const, reason: 'CONFLICTING', evidence: [...verdict.evidence, other] } : verdict];
-    });
-  });
+const labelText = (labels: Observation['labels']): string => JSON.stringify(Object.entries(labels).sort(([a], [b]) => (a < b ? -1 : 1)));
+const placeOf = (r: Observation['resource']): string => JSON.stringify([r.account, r.alias, r.environment]);
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Every reading, filed once under what a rule asks for. */
+class Readings {
+  readonly #series = new Map<string, Observation[]>(); readonly #totals = new Map<string, Observation[]>(); readonly #places = new Map<string, Map<string, Observation['resource']>>();
+  readonly #contested = new Map<string, Set<Conflict['code']>>();
+  constructor(all: readonly Observation[]) {
+    const file = <T>(m: Map<string, T[]>, key: string, o: T): void => { const list = m.get(key); if (list) list.push(o); else m.set(key, [o]); };
+    for (const o of all) {
+      const place = placeOf(o.resource); const labels = labelText(o.labels);
+      file(this.#series, `${o.signal} ${o.metric} ${labels} ${place}`, o); if (labels === '[]') file(this.#totals, this.#total(o, o.metric), o);
+      const places = this.#places.get(o.signal) ?? new Map<string, Observation['resource']>(); this.#places.set(o.signal, places); if (!places.has(place)) places.set(place, o.resource);
+    }
+    // Old before new, and at one instant by identifier, so the order of arrival decides nothing.
+    for (const list of this.#series.values()) list.sort((a, b) => compare(a.window.to, b.window.to) || compare(a.window.from, b.window.from) || compare(a.freshness.readAt, b.freshness.readAt) || compare(a.id, b.id));
+    for (const c of examineReadings(all).conflicts) if (c.certainty === 'contradiction') for (const id of c.observations) this.#contested.set(id, (this.#contested.get(id) ?? new Set()).add(c.code));
+  }
+  #total(o: Observation, metric: string): string { return `${o.signal} ${metric} ${placeOf(o.resource)} ${o.window.from} ${o.window.to} ${o.freshness.readAt}`; }
+  resources(signal: string): Observation['resource'][] { return [...(this.#places.get(signal) ?? [])].sort(([a], [b]) => compare(a, b)).map(([, r]) => r); }
+  series(rule: Pick<DetectionRule, 'signal' | 'metric' | 'labels'>, at: Observation['resource']): readonly Observation[] { return this.#series.get(`${rule.signal} ${rule.metric} ${labelText(rule.labels)} ${placeOf(at)}`) ?? []; }
+  /** The totals of the same read. */
+  totals(o: Observation, metric: string): readonly Observation[] { return this.#totals.get(this.#total(o, metric)) ?? []; }
+  contested(evidence: readonly Observation[]): Conflict['code'][] { return [...new Set(evidence.flatMap((o) => [...(this.#contested.get(o.id) ?? [])]))].sort(compare); }
 }
 
-function judge(rule: DetectionRule, now: Observation, earlier: Observation[], all: readonly Observation[], clock: Clock): Verdict {
-  const say = (state: Verdict['state'], reason: string, expected: number | null = null, more: Observation[] = []): Verdict => ({ rule: rule.id, ruleDigest: digestOf(rule), kind: rule.kind, signal: rule.signal, metric: rule.metric, account: now.resource.account, resource: now.resource.alias, resourceKind: now.resource.kind, environment: now.resource.environment, state, reason, value: now.value.state === 'observed' ? now.value.value : now.value.lowerBound, expected, threshold: expected === null ? null : rule.kind === 'baseline' ? Math.max(expected + rule.minimum, expected * rule.threshold) : Math.max(expected, rule.minimum), unit: now.unit, window: now.window, evidence: [now, ...more] });
+/** Judges the newest window of each resource. Older observations are only a baseline. */
+export function detect(observations: readonly Observation[], clock: Clock, rules: readonly DetectionRule[] = RULES): Verdict[] {
+  const readings = new Readings(observations);
+  return rules.flatMap(({ also, ...first }) => [first, ...(also ?? []).map((o) => ({ ...first, ...o }))]).flatMap((rule) => readings.resources(rule.signal).flatMap((resource) => {
+    const mine = readings.series(rule, resource); const now = mine.at(-1);
+    if (!now) return [];
+    let base: number | null | undefined; const earlier = (): number | null => (base === undefined ? base = usual(mine.filter((o) => o.window.to <= now.window.from), now.window, rule.history ?? 5) : base); const settle = (v: Judged): Verdict => ({ ...v, contested: readings.contested(v.evidence) });
+    const verdict = judge(rule, now, earlier, readings, clock); const others = mine.slice(0, -1).filter((o) => o.window.from === now.window.from && o.window.to === now.window.to);
+    const conflicting = (other: Observation): Verdict => settle({ ...verdict, state: 'unknown', reason: 'CONFLICTING', evidence: [...verdict.evidence, other] });
+    // Two answers of one instant have no newer one, so neither is believed.
+    const twin = others.find((o) => o.freshness.readAt === now.freshness.readAt && judge(rule, o, earlier, readings, clock).state !== verdict.state); if (twin) return [conflicting(twin)];
+    // A second read of the same window that said "too much" is not outvoted by a later "all is well".
+    const other = verdict.state === 'normal' ? others.find((o) => judge(rule, o, earlier, readings, clock).state === 'anomaly') : undefined;
+    return [other ? conflicting(other) : settle(verdict)];
+  }));
+}
+
+type Judged = Omit<Verdict, 'contested'>;
+/** The median of earlier windows of the same length, or null when too few are known. A window that was read twice counts once, with its newest read. */
+function usual(earlier: readonly Observation[], now: Observation['window'], needed: number): number | null {
+  const length = (w: Observation['window']): number => Date.parse(w.to) - Date.parse(w.from); const windows = new Map(earlier.map((o) => [`${o.window.from}/${o.window.to}`, o]));
+  const known = [...windows.values()].flatMap((o) => (o.value.state === 'observed' && length(o.window) === length(now) ? [o.value.value] : []));
+  return known.length < needed ? null : median(known);
+}
+function judge(rule: DetectionRule, now: Observation, baseline: () => number | null, readings: Readings, clock: Clock): Judged {
+  const say = (state: Verdict['state'], reason: string, expected: number | null = null, more: Observation[] = []): Judged => ({ rule: rule.id, ruleDigest: digestOf(rule), kind: rule.kind, signal: rule.signal, metric: rule.metric, account: now.resource.account, resource: now.resource.alias, resourceKind: now.resource.kind, environment: now.resource.environment, state, reason, value: now.value.state === 'observed' ? now.value.value : now.value.lowerBound, expected, threshold: expected === null ? null : rule.kind === 'baseline' ? Math.max(expected + rule.minimum, expected * rule.threshold) : Math.max(expected, rule.minimum), unit: now.unit, window: now.window, evidence: [now, ...more] });
   if (isStale(now, clock)) return say('unknown', 'STALE');
   const ended = clock.nowMs() - parseUtc(now.window.to);
   if (ended > Math.max(MIN_LAG_MS, MAX_LAG_WINDOWS * (parseUtc(now.window.to) - parseUtc(now.window.from)))) return say('unknown', 'WINDOW_TOO_OLD');
@@ -86,17 +119,14 @@ function judge(rule: DetectionRule, now: Observation, earlier: Observation[], al
   const thin = now.sampling.state === 'sampled' && value / now.sampling.interval < MIN_STORED;
   if (rule.kind === 'limit') return value >= Math.max(rule.threshold, rule.minimum) ? (thin ? say('unknown', 'SAMPLE_TOO_SMALL', rule.threshold) : say('anomaly', 'OVER_LIMIT', rule.threshold)) : say('normal', 'WITHIN_LIMIT', rule.threshold);
   if (rule.kind === 'share') {
-    const total = all.find((o) => o.signal === rule.signal && o.metric === rule.of && sameResource(o.resource, now.resource) && Object.keys(o.labels).length === 0 && o.window.from === now.window.from && o.window.to === now.window.to && o.freshness.readAt === now.freshness.readAt);
+    const [total, ...rest] = readings.totals(now, rule.of ?? '');
+    if (total && rest.some((o) => o.value.state !== total.value.state || (o.value.state === 'observed' && total.value.state === 'observed' && o.value.value !== total.value.value))) return say('unknown', 'CONFLICTING', null, [total, ...rest]);
     if (!total || total.value.state !== 'observed' || total.value.value === 0) return say('unknown', 'TOTAL_UNKNOWN');
     const limit = total.value.value * rule.threshold;
     if (value < rule.minimum || value < limit) return say('normal', 'WITHIN_LIMIT', limit, [total]);
     return thin ? say('unknown', 'SAMPLE_TOO_SMALL', limit, [total]) : say('anomaly', 'SHARE_OVER_LIMIT', limit, [total]);
   }
-  // One value for each window, so a window that was read twice does not count twice.
-  const windows = new Map(earlier.map((o) => [`${o.window.from}/${o.window.to}`, o]));
-  const known = [...windows.values()].flatMap((o) => (o.value.state === 'observed' && Date.parse(o.window.to) - Date.parse(o.window.from) === Date.parse(now.window.to) - Date.parse(now.window.from) ? [o.value.value] : []));
-  if (known.length < (rule.history ?? 5)) return say('unknown', 'TOO_LITTLE_HISTORY');
-  const expected = median(known);
+  const expected = baseline(); if (expected === null) return say('unknown', 'TOO_LITTLE_HISTORY');
   if (value - expected < rule.minimum || value < expected * rule.threshold) return say('normal', 'NEAR_BASELINE', expected);
   return thin ? say('unknown', 'SAMPLE_TOO_SMALL', expected) : say('anomaly', 'OVER_BASELINE', expected);
 }

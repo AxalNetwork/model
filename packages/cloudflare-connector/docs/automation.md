@@ -81,6 +81,45 @@ incident at `verifying`, besides those of `bindVersion` in [observations](observ
 A release regression is named only if the version just before was measured as normal. If a deployment in between was
 never measured, no version is blamed.
 
+## What may be said about an incident
+
+`reasonAbout` puts everything that is known about one incident into one record, `axal.incident-reasoning/1`. Each
+statement has one of five kinds:
+
+| Kind | It means |
+| --- | --- |
+| `observed` | A number or a change that was read |
+| `possible_explanation` | It was close in time. `limits` says why no more is claimed |
+| `supported_correlation` | Every alarm was normal before it and bad after it, all lists were read, and nothing else fits |
+| `verified_recovery` | Later evidence shows that every alarm is normal |
+| `missing_evidence` | What could change the answer |
+
+No kind says that something was the cause, and `cause` is always `not_established`. A change during the incident is
+only `observed`, because it is too late to explain the start.
+
+| Limit | Why it is only possible |
+| --- | --- |
+| `ANOTHER_CHANGE_FITS_TOO` | Two changes fit equally well |
+| `NOT_EVERYTHING_WAS_READ` | A list is missing, too short or too old |
+| `NOT_SHOWN_NORMAL_BEFORE` | An alarm has no usable reading from before the change |
+| `TIME_UNCLEAR` | The change could lie in the first bad window |
+| `ALREADY_BAD_BEFORE`, `NORMAL_UNDER_THIS_VERSION`, `NORMAL_AFTER_THE_CHANGE`, `SAME_VERSION` | The numbers speak against it |
+
+Readings without a rule, such as the operations of KV and R2, go in as `context`. They are told and never judged.
+Whenever a D1 database is involved, the record says that its failed queries cannot be read.
+
+```ts
+const record = reasonAbout({ project, incident, verdicts, before, topology, releases, infrastructure, context, recovery });
+```
+
+**Contradictory evidence.** `Verdict.contested` names the contradictions of `examineReadings` in the evidence of a
+verdict. An anomaly still warns. A normal verdict with contested evidence gives `EVIDENCE_CONFLICTS`: the incident stays
+open, and the service is not called healthy. The next window without a contradiction can prove both. Two different
+answers of one instant are `CONFLICTING`.
+
+`testing/reasoned-incidents.ts` has 19 authored cases over Workers, queues, D1, KV, R2 and Workflows. The author of the
+rules wrote the answers, so they are no independent evaluation.
+
 ## Records for the incident engine
 
 `handOver` turns each verdict into `axal.resource-observation/1` and gives it to a port. Session 03 owns that record and

@@ -1,5 +1,5 @@
 import { parseUtc, type Clock } from '#shared';
-import { bindVersion, isStale, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
+import { bindVersion, examineReadings, isStale, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
 import { alarmKey, type Incident } from './classify.ts';
 import type { Verdict } from './detect.ts';
 
@@ -26,7 +26,7 @@ export function recoveryOf(incident: Incident, verdicts: readonly Verdict[], at:
     const newest = later.filter((v) => v.window.to === later[0]?.window.to);
     const [state, reason]: [AlarmAnswer['state'], string | null] = newest.length === 0 ? ['unknown', 'NO_LATER_WINDOW']
       : newest.some((v) => v.evidence.length === 0) ? ['unknown', 'NO_EVIDENCE'] : newest.some((v) => v.evidence.some((o) => isStale(o, at.clock))) ? ['unknown', 'EVIDENCE_STALE']
-        : newest.some((v) => v.state === 'anomaly') ? ['anomaly', 'STILL_BAD'] : newest.every((v) => v.state === 'normal') ? ['normal', null] : ['unknown', newest.find((v) => v.state === 'unknown')?.reason ?? 'UNKNOWN'];
+        : newest.some((v) => v.state === 'anomaly') ? ['anomaly', 'STILL_BAD'] : newest.some((v) => v.contested.length > 0) || contradicts(newest) ? ['unknown', 'EVIDENCE_CONFLICTS'] : newest.every((v) => v.state === 'normal') ? ['normal', null] : ['unknown', newest.find((v) => v.state === 'unknown')?.reason ?? 'UNKNOWN'];
     return { verdicts: newest, answer: { alarm: alarmKey(a), state, reason, windowFrom: newest[0]?.window.from ?? null, windowTo: newest[0]?.window.to ?? null } };
   });
   const alarms = answers.map((a) => a.answer); const reasons = alarms.flatMap((a) => (a.reason === null ? [] : [`${a.alarm}: ${a.reason}`]));
@@ -35,6 +35,8 @@ export function recoveryOf(incident: Incident, verdicts: readonly Verdict[], at:
   const state = alarms.some((a) => a.state === 'anomaly') ? 'not_recovered' : alarms.length > 0 && alarms.every((a) => a.state === 'normal') && release.state !== 'unbound' ? 'recovered' : 'unproven';
   return { state, alarms, release, reasons: reasons.sort(), cause: 'not_established' };
 }
+/** Verdicts can come from separate looks, so their evidence is compared once more together. */
+const contradicts = (list: readonly Verdict[]): boolean => examineReadings(list.flatMap((v) => v.evidence)).conflicts.some((c) => c.certainty === 'contradiction');
 function releaseOf(verdicts: readonly Verdict[], history: ReleaseHistory | undefined, startedAt: string, clock: Clock): Exclude<Recovery['release'], { state: 'not_needed' }> {
   const no = (reason: string): Recovery['release'] & { state: 'unbound' } => ({ state: 'unbound', reason });
   if (!history) return no('history_unknown');
