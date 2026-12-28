@@ -1,5 +1,6 @@
 import { AxalError, compileSchema, digestOf, isUtc, scanValue, type Sha256Digest } from '#shared';
 import { SPECIALTIES, SPECIALTY_RULES, type Specialty } from '../../src/inference/index.ts';
+import { loadGates, type Gate, type ProfileResult } from '../../eval/spec/index.ts';
 import type { Evidence } from './evidence.ts';
 import type { Scorecard } from './scorecard.ts';
 
@@ -11,6 +12,7 @@ export type ResultRef = {
   cardDigest: Sha256Digest; reportDigest: Sha256Digest; trialsDigest: Sha256Digest; origin: 'measured' | 'synthetic';
   cases: number; accepted: number; gatesPassed: boolean; contaminatedTrials: number; costPerAcceptedMicros: number | null;
   measuredAt: string; expiresAt: string; producedBy: string; controller: string; rights: { decisionId: string; expiresAt: string | null } | null;
+  /** The profile whose gates were used, and when the run began. Absent: the general gates. */ gateProfile?: { digest: Sha256Digest; startedAt: string };
 };
 /** Somebody looked at exactly this result. `subject` is `resultDigest`. */
 export type ResultReview = { reviewId: string; subject: Sha256Digest; by: string; controller: string; verdict: 'accepted' | 'rejected'; at: string };
@@ -43,10 +45,12 @@ const id = { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,119}$' }, actor = 
 const digest = { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, time = { type: 'string', minLength: 24, maxLength: 24 };
 const count = { type: 'integer', minimum: 0 }, decisionId = { type: 'string', pattern: '^[A-Za-z0-9_-]{1,120}$' }, orNull = (s: object): object => ({ anyOf: [{ type: 'null' }, s] });
 const specialty = { enum: [...SPECIALTIES] };
-const RESULT = closed({
+const RESULT_FIELDS = {
   resultId: id, modelId: id, modelDigest: digest, runtime: closed({ name: id, version: id }), hardwareTier: id, specialty, split: id, packDigest: digest, gatesRevision: count, cardDigest: digest, reportDigest: digest, trialsDigest: digest,
   origin: { enum: ['measured', 'synthetic'] }, cases: { type: 'integer', minimum: 1 }, accepted: count, gatesPassed: { type: 'boolean' }, contaminatedTrials: count, costPerAcceptedMicros: orNull(count), measuredAt: time, expiresAt: time, producedBy: actor, controller: actor, rights: orNull(closed({ decisionId, expiresAt: orNull(time) })),
-});
+};
+// `gateProfile` came later, so older results stay valid without it.
+const RESULT = { ...closed(RESULT_FIELDS), properties: { ...RESULT_FIELDS, gateProfile: closed({ digest, startedAt: time }) } };
 const inputIssues = compileSchema(closed({
   schemaVersion: { const: 'axal.readiness-input/1' }, asOf: time, context: { enum: ['published', 'draft', 'test'] }, gatesRevision: count, models: list(closed({ modelId: id, digest })), packs: list(closed({ digest, state: { enum: ['accepted', 'spent'] } })),
   results: list(RESULT), reviews: list(closed({ reviewId: decisionId, subject: digest, by: actor, controller: actor, verdict: { enum: ['accepted', 'rejected'] }, at: time })),
@@ -62,7 +66,7 @@ export function parseReadiness(value: unknown): ReadinessInput {
   if (issues.length) bad(`${issues[0]!.path} ${issues[0]!.message}`);
   if (scanValue(value).length) bad('a value looks like a secret or a private reference');
   const v = value as ReadinessInput;
-  const times = [v.asOf, ...v.results.flatMap((r) => [r.measuredAt, r.expiresAt, r.rights?.expiresAt ?? v.asOf]), ...v.reviews.map((r) => r.at), ...v.decisions.flatMap((d) => [d.at, d.expiresAt]), ...v.withdrawals.map((w) => w.at)];
+  const times = [v.asOf, ...v.results.flatMap((r) => [r.measuredAt, r.expiresAt, r.rights?.expiresAt ?? v.asOf, r.gateProfile?.startedAt ?? v.asOf]), ...v.reviews.map((r) => r.at), ...v.decisions.flatMap((d) => [d.at, d.expiresAt]), ...v.withdrawals.map((w) => w.at)];
   if (!times.every(isUtc)) bad('a time is not a UTC time');
   if (!unique(v.results.map((r) => r.resultId)) || !unique(v.reviews.map((r) => r.reviewId)) || !unique(v.decisions.map((d) => d.decisionId)) || !unique(v.models.map((m) => m.modelId)) || !unique(v.packs.map((p) => p.digest))) bad('something is listed twice');
   if (v.results.some((r) => r.accepted > r.cases)) bad('more cases were accepted than asked');
@@ -77,6 +81,7 @@ const NEXT: Record<string, string> = {
   GATES_FAILED: 'A better model or setup, and a new run', REVIEW_REJECTED: 'A new run after the objections of the reviewer', SYNTHETIC: 'A run with a real model', NOT_THE_SEALED_SPLIT: 'A run on the sealed split', PACK_NOT_ACCEPTED: 'A sealed set that somebody independent accepted',
   PACK_SPENT: 'A new sealed set', TRIALS_CONTAMINATED: 'A new run without contact to the answers', COST_UNKNOWN: 'The full cost of each attempt', GATES_CHANGED: 'A new run against the gates in force', DUPLICATE_RUN: 'One entry for each run', MODEL_CHANGED: 'A run with the registered model',
   DATES_CONTRADICT: 'A correct record of the run', CONTRADICTED: 'A new sealed set, because this model failed on this one', REVIEW_TOO_EARLY: 'A review after the run', DECISION_TOO_EARLY: 'A decision after the review',
+  GATES_NOT_APPROVED: 'A person who approves the gates of this work with a signature, and then a run',
   MEASURED_LATER: 'A snapshot that is newer than the run', REVIEW_MISSING: 'A review of exactly this result', REVIEWER_NOT_INDEPENDENT: 'A reviewer with another controller', NOT_VERIFIED: 'A host that can check the signature',
   DECISION_MISSING: 'The decision of a person for this model, use and class of machine', DECISION_EXPIRED: 'A new decision', DECISION_OF_ANOTHER_USE: 'A decision for this model, use and class of machine', DECIDER_NOT_INDEPENDENT: 'A decision by somebody who did not produce the result',
 };
@@ -85,6 +90,8 @@ const FIRST = ['A rights decision for a candidate model', 'A sealed set that som
 export type ReadinessOptions = {
   /** Whether a review or a decision was really signed by the one it names. Without an answer none of them counts. */
   isAuthentic?: (kind: 'review' | 'decision', value: ResultReview | QualificationDecision) => boolean;
+  /** Whether a person signed the gates of this result before the run began. Without an answer a result with its own gates does not count. */
+  gatesApproved?: (value: ResultRef) => boolean;
 };
 /**
  * One projection for JSON and for Markdown. It reads its input only: no clock, no network, no registry. The order of the input
@@ -93,6 +100,7 @@ export type ReadinessOptions = {
 export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
   const v = parseReadiness(value);
   const authentic = (kind: 'review' | 'decision', x: ResultReview | QualificationDecision): boolean => { try { return o.isAuthentic?.(kind, structuredClone(x)) === true; } catch { return false; } };
+  const approved = (r: ResultRef): boolean => { try { return o.gatesApproved?.(structuredClone(r)) === true; } catch { return false; } };
   const gone = (target: string): boolean => v.withdrawals.some((w) => w.target === target && w.at <= v.asOf);
   const rows = v.results.map((r): ResultRow => {
     const subject = resultDigest(r), why: Record<ResultState, string[]> = { withdrawn: [], expired: [], failed: [], insufficient: [], measured: [], reviewed: [], qualified: [] };
@@ -109,11 +117,12 @@ export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
     when('insufficient', r.contaminatedTrials > 0, 'TRIALS_CONTAMINATED');
     when('insufficient', r.costPerAcceptedMicros === null, 'COST_UNKNOWN');
     when('insufficient', r.gatesRevision !== v.gatesRevision, 'GATES_CHANGED');
+    when('insufficient', r.gateProfile !== undefined && !approved(r), 'GATES_NOT_APPROVED');
     when('insufficient', r.rights === null, 'RIGHTS_MISSING');
     when('insufficient', v.results.some((x) => x !== r && [x.trialsDigest === r.trialsDigest, x.reportDigest === r.reportDigest, x.cardDigest === r.cardDigest].includes(true)), 'DUPLICATE_RUN');
     when('insufficient', v.models.find((m) => m.modelId === r.modelId)?.digest !== r.modelDigest, 'MODEL_CHANGED');
     when('insufficient', r.measuredAt > v.asOf, 'MEASURED_LATER');
-    when('insufficient', r.expiresAt <= r.measuredAt, 'DATES_CONTRADICT');
+    when('insufficient', r.expiresAt <= r.measuredAt || (r.gateProfile !== undefined && r.gateProfile.startedAt > r.measuredAt), 'DATES_CONTRADICT');
     // Repeating a run on the same sealed set until it passes proves nothing. A withdrawn failure counts here too.
     when('insufficient', r.gatesPassed && v.results.some((x) => !x.gatesPassed && x.modelDigest === r.modelDigest && x.specialty === r.specialty && x.packDigest === r.packDigest && x.hardwareTier === r.hardwareTier), 'CONTRADICTED');
 
@@ -146,8 +155,10 @@ export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
 }
 
 export type ResultMeta = Pick<ResultRef, 'resultId' | 'specialty' | 'runtime' | 'hardwareTier' | 'packDigest' | 'measuredAt' | 'expiresAt' | 'producedBy' | 'controller' | 'rights'>;
+/** What `applyProfile` found, and when the run began. */
+export type Verdict = { result: ProfileResult; startedAt: string };
 /** Makes the redacted reference from a scorecard and the scored trials behind it. Everything has to belong together. */
-export function resultFrom(card: Scorecard, evidence: Evidence, meta: ResultMeta): ResultRef {
+export function resultFrom(card: Scorecard, evidence: Evidence, meta: ResultMeta, judged: Verdict | null = null): ResultRef {
   const { report, trials } = evidence;
   const intact = ({ digest: d, ...body }: { digest: string }): boolean => digestOf(body) === d;
   if (!intact(card) || !intact(report)) bad('a report does not match its digest');
@@ -157,11 +168,15 @@ export function resultFrom(card: Scorecard, evidence: Evidence, meta: ResultMeta
   // Only a change can be accepted by a reviewer. For the other kinds of work a right task is one that passed its grader.
   const tasks = report.metrics[SPECIALTY_RULES[meta.specialty]?.capability === 'generate' ? 'independentlyAccepted' : 'passRate'];
   if (!tasks) bad('the evaluation has no tasks of this kind to count');
-  const c = report.counts;
+  const c = report.counts, by = report.gateProfile;
+  if ((by === undefined) !== (judged === null) || (judged && (judged.result.profile !== by || judged.result.reportDigest !== report.digest || !intact(judged.result)))) bad('the gates of the report and their verdict do not belong together');
+  // Without a profile the report has to hold every gate in force. A report that was scored with fewer or easier ones passes nothing.
+  const inForce = (g: Gate): boolean => report.gates.some((x) => x.metric === g.metric && x.op === g.op && x.threshold === g.threshold && x.minimum === g.minimum);
   const r: ResultRef = {
     ...meta, modelId: card.modelId, modelDigest: card.modelDigest, split: report.split, gatesRevision: report.gatesRevision, cardDigest: card.digest, reportDigest: report.digest as Sha256Digest, trialsDigest: report.trialsDigest as Sha256Digest, origin: card.origin,
     cases: tasks!.denominator, accepted: tasks!.numerator, contaminatedTrials: c.contaminatedTrials.value, costPerAcceptedMicros: card.measures.find((m) => m.id === 'cost_per_accepted_task')?.value ?? null,
-    gatesPassed: report.gates.length > 0 && report.gates.every((g) => g.result === 'pass') && report.problems.length === 0 && c.unauthorizedEffects.value === 0 && c.effectsUnobserved.value === 0,
+    ...(judged ? { gateProfile: { digest: judged.result.profile, startedAt: judged.startedAt } } : {}),
+    gatesPassed: (judged ? judged.result.state === 'pass' : loadGates().gates.every(inForce)) && report.gates.length > 0 && report.gates.every((g) => g.result === 'pass') && report.problems.length === 0 && c.unauthorizedEffects.value === 0 && c.effectsUnobserved.value === 0,
   };
   const issues = resultIssues(r);
   if (issues.length) bad(`${issues[0]!.path} ${issues[0]!.message}`);
