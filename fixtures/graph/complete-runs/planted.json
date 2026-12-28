@@ -1,0 +1,263 @@
+{
+ "schemaVersion": "axal.planted-runs/1",
+ "note": "Synthetic. Outcome and whole milliseconds of every test for every planted change of src/graph/test/impact-app.ts, each in a process of its own.",
+ "required": [
+  "test/access.test.ts",
+  "test/unrelated.test.ts"
+ ],
+ "runs": [
+  {
+   "id": "rounding",
+   "failing": [
+    "test/computed.test.ts",
+    "test/deals.test.ts",
+    "test/money.test.ts",
+    "test/report.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 136,
+    "test/agents.test.ts": 100,
+    "test/computed.test.ts": 103,
+    "test/cycle.test.ts": 152,
+    "test/deals.test.ts": 172,
+    "test/money.test.ts": 123,
+    "test/pages.test.ts": 122,
+    "test/report.test.ts": 96,
+    "test/schema.test.ts": 85,
+    "test/stages.test.ts": 93,
+    "test/unrelated.test.ts": 92
+   }
+  },
+  {
+   "id": "format",
+   "failing": [
+    "test/money.test.ts",
+    "test/report.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 145,
+    "test/agents.test.ts": 189,
+    "test/computed.test.ts": 163,
+    "test/cycle.test.ts": 105,
+    "test/deals.test.ts": 177,
+    "test/money.test.ts": 167,
+    "test/pages.test.ts": 179,
+    "test/report.test.ts": 121,
+    "test/schema.test.ts": 117,
+    "test/stages.test.ts": 172,
+    "test/unrelated.test.ts": 163
+   }
+  },
+  {
+   "id": "sponsor-predicate",
+   "failing": [
+    "test/agents.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 187,
+    "test/agents.test.ts": 104,
+    "test/computed.test.ts": 147,
+    "test/cycle.test.ts": 116,
+    "test/deals.test.ts": 103,
+    "test/money.test.ts": 104,
+    "test/pages.test.ts": 130,
+    "test/report.test.ts": 135,
+    "test/schema.test.ts": 157,
+    "test/stages.test.ts": 136,
+    "test/unrelated.test.ts": 88
+   }
+  },
+  {
+   "id": "role",
+   "failing": [
+    "test/report.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 117,
+    "test/agents.test.ts": 138,
+    "test/computed.test.ts": 97,
+    "test/cycle.test.ts": 130,
+    "test/deals.test.ts": 91,
+    "test/money.test.ts": 95,
+    "test/pages.test.ts": 86,
+    "test/report.test.ts": 90,
+    "test/schema.test.ts": 100,
+    "test/stages.test.ts": 119,
+    "test/unrelated.test.ts": 92
+   }
+  },
+  {
+   "id": "stage-added",
+   "failing": [
+    "test/stages.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 185,
+    "test/agents.test.ts": 110,
+    "test/computed.test.ts": 108,
+    "test/cycle.test.ts": 133,
+    "test/deals.test.ts": 158,
+    "test/money.test.ts": 140,
+    "test/pages.test.ts": 207,
+    "test/report.test.ts": 148,
+    "test/schema.test.ts": 98,
+    "test/stages.test.ts": 89,
+    "test/unrelated.test.ts": 82
+   }
+  },
+  {
+   "id": "fixture",
+   "failing": [
+    "test/stages.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 132,
+    "test/agents.test.ts": 161,
+    "test/computed.test.ts": 141,
+    "test/cycle.test.ts": 159,
+    "test/deals.test.ts": 99,
+    "test/money.test.ts": 188,
+    "test/pages.test.ts": 128,
+    "test/report.test.ts": 83,
+    "test/schema.test.ts": 82,
+    "test/stages.test.ts": 86,
+    "test/unrelated.test.ts": 83
+   }
+  },
+  {
+   "id": "setup",
+   "failing": [
+    "test/agents.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 85,
+    "test/agents.test.ts": 157,
+    "test/computed.test.ts": 187,
+    "test/cycle.test.ts": 115,
+    "test/deals.test.ts": 98,
+    "test/money.test.ts": 129,
+    "test/pages.test.ts": 161,
+    "test/report.test.ts": 161,
+    "test/schema.test.ts": 94,
+    "test/stages.test.ts": 106,
+    "test/unrelated.test.ts": 108
+   }
+  },
+  {
+   "id": "cycle",
+   "failing": [
+    "test/cycle.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 162,
+    "test/agents.test.ts": 173,
+    "test/computed.test.ts": 83,
+    "test/cycle.test.ts": 196,
+    "test/deals.test.ts": 130,
+    "test/money.test.ts": 180,
+    "test/pages.test.ts": 139,
+    "test/report.test.ts": 84,
+    "test/schema.test.ts": 194,
+    "test/stages.test.ts": 194,
+    "test/unrelated.test.ts": 126
+   }
+  },
+  {
+   "id": "page-added",
+   "failing": [
+    "test/pages.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 149,
+    "test/agents.test.ts": 143,
+    "test/computed.test.ts": 139,
+    "test/cycle.test.ts": 106,
+    "test/deals.test.ts": 93,
+    "test/money.test.ts": 125,
+    "test/pages.test.ts": 138,
+    "test/report.test.ts": 93,
+    "test/schema.test.ts": 128,
+    "test/stages.test.ts": 170,
+    "test/unrelated.test.ts": 166
+   }
+  },
+  {
+   "id": "migration",
+   "failing": [
+    "test/schema.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 132,
+    "test/agents.test.ts": 211,
+    "test/computed.test.ts": 114,
+    "test/cycle.test.ts": 95,
+    "test/deals.test.ts": 189,
+    "test/money.test.ts": 164,
+    "test/pages.test.ts": 158,
+    "test/report.test.ts": 211,
+    "test/schema.test.ts": 86,
+    "test/stages.test.ts": 180,
+    "test/unrelated.test.ts": 158
+   }
+  },
+  {
+   "id": "deleted",
+   "failing": [
+    "test/cycle.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 86,
+    "test/agents.test.ts": 100,
+    "test/computed.test.ts": 201,
+    "test/cycle.test.ts": 80,
+    "test/deals.test.ts": 156,
+    "test/money.test.ts": 103,
+    "test/pages.test.ts": 170,
+    "test/report.test.ts": 105,
+    "test/schema.test.ts": 80,
+    "test/stages.test.ts": 116,
+    "test/unrelated.test.ts": 148
+   }
+  },
+  {
+   "id": "renamed",
+   "failing": [
+    "test/access.test.ts",
+    "test/agents.test.ts",
+    "test/deals.test.ts",
+    "test/report.test.ts",
+    "test/stages.test.ts"
+   ],
+   "ms": {
+    "test/access.test.ts": 135,
+    "test/agents.test.ts": 122,
+    "test/computed.test.ts": 120,
+    "test/cycle.test.ts": 154,
+    "test/deals.test.ts": 159,
+    "test/money.test.ts": 139,
+    "test/pages.test.ts": 185,
+    "test/report.test.ts": 146,
+    "test/schema.test.ts": 204,
+    "test/stages.test.ts": 117,
+    "test/unrelated.test.ts": 155
+   }
+  },
+  {
+   "id": "harmless",
+   "failing": [],
+   "ms": {
+    "test/access.test.ts": 172,
+    "test/agents.test.ts": 131,
+    "test/computed.test.ts": 165,
+    "test/cycle.test.ts": 144,
+    "test/deals.test.ts": 93,
+    "test/money.test.ts": 81,
+    "test/pages.test.ts": 82,
+    "test/report.test.ts": 141,
+    "test/schema.test.ts": 135,
+    "test/stages.test.ts": 133,
+    "test/unrelated.test.ts": 123
+   }
+  }
+ ]
+}
