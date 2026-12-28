@@ -19,7 +19,7 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 
 5. Excel content is read as the sheet shows it: a date as `2025-06-04`, a share as `7.25%`, an amount with its currency or unit, `TRUE` or `FALSE`. A number keeps all
    its digits. Struck out cells and formats that show nothing are dropped with a warning. `number_format_unclear` counts formats whose currency or date the file does
-   not name. The register is read with its stored numbers instead, because reviews are signed over its rows.
+   not name, or that choose by a rule of their own. The register is read with its stored numbers instead, because reviews are signed over its rows.
 
 ## Path of a question
 

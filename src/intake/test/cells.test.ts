@@ -56,5 +56,8 @@ test('a number keeps its digits, and gets the currency or unit that stands besid
   assert.deepEqual([text('[$CHF] 0.00', 18), text('#,##0" months"', 18), text('0.0"x"', 2.5), text('_-* #,##0.00\\ "€"_-', 18), text('$#,##0_);[Red]($#,##0)', -1250), text('[Red]0', 5), text('0_%', 5), text('0;"(loss "0")"', -4)], [['CHF 18'], ['18 months'], ['2.5x'], ['18 €'], ['$-1250'], ['5'], ['5'], ['loss -4']]);
   // The sheet shows 1.5M. Beside the full number the letter would make it a million times too large.
   assert.deepEqual([text('0.0,,"M"', 1500000), text('€#,##0,"k"', 1500000)], [['1500000'], ['1500000 €']]);
+  assert.deepEqual([text('"Yes";;"No"', 1, 0), text('0;-0;"n/a"', 0, -3), text('0.0%;"none"', -1), text('"Q3"', 7)], [['Yes', 'No'], ['n/a', '-3'], ['none'], ['Q3']]);
+  for (const code of ['[<1]0%;0', '0%;[>=5]0', '0" of "0']) assert.deepEqual(as(code, 5), { text: '5', unclear: true }, code);
+  assert.deepEqual(as('00\\-00', 1234), { text: '1234' });
   assert.deepEqual([text('0;-0;"-"', 0), text('0;(0" loss")', -4), as('0;;', -4), as('0;0;;', 0), as('0;;', 4).text, as('@', 4).text, as('0', 'x').text], [['0'], ['-4 loss'], { text: '', hidden: true }, { text: '', hidden: true }, '4', '4', 'x']);
 });

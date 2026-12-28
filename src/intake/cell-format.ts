@@ -18,18 +18,18 @@ export function looksOf(styles: XmlNode): Look[] {
   });
 }
 
-type Section = { /** The code without its fixed texts and colours. */ rest: string; before: string; after: string; elapsed: boolean };
+type Section = { /** The code without its fixed texts and colours. */ rest: string; before: string; after: string; elapsed: boolean; /** Words between its digits, or a condition of its own. */ odd: boolean };
 /** Cuts a format into its parts for positive, negative and zero values. */
 function sections(code: string): Section[] {
-  const out: Section[] = [{ rest: '', before: '', after: '', elapsed: false }];
+  const out: Section[] = [{ rest: '', before: '', after: '', elapsed: false, odd: false }];
   for (const [t, quoted, escaped, , bracket] of code.matchAll(/"([^"]*)"|\\(.)|([_*]).|\[([^\]]*)\]|[\s\S]/g)) {
     const s = out.at(-1)!, fixed = (x: string) => { if (/[0#?]|General/i.test(s.rest)) s.after += x; else s.before += x; };
     if (quoted !== undefined || escaped !== undefined) fixed(quoted ?? escaped!);
     else if (/^[_*]./.test(t)) continue;
-    else if (bracket !== undefined) { if (/^(?:h+|m+|s+)$/i.test(bracket)) { s.elapsed = true; s.rest += bracket; } else if (bracket[0] === '$') fixed(bracket.slice(1).split('-')[0]!); }
-    else if (t === ';') out.push({ rest: '', before: '', after: '', elapsed: false });
+    else if (bracket !== undefined) { if (/^(?:h+|m+|s+)$/i.test(bracket)) { s.elapsed = true; s.rest += bracket; } else if (bracket[0] === '$') fixed(bracket.slice(1).split('-')[0]!); else if (/^[<>=]/.test(bracket)) for (const x of out) x.odd = true; }
+    else if (t === ';') out.push({ rest: '', before: '', after: '', elapsed: false, odd: false });
     else if (/[$€£¥ ]/.test(t)) fixed(t);
-    else s.rest += t;
+    else { if (/[0#?]/.test(t) && /\p{L}/u.test(s.after)) s.odd = true; s.rest += t; }
   }
   return out;
 }
@@ -61,10 +61,15 @@ export function asShown(raw: string, look: Look | undefined, from1904: boolean):
   const plain = /[.eE]/.test(raw) ? tidy(v) : raw;
   if (look?.unknown) return { text: plain, unclear: true };
   if (!look?.code) return { text: plain };
-  const all = sections(look.code), s = (v < 0 && all[1]) || (v === 0 && all[2]) || all[0]!;
+  const all = sections(look.code);
+  // Which part applies is then up to a rule in the format. The bare number is right in any case.
+  if (all.some((x) => x.odd)) return { text: plain, unclear: true };
+  const s = (v < 0 && all[1]) || (v === 0 && all[2]) || all[0]!;
   if (!s.rest.trim() && !(s.before + s.after).trim()) return { text: '', hidden: true };
   const digits = /[0#?]|General/i.test(s.rest);
   if (!digits && /[dmyhs]/i.test(s.rest)) { const t = moment(v, s, from1904); return t === null ? { text: '\uFFFD', unclear: true } : { text: t }; }
+  // Some formats show words in place of a number, such as "No" for zero. A dash is still a zero.
+  if (!digits && /[\p{L}\p{N}]/u.test(s.before)) return { text: s.before.trim() };
   if (s.rest.includes('%')) return { text: `${tidy(v * 100)}%` };
   // `0.0,,"M"` shows millions. The number is given in full, so the letter would be wrong beside it.
   if (/[0#?],+(?:\.|[^0#?,]|$)/.test(s.rest)) return { text: plain + (s.after || s.before ? currency(s) : '') };
