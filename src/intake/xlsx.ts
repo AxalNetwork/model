@@ -3,7 +3,7 @@ import type { Tab } from './register.ts';
 import { kid, kids, parseXml, textOf, walk, type XmlNode } from './xml.ts';
 import { readZip } from './zip.ts';
 
-const MAX_ROWS = 200_000, MAX_COLS = 16_384;
+const MAX_ROWS = 200_000, MAX_COLS = 16_384, MAX_CELLS = 5_000_000;
 const runs = (n: XmlNode): string => kids(n).map((c) => (c.name === 't' ? textOf(c) : c.name === 'r' ? runs(c) : '')).join('');
 
 /** Cell text as stored. Formulas give their cached value, and a formula without one is refused rather than guessed. */
@@ -15,7 +15,7 @@ const isHidden = (n: XmlNode) => n.attrs.hidden === '1' || n.attrs.hidden === 't
  * drops them. A dropped row or column stays as a gap, so cell addresses hold.
  */
 export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Tab[]; dropped: boolean } {
-  let dropped = false;
+  let dropped = false, total = 0;
   const drop = () => { dropped = true; return true; };
   const z = readZip(bytes, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n));
   const part = (n: string) => { const f = z.get(n); if (!f) throw new IntakeError('xlsx: missing part'); return parseXml(f.toString('utf8').replace(/^\uFEFF/, '')); };
@@ -39,6 +39,8 @@ export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Ta
         const letters = /^([A-Z]+)\d+$/.exec(c.attrs.r ?? '')?.[1];
         const col = letters ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : cells.length;
         if (col < cells.length || col >= MAX_COLS) throw new IntakeError('xlsx: bad cell reference');
+        // A row can name its last column alone, so a small file could ask for billions of empty cells.
+        if ((total += col - cells.length + 1) > MAX_CELLS) throw new IntakeError('xlsx: too many cells');
         while (cells.length < col) cells.push('');
         if (cols.some(([a, b]) => col >= a && col <= b)) { if (kids(c).length) drop(); cells.push(''); continue; }
         const v = kid(c, 'v');

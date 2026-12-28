@@ -1,11 +1,13 @@
 import { IntakeError, digestOf, sha256 } from './canonical.ts';
 import { GoogleReader, revisionOf, type DriveFile } from './drive.ts';
 import type { ManifestEntry } from './manifest.ts';
+import { parseCsv } from './parsers/csv.ts';
 import { parseDocx } from './parsers/docx.ts';
 import { parseGoogleDoc, parseSheet } from './parsers/google.ts';
 import { parseMarkdown } from './parsers/markdown.ts';
 import { parsePdf } from './parsers/pdf.ts';
 import type { Parsed } from './parsers/types.ts';
+import { decodeText } from './text.ts';
 import { readBook } from './xlsx.ts';
 
 export const GDOC = 'application/vnd.google-apps.document', GSHEET = 'application/vnd.google-apps.spreadsheet';
@@ -17,14 +19,32 @@ export interface ContentReader { read(entry: ManifestEntry, still: () => void): 
 /** The digest that pins what was read: the bytes of a file, or the contents of a Google document. */
 export const contentDigest = (body: Uint8Array | object): string => (body instanceof Uint8Array ? sha256(body) : digestOf(body));
 
+/** Far above any document that people wrote. A file beyond it is damaged, or made to fill the machine. */
+const MAX_BLOCKS = 250_000, MAX_TEXT = 40_000_000;
+const KIND: Record<string, string> = { [GDOC]: 'google doc', [GSHEET]: 'google sheet', 'application/pdf': 'pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx' };
+
+/** The blocks of one document. Whatever goes wrong is said in fixed words, with the kind of file, and never quotes the file. */
 export function parseContent(c: Content): Parsed {
+  let parsed: Parsed;
+  try { parsed = parse(c); } catch (e) {
+    if (e instanceof IntakeError) throw e;
+    // A parser met something that it was not written for. The original message could quote the file.
+    throw new IntakeError(`${KIND[c.mimeType] ?? 'file'}: damaged, or not what its type says`);
+  }
+  if (parsed.blocks.length > MAX_BLOCKS || parsed.blocks.reduce((n, b) => n + b.text.length, 0) > MAX_TEXT) throw new IntakeError('too much text for one document');
+  return parsed;
+}
+
+function parse(c: Content): Parsed {
   if (!(c.body instanceof Uint8Array)) {
     if (c.mimeType === GDOC) return parseGoogleDoc(c.body);
     if (c.mimeType === GSHEET) { const b = c.body as { tabs: Parameters<typeof parseSheet>[0]; hiddenDropped?: boolean }; return parseSheet(b.tabs, b.hiddenDropped); }
     throw new IntakeError('unsupported type');
   }
   switch (c.mimeType) {
-    case 'text/markdown': case 'text/plain': return parseMarkdown(new TextDecoder('utf-8', { fatal: true }).decode(c.body));
+    case 'text/markdown': case 'text/plain': return parseMarkdown(decodeText(c.body));
+    case 'text/csv': return parseCsv(decodeText(c.body), ',');
+    case 'text/tab-separated-values': return parseCsv(decodeText(c.body), '\t');
     case 'application/pdf': return parsePdf(c.body);
     case 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': return parseDocx(c.body);
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': { const b = readBook(c.body, 'drop'); return parseSheet(b.tabs, b.dropped); }
