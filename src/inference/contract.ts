@@ -26,6 +26,7 @@ export type ChatResult = { text: string; finishReason: 'stop' | 'length'; usage:
 export type RuntimeIdentity = {
   runtime: RuntimeName; runtimeVersion: string; weightsDigest: Sha256Digest | null; templateDigest: Sha256Digest | null;
   contextTokens: number | null; locality: 'local' | 'synthetic' | 'hosted';
+  /** Every other file that shapes the answer, such as the tokenizer. Absent when the runtime keeps all of it in the weight file. */ configDigest?: Sha256Digest | null;
 };
 
 /** What a runtime says about the loaded model. A capability that it does not mention is unknown, not absent. */
@@ -51,6 +52,7 @@ export interface ModelAdapter {
   embed?(texts: readonly string[], signal: AbortSignal): Promise<{ vectors: number[][]; usage: RawUsage }>;
   /** One score for each document, in the order of the documents. */
   rerank?(query: string, documents: readonly string[], signal: AbortSignal): Promise<{ scores: number[]; usage: RawUsage }>;
+  /** Ends every open call, and with `managed` also frees the memory. The next call loads the model again, because an evicted model has to come back. */
   close(): Promise<void>;
 }
 
@@ -58,6 +60,6 @@ export const GATEWAY_CODES = [
   'REQUEST_INVALID', 'NOT_AUTHORIZED', 'REVIEW_REQUIRED', 'NO_ELIGIBLE_MODEL', 'UNSUPPORTED_CAPABILITY', 'SENSITIVITY_REFUSED', 'HOSTED_DISABLED',
   'RIGHTS_MISSING', 'RIGHTS_EXPIRED', 'UNQUALIFIED', 'QUALIFICATION_STALE', 'QUALITY_TOO_LOW', 'CONTEXT_EXCEEDED', 'OUTPUT_LIMIT_EXCEEDED',
   'INSUFFICIENT_MEMORY', 'RATE_MISSING', 'ADAPTER_MISSING', 'EXCLUDED', 'MODEL_BUSY', 'MODEL_UNHEALTHY', 'MODEL_MISMATCH', 'EVIDENCE_REFUSED', 'OUTPUT_INVALID', 'OUTPUT_TRUNCATED',
-  'MODEL_INVALID', 'MODEL_CONFLICT', 'QUALIFICATION_INVALID',
+  'MODEL_INVALID', 'MODEL_CONFLICT', 'QUALIFICATION_INVALID', 'CONTROL_TOKEN',
 ] as const;
 export type GatewayCode = (typeof GATEWAY_CODES)[number];

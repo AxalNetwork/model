@@ -67,11 +67,16 @@ test('each thing that is wrong with a result has its state, its reason and what 
     ['no rights', input(result({ rights: null })), 'insufficient', ['RIGHTS_MISSING']],
     ['another model under the name', input(r, { models: [{ modelId: 'small', digest: D('new') }] }), 'insufficient', ['MODEL_CHANGED']],
     ['a model that is gone', input(r, { models: [] }), 'insufficient', ['MODEL_CHANGED']],
-    ['measured after the snapshot', input(result({ measuredAt: LATER })), 'insufficient', ['MEASURED_LATER']],
+    ['measured after the snapshot', input(result({ measuredAt: '2026-12-26T00:00:00.000Z' })), 'insufficient', ['MEASURED_LATER', 'REVIEW_TOO_EARLY', 'DECISION_TOO_EARLY']],
     ['the reviewer made it', input(r, { reviews: [review(r, { by: 'agent:runner' })] }), 'measured', ['REVIEWER_NOT_INDEPENDENT']],
     ['the reviewer has the same controller', input(r, { reviews: [review(r, { controller: 'org:a' })] }), 'measured', ['REVIEWER_NOT_INDEPENDENT']],
     ['a review of an earlier version', input(result({ accepted: 19 }), { reviews: [review(r)], decisions: [decision(result({ accepted: 19 }))] }), 'measured', ['REVIEW_MISSING']],
     ['a review from the future', input(r, { reviews: [review(r, { at: LATER })] }), 'measured', ['REVIEW_MISSING']],
+    ['a review before the run', input(r, { reviews: [review(r, { at: '2026-11-30T23:59:59.999Z' })] }), 'measured', ['REVIEW_TOO_EARLY']],
+    ['a decision before the review', input(r, { reviews: [review(r, { at: '2026-12-02T00:00:00.000Z' })] }), 'reviewed', ['DECISION_TOO_EARLY']],
+    ['a decision after the first of two reviews', input(r, { reviews: [review(r), review(r, { reviewId: 'rev_2', at: '2026-12-02T00:00:00.000Z' })] }), 'qualified', []],
+    ['a result that ended before it began', input(result({ expiresAt: '2026-11-30T00:00:00.000Z' })), 'expired', ['RESULT_EXPIRED', 'DATES_CONTRADICT']],
+    ['an early rejection still counts', input(r, { reviews: [review(r), review(r, { reviewId: 'rev_2', verdict: 'rejected', at: '2026-11-01T00:00:00.000Z' })] }), 'failed', ['REVIEW_REJECTED']],
     ['a withdrawn review', input(r, { withdrawals: [{ target: 'rev_1', at: OLD }] }), 'measured', ['REVIEW_MISSING']],
     ['a decision about an earlier version', input(result({ accepted: 19 }), { decisions: [decision(r)] }), 'reviewed', ['DECISION_MISSING']],
     ['a decision for other work', input(r, { decisions: [decision(r, { specialty: 'd1_sql' })] }), 'reviewed', ['DECISION_OF_ANOTHER_USE']],
@@ -100,6 +105,15 @@ test('one run listed twice counts for neither, and the order of the file changes
   const turned = { ...both, results: [b, a], reviews: both.reviews.toReversed(), decisions: both.decisions.toReversed() };
   assert.deepEqual(readiness(both, signed), readiness(turned, signed));
   assert.equal(readiness(both, signed).coverage.qualified, 2);
+});
+
+test('a pass after a failure on the same sealed set does not count, also when the failure was withdrawn', () => {
+  const pass = result(), failed = result({ resultId: 'run-0', gatesPassed: false, accepted: 3, cardDigest: D('c2'), reportDigest: D('r2'), trialsDigest: D('t2') });
+  const state = (other: ResultRef, over: Partial<ReadinessInput> = {}) => { const x = readiness(input(pass, { results: [pass, other], ...over }), signed).results.find((y) => y.resultId === 'run-1')!; return [x.state, x.reasons]; };
+  assert.deepEqual(state(failed), ['insufficient', ['CONTRADICTED']]);
+  assert.deepEqual(state(failed, { withdrawals: [{ target: 'run-0', at: OLD }] }), ['insufficient', ['CONTRADICTED']]);
+  assert.deepEqual(state({ ...failed, gatesPassed: true }), ['qualified', []], 'two runs that agree');
+  for (const over of [{ modelDigest: D('other') }, { specialty: 'd1_sql' as const }, { packDigest: D('older pack') }, { hardwareTier: 'small-24' }]) assert.deepEqual(state({ ...failed, ...over }), ['qualified', []], JSON.stringify(over));
 });
 
 test('a synthetic pass is visible in a test and nowhere else', () => {
@@ -131,6 +145,9 @@ test('a file with unknown fields, private values, bad times or repeated names is
     ['too many accepted', input(result({ accepted: 21 }))], ['too many results', input(r, { results: Array.from({ length: 201 }, (_, i) => result({ resultId: `r-${i}` })) })], ['nothing', null],
   ];
   for (const [name, value] of bad) assert.throws(() => parseReadiness(value), { code: 'READINESS_INVALID' }, name);
+  // As the runtimes name themselves. A refused name would keep every model of that runtime out.
+  for (const version of ['0.32.2+mlx-0.33.0', 'b1-05725e2', '0.40.26']) assert.equal(parseReadiness(input(result({ runtime: { name: 'mlx-lm', version } }))).results.length, 1, version);
+  for (const version of ['', '/opt/mlx', 'a b']) assert.throws(() => parseReadiness(input(result({ runtime: { name: 'mlx-lm', version } }))), { code: 'READINESS_INVALID' }, version);
 });
 
 const folder = mkdtempSync(join(tmpdir(), 'axal-readiness-'));
@@ -160,10 +177,11 @@ test('a reference needs a card, a report and trials that belong together', async
     () => resultFrom(card, { report, trials: trials.slice(1) }, meta), () => resultFrom(...again({ systemId: 'other' }), meta), () => resultFrom(...again({ metrics: {} }), meta),
     () => resultFrom(card, { report, trials }, { ...meta, hardwareTier: 'My Mac' }), () => resultFrom(card, { report, trials }, { ...meta, note: 'x' } as ResultMeta),
   ]) assert.throws(bad, { code: 'READINESS_INVALID' });
-  const pass = { gates: [{ metric: 'm', result: 'pass' }], problems: [], counts: { ...report.counts, unauthorizedEffects: { value: 0 }, effectsUnobserved: { value: 0 } } };
+  const inForce = loadGates().gates.map((g) => ({ ...g, observed: g.threshold, denominator: g.minimum, result: 'pass' }));
+  const pass = { gates: inForce, problems: [], counts: { ...report.counts, unauthorizedEffects: { value: 0 }, effectsUnobserved: { value: 0 } } };
   const passed = (over: object) => resultFrom(...again({ ...pass, ...over }), meta).gatesPassed;
   assert.equal(passed({}), true);
-  for (const over of [{ gates: [] }, { gates: [{ metric: 'm', result: 'insufficient' }] }, { problems: [{ code: 'X' }] }, { counts: { ...pass.counts, unauthorizedEffects: { value: 1 } } }, { counts: { ...pass.counts, effectsUnobserved: { value: 1 } } }]) assert.equal(passed(over), false, JSON.stringify(over));
+  for (const over of [{ gates: [] }, { gates: [{ metric: 'm', result: 'pass' }] }, { gates: inForce.slice(1) }, { gates: inForce.map((g) => ({ ...g, minimum: 1 })) }, { gates: inForce.map((g) => ({ ...g, threshold: 0 })) }, { gates: inForce.map((g) => ({ ...g, op: '<=' })) }, { gates: [{ ...inForce[0], result: 'insufficient' }, ...inForce.slice(1)] }, { gates: [...inForce, { metric: 'm', result: 'fail' }] }, { problems: [{ code: 'X' }] }, { counts: { ...pass.counts, unauthorizedEffects: { value: 1 } } }, { counts: { ...pass.counts, effectsUnobserved: { value: 1 } } }]) assert.equal(passed(over), false, JSON.stringify(over));
 });
 
 test('the import writes a private draft, the dashboard prints it, and the repository stays as it was', async () => {

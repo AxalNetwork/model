@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { isAbsolute } from 'node:path';
 import { AxalError, PythonAdapter, type InferenceRequest, type InferenceResult } from '#shared';
-import type { ChatRequest, ChatResult, Message, ModelAdapter, RuntimeIdentity } from '../../src/inference/contract.ts';
+import type { ChatRequest, ChatResult, Message, ModelAdapter, OnText, RuntimeIdentity } from '../../src/inference/contract.ts';
 import { count } from './http.ts';
-import { hashWeights, safetensorsIn, templateDigestIn } from './weights.ts';
+import { configDigestIn, hashWeights, safetensorsIn, templateDigestIn } from './weights.ts';
 
 const BACKEND = fileURLToPath(new URL('./mlx_backend.py', import.meta.url));
 export type MlxOptions = {
@@ -24,8 +24,7 @@ type MlxResult = InferenceResult & { axal?: { afterFirstTokenMs?: unknown; peakM
  */
 export class MlxAdapter implements ModelAdapter {
   readonly managed = true;
-  /** The worker answers once for each request, so nothing arrives before the end. */
-  readonly streams = false;
+  readonly streams = true;
   readonly #o: MlxOptions;
   #worker: PythonAdapter;
   /** Set while a process ends, and after one that did not end. */
@@ -38,39 +37,43 @@ export class MlxAdapter implements ModelAdapter {
   // The gateway owns the time limit. This one only catches a worker that nobody waits for.
   #fresh(): PythonAdapter { const o = this.#o; return new PythonAdapter({ backend: o.backend ?? BACKEND, timeoutMs: 3_600_000, ...(o.python ? { python: o.python } : {}), ...(o.exitMs ? { exitMs: o.exitMs } : {}), env: { AXAL_MLX_MODEL: o.modelDirectory, AXAL_MLX_CONTEXT: String(o.contextTokens) } }); }
   async describe(signal: AbortSignal): Promise<RuntimeIdentity> {
-    const dir = this.#o.modelDirectory;
+    // Closed while the files are read: then this call ends too, and no model starts for it.
+    const dir = this.#o.modelDirectory, worker = this.#ready();
+    worker.catch(() => undefined);
     let files: string[];
     try { files = safetensorsIn(dir); } catch { throw new AxalError('ADAPTER_UNAVAILABLE', 'the model directory is missing. Nothing is downloaded'); }
     // Hash first: weights that do not match must not be loaded and run.
     const weightsDigest = await hashWeights(files, signal);
-    const id = await (await this.#ready()).describe(signal);
-    return { runtime: 'mlx-lm', runtimeVersion: id.revision, weightsDigest, templateDigest: templateDigestIn(dir), contextTokens: this.#o.contextTokens, locality: 'local' };
+    const configDigest = await configDigestIn(dir, signal);
+    const id = await (await worker).describe(signal);
+    return { runtime: 'mlx-lm', runtimeVersion: id.revision, weightsDigest, templateDigest: templateDigestIn(dir), contextTokens: this.#o.contextTokens, locality: 'local', configDigest };
   }
   async countTokens(messages: readonly Message[], signal: AbortSignal): Promise<number> {
     const r = await this.#call({ requestId: 'count', countOnly: true }, messages, 1, 0, 0, signal);
     return r.usage.inputTokens;
   }
-  async chat(r: ChatRequest, signal: AbortSignal): Promise<ChatResult> {
+  async chat(r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> {
     if (r.images.length) throw new AxalError('UNSUPPORTED_CAPABILITY', 'this runtime does not read images');
     const began = performance.now();
-    const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal);
+    const x = await this.#call({ requestId: r.requestId, reasoning: r.reasoning }, r.messages, r.maxOutputTokens, r.temperatureMilli, r.seed, signal, onText);
     const totalMs = Math.round(performance.now() - began);
     // The worker answers one call at a time and sees only its own work. The caller also waits for the call before.
     const after = count(x.axal?.afterFirstTokenMs);
     const known = x.usage.measured === true;
     return { text: x.text, finishReason: x.finishReason, usage: { inputTokens: known ? x.usage.inputTokens : null, cachedInputTokens: known ? 0 : null, outputTokens: known ? x.usage.outputTokens : null }, timeToFirstTokenMs: after === null || after > totalMs ? null : totalMs - after, peakMemoryBytes: count(x.axal?.peakMemoryBytes) };
   }
+  /** Ends the worker, its running call and all waiting ones, and resolves when the process is gone. A later call loads the model again. */
   close(): Promise<void> {
     if (this.#ending && !this.#stuck) return this.#ending;
     this.#stuck = false;
     this.#ending = this.#worker.close().then(() => { this.#worker = this.#fresh(); this.#ending = null; }, (error: unknown) => { this.#stuck = true; throw error; });
     return this.#ending;
   }
-  /** After a process that did not end, every call fails until another `close` succeeds. */
-  async #ready(): Promise<PythonAdapter> { await this.#ending; return this.#worker; }
-  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal): Promise<MlxResult> {
+  /** The worker for a call that comes now. After a process that did not end, every call fails until another `close` succeeds. */
+  #ready(): Promise<PythonAdapter> { return this.#ending ? this.#ending.then(() => this.#worker) : Promise.resolve(this.#worker); }
+  #call(extra: Extra, messages: readonly Message[], maxOutputTokens: number, temperatureMilli: number, seed: number, signal: AbortSignal, onText?: OnText): Promise<MlxResult> {
     // The shared protocol passes unknown request fields through to the backend.
     const request: InferenceRequest & Extra = { ...extra, messages, maxOutputTokens, temperatureMilli, seed };
-    return this.#ready().then((w) => w.generate(request, signal));
+    return this.#ready().then((w) => w.generate(request, signal, onText));
   }
 }

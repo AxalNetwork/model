@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, isAbsolute, join } from 'node:path';
+import { basename, isAbsolute, join, relative } from 'node:path';
 import { AxalError, digestOf, sha256, type Sha256Digest } from '#shared';
 
 /**
@@ -14,7 +14,8 @@ export function weightsDigest(files: readonly { name: string; size: number; sha2
 
 const cache = new Map<string, string>();
 /** Hashes local files. A result is reused only while size, inode and times are unchanged. */
-export async function hashWeights(paths: readonly string[], signal: AbortSignal): Promise<Sha256Digest> {
+export const hashWeights = async (paths: readonly string[], signal: AbortSignal): Promise<Sha256Digest> => weightsDigest(await hashFiles(paths, signal));
+async function hashFiles(paths: readonly string[], signal: AbortSignal, nameOf: (path: string) => string = basename): Promise<{ name: string; size: number; sha256: string }[]> {
   const files = [];
   for (const path of paths) {
     const s = statSync(path, { throwIfNoEntry: false });
@@ -27,9 +28,35 @@ export async function hashWeights(paths: readonly string[], signal: AbortSignal)
       hash = h.digest('hex');
       cache.set(key, hash);
     }
-    files.push({ name: basename(path), size: s.size, sha256: hash });
+    files.push({ name: nameOf(path), size: s.size, sha256: hash });
   }
-  return weightsDigest(files);
+  return files;
+}
+/** One weight file as a catalogue pins it. For small files only, because it reads the file at once. */
+export const hashedFile = (path: string): { name: string; size: number; sha256: string } => { const b = readFileSync(path); return { name: basename(path), size: b.length, sha256: createHash('sha256').update(b).digest('hex') }; };
+/** Nothing loads these, and an edited description is no other model. */
+const PROSE = /^(?:\..*|readme.*|licen[cs]e.*|notice.*|.*\.md)$/i;
+/**
+ * Everything in a model folder except the weights: architecture settings, tokenizer, templates, and code if there is any.
+ * The weights alone do not say which model answers. An unknown file counts, because a loader may read it.
+ */
+export function configFilesIn(directory: string): string[] {
+  const found: string[] = [];
+  const walk = (folder: string, depth: number): void => {
+    for (const name of readdirSync(folder)) {
+      const path = join(folder, name), s = statSync(path, { throwIfNoEntry: false });
+      if (PROSE.test(name) || (depth === 0 && name.endsWith('.safetensors'))) continue;
+      if (!s || found.length >= 500 || depth > 4) throw new AxalError('ADAPTER_UNAVAILABLE', 'the model directory holds something that is not part of a model');
+      if (s.isDirectory()) walk(path, depth + 1); else found.push(path);
+    }
+  };
+  try { walk(directory, 0); } catch (e) { throw e instanceof AxalError ? e : new AxalError('ADAPTER_UNAVAILABLE', 'the model directory cannot be read'); }
+  if (!found.length) throw new AxalError('MODEL_MISMATCH', 'the model directory holds no configuration');
+  return found;
+}
+export async function configDigestIn(directory: string, signal: AbortSignal): Promise<Sha256Digest> {
+  const files = await hashFiles(configFilesIn(directory), signal, (p) => relative(directory, p));
+  return digestOf(files.sort((a, b) => (a.name < b.name ? -1 : 1)).map((f) => [f.name, f.size, f.sha256]));
 }
 export const safetensorsIn = (directory: string): string[] => readdirSync(directory).filter((n) => n.endsWith('.safetensors')).sort().map((n) => join(directory, n));
 /** Hash of the chat template text, wherever the model keeps it. */

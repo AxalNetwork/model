@@ -12,6 +12,7 @@ import { BucketDouble, QueueDouble } from '../src/coordination/doubles.ts';
 import { applyRevocations, createSnapshot, ModelPins, openState, pinSubject, reconcileHolds, restoreSnapshot, snapshotsToRetire, STATE_FILE, status, type ModelPin, type RestoreReport, type RevocationList, type SnapshotManifest } from '../src/operations/index.ts';
 import { runPlan, type Outcome, type Plan, type StepLease } from '../src/planner/index.ts';
 import { TASK_ID } from '../security/testing.ts';
+import { killedRun } from '../test/integration/first-run-world.ts';
 import { paidWorld } from '../test/integration/paid-world.ts';
 import { approvedPlan, decide, harness, request, rootTask, SyntheticExecutor, type Harness } from '../src/planner/testing.ts';
 
@@ -187,7 +188,7 @@ const corruptedState: Scenario = async (dir) => {
   const bytes = readFileSync(path);
   bytes.fill(0xff, 4096, Math.min(bytes.length, 40_960));
   writeFileSync(path, bytes);
-  const checks = status(path, { clock: h.clock, project: PROJECT, policyVersion: POLICY, nodeVersion: process.version });
+  const checks = status(path, { clock: h.clock, nodeVersion: process.version });
   assert.equal(checks.find((c) => c.name === 'state')?.state, 'failed');
   renameSync(path, `${path}.damaged`);
   const [report, restoreMs] = timed(() => restore(h, dir, manifest));
@@ -356,8 +357,25 @@ const backupRetention: Scenario = async (dir) => {
   return seen('3 of 4 backups listed with a reason and deleted by hand, the last one restores', 'A person deletes them. Copies made outside the backup folder are not found', { lostRecords: 0 });
 };
 
+/** #214. The model is a script that never answers, and its program is killed with SIGKILL. */
+const interruptedModelRun: Scenario = async () => {
+  const { f, at } = await killedRun(), refusal = async (work: Promise<unknown>): Promise<string> => work.then(() => 'OK', (e: unknown) => (e instanceof AxalError ? e.code : 'UNEXPECTED'));
+  try {
+    const open = <T>(use: (h: ReturnType<typeof f.host>) => T | Promise<T>): Promise<T> => f.with(use, { home: at.home });
+    const signed = await open((h) => h.recover()); assert.ok(signed);
+    const { state, code: why, counts } = signed.receipt;
+    assert.deepEqual([state, why, counts.planned, counts.lost, counts.notRun], ['broken', 'RUN_INTERRUPTED', 3, 1, 2]);
+    assert.equal(await open((h) => h.recover()), null, 'one receipt and no second one');
+    const [left] = await open((h) => h.loaded()); assert.ok(left);
+    assert.equal(await refusal(open((h) => h.run('candidate'))), 'MODEL_BUSY');
+    await open((h) => h.runtimeEnded(left.id, 'human:observer-1'));
+    assert.equal(await refusal(open((h) => h.run('candidate'))), 'APPROVAL_SPENT');
+    return seen('One signed receipt. One question unknown, two not asked. The memory was free only after a person confirmed it, and the approval stayed used', 'The model was a script. A real runtime can outlive its program, and a person has to look for it', { lostRecords: 0 });
+  } finally { f.end(); rmSync(at.top, { recursive: true, force: true }); }
+};
+
 export const SCENARIOS: Readonly<Record<string, Scenario>> = {
   'clean-install': cleanInstall, 'emergency-stop': emergencyStop, 'tool-revocation': toolRevocation, 'old-lease': oldLease, 'missing-backup': missingBackup,
   'interrupted-restore': interruptedRestore, 'revoked-source': revokedSource, 'corrupted-state': corruptedState, 'corrupted-index': corruptedIndex, 'stale-model': staleModel,
-  'no-network': noNetwork, 'notifications-unavailable': notifications, 'cost-reconciliation': costs, 'interrupted-call': interruptedCall, 'evidence-quarantine': quarantine, 'backup-retention': backupRetention,
+  'no-network': noNetwork, 'notifications-unavailable': notifications, 'cost-reconciliation': costs, 'interrupted-call': interruptedCall, 'interrupted-model-run': interruptedModelRun, 'evidence-quarantine': quarantine, 'backup-retention': backupRetention,
 };

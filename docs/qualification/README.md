@@ -137,6 +137,14 @@ The worst problem gives the state, all reasons are listed, and the page says wha
 registry and the gateway ask for themselves. Reviews and decisions count only if the host can check their signatures. The command line cannot,
 so it never shows more than `measured`.
 
+- **Order.** A review counts only after the run, and a decision only after a review that counts.
+- **Repeated runs.** If a model failed on a sealed set, a later pass on the same set does not count, also when the failure was withdrawn.
+- **Who signs.** `signedAuthority` takes roles and controllers from the operator's directory. What the file says about them has to agree
+  and proves nothing. A statement dated more than five minutes away from its signature is refused.
+- **Rejections.** One counts without a signature, so a wrong one can block a result. It can never let one through.
+
+[FIRST-MEASUREMENT.md](FIRST-MEASUREMENT.md) lists what the first real result needs, and which test shows each rule.
+
 ### Look at a private result
 
 ```bash
@@ -147,6 +155,8 @@ node bench/qualification/import.ts --card card.json --report report.json --trial
 node bench/qualification/dashboard.ts --input .axal/readiness/draft.json
 ```
 
+A result with gates of its own also needs `--verdict verdict.json`, which `writeBundle` makes.
+
 `meta.json` has `asOf`, `resultId`, `specialty`, `runtime`, `hardwareTier`, `packDigest`, `measuredAt`, `expiresAt`, `producedBy`, `controller` and `rights`.
 The import checks that card, report and trials belong together. The draft holds digests and totals: no question, answer, path or name of a machine.
 It is only written to a folder that Git ignores or outside the repository, never over a file, and never into the public page.
@@ -156,5 +166,20 @@ It is only written to a folder that Git ignores or outside the repository, never
 1. Somebody else than the author copies the reference, its review and its decision from the draft into `readiness.json` in a pull request, with the new `asOf`.
 2. Run `node bench/qualification/dashboard.ts --write`. CI fails while page and file differ.
 3. To take a result back, add its id, or the digest of its model, to `withdrawals`. Leave the result in the file, so the history stays.
+
+## Prepare a measurement
+
+[FIRST_RUN.md](FIRST_RUN.md) is the package for the first evaluation of a real candidate.
+[GATES.md](GATES.md) has the gates that a person has to sign for each kind of work, and [SEALED-SET.md](SEALED-SET.md) what independent authors need to write.
+
+[SPECS.md](SPECS.md) says for each of the 15 kinds of work what a model must answer, which errors rule it out, and what it may take in
+time and memory. It is generated from `bench/qualification/specs.json`.
+
+```bash
+node bench/qualification/prepare.ts --list
+```
+
+`--request request.json` compares a model file, a runtime and a machine with the specification, and names everything that is missing.
+It works offline and starts no model. It does not open a model file until there is a decision about the rights to it.
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).

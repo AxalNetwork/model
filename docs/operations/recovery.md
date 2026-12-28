@@ -13,6 +13,8 @@ Halt first (`npm run ops -- halt --reason "..."`), then choose. Each section has
 | Remote approvals and the remote switch | Start empty after a restore. Approve again |
 | Evidence and cost records kept in another file | Not in this snapshot. #12 and #15 own those files |
 
+A first run of a local model keeps its own state in the folder of its operator: [after a crash](first-run.md#after-a-crash).
+
 ## Back up
 
 ```bash
@@ -21,6 +23,34 @@ npm run ops -- backup --id 2026-12-24
 
 This is safe while the system runs. The folder appears only when it is complete. **Write the printed
 `digest` into the approval, outside the backup.** The approver compares it later.
+
+## Upgrade the state
+
+A new version of this repository can need new tables. `status` says so with `MIGRATION_REQUIRED` and changes nothing.
+
+1. Stop every process that uses the state.
+2. Make a backup now. An older one would lose what came after it. A backup does not change the schema.
+
+```bash
+npm run ops -- backup --id before-upgrade
+```
+
+3. Upgrade. The command refuses without a backup that verifies.
+
+```bash
+npm run ops -- upgrade --id before-upgrade
+```
+
+4. Run `status`. The halt and the number of plans must be what you expect.
+
+`init`, `upgrade` and `revoke` refuse state that they do not know. Two commands add tables without `upgrade`: `restore`, in its
+new copy, and `halt`, because a stop must never wait for a backup.
+
+**Rehearse the way back** in an empty folder, with the older version of this repository checked out beside the new one: `init`
+with the old version, `backup` and `upgrade` with the new one, then move `state.sqlite` away and go back to the older version.
+Copy `state.sqlite` out of the backup folder into its place, and run `status` of the older version. The copy has the old
+tables. Do this only for a rehearsal or right after a failed upgrade: a copied file is not halted, and it brings back rights
+that were withdrawn since the backup. In every other case use [restore](#restore).
 
 ## Restore
 
@@ -103,7 +133,8 @@ commit. Two builds from the same input have the same digest. The code graph uses
 `ModelPins.rollback(reason)` goes back to the last model that is still approved and unchanged, and withdraws
 every newer one. When none is left it throws `NO_ROLLBACK_TARGET` and withdraws the rejected model too. Then the
 system has no model, which is safe: planning, code search and recovery do not need one. A withdrawn model
-needs a decision made after the withdrawal. Never point it at files that nobody approved.
+needs a decision made after the withdrawal. A restore withdraws every pinned model, because a snapshot does not
+know which one was withdrawn after it. Never point it at files that nobody approved.
 
 ## Stop everything that can act
 

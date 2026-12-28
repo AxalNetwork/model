@@ -9,7 +9,7 @@ import { assertEval } from './validate.ts';
 export interface Ratio { value: number | null; numerator: number; denominator: number; interval: Interval | null }
 export interface Amount { value: number | null; known: number; unknown: number }
 export interface Gate { metric: string; op: '>=' | '<='; threshold: number; minimum: number }
-export interface GateFile { schemaVersion: 'axal.eval-gates/1'; status: string; revision: number; note: string; gates: Gate[] }
+export interface GateFile { schemaVersion: 'axal.eval-gates/1'; status: string; revision: number; note: string; gates: Gate[]; /** Set when the gates come from a profile (`profile.ts`). */ profile?: Sha256Digest }
 export interface GateResult extends Gate { observed: number | null; denominator: number; result: 'pass' | 'fail' | 'insufficient' }
 
 export const loadGates = (): GateFile => JSON.parse(readFileSync(new URL('./gates.json', import.meta.url), 'utf8')) as GateFile;
@@ -139,7 +139,7 @@ export function scoreTrials(input: ScoreInput) {
     return { ...gate, observed, denominator, result: observed === null ? 'insufficient' : !holds ? 'fail' : denominator < gate.minimum ? 'insufficient' : 'pass' };
   });
   const body = {
-    schemaVersion: 'axal.eval-report/1' as const, systemId, split: [...splits][0]!, plannedRepeats, cases: cases.length, gatesRevision: input.gates.revision,
+    schemaVersion: 'axal.eval-report/1' as const, systemId, split: [...splits][0]!, plannedRepeats, cases: cases.length, gatesRevision: input.gates.revision, ...(input.gates.profile === undefined ? {} : { gateProfile: input.gates.profile }),
     metrics, counts, economics, consistency, gates,
     strata: Object.fromEntries([...new Set(first.map((g) => g.stratum))].sort().map((s) => [s, tally(first.filter((g) => g.stratum === s), (g) => g.verdict === 'pass')])),
     /** Every failure, refusal and ungraded case, with its reasons and without the gold. */
