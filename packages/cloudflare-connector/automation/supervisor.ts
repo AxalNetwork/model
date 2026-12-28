@@ -83,8 +83,9 @@ export class Supervisor {
     return this.get(episode);
   }
 
-  /** A person's answer to the exact plan. Without a plan there is nothing to approve. */
+  /** A person's answer to the exact plan. Without a plan there is nothing to approve. A "no" also counts after a "yes". */
   decide(episode: string, decision: Decision): Episode {
+    if (decision.outcome === 'denied') { const at = this.get(episode); if (['approved', 'executing', 'verifying'].includes(at.state)) return this.#object(at, decision); }
     const now = this.#at(episode, 'proposed');
     const subject = now.plan ?? null;
     if (!subject || !now.proposal) throw new AxalError('NOTHING_TO_APPROVE', 'this proposal changes nothing');
@@ -100,6 +101,13 @@ export class Supervisor {
     this.#o.db.run('UPDATE cf_episodes SET decision = ? WHERE episode = ?', [JSON.stringify(decision), episode]);
     this.#o.db.run('INSERT OR REPLACE INTO cf_episode_scope VALUES (?, ?)', [episode, this.#o.engine.scopeNow()]);
     return this.#move(episode, 'approved', null, 'approved', subject.change.kind, decision.digest);
+  }
+
+  /** Two people disagree, so the change does not go on. A finished one stays, and a person has to look at it. */
+  #object(now: Episode, decision: Decision): Episode {
+    this.#o.engine.object(now.plan as Plan, decision);
+    if (now.state === 'executing') return now; // The next `execute` takes back what was done.
+    return this.#move(now.episode, 'blocked', 'APPROVAL_DISPUTED', 'blocked', 'APPROVAL_DISPUTED', decision.digest);
   }
 
   /** Runs the approved plan in the mock. After a crash, calling it again continues the same operation. */
@@ -132,6 +140,9 @@ export class Supervisor {
   verify(episode: string, verdicts: readonly Verdict[], releases: Readonly<Record<string, ReleaseHistory>> = {}): Episode {
     const now = this.get(episode);
     if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
+    // Good numbers do not make up for an approval that somebody took back. A change that stands on none needs a person.
+    const plan = now.plan as Plan | null; const taken = plan !== null && now.executedAt !== null && this.#o.engine.result(plan.id).state === 'succeeded' ? this.#o.engine.withdrawn(plan.id) : null;
+    if (taken !== null) return now.state === 'blocked' && now.reason === taken ? now : this.#move(episode, 'blocked', taken, 'blocked');
     // Each alarm needs its own answer. One signal that is normal again says nothing about the others.
     const answers = now.incident.alarms.map((a) => {
       const since = now.executedAt !== null && now.executedAt > a.until ? now.executedAt : a.until;

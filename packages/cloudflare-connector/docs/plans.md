@@ -92,6 +92,10 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 - **Stop.** Anyone may stop. Every approval from before the stop is void. A half-made change is still taken back.
 - **Cancel.** `cancel(id, reason)` ends one operation. Anyone may do it, and it is final. Steps that were already made are
   taken back. A finished operation stays as it is.
+- **A "no" after a "yes".** `object(plan, decision)` takes in the denial of a person. It beats every approval of this plan, for
+  every engine and for good. A run that is not finished is taken back (`APPROVAL_DISPUTED`). The engine asks once more after the
+  last step, also whether the approval was revoked. A stop, a cancellation or the end of the session at that point changes
+  nothing: they ask that nothing more is sent.
 - **Session.** If the host session ends, nothing more is sent, not even the way back.
 - **Scope.** With `scopeRef` the host gives a digest of its grants. If it is another one than at the submission, nothing
   more is sent. Without `scopeRef` the engine only knows whether the session is live.
@@ -109,6 +113,7 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 | `STALE_STATE`, `STATE_TOO_OLD` | The state changed, or was read more than 15 minutes ago |
 | `STEPS_NOT_FROM_CHANGE` | The steps are not the ones that the change needs |
 | `PLAN_STALE` | The state that the plan was made from was read more than 24 hours ago |
+| `APPROVAL_DISPUTED` | A person said no to this plan |
 | `CANCELLED`, `SCOPE_CHANGED` | Somebody ended this operation, or the session has other grants now |
 | `PLAN_CHANGED`, `SUBJECT_CHANGED` | The plan or the approval is about something else |
 | `APPROVAL_STALE`, `APPROVAL_BEFORE_STOP`, `NOT_AUTHENTIC` | The approval no longer counts |
@@ -117,8 +122,9 @@ routes, `workers_dev`, source maps or other queue settings. The facts are in
 
 ## Recovery by a person
 
-For `needs_person`, read `result(id)`. It lists each step and what is known about it. Compare the state with
-`previous.digest` in the plan, then make a new plan from the state as it is now. Do not run the old one again.
+For `needs_person`, read `result(id)`. It lists each step and what is known about it. Then `effectsOf(plan, was, now)` compares
+a new read with every step: `applied`, `absent` or `unclear`, which is neither the old nor the planned value. `foreign` names
+what changed although no step touches it. It does not say who made a change. After that make a new plan from the state as it is now. Do not run the old one again.
 
 ## Is the problem gone?
 
@@ -126,18 +132,21 @@ For `needs_person`, read `result(id)`. It lists each step and what is known abou
 checks that must be good, and looks that began after the change. The end of the change comes from the journal: a caller who
 names an earlier one gains nothing.
 
+It also needs `await engine.recheck(id)`, made after the change. That reads the target once more and asks whether somebody took
+back the approval. It sends nothing.
+
 | Verdict | When |
 | --- | --- |
 | `verified` | The operation succeeded and every required check is good |
 | `failed` | A look after the change shows the problem |
-| `unverified` | Something is missing, unknown, too old or from before the change |
+| `unverified` | Something is missing, unknown, too old or from before the change; the target changed since (`STATE_CHANGED_SINCE`); or the approval no longer holds (`DECISION_WITHDRAWN:…`). That it only ran out does not matter |
 
 `postureCheck` turns a posture report into such a check. An exception is not a fix.
 
 ## Evidence
 
 `operations/test/operations.test.ts` runs all of this in about a second. `strict.test.ts` holds the cases between a plan, its
-approval, its run and the look afterwards.
+approval, its run and the look afterwards. `withdrawn.test.ts` holds permissions that end late, and half-made changes.
 
 | Measure | Result on the mock |
 | --- | --- |

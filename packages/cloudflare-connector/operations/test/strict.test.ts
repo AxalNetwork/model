@@ -70,7 +70,8 @@ test('a dry run names what a rollback after the success would leave behind', asy
 });
 test('a look from before the end of a change proves nothing, whatever end the caller names', async () => {
   const s = await ready(); const start = new Date(s.clock.nowMs()).toISOString(); s.clock.advance(60_000); const result = await s.eng.run(s.p.id); s.clock.advance(60_000); assert.equal(result.finishedAt, '2026-12-24T12:01:00.000Z'); assert.equal((await ready()).eng.result(s.p.id).finishedAt, null);
-  const check = (from: string): AfterCheck => ({ name: 'errors', state: 'good', from, evidenceDigest: 'x' }); const look = (from: string, r = result) => verifyRemediation({ result: r, finishedAt: start, required: ['errors'], checks: [check(from)], clock: s.clock });
+  const recheck = await s.eng.recheck(s.p.id);
+  const check = (from: string): AfterCheck => ({ name: 'errors', state: 'good', from, evidenceDigest: 'x' }); const look = (from: string, r = result) => verifyRemediation({ result: r, finishedAt: start, required: ['errors'], checks: [check(from)], recheck, clock: s.clock });
   assert.deepEqual(look('2026-12-24T12:00:30.000Z').reasons, ['CHECK_BEFORE_CHANGE:errors']); assert.equal(look('2026-12-24T12:01:30.000Z').verdict, 'verified');
   assert.deepEqual(look('2026-12-24T12:01:30.000Z', { ...result, state: 'unknown', finishedAt: null }).reasons, ['OPERATION_UNKNOWN'], 'an uncertain result is no success');
 });

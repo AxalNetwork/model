@@ -100,14 +100,20 @@ It refuses everything that touches Cloudflare (`NOT_LOCAL`), and everything duri
 ## Cancel, and a changed scope
 
 `cancel(episode, reason)` ends the work on one incident, and anyone may do it. Before the change it blocks. During the
-change the engine takes back what it did, at the next `execute`. After the change there is nothing to cancel. An approval
+change the engine takes back what it did, at the next `execute`. After the change there is nothing to cancel.
+
+A "no" of a second person beats the "yes", at any time. The incident is `blocked` with
+`APPROVAL_DISPUTED`. During the change the engine takes it back at the next `execute`. After the change good numbers do not
+close the incident: a person has to look at a change that stands on no approval. The same happens when the approval turns out to be revoked.
+
+An approval
 also holds only for the grants of its moment: with others the incident is blocked with `SCOPE_CHANGED`.
 
 ## The whole way in shadow
 
-`testing/shadow-response.ts` plays 22 cases through eight stages: monitoring, investigation, evidence, proposed fix,
+`testing/shadow-response.ts` plays 27 cases through eight stages: monitoring, investigation, evidence, proposed fix,
 approval, change, rollback and recovery check. Cases interrupt it with a stop, a cancellation, a crash, a lost answer,
-other grants, a changed Worker, a double request, a late answer and missing evidence. Each run is a record with one line
+other grants, two people who disagree, a changed Worker, a double request, a late answer and missing evidence. Each run is a record with one line
 for each stage and a digest. All cases are `authored-synthetic`: they show that the code does what its author meant.
 
 ## Packets for a person

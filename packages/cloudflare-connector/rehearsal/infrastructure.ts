@@ -93,7 +93,7 @@ export const INFRASTRUCTURE: readonly Exercise[] = [
           if (w[0] === 'run') { const r = await engine.run(plan.id); if (r.state === 'unknown') { l.clock.advance(130_000); return say(false, 'UNKNOWN', 'no answer came, so nobody knows whether it happened. Time has passed. The same operation can be continued with `run`'); } return say(r.state === 'succeeded', r.state.toUpperCase(), r.reason ?? 'the state and the live version were read back'); }
           if (w[0] === 'check') {
             const result = engine.result(plan.id); l.clock.advance(60_000); const probe = await p.probe(plan.target); const at = new Date(l.clock.nowMs()).toISOString();
-            const v = verifyRemediation({ result, finishedAt: result.finishedAt ?? at, required: ['health'], checks: [{ name: 'health', state: probe.healthy === true ? 'good' : probe.healthy === null ? 'unknown' : 'bad', from: at, evidenceDigest: digestOf(probe) }], clock: l.clock }); verdict = v.verdict; done = v.verdict === 'verified'; return say(done, v.verdict.toUpperCase(), v.reasons.join(', ') || 'the old version is live and healthy');
+            const v = verifyRemediation({ result, finishedAt: result.finishedAt ?? at, required: ['health'], checks: [{ name: 'health', state: probe.healthy === true ? 'good' : probe.healthy === null ? 'unknown' : 'bad', from: at, evidenceDigest: digestOf(probe) }], recheck: await engine.recheck(plan.id), clock: l.clock }); verdict = v.verdict; done = v.verdict === 'verified'; return say(done, v.verdict.toUpperCase(), v.reasons.join(', ') || 'the old version is live and healthy');
           }
           return UNKNOWN;
         } catch (error) { if (error instanceof AxalError) return say(false, error.code, error.message); throw error; }

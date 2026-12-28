@@ -20,13 +20,16 @@ export type ShadowCase = {
   scenario?: string; production?: true; answer?: 'yes' | 'no' | 'nobody' | 'twice';
   /** Between the approval and the first request. */
   before?: (d: Desk, episode: string) => void;
+  /** After the change, before anybody looks whether it helped. */
+  after?: (d: Desk, episode: string) => void;
   /** At a read of the change, counted from its start. */
   during?: { read: number; act: (d: Desk, episode: string) => void } | { crashAtRead: number } | { fault: Fault };
   errorsAfter?: number; historyMissing?: true;
   expect: { end: Episode['state'] | 'healthy'; reason: string | null; lastDone: Stage | null; changes: number; platform: 'untouched' | 'fixed' | 'partly' };
 };
 const c = (id: string, title: string, expect: [ShadowCase['expect']['end'], string | null, Stage | null, number, ShadowCase['expect']['platform']], over: Omit<Partial<ShadowCase>, 'expect'> = {}): ShadowCase => ({ id, title, label: 'authored-synthetic', ...over, expect: { end: expect[0], reason: expect[1], lastDone: expect[2], changes: expect[3], platform: expect[4] } });
-const cancel = (d: Desk, e: string): void => { d.open().cancel(e, 'shadow case'); }; const stop = (d: Desk): void => { d.open().stop('shadow case'); };
+const cancel = (d: Desk, e: string): void => { d.open().cancel(e, 'shadow case'); }; const no = (d: Desk, e: string): void => { const s = d.open(); s.decide(e, approvalOf(d.who, s.get(e).plan!, { outcome: 'denied', actions: [], expiresAt: null })); };
+const stop = (d: Desk): void => { d.open().stop('shadow case'); };
 export const SHADOW_CASES: readonly ShadowCase[] = [
   c('full', 'a bad release is taken back and the errors end', ['closed', null, 'recovery_check', 1, 'fixed']),
   c('healthy', 'nothing is wrong', ['healthy', null, null, 0, 'untouched'], { scenario: 'ok-1' }),
@@ -40,6 +43,11 @@ export const SHADOW_CASES: readonly ShadowCase[] = [
   c('stop-during', 'a stop while the change is prepared', ['blocked', 'STOPPED', 'approval', 0, 'untouched'], { during: { read: 2, act: stop } }),
   c('cancel-before', 'the approved change is cancelled', ['blocked', 'CANCELLED', 'approval', 0, 'untouched'], { before: cancel }),
   c('cancel-during', 'a cancellation while the change is prepared', ['blocked', 'CANCELLED', 'approval', 0, 'untouched'], { during: { read: 2, act: cancel } }),
+  c('no-after-yes', 'a second person says no before the change', ['blocked', 'APPROVAL_DISPUTED', 'approval', 0, 'untouched'], { before: no }),
+  c('no-during', 'a second person says no while the change is prepared', ['blocked', 'APPROVAL_DISPUTED', 'approval', 0, 'untouched'], { during: { read: 2, act: no } }),
+  c('no-at-the-end', 'a second person says no while the finished change is read back, and it is taken back', ['blocked', 'APPROVAL_DISPUTED', 'approval', 2, 'untouched'], { during: { read: 4, act: no } }),
+  c('no-afterwards', 'a second person says no after the change, and good numbers do not close the incident', ['blocked', 'APPROVAL_DISPUTED', 'rollback', 1, 'fixed'], { after: no }),
+  c('revoked-afterwards', 'the approval turns out to be revoked after the change', ['blocked', 'NOT_AUTHENTIC', 'rollback', 1, 'fixed'], { after: (d) => { d.who.rules.deciders.isAuthentic = () => false; } }),
   c('scope-before', 'the session has other grants than at the approval', ['blocked', 'SCOPE_CHANGED', 'approval', 0, 'untouched'], { before: (d) => { d.scope.ref = 'scope-2'; } }),
   c('scope-during', 'the grants change while the change is prepared', ['blocked', 'SCOPE_CHANGED', 'approval', 0, 'untouched'], { during: { read: 2, act: (d) => { d.scope.ref = 'scope-2'; } } }),
   c('scope-ends', 'the session ends right after the change was sent', ['verifying', null, 'rollback', 1, 'fixed'], { during: { read: 3, act: (d) => { d.scope.live = false; } }, historyMissing: true }),
@@ -85,5 +93,5 @@ export async function runShadow(x: ShadowCase): Promise<ShadowRun> {
   }
   const after = get(); if (after.state !== 'verifying') { say('change', 'stopped', after.reason ?? after.state); return finish(after); }
   say('change', 'done', plan.change.kind); say('rollback', 'done', 'OLD_VERSION_HAS_ALL_TRAFFIC');
-  d.clock.advance(3 * HOUR); const later = d.later(x.errorsAfter ?? 5); s.verify(id, later.verdicts, x.historyMissing ? {} : later.releases); const end = get(); say('recovery_check', end.state === 'closed' ? 'done' : 'stopped', end.reason ?? (end.state === 'closed' ? 'EVERY_SIGNAL_NORMAL' : 'NOT_PROVEN')); return finish(end);
+  x.after?.(d, id); d.clock.advance(3 * HOUR); const later = d.later(x.errorsAfter ?? 5); s.verify(id, later.verdicts, x.historyMissing ? {} : later.releases); const end = get(); say('recovery_check', end.state === 'closed' ? 'done' : 'stopped', end.reason ?? (end.state === 'closed' ? 'EVERY_SIGNAL_NORMAL' : 'NOT_PROVEN')); return finish(end);
 }

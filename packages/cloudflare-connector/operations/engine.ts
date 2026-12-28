@@ -13,7 +13,7 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'operations', sql: `
 ` }, { id: 2, name: 'cancel-and-scope', sql: `
   CREATE TABLE cf_cancelled (operation TEXT PRIMARY KEY REFERENCES cf_operations(id), at TEXT NOT NULL, reason TEXT NOT NULL) STRICT;
   CREATE TABLE cf_operation_scope (operation TEXT PRIMARY KEY REFERENCES cf_operations(id), scope TEXT NOT NULL) STRICT;
-` }];
+` }, { id: 3, name: 'objections', sql: 'CREATE TABLE cf_objections (plan TEXT PRIMARY KEY, decision TEXT NOT NULL, at TEXT NOT NULL) STRICT;' }];
 /** A person reads a plan soon after it was made, or gets a new one. */
 export const PLAN_MAX_AGE_MS = 86_400_000;
 
@@ -26,6 +26,8 @@ export const PLAN_MAX_AGE_MS = 86_400_000;
  */
 export type OperationState = 'approved' | 'running' | 'succeeded' | 'recovered' | 'refused' | 'unknown' | 'needs_person';
 export type OperationResult = { id: string; state: OperationState; reason: string | null; steps: { seq: number; direction: 'do' | 'undo'; action: Step['action']; state: string; code: string | null }[]; applied: number; /** When the operation ended, as this engine wrote it down. */ finishedAt: string | null };
+/** One more look after the end. It sends nothing. */
+export type Recheck = { operation: string; /** Why the approval no longer holds. Null while it does. That it ran out after the change is no reason, and neither is a stop. */ decision: string | null; state: 'as_planned' | 'changed' | 'unreadable' | 'not_finished'; readAt: string };
 const FINAL = new Set<OperationState>(['succeeded', 'recovered', 'refused', 'needs_person']);
 
 export type EngineOptions = {
@@ -76,6 +78,25 @@ export class OperationEngine {
   cancel(id: string, reason: string): OperationResult {
     if (!FINAL.has(this.#load(id).state)) this.#o.db.run('INSERT INTO cf_cancelled VALUES (?, ?, ?) ON CONFLICT (operation) DO NOTHING', [id, nowUtc(this.#o.clock), reason]);
     return this.result(id);
+  }
+  /**
+   * Takes in the "no" of a person about one plan, before or after somebody approved it. It beats every approval of this
+   * plan and cannot be taken back. Before the end of a run it works like a cancellation. After it, no verification passes.
+   */
+  object(plan: Plan, decision: Decision): void {
+    assertPlan(plan);
+    if (decision.outcome !== 'denied') throw new AxalError('NOT_AN_OBJECTION', 'only a denial can be recorded here');
+    let real = false; try { real = decision.actor.type === 'human' && decision.subject.digest === plan.digest && this.#o.rules.deciders.isAuthentic(decision) === true; } catch { /* stays false */ }
+    if (!real) throw new AxalError('NOT_AUTHENTIC', 'this is no answer of a person about this plan');
+    this.#o.db.run('INSERT INTO cf_objections VALUES (?, ?, ?) ON CONFLICT (plan) DO NOTHING', [plan.digest, decision.digest, nowUtc(this.#o.clock)]);
+  }
+  /** Whether somebody took back the approval of an operation, whatever its age. */
+  withdrawn(id: string): string | null { const { plan, decision } = this.#load(id); return this.#cancelled(id) ?? this.#takenBack(plan, decision); }
+  /** Reads the target once more, for a verification. A success and a recovery each have a state that has to be there. */
+  async recheck(id: string): Promise<Recheck> {
+    const { plan, state } = this.#load(id); const now = this.#live() ? await this.#read(plan.target) : null; // After the session nothing is read.
+    const want = state === 'succeeded' ? plan.desired.digest : state === 'recovered' ? plan.previous.digest : null;
+    return { operation: id, decision: this.withdrawn(id), state: want === null ? 'not_finished' : now === null ? 'unreadable' : now === want ? 'as_planned' : 'changed', readAt: nowUtc(this.#o.clock) };
   }
   /** What the session may do now, or null when the host does not say or nothing is allowed. */
   scopeNow(): string | null { if (!this.#o.scopeRef || !this.#live()) return null; try { return this.#o.scopeRef(); } catch { return null; } }
@@ -146,7 +167,9 @@ export class OperationEngine {
       if (outcome.end) return outcome.end;
       if (!outcome.done) return this.#undo(plan, fence, outcome.code);
     }
-    const problem = await this.#verify(plan, plan.desired.digest, plan.artifact?.digest ?? null);
+    // The last step and the look at it take time as well, so somebody can have said no meanwhile. A stop and a cancellation
+    // only ask that nothing more is sent, and nothing more is.
+    const problem = await this.#verify(plan, plan.desired.digest, plan.artifact?.digest ?? null) ?? this.#takenBack(plan, decision);
     return problem ? this.#undo(plan, fence, problem) : this.#finish(plan, 'succeeded', null);
   }
 
@@ -256,6 +279,10 @@ export class OperationEngine {
   }
   #aged(plan: Plan): Gate { const age = this.#o.clock.nowMs() - parseUtc(plan.previous.observedAt); return age >= 0 && age <= PLAN_MAX_AGE_MS ? null : 'PLAN_STALE'; }
   #live(): boolean { try { return this.#o.scopeIsCurrent() === true; } catch { return false; } }
+  #cancelled(id: string): Gate { return this.#o.db.get('SELECT 1 FROM cf_cancelled WHERE operation = ?', [id]) ? 'CANCELLED' : null; }
+  #disputed(plan: Plan): Gate { return this.#o.db.get('SELECT 1 FROM cf_objections WHERE plan = ?', [plan.digest]) ? 'APPROVAL_DISPUTED' : null; }
+  /** Asks about the approval as of its own moment. An old one would only say `EXPIRED`, and hide that it was revoked. */
+  #takenBack(plan: Plan, decision: Decision): Gate { const then = parseUtc(decision.createdAt); return this.#disputed(plan) ?? refusalOf({ ...this.#o.rules, clock: { nowMs: () => then } }, decision, plan, plan.approval.action); }
   /** Why this plan may not run now. Null means that it may. */
   #gate(plan: Plan, decision: Decision): Gate {
     const { rules, clock } = this.#o;
@@ -263,8 +290,7 @@ export class OperationEngine {
     const stop = this.#stop();
     if (stop?.stopped) return 'STOPPED';
     if (stop && decision.createdAt <= stop.at) return 'APPROVAL_BEFORE_STOP';
-    if (this.#o.db.get('SELECT 1 FROM cf_cancelled WHERE operation = ?', [plan.id])) return 'CANCELLED';
-    const refusal = refusalOf(rules, decision, plan, plan.approval.action);
+    const refusal = this.#cancelled(plan.id) ?? this.#disputed(plan) ?? refusalOf(rules, decision, plan, plan.approval.action);
     if (refusal) return refusal;
     if (decision.actor.type !== 'human') return 'HUMAN_REQUIRED';
     if (decision.actor.id === plan.requestedBy) return 'OWN_REQUEST';
