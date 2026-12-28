@@ -1,7 +1,7 @@
 /** Pages on which a reader might see something else than the file says. */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { HOLD } from '../parsers/pdf-paint.ts';
 import { PDF_PARSER, parsePdf } from '../parsers/pdf.ts';
 import { sha256 } from '../canonical.ts';
+import { modeOf, privateFolder, underLaxUmask } from './private-folder.ts';
 import { bytes, pdf, say, stream, update, type Over } from './pdf-maker.ts';
 
 const read = (content: string | string[], o?: Over) => parsePdf(bytes(pdf(content, o)));
@@ -140,16 +141,23 @@ test('looking at what covers what stays within the fixed amount of work', () => 
   assert.deepEqual(read([T, `1 g ${T}`]), read([T, `1 g ${T}`]), 'the same file gives the same result');
 });
 
-test('a person can look at held pages on this machine, bound to one file and one revision', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'pdf-review-')), file = join(dir, 'study.pdf'), out = join(dir, 'out'), body = bytes(pdf([T, `1 g ${say('Secret seats')}`])), cli = fileURLToPath(new URL('../pdf-cli.ts', import.meta.url));
-  mkdirSync(out); writeFileSync(file, body);
+test('a person can look at held pages on this machine, bound to one file and one revision', () => underLaxUmask(() => {
+  const dir = mkdtempSync(join(tmpdir(), 'pdf-review-')), file = join(dir, 'study.pdf'), out = privateFolder(dir, 'out'), body = bytes(pdf([T, `1 g ${say('Secret seats')}`])), cli = fileURLToPath(new URL('../pdf-cli.ts', import.meta.url));
+  writeFileSync(file, body);
   const run = (...a: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', cli, ...a], { encoding: 'utf8' });
   const r = run('--file', file, '--revision', 'r7', '--private-out', out);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), { verifiedPages: 1, heldPages: 1, reasons: { text_matches_background: 1 } });
   assert.deepEqual(JSON.parse(readFileSync(join(out, 'pdf-review.json'), 'utf8')), { schemaVersion: 'intake-pdf-review/1', revision: 'r7', contentDigest: sha256(body), parser: PDF_PARSER, held: [{ page: 2, disposition: 'uncertain_visibility', reasons: ['text_matches_background'], text: 'Secret seats' }] });
+  assert.deepEqual([modeOf(out), modeOf(join(out, 'pdf-review.json'))], [0o700, 0o600]);
   assert.equal(run('--file', file).status, 2);
+  // A folder that others can write to is refused as it is, and nothing is put there.
+  for (const mode of [0o775, 0o770, 0o702]) {
+    const open = join(dir, `open-${mode}`); mkdirSync(open); chmodSync(open, mode);
+    const no = run('--file', file, '--revision', 'r7', '--private-out', open);
+    assert.deepEqual([no.status, no.stdout, modeOf(open), existsSync(join(open, 'pdf-review.json'))], [1, '', mode, false]); assert.match(no.stderr, /others can write to the private folder/);
+  }
   mkdirSync(join(dir, 'repo', '.git'), { recursive: true });
   const bad = run('--file', file, '--revision', 'r7', '--private-out', join(dir, 'repo'));
   assert.deepEqual([bad.status, bad.stdout], [1, '']); assert.ok(!bad.stderr.includes(dir));
-});
+}));
