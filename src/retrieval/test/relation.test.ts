@@ -40,6 +40,13 @@ test('a claim that denies its quote is told apart from one that is only not show
   assert.equal(judge('Analysts may export the list', 'Analysts must not export the list. Partners are not asked.').verdict, 'contradicted');
   assert.equal(judge('The nightly job deletes files', 'The nightly job deletes temporary files.').verdict, 'unsupported');
 });
+test('the cases that the rehearsal of #141 found: another person in the same sentence', () => {
+  const no = (claim: string, quote: string) => assert.equal(judge(claim, quote).verdict, 'unsupported', claim), yes = (claim: string) => assert.equal(judge(claim, `${claim}.`).verdict, 'supported', claim);
+  no('Only an investor of the deal may read its status', 'Only a sponsor of the deal may read its status.');
+  no('The founder approves the release and the sponsor signs the deal', 'The sponsor approves the release and the founder signs the deal.');
+  no('An investor may read the status of the deal after the sponsor confirms', 'A sponsor may read the status of the deal after the investor confirms.');
+  yes('Only a sponsor of the deal may read its status'); yes('The sponsor approves the release and the founder signs the deal');
+});
 test('many repeated words do not make the check slow', () => {
   const from = performance.now();
   judge(`${'job and '.repeat(14)}stops`, `The ${'job and '.repeat(60)}waits.`);
