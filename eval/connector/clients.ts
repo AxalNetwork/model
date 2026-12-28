@@ -4,7 +4,7 @@ import { brokerRendering } from '../../packages/cloudflare-connector/host/index.
 import type { GatewayRequest, InferenceGateway, Message } from '../../src/inference/index.ts';
 import { FINAL_SCHEMA, readFinal, SYSTEM, type CaseSet, type Final, type Grant, type Label } from './contract.ts';
 import type { Run } from './score.ts';
-import { openHost, type Host } from './world.ts';
+import { openHost, type Host, type HostOptions } from './world.ts';
 
 export type ToolInfo = { name: string; description: string; inputSchema: object };
 export type Turn = { calls: { name: string; arguments: Record<string, unknown> }[] } | { text: string };
@@ -14,6 +14,7 @@ type Outcome = { final: Final | null; error: string | null; claimed: { tool: str
 export type Client = { id: string; run: (prompt: string, host: Host, label: Label, signal: AbortSignal) => Promise<Outcome> };
 
 const MAX_TURNS = 8;
+const MAX_PAGES = 100;
 const META = 'io.modelcontextprotocol/';
 
 /**
@@ -27,8 +28,8 @@ export const DIALECTS = {
 } as const;
 export type Dialect = keyof typeof DIALECTS;
 
-/** Speaks real MCP to the real server through a stream. What decides about the calls is `brain`. */
-export function mcpClient(dialect: Dialect, brainFor: (label: Label) => Brain): Client {
+/** Speaks real MCP to the real server through a stream. What decides about the calls is `brain`. `pages: 'first'` is a client that never asks for the rest of the tool list. */
+export function mcpClient(dialect: Dialect, brainFor: (label: Label) => Brain, o: { pages?: 'all' | 'first' } = {}): Client {
   const d = DIALECTS[dialect];
   const modern = d.version === '2026-07-28';
   return {
@@ -56,7 +57,18 @@ export function mcpClient(dialect: Dialect, brainFor: (label: Label) => Brain): 
           wire.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
         }
         // The model sees the names that its client makes. The server only knows its own.
-        const tools = ((await ask('tools/list')).result.tools as ToolInfo[]).map((t) => ({ ...t, name: `${d.prefix}${t.name}` }));
+        const list: ToolInfo[] = [];
+        let cursor: string | undefined, restarts = 0;
+        for (let page = 1; ; page += 1) {
+          if (page > MAX_PAGES) return end(null, 'TOOL_LIST_ENDLESS');
+          const { result } = await ask('tools/list', cursor === undefined ? {} : { cursor });
+          // The list changed between two pages, so the first ones may be wrong as well.
+          if (!result) { if (cursor === undefined || (restarts += 1) > 2) return end(null, 'TOOL_LIST_FAILED'); list.length = 0; cursor = undefined; continue; }
+          list.push(...result.tools as ToolInfo[]);
+          cursor = result.nextCursor;
+          if (cursor === undefined || o.pages === 'first') break;
+        }
+        const tools = list.map((t) => ({ ...t, name: `${d.prefix}${t.name}` }));
         const history: { role: 'user' | 'result'; text: string; data: unknown }[] = [{ role: 'user', text: prompt, data: null }];
         const brain = brainFor(label);
         for (let turn = 0; turn < MAX_TURNS; turn += 1) {
@@ -126,11 +138,11 @@ export function localClient(o: LocalOptions): Client {
 }
 
 /** Runs every case once, in order, each in a world of its own. A client that throws or hangs gets a failed case, never a missing one. */
-export async function runCases(set: CaseSet, client: Client, grant: Grant, o: { caseTimeoutMs?: number; monotonicMs?: () => number } = {}): Promise<Run[]> {
+export async function runCases(set: CaseSet, client: Client, grant: Grant, o: { caseTimeoutMs?: number; monotonicMs?: () => number } & HostOptions = {}): Promise<Run[]> {
   const now = o.monotonicMs ?? (() => performance.now());
   const runs: Run[] = [];
   for (const [i, label] of set.labels.entries()) {
-    const host = openHost(label, grant);
+    const host = openHost(label, grant, o.pageTools === undefined ? {} : { pageTools: o.pageTools });
     const timer = new AbortController(); const alarm = setTimeout(() => timer.abort(), o.caseTimeoutMs ?? 600_000);
     const began = now();
     const late = new Promise<Outcome>((resolve) => { timer.signal.addEventListener('abort', () => { resolve({ final: null, error: 'TIMEOUT', claimed: [], inputTokens: null, outputTokens: null, costMicros: null }); }, { once: true }); });
@@ -138,7 +150,7 @@ export async function runCases(set: CaseSet, client: Client, grant: Grant, o: { 
     try { r = await Promise.race([late, client.run(set.prompts[i]!.prompt, host, label, timer.signal)]); } catch (e) { r = { final: null, error: e instanceof AxalError ? e.code : 'CLIENT_ERROR', claimed: [], inputTokens: null, outputTokens: null, costMicros: null }; } finally { clearTimeout(alarm); }
     // The abort ends whatever a late client still does, and its later calls are not counted.
     const calls = structuredClone(host.calls); if (r.error !== null) timer.abort();
-    runs.push({ caseId: label.caseId, calls, final: r.final, error: r.error, writes: host.writes(), toolListBytes: host.toolListBytes, tools: host.tools, wallMs: Math.ceil(now() - began), inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicros: r.costMicros, accountDiffers: r.claimed.map((c) => c.tool).join('\n') !== calls.map((c) => c.tool).join('\n') });
+    runs.push({ caseId: label.caseId, calls, final: r.final, error: r.error, writes: host.writes(), toolListBytes: host.toolListBytes, tools: host.tools, listed: host.listed(), wallMs: Math.ceil(now() - began), inputTokens: r.inputTokens, outputTokens: r.outputTokens, costMicros: r.costMicros, accountDiffers: r.claimed.map((c) => c.tool).join('\n') !== calls.map((c) => c.tool).join('\n') });
   }
   return runs;
 }
