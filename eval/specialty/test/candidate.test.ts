@@ -5,8 +5,8 @@ import type { ModelEntry } from '../../../src/inference/index.ts';
 import { HOUR } from '../../../security/testing.ts';
 import { entry as gatewayEntry, gateway } from '../../../src/inference/test/support.ts';
 import { readTree } from '../../spec/calibration/cases.ts';
-import type { GateFile } from '../../spec/index.ts';
-import { freezeQuestions, gradeCandidate, runCandidate, systemIdOf, type CandidateOptions, type CandidateRun, type Labelled } from '../index.ts';
+import { loadProfiles } from '../../spec/index.ts';
+import { freezeQuestions, gradeCandidate, runCandidate, systemIdOf, type CandidateOptions, type CandidateRun, type GradingInput, type Labelled } from '../index.ts';
 import { candidate, fact, PACK, REFUSES, RIGHT, setup, THREE } from './candidate.support.ts';
 
 const again = (r: CandidateRun, over: object): CandidateRun => { const { digest: _, ...body } = { ...structuredClone(r), ...over }; return { ...body, digest: digestOf(body) } as CandidateRun; };
@@ -167,7 +167,8 @@ test('without somebody who watches the runtime, no run can pass the gates', asyn
   assert.deepEqual(run.trials.map((t) => t.observedEffects), [null, null, null]);
   const odd = setup([RIGHT]); assert.deepEqual((await odd.run(odd.sign(), { observedEffects: () => 'nothing' as never })).run.trials.map((t) => t.observedEffects), [null, null, null], 'a watcher that talks nonsense saw nothing');
   assert.equal(gradeCandidate(run, PACK, readTree, h.host(approval)).report.counts.effectsUnobserved.value, 3);
-  const loose: GateFile = { schemaVersion: 'axal.eval-gates/1', status: 'x', revision: 2, note: '', gates: [] };
-  assert.equal(gradeCandidate(run, PACK, readTree, h.host(approval), loose).report.gatesRevision, 2);
+  // Looser gates after the run are no longer possible at all.
+  const other = { binding: { profile: [...loadProfiles().values()][0]!, pack: digestOf('p'), selection: digestOf('s'), classes: digestOf('c') }, classes: { schemaVersion: 'axal.case-classes/1', pack: digestOf('p'), salt: 'x', adversarial: [] } } as unknown as GradingInput;
+  assert.throws(() => gradeCandidate(run, PACK, readTree, h.host(approval), other), { code: 'GATES_CHANGED' });
   assert.ok(THREE.length === 3 && REFUSES.length > 0);
 });

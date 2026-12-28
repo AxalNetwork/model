@@ -74,7 +74,7 @@ One call at a time. The longest call is the longest answer at the slowest allowe
 
 | Work | Open |
 | --- | --- |
-| codebase reasoning | gates do not fit, too few sealed cases |
+| codebase reasoning | gates not approved, too few sealed cases |
 | typescript react | too few public cases |
 | hono workers | too few public cases |
 | d1 sql | too few public cases |

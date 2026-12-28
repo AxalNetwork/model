@@ -37,6 +37,15 @@ not the candidate, not made from it, and a person checks its labels.
 
 After step 9 the set is a regression set for good. Another candidate, a repaired candidate and a second try need another set.
 
+## A set for one kind of work
+
+[SEALED-SET.md](../../docs/qualification/SEALED-SET.md) says what the author writes. The gates are a profile from
+[GATES.md](../../docs/qualification/GATES.md), and the manifest is frozen with its digest. Then:
+
+1. The custodian runs `node eval/holdout/intake.ts --inspect request.json --out private/statement.json`. It prints codes and numbers, never a case. It refuses copies inside the set and from earlier sets, public texts, another source, other gates and groups that are too small.
+2. Author, custodian and reviewer sign the statement. They need three controllers, and none may be the builder's.
+3. The host runs `intakeRefusals`. It sees digests, numbers and signatures only, and counts again. The statement holds for 30 days.
+
 ## What spends a case
 
 A case is spent when anybody outside the roles could read it, also by accident and also if nobody did: in Git history, an issue, a log, a
