@@ -254,5 +254,8 @@ test('only this boundary fills a registry outside tests', () => {
   const files = globSync('{src,security,bench,adapters,packages,scripts,drills,eval}/**/*.ts', { cwd: root }).filter((f) => !f.includes('node_modules') && !/(^|\/)(test|testing)\/|\.test\.ts$/.test(f));
   assert.ok(files.length > 100);
   const callers = files.filter((f) => /new ModelRegistry\(|extends ModelRegistry\b|\.qualify\(/.test(readFileSync(join(root, f), 'utf8'))).sort();
-  assert.deepEqual(callers, ['eval/regression/workloads/engine.ts', 'src/operations/admission.ts']);
+  // The simulation of a whole machine (#197, #201) has a registry of its own in memory. All that it qualifies has to be marked as synthetic.
+  const simulated = 'bench/models/mixed.ts', real = callers.filter((f) => f !== simulated);
+  if (callers.includes(simulated)) { const text = readFileSync(join(root, simulated), 'utf8'); assert.equal(text.split('.qualify(').length, text.split("origin: 'synthetic'").length); assert.doesNotMatch(text, /origin: 'measured'/); }
+  assert.deepEqual(real, ['eval/regression/workloads/engine.ts', 'src/operations/admission.ts']);
 });
