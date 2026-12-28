@@ -24,8 +24,8 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['an expired credential works', A, "(claims.expiresAt !== null && !(Date.parse(claims.expiresAt) > nowMs))", 'false'],
   ['an echoed credential passes', C, "if (credential.length > 0 && Buffer.from(answer.body).includes(credential)) return refuse('RESPONSE_UNSAFE');", ''],
   ['a rate limit is not remembered', C, 'scope.block(ms);', ''],
-  ['Retry-After is ignored', T, "text !== undefined && /^\\d{1,6}$/.test(text.trim()) ? Number(text) * 1000 : RATE_WINDOW_MS", 'RATE_WINDOW_MS'],
-  ['an empty allowance is ignored', T, 'left && Number(left[1]) === 0 ?', 'left && false ?'],
+  ['Retry-After is ignored', T, 'adviceMs(headers) ?? RATE_WINDOW_MS', 'RATE_WINDOW_MS'],
+  ['an empty allowance is ignored', T, "of(limit, 'r') === 0 ?", "of(limit, 'r') === -1 ?"],
   ['the own request ceiling is gone', T, 'return at === null ? 0 : at + windowMs - now;', 'return at === null ? 0 : 0;'],
   ['the page limit is gone', C, "if (next && next.page > limits.maxPages) return refuse('PAGINATION_LIMIT');", ''],
   ['a repeated cursor is followed', C, "else if (provider === state.provider) return refuse('RESPONSE_MALFORMED');", ''],
@@ -125,7 +125,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a connector starts without a budget', C, "throw new AxalError('BUDGET_REQUIRED', 'a connector does not start without a request budget');", ';'],
   ['a refused budget is ignored', C, "if (!place.ok) { used.refusal = place.code; return refuse('BUDGET_EXHAUSTED'); }\n    const { id } = place;", "const id = place.ok ? place.id : '';"],
   ['a new attempt is not admitted', C, 'signal, () => admit(attempt)); }', "signal, () => (attempt === 1 ? admit(attempt) : { dispatch: () => true, answered() {}, end() {} })); }"],
-  ['a next page is not admitted', C, '(attempt) => takeTicket(op, r, receipt, page, attempt, used)', '(attempt) => (page === 1 ? takeTicket(op, r, receipt, page, attempt, used) : { dispatch() {}, answered() {}, end() {} })'],
+  ['a next page is not admitted', C, 'first : takeTicket(op, r, receipt, page, attempt, used)', 'first : page === 1 ? takeTicket(op, r, receipt, page, attempt, used) : { dispatch() {}, answered() {}, end() {} }'],
   ['one admission sends twice', C, "if (over || begun) refuse('INTERNAL');", ''],
   ['a lost answer gives its place back', C, "outcome = 'unknown'; used.requests += 1;", 'used.requests += 1;'],
   ['a budget is not settled', C, 'budget.settle(id, outcome);', ''],
@@ -290,6 +290,16 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['a short key makes the stand-ins', B, 'if (key.byteLength < 32)', 'if (false)'],
   ['a jurisdiction that was not asked is no gap', I, 'if (!(j in r2)) coverageGaps.push(', 'if (false) coverageGaps.push('],
   ['an unknown binding is no gap', I, 'if (!COVERED.has(String(b[\'type\'])))', 'if (false)'],
+  // A task without budget, and what an answer says about waiting.
+  ['the credential is checked before the budget says yes', C, "const first = takeTicket(op, r, verdict.receipt, start.page, 1, used);\n      let done: { data: OperationData; withheld: number };\n      try {\n        await prepare(r.target.credentialRef, signal);", "await prepare(r.target.credentialRef, signal);\n      const first = takeTicket(op, r, verdict.receipt, start.page, 1, used);\n      let done: { data: OperationData; withheld: number };\n      try {"],
+  ['the budget place of a failed check stays open', C, '} finally { first.end(); }', '} finally { /* open */ }'],
+  ['a budget place ends twice', C, 'if (over) return;\n        over = true;', 'over = true;'],
+  ['the first request takes two budget places', C, 'page === start.page && attempt === 1 ? first : takeTicket', 'page === start.page && attempt === 0 ? first : takeTicket'],
+  ['the budget place of the first attempt serves the second too', C, 'page === start.page && attempt === 1 ? first', 'page === start.page ? first'],
+  ['only the first limit of the header counts for the policy', 'security/rate.ts', "(headers['ratelimit'] ?? '').split(',').map(", "(headers['ratelimit'] ?? '').split(',').slice(0, 1).map("],
+  ['the shortest wait of the header counts for the policy', 'security/rate.ts', "return Math.max(0, ...(headers['ratelimit']", "return Math.min(...(headers['ratelimit']"],
+  ['a 5xx without a body loses its advice for the policy', C, "if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', adviceMs(headers) || null);", "if (status >= 500) return refuse('PROVIDER_UNAVAILABLE');"],
+  ['a 5xx with a body loses its advice for the policy', C, "refuse('PROVIDER_UNAVAILABLE', adviceMs(headers) || null, codes)", "refuse('PROVIDER_UNAVAILABLE', null, codes)"],
 ];
 
 const root = new URL('../../../', import.meta.url).pathname;
