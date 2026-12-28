@@ -1,4 +1,4 @@
-import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision } from '../intake/index.ts';
+import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision, PDF_PARSER, type HeldPage } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
@@ -16,6 +16,7 @@ export type SourceInput = {
   sourceId: string;
   lane: Lane; scope: string; revision: string; contentDigest: string; title: string;
   reliability: number; observedAt: string; chunks: Chunk[];
+  /** For a PDF: the reader that made the passages, and the pages it held back. */ parser?: string; held?: HeldPage[];
 };
 export type Reader = {
   principal: string; purpose: string; scopes: string[]; lanes: Lane[];
@@ -88,6 +89,7 @@ export class EvidenceStore {
       INSERT OR IGNORE INTO answer_total VALUES(1, 0, 0);
       CREATE TRIGGER IF NOT EXISTS answer_in AFTER INSERT ON answer_order BEGIN UPDATE answer_total SET entries=entries+1, bytes=bytes+new.bytes; END;
       CREATE TRIGGER IF NOT EXISTS answer_out AFTER DELETE ON answer_order BEGIN UPDATE answer_total SET entries=entries-1, bytes=bytes-old.bytes; END;
+      CREATE TABLE IF NOT EXISTS parsed(source INTEGER PRIMARY KEY REFERENCES source(id) ON DELETE CASCADE, parser TEXT NOT NULL, held TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS suspended(source_id TEXT PRIMARY KEY) STRICT;
       CREATE VIRTUAL TABLE IF NOT EXISTS lex USING fts5(body, head, tokenize="unicode61 remove_diacritics 0");
       ${TEMP}
@@ -156,8 +158,9 @@ export class EvidenceStore {
   get suspended(): string[] { return [...this.#suspended()].sort(); }
 
   /** What this index holds in one lane, without any text. */
-  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string; scope: string }[] {
-    return this.#db.prepare('SELECT source_id, rights_key, revision, digest, title, scope FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string, scope: r.scope as string }));
+  holding(lane: Lane): { sourceId: string; rightsKey: string; revision: string; digest: string; title: string; scope: string; /** Read by an older reader. It is not served and has to be read again. */ outdated: boolean }[] {
+    const older = this.#older();
+    return this.#db.prepare('SELECT id, source_id, rights_key, revision, digest, title, scope FROM source WHERE lane=? ORDER BY source_id').all(lane).map((r) => ({ sourceId: r.source_id as string, rightsKey: r.rights_key as string, revision: r.revision as string, digest: r.digest as string, title: r.title as string, scope: r.scope as string, outdated: older.has(r.id as number) }));
   }
   /** Removes sources that are no longer part of the approved set, with their passages, vectors and cached answers. */
   remove(lane: Lane, sourceIds: readonly string[]): number {
@@ -217,6 +220,8 @@ export class EvidenceStore {
     for (const o of old) this.#drop(o.id as number);
     const id = this.#db.prepare('INSERT INTO source(rights_key,source_id,lane,scope,revision,digest,title,reliability,observed_at) VALUES(?,?,?,?,?,?,?,?,?)')
       .run(s.rightsKey, s.sourceId, s.lane, s.scope, s.revision, s.contentDigest, s.title, s.reliability, s.observedAt).lastInsertRowid;
+    // Never the text of a held page, which only a person at this machine may look at.
+    if (s.parser) this.#db.prepare('INSERT INTO parsed VALUES(?,?,?)').run(id, s.parser, JSON.stringify((s.held ?? []).map(({ page, disposition, reasons }) => ({ page, disposition, reasons }))));
     for (const c of s.chunks) {
       if (sha256(c.text) !== c.digest) throw new RetrievalError('chunk digest mismatch');
       const body = tokens(c.text), head = tokens([s.title, ...c.heading].join(' '));
@@ -249,6 +254,37 @@ export class EvidenceStore {
     return done;
   }
 
+  #olderAt = -1; #olderIds = new Set<number>();
+  /** PDFs whose passages come from another version of the reader. What was right to quote then may be held back now, so nobody gets it until it was read again. */
+  #older(): Set<number> {
+    if (this.#olderAt === this.generation) return this.#olderIds;
+    const known = this.#db.prepare("SELECT 1 FROM sqlite_master WHERE name='parsed'").get() ? 'AND s.id NOT IN (SELECT source FROM parsed WHERE parser=?)' : "AND ?<>''";
+    this.#olderIds = new Set(this.#db.prepare(`SELECT s.id FROM source s WHERE s.lane='research' AND EXISTS (SELECT 1 FROM chunk c WHERE c.source=s.id AND json_extract(c.locator,'$.kind')='page') ${known}`).all(PDF_PARSER).map((r) => r.id as number));
+    this.#olderAt = this.generation;
+    return this.#olderIds;
+  }
+  /** Pages that no answer may use, with the reason. For the reviewer, and private like the source keys in it. */
+  heldPages(): { sourceId: string; revision: string; contentDigest: string; parser: string; pages: HeldPage[] }[] {
+    return this.#db.prepare("SELECT s.source_id, s.revision, s.digest, p.parser, p.held FROM parsed p JOIN source s ON s.id=p.source WHERE p.held<>'[]' ORDER BY s.source_id").all().map((r) => ({ sourceId: r.source_id as string, revision: r.revision as string, contentDigest: r.digest as string, parser: r.parser as string, pages: JSON.parse(r.held as string) as HeldPage[] }));
+  }
+  /**
+   * Whether text taken from this file earlier may still be used: the same bytes are here, this reader may see them, and the page is not held back. Memory asks
+   * this for what it kept. `at` is the place, as in `page 3`. Without it, a file with a held page counts as not served.
+   */
+  serves(x: { key: string; file: string | null; at?: string }, f: Filter): boolean {
+    this.assertCurrent(f.ledger);
+    const memo = new Map<string, boolean>(), now = utcMs(f.now), page = /^page (\d+)$/.exec(x.at ?? '');
+    return this.#db.prepare('SELECT * FROM source WHERE rights_key=? AND digest=?').all(x.key, x.file ?? '').some((s) => this.#gate(s, f, now, memo) === 'allowed'
+      && (page ? !!this.#db.prepare("SELECT 1 FROM chunk WHERE source=? AND json_extract(locator,'$.kind')='page' AND json_extract(locator,'$.page')=?").get(s.id as number, Number(page[1])) : !this.heldPages().some((h) => h.sourceId === s.source_id && h.revision === s.revision)));
+  }
+  /** What `CodeState.document` in memory asks: the digest of the file that may be used now, if all the places are still served. */
+  documentState(f: () => Filter): (key: string, at?: readonly string[]) => string | null {
+    return (key, at = []) => {
+      const now = f(), s = this.#db.prepare("SELECT digest FROM source WHERE rights_key=? AND lane='research' ORDER BY id DESC").get(key), file = s ? (s.digest as string) : null;
+      return file && (at.length ? at.every((a) => this.serves({ key, file, at: a }, now)) : this.serves({ key, file }, now)) ? file : null;
+    };
+  }
+
   /** One source, one reader, this moment. `skip` means the question is not about this source at all. */
   #gate(s: Row, f: Filter, now: number, memo: Map<string, boolean>, held = this.#suspended()): 'allowed' | 'withheld' | 'skip' {
     if (s.lane === 'code' && s.revision !== f.commit) return 'skip';
@@ -256,6 +292,7 @@ export class EvidenceStore {
     if (f.where && !within(f.where, s)) return 'skip';
     if (!f.reader.lanes.includes(s.lane as Lane) || !f.reader.scopes.includes(s.scope as string)) return 'withheld';
     if (held.has(s.source_id as string)) return 'withheld';
+    if (s.lane === 'research' && this.#older().has(s.id as number)) return 'withheld';
     if (s.lane === 'code' && f.reader.paths && !under(f.reader.paths, s.source_id as string)) return 'withheld';
     const k = `${s.rights_key}|${s.revision}`;
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
