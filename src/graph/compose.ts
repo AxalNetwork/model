@@ -31,7 +31,7 @@ export function matchPath(pattern: string, request: string): 0 | 1 | 2 {
     const segment = want[i]!;
     if (segment === '*') return sure;
     const value = have[i];
-    const parameter = /^:([\w-]+)(\{.*\})?(\?)?$/.exec(segment);
+    const parameter = segment.startsWith(':') ? /^:([\w-]+)(\{.*\})?(\?)?$/.exec(segment) : null;
     if (value === undefined) return parameter?.[3] && i === want.length - 1 ? sure : 0;
     if (parameter) {
       if (parameter[2] && !value.includes(HOLE)) { try { if (!new RegExp(`^${parameter[2].slice(1, -1)}$`).test(value)) return 0; } catch { sure = 1; } }
@@ -382,23 +382,37 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
   return { edges, endpoints, tables: [...tables].sort() };
 }
 
-/** Endpoints by their first two segments when those are literal, in registration order. */
-export class RouteIndex {
-  private readonly buckets = new Map<string, Endpoint[]>();
-  private readonly open: Endpoint[] = [];
-  constructor(endpoints: Endpoint[]) {
-    for (const endpoint of endpoints) {
-      const [a = '', b = ''] = endpoint.path.split('/').filter(Boolean);
-      if (!a || !b || /^[:*]/.test(a) || /^[:*]/.test(b)) { this.open.push(endpoint); continue; }
+/** Items by the first two segments of their pattern when those are literal, in the order given. */
+export class PathIndex<T> {
+  private readonly buckets = new Map<string, [number, T][]>();
+  private readonly open: [number, T][] = [];
+  constructor(items: Iterable<T>, pathOf: (item: T) => string) {
+    let place = 0;
+    for (const item of items) {
+      const [a = '', b = ''] = pathOf(item).split('/').filter(Boolean);
+      const entry: [number, T] = [place, item];
+      place += 1;
+      if (!a || !b || /^[:*]/.test(a) || /^[:*]/.test(b)) { this.open.push(entry); continue; }
       const list = this.buckets.get(`${a}/${b}`);
-      if (list) list.push(endpoint); else this.buckets.set(`${a}/${b}`, [endpoint]);
+      if (list) list.push(entry); else this.buckets.set(`${a}/${b}`, [entry]);
     }
   }
-  candidates(url: string): Endpoint[] {
-    const [a = '', b = ''] = url.split('/').filter(Boolean);
-    const exact = a.includes(HOLE) || b.includes(HOLE) ? [...this.buckets.values()].flat() : this.buckets.get(`${a}/${b}`) ?? [];
-    return [...exact, ...this.open].sort((x, y) => x.seq - y.seq);
+  private merged(exact: [number, T][]): T[] { return [...exact, ...this.open].sort((x, y) => x[0] - y[0]).map(([, item]) => item); }
+  /** Everything whose pattern is equal to this path, or matches it for sure. The caller still compares each one. */
+  surely(path: string): T[] {
+    const [a = '', b = ''] = path.split('/').filter(Boolean);
+    return this.merged(this.buckets.get(`${a}/${b}`) ?? []);
   }
+  /** Everything that could match a URL of the source, where a segment can hold an interpolation. */
+  candidates(url: string): T[] {
+    const [a = '', b = ''] = url.split('/').filter(Boolean);
+    return this.merged(a.includes(HOLE) || b.includes(HOLE) ? [...this.buckets.values()].flat() : this.buckets.get(`${a}/${b}`) ?? []);
+  }
+}
+
+/** The endpoints of one app, in registration order. */
+export class RouteIndex extends PathIndex<Endpoint> {
+  constructor(endpoints: Endpoint[]) { super([...endpoints].sort((x, y) => x.seq - y.seq), (endpoint) => endpoint.path); }
 }
 
 /** The route a request reaches: the first registered one that surely matches, else the possibilities, stated as such. */
