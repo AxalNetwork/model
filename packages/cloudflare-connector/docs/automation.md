@@ -71,6 +71,8 @@ the six hours before an incident and while it lasted, for its resources and the 
 - An inventory shows only that something changed between two reads. If that time overlaps the start of the incident, the
   position is `unclear`.
 - A change after the last bad window is left out, because it cannot explain it.
+- A change needs its `environment`. One of another environment is left out. Without the field the change is listed, `unread`
+  says `environment_not_named`, and no correlation is supported.
 - `none_seen` needs complete lists for the whole time. If one was not read, is too short, too old or contradicts itself,
   the state is `unknown` and `unread` names it.
 - `cause` is always `not_established`, here and in `correlate`. No function of this package proves a cause.
@@ -116,7 +118,7 @@ only `observed`, because it is too late to explain the start.
 | --- | --- |
 | `ANOTHER_CHANGE_FITS_TOO` | Two changes fit equally well |
 | `NOT_EVERYTHING_WAS_READ` | A list is missing, too short or too old |
-| `NOT_SHOWN_NORMAL_BEFORE` | An alarm has no usable reading from before the change |
+| `NOT_SHOWN_NORMAL_BEFORE` | An alarm has no usable reading from before the change, or a whole hour between the last good one and the first bad one is missing, unknown or contradicted |
 | `TIME_UNCLEAR` | The change could lie in the first bad window |
 | `ALREADY_BAD_BEFORE`, `NORMAL_UNDER_THIS_VERSION`, `NORMAL_AFTER_THE_CHANGE`, `SAME_VERSION` | The numbers speak against it |
 

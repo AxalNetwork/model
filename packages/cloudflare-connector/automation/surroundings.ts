@@ -7,7 +7,7 @@ import { historyOf } from './detect.ts';
  * One difference between two inventories, as a portable record. Nobody knows the moment of the change, only that it
  * lies between the two reads. `resource` is the alias that observations use.
  */
-export type InfrastructureChange = { account: string; resource: string; what: 'added' | 'changed' | 'missing' | 'unproven'; notBefore: string; notAfter: string; /** Digest of the evidence. */ evidence: string };
+export type InfrastructureChange = { account: string; resource: string; /** Without it, nobody knows whether the change belongs to the environment of an incident. */ environment?: Incident['environment']; what: 'added' | 'changed' | 'missing' | 'unproven'; notBefore: string; notAfter: string; /** Digest of the evidence. */ evidence: string };
 export type Nearby = {
   kind: 'deployment' | 'infrastructure'; resource: string; relation: 'same' | 'related'; what: string; notBefore: string; notAfter: string;
   /** `unclear`: the change could lie before the first bad window or in it. */
@@ -43,7 +43,8 @@ export function surroundings(incident: Incident, at: { topology: Topology; relea
   if (!at.infrastructure) unread.push('infrastructure: not_read');
   else {
     if (parseUtc(at.infrastructure.from) > start || parseUtc(at.infrastructure.to) < last) unread.push('infrastructure: only_partly_read');
-    for (const c of at.infrastructure.changes) if (c.account === incident.account && family.has(c.resource)) {
+    for (const c of at.infrastructure.changes) if (c.account === incident.account && family.has(c.resource) && (c.environment === undefined || c.environment === incident.environment)) {
+      if (c.environment === undefined) unread.push(`infrastructure of ${c.resource}: environment_not_named`);
       if (c.what === 'unproven') unread.push(`infrastructure of ${c.resource}: unproven`);
       add({ kind: 'infrastructure', resource: c.resource, what: c.what, notBefore: c.notBefore, notAfter: c.notAfter, evidence: c.evidence });
     }

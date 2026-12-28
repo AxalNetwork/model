@@ -25,11 +25,13 @@ test('two looks at the newest hour: the worse one decides whether a service is h
 });
 test('an hour that arrives three times is one hour, and an open or contested one is no normal one', () => {
   const now = incident(bad); const said = (...before: Verdict[]): string => always(before, (l) => correlate(now, history(), l)).reason;
-  assert.equal(said(hour(4, 5)), 'NORMAL_BEFORE_BAD_AFTER'); assert.equal(said(hour(4, 5), hour(4, unknown('gaps'))), 'NO_EARLIER_READING'); assert.equal(said({ ...hour(4, 5), contested: ['READS_DIFFER'] }), 'NO_EARLIER_READING'); assert.equal(said(hour(4, 5), hour(4, 900)), 'ALREADY_BAD_BEFORE');
+  const since = [hour(3, 5), hour(2, 5)]; assert.equal(said(hour(4, 5), ...since), 'NORMAL_BEFORE_BAD_AFTER'); assert.equal(said(hour(4, 5)), 'EARLIER_HOURS_NOT_READ'); assert.equal(said(hour(4, 5), hour(4, unknown('gaps'))), 'NO_EARLIER_READING'); assert.equal(said({ ...hour(4, 5), contested: ['READS_DIFFER'] }), 'NO_EARLIER_READING'); assert.equal(said(hour(4, 5), hour(4, 900)), 'ALREADY_BAD_BEFORE');
   const long = history({ deployments: [{ at: toUtc(NOW - 8 * HOUR), versions: [{ ref: 'ver_b', percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: 'ver_a', percentage: 100 }] }] });
   const quiet = hour(3, 5); assert.equal(correlate(now, long, [quiet, quiet, quiet]).reason, 'NO_EARLIER_READING'); assert.equal(correlate(now, long, [quiet, hour(4, 5), hour(5, 5)]).reason, 'NORMAL_UNDER_THIS_VERSION');
-  const class_ = (...before: Verdict[]): string | undefined => always(before, (l) => classify([bad], { topology: {}, releases: { [`${ACCOUNT}/site-dev`]: history() }, before: l }))[0]?.class;
-  assert.equal(class_(hour(3, 5)), 'release-regression'); assert.equal(class_(hour(3, 5), hour(3, unknown('gaps'))), 'worker-errors'); assert.equal(class_({ ...hour(3, 5), contested: ['READS_DIFFER'] }), 'worker-errors');
+  const fresh = history({ deployments: [{ at: toUtc(NOW - HOUR), versions: [{ ref: 'ver_b', percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: 'ver_a', percentage: 100 }] }] });
+  const class_ = (...before: Verdict[]): string | undefined => always(before, (l) => classify([bad], { topology: {}, releases: { [`${ACCOUNT}/site-dev`]: fresh }, before: l }))[0]?.class;
+  assert.equal(class_(hour(2, 5)), 'release-regression'); assert.equal(class_(hour(2, 5), hour(2, unknown('gaps'))), 'worker-errors'); assert.equal(class_({ ...hour(2, 5), contested: ['READS_DIFFER'] }), 'worker-errors');
+  assert.equal(class_(hour(3, 5)), 'worker-errors', 'nobody read the hour before the deployment, so the errors can be older');
 });
 test('the deployments of another environment, account or Worker explain nothing and prove no recovery', () => {
   const past = incident(hour(3, 900)); const change = { startedAt: toUtc(NOW - 2 * HOUR), completedAt: toUtc(NOW - 2 * HOUR) };

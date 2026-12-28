@@ -20,7 +20,7 @@ const slow = (last: number | Measured): Observation[] => [...[10, 12, 11, 9, 10,
 const edge = (bad: number | Measured): Observation[] => [point({ signal: 'http.status', metric: 'requests', resource: 'site-host', value: 5_000 }), point({ signal: 'http.status', metric: 'requests', labels: { class: '5xx' }, resource: 'site-host', value: bad })];
 const version = (name: string, hoursAgo: number) => ({ at: h(hoursAgo), versions: [{ ref: `ver_${name}`, percentage: 100 }] });
 const live = (...deployments: ReturnType<typeof version>[]): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), resource: { account: ACCOUNT, alias: 'site-dev', environment: 'development', kind: 'worker' }, deployments }); const old = version('a', 90);
-const change = (resource: string, what: InfrastructureChange['what'], from: number, to: number): InfrastructureChange => ({ account: ACCOUNT, resource, what, notBefore: h(from), notAfter: h(to), evidence: `sha256:${'1'.repeat(64)}` });
+const change = (resource: string, what: InfrastructureChange['what'], from: number, to: number): InfrastructureChange => ({ account: ACCOUNT, resource, environment: 'development', what, notBefore: h(from), notAfter: h(to), evidence: `sha256:${'1'.repeat(64)}` });
 type Infrastructure = { from: string; to: string; changes: InfrastructureChange[] } | null; const seen = (...changes: InfrastructureChange[]): Infrastructure => ({ from: h(24), to: toUtc(NOW), changes });
 
 export type MultiService = {

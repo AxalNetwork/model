@@ -1,7 +1,7 @@
 import { parseUtc } from '#shared';
 import { bindVersion, historyProblem, type ReleaseHistory } from '../observations/index.ts';
 import type { Incident } from './classify.ts';
-import { historyIsAbout, resourceKey, windowsOf, type Verdict } from './detect.ts';
+import { hasGap, historyIsAbout, resourceKey, windowsOf, type Verdict } from './detect.ts';
 
 /** How the last deployment before an incident fits to it in time. It is never the proof of a cause. */
 export type Correlation = {
@@ -10,7 +10,7 @@ export type Correlation = {
     | 'NORMAL_BEFORE_BAD_AFTER' // every alarm was normal when the version before was last seen
     | 'ALREADY_BAD_BEFORE' // the version before had the same alarm
     | 'NORMAL_UNDER_THIS_VERSION' // this version ran normally for at least three windows first
-    | 'DEPLOYED_DURING_INCIDENT' | 'SPLIT_TRAFFIC' | 'SAME_VERSION' | 'NO_EARLIER_READING' | 'NO_EARLIER_DEPLOYMENT' | 'HISTORY_UNKNOWN' | 'HISTORY_INVALID' | 'HISTORY_OUTDATED' | 'NOT_A_WORKER';
+    | 'DEPLOYED_DURING_INCIDENT' | 'SPLIT_TRAFFIC' | 'SAME_VERSION' | 'NO_EARLIER_READING' | /** Hours between the last good one and the first bad one were not read. */ 'EARLIER_HOURS_NOT_READ' | 'NO_EARLIER_DEPLOYMENT' | 'HISTORY_UNKNOWN' | 'HISTORY_INVALID' | 'HISTORY_OUTDATED' | 'NOT_A_WORKER';
   deployment: { version: string; at: string; minutesBefore: number } | null;
   cause: 'not_established';
 };
@@ -38,5 +38,6 @@ export function correlate(incident: Incident, history: ReleaseHistory | undefine
   const normal = [...rules].every((rule) => fine(old.find(({ v }) => v.rule === rule)?.v));
   if ([...rules].some((rule) => old.find(({ v }) => v.rule === rule)?.v.state === 'anomaly')) return say('contradicts', 'ALREADY_BAD_BEFORE', deployment);
   if ([...rules].every((rule) => mine.filter(({ v }) => v.rule === rule && fine(v)).length >= ENOUGH)) return say('contradicts', 'NORMAL_UNDER_THIS_VERSION', deployment);
+  if (normal && [...rules].some((rule) => hasGap(earlier.filter(({ v }) => v.rule === rule).map(({ v }) => v), old.find(({ v }) => v.rule === rule)?.v as Verdict, incident.firstWindow))) return say('inconclusive', 'EARLIER_HOURS_NOT_READ', deployment);
   return normal ? say('supports', 'NORMAL_BEFORE_BAD_AFTER', deployment) : say('inconclusive', 'NO_EARLIER_READING', deployment);
 }

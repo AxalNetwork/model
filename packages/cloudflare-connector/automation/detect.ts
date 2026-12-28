@@ -47,6 +47,19 @@ export function windowsOf(verdicts: readonly Verdict[]): Verdict[] {
   const kept = new Map<string, Verdict>(); for (const v of [...verdicts].sort(newestFirst)) { const key = seriesText(v); if (!kept.has(key)) kept.set(key, v); }
   return [...kept.values()];
 }
+/**
+ * Whether a whole window is missing between the last good one and the first bad one. In such an hour the trouble can have begun,
+ * so nobody may say that all was well until a change. An hour that is unknown or contradicts itself is missing as well.
+ */
+export function hasGap(verdicts: readonly Verdict[], good: Verdict, until: string): boolean {
+  const length = Date.parse(good.window.to) - Date.parse(good.window.from); let seen = Date.parse(good.window.to);
+  for (const v of verdicts.filter((x) => x.state !== 'unknown' && x.contested.length === 0).sort((a, b) => compare(a.window.from, b.window.from))) {
+    if (Date.parse(v.window.to) <= seen) continue;
+    if (Date.parse(v.window.from) - seen >= length) return true;
+    seen = Date.parse(v.window.to);
+  }
+  return Date.parse(until) - seen >= length;
+}
 /** Whether a history was read for this resource in this environment. One that names no resource says nothing either way. */
 export const historyIsAbout = (history: ReleaseHistory, r: ResourceId): 'yes' | 'no' | 'not_named' => (history.state !== 'read' || !history.resource ? 'not_named'
   : history.resource.kind === 'worker' && history.resource.account === r.account && history.resource.alias === r.resource && history.resource.environment === r.environment ? 'yes' : 'no');

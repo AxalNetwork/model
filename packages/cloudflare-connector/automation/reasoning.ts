@@ -2,7 +2,7 @@ import { digestOf, parseUtc, type Sha256Digest } from '#shared';
 import { unsupportedSignal, type Observation, type ReleaseHistory } from '../observations/index.ts';
 import type { Incident, Topology } from './classify.ts';
 import { correlate } from './correlate.ts';
-import { historyOf, resourceKey, windowsOf, type Verdict } from './detect.ts';
+import { hasGap, historyOf, resourceKey, windowsOf, type Verdict } from './detect.ts';
 import type { Recovery } from './recovery.ts';
 import { surroundings, type Nearby } from './surroundings.ts';
 
@@ -81,11 +81,11 @@ export function reasonAbout(input: ReasoningInput): Reasoning {
 /** What earlier verdicts say about one change: whether every alarm was normal before it, and whether something speaks against it. */
 function weigh(e: Nearby, incident: Incident, link: ReturnType<typeof correlate>, before: readonly Verdict[]): { normalBefore: boolean; against: string | null } {
   if (e.kind === 'deployment' && e.resource === incident.resource && link.deployment?.at === e.notBefore) return { normalBefore: link.state === 'supports', against: link.state === 'contradicts' || link.reason === 'SAME_VERSION' ? link.reason : null };
-  const history = incident.alarms.map((a) => windowsOf(before.filter((v) => v.rule === a.rule && resourceKey(v) === resourceKey(a) && v.environment === a.environment && v.window.to <= incident.firstWindow)).filter((v) => v.contested.length === 0));
+  const history = incident.alarms.map((a) => windowsOf(before.filter((v) => v.rule === a.rule && resourceKey(v) === resourceKey(a) && v.environment === a.environment && v.window.to <= incident.firstWindow))); const fine = (v: Verdict): boolean => v.state === 'normal' && v.contested.length === 0;
   // The newest answer before the change counts. An old quiet hour says nothing when a bad one followed.
-  const last = history.map((list) => list.find((v) => v.state !== 'unknown' && parseUtc(v.window.to) <= parseUtc(e.notBefore))?.state ?? null);
-  if (last.some((s) => s === 'anomaly')) return { normalBefore: false, against: 'ALREADY_BAD_BEFORE' };
-  const after = history.map((list) => list.filter((v) => v.state === 'normal' && parseUtc(v.window.from) >= parseUtc(e.notAfter)).length);
+  const last = history.map((list) => list.find((v) => v.state !== 'unknown' && parseUtc(v.window.to) <= parseUtc(e.notBefore)));
+  if (last.some((v) => v?.state === 'anomaly' && v.contested.length === 0)) return { normalBefore: false, against: 'ALREADY_BAD_BEFORE' };
+  const after = history.map((list) => list.filter((v) => fine(v) && parseUtc(v.window.from) >= parseUtc(e.notAfter)).length);
   if (after.length > 0 && after.every((n) => n >= 3)) return { normalBefore: false, against: 'NORMAL_AFTER_THE_CHANGE' };
-  return { normalBefore: last.length > 0 && last.every((s) => s === 'normal'), against: null };
+  return { normalBefore: last.length > 0 && last.every((v, i) => v !== undefined && fine(v) && !hasGap(history[i] ?? [], v, incident.firstWindow)), against: null };
 }
