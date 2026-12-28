@@ -165,6 +165,35 @@ grant on the computer of this test. Smaller pages therefore take longer in total
 node packages/cloudflare-connector/tools/discovery-bench.ts
 ```
 
+### Which way for a small local model
+
+**Give it a task profile without output schemas.** In this comparison that takes about a tenth of the whole list, and the
+right tool is always there. It uses the 76 public questions of the [tool-choice test](../../../eval/connector/README.md)
+that need one tool with a standing grant. The six questions about D1 schemas need an approval for each read. A task profile
+here holds the tools that one of the four groups of questions needs, and the row shows the largest.
+
+| Way | Definitions, bytes | Tokens, a guess | Largest answer, bytes | Requests for all | Until the right tool: requests, mean and most | Bytes, mean | Right tool shown | On the first page | Requests when a tool is withdrawn |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| whole list | 80,849 | 20,200 to 26,900 | 81,181 | 1 | 1 and 1 | 81,181 | 100% | 100% | 1 |
+| pages of 16 kB | 80,849 | 20,200 to 26,900 | 15,604 | 6 | 3.3 and 6 | 49,067 | 100% | 16% | 8 |
+| pages of 8 kB | 80,849 | 20,200 to 26,900 | 7,757 | 13 | 6.8 and 13 | 47,023 | 100% | 8% | 15 |
+| no output schemas | 25,241 | 6,300 to 8,400 | 25,573 | 1 | 1 and 1 | 25,573 | 100% | 100% | 1 |
+| no output schemas, pages of 8 kB | 25,241 | 6,300 to 8,400 | 7,988 | 4 | 2.3 and 4 | 17,453 | 100% | 29% | 6 |
+| task profile, no output schemas | 8,680 | 2,200 to 2,900 | 9,012 | 1 | 1 and 1 | 7,143 | 100% | 100% | 1 |
+| task profile, function tools | 7,321 | 1,800 to 2,400 | 7,321 | 0 | 0 and 0 | 5,713 | 100% | 100% | 0 |
+
+- "Definitions" is what a model has to hold when its client passes on every tool. Pages do not make it smaller.
+- **A client that reads only the first page sees the right tool for a small part of the questions.** Do not use pages there.
+- The bytes are exact. The tokens are bytes divided by four and by three, and no tokenizer was used.
+- The right tool was there after 13 ms with a task profile, 61 ms with the whole list and 299 ms with pages of 8 kB, on
+  Node 22.24 and one computer. Each page checks all grants again.
+- When a tool is withdrawn after the first page, the next cursor fails and the list starts again. No finished list had it.
+- No model was called. Whether a model then picks the right tool is [issue #64](https://github.com/AxalNetwork/model/issues/64).
+
+```bash
+node packages/cloudflare-connector/tools/small-model-bench.ts
+```
+
 ## Slow clients
 
 A client that reads slowly, or not at all, makes calls wait. It cannot fill the memory of the server.

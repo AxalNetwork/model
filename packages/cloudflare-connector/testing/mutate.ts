@@ -106,6 +106,10 @@ const MUTANTS: readonly [string, string, string, string][] = [
   ['only one copy of a result counts', M, 'const text = JSON.stringify(answer), bytes = Buffer.byteLength(text)', "const text = JSON.stringify(answer), bytes = Buffer.byteLength(text) - Buffer.byteLength(JSON.stringify((answer['result'] as Json | undefined)?.['structuredContent'] ?? ''))"],
   ['characters count instead of bytes', M, 'bytes = Buffer.byteLength(text), maxBytes', 'bytes = text.length, maxBytes'],
   ['any id is repeated', M, 'v.length <= MAX_ID && Buffer.byteLength(JSON.stringify(v)) <= MAX_ID', 'true'],
+  ['a call checks every tool again', N, "typeof name === 'string' ? offered(connector, options, name)[0]", "typeof name === 'string' ? offered(connector, options).find((d) => toolName(d.operation.id) === name)"],
+  ['a name in a list is a name', N, "typeof name === 'string' ? offered(connector, options, name)[0]", 'name !== undefined ? offered(connector, options, String(name))[0]'],
+  ['a wrapped connector shows more', N, 'connector.discover(wanted).filter((d) => wanted(d.operation.id))', 'connector.discover(wanted)'],
+  ['discovery of some looks at all', C, 'if (!wanted(op.id)) return [];', ''],
   ['a long line is kept', B2, 'if (size > maxLineBytes && !skipping)', 'if (false)'],
   ['a failed read is no gap', I, 'if (FINAL.has(answer.code)) stopped = answer.code; return gap(answer.code);', 'return null;'],
   ['clients get a host registry', D, "if (registry.audience !== audience)", "if (audience === 'host' && registry.audience !== audience)"],
@@ -248,7 +252,7 @@ const MUTANTS: readonly [string, string, string, string][] = [
 const root = new URL('../../../', import.meta.url).pathname;
 const work = mkdtempSync(join(tmpdir(), 'connector-mutants-'));
 /** The quick files first. The package test is left out: it is slow and guards the packing, not these rules. The first failing test ends the run, because one is enough. */
-const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
+const FILES = ['testing/jurisdiction', 'testing/budget', 'security/host-state', 'tools/qualification', 'testing/programme', 'mcp/compatibility', 'mcp/discovery', 'mcp/stdio', 'mcp/small-model', 'testing/boundary', 'testing/parts', 'testing/connector', 'mcp/mcp', 'testing/reads', 'security/credentials', 'testing/docs', 'inventory/inventory', 'testing/contract-matrix'];
 const passes = (dir: string, file: string): Promise<boolean> => new Promise((resolve) => {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', './test/support/offline.ts', `packages/cloudflare-connector/${file}.test.ts`], { cwd: dir, stdio: ['ignore', 'pipe', 'ignore'], timeout: 60_000 });
   let failed = false;
@@ -281,7 +285,7 @@ try {
       const path = join(dir, 'packages/cloudflare-connector', file);
       const source = readFileSync(path, 'utf8');
       writeFileSync(path, source.replace(from, () => to));
-      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
+      if (await run(dir, file === Q || file === L || /budget|admi/.test(what) ? 'testing/budget' : file === E ? 'tools/qualification' : file === B ? 'testing/programme' : file === I ? 'inventory/inventory' : file === B2 || /whole message|one copy|characters count|any id/.test(what) ? 'mcp/stdio' : /checks every tool|name in a list|shows more/.test(what) ? 'mcp/small-model' : file === M ? 'mcp/mcp' : file === Y || /outside the task|over its limit/.test(what) ? 'mcp/discovery' : file === N ? 'mcp/compatibility' : file === G || file === A || file === R ? 'testing/boundary' : [D, H, K].includes(file) ? 'testing/parts' : [T, V, X].includes(file) ? 'security/credentials' : file === J ? 'testing/reads' : 'testing/connector')) survived.push(what);
       rmSync(dir, { recursive: true, force: true });
     }
   }));

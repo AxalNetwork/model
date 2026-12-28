@@ -263,7 +263,11 @@ export interface Connector {
    * was idle would show no tools and never get them back. It never throws, and discovery then says what works.
    */
   refresh?(signal?: AbortSignal): Promise<void>;
-  discover(): Discovered[];
+  /**
+   * What this caller may use now. With `wanted`, only operations for which it says yes are looked at: checking all takes
+   * about ten times as long as a read. It can only leave out, and a wrapper of a connector may ignore it.
+   */
+  discover(wanted?: (operationId: string) => boolean): Discovered[];
   targets(): TargetView[];
   invoke(operationId: string, input: unknown, options?: { signal?: AbortSignal }): Promise<Answer>;
 }

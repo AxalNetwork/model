@@ -42,7 +42,11 @@ export type ToolChoice = {
   outputSchemas?: boolean;
 };
 const chosen = (o: ToolChoice, name: string): boolean => (!o.pins || Object.hasOwn(o.pins, name)) && (!o.tools || o.tools.includes(name));
-const offered = (connector: Connector, o: ToolChoice) => connector.discover().filter((d) => chosen(o, toolName(d.operation.id)));
+const offered = (connector: Connector, o: ToolChoice, only?: string) => {
+  const wanted = (id: string): boolean => chosen(o, toolName(id)) && (only === undefined || toolName(id) === only);
+  // Both: a connector that somebody wrapped may show more than it was asked for.
+  return connector.discover(wanted).filter((d) => wanted(d.operation.id));
+};
 /** The tools that differ from their pin. */
 export const changedTools = (connector: Connector, pins: ToolPins): string[] => {
   const now = toolPins(offered(connector, { pins }).map((d) => d.operation));
@@ -64,7 +68,7 @@ export async function callTool(connector: Connector, name: unknown, args: unknow
     const empty = args === undefined || (args !== null && typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0);
     return empty ? { ok: true, data: { targets: connector.targets() }, flags: [] } : { ok: false, error: { code: 'INPUT_INVALID', message: 'This tool takes no input.', retryable: false, retryAfterMs: null } };
   }
-  const find = () => offered(connector, options).find((d) => toolName(d.operation.id) === name);
+  const find = () => typeof name === 'string' ? offered(connector, options, name)[0] : undefined;
   let found = find();
   // After a quiet time the lease of the credential has ended, and nothing is offered until it is checked again.
   if (!found && connector.refresh) { await connector.refresh(options.signal); found = find(); }

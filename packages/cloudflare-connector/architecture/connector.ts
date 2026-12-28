@@ -357,8 +357,9 @@ function createEngine(options: ConnectorOptions): Connector {
   }
 
   /** An operation is shown only where the profile, the authority and the credential all allow it now. */
-  function discover(): Discovered[] {
+  function discover(wanted: (operationId: string) => boolean = () => true): Discovered[] {
     return registry.operations.flatMap((op) => {
+      if (!wanted(op.id)) return [];
       if (op.request.protocol === 'graphql' && !options.graphql) return [];
       const targets = profile.targets.filter((t) => {
         return profileGaps(op, t).length === 0 && !credentialProblem(op, t) && granted(op, t);
