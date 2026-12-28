@@ -298,4 +298,9 @@ test('work that lasts longer than expected is told early, and fresh work always 
   await l.run(); assert.equal(l.result['s3'], 'completed', 'three slow ones do not shut the fourth out'); assert.equal(l.result['c'], 'TOO_LATE@850', 'it could still start, but not end');
 });
 
+test('one slow hour does not shut a kind of work out for good', async () => {
+  const l = machine(); for (let i = 0; i < 5; i++) l.time.at(i * 200, () => l.put(`slow${i}`, 'interactive', 150, { deadlineMs: i * 200 + 100 }));
+  l.time.at(1000, () => l.put('quick', 'interactive', 10, { deadlineMs: 1100 })); await l.run(); assert.equal(l.result['quick'], 'completed');
+});
+
 test('a reserve needs a place and a share', () => { for (const bad of [{ backgroundSlots: 0 }, { exclusivePpm: 0 }, { exclusivePpm: 1e6 }]) assert.throws(() => machine(bad), { code: 'CONFIG_INVALID' }); assert.ok(ASSUMED.coderBytes > 0); });
