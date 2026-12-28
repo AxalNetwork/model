@@ -13,7 +13,7 @@ import type { CommitSha, Digest } from '../mirror/index.ts';
 import type { DiagnosisInput, FailureSignature } from './contract.ts';
 
 export const CAUSAL_SCHEMA = 'axal.causal-answer/1' as const;
-export const CAUSAL_VERSION = 'causal/1';
+export const CAUSAL_VERSION = 'causal/2';
 
 export interface FailedRun { repository: string; commit: CommitSha; base: CommitSha | null; runId: number; attempt: number; failedAt: string }
 export type Part = 'change' | 'dependencies' | 'configuration' | 'deployment';
@@ -90,6 +90,8 @@ const OUTSIDE = new Set<string>(['runner-lost', 'no-space', 'registry-unreachabl
 /** Can come from the code and from the machine. */
 const UNCLEAR = new Set<string>(['out-of-memory', 'timeout', 'exit-nonzero']);
 const PACKAGES = new Set<string>(['install-error', 'audit-finding', 'module-not-found', 'ts-error', 'bundle-error', 'assertion']);
+/** Often gone at the next attempt, so one run that passes with something put back proves little. */
+const FICKLE = new Set<string>(['assertion', ...OUTSIDE, ...UNCLEAR]);
 const RELEASE = new Set<string>(['publish-refused', 'admission-refused']);
 const RUNNING = new Set<string>(['http-mismatch', 'version-mismatch']);
 
@@ -127,7 +129,7 @@ export function explainFailure(question: { failed: FailedRun; asOf: string; obse
     if (why) { notUsed.push({ id: item.id, why }); continue; }
     if (item.kind === 'event') {
       const late = Date.parse(item.at) >= moment;
-      if (late || item.what === 'incident' || item.reaches !== 'yes') { coincidences.push({ id: item.id, name: item.name, why: late ? 'it came after the failure' : item.reaches === 'no' ? 'the check does not depend on it' : 'only its time is near' }); if (late || item.reaches === 'no') continue; }
+      if (late || item.reaches !== 'yes') { coincidences.push({ id: item.id, name: item.name, why: late ? 'it came after the failure' : item.reaches === 'no' ? 'the check does not depend on it' : 'only its time is near' }); if (late || item.reaches === 'no') continue; }
     }
     const key = digestOf(content);
     if (used.has(key)) notUsed.push({ id: item.id, why: `the same as ${used.get(key)!.id}` }); else used.set(key, item);
@@ -163,8 +165,12 @@ export function explainFailure(question: { failed: FailedRun; asOf: string; obse
 
   const started = not(job('never-started'));
   const passes = repeat('passed');
+  /** A pass before the failure is another matter: something can have changed since. */
+  const cured = ((): Seen => { const ids = again.filter((item) => item.result === 'passed' && Date.parse(item.at) >= moment).map((item) => item.id); return { is: ids.length ? true : again.length ? false : null, ids: ids.length ? ids : again.map((item) => item.id), look: ['other-attempt'] }; })();
   /** It does not depend on luck: the tool says the same each time, or another run failed in the same way and none passed. */
   const steady = any(all(every(EXACT), passes.is === true ? not(passes) : { is: true, ids: [], look: [] }), all(repeat('failed-same'), not(passes)));
+  /** The check passes with one thing put back, and that is no accident. */
+  const proves = (part: Seen): Seen => all(part, cured.is === true ? not(cured) : { is: true, ids: [], look: [] }, any(symptoms.length ? not(lines(FICKLE)) : { is: null, ids: [], look: ['symptom'] }, repeat('failed-same')));
   const [mine, baseGood] = [onDisk('this'), base('passed')];
   const service = lines(RUNNING);
   /** The settings can only matter to something that runs. */
@@ -172,25 +178,28 @@ export function explainFailure(question: { failed: FailedRun; asOf: string; obse
   const filesFit = any(symptoms.length ? not(lines(MIGRATION)) : { is: null, ids: [], look: ['symptom'] }, ledger('matches'), ledger('behind'));
   const outside = any(lines(OUTSIDE), job('runner-lost'));
   const noise = any(outside, lines(UNCLEAR));
-  const event = (what: 'deployment' | 'configuration'): Seen => { const items = pick('event', (item) => item.what === what); return { is: items.some((item) => item.reaches === 'yes') ? true : null, ids: items.map((item) => item.id), look: ['event'] }; };
+  const event = (what: 'deployment' | 'configuration' | 'incident'): Seen => { const items = pick('event', (item) => item.what === what); return { is: items.some((item) => item.reaches === 'yes') ? true : null, ids: items.map((item) => item.id), look: ['event'] }; };
 
+  /** Nothing was deployed that a running service may depend on, or it was taken back and changed nothing. */
+  const quiet = any(symptoms.length ? not(service) : { is: null, ids: [], look: ['symptom'] }, noDeployment('failed-same'), { is: event('deployment').ids.length ? null : true, ids: [], look: ['event', 'without-deployment'] });
+  const otherwise = any(noChange('passed'), noPackages('passed'), noSettings('passed'), noDeployment('passed'));
   interface Rule { cause: CausalCause; /** A reason to think of it at all. */ suspect: boolean; holds: Seen; not: Seen[] }
   const rules: Rule[] = [
     { cause: 'stale-checkout', suspect: mine.is !== true && started.is !== false, holds: onDisk('other'), not: [mine, not(started)] },
     { cause: 'inherited-failure', suspect: base('failed-same').is !== false && started.is !== false, holds: all(started, mine, base('failed-same'), symptoms.length ? not(noise) : { is: null, ids: [], look: ['symptom'] }), not: [baseGood, base('failed-other'), not(started)] },
     { cause: 'infrastructure', suspect: job('never-started').is === true || noise.is !== false || (job('ran').is === null && !symptoms.length) || elsewhere('failed-same').is === true,
-      holds: any(job('never-started'), all(outside, any(all(passes, not(repeat('failed-same'))), elsewhere('failed-same')))), not: [all(job('ran'), every(EXACT)), all(repeat('failed-same'), elsewhere('passed'))] },
+      holds: any(job('never-started'), all(outside, any(all(passes, not(repeat('failed-same'))), elsewhere('failed-same'), event('incident')))), not: [all(job('ran'), every(EXACT)), all(repeat('failed-same'), elsewhere('passed')), all(repeat('failed-same'), noChange('passed'))] },
     { cause: 'unstable-check', suspect: passes.is !== false && every(EXACT).is !== true && lines(RELEASE).is !== true && lines(MIGRATION).is !== true && started.is !== false,
-      holds: all(started, mine, passes, symptoms.length ? not(outside) : { is: null, ids: [], look: ['symptom'] }, any(symptoms.length ? not(noise) : { is: null, ids: [], look: ['symptom'] }, elsewhere('passed')), settingsSame), not: [not(started), not(mine), all(repeat('failed-same'), not(passes))] },
+      holds: all(started, mine, cured, symptoms.length ? not(outside) : { is: null, ids: [], look: ['symptom'] }, any(symptoms.length ? not(noise) : { is: null, ids: [], look: ['symptom'] }, elsewhere('passed')), settingsSame), not: [not(started), not(mine), elsewhere('failed-same'), all(repeat('failed-same'), not(passes))] },
     { cause: 'dependency-incompatibility', suspect: dependencies('changed').is === true || (dependencies('same').is === null && (!symptoms.length || lines(PACKAGES).is === true)) || noPackages('passed').is === true,
-      holds: all(started, mine, dependencies('changed'), baseGood, steady, any(noPackages('passed'), all(source('same'), settingsSame))), not: [dependencies('same'), noPackages('failed-same'), base('failed-same'), not(started), not(mine), passes] },
+      holds: all(started, mine, any(proves(noPackages('passed')), all(dependencies('changed'), steady, source('same'), settingsSame, quiet))), not: [dependencies('same'), noPackages('failed-same'), base('failed-same'), not(started), not(mine), cured] },
     { cause: 'migration-drift', suspect: lines(MIGRATION).is === true || ledger('has-other').is === true, holds: all(started, mine, lines(MIGRATION), ledger('has-other')), not: [ledger('matches'), ledger('behind'), not(started), not(mine)] },
     { cause: 'configuration-regression', suspect: configuration('changed').is === true || event('configuration').is === true || (service.is === true && configuration('same').is === null) || noSettings('passed').is === true,
-      holds: all(started, mine, configuration('changed'), baseGood, any(repeat('failed-same'), noSettings('passed')), any(noSettings('passed'), all(source('same'), dependencies('same')))), not: [configuration('same'), noSettings('failed-same'), base('failed-same'), not(started), not(mine), repeat('passed')] },
-    { cause: 'release-step', suspect: lines(RELEASE).is === true, holds: all(started, lines(RELEASE), artifact('built'), mine), not: [artifact('not-built'), not(started), not(mine)] },
-    { cause: 'other-deployment', suspect: event('deployment').ids.length > 0, holds: all(started, mine, event('deployment'), noDeployment('passed'), any(repeat('failed-same'), every(EXACT))), not: [noDeployment('failed-same'), not(started), not(mine)] },
-    { cause: 'source-defect', suspect: lines(OUTSIDE).is !== true || symptoms.length > 1,
-      holds: all(started, mine, baseGood, steady, symptoms.length ? not(outside) : { is: null, ids: [], look: ['symptom'] }, symptoms.length ? not(lines(RELEASE)) : { is: null, ids: [], look: ['symptom'] }, filesFit, any(noChange('passed'), all(source('changed'), dependencies('same'), settingsSame))),
+      holds: all(started, mine, any(proves(noSettings('passed')), all(configuration('changed'), steady, source('same'), dependencies('same'), quiet))), not: [configuration('same'), noSettings('failed-same'), base('failed-same'), not(started), not(mine), cured] },
+    { cause: 'release-step', suspect: lines(RELEASE).is === true, holds: all(started, lines(RELEASE), artifact('built')), not: [artifact('not-built'), not(started), not(mine), otherwise] },
+    { cause: 'other-deployment', suspect: event('deployment').ids.length > 0, holds: all(started, mine, event('deployment'), proves(noDeployment('passed'))), not: [noDeployment('failed-same'), not(started), not(mine), cured] },
+    { cause: 'source-defect', suspect: lines(OUTSIDE).is !== true || symptoms.length > 1 || noChange('passed').is === true,
+      holds: all(started, mine, any(proves(noChange('passed')), all(baseGood, steady, symptoms.length ? not(outside) : { is: null, ids: [], look: ['symptom'] }, symptoms.length ? not(lines(RELEASE)) : { is: null, ids: [], look: ['symptom'] }, filesFit, source('changed'), any(dependencies('same'), noPackages('failed-same')), any(settingsSame, noSettings('failed-same')), quiet))),
       not: [not(started), not(mine), base('failed-same'), noChange('failed-same'), source('same'), passes] },
   ];
 

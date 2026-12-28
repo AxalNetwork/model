@@ -19,7 +19,7 @@ test('each pair: one record changes the answer, and without it there is none', (
 test('order, repeats, unrelated history and an unfinished run change nothing', () => {
   const noise = [
     seen('old-commit', { kind: 'symptom', code: 'runner-lost', subject: 'runner' }, { commit: OTHER }), seen('old-attempt', { kind: 'job', state: 'runner-lost' }, { run: { id: 99, attempt: 1 } }),
-    seen('unfinished', { kind: 'same-check', on: 'base', result: 'unfinished' }, { run: { id: 80, attempt: 1 } }), seen('far', { kind: 'event', what: 'deployment', name: 'elsewhere', reaches: 'unknown' }),
+    seen('unfinished', { kind: 'same-check', on: 'base', result: 'unfinished' }, { run: { id: 80, attempt: 1 } }), seen('far', { kind: 'event', what: 'deployment', name: 'elsewhere', reaches: 'no' }),
     seen('tomorrow', { kind: 'same-check', on: 'this-commit', result: 'passed' }, { at: '2026-12-02T00:00:00.000Z' }), seen('stranger', { kind: 'same-check', on: 'base', result: 'failed-same' }, { commit: OTHER }),
   ];
   for (const { name, want, records } of sides) {
@@ -46,6 +46,20 @@ test('what came just before is a coincidence, and what came after cannot be a ca
   assert.deepEqual(answer.coincidences.map((one) => [one.name, one.why]), [['b', 'it came after the failure'], ['a', 'only its time is near']]);
   assert.equal(answer.verdict, 'open');
   assert.ok(answer.alternatives.find((one) => one.cause === 'other-deployment')?.missing.includes('without-deployment'));
+});
+
+test('a deployment that the service may depend on keeps the question open until it is ruled out', () => {
+  const { records } = sides.find((one) => one.name === 'config-same/left')!;
+  const maybe = seen('maybe', { kind: 'event', what: 'deployment', name: 'gateway', reaches: 'unknown' });
+  assert.equal(ask([...records, maybe]).cause, null);
+  assert.equal(ask([...records, maybe, seen('back', { kind: 'without', part: 'deployment', result: 'failed-same' })]).cause, 'configuration-regression');
+});
+
+test('a pass before the failure does not make a check unstable, and one after it does', () => {
+  const records = [seen('symptom', { kind: 'symptom', code: 'assertion', subject: 'test/a.test.ts' }), seen('job', { kind: 'job', state: 'ran' }), seen('checkout', { kind: 'checkout', sha: COMMIT })];
+  const pass = (at: string) => seen('pass', { kind: 'same-check', on: 'this-commit', result: 'passed' }, { at });
+  assert.equal(ask([...records, pass('2026-12-01T07:00:00.000Z')]).cause, null);
+  assert.equal(ask([...records, pass('2026-12-01T11:00:00.000Z')]).cause, 'unstable-check');
 });
 
 test('records that contradict each other are named, and neither is used', () => {
