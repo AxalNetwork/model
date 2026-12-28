@@ -1,0 +1,53 @@
+
+All pairs
+
+diagnose: 24 of 60 sides right, 5 of 30 pairs right on both sides. It named a cause 45 times, 15 right. It left 15 open, 9 rightly. p95 0.25 ms
+  WRONG install-during-outage/left: dependency-incompatibility, label infrastructure
+  WRONG install-during-outage/right: dependency-incompatibility, label open
+  WRONG publish-built-or-not/right: release-step, label open
+  WRONG gate-config-put-back/left: release-step, label configuration-regression
+  WRONG live-version-overwritten/left: source-defect, label other-deployment
+  WRONG live-version-overwritten/right: source-defect, label open
+  WRONG build-record-too-late/right: release-step, label open
+  WRONG release-bundle-base/right: source-defect, label open
+  WRONG identity-ledger/left: source-defect, label migration-drift
+  WRONG identity-ledger/right: source-defect, label open
+  WRONG identity-wrong-files/left: source-defect, label stale-checkout
+  WRONG identity-wrong-files/right: source-defect, label open
+  WRONG ledger-before-or-after/left: source-defect, label migration-drift
+  WRONG ledger-before-or-after/right: source-defect, label open
+  WRONG route-config-put-back/left: source-defect, label configuration-regression
+  WRONG route-config-put-back/right: source-defect, label open
+  WRONG identity-service-rollout/left: source-defect, label other-deployment
+  WRONG identity-service-rollout/right: source-defect, label open
+  WRONG rollout-before-or-after/left: source-defect, label other-deployment
+  WRONG rollout-before-or-after/right: source-defect, label open
+  WRONG two-cures/left: source-defect, label open
+  WRONG two-cures/right: source-defect, label configuration-regression
+  WRONG missing-module/left: source-defect, label dependency-incompatibility
+  WRONG missing-module/right: source-defect, label open
+  WRONG types-after-bump/left: source-defect, label dependency-incompatibility
+  WRONG format-test-source/left: source-defect, label dependency-incompatibility
+  WRONG format-test-source/right: source-defect, label open
+  WRONG bump-is-innocent/right: source-defect, label open
+  WRONG audit-same-packages/right: dependency-incompatibility, label open
+  WRONG base-contradicts/right: unstable-check, label open
+  OPEN  timeout-lost-runner/left: open, label infrastructure
+  OPEN  bundle-memory/left: open, label source-defect
+  OPEN  never-started/left: open, label infrastructure
+  OPEN  apply-pending/left: open, label source-defect
+  OPEN  only-config-differs/left: open, label configuration-regression
+  OPEN  whose-pass/left: open, label unstable-check
+explainFailure: 53 of 60 sides right, 23 of 30 pairs right on both sides. It named a cause 29 times, 28 right. It left 31 open, 25 rightly. p95 1.15 ms
+  WRONG ledger-before-or-after/right: migration-drift, label open
+  OPEN  timeout-lost-runner/left: open, label infrastructure
+  OPEN  install-during-outage/left: open, label infrastructure
+  OPEN  build-record-too-late/left: open, label release-step
+  OPEN  rollout-before-or-after/left: open, label other-deployment
+  OPEN  whose-pass/left: open, label unstable-check
+  OPEN  secret-base-unfinished/left: open, label source-defect
+
+Pairs whose author was sure
+
+diagnose: 22 of 52 sides right, 5 of 26 pairs right on both sides. It named a cause 37 times, 13 right. It left 15 open, 9 rightly. p95 0.13 ms
+explainFailure: 47 of 52 sides right, 21 of 26 pairs right on both sides. It named a cause 24 times, 24 right. It left 28 open, 23 rightly. p95 0.17 ms
