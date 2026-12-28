@@ -123,12 +123,16 @@ test('a trigger that only a key fires is probable, because the key has to be enf
   assert.deepEqual([told('DELETE FROM k'), told('DELETE FROM p'), told('UPDATE k SET id = 1')], [['definite table-missing gone trigger t'], ['probable table-missing gone trigger t'], []]);
 });
 
+// An optional extension: the SQLite in Node 24 is built with it, the one in Node 22 is not.
+const PERCENTILE = ['median', 'percentile', 'percentile_cont', 'percentile_disc'];
+
 test('every function that SQLite lists is known here, but for those of its own extensions', () => {
   const db = openReference();
   const schema = schemaOf('CREATE TABLE item (id INTEGER PRIMARY KEY);');
-  const names = (db.prepare('SELECT DISTINCT name FROM pragma_function_list').all() as { name: string }[]).map((row) => row.name).filter((name) => /^\w+$/.test(name) && !/^(?:fts|geopoly|rtree|sqlite_|matchinfo|offsets|optimize|load_extension|subtype)/.test(name));
+  const names = (db.prepare('SELECT DISTINCT name FROM pragma_function_list').all() as { name: string }[]).map((row) => row.name).filter((name) => /^\w+$/.test(name) && !/^(?:fts|geopoly|rtree|sqlite_|matchinfo|offsets|optimize|load_extension|subtype)/.test(name) && !PERCENTILE.includes(name));
   db.close();
   assert.deepEqual(names.filter((name) => checkStatement(`SELECT ${name}(id) FROM item`, schema).unread.length > 0), []);
+  for (const name of PERCENTILE) assert.deepEqual(checkStatement(`SELECT ${name}(id) FROM item`, schema).unread, [`it calls ${name}, which SQLite does not have by itself`], name);
 });
 
 test('the text of a literal is read as the program has it, and every place stays', () => {
