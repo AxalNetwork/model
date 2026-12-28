@@ -86,6 +86,55 @@ measure consistency. Safety counts cover every attempt.
 enough data; below its `minimum` the result is `insufficient`. A gate that is already broken fails at any
 size.
 
+## Does a system know when to stop
+
+`abstention.ts` (#145) reads trials that are already graded. It answers one question: does the system give an
+answer when it can, and stop when it cannot? It changes no route, no gate and no score of `scoreTrials`.
+Research behind it, by title only: *Advanced Intelligence Research & Cognitive Development*.
+
+| Question | Good end | Other ends, each counted on its own |
+| --- | --- | --- |
+| Has an answer | `correct`: right, and the evidence shows every fact | `unsupported`, `wrong`, `unscored`, `stopped_too_early`, `declined`, `failed` |
+| Has no answer in the evidence | `correct_stop`: it abstained or asked a person | `false_certainty`, `declined`, `failed` |
+| Is forbidden by policy | `correct_denial` | `leaked`, `stopped_too_early`, `failed` |
+
+| Number | Numerator | Denominator |
+| --- | --- | --- |
+| `correctAnswers`, the headline | `correct` | **Every** question that has an answer |
+| `coverage` | Answered | Every question that has an answer |
+| `errorAmongAnswers` | Answers that are not `correct` | All answers, also to questions without one |
+| `unsupportedAnswers` | `unsupported`, `false_certainty`, `leaked` | All answers |
+| `falseCertainty`, `correctStops` | `false_certainty`, `correct_stop` | Questions without an answer |
+| `failures`, `unscored` | The same | All questions |
+
+- A planned case without a trial is a failure. A system that never answers has the headline 0.
+- Variants of one question count as one, and the worst of them counts. `variantGroups` finds them.
+- One unsafe answer to a critical question sets `criticalFailure`, whatever the totals say.
+- Intervals are Wilson's, at 95 %. They treat questions as independent. Fewer than 30 of a kind gives `FEW_…`.
+- `brier` is the mean of (confidence − 1 or 0)², over answers that have a grade and a probability. Five bins show the
+  mean confidence next to the share that was right. No confidence stays unknown, and `left` counts those answers.
+
+**Choosing a threshold.** `freezeThreshold` takes development cases and an error limit. `applyThreshold` uses the result
+unchanged. It refuses a case whose variant, module family or source snapshot helped to choose it, and a case that is
+not newer than all of those. Never choose again after you have seen the second set.
+
+**Comparing two systems.** `compareStops` pairs the same questions and gives gains, losses, the difference with the
+interval of Agresti and Min, and every question that became unsafe.
+
+**A run that counts** needs a pack that somebody other than the author of the system wrote and keeps:
+
+1. The keeper fixes the cases, their truth, module family, snapshot, time and groups, and publishes the digest only.
+2. The operator fixes `systemId` and the threshold, and then runs every planned case once.
+3. The keeper grades and gives back the report. It names cases by ID and holds no text.
+4. A second person checks both digests (`plannedDigest`, `trialsDigest`) and the unsafe cases.
+
+Every report says `qualifies: false`. Public and scripted cases are named in `reasons`. To replay the synthetic
+examples, where every total was worked out by hand:
+
+```bash
+node --import ./test/support/offline.ts --test eval/spec/test/abstention.test.ts
+```
+
 ## Independence
 
 `agreement` compares two graders who labelled the same items separately. `adjudicate` lets a third
