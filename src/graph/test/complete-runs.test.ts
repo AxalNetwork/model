@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { digestOf } from '#shared';
-import type { AssertionRecord, EvidenceRecord, JobRecord, RunRecord } from '../../github/read/index.ts';
+import { assertionId, type AssertionRecord, type CheckRecord, type EvidenceRecord, type JobRecord, type RunRecord } from '../../github/read/index.ts';
 import { importRun, openBundle, type RunBundle } from '../replay-import.ts';
 import { runDurations, runLabel, verifyRun, type CompleteRun } from '../replay-run.ts';
 import { replayRuns, type RunReplay } from '../replay-runs.ts';
@@ -24,6 +24,10 @@ const importing = (bundle: unknown, graph = GRAPH): string => code(() => recordO
 const spoiled = (edit: (bundle: RunBundle) => void, extra: Partial<Made> = {}): string => { const bundle = makeBundle(made(extra)); edit(bundle); return importing(bundle); };
 /** Changes a record of the evidence and seals it again, as if GitHub had said so. */
 const say = <T extends EvidenceRecord>(bundle: RunBundle, type: T['type'], which: (record: T) => boolean, change: Partial<T>): void => { bundle.evidence = bundle.evidence.map((record) => (record.type === type && which(record as T) ? sealed<T>({ ...withoutSeal(record as T), ...change }) : record)); };
+/** An assertion as another job would have reported it, or about another subject. */
+const moved = (record: AssertionRecord, shard: { jobId: number; job: string; attempt: number }, change: Partial<AssertionRecord> = {}): AssertionRecord => { const body = { ...withoutSeal(record), jobId: shard.jobId, attempt: shard.attempt, ...change }; return sealed<AssertionRecord>({ ...body, assertionId: change.assertionId ?? assertionId(shard.job, body.oracle, body.subject) }); };
+/** What a shard says it checked out. `actual` is what it found. */
+const checkout = (bundle: RunBundle, shard: RunBundle['statement']['shards'][number], outcome: AssertionRecord['outcome'], expected: string, actual: string | null, subject = 'checkout'): AssertionRecord => moved(bundle.evidence.find((record): record is AssertionRecord => record.type === 'assertion')!, shard, { oracle: 'version-match', outcome, expected, actual, subject });
 const withoutSeal = <T extends EvidenceRecord>({ evidenceDigest: _d, observedAt: _o, schemaVersion: _s, ...body }: T) => body;
 const resealed = (run: CompleteRun, edit: (run: CompleteRun) => void): CompleteRun => { const copy = structuredClone(run); edit(copy); const { digest: _d, ...body } = copy; return { ...body, digest: digestOf(body) }; };
 
@@ -81,9 +85,8 @@ test('a run that is not whole is refused, and never becomes a clean one', () => 
       ['RUN_TEST_MISSING', () => {}, { legs: { linux: [['t/a.test.ts'], []] } }],
       ['RUN_TEST_DUPLICATE', (b) => {
         const [one, two] = b.statement.results.filter((item) => item.attempt === 2);
-        const jobs = b.statement.shards.filter((item) => item.attempt === 2).map((item) => item.jobId);
         [one!.shard, two!.shard] = [2, 1];
-        b.evidence = b.evidence.map((record) => (record.type === 'assertion' && record.attempt === 2 ? sealed<AssertionRecord>({ ...withoutSeal(record), jobId: jobs.find((id) => id !== record.jobId)! }) : record));
+        b.evidence = b.evidence.map((record) => (record.type === 'assertion' && record.attempt === 2 ? moved(record, b.statement.shards.find((item) => item.attempt === 2 && item.jobId !== record.jobId)!) : record));
       }, { legs: { linux: [['t/a.test.ts'], ['t/b.test.ts']] }, attempts: [{ 't/a.test.ts': 'failed', 't/b.test.ts': 'failed' }, { 't/a.test.ts': 'failed', 't/b.test.ts': 'failed' }] }],
       ['RUN_REQUIRED_MISSING', (b) => { b.statement.required = ['t/z.test.ts']; }],
       ['RUN_DURATION_INVALID', (b) => { b.statement.results[0]!.ms = -2; }], ['RUN_DURATION_INVALID', (b) => { b.statement.results[0]!.ms = NaN; }], ['RUN_DURATION_INVALID', (b) => { b.statement.results[0]!.ms = 1.5; }],
@@ -145,11 +148,71 @@ test('a record that was changed and sealed again is still refused', () => {
 
 test('a run for a pull request counts when each shard shows the commit it checked out', () => {
   const bundle = makeBundle(made({ event: 'pull_request' }));
-  const proof = (jobId: number, sha: string): AssertionRecord => sealed<AssertionRecord>({ type: 'assertion', repository: bundle.repository, sourceUrl: 'https://github.com/fixture/repo', assertionId: `as_${jobId}`, runId: 5, attempt: 1, jobId, headSha: HEAD, oracle: 'version-match', outcome: 'pass', subject: 'checkout', expected: sha, actual: sha, artifactDigest: digestOf('x') });
-  const jobs = bundle.statement.shards.map((shard) => shard.jobId);
-  assert.equal(importing({ ...bundle, evidence: [...bundle.evidence, ...jobs.map((id) => proof(id, HEAD))] }), 'accepted');
-  assert.equal(importing({ ...bundle, evidence: [...bundle.evidence, ...jobs.slice(1).map((id) => proof(id, HEAD))] }), 'RUN_SOURCE_UNKNOWN');
-  assert.equal(importing({ ...bundle, evidence: [...bundle.evidence, ...jobs.map((id) => proof(id, BASE))] }), 'RUN_SOURCE_UNKNOWN');
+  const { shards } = bundle.statement;
+  const proof = (shard: (typeof shards)[number], sha: string) => checkout(bundle, shard, 'pass', sha, sha);
+  assert.equal(importing({ ...bundle, evidence: [...bundle.evidence, ...shards.map((shard) => proof(shard, HEAD))] }), 'accepted');
+  assert.equal(importing({ ...bundle, evidence: [...bundle.evidence, ...shards.slice(1).map((shard) => proof(shard, HEAD))] }), 'RUN_SOURCE_UNKNOWN');
+  assert.equal(importing({ ...bundle, evidence: [...bundle.evidence, ...shards.map((shard) => proof(shard, BASE))] }), 'RUN_SOURCE_UNKNOWN');
+});
+
+test('evidence that the reader of #10 would not have made, or that disagrees with itself, never becomes a clean run', () => {
+  const subject = (record: AssertionRecord): boolean => record.subject === 't/a.test.ts' && record.attempt === 1;
+  const more = (b: RunBundle, change: Partial<AssertionRecord>): void => { b.evidence.push(moved(b.evidence.find((record): record is AssertionRecord => record.type === 'assertion' && record.subject === 't/a.test.ts')!, b.statement.shards[0]!, change)); };
+  const cases: Record<string, [string, (bundle: RunBundle) => void, Partial<Made>?]> = {
+    'a second result with an id that sorts first': ['RUN_EVIDENCE_INVALID', (b) => more(b, { outcome: 'fail', actual: '1', assertionId: 'as_0' })],
+    'a second result with an id that sorts last': ['RUN_EVIDENCE_INVALID', (b) => more(b, { outcome: 'fail', actual: '1', assertionId: 'as_z' })],
+    'a second result with the right id': ['RUN_EVIDENCE_INVALID', (b) => more(b, { outcome: 'fail', actual: '1' })],
+    'an id of another oracle': ['RUN_EVIDENCE_INVALID', (b) => more(b, { oracle: 'test-count', assertionId: 'as_0' })],
+    'passed with exit code 1': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { actual: '1' })],
+    'passed without an exit code': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { actual: null })],
+    'skipped with an exit code': ['RUN_EVIDENCE_INVALID', (b) => say<AssertionRecord>(b, 'assertion', subject, { outcome: 'skipped' })],
+    'an unknown oracle': ['RUN_EVIDENCE_INVALID', (b) => more(b, { oracle: 'guess' as AssertionRecord['oracle'] })],
+    'an attempt that is not the one of the job': ['RUN_ATTRIBUTION', (b) => say<AssertionRecord>(b, 'assertion', subject, { attempt: 7 })],
+    'a job that GitHub did not report': ['RUN_ATTRIBUTION', (b) => more(b, { jobId: 77 })],
+    'a push that checked out another commit': ['RUN_SOURCE_UNKNOWN', (b) => { b.evidence.push(checkout(b, b.statement.shards[1]!, 'fail', HEAD, BASE)); }],
+    'a push that wanted another commit': ['RUN_SOURCE_UNKNOWN', (b) => { b.evidence.push(checkout(b, b.statement.shards[1]!, 'pass', BASE, BASE)); }],
+    'a push that could not tell': ['RUN_SOURCE_UNKNOWN', (b) => { b.evidence.push(checkout(b, b.statement.shards[1]!, 'unavailable', HEAD, null)); }],
+    'one shard with both answers': ['RUN_SOURCE_UNKNOWN', (b) => { for (const shard of b.statement.shards) b.evidence.push(checkout(b, shard, 'pass', HEAD, HEAD), checkout(b, shard, 'fail', HEAD, BASE, 'again')); }, { event: 'pull_request' }],
+    'a push that shows its commit': ['accepted', (b) => { b.evidence.push(checkout(b, b.statement.shards[1]!, 'pass', HEAD, HEAD)); }],
+    // The program was meant to fail, so its end says nothing about a test that has to pass.
+    'another exit code was wanted': ['RUN_TEST_UNPROVEN', (b) => say<AssertionRecord>(b, 'assertion', subject, { expected: '1', actual: '1' })],
+    'one job in two attempts': ['RUN_EVIDENCE_CONTRADICTORY', (b) => { b.evidence.push(sealed<JobRecord>({ ...withoutSeal(b.evidence.find((record): record is JobRecord => record.type === 'job')!), attempt: 2 })); }, { attempts: [{ 't/c.test.ts': 'failed' }, {}] }],
+    'a job of an attempt that was not read': ['RUN_ATTEMPT_MISSING', (b) => { b.evidence.push(sealed<JobRecord>({ ...withoutSeal(b.evidence.find((record): record is JobRecord => record.type === 'job')!), attempt: 2, jobId: 88, name: 'lint' })); b.statement.otherJobs = ['lint']; }],
+    'the job of another attempt': ['RUN_ATTRIBUTION', (b) => { const [one, two] = b.statement.shards.filter((shard) => shard.leg === 'mac'); [one!.jobId, two!.jobId] = [two!.jobId, one!.jobId]; }, { attempts: [{ 'mac:t/a.test.ts': 'failed' }, { 'mac:t/a.test.ts': 'failed' }] }],
+  };
+  assert.deepEqual(Object.fromEntries(Object.entries(cases).map(([name, [, edit, extra]]) => [name, spoiled(edit, extra)])), Object.fromEntries(Object.entries(cases).map(([name, [want]]) => [name, want])));
+});
+
+test('what a job without tests reports is no result of a test', () => {
+  const lint = (oracle: AssertionRecord['oracle'], outcome: 'pass' | 'fail', expected: string, actual: string): string => spoiled((b) => {
+    const job = b.evidence.find((record): record is JobRecord => record.type === 'job')!;
+    b.evidence.push(sealed<JobRecord>({ ...withoutSeal(job), jobId: 88, name: 'lint' }), moved(b.evidence.find((record): record is AssertionRecord => record.type === 'assertion')!, { jobId: 88, job: 'lint', attempt: 1 }, { oracle, outcome, expected, actual, subject: 'lint' }));
+    b.statement.otherJobs = ['lint'];
+  });
+  assert.equal(lint('exit-code', 'pass', '0', '0'), 'accepted');
+  assert.equal(lint('version-match', 'fail', HEAD, BASE), 'accepted', 'a job that runs no test may look at another commit');
+});
+
+test('a result that was replaced in the store, or a check that differs from its job, refuses the run', () => {
+  const [one, two] = [openBundle(makeBundle(made())), openBundle(makeBundle(made()))];
+  try {
+    const assertion = one.store.current<AssertionRecord>('assertion')[0]!;
+    const shard = (one.statement as RunBundle['statement']).shards.find((item) => item.jobId === assertion.jobId)!;
+    const failed = moved(assertion, shard, { outcome: 'fail', actual: '1' });
+    one.store.put(failed); one.store.put(moved(assertion, shard, { artifactDigest: digestOf('later') }));
+    assert.equal(code(() => importRun(one.store, one.statement, GRAPH)), 'RUN_EVIDENCE_CONTRADICTORY');
+    const job = two.store.current<JobRecord>('job')[0]!;
+    two.store.put(sealed<CheckRecord>({ type: 'check', repository: job.repository, sourceUrl: job.sourceUrl, checkId: job.jobId, appId: 1, headSha: HEAD, name: job.name, status: 'completed', conclusion: 'failure', startedAt: job.startedAt, completedAt: job.completedAt } as Parameters<typeof sealed<CheckRecord>>[0]));
+    assert.equal(code(() => importRun(two.store, two.statement, GRAPH)), 'RUN_EVIDENCE_CONTRADICTORY');
+  } finally { one.store.close(); two.store.close(); }
+});
+
+test('another run of the same workflow on the commit refuses the run, whatever it found', () => {
+  const beside = (own: Made['attempts'], other: Partial<Made>, edit: (bundle: RunBundle) => void = () => {}): string => { const bundle = makeBundle(made({ attempts: own })); const sibling = makeBundle(made({ runId: 6, start: 9_000_000, ...other })); edit(sibling); bundle.evidence.push(...sibling.evidence); return importing(bundle); };
+  assert.equal(beside([{ 'linux:t/a.test.ts': 'failed' }], { attempts: [{ 't/b.test.ts': 'failed' }] }), 'RUN_COMMIT_REPEATED');
+  assert.equal(beside([{ 'linux:t/a.test.ts': 'failed' }], { event: 'workflow_dispatch' }), 'RUN_COMMIT_REPEATED');
+  assert.equal(beside([{}], {}, (b) => say<RunRecord>(b, 'run', () => true, { status: 'in_progress', conclusion: null })), 'RUN_COMMIT_REPEATED');
+  assert.equal(beside([{}], {}, (b) => say<RunRecord>(b, 'run', () => true, { workflowId: 8 })), 'accepted', 'another workflow is another suite');
 });
 
 test('a retry that passes makes a flaky test, and a retry that fails again a failed one', () => {
@@ -238,6 +301,11 @@ test('only a run that had ended before this one can change its order', async () 
   assert.ok(informed! < alone[1]!, `${informed} is before ${alone[1]}: an earlier failure is used`);
   assert.deepEqual(await with_(failsAt(11 * HOUR)), alone, 'a later run is not');
   assert.deepEqual(await with_(failsAt(10 * HOUR - 1_200)), alone, 'nor one that was still running');
+  const took = Date.parse(failsAt(HOUR).attempts[0]!.completedAt) - Date.parse(failsAt(HOUR).createdAt);
+  const touching = failsAt(10 * HOUR - took);
+  assert.equal(touching.attempts[0]!.completedAt, target.createdAt);
+  assert.deepEqual(await with_(touching), alone, 'nor one that ended in the same millisecond');
+  assert.deepEqual(await with_(resealed(failsAt(HOUR), (run) => { run.repository = 'other/repo'; })), alone, 'nor one of another repository');
   assert.deepEqual(await with_(failsAt(HOUR, [{ [UNRELATED]: 'failed' }, {}])), alone, 'nor one whose retry passed');
   // The first attempt was over long before. The second one failed again, but ended after this run was made.
   const slow = failsAt(10 * HOUR - 3_000, [{ [UNRELATED]: 'failed' }, { [UNRELATED]: 'failed' }], { ms: { [UNRELATED]: 1 } });
@@ -290,6 +358,14 @@ test('a recorded run needs an approval from outside, and synthetic runs are kept
   assert.ok(approved.recorded.status === 'SCORED' && approved.synthetic.status === 'SCORED');
   assert.deepEqual([approved.recorded.comparison.arms['ranked']!.cases, approved.synthetic.comparison.arms['ranked']!.cases], [1, 1]);
   assert.equal(approved.recorded.runs[0]!.history.runs, 0, 'the synthetic run was earlier, and it is no history of a real one');
+  // Another run of the commit found a failure. Not approving it does not make the approved one certain.
+  const [clean, red] = [again('format', { start: HOUR, origin: 'recorded' }), again('format', { runId: 60, start: 3 * HOUR, origin: 'recorded', attempts: [{ [UNRELATED]: 'failed' }] })];
+  for (const approval of [[clean.digest, red.digest], [clean.digest]]) {
+    const replay = await replayRuns([clean, red], source, { approved: approval });
+    assert.deepEqual([replay.recorded, replay.refused.map((item) => item.code)], [{ status: 'NOT_RUN', reason: 'EVERY_RUN_REFUSED' }, ['RUN_COMMIT_REPEATED', approval.length > 1 ? 'RUN_COMMIT_REPEATED' : 'RUN_NOT_APPROVED']]);
+  }
+  const twin = resealed(clean, (run) => { run.required = []; });
+  assert.deepEqual((await replayRuns([clean, twin], source, { approved: [clean.digest] })).refused.map((item) => item.code).sort(), ['RUN_DUPLICATE', 'RUN_NOT_APPROVED'], 'nor a second record of the same run');
   assert.deepEqual((await replayRuns([], source)).synthetic, { status: 'NOT_RUN', reason: 'NO_COMPLETE_RUN' });
 });
 
@@ -351,6 +427,11 @@ test('the command line: import, refuse, replay, and NOT_RUN without an approved 
     const replay = JSON.parse(one!.stdout) as RunReplay;
     assert.deepEqual(replay.refused, []);
     assert.deepEqual([placeOf(replay, 'ranked', 3), scored(replay).comparison.arms['ranked']!.workload.labelled.msSerial, replay.recorded.status], [1, 100, 'NOT_RUN']);
+    const mixed = cli('replay-runs', write('broken.json', '{bad'), file, join(root, 'absent.json'), '--git-dir', gitDir, '--out', out);
+    assert.equal(mixed.status, 0, mixed.stderr);
+    const rest = JSON.parse(mixed.stdout) as RunReplay;
+    assert.deepEqual(rest.refused, [1, 2].map(() => ({ runId: null, code: 'RUN_FILE_INVALID', scope: 'full-suite' })));
+    assert.deepEqual(rest.synthetic, replay.synthetic, 'the good file keeps its score');
     const real = write('real.json', cli('import-run', write('recorded.json', JSON.stringify({ ...bundle, statement: { ...bundle.statement, origin: 'recorded' } })), '--out', out, '--commit', base).stdout);
     const { digest, graph } = JSON.parse(readFileSync(real, 'utf8')) as CompleteRun;
     assert.equal(graph.commit, base);

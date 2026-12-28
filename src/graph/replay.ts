@@ -138,7 +138,8 @@ function scoreCase(item: ReplayCase): CaseScore | null {
   };
 }
 
-const share = (part: number, whole: number): number | null => (whole ? Math.round((part / whole) * 1000) / 1000 : null);
+/** Three decimals. Only a whole share is 1 and only nothing is 0, or a missing time or failure could not be seen. */
+const share = (part: number, whole: number): number | null => (!whole ? null : part === whole || part === 0 ? part / whole : Math.min(0.999, Math.max(0.001, Math.round((part / whole) * 1000) / 1000)));
 const total = (values: (number | null)[], what: string): number | null => (!values.length || values.includes(null) ? null : add(values as number[], what));
 
 function costOf(cases: readonly ReplayCase[], scores: readonly CaseScore[]): SerialCost {
@@ -168,7 +169,7 @@ export function scoreReplay(rows: readonly ReplayCase[]): ReplayScore {
     recallAt5: share(sum((item) => item.at5), failing), recallAt10: share(sum((item) => item.at10), failing),
     firstInTop5: ranked.filter((item) => item.firstFailing <= 5).length, firstInTop10: ranked.filter((item) => item.firstFailing <= 10).length,
     medianFirst: ranks.length ? (ranks.length % 2 ? ranks[middle]! : (ranks[middle - 1]! + ranks[middle]!) / 2) : null,
-    meanReciprocalFirst: ranks.length ? Math.round((ranks.reduce((all, rank) => all + 1 / rank, 0) / ranks.length) * 1000) / 1000 : null,
+    meanReciprocalFirst: share(ranks.reduce((all, rank) => all + 1 / rank, 0), ranks.length),
     missed, extra, precision: share(failing - missed, failing - missed + extra), msToFirst: total(ranked.map((item) => item.msToFirst), 'all cases'), msAll: workload.failing.msSerial,
     workload, observedElapsed: { cases: elapsed.filter((ms) => ms !== null).length, ms: total(elapsed, 'all cases') }, perCase: scored,
   };
@@ -206,12 +207,15 @@ export function compareArms(arms: Readonly<Record<string, readonly ReplayCase[]>
   same('REPLAY_PAIR_LABELS', 'the arms have other labels', (fact) => fact.label);
   same('REPLAY_PAIR_TIMES', 'the arms have other times', (fact) => [fact.elapsed, fact.durations]);
   const ids = new Set(facts[0]!.map((fact) => fact.id));
+  if (!isObject(required)) return refuse('REPLAY_PAIR_MANDATORY', 'the required tests are not given by case');
   for (const id of Object.keys(required)) if (!ids.has(id)) refuse('REPLAY_PAIR_MANDATORY', `${id.slice(0, 200)}: required tests are given for a case that is not there`);
   const mandatory = facts[0]!.map((fact) => {
-    const stated = Object.hasOwn(required, fact.id) ? required[fact.id]! : null;
+    const stated = Object.hasOwn(required, fact.id) ? required[fact.id] ?? [] : null;
+    // An empty list could be read as "no test is required". Leaving the case out says that all are.
+    if (stated && (!Array.isArray(stated) || !stated.length || new Set(stated).size !== stated.length)) return refuse('REPLAY_PAIR_MANDATORY', `${fact.id}: the required tests are not a list of different tests`);
     const tests = new Set(fact.tests);
     for (const path of stated ?? []) if (!tests.has(path)) refuse('REPLAY_PAIR_MANDATORY', `${fact.id}: the required test ${path} is in no arm`);
-    return { id: fact.id, stated: stated !== null, tests: stated ? [...new Set(stated)].sort(compare) : fact.tests };
+    return { id: fact.id, stated: stated !== null, tests: stated ? [...stated].sort(compare) : fact.tests };
   });
   const scores = checked.map((cases) => scoreReplay(cases));
   return {

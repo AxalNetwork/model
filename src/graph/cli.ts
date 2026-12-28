@@ -50,7 +50,7 @@ if (command === 'import-run') {
 } else if (command === 'replay-runs') {
   const git = new ReadOnlyGit({ gitDir: need('git-dir') });
   const sides = new Map<string, Awaited<ReturnType<Parameters<typeof replayRuns>[1]['graph']>>>();
-  print(await replayRuns(rest.map(readJson), {
+  print(await replayRuns(rest.map((path) => { try { return readJson(path); } catch (error) { return error; } }), {
     graph: async (commit) => {
       if (!sides.has(commit)) { const side = openSide(need('out'), commit, systemClock); sides.set(commit, side && { graph: side.graph, scans: await directoryScans(side.manifest, git) }); }
       return sides.get(commit)!;

@@ -92,25 +92,29 @@ async function makeOrders(input: OrderInput, source: RunSource): Promise<{ arms:
   };
 }
 
-/** `approved` holds the digests of the recorded runs that a person approved. A record cannot approve itself. */
+/**
+ * `approved` holds the digests of the recorded runs that a person approved. A record cannot approve itself.
+ * An `AxalError` among the values stands for a record that could not be read. It becomes a refused run.
+ */
 export async function replayRuns(values: readonly unknown[], source: RunSource, options: { approved?: readonly string[] } = {}): Promise<RunReplay> {
   const refused: RunReplay['refused'] = [];
   const reject = (runId: number | null, error: unknown): void => { if (!(error instanceof AxalError)) throw error; refused.push({ runId, code: error.code, scope: 'full-suite' }); };
   let runs: CompleteRun[] = [];
-  for (const value of values) try { runs.push(verifyRun(value)); } catch (error) {
+  for (const value of values) try { if (value instanceof AxalError) throw value; runs.push(verifyRun(value)); } catch (error) {
     const id = (value as { runId?: unknown } | null | undefined)?.runId;
     reject(Number.isSafeInteger(id) ? id as number : null, error);
   }
   const drop = (code: string, when: (run: CompleteRun) => boolean): void => { for (const run of runs.filter(when)) reject(run.runId, new AxalError(code, 'refused')); runs = runs.filter((run) => !when(run)); };
   const given = { synthetic: runs.some((run) => run.origin === 'synthetic'), recorded: false };
   const approved = new Set(options.approved ?? []);
-  drop('RUN_NOT_APPROVED', (run) => run.origin === 'recorded' && !approved.has(run.digest));
-  given.recorded = runs.some((run) => run.origin === 'recorded');
   // Two records of one run cannot both be the record, and two runs of one commit are a retry under another number.
+  // They are counted before the approval, or whoever approves only one of them would choose the outcome.
   const count = (of: (run: CompleteRun) => string): Map<string, number> => { const all = new Map<string, number>(); for (const run of runs) all.set(of(run), (all.get(of(run)) ?? 0) + 1); return all; };
   const same = count((run) => `${run.repository} ${run.runId}`);
-  drop('RUN_DUPLICATE', (run) => same.get(`${run.repository} ${run.runId}`)! > 1);
   const again = count((run) => `${run.repository} ${run.workflow.id} ${run.headSha}`);
+  drop('RUN_NOT_APPROVED', (run) => run.origin === 'recorded' && !approved.has(run.digest));
+  given.recorded = runs.some((run) => run.origin === 'recorded');
+  drop('RUN_DUPLICATE', (run) => same.get(`${run.repository} ${run.runId}`)! > 1);
   drop('RUN_COMMIT_REPEATED', (run) => again.get(`${run.repository} ${run.workflow.id} ${run.headSha}`)! > 1);
   runs.sort((a, b) => compare(a.createdAt, b.createdAt) || a.runId - b.runId);
 

@@ -41,10 +41,12 @@ names could become one test.
 | A shard or attempt that is not there, or a job that nobody explains | `RUN_SHARD_MISSING`, `RUN_ATTEMPT_MISSING`, `RUN_SHARD_UNKNOWN` |
 | A listed test that did not run, was skipped, or ran in two shards of a leg | `RUN_TEST_MISSING`, `RUN_TEST_NOT_RUN`, `RUN_TEST_DUPLICATE` |
 | Two results of one test in one attempt | `RUN_RETRY_CONFLICT` |
-| A result without evidence, or against it | `RUN_TEST_UNPROVEN`, `RUN_OUTCOME_CONTRADICTORY`, `RUN_EVIDENCE_CONTRADICTORY` |
+| A result without evidence, or against it, or an assertion that was replaced | `RUN_TEST_UNPROVEN`, `RUN_OUTCOME_CONTRADICTORY`, `RUN_EVIDENCE_CONTRADICTORY` |
+| An assertion whose id, attempt or outcome does not follow from its job and its values | `RUN_EVIDENCE_INVALID`, `RUN_ATTRIBUTION` |
 | Runs of the commit that were not all read | `RUN_EVIDENCE_INCOMPLETE` |
-| A run for a pull request, which can test a merge, without a `version-match` assertion of the commit in every shard | `RUN_SOURCE_UNKNOWN` |
-| Two runs of one workflow on one commit | `RUN_COMMIT_REPEATED` |
+| A run for a pull request, which can test a merge, without a `version-match` assertion of the commit in every shard. For every event, a shard whose own `version-match` is not a pass on the commit | `RUN_SOURCE_UNKNOWN` |
+| Another run of the workflow on the commit, in the evidence or among the records. One without approval counts too | `RUN_COMMIT_REPEATED` |
+| A file that cannot be read. The other files keep their scores | `RUN_FILE_INVALID` |
 
 **Retries.** A test that failed in every attempt failed. One that failed and then passed on the same code is flaky:
 not a pass and not a failure. It is counted apart, and a run with only flaky tests is not clean. A test that fails in one leg
@@ -67,10 +69,11 @@ negative, not finite, or of an unknown test, or a total over 2^53 − 1.
 - `msToFirst` and `msAll` are **only of the cases with a failure**, as before. `workload.labelled` is new and holds the clean runs too.
   A failure of 10 ms and a clean run of 90 ms give 100 ms of serial work and 10 ms for the failure.
 - A missing time makes the total null. `coverage` says how many tests have one, and `msKnown` is the sum of those.
+  Shares have three decimals, and only a whole share is printed as 1: 5,690 of 5,691 gives 0.999.
 - `observedElapsed` is what the parallel run took. It is never compared with the sums. A shorter wait for the first failure in serial time
   is not a shorter run.
 - All arms hold the same tests, labels, times and required tests, or the comparison is refused. **No arm runs less** (`workSaved` is 0).
-  Without a list of required tests, all are required. A run that cannot be scored is in `refused`, with the full suite as the advice.
+  Without a list of required tests, all are required. An empty list given to `compareArms` is refused. A run that cannot be scored is in `refused`, with the full suite as the advice.
 
 A recorded run counts only when the caller gives its digest with `--approved`. A file cannot approve itself.
 
@@ -116,5 +119,7 @@ No time is known (coverage 0), so its workload is unknown. Two runs gave the sam
 - One evidence artifact holds at most 2,000 lines and 256 KB, so a suite as large as that of StudioOS needs more than one, or
   a larger limit in the reader of #10. No workflow writes such an artifact today.
 - The statement says which jobs run no test, and which tests are required. No evidence proves either.
+- A workflow that runs for a pull request and a push, or for a merge group and a push, can run twice on one commit. Such a commit is refused.
+- The reader of #10 replaces personal data in the subject of an assertion, and then its id no longer follows. A run with such an assertion is refused.
 - A run with one skipped test file is refused. That is strict, and it can leave few usable runs.
 - The base comes from the statement. The replay compares the changed paths with Git, so a wrong base is seen when the paths differ.

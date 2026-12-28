@@ -59,11 +59,12 @@ test runs for each, so the labels are complete. 20 tests fail in all. The same r
 
 | Order | Failing tests in the first 5 | Mean of 1/first | Missed | Until the first failure |
 | --- | --- | --- | --- | --- |
-| By path | 0.45 | 0.298 | 0 | 6.24 s |
+| By path | 0.45 | 0.298 | 20 | 6.24 s |
 | `recommendTests` before | 0.90 | 0.779 | 2 | 2.26 s |
 | `rankTests` | 0.95 | 0.903 | 1 | 1.45 s |
 
-All tests of the 12 failing changes take 12.95 s; the harmless one is not in that sum. The one that is missed imports a module whose name is computed, and the answer says `full-suite`
+"Missed" counts the failing tests that no evidence reached. The order by path claims no evidence, so it misses all 20.
+All tests of the 12 failing changes take 12.95 s; the harmless one is not in that sum. The one that `rankTests` misses imports a module whose name is computed, and the answer says `full-suite`
 there. 47.5% of the listed tests failed. These times are small, so take the ratio and not the seconds.
 
 **2. StudioOS history.** For 95 past changes at five commits, the label is the test files that the same change edited.

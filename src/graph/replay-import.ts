@@ -5,7 +5,7 @@
  * test must be in the evidence store with the same values. Nothing here asks GitHub, starts a run or writes a file.
  */
 import { AxalError, compileSchema, digestOf, ManualClock, type Sha256Digest } from '#shared';
-import { contradictions, EvidenceStore, type AssertionRecord, type Coverage, type EvidenceRecord, type JobRecord, type RunRecord } from '../github/read/index.ts';
+import { assertionId, contradictions, EvidenceStore, type AssertionRecord, type Coverage, type EvidenceRecord, type JobRecord, type RunRecord } from '../github/read/index.ts';
 import type { CommitSha } from '../mirror/index.ts';
 import type { Change } from './recommend.ts';
 import { byTest, changesDigest, COMPLETE_RUN_SCHEMA, inventoryDigest, RUN_LIMITS, verifyRun, type CompleteRun, type RunAttempt, type RunTest } from './replay-run.ts';
@@ -55,7 +55,7 @@ const STATE = { status: { type: 'string' }, conclusion: maybe({ type: 'string' }
 const recordIssues: Record<string, ReturnType<typeof compileSchema>> = {
   run: compileSchema(open({ ...COMMON, ...STATE, workflowId: ID, workflowPath: TEXT, event: TEXT, createdAt: TIME, startedAt: maybe(TIME), updatedAt: TIME })),
   job: compileSchema(open({ ...COMMON, ...STATE, jobId: ID, name: TEXT, startedAt: maybe(TIME), completedAt: maybe(TIME) })),
-  assertion: compileSchema(open({ ...COMMON, jobId: ID, assertionId: TEXT, oracle: TEXT, outcome: TEXT, subject: TEXT, expected: maybe({ type: 'string' }), actual: maybe({ type: 'string' }) })),
+  assertion: compileSchema(open({ ...COMMON, jobId: ID, assertionId: TEXT, oracle: { enum: ['exit-code', 'test-count', 'http-status', 'version-match', 'ledger-digest'] }, outcome: { enum: ['pass', 'fail', 'skipped', 'unavailable'] }, subject: TEXT, expected: { type: 'string' }, actual: maybe({ type: 'string' }) })),
 };
 function genuine<T extends EvidenceRecord>(record: T): T {
   const { observedAt: _at, evidenceDigest, ...body } = record;
@@ -98,15 +98,30 @@ export function importRun(store: EvidenceStore, value: unknown, graph: { commit:
   const records = store.onCommit<RunRecord>('run', headSha).filter((item) => item.runId === runId).map(genuine).sort((a, b) => a.attempt - b.attempt);
   if (!records.length) return refuse('RUN_ATTRIBUTION', 'GitHub reported no such run on this commit');
   const first = records[0]!;
+  // Another run of the workflow is a retry under another number. What it found, or will find, is not in this record.
+  if (store.onCommit<RunRecord>('run', headSha).some((item) => item.runId !== runId && item.workflowId === first.workflowId)) return refuse('RUN_COMMIT_REPEATED', 'the workflow ran more than once on this commit');
   if (records.some((item, index) => item.attempt !== index + 1)) return refuse('RUN_ATTEMPT_MISSING', 'an attempt of the run was not read');
   for (const item of records) if (item.status !== 'completed' || (item.conclusion !== 'success' && item.conclusion !== 'failure')) return refuse('RUN_NOT_COMPLETE', `attempt ${item.attempt} is ${item.status}, ${item.conclusion ?? 'without a conclusion'}`);
-  const jobs = new Map(store.onCommit<JobRecord>('job', headSha).filter((item) => item.runId === runId).map((item) => [item.jobId, genuine(item)]));
+  const jobRecords = store.onCommit<JobRecord>('job', headSha).filter((item) => item.runId === runId).map(genuine);
+  if (jobRecords.some((item) => item.attempt > records.length)) return refuse('RUN_ATTEMPT_MISSING', 'a job is of an attempt that was not read');
+  const jobs = new Map(jobRecords.map((item) => [item.jobId, item]));
+  if (jobs.size !== jobRecords.length) return refuse('RUN_EVIDENCE_CONTRADICTORY', 'a job is in two attempts');
   const disagree = contradictions(store, headSha).find((item) => item.id === runId || item.id === first.workflowId || jobs.has(item.id));
   if (disagree) return refuse('RUN_EVIDENCE_CONTRADICTORY', `${disagree.kind}: ${disagree.detail}`);
 
   const attempts = records.map((item): RunAttempt => ({ attempt: item.attempt, conclusion: item.conclusion as RunAttempt['conclusion'], startedAt: item.startedAt ?? refuse('RUN_TIME', 'an attempt has no start'), completedAt: item.updatedAt, evidenceDigest: item.evidenceDigest as Sha256Digest, shards: [] }));
   const assertions = store.onCommit<AssertionRecord>('assertion', headSha).filter((item) => item.runId === runId).map(genuine);
-  const checkedOut = new Set(assertions.filter((item) => item.oracle === 'version-match' && item.outcome === 'pass' && item.expected === headSha).map((item) => item.jobId));
+  // The reader of #10 never replaces an assertion, so an earlier text of one is a result that somebody took away.
+  if (store.revisions<AssertionRecord>('assertion').filter((item) => item.runId === runId).length !== assertions.length) return refuse('RUN_EVIDENCE_CONTRADICTORY', 'an assertion was replaced by another one');
+  // What that reader guarantees is checked again, because a bundle comes from a file. With the id, a job has one result for each subject.
+  for (const item of assertions) {
+    const job = jobs.get(item.jobId);
+    if (!job || job.attempt !== item.attempt) return refuse('RUN_ATTRIBUTION', 'an assertion is of a job that GitHub did not report in its attempt');
+    const truth = item.actual === null ? item.outcome === 'skipped' || item.outcome === 'unavailable' : item.outcome === (item.actual === item.expected ? 'pass' : 'fail');
+    if (!truth || item.assertionId !== assertionId(job.name, item.oracle, item.subject)) return refuse('RUN_EVIDENCE_INVALID', 'an assertion contradicts its own values, or its id does not follow from its job, oracle and subject');
+  }
+  const checkedOut = new Set(assertions.filter((item) => item.oracle === 'version-match').map((item) => item.jobId));
+  const elsewhere = new Set(assertions.filter((item) => item.oracle === 'version-match' && (item.outcome !== 'pass' || item.expected !== headSha)).map((item) => item.jobId));
   const shardOf = new Map<string, number>();
   const known = new Set<number>();
   for (const shard of [...stated.shards].sort((a, b) => a.attempt - b.attempt || (a.leg < b.leg ? -1 : a.leg > b.leg ? 1 : a.index - b.index))) {
@@ -115,6 +130,7 @@ export function importRun(store: EvidenceStore, value: unknown, graph: { commit:
     if (!attempt || !job || job.attempt !== shard.attempt || job.name !== shard.job) return refuse('RUN_ATTRIBUTION', `${shard.leg} ${shard.index}: GitHub reported no such job in attempt ${shard.attempt}`);
     if (job.status !== 'completed' || (job.conclusion !== 'success' && job.conclusion !== 'failure') || job.startedAt === null || job.completedAt === null) return refuse('RUN_SHARD_NOT_COMPLETE', `${shard.leg} ${shard.index}: attempt ${shard.attempt} is ${job.status}, ${job.conclusion ?? 'without a conclusion'}`);
     if (!TESTS_ITS_HEAD.has(first.event) && !checkedOut.has(job.jobId)) return refuse('RUN_SOURCE_UNKNOWN', `${shard.leg} ${shard.index}: a run for ${first.event} can test a merge, and nothing shows that it tested this commit`);
+    if (elsewhere.has(job.jobId)) return refuse('RUN_SOURCE_UNKNOWN', `${shard.leg} ${shard.index}: its own evidence does not show that it tested this commit`);
     shardOf.set(`${shard.attempt}\0${shard.leg}\0${shard.index}`, job.jobId);
     known.add(job.jobId);
     attempt.shards.push({ leg: shard.leg, index: shard.index, jobId: job.jobId, conclusion: job.conclusion, startedAt: job.startedAt, completedAt: job.completedAt, evidenceDigest: job.evidenceDigest as Sha256Digest });

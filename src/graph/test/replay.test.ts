@@ -52,6 +52,15 @@ test('a missing time stays unknown, and the part that is known is stated apart',
   assert.deepEqual(scoreReplay([]).workload.labelled, { cases: 0, tests: 0, timedTests: 0, coverage: null, timedCases: 0, msKnown: 0, msSerial: null });
 });
 
+test('a share that is not whole is never printed as 1, and one that is not nothing never as 0', () => {
+  const order = Array.from({ length: 5_691 }, (_, i) => `t${i}`);
+  const timed = (from: number, to: number) => scoreReplay([row({ label: failed('t0'), order, durations: Object.fromEntries(order.slice(from, to).map((path) => [path, 1])) })]).workload.labelled;
+  assert.deepEqual([timed(1, 5_691).coverage, timed(1, 5_691).msSerial, timed(0, 5_691).coverage, timed(0, 1).coverage, timed(0, 0).coverage], [0.999, null, 1, 0.001, 0]);
+  const ten = order.slice(0, 11);
+  const many = scoreReplay(Array.from({ length: 3_000 }, (_, i) => row({ id: `c${i}`, label: failed(i ? 't0' : 't10'), order: ten })));
+  assert.deepEqual([many.recallAt5, many.recallAt10, many.precision, many.meanReciprocalFirst], [0.999, 0.999, 0.999, 0.999]);
+});
+
 test('a test that failed and passed is neither a failure nor a pass', () => {
   const score = scoreReplay([row({ label: { ...failed(), flaky: ['a'] }, reached: 2 }), row({ id: 'two', label: { ...failed('b'), flaky: ['a'] }, reached: 2 })]);
   assert.deepEqual([score.nothingFailed, score.flakyOnly, score.unranked, score.flaky, score.failing], [0, 1, 1, 2, 1]);
@@ -90,6 +99,8 @@ test('arms are compared only over the same tests, labels, times and required tes
   refused('REPLAY_PAIR_TIMES', [row({ durations: { a: 0.1, b: 0.2 }, elapsedMs: 1 })]);
   refused('REPLAY_PAIR_MANDATORY', [second], { one: ['c'] });
   refused('REPLAY_PAIR_MANDATORY', [second], { two: ['a'] });
+  for (const list of [[], 'a', ['a', 'a'], ['a', ''], [1], null, { 0: 'a' }]) refused('REPLAY_PAIR_MANDATORY', [second], { one: list });
+  for (const all of [null, [], 'one']) assert.throws(() => compareArms({ first: [first], second: [second] }, all as unknown as Record<string, string[]>), { code: 'REPLAY_PAIR_MANDATORY' });
   assert.throws(() => compareArms({ first: [first] }), { code: 'REPLAY_PAIR_INVALID' });
 });
 
