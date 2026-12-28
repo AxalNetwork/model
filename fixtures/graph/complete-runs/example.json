@@ -1,0 +1,443 @@
+{
+ "schemaVersion": "axal.run-bundle/1",
+ "repository": "fixture/repo",
+ "evidence": [
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "job",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/job/4001",
+   "jobId": 4001,
+   "runId": 4,
+   "attempt": 1,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "name": "suite (unit-1-of-2)",
+   "status": "completed",
+   "conclusion": "success",
+   "createdAt": "2026-01-01T03:00:01.000Z",
+   "startedAt": "2026-01-01T03:00:01.000Z",
+   "completedAt": "2026-01-01T03:00:02.083Z",
+   "runnerAssigned": true,
+   "runnerLabels": [
+    "ubuntu-latest"
+   ],
+   "steps": [],
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:5fc11a2026dce0543fffdd9df09b0faa5bab0386802848bb8ede90258646b15c"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_1b885cedf1e72837ebb45233a239b5aa",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4001,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/access.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:c878d356513ec02616c5421e0d73d4136a3d051bbba1ecde23e90e4133ac687d"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_a149bafa444e7b51c0c2e8deda192144",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4001,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/computed.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:b8665b0c9e2ea04bf2d313b794cfa2c7e51f4edb7bcddef3175d5f5e2d6a3d4f"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_ecc1e6568e0ea29ca0d9ef53c23162ea",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4001,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/deals.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:e6dd6e253a6c0c592a444ff509c42dad1cb97e1d1fddece6d2be5b0a4dd67bc0"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_f37844b96d842e8b2364e8242912b4ae",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4001,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/pages.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:9f18e92c52cda0ae4dc44f2af54b06f9a763c7723159844f0eb464a573055ad3"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_e8f85a354f1dbcd057b2066f23ded84c",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4001,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/schema.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:2650d50b9fc34285cfdbe98afa958522b4313d87ac97be2b766b7f36b768f281"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_e6c13665510fc3bf22055a99a9f357b3",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4001,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/unrelated.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:28d04487677cfafacd3f167e05dae0413bc6e47f1d535b083fc777f1397c8d58"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "job",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/job/4002",
+   "jobId": 4002,
+   "runId": 4,
+   "attempt": 1,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "name": "suite (unit-2-of-2)",
+   "status": "completed",
+   "conclusion": "failure",
+   "createdAt": "2026-01-01T03:00:01.000Z",
+   "startedAt": "2026-01-01T03:00:01.000Z",
+   "completedAt": "2026-01-01T03:00:02.072Z",
+   "runnerAssigned": true,
+   "runnerLabels": [
+    "ubuntu-latest"
+   ],
+   "steps": [],
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:db629f253795fa8453314be227ed25eebdea5d9b9375914cfab1f684b3aa62bb"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_6c9be16db33d9494992199f077acf4a2",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4002,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/agents.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:58f29be36f562f84bcf64906725dd19915f32f4cac159e0153095b2aeb0cd148"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_4d44a0a2e3e2e18268c00cdf78685f65",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4002,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/cycle.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:177dd95b25a05c1f7747a99bf34b6855f8b0ca5d11e4741d5c6bfd61b06c27a0"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_5253f170272bbb88a97a78f7c6274289",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4002,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/money.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:1174b75e97a739049b0e696c5ecb5694b103a5b0f47e93bd8799111bf530cfb4"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_9f428e4a3c5b183da3e9321fbe864a6c",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4002,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "fail",
+   "subject": "test/report.test.ts",
+   "expected": "0",
+   "actual": "1",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:3e0f8e14e8f28518d7a30d1f311fec1138a823036b0120e55745482301a1a92b"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "assertion",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/artifacts/4",
+   "assertionId": "as_148085411fba57f7532e677055e95233",
+   "runId": 4,
+   "attempt": 1,
+   "jobId": 4002,
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "oracle": "exit-code",
+   "outcome": "pass",
+   "subject": "test/stages.test.ts",
+   "expected": "0",
+   "actual": "0",
+   "artifactDigest": "sha256:1cdbf5a36b8f47e0a0f660cb983c54101a6b9ff969dc299ffa1a7caf9556861f",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:b7f1fb5c1516eeafe06e7761e55a7d036c1d8b7a79e738ca6a029f1719d8bd7b"
+  },
+  {
+   "schemaVersion": "axal.ci-evidence/1",
+   "type": "run",
+   "repository": "fixture/repo",
+   "sourceUrl": "https://github.com/fixture/repo/actions/runs/4/attempts/1",
+   "runId": 4,
+   "attempt": 1,
+   "workflowId": 7,
+   "workflowName": "CI",
+   "workflowPath": ".github/workflows/ci.yml",
+   "event": "push",
+   "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "headBranch": "main",
+   "status": "completed",
+   "conclusion": "failure",
+   "createdAt": "2026-01-01T03:00:00.000Z",
+   "startedAt": "2026-01-01T03:00:01.000Z",
+   "updatedAt": "2026-01-01T03:00:02.183Z",
+   "observedAt": "2026-02-01T00:00:00.000Z",
+   "evidenceDigest": "sha256:e630f7ba6d8ea65a36c8e2d21c725f510ccff825a192f6fdba0892feaa39690a"
+  }
+ ],
+ "reads": [
+  {
+   "resource": "runs:e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+   "coverage": {
+    "complete": true,
+    "gaps": []
+   },
+   "observedAt": "2026-02-01T00:00:00.000Z"
+  }
+ ],
+ "statement": {
+  "schemaVersion": "axal.run-statement/1",
+  "origin": "synthetic",
+  "runId": 4,
+  "baseSha": "53ca8d03d0d0dfcfa678074355e13ea174fc4773",
+  "headSha": "e78d8ee62ffbf6d82cc9fc02d5219ba4a56bb3c5",
+  "changes": [
+   {
+    "path": "src/access.ts",
+    "change": "modified"
+   }
+  ],
+  "matrix": [
+   {
+    "leg": "unit",
+    "values": {
+     "suite": "unit"
+    },
+    "shards": 2
+   }
+  ],
+  "shards": [
+   {
+    "leg": "unit",
+    "index": 1,
+    "attempt": 1,
+    "jobId": 4001,
+    "job": "suite (unit-1-of-2)"
+   },
+   {
+    "leg": "unit",
+    "index": 2,
+    "attempt": 1,
+    "jobId": 4002,
+    "job": "suite (unit-2-of-2)"
+   }
+  ],
+  "otherJobs": [],
+  "inventory": [
+   {
+    "leg": "unit",
+    "tests": [
+     "test/access.test.ts",
+     "test/agents.test.ts",
+     "test/computed.test.ts",
+     "test/cycle.test.ts",
+     "test/deals.test.ts",
+     "test/money.test.ts",
+     "test/pages.test.ts",
+     "test/report.test.ts",
+     "test/schema.test.ts",
+     "test/stages.test.ts",
+     "test/unrelated.test.ts"
+    ]
+   }
+  ],
+  "results": [
+   {
+    "leg": "unit",
+    "path": "test/access.test.ts",
+    "shard": 1,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 117
+   },
+   {
+    "leg": "unit",
+    "path": "test/computed.test.ts",
+    "shard": 1,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 97
+   },
+   {
+    "leg": "unit",
+    "path": "test/deals.test.ts",
+    "shard": 1,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 91
+   },
+   {
+    "leg": "unit",
+    "path": "test/pages.test.ts",
+    "shard": 1,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 86
+   },
+   {
+    "leg": "unit",
+    "path": "test/schema.test.ts",
+    "shard": 1,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 100
+   },
+   {
+    "leg": "unit",
+    "path": "test/unrelated.test.ts",
+    "shard": 1,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 92
+   },
+   {
+    "leg": "unit",
+    "path": "test/agents.test.ts",
+    "shard": 2,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 138
+   },
+   {
+    "leg": "unit",
+    "path": "test/cycle.test.ts",
+    "shard": 2,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 130
+   },
+   {
+    "leg": "unit",
+    "path": "test/money.test.ts",
+    "shard": 2,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 95
+   },
+   {
+    "leg": "unit",
+    "path": "test/report.test.ts",
+    "shard": 2,
+    "attempt": 1,
+    "outcome": "failed",
+    "ms": 90
+   },
+   {
+    "leg": "unit",
+    "path": "test/stages.test.ts",
+    "shard": 2,
+    "attempt": 1,
+    "outcome": "passed",
+    "ms": 119
+   }
+  ],
+  "required": [
+   "test/access.test.ts",
+   "test/unrelated.test.ts"
+  ]
+ }
+}

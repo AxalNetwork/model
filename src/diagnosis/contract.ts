@@ -40,6 +40,12 @@ export interface FailureSignature {
     | 'admission-refused' | 'publish-refused' | 'http-mismatch' | 'version-mismatch' | 'exit-nonzero';
   /** Normalized subject, e.g. a test file, `TS2345 src/a.ts` or a migration file name. */
   subject: string;
+  /** Line of the failing test in its file. */
+  line?: number;
+  /** Files in the stack of the error, innermost first. */
+  frames?: string[];
+  /** The table or column that SQLite did not know. */
+  missing?: string;
 }
 
 /** Results of the same workflow on the commit the head was tested against. */

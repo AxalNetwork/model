@@ -12,7 +12,7 @@ export type RegisterRow = {
   revision: string;
   status: string;
   supersededBy: string;
-  /** Digest of the approved columns only. An adjudication is bound to it. */
+  /** Digest of the approved columns only. A review of a pair is bound to it. */
   rowDigest: string;
 };
 
@@ -44,16 +44,6 @@ export type RightsDecision = {
   reviewer: string;
   decidedAt: string;
   expiresAt: string;
-};
-
-export type Adjudication = {
-  resourceRow: string;
-  evidenceRow: string;
-  verdict: 'accept' | 'reject';
-  preparedBy: string;
-  reviewer: string;
-  evidence: string[];
-  decidedAt: string;
 };
 
 export type Revocation = {

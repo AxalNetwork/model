@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import { digestOf, testId } from '#shared';
+import { digestOf, nowUtc, testId } from '#shared';
 import { HOUR, SOURCE_SHA, TASK_ID } from '../../../security/testing.ts';
 import { withDigest } from '../../../security/index.ts';
 import * as handoff from './index.ts';
@@ -427,4 +427,37 @@ test('neither the title nor the text can close an issue or mention a person', as
   for (const shown of [draft.title, draft.body]) {
     assert.doesNotMatch(shown.replace(`Closes #${ISSUE}`, ''), /#\d|GH-\d|@[a-z]|(?:close|fixe|resolve)s (?:#|\[|GH-|owner)/i);
   }
+});
+
+test('a title stays as it was approved, and an entity cannot hide a mention or a closed issue', async () => {
+  const w = new HandoffWorld();
+  const bundle = await w.prepared(w.draft({ title: 'Print &lt; instead of < in the feed', summary: 'Thanks &#x40;octocat. Fixes &#x23;1 &commat;octocat' }));
+  assert.ok((await w.publish(bundle, w.approve(bundle.packet))).ok);
+  assert.equal(w.drafts.created[0]!.title, bundle.packet.title);
+  assert.match(renderBody(bundle.packet), /Thanks &amp;#x40;octocat\. Fixes &amp;#x23;1 &amp;commat;octocat/);
+});
+
+test('our own repair of main is the one allowed repair, until its pull request is seen closed', async () => {
+  const w = new HandoffWorld(), number = ISSUE + 1;
+  w.state.redMain = { repairPull: null };
+  const one = await w.prepared(w.draft({ purpose: 'main_repair' }));
+  const patch = patchOf([{ path: 'cloudflare-worker/src/other.ts', before: digestOf('a'), after: digestOf('b') }]);
+  const second = async (): Promise<string> => { w.state.issue = { number, state: 'open' }; return codeOf(await w.prepare(w.draft({ purpose: 'main_repair', issue: number, branch: `agent/axal-model/${number}-second-repair`, patch }), w.evidence(patch))); };
+  const later = (state: 'open' | 'closed') => { w.world.clock.advance(CONFIG.maxStateAgeMs + 1000); w.state.readAt = nowUtc(w.world.clock); w.state.pulls = [{ number: 9, state, draft: true, headSha: OTHER_SHA, baseRef: 'main', headRef: one.packet.branch, closes: [ISSUE] }]; };
+  w.drafts.failure = 'lost';
+  assert.equal(codeOf(await w.publish(one, w.approve(one.packet))), 'PUBLISHER_FAILED');
+  assert.equal(await second(), 'REPAIR_EXISTS', 'nobody knows yet whether the first draft exists');
+  assert.equal((await w.desk.reconcile(ISSUE)).state, 'done');
+  assert.equal(await second(), 'REPAIR_EXISTS', 'the product state may be too old to show the draft');
+  later('open');
+  assert.equal(await second(), 'REPAIR_EXISTS');
+  later('closed');
+  assert.equal(await second(), 'OK');
+});
+
+test('when the runs of a check have no order, the worst one decides', () => {
+  const rules = { branch: 'main', requiredChecks: [{ context: 'scan', appId: APP }], requiresPullRequest: true, requiredApprovals: 0, requiresMergeQueue: true, strictUpToDate: false };
+  const run = (conclusion: string, checkId?: number) => ({ name: 'scan', appId: APP, headSha: OTHER_SHA, status: 'completed' as const, conclusion, ...(checkId ? { checkId } : {}) });
+  const state = (...runs: ReturnType<typeof run>[]) => requiredChecks(rules, runs, OTHER_SHA, null)[0]!.state;
+  assert.deepEqual([state(run('success', 5), run('failure')), state(run('success', 5), run('failure', 4)), state(run('success'))], ['failed', 'satisfied', 'satisfied']);
 });

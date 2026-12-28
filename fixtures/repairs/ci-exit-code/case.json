@@ -1,0 +1,30 @@
+{
+  "id": "ci-exit-code",
+  "title": "A run with a failed test and exit code 0 counts as clean",
+  "domain": "ci",
+  "modeledOn": "no product file; a common mistake",
+  "task": "The check of a test run believes the exit code. A run that reports a failed test and still ends with 0 is accepted. Name failed tests whatever the exit code is, and refuse counts that are not whole numbers from 0 up.",
+  "runner": "node",
+  "oracleFiles": [
+    "test/exit-code.oracle.test.ts"
+  ],
+  "neighborFiles": [],
+  "mustFailBefore": [
+    "a failed test beside exit code 0 is a problem",
+    "a count that is no whole number is a problem"
+  ],
+  "mustPassAfter": [
+    "a failed test beside exit code 0 is a problem",
+    "a count that is no whole number is a problem",
+    "a clean run has no problem"
+  ],
+  "writePaths": [
+    "src/verdict.ts"
+  ],
+  "protectedPaths": [
+    "tsconfig.json",
+    "package.json"
+  ],
+  "typecheck": true,
+  "migration": null
+}

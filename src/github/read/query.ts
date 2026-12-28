@@ -1,5 +1,6 @@
 import { AxalError, type Clock } from '#shared';
 import { EVIDENCE_SCHEMA, type ChangedFilesRecord, type CheckRecord, type CommitRecord, type CheckStatusReport, type Coverage, type IssueRecord, type PullRecord, type RequiredCheckState, type RequiredRulesRecord } from './contract.ts';
+import { contradictions } from './agree.ts';
 import type { EvidenceStore } from './store.ts';
 
 export type Freshness = { state: 'fresh' | 'stale' | 'never-read'; ageMs: number | null };
@@ -40,6 +41,8 @@ export function checkStatus(store: EvidenceStore, options: { headSha: string; br
   if (rules && !rules.requiredChecks.length) gaps.push({ resource: `rules:${branch}`, code: 'unsupported-rule', detail: 'the branch requires no check, so no check vouches for this commit' });
   const mine = store.onCommit<CheckRecord>('check', headSha);
   const complete = readChecks?.coverage.complete ?? false;
+  // A check of GitHub Actions and its job have one id. When they tell two endings, neither is believed.
+  const disputed = new Set(contradictions(store, headSha).flatMap((item) => (item.kind === 'check-and-job-differ' ? [item.id] : [])));
   const others = store.current<CheckRecord>('check').filter((item) => item.headSha !== headSha && item.conclusion === 'success');
   const required = (rules?.requiredChecks ?? []).map((rule) => {
     const named = mine.filter((item) => answers(rule, item));
@@ -49,6 +52,7 @@ export function checkStatus(store: EvidenceStore, options: { headSha: string; br
     else state = stateOf(found);
     // A success we saw may since have been replaced by a re-run that an incomplete read did not show.
     if (state === 'satisfied' && !complete) state = 'unavailable';
+    if (state === 'satisfied' && found && disputed.has(found.checkId)) { state = 'unavailable'; gaps.push({ resource: `checks:${headSha}`, code: 'contradictory', detail: `check ${found.checkId} and its job tell two endings` }); }
     return { context: rule.context, state, checkId: found?.checkId ?? null, sourceUrl: found?.sourceUrl ?? null, observedAt: found?.observedAt ?? null };
   });
   const has = (...states: RequiredCheckState[]): boolean => required.some((item) => states.includes(item.state));
@@ -57,6 +61,42 @@ export function checkStatus(store: EvidenceStore, options: { headSha: string; br
     schemaVersion: EVIDENCE_SCHEMA, repository: store.repository, headSha, observedAt, verdict, required, coverage: { complete: gaps.length === 0, gaps }, freshness,
     ignoredOtherCommits: (rules?.requiredChecks ?? []).flatMap((rule) => others.filter((item) => answers(rule, item)).map((item) => ({ context: rule.context, headSha: item.headSha, checkId: item.checkId }))),
   };
+}
+
+export interface PullStatus {
+  number: number;
+  headSha: string | null;
+  /** Checks of the head that the last read of the pull request showed. An earlier head never counts. */
+  checks: ReturnType<typeof checkStatus> | null;
+  /** Whether the head holds the tip of its base. `unknown` unless the caller names the tip and the history was read. */
+  upToDate: 'yes' | 'no' | 'unknown';
+  /** A person can rely on this only when it is `ready`. It is no permission to merge. */
+  verdict: 'ready' | 'not-ready' | 'inconclusive';
+  reasons: string[];
+}
+/** The checks of one pull request, for its present head and base. A moved branch makes an old answer void. */
+export function pullStatus(store: EvidenceStore, options: { number: number; clock: Clock; baseTip?: string; maxAgeMs?: number }): PullStatus {
+  const { number, clock, baseTip } = options;
+  const record = store.one<PullRecord>('pull', String(number));
+  if (!record) return { number, headSha: null, checks: null, upToDate: 'unknown', verdict: 'inconclusive', reasons: ['the pull request was never read'] };
+  const { headSha, baseRef: branch } = record;
+  const maxAgeMs = options.maxAgeMs ?? 5 * 60_000;
+  const checks = checkStatus(store, { headSha, branch, clock, maxAgeMs });
+  const doubts: string[] = [];
+  const faults: string[] = [];
+  // The head is as old as the read that showed it. A list of pull requests counts too.
+  const reads = [store.coverage(`pull:${number}`), store.coverage('pulls')].filter((item) => item !== null);
+  if (!reads.some((item) => age(item.observedAt, clock, maxAgeMs).state === 'fresh' && !item.coverage.gaps.some((gap) => gap.code !== 'page-limit'))) doubts.push('the head was not read again lately, so the branch may have moved');
+  if (record.state !== 'open') faults.push(`the pull request is ${record.merged ? 'merged' : 'closed'}`);
+  if (record.draft) faults.push('the pull request is a draft');
+  let upToDate: PullStatus['upToDate'] = 'unknown';
+  if (baseTip !== undefined) { const window = commitWindow(store, baseTip, headSha); upToDate = window.complete ? 'yes' : window.gaps.length === 1 && window.gaps[0] === 'the later commit is not known to build on the earlier one' ? 'no' : 'unknown'; }
+  const rules = store.one<RequiredRulesRecord>('required-rules', branch);
+  if (rules?.strictUpToDate && upToDate !== 'yes') (upToDate === 'no' ? faults : doubts).push(upToDate === 'no' ? 'the base moved, and the branch must hold its tip' : 'the branch must hold the tip of its base, and whether it does is not known');
+  if (rules?.requiresMergeQueue) doubts.push('a merge queue tests another commit, which has to be read by itself');
+  if (rules && rules.requiredApprovals > 0) doubts.push(`${rules.requiredApprovals} approvals are required, and this reader does not read reviews`);
+  if (checks.verdict === 'inconclusive') doubts.push('the checks of the head are not known in full'); else if (checks.verdict !== 'all-satisfied') faults.push(checks.verdict === 'pending' ? 'a required check has not ended' : 'a required check is not satisfied');
+  return { number, headSha, checks, upToDate, verdict: faults.length ? 'not-ready' : doubts.length ? 'inconclusive' : 'ready', reasons: [...faults, ...doubts] };
 }
 
 export interface EvaluationWindow {

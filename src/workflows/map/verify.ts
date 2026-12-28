@@ -84,6 +84,7 @@ export function diffTraces(from: WorkflowTrace, to: WorkflowTrace): TraceDiff {
     if (lost.length) weakened.push(`${refusal(guard)} no longer reads ${lost.join(', ')}`);
     if (guard.beforeFirstWrite === true && best.beforeFirstWrite === false) weakened.push(`${refusal(guard)} now comes after a write`);
     if (!guard.conditional && best.conditional) weakened.push(`${refusal(guard)} now runs in some branches only`);
+    if (!guard.avoidable && best.avoidable) weakened.push(`${refusal(guard)} now runs only for what the caller chooses to send`);
     if (guard.stops && !best.stops && best.reaches !== 'answered') weakened.push(`${refusal(guard)} may no longer end the request`);
     if (guard.reaches === 'answered' && best.reaches !== 'answered') weakened.push(`${refusal(guard)} may no longer reach the caller`);
   }

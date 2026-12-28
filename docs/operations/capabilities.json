@@ -1,0 +1,29 @@
+{
+  "capabilitiesVersion": "1.0.0",
+  "asOf": "2026-12-27",
+  "capabilities": [
+    { "id": "contracts", "title": "Check, seal and compare records of the shared contracts", "state": "works", "try": "npm run fixtures", "proof": "test/integration/packages.test.ts", "limit": "The version is a draft until somebody accepts it" },
+    { "id": "questions", "title": "Answer engineering questions about one pinned commit, with sources", "state": "works", "try": "npm run ask -- example --dir ~/axal-ask-example", "proof": "test/integration/ask-studioos.test.ts", "limit": "Tried on an invented product. For StudioOS you build the snapshot, the index and the rights yourself" },
+    { "id": "source-map", "title": "Mirror a repository, build its code graph and trace a request", "state": "works", "try": "node src/planning/spec/cli.ts replay feature", "proof": "src/workflows/map/test/map.test.ts", "limit": "Only a fetch of a real repository needs the network" },
+    { "id": "diagnosis", "title": "Explain a failed CI run from saved evidence", "state": "works", "try": "node src/diagnosis/evaluate.ts --cases fixtures/diagnosis/blind-6", "proof": "src/diagnosis/test/diagnosis.test.ts", "limit": "The score for the current rules comes from the same account that wrote them" },
+    { "id": "planning", "title": "Plan steps with one writer, leases, budgets and an emergency stop", "state": "works", "try": "npm run ops -- init", "proof": "src/planner/engine.test.ts", "limit": "No model writes plans. The planner cannot stop a process that ignores its lease" },
+    { "id": "recovery", "title": "Halt, back up, restore and withdraw, and rehearse all of it", "state": "works", "try": "npm run drills -- --operator you", "proof": "drills/drills.test.ts", "limit": "Synthetic data. No recovery target is approved" },
+    { "id": "main-policy", "title": "Compare the rules on main with what they should be", "state": "works", "try": "npm run main-policy -- compare --evidence fixtures/main-policy/2026-12-27.json", "proof": "test/scripts/main-policy.test.ts", "limit": "It reads saved evidence. It changes no setting" },
+    { "id": "cloudflare-offline", "title": "Read Cloudflare configuration through typed, checked operations, against a mock", "state": "works", "try": "python3 packages/cloudflare-connector/examples/stdio_client.py", "proof": "packages/cloudflare-connector/testing/package.test.ts", "limit": "Every answer is invented" },
+
+    { "id": "sandbox", "title": "Run a test in a disposable, isolated workspace", "state": "needs", "needs": "Linux on x64 and root. The isolation probe must pass on the machine that runs it", "proof": "src/sandbox/isolation.test.ts", "limit": "Only reviewed code, until somebody independent accepts the isolation (#16)" },
+    { "id": "github-live", "title": "Read live pull requests, checks and rules", "state": "needs", "needs": "Network and a read-only GitHub token", "proof": "src/github/read/test/verdict.test.ts", "limit": "Never writes" },
+    { "id": "cloudflare-live", "title": "Read a real Cloudflare account", "state": "needs", "needs": "Permission of the owner for each scoped call, and a read-only credential in a vault", "proof": "packages/cloudflare-connector/docs/qualification-matrix.md", "limit": "Never tried against a real account" },
+    { "id": "research", "title": "Search private research with citations", "state": "needs", "needs": "Approved private files outside Git, and a rights decision for each use by a second person", "proof": "docs/intake/RUNBOOK.md", "limit": "The search is below its target on held-out questions (#9)" },
+    { "id": "local-models", "title": "Run a local model behind the gateway", "state": "needs", "needs": "A machine with enough memory, a runtime, downloaded weights, and a decision that pins them", "proof": "docs/hardware/README.md", "limit": "No model is approved. The adapters have met no real runtime" },
+    { "id": "operations-signoff", "title": "Sign off recovery", "state": "needs", "needs": "A second operator, and recovery targets from the owner", "proof": "docs/operations/verification.md", "limit": "Two records on one commit are required" },
+
+    { "id": "hosted-models", "title": "Send text to a hosted model", "state": "off", "who": "Programme owner", "proof": "docs/operations/decisions.md", "limit": "Nothing leaves the machine" },
+    { "id": "product-writes", "title": "Create a real pull request in StudioOS", "state": "off", "who": "A person, each time", "proof": "src/github/handoff/publisher.ts", "limit": "The only publisher is a mock" },
+    { "id": "autonomy", "title": "Act without a person", "state": "off", "who": "Programme owner", "proof": "security/autonomy.v1.json", "limit": "The schema allows no other value" },
+    { "id": "generated-code", "title": "Run code that a model wrote", "state": "off", "who": "An independent reviewer of the isolation", "proof": "docs/integration/REVIEW.md", "limit": "Allowed only after #16 is accepted" },
+    { "id": "cloudflare-changes", "title": "Change something in Cloudflare", "state": "off", "who": "Programme owner", "proof": "packages/cloudflare-connector/docs/plans.md", "limit": "Only a mock can be changed" },
+    { "id": "remote-coordination", "title": "Exchange task records through a remote service", "state": "off", "who": "Programme owner", "proof": "docs/cloudflare/README.md", "limit": "Every service is deferred or rejected, except local storage" },
+    { "id": "training", "title": "Train or tune a model", "state": "off", "who": "Programme owner", "proof": "docs/operations/decisions.md", "limit": "After #24, with its own approval" }
+  ]
+}

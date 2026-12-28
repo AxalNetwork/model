@@ -1,0 +1,5 @@
+export async function requireAuth(c) {
+  const user = await c.env.DB.prepare('SELECT user_id FROM user_sessions WHERE token = ?').bind(c.req.header('x-session') ?? '').first();
+  if (!user) throw new Error('Unauthorized');
+  return user;
+}

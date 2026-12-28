@@ -1,22 +1,24 @@
 import type { AskOptions } from './ask.ts';
-import type { Embedder, Reranker } from './embed.ts';
+import type { Embedder, Judge, Reranker } from './embed.ts';
 import { RetrievalError } from './error.ts';
 import { evaluate, type CaseSet } from './evaluate.ts';
 import { STRATEGIES, type Strategy } from './find.ts';
 
 /** One way to search. Everything else (index, questions, rights, commit) is the same for every arm. */
-export type SearchArm = { name: string; strategy: Strategy; graph: boolean; embedder?: Embedder; reranker?: Reranker };
+export type SearchArm = { name: string; strategy: Strategy; graph: boolean; embedder?: Embedder; reranker?: Reranker; judge?: Judge };
 export type Gauge = { /** Milliseconds from any fixed point. */ clock: () => number; /** Memory of this process in bytes. */ memory: () => number };
 
 /** The four lexical arms, then the full search with each local model that is present. */
-export function arms(models: { embedder?: Embedder; reranker?: Reranker } = {}): SearchArm[] {
+export function arms(models: { embedder?: Embedder; reranker?: Reranker; judge?: Judge } = {}): SearchArm[] {
   const { words, context, ranked, linked } = STRATEGIES, out: SearchArm[] = [words, context, ranked].map((s) => ({ name: s.name, strategy: s, graph: false }));
   out.push({ name: 'linked', strategy: linked, graph: true });
-  const { embedder, reranker } = models;
-  for (const m of [embedder, reranker]) if (m && m.local !== true) throw new RetrievalError('only a local model may see passages');
+  const { embedder, reranker, judge } = models;
+  for (const m of [embedder, reranker, judge]) if (m && m.local !== true) throw new RetrievalError('only a local model may see passages');
   if (embedder) out.push({ name: `linked + ${embedder.model}`, strategy: linked, graph: true, embedder });
   if (reranker) out.push({ name: `linked + ${reranker.model}`, strategy: linked, graph: true, reranker });
   if (embedder && reranker) out.push({ name: `linked + ${embedder.model} + ${reranker.model}`, strategy: linked, graph: true, embedder, reranker });
+  // It decides for documents only, so among code it changes nothing.
+  if (judge) out.push({ name: `linked + ${judge.model}`, strategy: linked, graph: true, ...(embedder ? { embedder } : {}), judge });
   return out;
 }
 
@@ -28,9 +30,9 @@ export async function compareSearch(set: CaseSet, o: AskOptions, list: readonly 
   if (new Set(list.map((a) => a.name)).size !== list.length) throw new RetrievalError('two arms have the same name');
   const rows = [];
   for (const a of list) {
-    const { graph, embedder: _e, reranker: _r, strategy: _s, ...rest } = o;
+    const { graph, embedder: _e, reranker: _r, judge: _j, strategy: _s, ...rest } = o;
     if (a.embedder) await o.store.embedAll(a.embedder, () => ({ ledger: o.ledger(), now: o.now() }));
-    const r = await evaluate(set, { ...rest, strategy: a.strategy, ...(a.graph && graph ? { graph } : {}), ...(a.embedder ? { embedder: a.embedder } : {}), ...(a.reranker ? { reranker: a.reranker } : {}) }, g.clock);
+    const r = await evaluate(set, { ...rest, strategy: a.strategy, ...(a.graph && graph ? { graph } : {}), ...(a.embedder ? { embedder: a.embedder } : {}), ...(a.reranker ? { reranker: a.reranker } : {}), ...(a.judge ? { judge: a.judge } : {}) }, g.clock);
     rows.push({ arm: a.name, ...r, memoryBytes: g.memory(), indexBytes: o.store.bytes });
   }
   const [first] = rows;
