@@ -30,6 +30,7 @@ Types are in [`contract.ts`](../../src/graph/contract.ts). `Graph.at(commit)` re
 ```bash
 node src/graph/cli.ts rank FROM_SHA TO_SHA --git-dir DIR --out DIR      # the order for one change
 node src/graph/cli.ts replay fixtures/graph/test-impact/history.json PIN --git-dir DIR --out DIR   # how good the order was
+node src/graph/cli.ts replay-runs RUN.json --git-dir DIR --out DIR      # the same for complete runs, see REPLAY.md
 ```
 
 The first reason that holds decides the group. Inside a group, a test that broke with this file before comes first, then a
@@ -53,8 +54,8 @@ changed file is not source code.
 
 ### Measured
 
-**1. Planted regressions with complete runs.** A synthetic application has 13 planted faults and a harmless change. Every
-test runs for each, so the labels are complete. 20 tests fail in all.
+**1. Planted regressions with complete runs.** A synthetic application has 12 planted faults and a harmless change. Every
+test runs for each, so the labels are complete. 20 tests fail in all. The same runs with shards, retries and full cost are in [`REPLAY.md`](REPLAY.md).
 
 | Order | Failing tests in the first 5 | Mean of 1/first | Missed | Until the first failure |
 | --- | --- | --- | --- | --- |
@@ -62,7 +63,7 @@ test runs for each, so the labels are complete. 20 tests fail in all.
 | `recommendTests` before | 0.90 | 0.779 | 2 | 2.26 s |
 | `rankTests` | 0.95 | 0.903 | 1 | 1.45 s |
 
-All tests take 12.95 s. The one that is missed imports a module whose name is computed, and the answer says `full-suite`
+All tests of the 12 failing changes take 12.95 s; the harmless one is not in that sum. The one that is missed imports a module whose name is computed, and the answer says `full-suite`
 there. 47.5% of the listed tests failed. These times are small, so take the ratio and not the seconds.
 
 **2. StudioOS history.** For 95 past changes at five commits, the label is the test files that the same change edited.
@@ -79,7 +80,7 @@ counted. The order was adjusted on the 47 development changes. The 48 held-out c
 On the held-out changes the first edited test moved from place 11 to place 1 (median). Precision is 0.001: about 3,500
 tests are listed for each change, because many StudioOS tests reach most of the Worker. **So the list saves no run time by
 itself.** Its use is an earlier first failure. How many minutes that saves in StudioOS CI is not known: no complete run with
-times was available.
+times was available. [`REPLAY.md`](REPLAY.md) says what such a run must show before it is scored.
 
 At most the first 24 changes of a commit are used, and only those that edit source and an existing test. `d442e70` to
 `f1bd610` takes 17 s and 872 MB, with the graphs already built.
