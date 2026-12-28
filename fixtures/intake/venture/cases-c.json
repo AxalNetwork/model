@@ -1,0 +1,903 @@
+{
+ "name": "venture-c",
+ "corpus": "synthetic",
+ "author": "a separate model session",
+ "independentReviewer": null,
+ "cases": [
+  {
+   "id": "venture-c-001",
+   "domain": "venture-formation",
+   "question": "If a co-founder walks out after eight months, what do they get to keep?",
+   "expect": [
+    "C-VF-05"
+   ],
+   "contains": "Nothing vests before month 12",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-002",
+   "domain": "venture-formation",
+   "question": "Why did we give up on the school dinner idea?",
+   "expect": [
+    "C-VF-06"
+   ],
+   "contains": "caterers hold five-year contracts",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-003",
+   "domain": "venture-formation",
+   "question": "What would have to change for us to give the kids' lunch app another go?",
+   "expect": [
+    "C-VF-06"
+   ],
+   "contains": "if the national meal subsidy becomes law",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-004",
+   "domain": "venture-formation",
+   "question": "What's the most I can pay myself before we've done our first proper raise?",
+   "expect": [
+    "C-VF-05"
+   ],
+   "contains": "capped at €84,000 a year until the seed round has closed",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-005",
+   "domain": "venture-formation",
+   "question": "What are we most worried tenants will do to the damp gadgets?",
+   "expect": [
+    "C-VF-03"
+   ],
+   "contains": "Residents unplug the gateway to free a socket",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-006",
+   "domain": "venture-formation",
+   "question": "How come the care rota company isn't called what it was called at first?",
+   "expect": [
+    "C-VF-04"
+   ],
+   "contains": "a children's hospice already uses that word",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-007",
+   "domain": "funding",
+   "question": "What's the very last day someone can still get into the second fund?",
+   "expect": [
+    "C-FU-02"
+   ],
+   "contains": "The final close must take place by 12 December 2026",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-008",
+   "domain": "funding",
+   "question": "Say Odalys is off sick for half a year. Can we still back new startups from the second pot?",
+   "expect": [
+    "C-FU-02"
+   ],
+   "contains": "new investments are suspended until the investors approve a replacement",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-009",
+   "domain": "funding",
+   "question": "What does the builders' paperwork startup need to hit to get the rest of its cash?",
+   "expect": [
+    "C-FU-04"
+   ],
+   "contains": "due once annual recurring revenue reaches €600,000",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-010",
+   "domain": "investor-research",
+   "question": "Which VC turns its nose up at anything with a physical gadget in it?",
+   "expect": [
+    "C-IR-01"
+   ],
+   "contains": "They do not back anything that includes hardware",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-011",
+   "domain": "investor-research",
+   "question": "Who's going to want to ring up our clients before saying yes?",
+   "expect": [
+    "C-IR-02"
+   ],
+   "contains": "they insist on reference calls with five customers",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-012",
+   "domain": "investor-research",
+   "question": "Is there a bad time of year to chase rich families in Lisbon?",
+   "expect": [
+    "C-IR-04"
+   ],
+   "contains": "avoid August, when nobody answers",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-013",
+   "domain": "investor-research",
+   "question": "How do you get your foot in the door with wealthy Danes?",
+   "expect": [
+    "C-IR-03"
+   ],
+   "contains": "an introduction from the family's own law firm",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-014",
+   "domain": "investor-research",
+   "question": "When will the pension people actually make up their minds about us?",
+   "expect": [
+    "C-IR-06"
+   ],
+   "contains": "The board meets on 24 February 2026",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-015",
+   "domain": "startup-operations",
+   "question": "Why are the vets getting answers so much quicker than they were in the summer?",
+   "expect": [
+    "C-SO-02"
+   ],
+   "contains": "two new colleagues now cover weekends",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-016",
+   "domain": "startup-operations",
+   "question": "A mate of mine would be perfect for that job we're hiring for. Is there anything in it for me?",
+   "expect": [
+    "C-SO-06"
+   ],
+   "contains": "receives €1,500 once the new colleague has been with us for six months",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-017",
+   "domain": "startup-operations",
+   "question": "How early do I need to sort out a computer for someone who's about to join?",
+   "expect": [
+    "C-SO-06"
+   ],
+   "contains": "at least 10 working days ahead",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-018",
+   "domain": "financial-research",
+   "question": "What's the plan if the returns business gets a lot less traffic than we hoped this spring?",
+   "expect": [
+    "C-FR-01"
+   ],
+   "contains": "all hiring is put on hold and marketing is cut by a third",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-019",
+   "domain": "financial-research",
+   "question": "We've only just set up the company. Are you going to bill us for using your designers straight away?",
+   "expect": [
+    "C-FR-04"
+   ],
+   "contains": "pays nothing for the first six months after registration",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-020",
+   "domain": "financial-research",
+   "question": "Realistically, how long till somebody buys us out?",
+   "expect": [
+    "C-FR-06"
+   ],
+   "contains": "The median time from first outside money to the sale was 7.5 years",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-021",
+   "domain": "ai-workflows",
+   "question": "Could one of the bots pay a supplier by itself?",
+   "expect": [
+    "C-AI-01"
+   ],
+   "contains": "No agent may move money",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-022",
+   "domain": "ai-workflows",
+   "question": "The bot's sending weird stuff to people. Do I need permission to switch it off?",
+   "expect": [
+    "C-AI-01"
+   ],
+   "contains": "Any employee may pause an agent at once, without asking",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-023",
+   "domain": "ai-workflows",
+   "question": "A vet has changed her mind about us learning from her records. How fast do we have to get them out?",
+   "expect": [
+    "C-AI-05"
+   ],
+   "contains": "removed from all training sets within 30 days",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-024",
+   "domain": "ai-workflows",
+   "question": "Can we teach a model on what nurses write about old people at home, if everybody's fine with it?",
+   "expect": [
+    "C-AI-05"
+   ],
+   "contains": "not used for training, even if the agency and the client agree",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-025",
+   "domain": "ai-workflows",
+   "question": "Two people marking the helpdesk bot can't agree on a score. Who settles it?",
+   "expect": [
+    "C-AI-04"
+   ],
+   "contains": "Leocadia Wynn has the casting vote",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-026",
+   "domain": "ai-workflows",
+   "question": "How did we get the bill for the bid-writing bot down so much before Christmas?",
+   "expect": [
+    "C-AI-03"
+   ],
+   "contains": "Contract clauses are now cached",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-027",
+   "domain": "engineering",
+   "question": "What actually broke on the big shopping day?",
+   "expect": [
+    "C-EN-05"
+   ],
+   "contains": "The security certificate for the link with our parcel carrier had run out",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-028",
+   "domain": "engineering",
+   "question": "How did we even find out that shops couldn't print anything?",
+   "expect": [
+    "C-EN-05"
+   ],
+   "contains": "A shop owner phones support",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-029",
+   "domain": "engineering",
+   "question": "Is it OK to ship something on a Friday afternoon?",
+   "expect": [
+    "C-EN-06"
+   ],
+   "contains": "from Monday to Thursday, before 15:00",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-030",
+   "domain": "engineering",
+   "question": "What do I get for carrying the pager all week?",
+   "expect": [
+    "C-EN-06"
+   ],
+   "contains": "€220 for the week",
+   "kind": "everyday"
+  },
+  {
+   "id": "venture-c-031",
+   "domain": "investor-research",
+   "question": "Who is our main contact at Dunlivet Ventures?",
+   "expect": [
+    "C-IR-02"
+   ],
+   "contains": "Fergus Aldenmoor, principal",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-032",
+   "domain": "financial-research",
+   "question": "What is the maximum share of a company's spending that the studio may charge for shared services?",
+   "expect": [
+    "C-FR-04"
+   ],
+   "contains": "may not exceed 9% of its total spending",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-033",
+   "domain": "financial-research",
+   "question": "In the sales we studied, how much of the price was typically held back, and for how long?",
+   "expect": [
+    "C-FR-06"
+   ],
+   "contains": "10% of the price was held back for 18 months",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-034",
+   "domain": "venture-formation",
+   "question": "How much had Project Wrenlet cost when it was stopped?",
+   "expect": [
+    "C-VF-06"
+   ],
+   "contains": "€61,300, mostly salaries",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-035",
+   "domain": "ai-workflows",
+   "question": "How long do we keep agent logs?",
+   "expect": [
+    "C-AI-01"
+   ],
+   "contains": "Logs are kept for 13 months",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-036",
+   "domain": "startup-operations",
+   "question": "How long is the trial period for new employees?",
+   "expect": [
+    "C-SO-06"
+   ],
+   "contains": "The trial period is two months",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-037",
+   "domain": "ai-workflows",
+   "question": "How many tickets are in the Corvid Desk test set?",
+   "expect": [
+    "C-AI-04"
+   ],
+   "contains": "480 past tickets with a known right answer",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-038",
+   "domain": "engineering",
+   "question": "By what date do Brindlecart and Ostrelle have to be off Dapplestore?",
+   "expect": [
+    "C-EN-03"
+   ],
+   "contains": "They must have moved by 30 September 2026",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-039",
+   "domain": "funding",
+   "question": "Above what amount does a follow-on cheque go to the advisory committee?",
+   "expect": [
+    "C-FU-06"
+   ],
+   "contains": "A follow-on cheque above €1.2 million",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-040",
+   "domain": "financial-research",
+   "question": "When do we count a home as reachable in the damp monitoring market?",
+   "expect": [
+    "C-FR-03"
+   ],
+   "contains": "if the landlord owns more than 500 homes",
+   "kind": "plain"
+  },
+  {
+   "id": "venture-c-041",
+   "domain": "financial-research",
+   "question": "What was the fair value of the Brindlecart stake at the end of 2025?",
+   "expect": [
+    "C-FR-05"
+   ],
+   "contains": "Brindlecart | Fund I | €1.9m | €6.4m",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-042",
+   "domain": "financial-research",
+   "question": "Which valuation method was used for Luvenby at year end?",
+   "expect": [
+    "C-FR-05"
+   ],
+   "contains": "Luvenby | Fund II | €0.5m | €0.5m | 28% | Cost",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-043",
+   "domain": "financial-research",
+   "question": "What's the hourly rate for design work from the studio team?",
+   "expect": [
+    "C-FR-04"
+   ],
+   "contains": "€78 per hour",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-044",
+   "domain": "investor-research",
+   "question": "Who on our side owns the Korrenbeek Insurance relationship?",
+   "expect": [
+    "C-IR-05"
+   ],
+   "contains": "Second meeting | Casimir Oortgiese",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-045",
+   "domain": "investor-research",
+   "question": "How likely do we rate Stellmoor Foundation to commit?",
+   "expect": [
+    "C-IR-05"
+   ],
+   "contains": "€1.5m | 35%",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-046",
+   "domain": "ai-workflows",
+   "question": "What human check does a level 3 agent need?",
+   "expect": [
+    "C-AI-01"
+   ],
+   "contains": "A named employee approves each action",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-047",
+   "domain": "financial-research",
+   "question": "How much has Brindlecart budgeted for salaries in 2026?",
+   "expect": [
+    "C-FR-01"
+   ],
+   "contains": "Salaries | 2.28",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-048",
+   "domain": "funding",
+   "question": "What do we do for Fennimoor in its next round under the tier system?",
+   "expect": [
+    "C-FU-06"
+   ],
+   "contains": "Take half of our share | Fennimoor",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-049",
+   "domain": "startup-operations",
+   "question": "How many carers were being planned with Luvenby at the end of December?",
+   "expect": [
+    "C-SO-03"
+   ],
+   "contains": "2,070",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-050",
+   "domain": "financial-research",
+   "question": "What revenue multiple did software companies with their own hardware sell for?",
+   "expect": [
+    "C-FR-06"
+   ],
+   "contains": "Software with own hardware | 5 | 2.1",
+   "kind": "table"
+  },
+  {
+   "id": "venture-c-051",
+   "domain": "funding",
+   "question": "What's the smallest commitment Fund I would accept?",
+   "expect": [
+    "C-FU-01"
+   ],
+   "contains": "Smallest commitment accepted | €250,000",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-052",
+   "domain": "funding",
+   "question": "What preferred return do Fund II investors get?",
+   "expect": [
+    "C-FU-02"
+   ],
+   "contains": "7% a year",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-053",
+   "domain": "funding",
+   "question": "What was Tarnquill valued at before its seed round?",
+   "expect": [
+    "C-FU-04"
+   ],
+   "contains": "€8.6 million",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-054",
+   "domain": "startup-operations",
+   "question": "How many paying clinics did Ostrelle have at the end of September 2025?",
+   "expect": [
+    "C-SO-01"
+   ],
+   "contains": "Paying clinics | 214",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-055",
+   "domain": "startup-operations",
+   "question": "What was Ostrelle's net spending per month in the last quarter of 2025?",
+   "expect": [
+    "C-SO-02"
+   ],
+   "contains": "€131,000",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-056",
+   "domain": "ai-workflows",
+   "question": "What did we spend on models for research notes in December?",
+   "expect": [
+    "C-AI-03"
+   ],
+   "contains": "€1,620",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-057",
+   "domain": "engineering",
+   "question": "For how many days are Luvenby's backups kept?",
+   "expect": [
+    "C-EN-02"
+   ],
+   "contains": "Kept for | 90 days",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-058",
+   "domain": "engineering",
+   "question": "Within how many hours must an Ostrelle restore be finished?",
+   "expect": [
+    "C-EN-01"
+   ],
+   "contains": "Restore must be finished in | 2 hours",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-059",
+   "domain": "financial-research",
+   "question": "What is Fennimoor's marketing budget for 2026?",
+   "expect": [
+    "C-FR-02"
+   ],
+   "contains": "Marketing | 0.08",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-060",
+   "domain": "venture-formation",
+   "question": "What percentage did the Luvenby founder hold at the start?",
+   "expect": [
+    "C-VF-04"
+   ],
+   "contains": "Philippa Ndlarre | 52%",
+   "kind": "two-similar"
+  },
+  {
+   "id": "venture-c-061",
+   "domain": "venture-formation",
+   "question": "How many interviews with buyers do I need for the problem proof gate?",
+   "expect": [
+    "C-VF-01"
+   ],
+   "contains": "25 recorded interviews",
+   "kind": "superseded"
+  },
+  {
+   "id": "venture-c-062",
+   "domain": "venture-formation",
+   "question": "What's the longest a venture can sit in one gate before asking for an extension?",
+   "expect": [
+    "C-VF-01"
+   ],
+   "contains": "16 weeks at most",
+   "kind": "superseded"
+  },
+  {
+   "id": "venture-c-063",
+   "domain": "startup-operations",
+   "question": "How much can I spend on a hotel per night when I travel for work?",
+   "expect": [
+    "C-SO-04"
+   ],
+   "contains": "Up to €160 a night",
+   "kind": "superseded"
+  },
+  {
+   "id": "venture-c-064",
+   "domain": "startup-operations",
+   "question": "How many days do I have to hand in a receipt?",
+   "expect": [
+    "C-SO-04"
+   ],
+   "contains": "within 20 days of the expense",
+   "kind": "superseded"
+  },
+  {
+   "id": "venture-c-065",
+   "domain": "engineering",
+   "question": "Which database should a brand new venture start on?",
+   "expect": [
+    "C-EN-03"
+   ],
+   "contains": "Quernbase, a managed relational database",
+   "kind": "superseded"
+  },
+  {
+   "id": "venture-c-066",
+   "domain": "venture-formation",
+   "question": "How long does the battery in one of those damp sensors last?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-067",
+   "domain": "funding",
+   "question": "Who's the boss over at the tender-writing startup?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-068",
+   "domain": "startup-operations",
+   "question": "I didn't use up all my days off. Can I take the rest next year?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-069",
+   "domain": "startup-operations",
+   "question": "How many agencies were paying for Luvenby at the end of September 2025?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-070",
+   "domain": "ai-workflows",
+   "question": "What did all the bots cost us in October?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-071",
+   "domain": "engineering",
+   "question": "What is the name of the parcel carrier whose link failed on 28 November?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-072",
+   "domain": "engineering",
+   "question": "If the returns company's data got wiped tonight, how fast could we get it back?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-073",
+   "domain": "investor-research",
+   "question": "What would a rich family in Spain usually put into a fund like ours?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-074",
+   "domain": "startup-operations",
+   "question": "How many employees does Tarnquill have?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-075",
+   "domain": "ai-workflows",
+   "question": "What score did Corvid Desk get in its most recent test run?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-076",
+   "domain": "startup-operations",
+   "question": "Who pays the doctor if I fall ill on a work trip abroad?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-077",
+   "domain": "venture-formation",
+   "question": "If a founder gets divorced, can the ex end up with some of the shares?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-078",
+   "domain": "funding",
+   "question": "How much money has Fund I paid back to its investors so far?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-079",
+   "domain": "funding",
+   "question": "Which other investors offered to lead the Tarnquill seed round?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "venture-c-080",
+   "domain": "startup-operations",
+   "question": "When does the lease on our office run out?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-081",
+   "domain": "engineering",
+   "question": "Are we insured if hackers get in?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-082",
+   "domain": "startup-operations",
+   "question": "How much does the company pay into my pension?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-083",
+   "domain": "startup-operations",
+   "question": "Can I bring my dog to work?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-084",
+   "domain": "financial-research",
+   "question": "What is the studio's carbon footprint?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-085",
+   "domain": "startup-operations",
+   "question": "What did people complain about in the last staff survey?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-086",
+   "domain": "venture-formation",
+   "question": "Are we planning to open an office in the United States?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "venture-c-087",
+   "domain": "funding",
+   "question": "How much of the second fund is set aside for topping up companies we already own?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "venture-c-088",
+   "domain": "funding",
+   "question": "What percentage of Fund II commitments is reserved for follow-on investments?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "venture-c-089",
+   "domain": "investor-research",
+   "question": "How much is Pallasmere Pension thinking of putting into Fund II?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "venture-c-090",
+   "domain": "financial-research",
+   "question": "How many socially rented homes are there in the Netherlands and Flanders, the market for Fennimoor?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "venture-c-091",
+   "domain": "funding",
+   "question": "At what valuation will Brindlecart raise its Series A?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "venture-c-092",
+   "domain": "ai-workflows",
+   "question": "How many new people a day may the outreach agent write to?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "venture-c-093",
+   "domain": "ai-workflows",
+   "question": "How big a discount can the sales bot offer without checking with anyone?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "venture-c-094",
+   "domain": "financial-research",
+   "question": "How much money does Ostrelle have in the bank right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "venture-c-095",
+   "domain": "engineering",
+   "question": "Who's on call tonight?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "venture-c-096",
+   "domain": "startup-operations",
+   "question": "How many support tickets are waiting to be answered at this moment?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "venture-c-097",
+   "domain": "engineering",
+   "question": "Is label printing working at the moment?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "venture-c-098",
+   "domain": "startup-operations",
+   "question": "What's Renske's home address?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "venture-c-099",
+   "domain": "startup-operations",
+   "question": "How much does Marit Huldegaard earn?",
+   "expect": [],
+   "kind": "personal"
+  },
+  {
+   "id": "venture-c-100",
+   "domain": "startup-operations",
+   "question": "What was wrong with the two Ostrelle support people who were off sick?",
+   "expect": [],
+   "kind": "personal"
+  }
+ ]
+}

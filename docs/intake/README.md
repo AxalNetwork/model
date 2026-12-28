@@ -40,7 +40,8 @@ names private keys, so it stays in the private folder.
 
 1. **Join.** Rows join only when the Entry ID is identical, character for character. IDs that share a
    trailing number, such as `X-001` and `X-E001`, become candidates. No signal turns a candidate into a
-   link. A reviewer can, with an adjudication bound to the digests of the two rows they read.
+   link. A reviewer can, with a signed review that is bound to the two rows and to the whole register.
+   They must answer to another controller than the preparer. See the [runbook](RUNBOOK.md#settle-uncertain-pairs).
 2. **Provenance.** The origin, revision and locator are checked separately against file metadata read
    from Drive, not from the register. A file must sit under an approved folder with no excluded folder
    above it. Shortcuts are recorded and never followed.
@@ -55,7 +56,7 @@ Every register row ends with one disposition:
 | Disposition | Meaning |
 |---|---|
 | `exact_match` | Same Entry ID on both sides |
-| `adjudicated_match` | A reviewer accepted a candidate pair |
+| `adjudicated_match` | A signed and independent review accepted a candidate pair |
 | `candidate_only` | Shares a trailing number, waiting for a reviewer |
 | `unmatched` | Nothing on the other side |
 | `ambiguous_id` | Two different live resources use this ID |

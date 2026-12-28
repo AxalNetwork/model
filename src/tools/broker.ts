@@ -86,15 +86,15 @@ export class ToolBroker {
     if (earlier) return earlier;
 
     let attempt = 0;
-    let everSent = false;
+    let sends = 0;
     for (;;) {
       attempt += 1;
       let sent = false;
       try {
         if (attempt > 1) this.#countDispatch(r, use.request.principalId);
         await this.#exchange(r, use.receipt.entry.digest, 'tools/list', { cursor: null }, call.signed.request.id, signal, (listed) => this.#checkDrift(listed, r));
-        const result = await this.#exchange(r, use.receipt.entry.digest, 'tools/call', { name: r.tool.name, arguments: call.args, _meta: { idempotencyKey: key } }, call.signed.request.id, signal, (raw) => checkedOutput(raw, r), () => { this.#dispatch(key, use); sent = true; everSent = true; });
-        const billed = r.cost.micros * attempt;
+        const result = await this.#exchange(r, use.receipt.entry.digest, 'tools/call', { name: r.tool.name, arguments: call.args, _meta: { idempotencyKey: key } }, call.signed.request.id, signal, (raw) => checkedOutput(raw, r), () => { this.#dispatch(key, use); sent = true; sends += 1; });
+        const billed = r.cost.micros * sends; // an attempt that ended before the call costs nothing
         return this.#db.transaction(() => {
           if (!this.#finish(key, use, 'done')) throw new AxalError('RECONCILIATION_REQUIRED', 'recovery settled this call before it ended');
           const receipt = this.#receipt(use, call, r, { startedAt, attempt, status: 'succeeded', effect: r.effect === 'write' ? 'confirmed' : 'none', outputDigest: result.digest, error: null, billed });
@@ -109,7 +109,7 @@ export class ToolBroker {
         if (!uncertain && RETRYABLE.has(code) && attempt < r.limits.maxAttempts && !signal?.aborted) continue;
         return this.#db.transaction(() => {
           const mine = this.#finish(key, use, uncertain ? 'unknown' : 'failed');
-          const billed = everSent && r.cost.micros > 0 ? null : 0; // the server may have charged for an attempt that failed
+          const billed = sends > 0 && r.cost.micros > 0 ? null : 0; // the server may have charged for an attempt that failed
           if (mine) this.#settle(use.budgetKey, billed);
           return this.#refused(call, use, error, startedAt, attempt, uncertain, billed);
         });

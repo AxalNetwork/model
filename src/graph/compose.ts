@@ -6,10 +6,11 @@
  */
 import { posix } from 'node:path';
 import type { FactArgument, FactMount, FactTarget, RouterRef, Span, WrapperMethod } from './facts.ts';
+import { commandPaths } from './extract/config.ts';
 import type { Answer, Edge, Head, World } from './link.ts';
 
 export interface Endpoint { app: string; method: string; path: string; route: string; seq: number; mounts: string[]; middleware: Applied[] }
-/** `path:line` of the `use`, its full pattern, the function, the call as written, and whether it surely covers the route. */
+/** The place of the `use` as `path:line,line,byte,byte`, its full pattern, the function, the call as written, and whether it surely covers the route. */
 export type Applied = [at: string, pattern: string | null, target: string | null, text: string, always: 0 | 1]
 export interface Located extends Edge { path: string }
 export interface Composed { edges: Located[]; endpoints: Endpoint[]; tables: string[] }
@@ -30,7 +31,7 @@ export function matchPath(pattern: string, request: string): 0 | 1 | 2 {
     const segment = want[i]!;
     if (segment === '*') return sure;
     const value = have[i];
-    const parameter = /^:([\w-]+)(\{.*\})?(\?)?$/.exec(segment);
+    const parameter = segment.startsWith(':') ? /^:([\w-]+)(\{.*\})?(\?)?$/.exec(segment) : null;
     if (value === undefined) return parameter?.[3] && i === want.length - 1 ? sure : 0;
     if (parameter) {
       if (parameter[2] && !value.includes(HOLE)) { try { if (!new RegExp(`^${parameter[2].slice(1, -1)}$`).test(value)) return 0; } catch { sure = 1; } }
@@ -127,7 +128,7 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
         handled(path, head, from, mount.before ?? [], mount.span);
         if (parent[0] !== 'S') continue;
         const targets = (mount.before ?? []).map((target) => world.target(path, head, target)).map((answer) => (answer[0] === 'U' ? null : answer[0] === 'P' ? `pkg:${answer.slice(1)}` : answer.slice(1)));
-        for (const pattern of patterns(path, head, mount)) for (const target of targets.length ? targets : [null]) add(from, { seq: mount.at ?? mount.span[2], kind: 'middleware', path: pattern, target, text: mount.text ?? '', edge: `${path}:${mount.span[0]}` });
+        for (const pattern of patterns(path, head, mount)) for (const target of targets.length ? targets : [null]) add(from, { seq: mount.at ?? mount.span[2], kind: 'middleware', path: pattern, target, text: mount.text ?? '', edge: `${path}:${mount.span.join(',')}` });
         continue;
       }
       const child = routerOf(path, head, mount.child);
@@ -264,10 +265,13 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
   // --- Tables ------------------------------------------------------------
 
   const tables = new Set<string>();
-  for (const head of heads.values()) for (const fact of head.sql) if (fact.object === 'table' && fact.name && (fact.op === 'creates' || fact.note?.startsWith('rename to '))) tables.add((fact.op === 'creates' ? fact.name : fact.note!.slice(10)).toLowerCase());
+  const views = new Set<string>();
+  for (const head of heads.values()) for (const fact of head.sql) if (fact.object === 'table' && fact.name && (fact.op === 'creates' || fact.note?.startsWith('rename to '))) tables.add((fact.op === 'creates' ? fact.name : fact.note!.slice(10)).toLowerCase()); else if (fact.object === 'view' && fact.op === 'creates' && fact.name) views.add(fact.name.toLowerCase());
   for (const [path, head] of heads) for (const fact of head.sql) {
     const from = fact.by >= 0 && head.symbols[fact.by]!.q !== '<file>' ? id(path, head, fact.by) : path;
     const known = fact.name !== null && (fact.object !== 'table' || tables.has(fact.name.toLowerCase()));
+    // A query names a view as it names a table.
+    if (!known && fact.object === 'table' && fact.name !== null && fact.op === 'reads' && views.has(fact.name.toLowerCase())) { push(path, 'reads', from, `Sview:${fact.name.toLowerCase()}`, fact.name, fact.span, fact.note ?? null); continue; }
     push(path, fact.op, from, known ? `S${fact.object}:${fact.name!.toLowerCase()}` : fact.name === null ? 'Uthe name is computed' : 'Uno DDL at this commit creates it', fact.name ?? '?', fact.span, fact.note ?? null);
   }
 
@@ -325,36 +329,90 @@ export function compose(world: World, heads: Map<string, Head>): Composed {
     push(path, 'needs', path, targets.length === 1 ? `F${targets[0]!}` : `U${targets.length ? `${targets.length} workflows have` : 'no workflow has'} this name`, name, span, 'workflow_run');
   }
   workers.sort((a, b) => b.root.length - a.root.length || a.config.length - b.config.length || (a.config < b.config ? -1 : 1));
+  const imports = new Map<string, string[]>();
+  const importsOf = (path: string): string[] => {
+    let found = imports.get(path);
+    if (!found) imports.set(path, found = (heads.get(path)?.imports ?? []).flatMap((item) => { const answer = item.specifier === null ? '' : world.ask(`M\0${path}\0${item.specifier}`); return answer[0] === 'F' ? [answer.slice(1)] : []; }));
+    return found;
+  };
+  const reach = (starts: string[]): Set<string> => { const seen = new Set(starts); for (const path of seen) for (const next of importsOf(path)) seen.add(next); return seen; };
+  /** Files a command starts, also through an npm script of the same repository. */
+  const started = (directory: string, command: string, depth = 0): string[] => {
+    const inside = (text: string): string => posix.normalize(posix.join(directory || '.', text));
+    const files = commandPaths(command).map(inside).filter((path) => world.files.has(path));
+    if (depth < 3) for (const match of command.matchAll(/\bnpm(?:\s+--prefix[= ](\S+))?\s+(?:run\s+|(?=test\b))(?:--prefix[= ](\S+)\s+)?([\w:.-]+)/g)) {
+      const at = inside(match[1] ?? match[2] ?? '.');
+      const script = heads.get(posix.join(at, 'package.json'));
+      for (const run of script?.runs ?? []) if (run.by >= 0 && script!.symbols[run.by]!.q === `script:${match[3]}`) files.push(...started(at, run.command, depth + 1));
+    }
+    return files;
+  };
+  const jobs = [...heads].filter(([, head]) => head.workflow && head.symbols.length).sort(([a], [b]) => (a < b ? -1 : 1)).map(([path, head]) => {
+    const each = head.symbols.map((_, by) => reach(head.runs.filter((run) => run.by === by).flatMap((run) => started(run.cwd, run.command))));
+    return { path, head, each };
+  });
+  const shipped = reach(workers.flatMap((worker) => (worker.main && heads.has(worker.main) ? [worker.main] : [])));
+  /** What a Worker's own `Env` type declares, nearest file first. */
+  const given = new Map<string, { directory: string; id: string }[]>();
+  for (const [path, head] of heads) for (const symbol of head.symbols) if (symbol.kind === 'property' && /^(?:Env|Bindings|__BaseEnv_\w+)\.\w+$/.test(symbol.q) && world.files.get(path)?.role !== 'test') given.set(symbol.name, [...(given.get(symbol.name) ?? []), { directory: `${posix.dirname(path)}/`, id: `${path}#${symbol.q}` }]);
   for (const [path, head] of heads) {
     if (!head.env.length) continue;
     const roots = workers.filter((worker) => path.startsWith(worker.root));
     const own = roots.filter((worker) => worker.root === roots[0]!.root);
     if (!own.length) continue;
+    const users = shipped.has(path) ? [] : jobs.flatMap(({ path: workflow, head: file, each }) => each.flatMap((files, by) => (files.has(path) ? [{ workflow, file, by }] : [])));
+    const script = users.length > 0 || (!shipped.has(path) && world.files.get(path)?.role === 'tooling');
     for (const use of head.env) {
+      const from = id(path, head, use.by);
+      if (script) {
+        // A script that a workflow runs: its variables come from the workflow and from the runner.
+        const targets = new Map<string, Span>();
+        for (const { workflow, file, by } of users) for (const set of file.workflow!.sets) if (set.name === use.name && (set.by === by || set.by === -1)) targets.set(set.by < 0 ? `F${workflow}` : `S${workflow}#${file.symbols[set.by]!.q}`, set.span);
+        for (const target of [...targets.keys()].sort()) push(path, 'uses-binding', from, target, use.name, use.span, 'set under `env` in a workflow that runs this file');
+        // Nobody can set a name that starts like this in a workflow, so the runner gives it.
+        const kept = /^(?:GITHUB|RUNNER|ACTIONS)_|^CI$/.test(use.name);
+        if (!targets.size) push(path, 'uses-binding', from, kept ? 'Pgithub-actions' : 'Uno workflow that runs this file sets it under `env`', use.name, use.span, kept ? 'a name that GitHub keeps for its runner' : null);
+        continue;
+      }
       const holder = own.map((worker) => heads.get(worker.config)!.bindings.filter((binding) => binding.name === use.name).sort((a, b) => a.env.length - b.env.length).map((binding) => `${worker.config}#${heads.get(worker.config)!.symbols[binding.symbol]!.q}`)[0]).find(Boolean);
-      push(path, 'uses-binding', id(path, head, use.by), holder ? `S${holder}` : 'Unot declared in the Worker configuration (a secret, or an optional variable)', use.name, use.span);
+      const near = holder ? undefined : (given.get(use.name) ?? []).filter((item) => item.directory.split('/')[0] === path.split('/')[0]).sort((a, b) => Number(path.startsWith(b.directory)) - Number(path.startsWith(a.directory)) || b.directory.length - a.directory.length || (a.id < b.id ? -1 : 1))[0];
+      push(path, 'uses-binding', from, holder ? `S${holder}` : near ? `S${near.id}` : 'Unot declared in the Worker configuration or its `Env` type', use.name, use.span, near ? 'declared in the type only: a secret, or a variable that can be absent' : null);
     }
   }
   return { edges, endpoints, tables: [...tables].sort() };
 }
 
-/** Endpoints by their first two segments when those are literal, in registration order. */
-export class RouteIndex {
-  private readonly buckets = new Map<string, Endpoint[]>();
-  private readonly open: Endpoint[] = [];
-  constructor(endpoints: Endpoint[]) {
-    for (const endpoint of endpoints) {
-      const [a = '', b = ''] = endpoint.path.split('/').filter(Boolean);
-      if (!a || !b || /^[:*]/.test(a) || /^[:*]/.test(b)) { this.open.push(endpoint); continue; }
+/** Items by the first two segments of their pattern when those are literal, in the order given. */
+export class PathIndex<T> {
+  private readonly buckets = new Map<string, [number, T][]>();
+  private readonly open: [number, T][] = [];
+  constructor(items: Iterable<T>, pathOf: (item: T) => string) {
+    let place = 0;
+    for (const item of items) {
+      const [a = '', b = ''] = pathOf(item).split('/').filter(Boolean);
+      const entry: [number, T] = [place, item];
+      place += 1;
+      if (!a || !b || /^[:*]/.test(a) || /^[:*]/.test(b)) { this.open.push(entry); continue; }
       const list = this.buckets.get(`${a}/${b}`);
-      if (list) list.push(endpoint); else this.buckets.set(`${a}/${b}`, [endpoint]);
+      if (list) list.push(entry); else this.buckets.set(`${a}/${b}`, [entry]);
     }
   }
-  candidates(url: string): Endpoint[] {
-    const [a = '', b = ''] = url.split('/').filter(Boolean);
-    const exact = a.includes(HOLE) || b.includes(HOLE) ? [...this.buckets.values()].flat() : this.buckets.get(`${a}/${b}`) ?? [];
-    return [...exact, ...this.open].sort((x, y) => x.seq - y.seq);
+  private merged(exact: [number, T][]): T[] { return [...exact, ...this.open].sort((x, y) => x[0] - y[0]).map(([, item]) => item); }
+  /** Everything whose pattern is equal to this path, or matches it for sure. The caller still compares each one. */
+  surely(path: string): T[] {
+    const [a = '', b = ''] = path.split('/').filter(Boolean);
+    return this.merged(this.buckets.get(`${a}/${b}`) ?? []);
   }
+  /** Everything that could match a URL of the source, where a segment can hold an interpolation. */
+  candidates(url: string): T[] {
+    const [a = '', b = ''] = url.split('/').filter(Boolean);
+    return this.merged(a.includes(HOLE) || b.includes(HOLE) ? [...this.buckets.values()].flat() : this.buckets.get(`${a}/${b}`) ?? []);
+  }
+}
+
+/** The endpoints of one app, in registration order. */
+export class RouteIndex extends PathIndex<Endpoint> {
+  constructor(endpoints: Endpoint[]) { super([...endpoints].sort((x, y) => x.seq - y.seq), (endpoint) => endpoint.path); }
 }
 
 /** The route a request reaches: the first registered one that surely matches, else the possibilities, stated as such. */

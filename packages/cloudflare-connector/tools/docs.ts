@@ -1,6 +1,6 @@
 /**
- * Writes docs/operations.md, docs/checklist.md and contracts/tool-pins.json from the registries, or checks
- * that they are current.
+ * Writes the generated pages and lists from the registries and the qualification records, or checks that
+ * they are current. A record that is not valid stops it before anything is written.
  *
  *   node packages/cloudflare-connector/tools/docs.ts [--check]
  */
@@ -9,28 +9,35 @@ import { createHostRegistry, createRegistry, type Registry } from '../architectu
 import { hostOperations } from '../architecture/host-operations.ts';
 import { coreOperations, unsupported } from '../architecture/operations.ts';
 import { ERRORS, INTERFACE_VERSION, JURISDICTIONS, type Field, type Operation, type ResourceKind } from '../architecture/types.ts';
+import { profileManifest } from '../mcp/profile.ts';
 import { toolName, toolPins } from '../mcp/tools.ts';
 import * as client from '../index.ts';
 import * as hostOnly from '../host-only.ts';
 import * as kit from '../testing/index.ts';
 import { kindsOf } from '../security/access.ts';
+import { systemClock } from '../contracts.ts';
 import { EXTRACT, type Extract } from './openapi.ts';
+import { approvalPage, batches, programme, programmeDigest, programmePage } from './programme.ts';
+import { CLIENTS, project, stateText, type Report } from './qualification.ts';
 
 export const REFERENCE = new URL('../docs/operations.md', import.meta.url);
 export const CHECKLIST = new URL('../docs/checklist.md', import.meta.url);
-/** Live reads that somebody has recorded. An entry counts only while the operation is exactly the one that was tested, and a pass only when a second person looked at it. */
+/** Signed records of live reads, and the keys that count. See tools/qualification.ts and docs/docs.md. */
 export const RESULTS = new URL('../contracts/qualification.json', import.meta.url);
-export type Results = { schemaVersion: '2.0.0'; results: {
-  operation: string; operationDigest: string; observedOn: string; connectorCommit: string; outcome: 'passed' | 'failed';
-  /** Links to redacted evidence and to the written approval of the owner. */
-  evidence: string; approval: string;
-  /** Who ran it, and who checked it. They are two people, named by role and not by address. */
-  operator: string; validator: string | null;
-}[] };
+export const TRUST = new URL('../contracts/qualification-trust.json', import.meta.url);
+/** The one report behind all three pages. With a time, a ledger from the future is refused. */
+export const publishedReport = (nowMs?: number): Report => project(JSON.parse(readFileSync(RESULTS, 'utf8')), JSON.parse(readFileSync(TRUST, 'utf8')), { mode: 'live', ...(nowMs === undefined ? {} : { nowMs }) });
 export const MATRIX = new URL('../docs/qualification-matrix.md', import.meta.url);
+/** The plan for live reads, for people and as data. */
+export const PROGRAMME = new URL('../docs/programme.md', import.meta.url);
+export const APPROVAL = new URL('../docs/approval-packet.md', import.meta.url);
+export const PLAN = new URL('../contracts/qualification-programme.json', import.meta.url);
 /** The tools as they were reviewed last. A host can give its server a part of them; see docs/mcp.md. */
 export const PINS = new URL('../contracts/tool-pins.json', import.meta.url);
 export const pins = (): string => `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, tools: toolPins(createRegistry(coreOperations).operations) }, null, 2)}\n`;
+/** The rules and tasks by which `selectTools` chooses. A test asks for a new version when they change. */
+export const PROFILES = new URL('../contracts/tool-profiles.json', import.meta.url);
+export const profiles = (): string => `${JSON.stringify(profileManifest(createRegistry(coreOperations).operations), null, 1)}\n`;
 /** The names that the package exports, by entry point. */
 export const EXPORTS = new URL('../contracts/public-exports.json', import.meta.url);
 const publicNames = (): string => `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, exports: Object.fromEntries(Object.entries({ '.': client, './host-only': hostOnly, './testing': kit }).map(([entry, m]) => [entry, Object.keys(m).sort()])) }, null, 2)}\n`;
@@ -44,14 +51,17 @@ const paging = (o: Operation): string => {
   return p.style === 'cursor' ? `cursor ${code(p.query)}; ${size}` : `page number; ${size}; the end is known from ${p.total === 'result_info' ? 'the total' : 'an empty page'}`;
 };
 
-export function render(extract: Extract): string {
+/** The same sentence on every page, so that no two pages can disagree. */
+export const summary = ({ counts: { all }, observations }: Report): string => (observations === 0 ? `No operation has been run against a real account: 0 of ${all.total} are live-qualified.` : `${all.qualified} of ${all.total} operations are live-qualified.`);
+
+export function render(extract: Extract, report: Report): string {
   const registry = createRegistry(coreOperations);
   const host = createHostRegistry(hostOperations);
   const out: string[] = [
     '# Operations', '', '<!-- Generated by tools/docs.ts from the operation registry. Do not edit. -->', '',
     `Interface version ${INTERFACE_VERSION}, ${registry.operations.length} operations for clients and ${host.operations.length} for trusted host code. Every operation is an idempotent read.`, '',
     `**Checked:** path, parameters, permission groups and answer types agree with [Cloudflare's OpenAPI document](${extract.source}), version ${extract.document.version}, SHA-256 ${code(extract.document.sha256)}. Exceptions are marked.`, '',
-    '**Not checked:** no operation has been run against a real account. The [qualification checklist](checklist.md) shows what is open for each one.', '',
+    `**Live state:** ${summary(report)} The [qualification checklist](checklist.md) shows what is open for each one.`, '',
     '| Operation | MCP tool | Reads | Risk | Approval |', '| --- | --- | --- | --- | --- |',
     ...registry.operations.map((o) => `| [${o.id}](#${o.id.replaceAll('.', '')}) | ${code(toolName(o.id))} | ${o.product} | ${o.risk} | ${o.approval === 'exact' ? 'exact' : 'grant'} |`), '',
     '`grant`: a standing grant that names the operation and the target. `exact`: also a signed decision of a person for this one read.', '',
@@ -79,7 +89,7 @@ export function render(extract: Extract): string {
 }
 
 /** What has to be seen in a live read of this operation, besides the checks that all share. */
-function checksOf(o: Operation): string[] {
+export function checksOf(o: Operation): string[] {
   const r = o.request;
   return [
     `The credential holds only ${o.permission.anyOf.length > 1 ? 'one of ' : ''}${o.permission.anyOf.map((g) => `"${g}"`).join(', ')}, and the read works. Without it the answer is \`PROVIDER_AUTH\` or \`NOT_ENTITLED\`.`,
@@ -98,19 +108,12 @@ function checksOf(o: Operation): string[] {
   ];
 }
 
-/** The state of each operation, by the same rules for both pages. */
-function states(results: Results) {
+/** The operations in the order of the registries, with their state from the report. */
+function states(report: Report) {
   const registries: readonly Registry[] = [createRegistry(coreOperations), createHostRegistry(hostOperations)];
-  const all = registries.flatMap((r) => r.operations.map((o) => ({ o, digest: r.digestOf(o.id) })));
-  const known = new Map(all.map(({ o, digest }) => [o.id, digest]));
-  for (const r of results.results) if (!known.has(r.operation)) throw new Error(`there is no operation ${r.operation}`);
-  const state = (id: string): string => {
-    const mine = results.results.filter((r) => r.operation === id), now = mine.filter((r) => r.operationDigest === known.get(id));
-    const last = now.at(-1);
-    if (!last) return mine.length ? 'outdated: the operation has changed' : 'not qualified';
-    return last.outcome === 'passed' && (!last.validator || last.validator === last.operator || !last.approval) ? 'not qualified: no independent validation' : `${last.outcome} on ${last.observedOn}`;
-  };
-  return { all, state };
+  const rows = new Map(report.rows.map((r) => [r.operation, r]));
+  const row = (id: string) => { const found = rows.get(id); if (!found) throw new Error(`the report has no operation ${id}`); return found; };
+  return { all: registries.flatMap((r) => r.operations.map((o) => ({ o, digest: r.digestOf(o.id) }))), row, state: (id: string): string => stateText(row(id)) };
 }
 
 const KIND_NAMES: Record<ResourceKind, string> = { zone: 'zone', worker: 'Worker', d1: 'D1 database', r2: 'R2 bucket', kv: 'KV namespace', queue: 'queue', durable_object: 'Durable Object', vectorize: 'Vectorize index', ai_gateway: 'AI Gateway', workflow: 'workflow', container: 'container' };
@@ -126,33 +129,33 @@ export function prerequisites(o: Operation): { permission: string; resources: st
 }
 
 /** All operations in one table: what each needs, who gives it, and what is known. */
-export function matrix(results: Results): string {
-  const { all, state } = states(results);
-  const clients = all.filter(({ o }) => o.exposure !== 'host').length;
-  const count = (f: (s: string) => boolean): number => all.filter(({ o }) => f(state(o.id))).length;
+export function matrix(report: Report): string {
+  const { all, state, row } = states(report), { counts } = report;
   const table = (host: boolean): string[] => ['| Operation | Live state | Missing permission of the token | Missing test resource | Missing from the owner | Plan |', '| --- | --- | --- | --- | --- | --- |',
     ...all.filter(({ o }) => (o.exposure === 'host') === host).map(({ o }) => { const p = prerequisites(o); return `| [${o.id}](checklist.md#${o.id.replaceAll('.', '')}) | ${state(o.id)} | ${cell(p.permission)} | ${cell(p.resources)} | ${cell(p.owner.join('; '))} | ${cell(p.plan)} |`; }), ''];
   return [
     '# Live qualification matrix', '', '<!-- Generated by tools/docs.ts from the operation registries and contracts/qualification.json. Do not edit. -->', '',
-    `Version ${INTERFACE_VERSION}: ${all.length} operations, ${clients} for clients and ${all.length - clients} for trusted host code. For [#63](https://github.com/AxalNetwork/model/issues/63).`, '',
-    `**${count((s) => s.startsWith('passed'))} passed, ${count((s) => s.startsWith('failed'))} failed, ${count((s) => !/^(passed|failed)/.test(s))} not qualified.** A test against the mock is not a qualification, and a missing prerequisite is not a pass.`, '',
+    `Version ${INTERFACE_VERSION}: ${counts.all.total} operations, ${counts.client.total} for clients and ${counts.host.total} for trusted host code. For [#63](https://github.com/AxalNetwork/model/issues/63).`, '',
+    `**${counts.all.qualified} passed, ${counts.all.failed} failed, ${counts.all.open} not qualified.** ${summary(report)} A test against the mock is not a qualification, and a missing prerequisite is not a pass.`, '',
+    '| Operations | Passed | Failed | Not qualified |', '| --- | --- | --- | --- |', ...(['client', 'host'] as const).map((k) => `| ${k === 'client' ? 'For clients' : 'Host-only'} | ${counts[k].qualified} | ${counts[k].failed} | ${counts[k].open} |`), '',
     '## Missing for every operation', '', 'Nobody has given any of these yet. Each needs the owner:', '',
     '1. An isolated test account without customer data or production traffic.', '2. A second test account that the token cannot open, to see a denial between accounts.', '3. A written approval that names the operation, the account and the time.',
     '4. An account token with only the permission in the table, one account and an end date, stored in a vault. Then a signed manifest and a current lease.', '5. A profile that names only the test resources, a grant that ends the same day, and a request budget.', '6. Two people: one runs the read, and another checks the evidence.', '',
     'The steps are in the [operator guide](operator-guide.md). What to look at for each operation is in the [checklist](checklist.md).', '',
+    '## Seen through each client', '', 'A pass through one client says nothing about another. For host-only operations a client can only be refused, and that is no qualification.', '',
+    '| Client | Client operations passed | Host-only operations refused |', '| --- | --- | --- |', ...CLIENTS.map((c) => `| ${c} | ${all.filter(({ o }) => row(o.id).callers[c] === 'qualified').length} of ${counts.client.total} | ${all.filter(({ o }) => row(o.id).denied.includes(c)).length} of ${counts.host.total} |`), '',
     '## Client operations', '', ...table(false), '## Host-only operations', '', 'No model and no MCP client can find or call these.', '', ...table(true),
   ].join('\n');
 }
 
-export function checklist(results: Results): string {
-  const { all, state } = states(results);
-  const passed = all.filter(({ o }) => state(o.id).startsWith('passed')).length;
+export function checklist(report: Report): string {
+  const { all, state } = states(report);
   const out: string[] = [
     '# Qualification checklist', '', '<!-- Generated by tools/docs.ts from the operation registries and contracts/qualification.json. Do not edit. -->', '',
-    `**${passed} of ${all.length} operations are qualified.** Mock tests and the OpenAPI document are no qualification. A live read needs the explicit approval of the owner for a named account, and is tracked in [#63](https://github.com/AxalNetwork/model/issues/63).`, '',
+    `**${summary(report)}** Mock tests and the OpenAPI document are no qualification. A live read needs the explicit approval of the owner for a named account, and is tracked in [#63](https://github.com/AxalNetwork/model/issues/63).`, '',
     '## For every operation', '',
     '- [ ] The owner approved this read, the target and the time in writing.', '- [ ] The credential has only read permissions, one account and an end date. `CredentialHost` verified it.', '- [ ] The profile names only resources of the test account.', '- [ ] The answer is `ok`, and every required field has a value of the expected type.', '- [ ] Discovery without this grant does not show the operation, and with it does. A host-only operation is never shown.', '- [ ] Another account and an unnamed resource give `NOT_AVAILABLE`, and no request is sent.', '- [ ] After a revocation the next call fails before the transport.', '- [ ] The audit entry has counts and digests, and no name, value or credential.', '- [ ] The account is unchanged. Its audit log shows reads only.', '- [ ] The request budget counted as many requests as the audit log of the account.', '- [ ] A second person checked the evidence. Without one, the result does not count.', '',
-    'Record the result in `contracts/qualification.json` with the digest below, the commit and a link to redacted evidence. A change of the operation changes the digest, and the result no longer counts.', '',
+    'Record the result as a signed receipt in `contracts/qualification.json`, as [Live results](docs.md#live-results) describes. It names the digest below. A change of the operation changes the digest, and the result no longer counts.', '',
     '| Operation | State | Digest |', '| --- | --- | --- |', ...all.map(({ o, digest }) => `| [${o.id}](#${o.id.replaceAll('.', '')}) | ${state(o.id)} | ${code(digest)} |`), '',
   ];
   for (const { o } of all) out.push(`## ${o.id}`, '', `State: ${state(o.id)}. [Reference](operations.md#${o.id.replaceAll('.', '')})`, '', ...checksOf(o).map((c) => `- [ ] ${c}`), '');
@@ -160,7 +163,9 @@ export function checklist(results: Results): string {
 }
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const pages = [[REFERENCE, render(JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract)], [CHECKLIST, checklist(JSON.parse(readFileSync(RESULTS, 'utf8')) as Results)], [PINS, pins()], [EXPORTS, publicNames()], [MATRIX, matrix(JSON.parse(readFileSync(RESULTS, 'utf8')) as Results)]] as const;
+  const report = publishedReport(systemClock.nowMs());
+  const extract = JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract, plan = programme(extract);
+  const pages = [[PROGRAMME, programmePage(plan, summary(report))], [APPROVAL, approvalPage(plan, summary(report))], [PLAN, `${JSON.stringify({ interfaceVersion: INTERFACE_VERSION, digest: programmeDigest(plan), batches: batches(plan), entries: plan }, null, 1)}\n`], [REFERENCE, render(extract, report)], [CHECKLIST, checklist(report)], [PINS, pins()], [PROFILES, profiles()], [EXPORTS, publicNames()], [MATRIX, matrix(report)]] as const;
   for (const [file, text] of pages) {
     if (!process.argv.includes('--check')) writeFileSync(file, text);
     else if (readFileSync(file, 'utf8') !== text) { console.error(`${file.pathname} is not current: run node packages/cloudflare-connector/tools/docs.ts`); process.exitCode = 1; }

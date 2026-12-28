@@ -60,7 +60,7 @@ export class AuditLog {
     for (const row of this.#db.all('SELECT * FROM security_audit ORDER BY sequence')) {
       sequence += 1;
       let signed: SignedEntry;
-      try { signed = { entry: JSON.parse(String(row['body'])) as AuditEntry, attestation: JSON.parse(String(row['attestation'])) as Attestation }; } catch { found.push(`${sequence}: unreadable`); previous = null; continue; }
+      try { signed = { entry: JSON.parse(String(row['body'])) as AuditEntry, attestation: JSON.parse(String(row['attestation'])) as Attestation }; if (signed.entry === null || typeof signed.entry !== 'object') throw new TypeError('no entry'); } catch { found.push(`${sequence}: unreadable`); previous = null; continue; }
       if (Number(row['sequence']) !== sequence || signed.entry.sequence !== sequence) found.push(`${sequence}: out of sequence`);
       if (signed.entry.previous !== previous) found.push(`${sequence}: does not follow the entry before it`);
       if (!isGenuineEntry(signed, directory, this.#signer.principalId)) found.push(`${sequence}: forged or changed`);

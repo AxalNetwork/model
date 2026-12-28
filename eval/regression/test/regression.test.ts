@@ -7,6 +7,7 @@ import { MUTANTS, UNCOVERED } from '../financial/mutants.ts';
 import { REFERENCE } from '../financial/subject.ts';
 import { LOCKS, SNAPSHOT } from '../workloads/dependencies.ts';
 import { ACCESS, observeAuthorization } from '../workloads/services.ts';
+import { ASKERS, observeRetrieval, RECORDED_REFUSALS } from '../workloads/engine.ts';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -126,4 +127,10 @@ test('the TypeScript worker measures a real program and its type explosion', () 
   const base = exact(run('baseline'));
   assert.equal(compare(base, exact(run('control')), file).verdict, 'pass');
   assert.equal(compare(base, exact(run('typeExplosion')), file).verdict, 'review');
+});
+
+test('the one accepted refusal is not needed today, and it names a single question', async () => {
+  assert.deepEqual(RECORDED_REFUSALS, ['a15']);
+  const seen = await observeRetrieval(ASKERS.baseline);
+  assert.deepEqual([seen['retrieval.recorded_refusals'], seen['retrieval.questions_missed']], [0, 0], 'a15 is refused again: that is a step back, also if its budget still holds');
 });

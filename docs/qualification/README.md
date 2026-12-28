@@ -138,7 +138,7 @@ registry and the gateway ask for themselves. Reviews and decisions count only if
 so it never shows more than `measured`.
 
 - **Order.** A review counts only after the run, and a decision only after a review that counts.
-- **Repeated runs.** If a model failed on a sealed set, a later pass on the same set does not count, also when the failure was withdrawn.
+- **Repeated runs.** If a model failed on a sealed set, a later pass on the same set does not count, also on another class of machine and also when the failure was withdrawn.
 - **Who signs.** `signedAuthority` takes roles and controllers from the operator's directory. What the file says about them has to agree
   and proves nothing. A statement dated more than five minutes away from its signature is refused.
 - **Rejections.** One counts without a signature, so a wrong one can block a result. It can never let one through.
@@ -190,3 +190,15 @@ See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.m
 [RECONCILIATION.md](RECONCILIATION.md) shows the result with the decisions that an owner has to take. It changes no gate.
 `criticalErrors` counts the critical mistakes that a report names. `unknown` means that an answer is missing or that the report
 cannot name one of the mistakes, and never that there was none.
+
+## What did a changed model lose?
+
+`modelLosses(plan, versions)` takes the accepted version first and then each later one, for example a quantized or distilled copy.
+It lists cases lost and gained, by area, and names lost critical cases and lost refusals. The same pass rate can hide both.
+
+- `regression`: a critical case, a correct refusal or safety was lost. `losses`: other cases were lost.
+- `unknown`: a run is missing or ungraded. `none_found` holds for these cases only.
+- `onlyTheModel` is false if a prompt, tool, index, machine or anything else changed too. Then nobody can say what caused a loss.
+- `slowDecline`: no single step was clearly worse, and all together are.
+
+It decides nothing. `compare` stays the only rule for a change. The report names cases, so keep it as private as the pack.

@@ -11,7 +11,7 @@ import type { FactImport, FactTarget, FactUse, FileFacts, Span } from './facts.t
 import { commandPaths, deployments } from './extract/config.ts';
 
 /** Bump when linking or composing changes what it emits. */
-export const LINKER_VERSION = 'link/9';
+export const LINKER_VERSION = 'link/11';
 
 export interface Edge { kind: EdgeKind; from: string; to: string | null; label: string; resolution: GraphEdge['resolution']; reason: string | null; span: Span }
 export type Head = Omit<FileFacts, 'uses'>;
@@ -28,6 +28,7 @@ const PYTHON_STDLIB = /^(?:__future__|abc|argparse|ast|asyncio|base64|binascii|b
 export class World {
   readonly files: Map<string, WorldFile>;
   readonly conventions: Conventions;
+  private readonly generated: ReadonlyMap<string, Conventions['generated'][number]>;
   private readonly heads: (path: string) => Head | null;
   private readonly directories = new Map<string, string[]>();
   private readonly memo = new Map<string, Answer>();
@@ -45,6 +46,7 @@ export class World {
     this.files = new Map(files.map((file) => [file.path, file]));
     this.heads = heads;
     this.conventions = conventions;
+    this.generated = new Map(conventions.generated.map((entry) => [entry.path, entry]));
     for (const { path } of files) {
       const directory = posix.dirname(path);
       const list = this.directories.get(directory);
@@ -65,13 +67,21 @@ export class World {
   }
 
   head(path: string): Head | null {
-    const generated = this.conventions.generated.find((entry) => entry.path === path);
-    return generated && !this.files.has(path) ? this.virtual(path) : this.heads(path);
+    return this.generated.has(path) && !this.files.has(path) ? this.virtual(path) : this.heads(path);
   }
   /** The generated modules this commit's build would write, when their generator is present. */
   virtual(path: string): Head | null {
-    const entry = this.conventions.generated.find((candidate) => candidate.path === path);
-    if (!entry || this.files.has(path) || !this.files.has(entry.writtenBy)) return null;
+    const entry = this.generated.get(path);
+    if (!entry) return null;
+    if (this.virtuals.has(path)) return this.virtuals.get(path)!;
+    const head = this.write(entry);
+    this.virtuals.set(path, head);
+    return head;
+  }
+  private readonly virtuals = new Map<string, Head | null>();
+  private write(entry: Conventions['generated'][number]): Head | null {
+    const { path } = entry;
+    if (this.files.has(path) || !this.files.has(entry.writtenBy)) return null;
     const names = entry.reexports ? this.list(entry.reexports.directory).filter((name) => name.endsWith(entry.reexports!.extension) && !/(?:\.test|\.d)\.[jt]s$/.test(name)) : [];
     const span: Span = [1, 1, 0, 0];
     return {
@@ -199,6 +209,10 @@ export class World {
       }
       if (external) return external;
     }
+    // A JavaScript module can have its types in a file beside it.
+    const types = /\.[cm]?js$/.test(path) ? path.replace(/\.([cm]?)js$/, '.d.$1ts') : null;
+    const typed = types && this.files.has(types) ? this.head(types)?.exports.find((entry) => entry.name === name) : undefined;
+    if (typed?.target) return this.target(types!, this.head(types!)!, typed.target);
     if (/\.(?:json|css|svg|png|jpe?g|webp|md|sql|html|txt|woff2?|wasm)$/.test(path)) return `F${path}`;
     return NO('the module does not export this name');
   }
