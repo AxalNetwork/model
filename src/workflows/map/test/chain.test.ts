@@ -14,9 +14,9 @@ const covering = (file: string, path: string, code: string): string => `import a
 /** The fixture with tests that name each request and one refusal of it. */
 const TREE: Tree = {
   ...readTree(STUDIO),
-  'cloudflare-worker/test/research.fixture.ts': covering('research', '/research/10/ask', 'project_not_found'),
-  'cloudflare-worker/test/reviews.fixture.ts': covering('reviews', '/reviews/case-1/decision', 'not_the_reviewer'),
-  'cloudflare-worker/test/agents.fixture.ts': covering('agents', '/agents/queue/proposal-1/decide', 'not_the_sponsor'),
+  'cloudflare-worker/test/research.fixture.ts': covering('research', '/10/ask', 'project_not_found'),
+  'cloudflare-worker/test/reviews.fixture.ts': covering('reviews', '/case-1/decision', 'not_the_reviewer'),
+  'cloudflare-worker/test/agents.fixture.ts': covering('agents', '/queue/proposal-1/decide', 'not_the_sponsor'),
 };
 const REQUESTS = ['/api/research/10/ask', '/api/reviews/case-1/decision', '/api/agents/queue/proposal-1/decide'];
 const ask = async (tree: Tree, path: string, options: Partial<ChainOptions> = {}, on?: Graph): Promise<EvidenceChain> => {
@@ -134,7 +134,36 @@ test('missing source gives the route and no claim about it, and two commits are 
 
 test('a test that only imports the route proves nothing about it', async () => {
   const chain = await ask(readTree(STUDIO), REQUESTS[0]!);
-  assert.deepEqual([of(chain, 'tests').state, of(chain, 'tests').because], ['partial', ['no test names this request']]);
+  assert.deepEqual([of(chain, 'tests').state, of(chain, 'tests').because], ['partial', ['no test that was read sends this request']]);
+});
+
+test('a file that imports, a case that sends and a case that expects a refusal are three different things', async () => {
+  const file = 'cloudflare-worker/test/research.fixture.ts';
+  const head = "import research from '../src/routes/research.ts';\n";
+  const one = (body: string, name = 'refuses', before = ''): string => `${head}${before}test('${name}', async () => {\n${body}\n});\n`;
+  const send = (path: string): string => `await research.request('${path}', { method: 'POST' })`;
+  const cases: [string, string, string | null, RegExp][] = [
+    ['the refusal and its code', one(`const r = ${send('/10/ask')};\nassert.equal(r.status, 404);\nassert.equal((await r.json()).code, 'project_not_found');`), null, /expects 404 \(project_not_found\)/],
+    // A record that is not there gives a 404 as well.
+    ['a 404 without the code', one(`assert.equal((${send('/10/ask')}).status, 404);`), 'no test that was read expects a refusal of this request', /which is not a refusal that was found/],
+    ['success only', one(`assert.equal((${send('/10/ask')}).status, 200);`), 'no test that was read expects a refusal of this request', /compares 200/],
+    ['no comparison', one(`${send('/10/ask')};`), 'no test that was read expects a refusal of this request', /no comparison of its answer/],
+    ['another request', one(`const r = ${send('/10/sources')};\nassert.equal((await r.json()).code, 'project_not_found');`), 'no test that was read sends this request', /only imports/],
+    ['another method', one("const r = await research.request('/10/ask');\nassert.equal((await r.json()).code, 'project_not_found');"), 'no test that was read sends this request', /only imports/],
+    ['a skipped case', one(`const r = ${send('/10/ask')};\nassert.equal((await r.json()).code, 'project_not_found');`).replace("test('", "test.skip('"), 'no test that was read expects a refusal of this request', /is skipped/],
+    ['the code in a comment', one(`// 404 project_not_found\n${send('/10/ask')};`), 'no test that was read expects a refusal of this request', /no comparison/],
+    ['its own mount', one("const r = await app.request('/r/10/ask', { method: 'POST' });\nassert.equal((await r.json()).code, 'project_not_found');", 'refuses', "const app = new Hono().route('/r', research);\n"), null, /project_not_found/],
+    // `/r` carries another router here.
+    ['the mount of another router', one("const r = await app.request('/r/10/ask', { method: 'POST' });\nassert.equal((await r.json()).code, 'project_not_found');", 'refuses', "import other from '../src/routes/reviews.ts';\nconst app = new Hono().route('/r', other);\n"), 'no test that was read sends this request', /only imports/],
+  ];
+  for (const [what, text, open, says] of cases) {
+    const chain = await ask({ ...TREE, [file]: text }, REQUESTS[0]!);
+    assert.deepEqual([what, of(chain, 'tests').because], [what, open === null ? [] : [open]]);
+    const hop = chain.hops.find((one) => one.id === `test:${file}`)!;
+    assert.match(hop.text, says, what);
+    assert.ok(Buffer.from(text).subarray(hop.ref.startByte, hop.ref.endByte).length > 0);
+    if (open === null) assert.match(of(chain, 'tests').says.join(), /They were not run here/);
+  }
 });
 
 test('a component leads to its requests', () => {
