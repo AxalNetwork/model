@@ -54,9 +54,30 @@ says how much.
 
 Percentiles cannot be added or averaged, so a longer window reports its worst hour as `max_of_buckets`.
 
-**Versions.** `bindVersion` ties a window to a version only if that version had all traffic from start to end.
-`validatesCurrent` also needs that deployment to be the live one. Evidence from before a rollback does not count for
-the same version after it.
+**Versions.** `bindVersion` ties a window to one deployment, and only if one version had all traffic from start to end.
+A window `[from, to)` holds its start and not its end. A deployment at `from` serves all of it, one at `to` serves
+nothing of it, and one in between makes it `mixed_versions`.
+
+The answer has `ref`, the version, and `since`, the start of its deployment. After A, B and A again there are three
+deployments: evidence from the first A says nothing about the second one. `validatesCurrent` needs the live deployment.
+
+Otherwise the window is `unbound`, with one of these reasons. Nothing is sorted, repaired or guessed.
+
+| Reason | What it means |
+| --- | --- |
+| `mixed_versions` | A deployment lies inside the window |
+| `split_traffic` | More than one version was served |
+| `history_unknown` | Not read, not complete, or no deployment before the window |
+| `history_outdated` | The list was read before the window ended (`readAt`) |
+| `window_invalid` | The window has no valid time or no length |
+| `history_malformed` | A time, a version or the list itself is broken |
+| `history_unsorted` | Not newest first, so the first entry may not be the live one |
+| `history_conflicting` | Two deployments at one instant |
+| `traffic_invalid` | A share is not from 0 to 100, or they do not add up to 100 |
+| `version_repeated` | One version twice in one deployment |
+
+`rest.deployments` answers `inconsistent` for two different deployments at one instant, and `malformed` for the other
+broken lists.
 
 **Cost.** A bill names a product and sometimes a zone, never a Worker. That cost stays `shared` until an owner approves
 an attribution rule. The report lists every rule it did not use. The cost of a zone outside the session counts in the
@@ -73,8 +94,8 @@ corrects nothing. Errors that only the log shows are a `hint`, because a Worker 
 time, visitor latency, failed D1 queries, Durable Objects, Vectorize, Hyperdrive, and buckets in a jurisdiction. Each
 has a reason. Ask it before you take a missing number for good news.
 
-**Before and after a release. `compareRelease` uses only windows in which one version had all traffic, at least three
-on each side. It never names the deployment as the cause.
+**Before and after a release.** `compareRelease` uses only windows in which one version had all traffic, at least three
+on each side. It never names the deployment as the cause. A history that contradicts itself gives `HISTORY_INVALID`.
 
 ## For the incident engine (#29)
 
