@@ -21,11 +21,11 @@ test('two things that are compared are asked for one at a time', () => {
   is("What were Osprane's and Tarvo's sales?", "What were Osprane's sales?", "What were Tarvo's sales?");
 });
 test('one question stays as it is, letter for letter', () => {
-  for (const q of ['Who may read and edit deals?', 'How big is the market in the Netherlands and Flanders?', 'What are the terms of the Research and Development grant?', 'What was the burn in March and April?', 'How do we test and release software?', 'Is the exporter enabled, and since when?', 'who leads osprane', 'What happens if both Ines and Ruben leave the fund?', '']) is(q);
+  for (const q of ['Who may read and edit deals?', 'How big is the market in the Netherlands and Flanders?', 'What are the terms of the Research and Development grant?', 'What was the burn in March and April?', 'How do we test and release software?', 'Is the exporter enabled, and since when?', 'who leads osprane', 'What and who leads the Osprane fund?', 'Osprane raised a seed round and who led the Osprane round?', 'What is the fee if both Fund I and Fund II close?', 'What is the joint fee of both Fund I and Fund II?', 'How did sales differ between March and April?', 'Osprane and Tarvo: which is larger?', `What does ${'very '.repeat(420)}old rule 1 say, and what does harbour rule 2 say?`, 'What happens if both Ines and Ruben leave the fund?', '']) is(q);
 });
 test('the number of parts is bounded, and nothing is lost', () => {
   const many = Array.from({ length: 30 }, (_, i) => `what does harbour rule ${i} say`).join(', and '), parts = splitQuestion(many);
-  assert.equal(parts.length, MOST_PARTS); assert.match(parts.at(-1)!, /rule 29 say/);
+  assert.equal(MOST_PARTS, 4); assert.equal(parts.length, 4); assert.match(parts.at(-1)!, /rule 29 say/);
   assert.ok(splitQuestion('What is the difference between Fund I and Fund II, and what is the fee of Fund III and Fund IV, and how does Fund V differ from Fund VI?').length <= MOST_PARTS);
   const from = performance.now(); for (const t of ['and what '.repeat(200), 'A and '.repeat(300), 'Aa '.repeat(600), 'x'.repeat(1_000_000)]) splitQuestion(t); assert.ok(performance.now() - from < 2000);
 });
