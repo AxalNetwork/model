@@ -1,11 +1,12 @@
 import { AxalError, deriveId, nowUtc, parseUtc, type Clock, type Database, type Decision, type Migration } from '#shared';
 import { refusalOf, type Rules } from '../../../src/coordination/index.ts';
 import type { EvidenceItem } from '../../../src/diagnosis/index.ts';
-import { isStale, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
+import type { ReleaseHistory } from '../observations/index.ts';
 import { preview, type MockExecutor, type OperationEngine, type Plan } from '../operations/index.ts';
 import { alarmKey, type Incident } from './classify.ts';
 import { resourceKey, type Verdict } from './detect.ts';
 import { ACTIONS, propose, type Proposal } from './propose.ts';
+import { recoveryOf, type Recovery } from './recovery.ts';
 import type { IncidentTimeline, TimelineEntry } from './timeline.ts';
 
 /** No setting turns this on. A change here is a decision of the owner under #40 and needs its own review. */
@@ -147,20 +148,15 @@ export class Supervisor {
     const now = this.get(episode); const taken = this.#approvalGone(now);
     if (taken !== null) return now.state === 'blocked' && now.reason === taken ? now : this.#move(episode, 'blocked', taken, 'blocked');
     if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
-    // Each alarm needs its own answer. One signal that is normal again says nothing about the others.
-    const answers = now.incident.alarms.map((a) => {
-      const since = now.executedAt !== null && now.executedAt > a.until ? now.executedAt : a.until;
-      const later = verdicts.filter((v) => alarmKey(v) === alarmKey(a) && v.window.from >= since).sort((x, y) => (x.window.to < y.window.to ? 1 : -1));
-      const newest = later.filter((v) => v.window.to === later[0]?.window.to);
-      const usable = newest.length > 0 && newest.every((v) => v.evidence.length > 0 && !v.evidence.some((o) => isStale(o, this.#o.clock)));
-      return { verdicts: newest, state: !usable ? 'unknown' as const : newest.some((v) => v.state === 'anomaly') ? 'anomaly' as const : newest.every((v) => v.state === 'normal') ? 'normal' as const : 'unknown' as const };
-    });
-    if (answers.some((a) => a.state === 'anomaly')) return now.state === 'verifying' ? this.#move(episode, 'blocked', 'NOT_REPAIRED', 'blocked') : now;
-    if (answers.length === 0 || answers.some((a) => a.state === 'unknown')) return now;
-    const mine = answers.flatMap((a) => a.verdicts); const key = resourceKey(now.incident);
-    const history = Object.hasOwn(releases, key) ? releases[key] : undefined;
-    if (now.state === 'verifying' && !(history && mine.every((v) => validatesCurrent(v.window, history)))) return now;
-    return this.#move(episode, 'closed', null, 'closed', 'EVERY_SIGNAL_NORMAL');
+    const r = this.recovery(episode, verdicts, releases);
+    if (r.state === 'not_recovered') return now.state === 'verifying' ? this.#move(episode, 'blocked', 'NOT_REPAIRED', 'blocked') : now;
+    return r.state === 'recovered' ? this.#move(episode, 'closed', null, 'closed', 'EVERY_SIGNAL_NORMAL') : now;
+  }
+  /** What `verify` would find, and what is still missing. It changes nothing. */
+  recovery(episode: string, verdicts: readonly Verdict[], releases: Readonly<Record<string, ReleaseHistory>> = {}): Recovery {
+    const now = this.get(episode); const key = resourceKey(now.incident);
+    const started = this.#o.db.get("SELECT min(json_extract(entry, '$.at')) AS at FROM cf_timeline WHERE json_extract(entry, '$.incident') = ? AND json_extract(entry, '$.type') = 'executed'", [episode])?.['at'];
+    return recoveryOf(now.incident, verdicts, { clock: this.#o.clock, history: Object.hasOwn(releases, key) ? releases[key] : undefined, change: now.state !== 'verifying' || now.executedAt === null ? null : { startedAt: typeof started === 'string' ? started : now.executedAt, completedAt: now.executedAt } });
   }
 
   /** Stops every change at once. It needs no approval and works twice. Watching goes on. */

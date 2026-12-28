@@ -12,7 +12,8 @@ import { BudgetLedger, type RateCard } from '../../../src/ledger/index.ts';
 import type { ConnectorOptions } from '../architecture/connector.ts';
 import type { Admission, Answer, BudgetPort, RequestOutcome, ScopeEntry } from '../architecture/types.ts';
 import { ledgerBudget } from '../host/index.ts';
-import { CredentialHost, credentialBinding, readInventory, RequestQuota, type QuotaScope } from '../index.ts';
+import { CredentialHost, credentialBinding, readInventory, RequestQuota, type Connector, type QuotaScope } from '../index.ts';
+import { MemoryRate } from '../security/rate.ts';
 import { ownerKeys, signedManifest } from './credentials.ts';
 import { id32, json } from './mock-cloudflare.ts';
 import { syntheticHost, targetOf } from './portable.ts';
@@ -49,7 +50,7 @@ test('neither a connector, a host reader nor a credential host starts without a 
     assert.throws(() => w.connect({ host: { budget: budget as unknown as BudgetPort } }), { code: 'BUDGET_REQUIRED' }, JSON.stringify(budget));
     assert.throws(() => w.hostReader({ host: { budget: budget as unknown as BudgetPort } }), { code: 'BUDGET_REQUIRED' });
   }
-  assert.throws(() => new CredentialHost({ store: { read: async () => '' }, rest: w.mock, owners: ownerKeys, clock: w.clock } as never), { code: 'BUDGET_REQUIRED' });
+  assert.throws(() => new CredentialHost({ store: { read: async () => '' }, rest: w.mock, owners: ownerKeys, clock: w.clock, rate: w.rate } as never), { code: 'BUDGET_REQUIRED' });
 });
 
 test('every request asks first: each page and each new attempt is one admission, made before it is sent', async () => {
@@ -82,6 +83,19 @@ test('an exhausted budget stops the next page, the next attempt and the next cal
   assert.equal(again.w.mock.sent.length, 2, 'a refusal is no way to a free request');
   const a = await again.connector.invoke('workers.list', list);
   assert.ok(!a.ok && !a.retryable && !/quota|grant|request/i.test(a.code));
+});
+
+test('a task without budget takes no place in the rate, and a full rate takes no place in the budget', async () => {
+  const w = new ConnectorWorld(), rate = new MemoryRate(w.clock, w.policies({ requestsPerOperation: 5 }));
+  const poor = new RequestQuota(':memory:', w.clock), rich = new RequestQuota(':memory:', w.clock);
+  const budget = (q: RequestQuota, max: number): BudgetPort => ({ money: 'unknown', admit: (a) => { q.open({ project: a.project, accountId: a.accountId, environment: a.environment, binding: a.binding }, max); return q.admit(a); }, settle: (id, outcome) => { q.settle(id, outcome); } });
+  const one = w.connect({ host: { rate, budget: budget(poor, 1) } }).connector, other = w.connect({ host: { rate, budget: budget(rich, 100) } }).connector;
+  const read = async (c: Connector) => { const a = await c.invoke('workers.list', { target: 'main' }); return a.ok ? 'OK' : a.code; };
+  assert.deepEqual([await read(one), ...await Promise.all([1, 2, 3].map(() => read(one)))], ['OK', ...Array(3).fill('BUDGET_EXHAUSTED')]);
+  for (let i = 0; i < 20; i += 1) assert.equal(await read(one), 'BUDGET_EXHAUSTED');
+  const got = []; for (let i = 0; i < 6; i += 1) got.push(await read(other));
+  assert.deepEqual(got, ['OK', 'OK', 'OK', 'OK', 'RATE_LIMITED', 'RATE_LIMITED'], 'four places are left of five');
+  assert.deepEqual(rich.report().map((q) => [q.answered, q.notSent, q.remaining]), [[4, 0, 96]]);
 });
 
 test('an inventory whose budget runs out says what it did not read', async () => {
@@ -132,6 +146,12 @@ test('one admission is one request, also when a credential provider calls back t
   twice.w.credentials.withCredential = async (ref, use) => { await real(ref, use); return real(ref, use); };
   assert.equal(code(await twice.connector.invoke('workers.list', list)), 'INTERNAL');
   assert.equal(twice.w.mock.sent.length, 1);
+  // The credential arrives in the moment of the cancellation, before the call has given its place back.
+  const moment = limited(5), stop = new AbortController();
+  moment.w.credentials.withCredential = <T>(_: string, use: (credential: string) => Promise<T>) => new Promise<T>((resolve, reject) => { stop.signal.addEventListener('abort', () => { use('synthetic-credential-alpha').then(resolve, reject); }); });
+  const asked = moment.connector.invoke('workers.list', list, { signal: stop.signal });
+  setTimeout(() => stop.abort(), 5);
+  assert.deepEqual([code(await asked), moment.w.mock.sent.length, moment.view()?.notSent], ['CANCELLED', 0, 1]);
   const late = limited(5);
   let after: Promise<unknown> = Promise.resolve();
   late.w.credentials.withCredential = async (ref, use) => { after = new Promise((r) => setTimeout(r, 5)).then(() => real(ref, use)); throw new Error('gave up'); };
@@ -334,7 +354,7 @@ test('the checks of a credential are requests too, under a limit of their own', 
   const quota = new RequestQuota(':memory:', w.clock);
   w.mock.tokens.set('synthetic-credential-alpha', { id: id32('token', '1'), status: 'active' });
   const scope: QuotaScope = { project: 'project-a', accountId: w.alpha.id, environment: 'production', binding: credentialBinding('alpha-read') };
-  const host = (evidence?: ConstructorParameters<typeof CredentialHost>[0]['evidence']) => new CredentialHost({ store: { read: async () => 'synthetic-credential-alpha' }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget: quota, ...(evidence ? { evidence } : {}) });
+  const host = (evidence?: ConstructorParameters<typeof CredentialHost>[0]['evidence']) => new CredentialHost({ store: { read: async () => 'synthetic-credential-alpha' }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget: quota, rate: w.rate, ...(evidence ? { evidence } : {}) });
   await assert.rejects(host().install(signedManifest(w, 'alpha-read')), { code: 'CREDENTIAL_UNAVAILABLE' });
   assert.equal(w.mock.sent.length, 0, 'a check without a limit is not sent');
   quota.open(scope, 2);

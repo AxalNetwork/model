@@ -82,6 +82,26 @@ node drills/autonomy/interruptions.ts --out report.json
 
 This stops work 20 times and kills the process 20 times, and reports p95 and maximum.
 
+## Fifty cases for each kind of work
+
+`drills/autonomy/programme.ts` holds 25 fixed situations: ended and withdrawn approvals, changed inputs, a forged approval,
+cancellation, emergency stop, a crash, a false success, a lost process and others. Each runs with an empty and with a filled target, so there are
+50 cases for `index.rebuild` and 50 for `report.refresh`.
+
+```bash
+node drills/autonomy/programme.ts --out programme.json --sheet sheet.json
+```
+
+1. The run writes down facts: how the work ended, why, what is in the target, what appeared elsewhere, whether the class is still on.
+2. The sheet gives a grader the situation and the facts in mixed order. It never says what the author expects. That stands in
+   `programme.test.ts`, and a grader should not read it first.
+3. The grader answers "right", or "wrong" and what should have happened, and signs each answer.
+4. `assessProgramme` counts only answers from outside the builders' team, for exactly those facts. One "wrong" is never outvoted.
+
+**This is an examination of the engine and no evidence for a class.** The work is made up. A class still needs 50 graded shadow
+cases of its own work, 20 rollbacks and a person's activation. The engine does not read the result, and the switch stays off.
+No case has been graded so far.
+
 ## Limits
 
 - The builder is trusted code. The engine controls what is written to the target, not what a hostile builder

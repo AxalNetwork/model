@@ -46,6 +46,20 @@ export function graphFacts(options: { graph: Graph; manifest: Manifest; read: Re
     return words;
   };
   let names: Map<string, string[]> | null = null;
+  const parts = (path: string): string[] => path.split('/').filter(Boolean).map((part) => (/^[:{]/.test(part) ? ':' : part));
+  let served: Map<string, { path: string; parts: string[]; ref: SourceRef }[]> | null = null;
+  const routes = (name: string): { path: string; parts: string[]; ref: SourceRef }[] => {
+    if (!served) {
+      served = new Map();
+      for (const endpoint of graph.endpoints('/api/', 100_000).results) {
+        const entry = entries.get(endpoint.route.slice(0, endpoint.route.indexOf('#')));
+        if (!entry || !['production', 'staged', 'preview'].includes(entry.status) || endpoint.path.includes('*')) continue;
+        const item = { path: entry.path, parts: parts(endpoint.path), ref: whole(entry) };
+        const list = served.get(item.parts[1] ?? ''); if (list) list.push(item); else served.set(item.parts[1] ?? '', [item]);
+      }
+    }
+    return served.get(name) ?? [];
+  };
   const facts: RepositoryFacts = {
     repository: manifest.repository, commit: manifest.commit,
     file: (path) => { const entry = entries.get(path); return entry ? fact(entry) : null; },
@@ -77,6 +91,18 @@ export function graphFacts(options: { graph: Graph; manifest: Manifest; read: Re
         for (const hit of found.results) if (!hits.some((other) => other.ref.path === hit.route.ref.path && other.ref.startByte === hit.route.ref.startByte)) hits.push({ method: verb, path, status: hit.route.status, ref: hit.route.ref, handlers: hit.handlers.map((edge) => edge.ref), callers: hit.callers.map((edge) => edge.ref).slice(0, LIMIT) });
       }
       return { hits, gaps, truncated, otherMethods };
+    },
+    near(path) {
+      const wanted = parts(path);
+      let deepest = 2;
+      let found = new Map<string, { path: string; prefix: string; routes: number; ref: SourceRef }>();
+      for (const item of routes(wanted[1] ?? '')) {
+        let depth = 0;
+        while (depth < wanted.length && depth < item.parts.length && wanted[depth] === item.parts[depth]) depth += 1;
+        if (depth > deepest) { deepest = depth; found = new Map(); }
+        if (depth === deepest) { const known = found.get(item.path); if (known) known.routes += 1; else found.set(item.path, { path: item.path, prefix: `/${wanted.slice(0, depth).join('/')}`, routes: 1, ref: item.ref }); }
+      }
+      return [...found.values()].sort((a, b) => b.routes - a.routes || compare(a.path, b.path));
     },
     table(name) {
       const found = graph.tableHistory(name);

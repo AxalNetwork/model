@@ -5,7 +5,9 @@ import type { Citation } from './claims.ts';
 
 export type RecordContext = { project: string; taskId: string; sourceSha: string; policyVersion: string; createdAt: string; actor: Actor; repository: string };
 /** What a withdrawal of each SourceRef would name. The record itself pins only the quoted span. */
-export type SourceKey = { source: string; key: string; file: string | null };
+export type SourceKey = { source: string; key: string; file: string | null; };
+/** What a cached copy came from: `CacheOrigin.sources` in memory. The place lets it notice when only that page of a file is held back. */
+export type Origin = { key: string; file: string | null; at: string };
 const BASIS = { research: 'research_proposal', code: 'source_code', live: 'live_observation' } as const;
 
 function sourceRecord(c: Citation, x: RecordContext): SourceRef {
@@ -20,12 +22,12 @@ function sourceRecord(c: Citation, x: RecordContext): SourceRef {
 }
 
 /** An answer as shared records: one Claim for each passage, linked to the SourceRef of every span it quotes. */
-export function toRecords(a: Answer, x: RecordContext): { sources: SourceRef[]; claims: ClaimRecord[]; sourceKeys: SourceKey[] } {
-  const sources: SourceRef[] = [], claims: ClaimRecord[] = [], sourceKeys: SourceKey[] = [];
+export function toRecords(a: Answer, x: RecordContext): { sources: SourceRef[]; claims: ClaimRecord[]; sourceKeys: SourceKey[]; origins: Origin[] } {
+  const sources: SourceRef[] = [], claims: ClaimRecord[] = [], sourceKeys: SourceKey[] = [], origins: Origin[] = [];
   for (const c of a.claims) {
     const refs = c.citations.map((s) => sourceRecord(s, x));
     sources.push(...refs);
-    c.citations.forEach((s, i) => sourceKeys.push({ source: refs[i]!.id, key: s.rightsKey, file: s.fileDigest }));
+    c.citations.forEach((s, i) => { sourceKeys.push({ source: refs[i]!.id, key: s.rightsKey, file: s.fileDigest }); origins.push({ key: s.rightsKey, file: s.fileDigest, at: describeLocator(s.locator) }); });
     // Code and observations were read directly. A document only reports what it says. Nothing here is verified.
     const lane = c.citations[0]!.lane;
     claims.push(seal<'Claim'>({
@@ -33,5 +35,5 @@ export function toRecords(a: Answer, x: RecordContext): { sources: SourceRef[]; 
       links: refs.map((r) => linkTo('supports', r)), statement: c.text, basis: BASIS[lane], evidenceState: lane === 'research' ? 'reported' : 'observed', uncertainty: a.conflicts.length ? 'Another source disagrees.' : null,
     }));
   }
-  return { sources, claims, sourceKeys };
+  return { sources, claims, sourceKeys, origins };
 }

@@ -14,8 +14,8 @@ export type CodeState = {
   decision: (id: string) => string | null;
   /** What became of a change, as seen from this commit. Unknown counts as unsettled. See `changeStates`. */
   change?: (commit: string) => ChangeState | null;
-  /** The digest of the newest readable version of a document, by its rights key. `null` means that it is gone. */
-  document?: (key: string) => string | null;
+  /** The digest of the newest readable version of a document, by its rights key. `null` means that it is gone, or that a quoted place is. `documentState` of the index answers this. */
+  document?: (key: string, /** The places that the lesson quotes, as in `page 3`. A page may be held back while the file is still there. */ at: string[]) => string | null;
 };
 /** `reverted` was merged and taken back. `rejected` was closed without a merge. */
 export type ChangeState = 'merged' | 'reverted' | 'rejected' | 'open';
@@ -44,11 +44,12 @@ export function staleReason(l: Lesson, code: CodeState, records: readonly Contra
     if (!isNegative(l.kind) && now !== 'merged') return 'CHANGE_NOT_IN_CODE';
     if ((l.kind === 'rejected_patch' || l.kind === 'failed_approach') && now !== 'rejected' && now !== 'reverted') return 'PATCH_NOW_IN_CODE';
   }
-  if (code.document && documentsOf(l, records).some((k) => code.document!(k.key) !== k.file)) return 'DOCUMENT_REPLACED';
+  if (code.document && documentsOf(l, records).some((k) => code.document!(k.key, places(records, k.source)) !== k.file)) return 'DOCUMENT_REPLACED';
   return null;
 }
 /** The documents behind a lesson. Files in Git need no such check, because their commit is pinned and the symbols are compared. */
 const documentsOf = (l: Lesson, records: readonly ContractRecord[]) => l.sourceKeys.filter((k) => records.some((r) => r.id === k.source && r.kind === 'SourceRef' && r.sourceType === 'drive_revision'));
+const places = (records: readonly ContractRecord[], id: string): string[] => records.flatMap((r) => (r.id === id && r.kind === 'SourceRef' && r.locator.includes(' ') ? [r.locator.slice(r.locator.indexOf(' ') + 1)] : []));
 const uncheckedOf = (b: Bundle, code: CodeState): Unchecked[] => [...(b.lesson.change && !code.change ? ['change' as const] : []), ...(!code.document && documentsOf(b.lesson, b.records).length ? ['document' as const] : [])];
 const covers = (a: string, b: string) => a === b || (a.endsWith('/') && b.startsWith(a));
 export const overlaps = (a: readonly string[], b: readonly string[]): boolean => a.some((x) => b.some((y) => covers(x, y) || covers(y, x)));

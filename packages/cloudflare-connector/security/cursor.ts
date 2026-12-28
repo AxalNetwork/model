@@ -5,18 +5,18 @@ import { AxalError, canonicalize } from '../contracts.ts';
 export type PageState = { page: number; provider: string | null; seen: number; last: string | null; expiresAt: number };
 
 /**
- * Cursors are encrypted, so they show nothing of the provider's paging, and bound to one principal,
- * grant, project, operation, target and input. In any other place they do not open.
+ * Cursors are encrypted, so they show nothing of what they continue, and bound to a context that the
+ * caller gives. In any other place they do not open.
  */
-export class CursorBox {
+export class SealedBox<T extends { expiresAt: number }> {
   readonly #enc: Buffer;
   readonly #iv: Buffer;
-  constructor(key: Uint8Array) {
+  constructor(key: Uint8Array, purpose = 'cursor') {
     if (key.byteLength < 32) throw new AxalError('CURSOR_KEY_INVALID', 'the cursor key needs at least 32 bytes');
-    const derive = (label: string) => createHmac('sha256', key).update(`cloudflare-connector cursor ${label}`).digest();
+    const derive = (label: string) => createHmac('sha256', key).update(`cloudflare-connector ${purpose} ${label}`).digest();
     this.#enc = derive('encryption'); this.#iv = derive('nonce');
   }
-  seal(state: PageState, context: unknown): string {
+  seal(state: T, context: unknown): string {
     const aad = canonicalize(context);
     const plain = canonicalize(state);
     // The nonce comes from the content, so the same page always has the same cursor and no nonce is used for two texts.
@@ -25,13 +25,16 @@ export class CursorBox {
     return Buffer.concat([iv, cipher.update(plain, 'utf8'), cipher.final(), cipher.getAuthTag()]).toString('base64url');
   }
   /** Null for anything that this box did not seal for this context, or that has expired. */
-  open(cursor: string, context: unknown, now: number): PageState | null {
+  open(cursor: string, context: unknown, now: number): T | null {
     try {
       const raw = Buffer.from(cursor, 'base64url');
       if (raw.length < 29 || raw.toString('base64url') !== cursor) return null;
       const d = createDecipheriv('aes-256-gcm', this.#enc, raw.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(canonicalize(context))).setAuthTag(raw.subarray(-16));
-      const state = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString('utf8')) as PageState;
+      const state = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString('utf8')) as T;
       return state.expiresAt > now ? state : null;
     } catch { return null; }
   }
 }
+
+/** Cursors of provider lists, bound to one principal, grant, project, operation, target and input. */
+export class CursorBox extends SealedBox<PageState> {}
