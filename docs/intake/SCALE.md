@@ -111,6 +111,8 @@ when a file is opened for writing; a read-only store works without it, slowly. 1
 and p95 2,148 ms before, and 232 and 529 ms after, with the same outcome for every question. To go back: `DROP INDEX decision_key`.
 At 101,648 passages one question still takes p50 2,164 ms and p95 3,025 ms, nearly all of it reading the approvals of about 35,000 documents for every search. The table
 above, with its 50 rights keys, does not show that. The process held 985 MB at its peak, which includes making the invented documents.
+Since then the two statements that are asked for each source are prepared once: at about 30,000 passages p50 goes from 610 and 660 ms to 489 and 490 ms in two pairs of runs.
+100,000 was not timed again.
 
 **Quality.** Default order, sets A to D, 270 questions with an answer and 150 without:
 

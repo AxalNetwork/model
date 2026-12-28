@@ -1,6 +1,6 @@
 import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision, PDF_PARSER, type HeldPage } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
 import { roleOf, type Role } from './rank.ts';
 import { HEAD_CHARS, hasNotice, standingOf, type Standing } from './standing.ts';
@@ -103,7 +103,9 @@ export class EvidenceStore {
     if (this.#over(0, 0)) this.#tx(() => this.#trim(0, 0));
   }
   close() { this.#db.close(); }
-  #meta(key: string) { return this.#db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value as string | undefined; }
+  /** These two are asked for every source of every search, so they are prepared once. They keep no result. */
+  #metaOf: StatementSync | null = null; #decisionsOf: StatementSync | null = null;
+  #meta(key: string) { return (this.#metaOf ??= this.#db.prepare('SELECT value FROM meta WHERE key=?')).get(key)?.value as string | undefined; }
   #set(key: string, value: string) { this.#db.prepare('INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); }
   #tx<T>(f: () => T): T { this.#db.exec('BEGIN IMMEDIATE'); try { const r = f(); this.#db.exec('COMMIT'); return r; } catch (e) { this.#db.exec('ROLLBACK'); throw e; } }
   /** Size of the index on disk, or in memory for a store without a file. */
@@ -140,7 +142,7 @@ export class EvidenceStore {
     for (const d of decisions) this.#db.prepare('INSERT INTO decision VALUES(?,?,?) ON CONFLICT(id, rights_key) DO NOTHING').run(d.id, d.sourceKey, canonicalJson(d));
     this.#bump();
   }
-  #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
+  #decisions(key: string): RightsDecision[] { return (this.#decisionsOf ??= this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id')).all(key).map((r) => JSON.parse(r.json as string)); }
 
   /**
    * Keeps these sources and serves none of them, because nobody can tell at the moment whether they are still approved.
