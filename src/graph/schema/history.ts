@@ -60,6 +60,27 @@ function apply(schema: Schema, change: Ddl, path: string): void {
       schema.dropped.delete(change.table);
       return;
     }
+    case 'create-table-as': {
+      if (change.temporary) return;
+      if (table(change.table) || schema.attached.has(`view:${change.table}`)) { if (!change.ifNotExists) gap('does-not-apply', `${change.table} exists already`, change.table); return; }
+      const source = change.from === 'sqlite_sequence' ? new Map(['name', 'seq'].map((name) => [name, { type: '' }])) : table(change.from)?.columns;
+      const wanted = change.columns ?? [...source?.keys() ?? []].map((name) => ({ name, from: name }));
+      const lost = wanted.find((one) => !source?.has(one.from));
+      if (!source || table(change.from)?.opaque || lost) {
+        // `rowid` and the columns of a view are not in the list of a table, so a name that is missing there may still exist.
+        gap('unsupported-sql', `CREATE TABLE … AS, from ${change.from}${lost && source ? `, whose ${lost.from} is not known` : ', which is not a table that was read'}`, change.table);
+        schema.tables.set(change.table, { name: change.table, columns: new Map(), unique: [], foreign: [], origin, opaque: true });
+        return;
+      }
+      // SQLite keeps the names and the affinity. Keys, defaults, NOT NULL and foreign keys do not come along.
+      const written = { INTEGER: 'INT', TEXT: 'TEXT', BLOB: '', REAL: 'REAL', NUMERIC: 'NUM' };
+      const bare = (name: string, from: string): Column => ({ name, type: written[affinity(source.get(from)!.type)], notNull: false, hasDefault: false, primaryKey: false, rowid: false, generated: false, origin, was: null });
+      schema.tables.set(change.table, { name: change.table, columns: new Map(wanted.map((one) => [one.name, bare(one.name, one.from)])), unique: [], foreign: [], origin, opaque: false });
+      const doubt = schema.uncertain.get(change.from);
+      if (doubt) schema.uncertain.set(change.table, doubt); else schema.uncertain.delete(change.table);
+      schema.dropped.delete(change.table);
+      return;
+    }
     case 'drop-table': {
       if (!schema.tables.delete(change.table)) { if (!change.ifExists) gap('does-not-apply', `${change.table} is dropped and was never created`, change.table); return; }
       schema.dropped.set(change.table, origin);
