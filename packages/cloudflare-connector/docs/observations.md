@@ -69,6 +69,7 @@ Otherwise the window is `unbound`, with one of these reasons. Nothing is sorted,
 | `split_traffic` | More than one version was served |
 | `history_unknown` | Not read, not complete, or no deployment before the window |
 | `history_outdated` | The list was read before the window ended (`readAt`) |
+| `history_undated` | The list does not say when it was read, so a deployment in the window could be missing from it |
 | `window_invalid` | The window has no valid time or no length |
 | `history_malformed` | A time, a version or the list itself is broken |
 | `history_unsorted` | Not newest first, so the first entry may not be the live one |
@@ -83,8 +84,28 @@ broken lists.
 an attribution rule. The report lists every rule it did not use. The cost of a zone outside the session counts in the
 total as `outsideMicros`, and no rule can hand it to a resource.
 
-**What is missing.** `coverageOf` compares the numbers you rely on with those that were read. Each one is `current`,
-`stale`, `unknown` or `missing`. It compares account and alias together, because two accounts can use the same alias.
+**What is missing.** `coverageOf` compares the numbers you rely on with those that were read. The order of the readings
+and the number of copies change nothing.
+
+```ts
+coverageOf([{ account: 'main', resource: 'site', environment: 'production', kind: 'worker', signal: 'worker.invocations', metric: 'errors', maxLagMs: 3 * HOUR }], observations, clock);
+```
+
+| State | Meaning |
+| --- | --- |
+| `current` | Observed, complete, and young enough |
+| `stale` | Read too long ago, or about a window that ended too long ago |
+| `unknown` | The newest reading has no number, is only partial, lies in the future, or has a broken time |
+| `conflicting` | The newest window has readings that contradict each other or another number. `evidence` names them, and none is chosen |
+| `missing` | Nobody read it for this account, alias, environment and kind |
+| `ambiguous` | The request does not name one number, for example no environment |
+
+`complete` is true only when every number is `current`. If windows of two lengths end together, both have to be known.
+Name one with `windowMs`. All readings are filed once, so the time grows with the readings and not with the requests.
+
+**Moving from the earlier version.** Add `environment` and `kind` to each request. Without an environment the answer is
+`ambiguous`, also when only one environment was read. Two states are new, so a `switch` over them needs two more cases.
+Nothing is stored, so going back means reverting the commit.
 
 **What contradicts itself.** `conflictsOf` finds numbers that cannot both be right: one window read twice with two
 results, a lower bound above the value, parts above their total, and logs that show traffic the metric does not. It
@@ -96,6 +117,16 @@ has a reason. Ask it before you take a missing number for good news.
 
 **Before and after a release.** `compareRelease` uses only windows in which one version had all traffic, at least three
 on each side. It never names the deployment as the cause. A history that contradicts itself gives `HISTORY_INVALID`.
+
+| Reason | Meaning |
+| --- | --- |
+| `NOT_COMPARABLE` | Two accounts, environments, units or window lengths, or windows that share some time |
+| `HISTORY_NOT_ABOUT_THIS` | The history was read for another resource, or does not say for which. `rest.deployments` says it |
+| `TOTALS_NOT_COMPARABLE` | One of the totals in `of` is about another resource, or does not contain the number |
+| `EVIDENCE_CONFLICTS` | A window that would count has contradicting readings |
+
+`pairProblem` decides whether one number may be divided by another: one resource, one window, one read, both sums, and
+either one label of the same count or a pair such as errors and requests. `toReading` uses the same check.
 
 ## Readings that contradict each other
 
