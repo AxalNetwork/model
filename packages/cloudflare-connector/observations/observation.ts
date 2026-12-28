@@ -91,7 +91,7 @@ export const valueOf = (o: Observation): number | null => (o.value.state === 'ob
 export type Draft = Omit<Observation, 'schemaVersion' | 'id'>;
 export const seal = (draft: Draft): Observation => ({
   schemaVersion: OBSERVATION_SCHEMA,
-  id: deriveId('obs', draft.signal, draft.metric, draft.resource.account, draft.resource.alias, { ...draft.labels }, draft.window.from, draft.window.to, draft.freshness.readAt),
+  id: deriveId('obs', draft.signal, draft.metric, draft.resource.account, draft.resource.alias, draft.resource.environment, { ...draft.labels }, draft.window.from, draft.window.to, draft.freshness.readAt),
   ...draft,
 });
 export const freshness = (nowMs: number, windowEnd: string, staleAfterMs: number): Freshness => ({ readAt: toUtc(nowMs), windowEnd, staleAt: toUtc(nowMs + staleAfterMs) });

@@ -76,6 +76,52 @@ has a reason. Ask it before you take a missing number for good news.
 **Before and after a release. `compareRelease` uses only windows in which one version had all traffic, at least three
 on each side. It never names the deployment as the cause.
 
+## Readings that contradict each other
+
+`examineReadings` returns the conflicts of `conflictsOf`, and also what it did not compare. The order of the readings
+and the number of copies change nothing:
+
+```ts
+const zero = reading('requests', 0);           // read at 12:00
+const later = reading('requests', 7);          // the same hour, read at 12:05
+const events = reading('log_events', 40);      // the log of that hour
+
+examineReadings([zero, later, events]);
+examineReadings([events, later, zero, zero]);  // the same conflicts, and copies: 1
+// conflicts: ONLY_LOGS_SHOW_TRAFFIC (zero, events) and READS_DIFFER (zero, later)
+```
+
+| Situation | Answer |
+| --- | --- |
+| A record arrives twice, word for word | One measurement. It is counted in `copies` |
+| One identifier has two contents | `SAME_ID_DIFFERENT_CONTENT`. Nobody knows which record was meant |
+| The same number is read again later with the same result | No conflict |
+| Two exact reads differ, for example after a late event | `READS_DIFFER`. Both stay visible, and none is called right |
+| Two totals of one read differ | `READS_DIFFER`. `PARTS_ABOVE_TOTAL` only if the parts exceed every total |
+| A sampled number differs from another | No conflict, because an estimate changes |
+| A sampled zero beside a log with events | A `hint`: a sample can miss everything |
+| The value is unknown | Never zero. Its lower bound can contradict a smaller exact value, and it is not added to the parts |
+| Another account, resource, kind, environment or hour | Never compared, however similar the name |
+| Another unit, or another way of adding up | `UNITS_MIXED` in `setAside`. Each unit is compared only with itself |
+| A value, window or sampling that makes no sense | `VALUE_INVALID`, `WINDOW_INVALID` or `SAMPLING_INVALID` in `setAside` |
+
+The identifier of an observation contains its environment. An identifier from before this change differs from one made
+now, so do not compare stored identifiers across it.
+
+**Size.** One run on one machine, Node 22, with 50,000 synthetic readings. The process that measured the old code
+stopped the time in the same way:
+
+| Readings | Before | Now | Extra memory at the peak, before and now | Output |
+| --- | --- | --- | --- | --- |
+| all in one hour | 14,150 ms | 272 ms | 291 and 42 MiB | 1.7 MiB |
+| ten, repeated | 19,881 ms | 609 ms | 275 and 11 MiB | nothing |
+| half of them lower bounds | 15,042 ms | 279 ms | 289 and 36 MiB | 2.4 MiB |
+| 5,000 hours | 352 ms | 363 ms | 42 and 90 MiB | nothing |
+
+With many separate hours it is not faster and needs more memory. A conflict names every reading it rests on, so the
+output grows with the readings. Repeat the measurement with
+`node packages/cloudflare-connector/testing/conflict-bench.ts`.
+
 ## For the incident engine (#29)
 
 `toReading` turns the error rate, the backlog or the age of the oldest message into the record of
