@@ -3,10 +3,11 @@ import { randomBytes } from 'node:crypto';
 import { conflictBetween, environments, verifyClaim, type Citation, type Claim, type Conflict, type Support } from './claims.ts';
 import type { Embedder, Judge, Reranker } from './embed.ts';
 import { amongDocuments, relatedFor } from './expand.ts';
-import { DEFAULT_STRATEGY, find, type Candidate, type Strategy } from './find.ts';
+import { DEFAULT_STRATEGY, find, type Candidate, type FindOptions, type Strategy } from './find.ts';
 import { pinGraph, type CodeGraph } from './graph.ts';
 import { closest, disagree, elsewhere, namesNothing } from './about.ts';
 import { windowFor } from './quote.ts';
+import { boundsOf } from './rerank.ts';
 import { evidenceCertainty, evidenceFloor, MIN_EVIDENCE, MIN_OTHER_KIND, says } from './evidence.ts';
 import { certainty, CROWD, documentCertainty, givesAmount, MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, NO_CROWD, answersInForm } from './rank.ts';
 import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
@@ -31,6 +32,8 @@ export type AskOptions = {
   /** Points at definitions and callers by name. It adds places to look, never text. */
   graph?: CodeGraph;
   embedder?: Embedder; reranker?: Reranker;
+  /** Limits for the local reranker, what happens when it fails, and a way to stop. See `FindOptions`. */
+  bounds?: NonNullable<FindOptions['bounds']>; onModelFault?: NonNullable<FindOptions['onModelFault']>; cancel?: AbortSignal;
   /** Decides instead of the word rules whether a document answers. If it fails in any way, the word rules decide as if it were not there. */
   judge?: Judge;
   liveMaxAgeMs?: number; maxClaims?: number; useCache?: boolean;
@@ -92,7 +95,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? [MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, MIN_EVIDENCE, MIN_OTHER_KIND];
   // Before the cache is looked at, so that a graph which would be refused is refused for a kept answer too.
   const pinned = o.graph ? pinGraph(o.graph, o.commit) : null, useCache = o.useCache !== false && (!pinned || pinned.identity !== null);
-  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker?.model ?? null, judge: o.judge ? [o.judge.model, o.judge.minSupport] : null, max: o.maxClaims ?? 3 });
+  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker ? [o.reranker.model, boundsOf(o.bounds)] : null, judge: o.judge ? [o.judge.model, o.judge.minSupport] : null, max: o.maxClaims ?? 3 });
   if (useCache) {
     const hit = o.store.cached(key) as Answer | undefined;
     // A cached answer that no longer passes is dropped, and the question is asked afresh.
@@ -101,7 +104,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (still) { try { return { ...still, notes: [...new Set([...still.notes.filter((n) => !AGE.has(n)), ...signsOfAge(still.claims, o, filter())])].sort() }; } catch { return abstain('revocation_state_unavailable'); } }
   }
 
-  const { candidates: all, weights, unseen, defined } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(pinned ? { graph: pinned.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}) });
+  const { candidates: all, weights, unseen, defined, ranking } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(pinned ? { graph: pinned.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}), ...(o.bounds ? { bounds: o.bounds } : {}), ...(o.onModelFault ? { onModelFault: o.onModelFault } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });
   pinned?.steady();
   const live = needsLive(question);
   // A document that says it was replaced or never approved cannot answer, and it does not count in the ranking either. It stays a place to look.
@@ -114,7 +117,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   if (properNames(question).some((n) => terms(n).some((t) => unseen.has(t))) && (listed.some((c) => c.hit.lane !== 'research') || namesNothing(question, listed.map((c) => c.hit)))) return refuse(live ? 'needs_live_observation' : 'weak_evidence', ['the question names something no readable source mentions']);
 
   const total = q.reduce((s, t) => s + weights.get(t)!, 0) || 1, unknown = q.reduce((s, t) => s + (unseen.has(t) ? weights.get(t)! : 0), 0) / total;
-  const envs = environments(question), names = identifiers(question), notes = new Set<string>();
+  const envs = environments(question), names = identifiers(question), notes = new Set<string>(ranking.model?.fault ? ['local_reranker_failed_so_the_order_was_kept'] : []);
   const named = (h: Hit) => { const where = `${h.text} ${h.title} ${h.heading.join(' ')} ${h.sourceId}`.toLowerCase(); return names.filter((n) => where.includes(n)).length; };
   if (candidates.length < listed.length) notes.add('passage_about_something_else_ignored');
   const most = Math.max(0, ...candidates.map((c) => named(c.hit)));
@@ -211,7 +214,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
   pinned?.steady();
   // What a model decided is not kept, because its approval can end. What the word rules decided for it is not kept either, because it may work again.
-  if (useCache && !(o.judge && amongDocuments(f))) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
+  if (useCache && !o.reranker && !(o.judge && amongDocuments(f))) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
   return out;
 }
 

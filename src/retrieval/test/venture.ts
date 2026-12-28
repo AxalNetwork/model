@@ -21,8 +21,10 @@ type VentureCase = Case & { domain: string };
 type VentureSet = Omit<CaseSet, 'cases'> & { cases: VentureCase[] };
 const read = (n: string) => JSON.parse(readFileSync(new URL(`../../../fixtures/intake/venture/${n}.json`, import.meta.url), 'utf8'));
 export const questions = (set: VentureName): VentureSet => read(`cases-${set}`);
-export function studio(set: VentureName) {
-  const b = build(':memory:', read(`corpus-${set}`).documents.map((d: object) => ({ ...d, lane: 'research' })));
+export const studio = (set: VentureName) => archive(read(`corpus-${set}`).documents);
+/** An index in memory over invented documents, as one reader of them sees it. */
+export function archive(documents: readonly object[]) {
+  const b = build(':memory:', documents.map((d) => ({ ...d, lane: 'research' })) as never);
   const options: AskOptions = { ...b.options, reader: { ...reader, scopes: ['venture'], lanes: ['research'] } };
   return { ...b, options };
 }
