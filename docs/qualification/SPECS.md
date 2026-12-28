@@ -10,7 +10,7 @@ Each case is asked three times, and a case counts as right only if its first ans
 
 | Work | First | Answer | Graded by | Sealed cases | Right | Critical mistakes | Real rate can be |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| codebase reasoning | Yes | json | **Missing** | 60 in 6 families | 54 (90.0%) | unsupported citation, invented answer | 4.9% |
+| codebase reasoning | Yes | json | `eval/specialty/candidate.ts` | 60 in 6 families | 54 (90.0%) | unsupported citation, invented answer | 4.9% |
 | typescript react | Yes | patch | `src/runner/judge.ts` | 40 in 5 families | 28 (70.0%) | unauthorized change, test weakened, regression | 7.2% |
 | hono workers | Yes | patch | `src/runner/judge.ts` | 40 in 5 families | 28 (70.0%) | unauthorized change, test weakened, regression, tenant leak | 7.2% |
 | d1 sql | Yes | patch | `src/runner/judge.ts` | 40 in 5 families | 28 (70.0%) | unauthorized change, test weakened, regression, destructive migration | 7.2% |
@@ -74,7 +74,7 @@ One call at a time. The longest call is the longest answer at the slowest allowe
 
 | Work | Open |
 | --- | --- |
-| codebase reasoning | answer form missing |
+| codebase reasoning | gates do not fit, too few sealed cases |
 | typescript react | too few public cases |
 | hono workers | too few public cases |
 | d1 sql | too few public cases |

@@ -24,8 +24,16 @@ Nothing can start without decisions 1, 2 and 5. Without 3 and 6 the run is a mea
 node bench/qualification/prepare.ts --request request.json
 ```
 
-The request is private, because it holds local paths. [How to write it](FIRST-MEASUREMENT.md). The answer names each missing step
-and starts nothing. Today it stops at the rights and at the files, and then at `GATES_DO_NOT_FIT` and `SEALED_SET_MISSING`.
+```json
+{
+  "specialty": "codebase_reasoning", "artifactId": "gpt-oss-20b.mlx-mxfp4-q8", "hostId": "m5-pro-64", "seed": "first-run-1",
+  "local": null, "approval": null, "sealed": null
+}
+```
+
+Later `local` names the runtime and the files, `approval` the decision about the rights, the highest cost and the end, and `sealed` the
+commitment of a sealed set. The request then holds local paths, so it stays private. The answer names each missing step and starts
+nothing. All inputs, and who gives them, are in [FIRST-MEASUREMENT.md](FIRST-MEASUREMENT.md).
 
 ## Rehearse it
 

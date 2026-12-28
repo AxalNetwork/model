@@ -10,3 +10,4 @@ export * from './specs.ts';
 export * from './levels.ts';
 export * from './readiness.ts';
 export * from './candidate.ts';
+export * from './authority.ts';

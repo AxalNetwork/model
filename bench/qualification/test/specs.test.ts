@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { digestOf, ManualClock, sha256 } from '#shared';
+import { loadGates } from '../../../eval/spec/index.ts';
+import { gradeCandidate } from '../../../eval/specialty/candidate.ts';
 import { SPECIALTIES, SPECIALTY_RULES } from '../../../src/inference/index.ts';
 import { loadTiers } from '../../hardware/plan.ts';
 import { loadCatalogue, type Artifact, type Catalogue } from '../../models/catalogue.ts';
