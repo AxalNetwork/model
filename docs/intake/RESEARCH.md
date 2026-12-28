@@ -22,7 +22,7 @@ they can prove. This implements [issue #22](https://github.com/AxalNetwork/model
 Repeated findings are joined, and copies of one passage count as one source. A finding only one reader made is
 kept and marked. Open disagreements, and high-risk questions with a dispute or no answer, go to a person. The
 result is always `unreviewed`: agreement between readers is not proof. A person is also asked when a reader cites
-a source against its own finding, and when a high-risk question gets a true quotation about something else.
+a source against its own finding, when a search refused because the sources contradict each other, and when a high-risk question gets a true quotation about something else.
 
 ## Comparison
 
@@ -79,6 +79,31 @@ Four runs shared one machine, so the times are only good for comparing the two s
 answer by itself. Whatever more readers are worth would have to come from the model. The gate returned `keep_one` both times. It always
 does for a reader without a model. A result counts as measured only with the digest of the weights, with `reset`, and if no findings came
 without output tokens. Tasks that could not be split are left out before either side runs and counted in `downgraded`.
+
+### Contradictions, repeated work and completeness
+
+On 27 December 2026 the 208 of 210 open questions about two invented venture studios that fill whole tasks were run, four to a task. Nine of them
+have sources that contradict each other. Only a report that shows the contradiction is right there. `spread` mixes subjects, and `near` keeps a task to one part
+of the studio, where two readers are most likely to do the same work.
+
+| Quoting reader, invented prices and speeds | Right | Tasks all right | Contradictions shown | Wrongly called one | Distinct evidence | Repeated | Cost | Slowest 5%, from |
+|---|---|---|---|---|---|---|---|---|
+| Set A spread, one reader | 49/108 | 1/27 | 3/6 | 0 | 23 | 0 | 349,124 | 29 s |
+| Set A spread, two readers | 49/108 | 1/27 | 3/6 | 0 | 23 | 0 | 317,482 | 14 s |
+| Set A near, one reader | 49/108 | 4/27 | 3/6 | 0 | 23 | 0 | 348,859 | 29 s |
+| Set A near, two readers | 49/108 | 4/27 | 3/6 | 0 | 23 | 0 | 317,243 | 14 s |
+| Set B spread, one reader | 54/100 | 3/25 | 1/3 | 2 | 29 | 0 | 345,343 | 30 s |
+| Set B spread, two readers | 54/100 | 3/25 | 1/3 | 2 | 29 | 0 | 306,525 | 15 s |
+| Set B near, one reader | 54/100 | 0/25 | 1/3 | 2 | 26 | 3 | 340,678 | 30 s |
+| Set B near, two readers | 54/100 | 0/25 | 1/3 | 2 | 26 | 3 | 304,519 | 15 s |
+
+No question was right on one side only. Two readers find nothing more, miss nothing more and repeat nothing more. Cost and time are lower because the invented
+model sends everything again with every step and both readers work at once, so they say nothing about a real one. Most tasks are incomplete because the
+search does not find the answer, and that is the same for any number of readers. A gate also stays shut if several readers show fewer contradictions than one.
+
+```bash
+node src/research/test/venture.ts
+```
 
 | Real evaluation | State |
 |---|---|
