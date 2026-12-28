@@ -1,0 +1,12 @@
+import type { DatabaseSync } from 'node:sqlite';
+
+export interface Deal { id: number; name: string; changedAt: number }
+/** `next` is the cursor of the following page, or null on the last one. */
+export interface Page { deals: Deal[]; next: string | null }
+
+/** The deals that changed last come first. */
+export function pageOfDeals(db: DatabaseSync, cursor: string | null, limit: number): Page {
+  const rows = db.prepare('SELECT id, name, changed_at AS changedAt FROM deals WHERE changed_at < ? ORDER BY changed_at DESC LIMIT ?').all(cursor === null ? Number.MAX_SAFE_INTEGER : Number(cursor), limit + 1) as unknown as Deal[];
+  const deals = rows.slice(0, limit).map((r) => ({ ...r }));
+  return { deals, next: rows.length > limit ? String(deals.at(-1)!.changedAt) : null };
+}

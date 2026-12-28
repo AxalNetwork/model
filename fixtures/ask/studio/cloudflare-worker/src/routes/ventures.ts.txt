@@ -1,0 +1,15 @@
+import { Hono } from 'hono';
+import { requireAuth } from '../auth.ts';
+
+const ventures = new Hono();
+/** Changes the stage of one venture. Only a member of the venture may do it. */
+ventures.post('/:venture/stage', async (c) => {
+  const user = await requireAuth(c);
+  const ventureId = Number(c.req.param('venture'));
+  const member = await c.env.DB.prepare('SELECT 1 AS yes FROM venture_members WHERE project_id = ? AND user_id = ?').bind(ventureId, user.user_id).first();
+  if (!member) return c.json({ code: 'venture_not_found' }, 404);
+  const { stage } = await c.req.json();
+  await c.env.DB.prepare('UPDATE ventures SET stage = ? WHERE id = ?').bind(stage, ventureId).run();
+  return c.json({ stage });
+});
+export default ventures;

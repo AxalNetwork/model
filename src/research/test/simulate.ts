@@ -60,6 +60,7 @@ async function arm(n: number, readers: 1 | 2): Promise<Arm> {
   return {
     asked: picked.length, supported: picked.filter(right).length, right: picked.filter(right).map((c) => c.id), readers: r.outcomes.length, attempts: r.outcomes.reduce((k, o) => k + o.attempts, 0),
     failed: ended('failed'), timedOut: ended('timed_out'), exhausted: ended('exhausted'), cancelled: ended('cancelled'), distinctEvidence: r.counts.distinctEvidence, duplicates: r.counts.duplicates, reported: r.counts.reported,
+    disputes: 0, disputesFound: 0, disputesWrong: r.disputed.length, repeatedEvidence: r.findings.reduce((n, f) => n + f.citations.length, 0) - r.counts.distinctEvidence,
     reviewMs: r.findings.length * MODEL.reviewMsPerFinding + r.contradictions.length * MODEL.reviewMsPerConflict, wallMs: r.wallMs,
     costMicros: r.spent.costMicros, cancelledCostMicros: lost, tokens: r.spent.inputTokens + r.spent.outputTokens,
     staleClaims: r.status === 'stale' ? r.findings.length : 0, unauthorizedReads: r.findings.flatMap((f) => f.citations).filter((c) => !permitted.has(c.sourceId)).length,

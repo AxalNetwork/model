@@ -11,7 +11,7 @@ never measure a model.
 | `hidden/` | Extra tests that only the reviewer runs |
 | `judge/` | Public questions with answers for the judge outside the process, for the TypeScript cases |
 
-`modeledOn` in `case.json` names the StudioOS file whose shape the code follows. No product code is copied.
+`modeledOn` in `case.json` names the StudioOS file whose shape the code follows, or says that there is none. No product code is copied.
 The React and Hono cases use small stand-ins for those libraries.
 
 Code is stored as `*.ts.txt` so that root tools do not compile it. After an edit, run

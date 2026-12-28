@@ -6,7 +6,7 @@
  */
 import { citations, emptyFacts, Positions, SymbolTable, type FactSql, type FileFacts, type Span } from '../facts.ts';
 
-interface Token { text: string; upper: string; kind: 'word' | 'quoted' | 'string' | 'other'; start: number; end: number }
+export interface Token { text: string; upper: string; kind: 'word' | 'quoted' | 'string' | 'other'; start: number; end: number }
 export const HOLE = '\u0001';
 
 export function tokenize(sql: string): Token[] {
@@ -24,7 +24,7 @@ export function tokenize(sql: string): Token[] {
 }
 
 /** Splits on `;`, keeping a trigger's `BEGIN … END` in one piece. */
-function statements(tokens: Token[]): Token[][] {
+export function statements(tokens: Token[]): Token[][] {
   const out: Token[][] = [];
   let current: Token[] = [];
   let trigger = false;
@@ -47,18 +47,18 @@ function statements(tokens: Token[]): Token[][] {
   return out;
 }
 
-const isName = (token: Token | undefined): token is Token => token !== undefined && (token.kind === 'word' || token.kind === 'quoted' || token.kind === 'string');
+export const isName = (token: Token | undefined): token is Token => token !== undefined && (token.kind === 'word' || token.kind === 'quoted' || token.kind === 'string');
 /** `schema.table` -> the table. */
-function named(tokens: Token[], at: number): { token: Token; next: number } | null {
+export function named(tokens: Token[], at: number): { token: Token; next: number } | null {
   const token = tokens[at];
   if (!isName(token)) return null;
   const after = tokens[at + 2];
   return tokens[at + 1]?.text === '.' && isName(after) ? { token: after, next: at + 3 } : { token, next: at + 1 };
 }
 
-const CONSTRAINT = new Set(['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN']);
-const NOT_TABLE = new Set(['SELECT', 'VALUES', 'WHERE', 'SET', 'ON', 'ORDER', 'GROUP', 'LIMIT', 'LATERAL', 'DUAL']);
-const SYSTEM = /^(sqlite_|pragma_|json_each$|json_tree$|generate_series$)/i;
+export const CONSTRAINT = new Set(['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN']);
+export const NOT_TABLE = new Set(['SELECT', 'VALUES', 'WHERE', 'SET', 'ON', 'ORDER', 'GROUP', 'LIMIT', 'LATERAL', 'DUAL']);
+export const SYSTEM = /^(sqlite_|pragma_|json_each$|json_tree$|generate_series$)/i;
 
 interface KeyFact { kind: 'foreign-key' | 'unique'; columns: string[]; target?: string; targetColumns?: string[]; detail?: string; start: number; end: number }
 export interface SqlFact extends Omit<FactSql, 'by' | 'span' | 'keys'> { keys?: KeyFact[]; start: number; end: number; columns?: { name: string; start: number; end: number }[]; renamedTo?: string; table?: string }

@@ -18,7 +18,7 @@ export function requiredChecks(rules: LiveRules, checks: readonly LiveCheck[], s
     const named = checks.filter((c) => c.name === context && c.headSha === sha);
     const ours = named.filter((c) => app !== null && c.appId === app).sort((a, b) => (b.checkId ?? 0) - (a.checkId ?? 0));
     // Several runs without an order: the worst one decides.
-    const ordered = ours.length > 1 && new Set(ours.map((c) => c.checkId)).size < ours.length ? [...ours].sort((a, b) => Number(a.conclusion === 'success') - Number(b.conclusion === 'success')) : ours;
+    const ordered = ours.length > 1 && (ours.some((c) => c.checkId === undefined) || new Set(ours.map((c) => c.checkId)).size < ours.length) ? [...ours].sort((a, b) => Number(a.conclusion === 'success') - Number(b.conclusion === 'success')) : ours;
     const newest = ordered[0];
     const state: CheckState = !newest ? (named.length ? 'wrong_app' : 'missing') : newest.status !== 'completed' ? 'pending' : newest.conclusion === 'success' ? 'satisfied' : newest.conclusion === 'skipped' || newest.conclusion === 'neutral' ? 'skipped' : 'failed';
     return { context, state };

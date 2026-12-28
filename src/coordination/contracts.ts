@@ -31,12 +31,18 @@ const validators = Object.fromEntries((Object.keys(MESSAGE_FILES) as MessageKind
 
 const unsealed = (value: object): object => Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'digest'));
 
-/** Throws unless the value is a well-formed, unchanged message of this kind and project. */
-export function assertMessage<K extends MessageKind>(kind: K, value: unknown, project: string): MessageByKind[K] {
+/**
+ * Throws unless the value is a well-formed, unchanged message of this kind and project.
+ *
+ * Every string is scanned for secrets. About one real signature in 100,000 has the form of a key by chance
+ * (`sk-` and 24 more characters). `isGenuine` settles that case: it must verify the signature. Without it, or
+ * when it says no, such a signature is refused like any other text. It never excuses another field.
+ */
+export function assertMessage<K extends MessageKind>(kind: K, value: unknown, project: string, isGenuine?: (message: MessageByKind[K]) => boolean): MessageByKind[K] {
   const issues = validators[kind](value);
   if (issues.length) throw new AxalError('SCHEMA_INVALID', `not a valid ${kind}`, { issues });
   const message = value as MessageByKind[K];
-  const leak = scanValue(message)[0];
+  const leak = scanValue(message).find((issue) => issue.path !== '/signature' || isGenuine?.(message) !== true);
   if (leak) throw new AxalError(leak.code, leak.message);
   for (const [key, item] of Object.entries(message)) if (key.endsWith('At') || key === 'retainUntil') if (typeof item === 'string' && !isUtc(item)) throw new AxalError('SEMANTIC_INVALID', `${key} is not a real time`);
   if (message.project !== project) throw new AxalError('PROJECT_MISMATCH', 'the message belongs to another project');

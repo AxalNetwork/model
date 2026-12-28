@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "frozenAt": "2026-12-27",
+  "digest": "sha256:a9305379d7bc1e275d2523e9e82a507d5ce1a9e63a95a6e1ca8dc8aca86ec4b2",
+  "note": "Fixed before any client was measured. A change is a new version, and no result of an older version counts for it."
+}

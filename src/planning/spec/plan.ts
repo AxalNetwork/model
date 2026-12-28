@@ -8,7 +8,7 @@ import { cycleThrough, orderSteps } from './dag.ts';
 import { intake, type Intake } from './intake.ts';
 import { bodyDigest, marker, renderBody } from './render.ts';
 
-export const PLANNER_VERSION = 'plan/3';
+export const PLANNER_VERSION = 'plan/4';
 export const DEFAULT_MAX_AGE_MS = 60 * 60_000;
 const MIGRATIONS = 'cloudflare-worker/sql/migrations/';
 const SHOWN = 50;
@@ -108,7 +108,11 @@ function resolveSubjects({ facts, conventions }: PlanInput, read: Intake): Scope
         item.detail = found.otherMethods ? 'the path answers other methods' : 'no route at this commit answers it';
         if (read.kind === 'feature') {
           const name = /^\/api\/([\w-]+)/.exec(path)?.[1]?.replaceAll('-', '_');
-          if (name) { const file = `cloudflare-worker/src/routes/${name}.ts`; touch(file, facts.file(file) ? 'write' : 'create', `where a router for ${path} is kept`); }
+          const near = facts.near?.(path) ?? [];
+          // One file serves everything beside the new route, so the route belongs there. With several, a person has to say.
+          if (near.length === 1) touch(near[0]!.path, 'write', `serves the ${near[0]!.routes} routes nearest to it, under ${near[0]!.prefix}`, near[0]!.ref);
+          else if (near.length) { for (const file of near.slice(0, 5)) touch(file.path, 'candidate', `serves ${file.routes} routes under ${file.prefix}`, file.ref); out.unknowns.push(`${near.length} files serve routes under ${near[0]!.prefix}. The request does not say which one takes ${subject.name}.`); }
+          else if (name) { const file = `cloudflare-worker/src/routes/${name}.ts`; touch(file, facts.file(file) ? 'write' : 'create', `where a router for ${path} is kept`); }
         }
       }
     } else if (subject.kind === 'table' || (/^[a-z][a-z0-9_]+$/.test(subject.name) && subject.kind === 'symbol' && facts.table(subject.name).found)) {
@@ -207,6 +211,7 @@ export function plan(input: PlanInput): Plan {
   // --- migration ---------------------------------------------------------------
   const lines = read.text.split('\n');
   const schemaLines = lines.filter((line) => SCHEMA_CHANGE.test(line) && !read.exclusions.some((text) => line.includes(text)));
+  for (const item of scope.capabilities) if (item.subject.kind === 'table' && (item.state === 'absent' || item.state === 'not-seen') && schemaLines.some((line) => line.includes(item.subject.name) && /\bcolumns?\b/i.test(line) && !/\b(?:new|add|create) (?:a |the )?(?:new )?`?\w+`? table\b/i.test(line))) unknowns.push(`No schema or code of this commit names the table ${item.subject.name}, so a column cannot be changed there. The request may use another name.`);
   const newTable = read.kind === 'feature' ? scope.capabilities.filter((item) => item.subject.kind === 'table' && (item.state === 'absent' || item.state === 'not-seen')).map((item) => item.subject.name) : [];
   const noChange = read.exclusions.some((text) => /\b(?:migration|schema)\b/i.test(text)) || /\b(?:no|without (?:a|any)) (?:schema change|migration)s?\b/i.test(read.text);
   // "Add a column" can be a column of a screen, so it is a schema change only beside a table name.

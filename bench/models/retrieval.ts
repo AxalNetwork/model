@@ -1,5 +1,7 @@
-import { AxalError, digestOf, sha256 } from '#shared';
+import { AxalError, digestOf, nowUtc, sha256 } from '#shared';
 import { checkIdentity, type ModelAdapter } from '../../src/inference/index.ts';
+import type { PaidRow, Verification } from './authority.ts';
+import { requireCovered } from './scope.ts';
 import { closeOthers, residentBeside, type BenchOptions } from './harness.ts';
 
 export type RetrievalSet = { documents: readonly { id: string; text: string }[]; queries: readonly { text: string; relevant: readonly string[]; kind: 'same_words' | 'other_words' }[] };
@@ -83,22 +85,28 @@ export async function scoreRetrieval(name: string, set: RetrievalSet, rank: Rank
 }
 export const retrievalSetDigest = (set: RetrievalSet = RETRIEVAL_SET) => digestOf(set);
 
-export type RetrievalOptions = Pick<BenchOptions, 'subjects' | 'loaded' | 'machine' | 'authorization' | 'modelBytesAllowed' | 'mayRun' | 'ledger' | 'taskId' | 'monotonicMs'> & { seed: string; set?: RetrievalSet; timeoutMs?: number };
+export const RETRIEVAL_TIMEOUT_MS = 600_000;
+export type RetrievalOptions = Pick<BenchOptions, 'subjects' | 'loaded' | 'machine' | 'authorization' | 'authority' | 'sample' | 'modelBytesAllowed' | 'mayRun' | 'ledger' | 'taskId' | 'monotonicMs' | 'clock'> & { seed: string; /** Needed with an approval, which covers the plan. */ plan?: BenchOptions['plan']; set?: RetrievalSet; timeoutMs?: number };
 export type RetrievalResult = { modelId: string; status: 'run' | 'refused' | 'failed'; reason: string | null; score: RetrievalScore | null; costMicros: number | null };
 /** Compares embedding and reranking models with lexical search under the same rules as the other benchmark. */
 export async function runRetrieval(o: RetrievalOptions, signal: AbortSignal = new AbortController().signal) {
+  requireCovered(o);
   const set = o.set ?? RETRIEVAL_SET;
+  const startedAt = nowUtc(o.clock);
   const baseline = await scoreRetrieval('bm25', set, lexicalRank(set), o.monotonicMs);
   const results: RetrievalResult[] = [];
   for (const { entry, adapter } of o.subjects) {
     const stop = (status: 'refused' | 'failed', reason: string, costMicros: number | null = null): void => { results.push({ modelId: entry.id, status, reason, score: null, costMicros }); };
     if ((entry.locality === 'synthetic') !== (o.machine.origin === 'synthetic') || entry.locality === 'hosted') throw new AxalError('PLAN_INVALID', 'only local models of one origin can share a report');
+    if (signal.aborted) { stop('refused', 'CANCELLED'); continue; }
+    const withdrawn = o.authority?.refusal() ?? null;
+    if (withdrawn) { stop('refused', withdrawn); continue; }
     let allowed = false;
     try { allowed = o.mayRun(entry) === true; } catch { /* An unavailable check refuses. */ }
     if (!allowed) { stop('refused', 'RIGHTS_MISSING'); continue; }
     const room = o.modelBytesAllowed({ build: false });
     if (room === null || entry.memory.peakBytes + residentBeside(o, entry) > room) { stop('refused', 'INSUFFICIENT_MEMORY'); continue; }
-    const wallMs = o.timeoutMs ?? 600_000;
+    const wallMs = o.timeoutMs ?? RETRIEVAL_TIMEOUT_MS;
     const energy = (ms: number): number => Math.ceil((entry.power.milliwatts * ms) / 3_600_000);
     let id: string;
     try {
@@ -113,15 +121,21 @@ export async function runRetrieval(o: RetrievalOptions, signal: AbortSignal = ne
       await closeOthers(o, adapter);
       checkIdentity(entry, await adapter.describe(limit));
       const rank = entry.capabilities.includes('embed') ? await embeddingRank(set, adapter, limit) : rerankTop(set, lexicalRank(set), adapter, 10, limit);
-      score = await scoreRetrieval(entry.id, set, rank, o.monotonicMs);
-    } catch (error) { reason = timer.signal.aborted ? 'TIMEOUT' : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL'; } finally { clearTimeout(alarm); }
+      const permitted = (): void => { const ended = o.authority?.refusal() ?? null; if (ended) throw new AxalError(ended, 'the approval ended during this model'); };
+      const found = await scoreRetrieval(entry.id, set, async (q) => { permitted(); return rank(q); }, o.monotonicMs);
+      permitted();
+      score = found;
+    } catch (error) { reason = signal.aborted ? 'CANCELLED' : timer.signal.aborted ? 'TIMEOUT' : error instanceof AxalError ? error.code : 'ADAPTER_PROTOCOL'; } finally { clearTimeout(alarm); }
     const ms = Math.max(1, Math.ceil(o.monotonicMs() - began));
-    const { reservation: r } = o.ledger.settle(id, { usage: { hardware_ms: ms, energy_mwh: energy(ms) }, wallMs: ms, outcome: score ? 'succeeded' : 'failed', evidenceDigest: digestOf([score, reason]) });
+    const { reservation: r } = o.ledger.settle(id, { usage: { hardware_ms: ms, energy_mwh: energy(ms) }, wallMs: ms, outcome: score ? 'succeeded' : reason === 'CANCELLED' ? 'cancelled' : 'failed', evidenceDigest: digestOf([score, reason]) });
     if (score) results.push({ modelId: entry.id, status: 'run', reason: null, score, costMicros: r.billedMicros }); else stop('failed', reason ?? 'ADAPTER_PROTOCOL', r.billedMicros);
   }
   const body = {
-    schemaVersion: 'axal.retrieval-benchmark/1' as const, origin: o.machine.origin, hardwareProfile: o.machine.profile, authorization: o.authorization, setDigest: retrievalSetDigest(set), models: o.subjects.map((s) => ({ entry: s.entry, digest: digestOf(s.entry) })), baseline, results,
+    schemaVersion: 'axal.retrieval-benchmark/1' as const, origin: o.machine.origin, hardwareProfile: o.machine.profile, authorization: o.authority ? 'verified' as const : o.authorization, verification: (o.authority?.reference ?? null) as Verification | null, startedAt, setDigest: retrievalSetDigest(set), models: o.subjects.map((s) => ({ entry: s.entry, digest: digestOf(s.entry) })), baseline, results,
     limitations: ['The set has only a few synthetic questions. It shows that a model works, not that it is better. Session 02 owns the real retrieval evaluation.', ...(o.machine.origin === 'synthetic' ? ['Every number comes from a scripted model.'] : [])],
   };
   return { ...body, digest: digestOf(body) };
 }
+export type RetrievalReport = Awaited<ReturnType<typeof runRetrieval>>;
+/** Every model that was started, as the ledger must show it. */
+export const paidRetrieval = (r: Pick<RetrievalReport, 'results'>): PaidRow[] => r.results.filter((x) => x.status !== 'refused').map((x) => ({ operation: 'bench.retrieval', model: x.modelId, evidence: digestOf([x.score, x.reason]), costMicros: x.costMicros }));

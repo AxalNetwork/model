@@ -1,4 +1,4 @@
-import { chmodSync, lstatSync, mkdirSync, openSync, closeSync, constants, readdirSync, readFileSync, renameSync, rmSync, writeSync, fstatSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync, openSync, closeSync, constants, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeSync, fstatSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sha256 } from '#shared';
 import { isSafePath } from '../../security/index.ts';
@@ -56,6 +56,8 @@ export function removeFrom(root: string, path: string): void {
   openParent(root, path);
   if (!lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile()) refuse('SYMLINK_REFUSED', 'the target is not a regular file');
   rmSync(join(root, path));
+  // As in Git, a folder without files does not exist. Otherwise a file could never take its name.
+  for (let at = dirname(path); at !== '.' && readdirSync(join(root, at)).length === 0; at = dirname(at)) rmdirSync(join(root, at));
 }
 
 /** Reads a tree back. Anything other than a plain file or folder means that something else wrote there. */
