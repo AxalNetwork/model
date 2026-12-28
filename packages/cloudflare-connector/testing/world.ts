@@ -5,14 +5,16 @@ import { HOUR, PROJECT, REPOSITORY, signerOf, World, type SyntheticPrincipal } f
 import { createConnector, createHostReader, type ConnectorOptions, type Limits } from '../architecture/connector.ts';
 import { createHostRegistry, createRegistry, type Registry } from '../architecture/define.ts';
 import { coreOperations } from '../architecture/operations.ts';
-import type { Connector, ProjectProfile, Target } from '../architecture/types.ts';
+import { ENVIRONMENTS, type Connector, type ProjectProfile, type Target } from '../architecture/types.ts';
 import { brokerRendering, classifyCloudflare, engineAuthorization } from '../host/index.ts';
 import { hostOperations } from '../architecture/host-operations.ts';
 import type { HostReader } from '../architecture/host-records.ts';
+import type { RatePolicy } from '../security/policy.ts';
 import { RequestQuota } from '../security/quota.ts';
+import { MemoryRate } from '../security/rate.ts';
 import { describeRead } from '../security/profile.ts';
 import { buildAccount, MockCloudflare, type Account } from './mock-cloudflare.ts';
-import { openQuota, profileOf, SyntheticCredentials, targetOf } from './portable.ts';
+import { openQuota, policiesFor, profileOf, SyntheticCredentials, targetOf } from './portable.ts';
 
 export { entriesOf, profileOf, READ_GROUPS, SyntheticCredentials, targetOf } from './portable.ts';
 export { openQuota } from './portable.ts';
@@ -21,7 +23,7 @@ export const hostRegistry = createHostRegistry(hostOperations);
 
 export type Setup = {
   project?: string; targets?: (alpha: Account, beta: Account) => Target[]; principal?: SyntheticPrincipal; operations?: readonly string[]; grant?: Partial<CapabilityGrant>;
-  limits?: Partial<Limits>; registry?: Registry; clock?: Clock;
+  limits?: Partial<Limits>; /** Changes to the rate policy. */ rate?: Partial<RatePolicy>; registry?: Registry; clock?: Clock;
   /** Other parts of a host: credentials, budget, audit, rate, retry. */
   host?: Partial<Pick<ConnectorOptions, 'credentials' | 'budget' | 'audit' | 'rate' | 'retry' | 'rendering' | 'rest' | 'graphql'>>;
 };
@@ -47,6 +49,13 @@ export class ConnectorWorld {
     this.security = new World({ classify: classifyCloudflare, ...(options.clock ? { clock: options.clock } : {}) });
     this.quota = new RequestQuota(':memory:', this.security.clock);
   }
+  /** The rate policies of both accounts in one memory. The group of alpha has the name that `signedManifest` uses. */
+  policies(change: Partial<RatePolicy> = {}): RatePolicy[] {
+    return policiesFor([this.alpha, this.beta].flatMap((a) => ENVIRONMENTS.map((environment) => ({ accountId: a.id, environment }))), change, (id) => (id === this.alpha.id ? 'alpha-account' : 'beta-account'));
+  }
+  /** One count for everything in this world, unless a test asks for other limits. A credential host needs the same one as its connector. */
+  get rate(): MemoryRate { return this.#rate ??= new MemoryRate(this.clock, this.policies()); }
+  #rate: MemoryRate | undefined;
   get clock(): ManualClock { return this.security.clock; }
 
   connect(s: Setup = {}): { connector: Connector; grant: CapabilityGrant; profile: ProjectProfile } {
@@ -71,7 +80,7 @@ export class ConnectorWorld {
       engine: this.security.engine, project: profile.project, grant, repository: REPOSITORY, clock: this.clock, runId: `run-${++this.#runs}`,
       sign: (digest) => attest(signerOf(grant.granteeId), { purpose: 'request', project: PROJECT, digest }, this.clock), approvalFor: (use) => this.#approved.get(use.resourceId) ?? null,
     });
-    return { registry: reg, profile, authorization, budget: s.host?.budget ?? openQuota(this.quota, profile, authorization.binding), credentials: this.credentials, rendering: brokerRendering, rest: this.mock, graphql: this.mock, clock: s.clock ?? this.clock, cursorKey: Buffer.from(sha256(`synthetic cursor key ${profile.project}`).slice(-64), 'hex'), ...(s.limits ? { limits: s.limits } : {}), ...s.host };
+    return { registry: reg, profile, authorization, budget: s.host?.budget ?? openQuota(this.quota, profile, authorization.binding), credentials: this.credentials, rendering: brokerRendering, rest: this.mock, graphql: this.mock, clock: s.clock ?? this.clock, rate: s.rate || s.clock ? new MemoryRate(s.clock ?? this.clock, this.policies(s.rate)) : this.rate, cursorKey: Buffer.from(sha256(`synthetic cursor key ${profile.project}`).slice(-64), 'hex'), ...(s.limits ? { limits: s.limits } : {}), ...s.host };
   }
   /** What a person does for one exact read: a grant for its resource and a signed decision on its description. */
   approve(profile: ProjectProfile, operationId: string, input: Record<string, unknown>, principal: SyntheticPrincipal = 'agent:reader-1', project = 'project-a', maxUses = 1, s: Setup = {}): { connector: Connector; decisionId: string } {

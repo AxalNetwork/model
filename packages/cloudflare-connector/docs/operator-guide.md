@@ -1,6 +1,6 @@
 # Operator guide
 
-**Version 3.1.0.** For the person who runs the connector on a host. Proposed, not independently reviewed, and
+**Version 4.0.0.** For the person who runs the connector on a host. Proposed, not independently reviewed, and
 never used with a real account.
 
 The connector reads. It cannot create, change or delete anything at Cloudflare, and you do not need a token
@@ -78,7 +78,8 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 | Stop a token | `revoke(ref)`, or `revokeToken(id)` on a host without its manifest. Then delete it at Cloudflare |
 | Approve a D1 schema read | `describeRead` gives the text and digest to sign. Issue a grant with `maxUses: 1`. Another grant is refused |
 | Give a client fewer tools | Grant fewer operations, or pass `pins` to the MCP server. See [MCP](mcp.md#pinned-tools) |
-| Upgrade | See [below](#upgrade-from-20) |
+| Change how many requests may go out | See [below](#change-the-rate-policy) |
+| Upgrade | See [below](#upgrade-from-31) |
 
 ## When something is refused
 
@@ -91,6 +92,11 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 | `RATE_MISSING`, `RATE_EXPIRED` | The price list lacks `cloud_units` or is out of date. Do not enter zero to get past it |
 | `BUDGET_UNAVAILABLE` | The quota file or the ledger failed. Nothing was sent. Repair it first |
 | `requestsUnsettled` above zero | The result could not be stored. The request stays counted |
+| `RATE_POLICY_REQUIRED`, `RATE_POLICY_MISSING` | Give the host a policy for each account and environment, and remove old limits from its options |
+| `RATE_POLICY_CONFLICT` | This process has another policy than the state file, or the manifest names another group. Use the approved file everywhere |
+| `RATE_POLICY_OUTDATED`, `RATE_POLICY_CHANGED` | The policy was changed. Start this process again with the new one |
+| `RATE_POLICY_ACTIVE`, `STATE_IN_USE` | Stop the processes, wait for the seconds in the message, and try again |
+| `STATE_CORRUPT`, `STATE_REPLACED`, `STATE_UNAVAILABLE` | Send nothing. See [A damaged state file](#a-damaged-state-file) |
 | `CREDENTIAL_UNAVAILABLE` | `status()` shows the lease. The limit for checks may be used up |
 
 The other codes are in [Security](security.md#refusals-and-recovery).
@@ -106,9 +112,56 @@ The other codes are in [Security](security.md#refusals-and-recovery).
 
 Keep no answer, account id or token in Git.
 
+## Change the rate policy
+
+1. Let the owner approve the new policy. Its `revision` is higher than the one in force.
+2. Stop the processes of this host, and wait one window. If a request was sent in it, the change is refused and the message
+   says how long to wait.
+3. Run this once:
+
+   ```ts
+   changeRatePolicy(statePath, systemClock, approvedNow, approvedNext);
+   ```
+
+4. Start the processes with the new policy. One that has the old policy does not start.
+
+`report()` of `SharedState` shows the policy in force and what was sent in this window, without account ids. To move an account
+to another group, first change the group that has it. A group without `scopes` has retired.
+
+## A damaged state file
+
+The file says which tokens were revoked. An empty one would accept them again.
+
+1. Stop all processes, and keep the damaged file for the investigation.
+2. Restore the last good copy. Do not delete rows by hand, and do not start with an empty file to get past the error.
+3. Revoke every token again that was revoked after that copy was made: `revokeToken(id)`.
+4. Wait one window before the first start, because the copy does not know what was sent since.
+
+If the message says that a time is in the future, compare the clock of the host first.
+
+## Upgrade from 3.1
+
+Operations, tools, answers, profiles, manifests, grants, tool pins and the quota file stay valid. The host needs a rate
+policy, and the state file gets a new form.
+
+1. Write a policy for each group that the manifests name, with every account and environment of its tokens. If the connector and
+   `CredentialHost` had different limits, take the lower one. The fields are in [Security](security.md#rate).
+2. Pass the policies to `SharedState` or `MemoryRate`, and that state as `rate` to the connector and to
+   `CredentialHost`. Remove `requestsPerWindow` and `requestsPerOperation`. A host that still has them does not start.
+3. Stop all processes of the old version, and copy the state file. Wait one window.
+4. Start one process. It takes over the file with all revocations and revisions. If something was sent in the last window, or
+   Cloudflare asked for a pause, it stops with `STATE_IN_USE`, changes nothing and says how long to wait.
+5. Start the others.
+
+**Old and new processes cannot share the file.** Version 3 does not know the policy. After the takeover, one that still
+runs or starts again fails and sends nothing.
+
+**To go back,** stop everything, wait one window, install 3.1.0 and restore the copy from step 3. Revoke every token again
+that was revoked since. The quota file stays as it is.
+
 ## Upgrade from 3.0
 
-Install the package. Profiles, manifests, grants, tool pins and both state files stay valid. What is different:
+First follow [Upgrade from 3.1](#upgrade-from-31). These things changed before it:
 
 - A failed check of a credential is not repeated at once: the wait grows from 1 to 60 seconds.
 - Checks and reads of a credential's policy count in the shared rate.
@@ -118,9 +171,7 @@ Install the package. Profiles, manifests, grants, tool pins and both state files
 - The MCP server lets calls wait when the client reads slowly or sends many at once. Before, it refused everything over 8
   requests. See [Slow clients](mcp.md#slow-clients).
 - `serveStdio` returns a report. If `undelivered` is above zero, end the process, as in the examples.
-- A live result of 3.0 would not count for 3.1. There is none.
-
-To go back, install 3.0.0. It opens the same files.
+- A live result of an earlier version does not count for a later one. There is none.
 
 ## Upgrade from 2.0
 

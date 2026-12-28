@@ -2,9 +2,9 @@ import { createHmac, randomBytes, sign, verify, type KeyObject } from 'node:cryp
 import { AxalError, canonicalize, digestOf, nowUtc, parseUtc, toUtc, type Clock } from '../contracts.ts';
 import { isReadGroup } from '../architecture/define.ts';
 import { matcher } from '../architecture/schema.ts';
-import { ENVIRONMENTS, JURISDICTIONS, type BudgetPort, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type RatePort, type RestTransport } from '../architecture/types.ts';
+import { ENVIRONMENTS, JURISDICTIONS, type BudgetPort, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type RatePort, type RateScope, type RequestOutcome, type RestTransport } from '../architecture/types.ts';
 import { credentialBinding } from './quota.ts';
-import { exhaustedMs, MemoryCredentialState, MemoryRate, refusedMs, type CredentialState } from './rate.ts';
+import { exhaustedMs, MemoryCredentialState, refusedMs, type CredentialState } from './rate.ts';
 import { at, parseBody } from './response.ts';
 
 /** Where the secrets are. An implementation must not log, cache or put a value into an error. */
@@ -74,7 +74,9 @@ export type CredentialHostOptions = {
   /** Asked before every request that a check sends, under `credentialBinding(ref)`. One check without evidence is one request. */
   budget: BudgetPort;
   /** Shared by all processes that use the same credentials. */
-  state?: CredentialState; rate?: RatePort; requestsPerWindow?: number;
+  state?: CredentialState;
+  /** Checks count under the rate policy of the host. Give the connector the same one. */
+  rate: RatePort;
   /** When given, a lease also needs a current policy that equals the manifest. */
   evidence?: PermissionEvidencePort; maxEvidenceAgeMs?: number;
   /** How long one verification holds. */
@@ -121,6 +123,7 @@ export async function verifyToken(rest: RestTransport, m: Pick<CredentialManifes
 export class CredentialHost implements CredentialProvider {
   readonly #o: CredentialHostOptions;
   readonly #state: CredentialState;
+  readonly rateIdentity: string;
   readonly #rate: RatePort;
   readonly #leaseMs: number;
   readonly #entries = new Map<string, Entry>();
@@ -130,7 +133,9 @@ export class CredentialHost implements CredentialProvider {
     this.#o = options;
     if (typeof options.budget?.admit !== 'function' || typeof options.budget.settle !== 'function') throw new AxalError('BUDGET_REQUIRED', 'a credential is not checked without a request budget');
     this.#state = options.state ?? new MemoryCredentialState();
-    this.#rate = options.rate ?? new MemoryRate(options.clock);
+    if (typeof options.rate?.scope !== 'function' || 'requestsPerWindow' in options) throw new AxalError('RATE_POLICY_REQUIRED', 'a credential is checked only under the rate policy of the host, which is the only place for limits: see the upgrade to version 4');
+    this.#rate = options.rate;
+    this.rateIdentity = options.rate.identity;
     this.#leaseMs = options.leaseMs ?? 15 * 60_000;
     if (!(this.#leaseMs >= 60_000 && this.#leaseMs <= 60 * 60_000)) throw new AxalError('LEASE_INVALID', 'a lease lasts from one minute to one hour');
   }
@@ -152,6 +157,7 @@ export class CredentialHost implements CredentialProvider {
     const old = this.#entries.get(m.credentialRef);
     if (m.revision < this.#state.revision(m.credentialRef) || (old && (m.revision < old.manifest.revision || (m.revision === old.manifest.revision && manifestDigest(m) !== manifestDigest(old.manifest))))) return bad('a newer manifest is in use');
     if (old && (['project', 'environment', 'accountId'] as const).some((k) => m[k] !== old.manifest[k])) return bad('a credential stays with its project, environment and account');
+    if (this.#scopeOf(m).rateGroup !== m.rateGroup) throw new AxalError('RATE_POLICY_CONFLICT', 'the manifest names another rate group than the policy for its account and environment');
     if (this.#state.isRevoked(m.tokenId)) return bad('the token was revoked');
     const entry: Entry = { manifest: m, lease: null, pending: null, failures: 0, retryAtMs: 0 };
     entry.lease = await this.#check(entry.manifest, signal);
@@ -166,12 +172,19 @@ export class CredentialHost implements CredentialProvider {
     const { budget } = this.#o, digest = manifestDigest(m);
     const place = budget.admit({ kind, project: m.project, accountId: m.accountId, environment: m.environment, binding: credentialBinding(m.credentialRef), target: null, operationId: kind, operationDigest: digestOf([kind, m.tokenType]), inputDigest: digest, receipt: null, page: 1, attempt: 1 });
     if (!place.ok) return unavailable('the budget allows no check of the credential');
-    let answered = false;
-    try { const answer = await send(); answered = true; return answer; } finally { try { budget.settle(place.id, answered ? 'answered' : 'unknown'); } catch { /* stays counted */ } }
+    let outcome: RequestOutcome = 'not_sent';
+    try {
+      // After the budget, so that a check which may not go out takes no place that a read could use.
+      if (this.#scopeOf(m).reserve('check', kind) > 0) return unavailable('the provider asked for a pause');
+      outcome = 'unknown';
+      const answer = await send();
+      outcome = 'answered';
+      return answer;
+    } finally { try { budget.settle(place.id, outcome); } catch { /* stays counted */ } }
   }
 
-  /** Takes a place in the rate of the group. Reads, checks and policy reads all share it. */
-  #pace(m: CredentialManifest): void { if (this.#rate.reserve([{ key: `group:${m.rateGroup}`, max: this.#o.requestsPerWindow ?? 600 }]) > 0) unavailable('the provider asked for a pause'); }
+  /** Reads, checks and reads of a policy all count under one rate policy. */
+  #scopeOf(m: CredentialManifest): RateScope { return this.#rate.scope(m.accountId, m.environment); }
 
   /** One check with a time limit of its own, so a vault that hangs does not block every later check. */
   async #check(m: CredentialManifest, signal: AbortSignal): Promise<Lease> {
@@ -188,7 +201,8 @@ export class CredentialHost implements CredentialProvider {
 
   async #verify(m: CredentialManifest, signal: AbortSignal): Promise<Lease> {
     const { clock, evidence } = this.#o;
-    this.#pace(m);
+    // Without room for a check, the vault is not asked for the secret.
+    if (this.#scopeOf(m).waitMs('check', 'credential.verify') > 0) return unavailable('the provider asked for a pause');
     let secret: string;
     try { secret = await this.#o.store.read(m.secretRef, signal); } catch { return unavailable('the vault did not return the secret'); }
     if (!isSecret(secret)) return unavailable('the vault did not return a token');
@@ -198,11 +212,10 @@ export class CredentialHost implements CredentialProvider {
     try { checked = await verifyToken({ send: (request, how) => this.#counted('credential.verify', m, () => this.#o.rest.send(request, how)).then((r) => {
       // A pause that the check is told about holds for the reads as well.
       const ms = Math.max(exhaustedMs(r.headers), r.status === 429 ? refusedMs(r.headers) : 0);
-      if (ms > 0) this.#rate.block(`group:${m.rateGroup}`, ms);
+      if (ms > 0) this.#scopeOf(m).block(ms);
       return r;
     }) }, m, secret, signal, clock); } catch (error) { return isRefusal(error) ? refused('the token was refused') : unavailable('the token could not be verified'); }
     if (evidence) {
-      this.#pace(m);
       if (this.#state.isRevoked(m.tokenId) || signal.aborted) return unavailable('the token was revoked, or the work was cancelled');
       const e = await this.#counted('credential.policy', m, () => evidence.read(m.tokenId, signal)).catch((error: unknown) => { if (error instanceof AxalError && error.code === 'CREDENTIAL_UNAVAILABLE') throw error; return null; });
       const age = e ? clock.nowMs() - Date.parse(e.observedAt) : Number.NaN;

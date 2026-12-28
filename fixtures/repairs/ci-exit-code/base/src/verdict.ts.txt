@@ -1,0 +1,12 @@
+export interface Row { file: string; tests: number; failed: number; skipped: number }
+
+/** Why this run is no clean run. An empty list means that it is one. */
+export function verdict(status: number | null, rows: readonly Row[]): string[] {
+  const out: string[] = [];
+  if (status !== 0) out.push(`exit ${status}`);
+  for (const r of rows) {
+    if (r.tests === 0) out.push(`${r.file}: empty`);
+    if (r.skipped > 0) out.push(`${r.file}: skipped`);
+  }
+  return out;
+}

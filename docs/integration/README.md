@@ -12,6 +12,11 @@ packages), 108 (a judge outside the sandbox), 109 ([review packets](REVIEW.md)),
 back), 113 (rights are checked again after the wait for a credential), 122 (CI requires isolation for all runner tests) and
 127 (the judge can ask a Worker, a page or a database through a small program). From the others: 105, 111, 114, 116, 117, 124 and 126.
 
+**Open from Session 01 since then, not merged and not reviewed:** 142 (operator status that changes nothing), 148 (what `main` should
+require, and what it requires today: nothing), 155 (questions with cited answers, offline), 162 (both judges agree, and repairs in the
+sandbox and the handoff), 168 (repairs in planning, billing, recovery and coordination), and the pull request of this text
+(`npm run doctor` and the list of [capabilities](../operations/capabilities.md)).
+
 ## What it contains
 
 "Foundation" is pull request 42. A head is the last commit that was compared, and later commits of 80, 87 and 88 came in too.

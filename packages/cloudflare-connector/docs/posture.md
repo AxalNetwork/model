@@ -99,6 +99,34 @@ severity, state, confidence, resource, evidence, the time until which it holds, 
 - `clean` needs a fresh report without any issue. A zone that was clean two hours ago is `unknown`.
 - `execution` is always `disabled`.
 
+Each issue lists in `action.reads` the read-only operations that answer it again. The next step is never a change.
+
+## The same zone, read again
+
+`compareScans(before, after)` says what became of each finding between two reports of one zone:
+
+| Change | It means | Next |
+| --- | --- | --- |
+| `new` | It was looked for before and was not there | `plan` |
+| `first_seen` | Nobody could look before, so its age is not known | `plan` |
+| `persists` | It is still there | `plan` |
+| `gone` | It was looked for and not found | `prove_the_fix` with `remediationProof` |
+| `risk_accepted` | A person accepted it. It is still there | `none` |
+| `acceptance_ended` | The acceptance is over, and it counts again | `plan` |
+| `not_answered` | Nobody could look this time | `read_again` |
+| `asked_by_baseline` | The configuration is the same, and the new baseline asks for more | `plan` |
+| `hidden_by_baseline` | The configuration is the same, and the new baseline no longer asks | `ask_the_owner` |
+| `not_comparable` | The baseline and the configuration both changed, or a section is unread | `read_again` |
+
+A finding that is only a hint has `read_again` instead of `plan`. No change is called fixed here.
+
+Time alone can change an answer without a change in Cloudflare: a token becomes too long unused, or an exception ends.
+Then `changed` is empty.
+
+A report holds a digest of each section that was read completely, in `sections`. The order of Cloudflare's lists does
+not count, except for the rules inside one ruleset. A digest of `rulesets` that an owner approved before this version can
+differ once, so approve it again. The same holds for lists inside a rule. A report without `sections` is refused.
+
 ## Is it fixed?
 
 `remediationProof(before, after, { finding, changedAt, clock })` answers `fixed`, `still_there` or `unproven`.

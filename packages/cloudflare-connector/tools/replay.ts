@@ -11,7 +11,9 @@ import type { HostReader } from '../architecture/host-records.ts';
 import { hostOperations } from '../architecture/host-operations.ts';
 import { coreOperations } from '../architecture/operations.ts';
 import { INTERFACE_VERSION, JURISDICTIONS, type AuthorizationPort, type Connector, type Field, type GraphqlRequest, type GraphqlTransport, type Item, type JsonTemplate, type Operation, type ProjectProfile, type ProviderResponse, type RestRequest, type RestTransport, type ScopeEntry, type TransportOptions, type Use } from '../architecture/types.ts';
+import { parseRatePolicy, RATE_DEFAULTS } from '../security/policy.ts';
 import { RequestQuota } from '../security/quota.ts';
+import { MemoryRate } from '../security/rate.ts';
 import { at, isObject } from '../security/response.ts';
 
 type Json = Record<string, unknown>;
@@ -198,9 +200,10 @@ async function rerun(b: Pick<Bundle, 'operation' | 'profile' | 'steps' | 'exchan
   const quota = new RequestQuota(':memory:', clock), authorization = replayAuthority(op);
   try {
     for (const t of b.profile.targets) quota.open({ project: 'project', accountId: t.accountId, environment: t.environment, binding: authorization.binding }, Math.max(1, b.exchanges.length));
+    const policies = [...new Set(b.profile.targets.map((t) => t.accountId))].map((accountId, i) => parseRatePolicy({ schemaVersion: '1.0.0', kind: 'CloudflareRatePolicy', rateGroup: `replay-${i}`, revision: 1, ...RATE_DEFAULTS, scopes: [...new Set(b.profile.targets.filter((t) => t.accountId === accountId).map((t) => t.environment))].map((environment) => ({ accountId, environment })) }));
     const claims = new Map(b.profile.targets.map((t) => [t.credentialRef, { accountId: t.accountId, permissionGroups: [String(op.permission.anyOf[0])], expiresAt: null, active: true }]));
     const isHost = op.exposure === 'host', call = callerOf((isHost ? createHostReader : createConnector)({
-      registry: isHost ? host : client, profile: b.profile, authorization, budget: quota, clock, cursorKey: Buffer.alloc(32, 7), rest: { send: answer }, graphql: { query: answer }, rendering: { rule: '', flags: () => [], render: () => '' },
+      registry: isHost ? host : client, profile: b.profile, authorization, budget: quota, rate: new MemoryRate(clock, policies), clock, cursorKey: Buffer.alloc(32, 7), rest: { send: answer }, graphql: { query: answer }, rendering: { rule: '', flags: () => [], render: () => '' },
       credentials: { describe: (ref) => claims.get(ref) ?? null, withCredential: (_, use) => use('replay-has-no-credential') },
     }));
     const seen = await runSteps(op, b.steps, call, () => used);
