@@ -27,7 +27,7 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'automation', sql: `
   CREATE TABLE cf_episodes (episode TEXT PRIMARY KEY, incident_id TEXT NOT NULL, state TEXT NOT NULL, incident TEXT NOT NULL, proposal TEXT, plan TEXT, decision TEXT, executed_at TEXT, reason TEXT, repeats INTEGER NOT NULL, opened_at TEXT NOT NULL) STRICT;
   CREATE UNIQUE INDEX cf_one_open ON cf_episodes (incident_id) WHERE state NOT IN ('closed','rejected','expired');
   CREATE TABLE cf_timeline (id TEXT PRIMARY KEY, seq INTEGER NOT NULL, entry TEXT NOT NULL, sent INTEGER NOT NULL) STRICT;
-` }];
+` }, { id: 2, name: 'approved-scope', sql: 'CREATE TABLE cf_episode_scope (episode TEXT PRIMARY KEY REFERENCES cf_episodes(episode), scope TEXT) STRICT;' }];
 
 export type SupervisorOptions = {
   db: Database; clock: Clock; rules: Rules; engine: OperationEngine; port: MockExecutor; timeline: IncidentTimeline;
@@ -83,8 +83,9 @@ export class Supervisor {
     return this.get(episode);
   }
 
-  /** A person's answer to the exact plan. Without a plan there is nothing to approve. */
+  /** A person's answer to the exact plan. Without a plan there is nothing to approve. A "no" also counts after a "yes". */
   decide(episode: string, decision: Decision): Episode {
+    if (decision.outcome === 'denied') { const at = this.get(episode); if (['approved', 'executing', 'verifying'].includes(at.state)) return this.#object(at, decision); }
     const now = this.#at(episode, 'proposed');
     const subject = now.plan ?? null;
     if (!subject || !now.proposal) throw new AxalError('NOTHING_TO_APPROVE', 'this proposal changes nothing');
@@ -98,7 +99,21 @@ export class Supervisor {
     const refusal = refusalOf(this.#o.rules, decision, subject, subject.approval.action) ?? (decision.actor.type === 'human' ? null : 'HUMAN_REQUIRED');
     if (refusal) throw new AxalError(refusal, 'the decision does not cover this plan');
     this.#o.db.run('UPDATE cf_episodes SET decision = ? WHERE episode = ?', [JSON.stringify(decision), episode]);
+    this.#o.db.run('INSERT OR REPLACE INTO cf_episode_scope VALUES (?, ?)', [episode, this.#o.engine.scopeNow()]);
     return this.#move(episode, 'approved', null, 'approved', subject.change.kind, decision.digest);
+  }
+
+  /** Good numbers do not make up for an approval that somebody took back. A change that stands on none needs a person. */
+  #approvalGone(now: Episode): string | null {
+    const plan = now.plan as Plan | null; if (plan === null || now.executedAt === null || !['verifying', 'blocked'].includes(now.state)) return null;
+    return this.#o.engine.result(plan.id).state === 'succeeded' ? this.#o.engine.withdrawn(plan.id) : null;
+  }
+
+  /** Two people disagree, so the change does not go on. A finished one stays, and a person has to look at it. */
+  #object(now: Episode, decision: Decision): Episode {
+    this.#o.engine.object(now.plan as Plan, decision);
+    if (now.state === 'executing') return now; // The next `execute` takes back what was done.
+    return this.#move(now.episode, 'blocked', 'APPROVAL_DISPUTED', 'blocked', 'APPROVAL_DISPUTED', decision.digest);
   }
 
   /** Runs the approved plan in the mock. After a crash, calling it again continues the same operation. */
@@ -108,6 +123,9 @@ export class Supervisor {
     const plan = now.plan as Plan; const decision = JSON.parse(String(this.#row(episode)['decision'])) as Decision;
     if (now.state === 'approved') {
       if (this.#late(now)) return this.#move(episode, 'expired', 'PROPOSAL_EXPIRED', 'expired');
+      // The person agreed to a change under the grants of that moment. With other grants the question is a new one.
+      const then = this.#o.db.get('SELECT scope FROM cf_episode_scope WHERE episode = ?', [episode])?.['scope'] ?? null;
+      if (then !== this.#o.engine.scopeNow()) return this.#move(episode, 'blocked', 'SCOPE_CHANGED', 'blocked');
       if (this.#changesToday() >= this.#o.maxChangesPerDay) return this.#move(episode, 'blocked', 'DAILY_LIMIT', 'blocked');
       try { this.#o.engine.submit(plan, decision); } catch (error) { return this.#move(episode, 'blocked', codeOf(error), 'blocked'); }
       this.#o.db.run('UPDATE cf_episodes SET executed_at = ? WHERE episode = ?', [nowUtc(this.#o.clock), episode]);
@@ -126,7 +144,8 @@ export class Supervisor {
    * evidence closes nothing. After a change, the window must lie after it and be about the live version.
    */
   verify(episode: string, verdicts: readonly Verdict[], releases: Readonly<Record<string, ReleaseHistory>> = {}): Episode {
-    const now = this.get(episode);
+    const now = this.get(episode); const taken = this.#approvalGone(now);
+    if (taken !== null) return now.state === 'blocked' && now.reason === taken ? now : this.#move(episode, 'blocked', taken, 'blocked');
     if (!['open', 'proposed', 'verifying', 'blocked'].includes(now.state)) throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} cannot be verified`);
     // Each alarm needs its own answer. One signal that is normal again says nothing about the others.
     const answers = now.incident.alarms.map((a) => {
@@ -148,6 +167,18 @@ export class Supervisor {
   stop(reason: string): void {
     this.#o.engine.stop(reason);
     for (const row of this.#o.db.all("SELECT episode FROM cf_episodes WHERE state = 'approved'")) this.#move(String(row['episode']), 'blocked', 'STOPPED', 'blocked');
+  }
+
+  /**
+   * Ends the work on one incident. Anyone may do it. Before the change it only blocks. During the change the engine
+   * takes back what it did at the next `execute`. After the change there is nothing to cancel: that needs a new plan.
+   */
+  cancel(episode: string, reason: string): Episode {
+    const now = this.get(episode);
+    if (now.state === 'blocked' && now.reason === 'CANCELLED') return now;
+    if (now.state === 'executing') { this.#o.engine.cancel((now.plan as Plan).id, reason); return this.get(episode); }
+    if (now.state !== 'open' && now.state !== 'proposed' && now.state !== 'approved') throw new AxalError('STATE_CONFLICT', `an incident that is ${now.state} has nothing to cancel`);
+    return this.#move(episode, 'blocked', 'CANCELLED', 'blocked');
   }
 
   /** What a stop left. `inFlight` is work whose first change was sent: run it once more so that it ends in a known state. */

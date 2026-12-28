@@ -21,6 +21,7 @@ npm run check
 | Mass removal suspends sources and deletes nothing; explicit withdrawals go first | Met on synthetic data | `src/retrieval/test/sync.test.ts` |
 | Interrupted, partial and repeated imports | Met on synthetic data | `sync.test.ts` |
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
+| A claim that swaps, widens or half-quotes its source is refused (**new**) | Met on synthetic data: 0 of 104 unseen false claims pass. True claims reworded freely are refused too | `src/retrieval/test/relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
 | Small import from register to answers in six fields of venture work, with a copy, a denied file, a lapsed permission and a row without evidence (**new**) | Met on synthetic data | `src/retrieval/test/rehearsal.test.ts` |
 | New revision, successor and withdrawal reach answers, cached answers and memory, also after a restart (**new**) | Met on synthetic data | `rehearsal.test.ts` |
 | Counts of what is ready and why the rest is not; a file that was rightly not opened shows the missing right (**new**) | Met on synthetic data | `readiness` in `src/intake/readiness.ts`. Owners are **not in the register** |
@@ -41,10 +42,12 @@ npm run check
 | 98% supported citations | **Not met**: 42/65 (65%) | The same set |
 | Coverage of 98% | **Not met**: at most 42/128 (33%) | The same set, worked out from the figures above |
 | No answer from replaced documents, drafts, another company, year or quarter, or where documents disagree (**new**) | Met on synthetic data | `standing.test.ts`, `venture.test.ts` |
-| Venture questions in ten fields, set B, first sight (**new**) | **Not met**: 24/28 quotations hold (86%), 24/65 answered (37%), 32/35 refused (91%) | [RETRIEVAL](RETRIEVAL.md#venture-documents). Invented text, no human reviewer |
+| Venture questions, set D, first sight (**new**) | **Not met**: 27/31 quotations hold (87%), 27/70 answered (39%), 36/40 refused (90%), passage in 5 for 56/70 (80%) | [RETRIEVAL](RETRIEVAL.md#venture-documents). Invented text, no human reviewer |
+| A better method for documents than the default (**new**) | **Not shown**: 29/70 against 27/70 on set D, 9 questions better and 8 worse | The same section. The default stays |
+| Interface for a local model that compares meaning, with the word rules as fallback (**new**) | Met on synthetic data. **No model approved** | `meaning.test.ts`, `cli.test.ts` |
 | Code questions, development set (**new**) | **Not met**: 61/97 citations (63%), 54/166 answered, 38/44 refused | Unchanged from before. Not a qualification |
 | A fresh independent set | **Open** | Needs other authors and a reviewer |
-| Embedding and reranking models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
+| Embedding, reranking and judging models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
 
 ## [#21](https://github.com/AxalNetwork/model/issues/21): memory
 

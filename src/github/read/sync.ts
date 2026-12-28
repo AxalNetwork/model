@@ -14,6 +14,8 @@ const MAX_CHANGED_FILES = 3_000;
 
 export interface SyncOptions { github: ReadOnlyGitHub; store: EvidenceStore; clock: Clock; maxPages?: number }
 
+interface Pages { items: unknown[]; first: unknown; url: string; /** The highest count that any page stated. */ total: number | null }
+
 class Read {
   readonly report: SyncReport;
   readonly gaps: Coverage['gaps'] = [];
@@ -37,17 +39,23 @@ class Read {
     return this.report;
   }
   /** Reads numbered pages of a list that ends with a short page. */
-  async pages(path: string, query: Record<string, string | number>, pick: (json: unknown) => unknown[], limit = this.options.maxPages ?? 100): Promise<{ items: unknown[]; first: unknown; url: string }> {
+  async pages(path: string, query: Record<string, string | number>, pick: (json: unknown) => unknown[], limit = this.options.maxPages ?? 100): Promise<Pages> {
     const items: unknown[] = [];
+    const seen = new Set<unknown>();
+    let total: number | null = null;
+    let twice = 0;
     let first: unknown = null;
     let url = '';
     for (let page = 1; ; page += 1) {
       const answer = await this.options.github.request('GET', path, { ...query, per_page: PAGE, page });
       if (page === 1) { first = answer.json; url = answer.url; }
       const found = pick(answer.json);
-      items.push(...found);
-      if (found.length < PAGE) return { items, first, url };
-      if (page >= limit) { this.gap('page-limit', `stopped after ${page} pages`); return { items, first, url }; }
+      const stated = (answer.json as Raw | null)?.['total_count'];
+      if (typeof stated === 'number') total = Math.max(total ?? 0, stated);
+      // A list that moves while it is read shows one record twice, and can hide another.
+      for (const item of found) { const raw = item as Raw | null; const id = raw?.['id'] ?? raw?.['filename'] ?? item; if (seen.has(id)) twice += 1; else { seen.add(id); items.push(item); } }
+      if (found.length < PAGE && !answer.next) { if (twice && total === null) this.gap('partial-page', `${twice} records came twice, so the list moved while it was read`); return { items, first, url, total }; }
+      if (page >= limit) { this.gap('page-limit', `stopped after ${page} pages`); return { items, first, url, total }; }
     }
   }
 }
@@ -81,7 +89,7 @@ export function syncIssues(options: SyncOptions): Promise<SyncReport> {
       const items = list(answer.json, 'issues').map((item) => obj(item, 'issue'));
       const records = items.filter((item) => item['pull_request'] === undefined).map((item) => issue(read.origin(answer.url), item));
       const last = items.length ? new Date(Date.parse(String(items.at(-1)!['updated_at']))).toISOString() : at.since;
-      const more = items.length >= PAGE;
+      const more = items.length >= PAGE || (answer.next && items.length > 0);
       // A full page with one timestamp cannot move `since`, so only then is the page number used.
       const next: Cursor = more && last === at.since ? { since: at.since, page: at.page + 1 } : { since: last, page: 1 };
       store.transaction(() => { for (const record of records) read.put(record); store.setCursor('issues', next, nowUtc(clock)); });
@@ -108,7 +116,7 @@ export function syncPulls(options: SyncOptions): Promise<SyncReport> {
       const answer = await github.request('GET', 'pulls', { state: 'all', sort: 'updated', direction: 'desc', per_page: PAGE, page });
       const records = list(answer.json, 'pulls').map((item) => pull(read.origin(answer.url), obj(item, 'pull')));
       newest ??= records[0]?.updatedAt ?? cursor.until;
-      const reached = records.length < PAGE || records.some((record) => record.updatedAt < cursor.until);
+      const reached = (records.length < PAGE && !answer.next) || records.some((record) => record.updatedAt < cursor.until);
       const top = newest;
       store.transaction(() => {
         for (const record of records) read.put(record);
@@ -125,12 +133,14 @@ export function syncPull(options: SyncOptions, number: number): Promise<SyncRepo
   const { github, store } = options;
   const read = new Read(options, `pull:${number}`);
   return read.done(async () => {
-    const fetch = async (): Promise<PullRecord> => { const answer = await github.request('GET', `pulls/${number}`); return pull(read.origin(answer.url), obj(answer.json, 'pull')); };
+    let stated: number | null = null;
+    const fetch = async (): Promise<PullRecord> => { const answer = await github.request('GET', `pulls/${number}`); const count = obj(answer.json, 'pull')['changed_files']; stated = typeof count === 'number' ? count : null; return pull(read.origin(answer.url), obj(answer.json, 'pull')); };
     const before = await fetch();
     const files = await read.pages(`pulls/${number}/files`, {}, (json) => list(json, 'files'), MAX_CHANGED_FILES / PAGE);
     const after = await fetch();
     if (before.headSha !== after.headSha) { read.put(after); read.gap('head-moved', 'the head changed during the read, so the file list was dropped'); return; }
     if (files.items.length >= MAX_CHANGED_FILES && !read.gaps.length) read.gap('page-limit', 'GitHub lists at most 3,000 files');
+    if (stated !== null && files.items.length < Math.min(stated, MAX_CHANGED_FILES)) read.gap('partial-page', `read ${files.items.length} of ${stated} changed files`);
     const shown = files.items.filter((item) => isClean([obj(item, 'file')['filename'], obj(item, 'file')['previous_filename'] ?? null], { paths: true }));
     if (shown.length < files.items.length) read.gap('malformed', `${files.items.length - shown.length} paths look like credentials and were left out`);
     const record = changedFiles(read.origin(files.url), number, after.headSha, shown, read.gaps.length === 0);
@@ -165,7 +175,7 @@ export function syncHistory(options: SyncOptions, head: string, until: string | 
       // The list is in order of date, so a side branch can go back further than the commit itself.
       met ||= records.some((record) => record.sha === until);
       if (until !== null && met && commitWindow(options.store, until, head).complete) return;
-      if (records.length < PAGE) { if (until !== null && !met) read.gap('not-found', 'the earlier commit is not in the history of this one'); return; }
+      if (records.length < PAGE && !answer.next) { if (until !== null && !met) read.gap('not-found', 'the earlier commit is not in the history of this one'); return; }
       if (page >= limit) { read.gap('page-limit', `stopped after ${page} pages of history`); return; }
     }
   });
@@ -185,9 +195,8 @@ function own<T extends { headSha: string }>(read: Read, sha: string, records: T[
   if (mine.length !== records.length) read.gap('attribution-mismatch', `${records.length - mine.length} records named another commit`);
   return mine;
 }
-function expectTotal(read: Read, page: unknown, found: number): void {
-  const total = obj(page)['total_count'];
-  if (typeof total !== 'number') read.gap('malformed', 'the answer does not say how many records exist');
+function expectTotal(read: Read, { total, items: { length: found } }: Pages): void {
+  if (total === null) read.gap('malformed', 'the answer does not say how many records exist');
   else if (found < total) read.gap('partial-page', `read ${found} of ${total}`);
 }
 
@@ -196,9 +205,9 @@ export function syncChecks(options: SyncOptions, sha: string): Promise<SyncRepor
   const read = new Read(options, `checks:${sha}`);
   return read.done(async () => {
     const checks = await read.pages(`commits/${sha}/check-runs`, { filter: 'all' }, (json) => list(obj(json)['check_runs'], 'check runs'));
-    expectTotal(read, checks.first, checks.items.length);
+    expectTotal(read, checks);
     const statuses = await read.pages(`commits/${sha}/status`, {}, (json) => list(obj(json)['statuses'], 'statuses'));
-    expectTotal(read, statuses.first, statuses.items.length);
+    expectTotal(read, statuses);
     if (obj(statuses.first)['sha'] !== sha) read.gap('attribution-mismatch', 'the statuses name another commit');
     const records = [
       ...own(read, sha, checks.items.map((item) => check(read.origin(checks.url), obj(item, 'check')))),
@@ -214,7 +223,7 @@ export function syncRuns(options: SyncOptions, sha: string): Promise<SyncReport>
   const read = new Read(options, `runs:${sha}`);
   return read.done(async () => {
     const runs = await read.pages('actions/runs', { head_sha: sha }, (json) => list(obj(json)['workflow_runs'], 'runs'));
-    expectTotal(read, runs.first, runs.items.length);
+    expectTotal(read, runs);
     for (const latest of own(read, sha, runs.items.map((item) => run(read.origin(runs.url), obj(item, 'run'))))) {
       for (let attempt = 1; attempt <= latest.attempt; attempt += 1) {
         const path = `actions/runs/${latest.runId}/attempts/${attempt}`;
@@ -223,7 +232,7 @@ export function syncRuns(options: SyncOptions, sha: string): Promise<SyncReport>
           const record = answer ? run(read.origin(answer.url), obj(answer.json, 'run')) : latest;
           if (record.runId !== latest.runId || record.attempt !== attempt) throw new ReadError('attribution-mismatch', `run ${latest.runId}: another run or attempt was returned`);
           const jobs = await read.pages(`${path}/jobs`, {}, (json) => list(obj(json)['jobs'], 'jobs'));
-          expectTotal(read, jobs.first, jobs.items.length);
+          expectTotal(read, jobs);
           const parsed = own(read, sha, jobs.items.map((item) => job(read.origin(jobs.url), obj(item, 'job'))));
           const mine = parsed.filter((item) => item.runId === latest.runId && item.attempt === attempt);
           if (mine.length !== parsed.length) read.gap('attribution-mismatch', `run ${latest.runId}: ${parsed.length - mine.length} jobs belong elsewhere`);
