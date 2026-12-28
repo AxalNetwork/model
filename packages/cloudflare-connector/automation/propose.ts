@@ -34,6 +34,7 @@ const REPAIR: Record<Exclude<IncidentClass, 'release-regression'>, { summary: st
   'resource-exhaustion': { summary: 'Find the request that uses too much CPU or memory, and add a test with a limit.', owner: 'change-author', check: 'worker.exceeded_resources and worker.cpu are normal in a later window.' },
   'worker-errors': { summary: 'Reproduce the failing request offline and repair the handler.', owner: 'change-author', check: 'worker.error_share is normal in a later window.' },
   'edge-errors': { summary: 'Compare edge status codes with Worker results. The Worker itself looks healthy or is not known.', owner: 'platform-operator', check: 'http.server_errors is normal in a later window.' },
+  'traffic-loss': { summary: 'Find out whether requests still arrive: routes, DNS, the edge and the callers. Fewer visitors are a possible reason as well.', owner: 'platform-operator', check: 'traffic.lost is normal in a later window.' },
   'queue-delivery': { summary: 'Read the dead letter queue settings and repair the consumer. Replay needs its own approval.', owner: 'change-author', check: 'queue.dead_letters is normal in a later window.' },
   'queue-backlog': { summary: 'Find out why the consumer is slower than the producer before changing its settings.', owner: 'platform-operator', check: 'queue.backlog_age and queue.backlog_size are normal in a later window.' },
   'database-slow': { summary: 'Find the slow statement and test an index offline. A migration needs its own approval.', owner: 'data-operator', check: 'd1.slow is normal in a later window.' },

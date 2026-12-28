@@ -3,7 +3,7 @@ import type { EvidenceItem } from '../../../src/diagnosis/index.ts';
 import { bindVersion, previousDeployment, toEvidence, validatesCurrent, type ReleaseHistory } from '../observations/index.ts';
 import { resourceKey, type ResourceId, type Verdict } from './detect.ts';
 
-export const INCIDENT_CLASSES = ['release-regression', 'resource-exhaustion', 'worker-errors', 'edge-errors', 'queue-delivery', 'queue-backlog', 'database-slow', 'build-failure', 'workflow-failure', 'storage-growth', 'cost'] as const;
+export const INCIDENT_CLASSES = ['release-regression', 'resource-exhaustion', 'worker-errors', 'edge-errors', 'traffic-loss', 'queue-delivery', 'queue-backlog', 'database-slow', 'build-failure', 'workflow-failure', 'storage-growth', 'cost'] as const;
 export type IncidentClass = (typeof INCIDENT_CLASSES)[number];
 /** One alarm of an incident. The incident is over when every one of them is normal again. */
 export type Alarm = ResourceId & { rule: string; /** End of the last bad window. */ until: string };
@@ -23,10 +23,11 @@ export type Incident = {
 /** Which resources belong together, from the owner's configuration: a Worker with its queues, databases and host. Only inside one account and one environment. */
 export type Topology = Readonly<Record<string, { related: readonly string[] }>>;
 const CLASS: Record<string, IncidentClass> = {
+  'traffic.lost': 'traffic-loss',
   'worker.error_share': 'worker-errors', 'worker.exceeded_resources': 'resource-exhaustion', 'worker.cpu': 'resource-exhaustion', 'http.server_errors': 'edge-errors', 'queue.dead_letters': 'queue-delivery', 'queue.backlog_age': 'queue-backlog', 'd1.slow': 'database-slow', 'ai.cost': 'cost', 'billing.cost': 'cost', 'build.failed': 'build-failure', 'queue.backlog_size': 'queue-backlog', 'workflow.failed': 'workflow-failure', 'storage.growth': 'storage-growth',
 };
 /** The class that explains the others comes first. */
-const ORDER: readonly IncidentClass[] = ['resource-exhaustion', 'worker-errors', 'edge-errors', 'queue-delivery', 'queue-backlog', 'database-slow', 'workflow-failure', 'build-failure', 'storage-growth', 'cost'];
+const ORDER: readonly IncidentClass[] = ['resource-exhaustion', 'worker-errors', 'edge-errors', 'traffic-loss', 'queue-delivery', 'queue-backlog', 'database-slow', 'workflow-failure', 'build-failure', 'storage-growth', 'cost'];
 /** These have causes of their own. They do not explain errors, and errors do not explain them. */
 const APART: ReadonlySet<IncidentClass> = new Set(['build-failure', 'storage-growth', 'cost']);
 const evidence = (list: Verdict[]): EvidenceItem[] => [...new Map(list.flatMap((v) => v.evidence.map(toEvidence)).map((e) => [e.ref, e])).values()];
@@ -71,10 +72,12 @@ function describe(head: IncidentClass, first: Verdict, mine: Verdict[], family: 
     firstWindow: mine.map((v) => v.window.from).sort()[0] ?? first.window.from, lastWindow: mine.map((v) => v.window.to).sort().at(-1) ?? first.window.to,
     basis: regression || new Set(mine.map((v) => v.signal)).size > 1 ? 'supported' : 'single-signal',
     supporting: evidence([...mine, ...(regression && earlier ? [earlier] : [])]), contradicting: evidence(family.filter((v) => v.state === 'normal' && related(kind, v))),
-    missing: [...family.filter((v) => v.state === 'unknown').map((v) => `${v.rule} of ${v.resource}: ${v.reason}`), ...(bound.state === 'unbound' && first.signal.startsWith('worker.') ? [`version of ${first.resource}: ${bound.reason}`] : [])].sort(),
+    missing: [...family.filter((v) => v.state === 'unknown' && !unjudged(v)).map((v) => `${v.rule} of ${v.resource}: ${v.reason}`), ...(bound.state === 'unbound' && first.signal.startsWith('worker.') ? [`version of ${first.resource}: ${bound.reason}`] : [])].sort(),
     version: bound.state === 'bound' && onlyLive ? { state: 'bound', ref: bound.ref, since: bound.since } : { state: 'unbound', reason: bound.state === 'bound' ? 'not_the_live_version' : bound.reason },
   };
 }
 export const alarmKey = (a: ResourceId & { rule: string }): string => `${a.rule} ${resourceKey(a)} ${a.environment}`;
+/** A site that never had enough traffic to compare with. Reading it again would not help. */
+const unjudged = (v: Verdict): boolean => v.kind === 'drop' && ['TOO_LITTLE_HISTORY', 'TOO_LITTLE_TRAFFIC'].includes(v.reason);
 /** Edge errors without Worker errors speak against the Worker, and the other way round. */
 const related = (kind: IncidentClass, v: Verdict): boolean => (kind === 'edge-errors' && v.rule === 'worker.error_share') || ((kind === 'worker-errors' || kind === 'release-regression') && v.rule === 'http.server_errors');

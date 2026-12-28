@@ -20,7 +20,7 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
 
 | Step | Rule |
 | --- | --- |
-| Detect | Fixed limit, share of all requests, or factor over the median of earlier windows |
+| Detect | Fixed limit, share of all requests, or factor over the median of earlier windows. On request, traffic that falls to a tenth of it |
 | Classify | Related resources of one account and one environment give one incident. Cost and build failures stay separate |
 | Propose | One step: read more, draft a task, or roll back a development Worker |
 | Approve | A person approves the digest of the plan. A proposal expires after four hours |
@@ -33,6 +33,14 @@ supervisor.verify(episode.episode, laterVerdicts, releases);
   `WINDOW_TOO_OLD`, even if it was read a moment ago.
 - **Unknown is not normal.** Missing, stale, late or thinly sampled data raises no alarm and closes nothing. It is
   listed under `missing`. One exception: if the part that was seen is already over a fixed limit, that is an alarm.
+- **An older hour does not stand in for a newer one.** If other numbers of the signal are known for a later window, the
+  answer is `NEWER_WINDOW_UNREAD` instead of `normal`. If nothing of the later window was read, the older one still counts
+  until it is too old, so name the numbers you rely on with `coverageOf`.
+- **Hardly any traffic is not good news.** Three requests without an error look normal to every other rule. Give `detect`
+  `[...RULES, ...TRAFFIC_RULES]` to compare requests with the median of at least five earlier windows, when that median is
+  1,000 or more. No rows at all stays unknown, because an idle site and an unread one look the same. A site that is quiet
+  at night needs a rule of its own. The record of the incident engine has no signal for it yet, so it is not a default and
+  `handOver` counts it as `no-signal`.
 - **Conflicting reads are unknown.** If one read of a window said "too much" and a later one says "all is well", the
   answer is `CONFLICTING`.
 - **A release is blamed** only if the live version had all traffic in the window, and the same signal was normal under

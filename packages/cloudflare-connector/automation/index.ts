@@ -1,6 +1,6 @@
 /** Detection, classification, proposals and supervised handling of incidents (#40). Other modules import from here only. */
 export * from './timeline.ts';
-export { detect, detectStored, resourceKey, RULES, type DetectionRule, type ResourceId, type Verdict } from './detect.ts';
+export { detect, detectStored, resourceKey, RULES, TRAFFIC_RULES, type DetectionRule, type ResourceId, type Verdict } from './detect.ts';
 export { alarmKey, classify, INCIDENT_CLASSES, type Alarm, type Incident, type IncidentClass, type Topology } from './classify.ts';
 export { correlate, type Correlation } from './correlate.ts';
 export { recoveryOf, type AlarmAnswer, type Recovery } from './recovery.ts';
