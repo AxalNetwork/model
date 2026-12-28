@@ -103,7 +103,7 @@ The corpus above has invented words and 50 rights keys, so it hid two things. `c
 other sets, with other names and amounts in each copy, and every document has its own approvals as real ones do.
 
 ```bash
-node src/retrieval/test/crowd.ts 10000 d     # passages, set a to d, and optionally linked, stated or reranked
+node src/retrieval/test/crowd.ts 10000 d     # passages, set a to d, and optionally linked, stated, spread or reranked
 ```
 
 **Time.** The approvals of a source were found by reading all approvals, once for each source. An index on `decision(rights_key)` ends that. It is added
@@ -136,3 +136,19 @@ The two optional orders answer more among 10,000, and are wrong more often. This
 So the figures measured on small archives are too good for a large one, and an answer from a crowded archive is wrong more often. The passage is mostly lost
 before ranking can help: 75 of 270 are no longer in the first 20, where up to 200 copies of one sentence take the places. A real archive has recurring reports, though hardly this
 many copies of each, so this is a hard case and not a forecast. The questions are published, and the rules were made while looking at them.
+
+### A few of each form
+
+In the crowd the first 600 passages of a lost question came from about 25 documents, each with up to 50 copies, and only 150 are ranked. `STRATEGIES.spread` is `stated`
+with one step before the ranking: it reads 1,500 passages and keeps the best three of those that differ in names, amounts and dates only
+([copies.ts](../../src/retrieval/copies.ts)). It works among documents, not among code. A report that the question names fits best and stays.
+
+| Sets A to D | default | `stated` | `spread` |
+|---|---|---|---|
+| Alone: right, wrong, right refusals | 98, 16, 136 | 122, 13, 139 | 122, 13, 139 |
+| Among about 10,000: right, wrong, right refusals | 80, 26, 130 | 103, 37, 128 | 100, 21, 131 |
+| Among about 10,000: in the first 20, of 270 | 176 | 181 | 216 |
+
+It is the only order that is better than the default in both. **It is still off.** The rule was made after looking at this crowd, whose copies differ in exactly what the rule
+ignores, and the questions are spent. On E and F it equals `stated`. It should be measured once on unseen questions among real recurring reports before it becomes the default.
+The step alone, without `stated`, finds the passage as often and gives no more right answers (77). It takes about 1.4 times as long as `stated`.
