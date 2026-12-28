@@ -98,6 +98,18 @@ proof, then sign a new review. The operator can also list the digest in `withdra
 back from an old copy stops the run. **Without that value a deleted record is not noticed.** Never write the record by hand: only a withdrawal that the
 reviewer signed, or a digest in `withdrawnReviews`, gets in. A review that rejects a pair and is deleted without a withdrawal is not noticed either.
 
+### Who decided on the rights
+
+A rights decision names a `preparedBy` and a `reviewer`, and one person can have two names. With `--reviewers`, an approval gives no right if
+
+- both names answer to the same controller (`reviewer_not_independent`),
+- its reviewer is not active or has no review role (`not_a_reviewer`), or
+- its `project` is another one (`other_project`).
+
+The output counts these under `rightsReviewers.refused`. `unproven` counts approvals with a name that is not in the list. They still work, so before real use set
+`"knownReviewersOnly": true` in the config: then both names must be in the list and every approval must name its `project`. A denial always counts.
+Rights decisions are not signed. This check catches a second account, but not somebody who can edit the config.
+
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 
 **After an update of the PDF reader**, PDFs are not served until the import has run again. Run the same import command with a new `asOf`. It reads the PDFs again

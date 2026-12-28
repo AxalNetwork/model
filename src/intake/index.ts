@@ -13,6 +13,7 @@ export { draftPairReview, openTrust, pairPacket, pairWithdrawalOf, registerDiges
 export { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnFile, type WithdrawnHead, type WithdrawnReview } from './withdrawn-reviews.ts';
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 export { evaluateRights, isRevoked, validateDecision, type RightsQuery, type RightsVerdict } from './rights.ts';
+export { checkRightsReviewers, type RightsReviewers } from './rights-reviewers.ts';
 export { chunkBlocks, type Chunk } from './chunk.ts';
 export { ingest, type IngestedSource, type IngestOutcome } from './ingest.ts';
 export { parseMarkdown } from './parsers/markdown.ts';

@@ -12,6 +12,7 @@ import type { Scope } from './provenance.ts';
 import { reconcile } from './reconcile.ts';
 import { readTab, type Tab, type TabConfig } from './register.ts';
 import type { LedgerEntry } from './revocations.ts';
+import { checkRightsReviewers } from './rights-reviewers.ts';
 import type { Observation, RightsDecision } from './types.ts';
 import { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnHead } from './withdrawn-reviews.ts';
 import { readXlsx } from './xlsx.ts';
@@ -31,6 +32,7 @@ export type IntakeConfig = {
   asOf: string; purpose: string; scope: Scope; resource: TabConfig; evidence: TabConfig;
   observations?: Observation[]; decisions?: RightsDecision[]; revocations?: LedgerEntry[];
   /** The form used before reviews were signed. Each line is refused as `unsigned`. */ adjudications?: unknown[];
+  /** Count an approval only if the list of reviewers shows two people under different controllers, and it names this project. */ knownReviewersOnly?: boolean;
 };
 /** The reviews are asked for again before the manifest leaves, so one that is taken back meanwhile does not count. */
 export type PairReviews = { trust: PairTrust; reviews: () => readonly unknown[]; /** Every review that was ever seen to be withdrawn, read again now. */ withdrawn?: () => ReadonlySet<string>; /** Where the record of them ends. */ head?: () => WithdrawnHead };
@@ -40,10 +42,11 @@ export function runIntake(tabs: Tab[], cfg: IntakeConfig, beforeReading = false,
   const at = { register: registerDigest(r.rows, e.rows), scope: scopeDigest(cfg.scope), purpose: cfg.purpose, asOf: cfg.asOf };
   const verify = () => verifyPairReviews([...(cfg.adjudications ?? []).map(() => null), ...(by?.reviews() ?? [])], by?.trust ?? null, at);
   const verified = verify(), reconciliation = reconcile(r.rows, e.rows, verified);
-  const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf, beforeReading });
+  const rights = checkRightsReviewers(cfg.decisions ?? [], by?.trust ?? null, cfg.knownReviewersOnly);
+  const manifest = buildManifest({ reconciliation, observations: cfg.observations ?? [], scope: cfg.scope, decisions: rights.decisions, revocations: cfg.revocations ?? [], purpose: cfg.purpose, asOf: cfg.asOf, beforeReading });
   const summary = { ...sanitizedSummary(reconciliation, manifest), blankRows: r.blankRows + e.blankRows, unapprovedColumnsDropped: r.unapprovedColumns + e.unapprovedColumns };
   if (digestOf(verify()) !== digestOf(verified)) throw new IntakeError('a review changed while the manifest was made; run again');
-  return { reconciliation, manifest, summary, at };
+  return { reconciliation, manifest, summary, at, rightsReviewers: { refused: rights.refused, unproven: rights.unproven } };
 }
 
 /** Two passes over an export: what the index and the register say decides which files are opened, and only then are digests taken. */
@@ -89,7 +92,7 @@ function main(argv: string[]): number {
     return 0;
   }
   const bytes = readFileSync(v['register'] as string), tabs: Tab[] = bytes[0] === 0x50 ? readXlsx(bytes) : (JSON.parse(bytes.toString('utf8')) as { tabs: Tab[] }).tabs;
-  const { reconciliation: rec, manifest, summary, at } = runIntake(tabs, JSON.parse(readFileSync(v['config'] as string, 'utf8')) as IntakeConfig, false, by);
+  const { reconciliation: rec, manifest, summary, at, rightsReviewers } = runIntake(tabs, JSON.parse(readFileSync(v['config'] as string, 'utf8')) as IntakeConfig, false, by);
   if (command === 'count') console.log(JSON.stringify({ counts: summary.counts, everyRowHasOneDisposition: summary.everyRowHasOneDisposition }, null, 2));
   else if (command === 'verify') console.log(JSON.stringify({ settledPairs: rec.links.filter((l) => l.basis === 'adjudicated').length, openPairs: summary.counts.candidatePairs, refused: summary.rejectedAdjudications, withdrawnReviews: seenAs(by) }, null, 2));
   else if (command === 'pairs') {
@@ -98,7 +101,7 @@ function main(argv: string[]): number {
   } else {
     const out = privateDir(v['private-out'] as string);
     writePrivate(out, 'manifest.json', manifest); writePrivate(out, 'reconciliation.json', rec); writePrivate(out, 'summary.json', summary);
-    console.log(JSON.stringify({ ...summary, ...(by ? { withdrawnReviews: seenAs(by) } : {}) }, null, 2));
+    console.log(JSON.stringify({ ...summary, rightsReviewers, ...(by ? { withdrawnReviews: seenAs(by) } : {}) }, null, 2));
   }
   return 0;
 }

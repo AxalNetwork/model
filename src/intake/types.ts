@@ -39,6 +39,8 @@ export type RightsDecision = {
   use: Use;
   verdict: 'allow' | 'deny';
   purpose: string;
+  /** The project it was made for. In another one it gives nothing, if the list of reviewers says which project this is. */
+  project?: string;
   evidence: string[];
   preparedBy: string;
   reviewer: string;
