@@ -1,0 +1,3410 @@
+[
+ {
+  "id": "timeout-lost-runner",
+  "family": "source defect vs infrastructure",
+  "module": "worker",
+  "why": "A lost runner explains the cut-off run. If the job did run to the end, a timeout can be a hang in the change or a slow service.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+   "base": "9b9d4afe15e5ed34adee5526518be343fed99cd2",
+   "runId": 700237,
+   "attempt": 1,
+   "failedAt": "2026-03-03T07:58:05.240Z"
+  },
+  "asOf": "2026-03-03T09:58:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h1-4",
+    "at": "2026-03-03T08:00:05.240Z",
+    "commit": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+    "run": {
+     "id": 700237,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "timeout",
+    "subject": "worker integration tests",
+    "id": "h1-1",
+    "at": "2026-03-03T07:58:05.240Z",
+    "commit": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+    "run": {
+     "id": 700237,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h1-3",
+    "at": "2026-03-03T06:28:05.240Z",
+    "commit": "9b9d4afe15e5ed34adee5526518be343fed99cd2",
+    "run": {
+     "id": 700259,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+    "id": "h1-2",
+    "at": "2026-03-03T07:52:05.240Z",
+    "commit": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+    "run": {
+     "id": 700237,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "job",
+    "state": "runner-lost",
+    "id": "h1-5",
+    "at": "2026-03-03T07:58:05.240Z",
+    "commit": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+    "run": {
+     "id": 700237,
+     "attempt": 1
+    }
+   },
+   "cause": "infrastructure"
+  },
+  "right": {
+   "record": {
+    "kind": "job",
+    "state": "ran",
+    "id": "h1-6",
+    "at": "2026-03-03T07:58:05.240Z",
+    "commit": "ce2e4a1ab476a82cfa5ad9349bd4f931a54d5e22",
+    "run": {
+     "id": 700237,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "install-during-outage",
+  "family": "source defect vs infrastructure",
+  "module": "worker",
+  "why": "An outage that also breaks an unrelated change at the same time is the shared cause. If the unrelated change installs normally, the outage is only a suspicion.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+   "base": "73c8d512519f365ad30fa82733d027d21935d3f7",
+   "runId": 700374,
+   "attempt": 1,
+   "failedAt": "2026-03-04T08:45:05.240Z"
+  },
+  "asOf": "2026-03-04T10:45:05.240Z",
+  "both": [
+   {
+    "kind": "checkout",
+    "sha": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+    "id": "h2-3",
+    "at": "2026-03-04T08:39:05.240Z",
+    "commit": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+    "run": {
+     "id": 700374,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h2-4",
+    "at": "2026-03-04T08:47:05.240Z",
+    "commit": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+    "run": {
+     "id": 700374,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h2-2",
+    "at": "2026-03-04T08:45:05.240Z",
+    "commit": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+    "run": {
+     "id": 700374,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h2-5",
+    "at": "2026-03-04T08:47:05.240Z",
+    "commit": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+    "run": {
+     "id": 700374,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "incident",
+    "name": "package mirror errors",
+    "reaches": "yes",
+    "id": "h2-6",
+    "at": "2026-03-04T08:33:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "symptom",
+    "code": "install-error",
+    "subject": "install worker packages",
+    "id": "h2-1",
+    "at": "2026-03-04T08:45:05.240Z",
+    "commit": "528f24fa7b57a8c002bdb670fdf103c40aa67a97",
+    "run": {
+     "id": 700374,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "unrelated-change",
+    "result": "failed-same",
+    "id": "h2-7",
+    "at": "2026-03-04T08:51:05.240Z",
+    "commit": "5374eca54c67d71bd4f87d4bf4802634ff15fb35",
+    "run": {
+     "id": 700400,
+     "attempt": 1
+    }
+   },
+   "cause": "infrastructure"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "unrelated-change",
+    "result": "passed",
+    "id": "h2-8",
+    "at": "2026-03-04T08:51:05.240Z",
+    "commit": "5374eca54c67d71bd4f87d4bf4802634ff15fb35",
+    "run": {
+     "id": 700401,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "bundle-memory",
+  "family": "source defect vs infrastructure",
+  "module": "frontend",
+  "why": "Memory loss looks like a runner problem, but if taking the change out cures it, the change is what uses the memory. If it still fails without the change, the change is cleared and nothing else is shown.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+   "base": "4d81c176f1b8b2f1757bd7b018a2d34346ec97f5",
+   "runId": 700511,
+   "attempt": 2,
+   "failedAt": "2026-03-05T09:32:05.240Z"
+  },
+  "asOf": "2026-03-05T11:32:05.240Z",
+  "both": [
+   {
+    "kind": "symptom",
+    "code": "out-of-memory",
+    "subject": "production bundle",
+    "id": "h3-1",
+    "at": "2026-03-05T09:32:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700511,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "id": "h3-3",
+    "at": "2026-03-05T09:26:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700511,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h3-4",
+    "at": "2026-03-05T09:34:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700511,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h3-7",
+    "at": "2026-03-05T09:46:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700537,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h3-6",
+    "at": "2026-03-05T09:34:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700511,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h3-5",
+    "at": "2026-03-05T09:34:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700511,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h3-2",
+    "at": "2026-03-05T09:32:05.240Z",
+    "commit": "bd8594eb05f06e2f187a0693a7e08b4e6ca25f29",
+    "run": {
+     "id": 700511,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "change",
+    "result": "passed",
+    "id": "h3-8",
+    "at": "2026-03-05T10:07:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 700538,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": {
+    "kind": "without",
+    "part": "change",
+    "result": "failed-same",
+    "id": "h3-9",
+    "at": "2026-03-05T10:07:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 700539,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "never-started",
+  "family": "source defect vs infrastructure",
+  "module": "service",
+  "why": "A job that never started cannot have been failed by the code. Without a record of the job, a time limit alone does not say whether any code ran.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "63269ccd4b6f893a17ab523c7c82913753a0c77b",
+   "base": "49d25122f048cd501c7e5746ea18847ca7bcef9b",
+   "runId": 700648,
+   "attempt": 1,
+   "failedAt": "2026-03-06T10:19:05.240Z"
+  },
+  "asOf": "2026-03-06T12:19:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h4-3",
+    "at": "2026-03-06T10:21:05.240Z",
+    "commit": "63269ccd4b6f893a17ab523c7c82913753a0c77b",
+    "run": {
+     "id": 700648,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "timeout",
+    "subject": "service test job",
+    "id": "h4-1",
+    "at": "2026-03-06T10:19:05.240Z",
+    "commit": "63269ccd4b6f893a17ab523c7c82913753a0c77b",
+    "run": {
+     "id": 700648,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "docs site",
+    "reaches": "no",
+    "id": "h4-4",
+    "at": "2026-03-06T10:07:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h4-2",
+    "at": "2026-03-06T08:49:05.240Z",
+    "commit": "49d25122f048cd501c7e5746ea18847ca7bcef9b",
+    "run": {
+     "id": 700669,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "job",
+    "state": "never-started",
+    "id": "h4-5",
+    "at": "2026-03-06T10:19:05.240Z",
+    "commit": "63269ccd4b6f893a17ab523c7c82913753a0c77b",
+    "run": {
+     "id": 700648,
+     "attempt": 1
+    }
+   },
+   "cause": "infrastructure"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "assertion-in-incident",
+  "family": "source defect vs infrastructure",
+  "module": "worker",
+  "why": "The base passing during the same incident, while the commit fails twice, rules the incident out and leaves only the source change. A base that fails differently in that window clears nothing.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+   "base": "a1f554417c9f833fef8f359ec1c5cf72809154bd",
+   "runId": 700785,
+   "attempt": 1,
+   "failedAt": "2026-03-07T11:06:05.240Z"
+  },
+  "asOf": "2026-03-07T13:06:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h5-7",
+    "at": "2026-03-07T11:08:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700785,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h5-4",
+    "at": "2026-03-07T11:20:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700808,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h5-2",
+    "at": "2026-03-07T11:06:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700785,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "assertion",
+    "subject": "queue consumer retries twice",
+    "id": "h5-1",
+    "at": "2026-03-07T11:06:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700785,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "incident",
+    "name": "queue service degraded",
+    "reaches": "yes",
+    "id": "h5-8",
+    "at": "2026-03-07T10:46:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "checkout",
+    "sha": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "id": "h5-3",
+    "at": "2026-03-07T11:00:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700785,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h5-6",
+    "at": "2026-03-07T11:08:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700785,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h5-5",
+    "at": "2026-03-07T11:08:05.240Z",
+    "commit": "cfa6073638d269fb6639b5011f27646f4cbf6bb4",
+    "run": {
+     "id": 700785,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h5-9",
+    "at": "2026-03-07T11:15:05.240Z",
+    "commit": "a1f554417c9f833fef8f359ec1c5cf72809154bd",
+    "run": {
+     "id": 700813,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-other",
+    "id": "h5-10",
+    "at": "2026-03-07T11:15:05.240Z",
+    "commit": "a1f554417c9f833fef8f359ec1c5cf72809154bd",
+    "run": {
+     "id": 700814,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "publish-built-or-not",
+  "family": "build vs release failure",
+  "module": "release",
+  "why": "A finished build that is then refused is a failed release step. If the build never came out, the refusal is only a consequence and the reason is still unknown.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+   "base": "7a4ea1dd886d1e5dd71082ef1a911483b04a05eb",
+   "runId": 700922,
+   "attempt": 2,
+   "failedAt": "2026-03-08T11:53:05.240Z"
+  },
+  "asOf": "2026-03-08T13:53:05.240Z",
+  "both": [
+   {
+    "kind": "job",
+    "state": "runner-lost",
+    "id": "h6-4",
+    "at": "2026-03-08T11:13:05.240Z",
+    "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "run": {
+     "id": 700922,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "id": "h6-3",
+    "at": "2026-03-08T11:47:05.240Z",
+    "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "run": {
+     "id": 700922,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h6-2",
+    "at": "2026-03-08T11:53:05.240Z",
+    "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "run": {
+     "id": 700922,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "publish-refused",
+    "subject": "publish package",
+    "id": "h6-1",
+    "at": "2026-03-08T11:53:05.240Z",
+    "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "run": {
+     "id": 700922,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "artifact",
+    "result": "built",
+    "id": "h6-5",
+    "at": "2026-03-08T11:50:05.240Z",
+    "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "run": {
+     "id": 700922,
+     "attempt": 2
+    }
+   },
+   "cause": "release-step"
+  },
+  "right": {
+   "record": {
+    "kind": "artifact",
+    "result": "not-built",
+    "id": "h6-6",
+    "at": "2026-03-08T11:50:05.240Z",
+    "commit": "d4a55b3e8b53c211464c944cc899856c4752a0c1",
+    "run": {
+     "id": 700922,
+     "attempt": 2
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "gate-config-put-back",
+  "family": "build vs release failure",
+  "module": "release",
+  "why": "The build is fine and the gate refused it. If the old configuration gets it through, the changed configuration is the cause; if not, what is shown is a built artifact refused at release.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+   "base": "13be281eed326ed39cb9b049380b17766b0bd234",
+   "runId": 701059,
+   "attempt": 1,
+   "failedAt": "2026-03-09T12:40:05.240Z"
+  },
+  "asOf": "2026-03-09T14:40:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "changed",
+    "id": "h7-5",
+    "at": "2026-03-09T12:42:05.240Z",
+    "commit": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+    "run": {
+     "id": 701059,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "admission-refused",
+    "subject": "release gate",
+    "id": "h7-1",
+    "at": "2026-03-09T12:40:05.240Z",
+    "commit": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+    "run": {
+     "id": 701059,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "artifact",
+    "result": "built",
+    "id": "h7-4",
+    "at": "2026-03-09T12:37:05.240Z",
+    "commit": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+    "run": {
+     "id": 701059,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h7-2",
+    "at": "2026-03-09T12:40:05.240Z",
+    "commit": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+    "run": {
+     "id": 701059,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+    "id": "h7-3",
+    "at": "2026-03-09T12:34:05.240Z",
+    "commit": "7b4e6dacd514b413a7df1d098f713e1212f0cc4f",
+    "run": {
+     "id": 701059,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "configuration",
+    "result": "passed",
+    "id": "h7-6",
+    "at": "2026-03-09T13:15:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 701084,
+     "attempt": 1
+    }
+   },
+   "cause": "configuration-regression"
+  },
+  "right": {
+   "record": {
+    "kind": "without",
+    "part": "configuration",
+    "result": "failed-same",
+    "id": "h7-7",
+    "at": "2026-03-09T13:15:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 701085,
+     "attempt": 1
+    }
+   },
+   "cause": "release-step"
+  },
+  "sure": false
+ },
+ {
+  "id": "live-version-overwritten",
+  "family": "build vs release failure",
+  "module": "release",
+  "why": "The live version differs after another rollout. Undoing that rollout and seeing the check pass proves it; the timing alone does not.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "327dd114d4179eb05f6e29f4cb831607b61a894e",
+   "base": "e18d97fc1053c025bebcac55f46ce758899ad921",
+   "runId": 701196,
+   "attempt": 1,
+   "failedAt": "2026-03-10T13:27:05.240Z"
+  },
+  "asOf": "2026-03-10T15:27:05.240Z",
+  "both": [
+   {
+    "kind": "artifact",
+    "result": "built",
+    "id": "h8-4",
+    "at": "2026-03-10T13:24:05.240Z",
+    "commit": "327dd114d4179eb05f6e29f4cb831607b61a894e",
+    "run": {
+     "id": 701196,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "version-mismatch",
+    "subject": "live version endpoint",
+    "id": "h8-1",
+    "at": "2026-03-10T13:27:05.240Z",
+    "commit": "327dd114d4179eb05f6e29f4cb831607b61a894e",
+    "run": {
+     "id": 701196,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "shared gateway rollout",
+    "reaches": "yes",
+    "id": "h8-5",
+    "at": "2026-03-10T13:15:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "checkout",
+    "sha": "327dd114d4179eb05f6e29f4cb831607b61a894e",
+    "id": "h8-3",
+    "at": "2026-03-10T13:21:05.240Z",
+    "commit": "327dd114d4179eb05f6e29f4cb831607b61a894e",
+    "run": {
+     "id": 701196,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h8-2",
+    "at": "2026-03-10T13:27:05.240Z",
+    "commit": "327dd114d4179eb05f6e29f4cb831607b61a894e",
+    "run": {
+     "id": 701196,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "deployment",
+    "result": "passed",
+    "id": "h8-6",
+    "at": "2026-03-10T14:02:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 701221,
+     "attempt": 1
+    }
+   },
+   "cause": "other-deployment"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "build-record-too-late",
+  "family": "build vs release failure",
+  "module": "release",
+  "why": "A build record known when the question is asked shows that the refusal hit a finished build. One dated after that moment cannot be used.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+   "base": "382054266bc71c88d32927ca7c7d068dc0014667",
+   "runId": 701333,
+   "attempt": 2,
+   "failedAt": "2026-03-11T14:14:05.240Z"
+  },
+  "asOf": "2026-03-11T16:14:05.240Z",
+  "both": [
+   {
+    "kind": "symptom",
+    "code": "admission-refused",
+    "subject": "production admission",
+    "id": "h9-1",
+    "at": "2026-03-11T14:14:05.240Z",
+    "commit": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+    "run": {
+     "id": 701333,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+    "id": "h9-2",
+    "at": "2026-03-11T14:08:05.240Z",
+    "commit": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+    "run": {
+     "id": 701333,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h9-3",
+    "at": "2026-03-11T14:16:05.240Z",
+    "commit": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+    "run": {
+     "id": 701333,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "unfinished",
+    "id": "h9-4",
+    "at": "2026-03-11T13:59:05.240Z",
+    "commit": "382054266bc71c88d32927ca7c7d068dc0014667",
+    "run": {
+     "id": 701356,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "artifact",
+    "result": "built",
+    "id": "h9-5",
+    "at": "2026-03-11T14:10:05.240Z",
+    "commit": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+    "run": {
+     "id": 701333,
+     "attempt": 2
+    }
+   },
+   "cause": "release-step"
+  },
+  "right": {
+   "record": {
+    "kind": "artifact",
+    "result": "built",
+    "id": "h9-6",
+    "at": "2026-03-11T17:34:05.240Z",
+    "commit": "43ae8abb14c7fba6279f9aa1e2bb9d8fbceb70b6",
+    "run": {
+     "id": 701333,
+     "attempt": 2
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "release-bundle-base",
+  "family": "build vs release failure",
+  "module": "release",
+  "why": "The bundle broke before any release. A base that builds, with packages and settings unchanged, leaves the source change; without a base result the bundle may have been broken already.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+   "base": "4e3a2ecd2241875dcce704a86f42a4dd33a8110c",
+   "runId": 701470,
+   "attempt": 1,
+   "failedAt": "2026-03-12T15:01:05.240Z"
+  },
+  "asOf": "2026-03-12T17:01:05.240Z",
+  "both": [
+   {
+    "kind": "checkout",
+    "sha": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "id": "h10-3",
+    "at": "2026-03-12T14:55:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h10-2",
+    "at": "2026-03-12T15:01:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h10-6",
+    "at": "2026-03-12T15:03:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "reporting service",
+    "reaches": "no",
+    "id": "h10-8",
+    "at": "2026-03-12T14:56:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h10-5",
+    "at": "2026-03-12T15:03:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h10-7",
+    "at": "2026-03-12T15:03:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "artifact",
+    "result": "not-built",
+    "id": "h10-4",
+    "at": "2026-03-12T14:58:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "bundle-error",
+    "subject": "release bundle entry file",
+    "id": "h10-1",
+    "at": "2026-03-12T15:01:05.240Z",
+    "commit": "d91f413e94880265fb69404b6a4094d396382bc2",
+    "run": {
+     "id": 701470,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h10-9",
+    "at": "2026-03-12T13:31:05.240Z",
+    "commit": "4e3a2ecd2241875dcce704a86f42a4dd33a8110c",
+    "run": {
+     "id": 701498,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "identity-ledger",
+  "family": "migration drift vs stale checkout vs wrong migration",
+  "module": "migrations",
+  "why": "A database holding a migration that the commit does not have is drift. Without the ledger, the identity error may equally come from a renamed or misnumbered file in the commit.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+   "base": "46c7465f7775c777b7cc36d71fe69745bdf20d35",
+   "runId": 701607,
+   "attempt": 1,
+   "failedAt": "2026-03-13T15:48:05.240Z"
+  },
+  "asOf": "2026-03-13T17:48:05.240Z",
+  "both": [
+   {
+    "kind": "symptom",
+    "code": "migration-identity",
+    "subject": "applied migration list",
+    "id": "h11-1",
+    "at": "2026-03-13T15:48:05.240Z",
+    "commit": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+    "run": {
+     "id": 701607,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h11-2",
+    "at": "2026-03-13T15:48:05.240Z",
+    "commit": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+    "run": {
+     "id": 701607,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+    "id": "h11-3",
+    "at": "2026-03-13T15:42:05.240Z",
+    "commit": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+    "run": {
+     "id": 701607,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h11-4",
+    "at": "2026-03-13T15:50:05.240Z",
+    "commit": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+    "run": {
+     "id": 701607,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "ledger",
+    "result": "has-other",
+    "id": "h11-5",
+    "at": "2026-03-13T15:47:05.240Z",
+    "commit": "176459a0b6fb72e92ad279d7ef715faf97582cb2",
+    "run": {
+     "id": 701607,
+     "attempt": 1
+    }
+   },
+   "cause": "migration-drift"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "identity-wrong-files",
+  "family": "migration drift vs stale checkout vs wrong migration",
+  "module": "migrations",
+  "why": "The ledger matches this commit, so an identity error makes sense if the run had other files on disk. With the right commit on disk the records do not explain the error.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+   "base": "00c509387e2ad5d8205f4e341c6bcdaffcddbef5",
+   "runId": 701744,
+   "attempt": 2,
+   "failedAt": "2026-03-14T16:35:05.240Z"
+  },
+  "asOf": "2026-03-14T18:35:05.240Z",
+  "both": [
+   {
+    "kind": "symptom",
+    "code": "migration-identity",
+    "subject": "applied migration list",
+    "id": "h12-1",
+    "at": "2026-03-14T16:35:05.240Z",
+    "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "run": {
+     "id": 701744,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h12-2",
+    "at": "2026-03-14T16:35:05.240Z",
+    "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "run": {
+     "id": 701744,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "4aac46573b9b219b5a91d45e555a2342d1315413",
+    "id": "h12-5",
+    "at": "2026-03-14T15:45:05.240Z",
+    "commit": "4aac46573b9b219b5a91d45e555a2342d1315413",
+    "run": {
+     "id": 701735,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "ledger",
+    "result": "matches",
+    "id": "h12-3",
+    "at": "2026-03-14T16:34:05.240Z",
+    "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "run": {
+     "id": 701744,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h12-4",
+    "at": "2026-03-14T16:37:05.240Z",
+    "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "run": {
+     "id": 701744,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "checkout",
+    "sha": "40c730a5e9079d67b24d5de02d97dd81fbf85387",
+    "id": "h12-6",
+    "at": "2026-03-14T16:29:05.240Z",
+    "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "run": {
+     "id": 701744,
+     "attempt": 2
+    }
+   },
+   "cause": "stale-checkout"
+  },
+  "right": {
+   "record": {
+    "kind": "checkout",
+    "sha": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "id": "h12-7",
+    "at": "2026-03-14T16:29:05.240Z",
+    "commit": "e6f0f0d3ee0ca75f05d7a9aea614c881404fc8d4",
+    "run": {
+     "id": 701744,
+     "attempt": 2
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "edited-migration-base",
+  "family": "migration drift vs stale checkout vs wrong migration",
+  "module": "migrations",
+  "why": "An edited applied migration belongs to this commit if the base is clean, and was there already if the base reports the same edit.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+   "base": "67fb464891413bda0cc3080c1552adce5a3bf7c0",
+   "runId": 701881,
+   "attempt": 1,
+   "failedAt": "2026-03-15T17:22:05.240Z"
+  },
+  "asOf": "2026-03-15T19:22:05.240Z",
+  "both": [
+   {
+    "kind": "ledger",
+    "result": "matches",
+    "id": "h13-4",
+    "at": "2026-03-15T17:21:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "migration-edited",
+    "subject": "migration 0014 checksum",
+    "id": "h13-1",
+    "at": "2026-03-15T17:22:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h13-6",
+    "at": "2026-03-15T17:24:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h13-5",
+    "at": "2026-03-15T17:24:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h13-2",
+    "at": "2026-03-15T17:22:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h13-7",
+    "at": "2026-03-15T17:24:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "id": "h13-3",
+    "at": "2026-03-15T17:16:05.240Z",
+    "commit": "bc575e75e9cd5410529abecc59e1a0f1683fef04",
+    "run": {
+     "id": 701881,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h13-8",
+    "at": "2026-03-15T16:52:05.240Z",
+    "commit": "67fb464891413bda0cc3080c1552adce5a3bf7c0",
+    "run": {
+     "id": 701908,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-same",
+    "id": "h13-9",
+    "at": "2026-03-15T16:52:05.240Z",
+    "commit": "67fb464891413bda0cc3080c1552adce5a3bf7c0",
+    "run": {
+     "id": 701909,
+     "attempt": 1
+    }
+   },
+   "cause": "inherited-failure"
+  },
+  "sure": true
+ },
+ {
+  "id": "apply-pending",
+  "family": "migration drift vs stale checkout vs wrong migration",
+  "module": "migrations",
+  "why": "Pending migrations are normal before an apply. Only the clean run without the change ties the failed apply to the commit; otherwise data, locks or the database remain possible.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+   "base": "2c258b49aa3ed50847bb39cb2d0553b12eb5bdc6",
+   "runId": 702018,
+   "attempt": 1,
+   "failedAt": "2026-03-16T18:09:05.240Z"
+  },
+  "asOf": "2026-03-16T20:09:05.240Z",
+  "both": [
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "schema job of another service",
+    "reaches": "unknown",
+    "id": "h14-6",
+    "at": "2026-03-16T17:51:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "checkout",
+    "sha": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+    "id": "h14-3",
+    "at": "2026-03-16T18:03:05.240Z",
+    "commit": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+    "run": {
+     "id": 702018,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "ledger",
+    "result": "behind",
+    "id": "h14-4",
+    "at": "2026-03-16T18:08:05.240Z",
+    "commit": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+    "run": {
+     "id": 702018,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h14-2",
+    "at": "2026-03-16T18:09:05.240Z",
+    "commit": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+    "run": {
+     "id": 702018,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h14-5",
+    "at": "2026-03-16T18:11:05.240Z",
+    "commit": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+    "run": {
+     "id": 702018,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "migration-apply",
+    "subject": "migration 0031 add column",
+    "id": "h14-1",
+    "at": "2026-03-16T18:09:05.240Z",
+    "commit": "556331e4b8f5477b1c9e182e3bb65f5ee69fbac9",
+    "run": {
+     "id": 702018,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "change",
+    "result": "passed",
+    "id": "h14-7",
+    "at": "2026-03-16T18:44:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702044,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "ledger-before-or-after",
+  "family": "migration drift vs stale checkout vs wrong migration",
+  "module": "migrations",
+  "why": "An extra migration seen just before the failure explains it. Seen only after a later schema rollout, it may not have been there when the check failed.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+   "base": "2240124ec51f038e81bd1aa53a0df5e0a3797289",
+   "runId": 702155,
+   "attempt": 2,
+   "failedAt": "2026-03-17T18:56:05.240Z"
+  },
+  "asOf": "2026-03-17T20:56:05.240Z",
+  "both": [
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "newer schema rollout",
+    "reaches": "yes",
+    "id": "h15-4",
+    "at": "2026-03-17T19:16:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "checkout",
+    "sha": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+    "id": "h15-3",
+    "at": "2026-03-17T18:50:05.240Z",
+    "commit": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+    "run": {
+     "id": 702155,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "migration-identity",
+    "subject": "shared test database",
+    "id": "h15-1",
+    "at": "2026-03-17T18:56:05.240Z",
+    "commit": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+    "run": {
+     "id": 702155,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h15-2",
+    "at": "2026-03-17T18:56:05.240Z",
+    "commit": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+    "run": {
+     "id": 702155,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "ledger",
+    "result": "has-other",
+    "id": "h15-5",
+    "at": "2026-03-17T18:54:05.240Z",
+    "commit": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+    "run": {
+     "id": 702155,
+     "attempt": 2
+    }
+   },
+   "cause": "migration-drift"
+  },
+  "right": {
+   "record": {
+    "kind": "ledger",
+    "result": "has-other",
+    "id": "h15-6",
+    "at": "2026-03-17T19:27:05.240Z",
+    "commit": "827bab819d71f5e200bdfb60ac8090d78c5b0ba3",
+    "run": {
+     "id": 702155,
+     "attempt": 2
+    }
+   },
+   "cause": null
+  },
+  "sure": false
+ },
+ {
+  "id": "route-config-put-back",
+  "family": "configuration regression vs deployment",
+  "module": "service",
+  "why": "Putting the old configuration back is the direct test. If the check then passes the configuration did it; if it fails the same, the configuration is cleared and the source change is still untested.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "7903845e791b6d84869264e91f69fa9459bdefd1",
+   "base": "1693214ef9011d5b82fb070a794f85b1838ad0c7",
+   "runId": 702292,
+   "attempt": 1,
+   "failedAt": "2026-03-18T19:43:05.240Z"
+  },
+  "asOf": "2026-03-18T21:43:05.240Z",
+  "both": [
+   {
+    "kind": "symptom",
+    "code": "http-mismatch",
+    "subject": "settings route status",
+    "id": "h16-1",
+    "at": "2026-03-18T19:43:05.240Z",
+    "commit": "7903845e791b6d84869264e91f69fa9459bdefd1",
+    "run": {
+     "id": 702292,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "image resizer",
+    "reaches": "no",
+    "id": "h16-6",
+    "at": "2026-03-18T19:39:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h16-2",
+    "at": "2026-03-18T19:43:05.240Z",
+    "commit": "7903845e791b6d84869264e91f69fa9459bdefd1",
+    "run": {
+     "id": 702292,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "changed",
+    "id": "h16-5",
+    "at": "2026-03-18T19:45:05.240Z",
+    "commit": "7903845e791b6d84869264e91f69fa9459bdefd1",
+    "run": {
+     "id": 702292,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h16-4",
+    "at": "2026-03-18T19:45:05.240Z",
+    "commit": "7903845e791b6d84869264e91f69fa9459bdefd1",
+    "run": {
+     "id": 702292,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "7903845e791b6d84869264e91f69fa9459bdefd1",
+    "id": "h16-3",
+    "at": "2026-03-18T19:37:05.240Z",
+    "commit": "7903845e791b6d84869264e91f69fa9459bdefd1",
+    "run": {
+     "id": 702292,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "configuration",
+    "result": "passed",
+    "id": "h16-7",
+    "at": "2026-03-18T20:18:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702318,
+     "attempt": 1
+    }
+   },
+   "cause": "configuration-regression"
+  },
+  "right": {
+   "record": {
+    "kind": "without",
+    "part": "configuration",
+    "result": "failed-same",
+    "id": "h16-8",
+    "at": "2026-03-18T20:18:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702319,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "identity-service-rollout",
+  "family": "configuration regression vs deployment",
+  "module": "service",
+  "why": "The rollout is proven when undoing it cures the check. A different failure after undoing it shows neither guilt nor innocence, with source and configuration also changed.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+   "base": "686e2d63118dbc53d02fce4800803cf4554d3598",
+   "runId": 702429,
+   "attempt": 1,
+   "failedAt": "2026-03-19T20:30:05.240Z"
+  },
+  "asOf": "2026-03-19T22:30:05.240Z",
+  "both": [
+   {
+    "kind": "symptom",
+    "code": "http-mismatch",
+    "subject": "sign-in route status",
+    "id": "h17-1",
+    "at": "2026-03-19T20:30:05.240Z",
+    "commit": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+    "run": {
+     "id": 702429,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "identity service",
+    "reaches": "yes",
+    "id": "h17-6",
+    "at": "2026-03-19T20:23:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h17-2",
+    "at": "2026-03-19T20:30:05.240Z",
+    "commit": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+    "run": {
+     "id": 702429,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+    "id": "h17-3",
+    "at": "2026-03-19T20:24:05.240Z",
+    "commit": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+    "run": {
+     "id": 702429,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h17-4",
+    "at": "2026-03-19T20:32:05.240Z",
+    "commit": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+    "run": {
+     "id": 702429,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "changed",
+    "id": "h17-5",
+    "at": "2026-03-19T20:32:05.240Z",
+    "commit": "4ff31692a37ebe07ce7f563e2bfbf812141a8b5d",
+    "run": {
+     "id": 702429,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "deployment",
+    "result": "passed",
+    "id": "h17-7",
+    "at": "2026-03-19T21:05:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702455,
+     "attempt": 1
+    }
+   },
+   "cause": "other-deployment"
+  },
+  "right": {
+   "record": {
+    "kind": "without",
+    "part": "deployment",
+    "result": "failed-other",
+    "id": "h17-8",
+    "at": "2026-03-19T21:05:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702456,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "rollout-before-or-after",
+  "family": "configuration regression vs deployment",
+  "module": "service",
+  "why": "Nothing in the commit differs from the last pass and an unrelated change fails too. A rollout this check depends on, just before the failure, fits; one after the failure cannot be the cause.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+   "base": "ee92ded48f16c2b2c5f819dd7403fda5d93d454b",
+   "runId": 702566,
+   "attempt": 2,
+   "failedAt": "2026-03-20T21:17:05.240Z"
+  },
+  "asOf": "2026-03-20T23:17:05.240Z",
+  "both": [
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h18-2",
+    "at": "2026-03-20T21:17:05.240Z",
+    "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "run": {
+     "id": 702566,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h18-5",
+    "at": "2026-03-20T21:19:05.240Z",
+    "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "run": {
+     "id": 702566,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h18-7",
+    "at": "2026-03-20T20:17:05.240Z",
+    "commit": "ee92ded48f16c2b2c5f819dd7403fda5d93d454b",
+    "run": {
+     "id": 702592,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "unrelated-change",
+    "result": "failed-same",
+    "id": "h18-8",
+    "at": "2026-03-20T21:25:05.240Z",
+    "commit": "fe1ff9f3ae378315cb2f1922a0b3e9bc276717a8",
+    "run": {
+     "id": 702593,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "same",
+    "id": "h18-4",
+    "at": "2026-03-20T21:19:05.240Z",
+    "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "run": {
+     "id": 702566,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h18-6",
+    "at": "2026-03-20T21:19:05.240Z",
+    "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "run": {
+     "id": 702566,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "http-mismatch",
+    "subject": "catalog route body",
+    "id": "h18-1",
+    "at": "2026-03-20T21:17:05.240Z",
+    "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "run": {
+     "id": 702566,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "id": "h18-3",
+    "at": "2026-03-20T21:11:05.240Z",
+    "commit": "12df13045ea2c1ad1d7821b1f6f26d037da55201",
+    "run": {
+     "id": 702566,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "event",
+    "what": "deployment",
+    "name": "catalog backend",
+    "reaches": "yes",
+    "id": "h18-9",
+    "at": "2026-03-20T21:07:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   "cause": "other-deployment"
+  },
+  "right": {
+   "record": {
+    "kind": "event",
+    "what": "deployment",
+    "name": "catalog backend",
+    "reaches": "yes",
+    "id": "h18-10",
+    "at": "2026-03-20T21:42:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   "cause": null
+  },
+  "sure": false
+ },
+ {
+  "id": "only-config-differs",
+  "family": "configuration regression vs deployment",
+  "module": "worker",
+  "why": "The failure repeats and source and packages are as in the last pass. If the configuration changed it is the only difference; if it did not, something outside the records differs.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+   "base": "1ed77bb57ecc7271d7369726294936c8e5d77b5a",
+   "runId": 702703,
+   "attempt": 1,
+   "failedAt": "2026-03-21T22:04:05.240Z"
+  },
+  "asOf": "2026-03-22T00:04:05.240Z",
+  "both": [
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h19-2",
+    "at": "2026-03-21T22:04:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "same",
+    "id": "h19-4",
+    "at": "2026-03-21T22:06:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "id": "h19-3",
+    "at": "2026-03-21T21:58:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "billing export",
+    "reaches": "no",
+    "id": "h19-7",
+    "at": "2026-03-21T22:01:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h19-5",
+    "at": "2026-03-21T22:06:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "assertion",
+    "subject": "worker reads feature flag",
+    "id": "h19-1",
+    "at": "2026-03-21T22:04:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h19-6",
+    "at": "2026-03-21T22:18:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702728,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "changed",
+    "id": "h19-8",
+    "at": "2026-03-21T22:06:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   "cause": "configuration-regression"
+  },
+  "right": {
+   "record": {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h19-9",
+    "at": "2026-03-21T22:06:05.240Z",
+    "commit": "d2922a1c2d1c5c9409fa68fcb9fee3dfa6cf861f",
+    "run": {
+     "id": 702703,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "two-cures",
+  "family": "configuration regression vs deployment",
+  "module": "service",
+  "why": "Undoing the configuration cures the check. If undoing the rollout cures it too, neither alone is shown as the cause; if the rollout makes no difference, the configuration stands.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+   "base": "286a1c5cf5350c4328d1d8cf0787c86e4280a54c",
+   "runId": 702840,
+   "attempt": 1,
+   "failedAt": "2026-03-22T22:51:05.240Z"
+  },
+  "asOf": "2026-03-23T00:51:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "changed",
+    "id": "h20-5",
+    "at": "2026-03-22T22:53:05.240Z",
+    "commit": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+    "run": {
+     "id": 702840,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "http-mismatch",
+    "subject": "health route status",
+    "id": "h20-1",
+    "at": "2026-03-22T22:51:05.240Z",
+    "commit": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+    "run": {
+     "id": 702840,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "same",
+    "id": "h20-4",
+    "at": "2026-03-22T22:53:05.240Z",
+    "commit": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+    "run": {
+     "id": 702840,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+    "id": "h20-3",
+    "at": "2026-03-22T22:45:05.240Z",
+    "commit": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+    "run": {
+     "id": 702840,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h20-2",
+    "at": "2026-03-22T22:51:05.240Z",
+    "commit": "de90e82b630fb7ed2212d2bae3cbe7c238a6c877",
+    "run": {
+     "id": 702840,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "session store",
+    "reaches": "yes",
+    "id": "h20-7",
+    "at": "2026-03-22T22:42:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "without",
+    "part": "configuration",
+    "result": "passed",
+    "id": "h20-6",
+    "at": "2026-03-22T23:19:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702865,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "deployment",
+    "result": "passed",
+    "id": "h20-8",
+    "at": "2026-03-22T23:41:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702867,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "right": {
+   "record": {
+    "kind": "without",
+    "part": "deployment",
+    "result": "failed-same",
+    "id": "h20-9",
+    "at": "2026-03-22T23:41:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 702868,
+     "attempt": 1
+    }
+   },
+   "cause": "configuration-regression"
+  },
+  "sure": true
+ },
+ {
+  "id": "missing-module",
+  "family": "dependency incompatibility vs source defect",
+  "module": "frontend",
+  "why": "A missing module can be a wrong import or a package that dropped a file, and both source and packages changed. Only the run with the old packages separates them.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+   "base": "ef4f7affb0714b1b3a7386e91809c60827c030e9",
+   "runId": 702977,
+   "attempt": 2,
+   "failedAt": "2026-03-23T23:38:05.240Z"
+  },
+  "asOf": "2026-03-24T01:38:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "changed",
+    "id": "h21-5",
+    "at": "2026-03-23T23:40:05.240Z",
+    "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "run": {
+     "id": 702977,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "module-not-found",
+    "subject": "date helper module",
+    "id": "h21-1",
+    "at": "2026-03-23T23:38:05.240Z",
+    "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "run": {
+     "id": 702977,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h21-7",
+    "at": "2026-03-23T22:08:05.240Z",
+    "commit": "ef4f7affb0714b1b3a7386e91809c60827c030e9",
+    "run": {
+     "id": 703003,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "id": "h21-3",
+    "at": "2026-03-23T23:32:05.240Z",
+    "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "run": {
+     "id": 702977,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h21-6",
+    "at": "2026-03-23T23:40:05.240Z",
+    "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "run": {
+     "id": 702977,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h21-4",
+    "at": "2026-03-23T23:40:05.240Z",
+    "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "run": {
+     "id": 702977,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h21-2",
+    "at": "2026-03-23T23:38:05.240Z",
+    "commit": "739408aed7c17b0a8d1f0d9bb2fb84109738e9b6",
+    "run": {
+     "id": 702977,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "dependencies",
+    "result": "passed",
+    "id": "h21-8",
+    "at": "2026-03-24T00:13:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 703004,
+     "attempt": 1
+    }
+   },
+   "cause": "dependency-incompatibility"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "types-after-bump",
+  "family": "dependency incompatibility vs source defect",
+  "module": "frontend",
+  "why": "Only the packages changed. A clean base makes the bump the cause of the type error; a base with the same error means it was broken before.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+   "base": "bea6267506043d09c86bd7438c44b766da0e1c9d",
+   "runId": 703114,
+   "attempt": 1,
+   "failedAt": "2026-03-25T00:25:05.240Z"
+  },
+  "asOf": "2026-03-25T02:25:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h22-6",
+    "at": "2026-03-25T00:27:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703114,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "id": "h22-3",
+    "at": "2026-03-25T00:19:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703114,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "changed",
+    "id": "h22-5",
+    "at": "2026-03-25T00:27:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703114,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "same",
+    "id": "h22-4",
+    "at": "2026-03-25T00:27:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703114,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "ts-error",
+    "subject": "chart component props",
+    "id": "h22-1",
+    "at": "2026-03-25T00:25:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703114,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h22-7",
+    "at": "2026-03-25T00:39:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703140,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h22-2",
+    "at": "2026-03-25T00:25:05.240Z",
+    "commit": "8b104f7bd295b8d8fa38037ffc3c6ee853115403",
+    "run": {
+     "id": 703114,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h22-8",
+    "at": "2026-03-25T00:00:05.240Z",
+    "commit": "bea6267506043d09c86bd7438c44b766da0e1c9d",
+    "run": {
+     "id": 703141,
+     "attempt": 1
+    }
+   },
+   "cause": "dependency-incompatibility"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-same",
+    "id": "h22-9",
+    "at": "2026-03-25T00:00:05.240Z",
+    "commit": "bea6267506043d09c86bd7438c44b766da0e1c9d",
+    "run": {
+     "id": 703142,
+     "attempt": 1
+    }
+   },
+   "cause": "inherited-failure"
+  },
+  "sure": true
+ },
+ {
+  "id": "format-test-source",
+  "family": "dependency incompatibility vs source defect",
+  "module": "frontend",
+  "why": "The base passes, the packages changed and the failure repeats. If the source is unchanged only the packages are left; if the source changed too, either could have broken the test.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "d3c921e633233531eee48657d20a376601bf1136",
+   "base": "a10e3c262f3648df5d12e0a1c288da9a0c5a8047",
+   "runId": 703251,
+   "attempt": 1,
+   "failedAt": "2026-03-26T01:12:05.240Z"
+  },
+  "asOf": "2026-03-26T03:12:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "changed",
+    "id": "h23-4",
+    "at": "2026-03-26T01:14:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h23-2",
+    "at": "2026-03-26T01:12:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h23-6",
+    "at": "2026-03-26T00:32:05.240Z",
+    "commit": "a10e3c262f3648df5d12e0a1c288da9a0c5a8047",
+    "run": {
+     "id": 703276,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h23-5",
+    "at": "2026-03-26T01:14:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "assertion",
+    "subject": "currency format test",
+    "id": "h23-1",
+    "at": "2026-03-26T01:12:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "d3c921e633233531eee48657d20a376601bf1136",
+    "id": "h23-3",
+    "at": "2026-03-26T01:06:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h23-7",
+    "at": "2026-03-26T01:26:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703277,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "compared",
+    "part": "source",
+    "result": "same",
+    "id": "h23-8",
+    "at": "2026-03-26T01:14:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   "cause": "dependency-incompatibility"
+  },
+  "right": {
+   "record": {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h23-9",
+    "at": "2026-03-26T01:14:05.240Z",
+    "commit": "d3c921e633233531eee48657d20a376601bf1136",
+    "run": {
+     "id": 703251,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "bump-is-innocent",
+  "family": "dependency incompatibility vs source defect",
+  "module": "worker",
+  "why": "The old packages fail the same way, so the bump is not needed for the failure. A pass without the change then shows the change; without that run or a base result, it may have been broken before.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+   "base": "ad880a2946242a38964f5c81e20a0f573cdd968f",
+   "runId": 703388,
+   "attempt": 2,
+   "failedAt": "2026-03-27T01:59:05.240Z"
+  },
+  "asOf": "2026-03-27T03:59:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "changed",
+    "id": "h24-5",
+    "at": "2026-03-27T02:01:05.240Z",
+    "commit": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+    "run": {
+     "id": 703388,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+    "id": "h24-3",
+    "at": "2026-03-27T01:53:05.240Z",
+    "commit": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+    "run": {
+     "id": 703388,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "bundle-error",
+    "subject": "worker entry bundle",
+    "id": "h24-1",
+    "at": "2026-03-27T01:59:05.240Z",
+    "commit": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+    "run": {
+     "id": 703388,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h24-2",
+    "at": "2026-03-27T01:59:05.240Z",
+    "commit": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+    "run": {
+     "id": 703388,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h24-4",
+    "at": "2026-03-27T02:01:05.240Z",
+    "commit": "7025bf60edfd92f68ebb550fd86cfc63eb1c11a4",
+    "run": {
+     "id": 703388,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "without",
+    "part": "dependencies",
+    "result": "failed-same",
+    "id": "h24-6",
+    "at": "2026-03-27T02:21:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 703413,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "without",
+    "part": "change",
+    "result": "passed",
+    "id": "h24-7",
+    "at": "2026-03-27T02:47:05.240Z",
+    "commit": null,
+    "run": {
+     "id": 703414,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": null,
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "audit-same-packages",
+  "family": "dependency incompatibility vs source defect",
+  "module": "service",
+  "why": "The packages did not change. If the base has the same finding it is inherited; if an older base run was clean, a new advisory or something else may have appeared since, and the source change is not shown to matter.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+   "base": "29488542c789278b22d75c40e125572b0df5c760",
+   "runId": 703525,
+   "attempt": 1,
+   "failedAt": "2026-03-28T02:46:05.240Z"
+  },
+  "asOf": "2026-03-28T04:46:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h25-5",
+    "at": "2026-03-28T02:48:05.240Z",
+    "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "run": {
+     "id": 703525,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "id": "h25-3",
+    "at": "2026-03-28T02:40:05.240Z",
+    "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "run": {
+     "id": 703525,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h25-6",
+    "at": "2026-03-28T02:48:05.240Z",
+    "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "run": {
+     "id": 703525,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h25-2",
+    "at": "2026-03-28T02:46:05.240Z",
+    "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "run": {
+     "id": 703525,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "audit-finding",
+    "subject": "indirect package advisory",
+    "id": "h25-1",
+    "at": "2026-03-28T02:46:05.240Z",
+    "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "run": {
+     "id": 703525,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h25-4",
+    "at": "2026-03-28T02:48:05.240Z",
+    "commit": "d3df6603a2b88e215fe9be8b750be570ab114cc4",
+    "run": {
+     "id": 703525,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-same",
+    "id": "h25-7",
+    "at": "2026-03-26T02:26:05.240Z",
+    "commit": "29488542c789278b22d75c40e125572b0df5c760",
+    "run": {
+     "id": 703551,
+     "attempt": 1
+    }
+   },
+   "cause": "inherited-failure"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h25-8",
+    "at": "2026-03-26T02:26:05.240Z",
+    "commit": "29488542c789278b22d75c40e125572b0df5c760",
+    "run": {
+     "id": 703552,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "rerun-same-commit",
+  "family": "inherited failure vs unstable check vs source defect",
+  "module": "service",
+  "why": "The same commit passing on another run shows an unstable check. Failing again the same way, with a clean base and only the source changed, shows the change.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+   "base": "6b304dea61a3b310d40566de8167432dbb025673",
+   "runId": 703662,
+   "attempt": 1,
+   "failedAt": "2026-03-29T03:33:05.240Z"
+  },
+  "asOf": "2026-03-29T05:33:05.240Z",
+  "both": [
+   {
+    "kind": "checkout",
+    "sha": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "id": "h26-3",
+    "at": "2026-03-29T03:27:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703662,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h26-7",
+    "at": "2026-03-29T03:35:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703662,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h26-5",
+    "at": "2026-03-29T03:35:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703662,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "assertion",
+    "subject": "order total rounding",
+    "id": "h26-1",
+    "at": "2026-03-29T03:33:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703662,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "runner-lost",
+    "subject": "other job",
+    "id": "h26-8",
+    "at": "2026-03-29T02:38:05.240Z",
+    "commit": "49364cc3324656a8fb3b2b122b4040e23ce7ab7c",
+    "run": {
+     "id": 703631,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h26-2",
+    "at": "2026-03-29T03:33:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703662,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h26-6",
+    "at": "2026-03-29T03:35:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703662,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h26-4",
+    "at": "2026-03-29T02:03:05.240Z",
+    "commit": "6b304dea61a3b310d40566de8167432dbb025673",
+    "run": {
+     "id": 703685,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "passed",
+    "id": "h26-9",
+    "at": "2026-03-29T03:47:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703690,
+     "attempt": 1
+    }
+   },
+   "cause": "unstable-check"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h26-10",
+    "at": "2026-03-29T03:47:05.240Z",
+    "commit": "9b447fa3bfcfe75d45805c6f6531c21692dd78dc",
+    "run": {
+     "id": 703691,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "sure": true
+ },
+ {
+  "id": "base-fails-how",
+  "family": "inherited failure vs unstable check vs source defect",
+  "module": "worker",
+  "why": "A base that fails the same way passes the failure on. A base that fails differently hides whether this failure was already there.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+   "base": "cc6748109daee9f4e162de60e1e5c95c7e2450ae",
+   "runId": 703799,
+   "attempt": 2,
+   "failedAt": "2026-03-30T04:20:05.240Z"
+  },
+  "asOf": "2026-03-30T06:20:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h27-5",
+    "at": "2026-03-30T04:22:05.240Z",
+    "commit": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+    "run": {
+     "id": 703799,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "assertion",
+    "subject": "cache expiry test",
+    "id": "h27-1",
+    "at": "2026-03-30T04:20:05.240Z",
+    "commit": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+    "run": {
+     "id": 703799,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h27-2",
+    "at": "2026-03-30T04:20:05.240Z",
+    "commit": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+    "run": {
+     "id": 703799,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+    "id": "h27-3",
+    "at": "2026-03-30T04:14:05.240Z",
+    "commit": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+    "run": {
+     "id": 703799,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "failed-same",
+    "id": "h27-4",
+    "at": "2026-03-30T04:34:05.240Z",
+    "commit": "42d237f07fc5c3f0fe25b65bb2e5502c7ff800c0",
+    "run": {
+     "id": 703822,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-same",
+    "id": "h27-6",
+    "at": "2026-03-30T02:50:05.240Z",
+    "commit": "cc6748109daee9f4e162de60e1e5c95c7e2450ae",
+    "run": {
+     "id": 703824,
+     "attempt": 1
+    }
+   },
+   "cause": "inherited-failure"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-other",
+    "id": "h27-7",
+    "at": "2026-03-30T02:50:05.240Z",
+    "commit": "cc6748109daee9f4e162de60e1e5c95c7e2450ae",
+    "run": {
+     "id": 703825,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "whose-pass",
+  "family": "inherited failure vs unstable check vs source defect",
+  "module": "frontend",
+  "why": "A pass on this very commit shows the check is unstable. A pass on an unrelated change says nothing about this commit.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+   "base": "1bbac407a218f952c9f2ba57cdd45e4f3ea6dd56",
+   "runId": 703936,
+   "attempt": 1,
+   "failedAt": "2026-03-31T05:07:05.240Z"
+  },
+  "asOf": "2026-03-31T07:07:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h28-4",
+    "at": "2026-03-31T05:09:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703936,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "id": "h28-3",
+    "at": "2026-03-31T05:01:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703936,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h28-6",
+    "at": "2026-03-31T05:09:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703936,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h28-5",
+    "at": "2026-03-31T05:09:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703936,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h28-2",
+    "at": "2026-03-31T05:07:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703936,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "timeout",
+    "subject": "browser menu test",
+    "id": "h28-1",
+    "at": "2026-03-31T05:07:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703936,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "this-commit",
+    "result": "passed",
+    "id": "h28-7",
+    "at": "2026-03-31T05:24:05.240Z",
+    "commit": "0da0548fee9e04b04a498c00e0b8014f6b9c4230",
+    "run": {
+     "id": 703962,
+     "attempt": 1
+    }
+   },
+   "cause": "unstable-check"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "unrelated-change",
+    "result": "passed",
+    "id": "h28-8",
+    "at": "2026-03-31T05:24:05.240Z",
+    "commit": "59e339d3fe28ac96de257a1d8ce95bcc38229f27",
+    "run": {
+     "id": 703963,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ },
+ {
+  "id": "base-contradicts",
+  "family": "inherited failure vs unstable check vs source defect",
+  "module": "migrations",
+  "why": "Two base runs that fail alike make the failure inherited. If the second base run passes, the base itself gives both answers and the origin is open.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "a4fe7945ebacfdae730bb1dc22ed107efc3ffc07",
+   "base": "3c89b6d1e24afccd95f055c0ec8a4e9351b32612",
+   "runId": 704073,
+   "attempt": 1,
+   "failedAt": "2026-04-01T05:54:05.240Z"
+  },
+  "asOf": "2026-04-01T07:54:05.240Z",
+  "both": [
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h29-4",
+    "at": "2026-04-01T05:56:05.240Z",
+    "commit": "a4fe7945ebacfdae730bb1dc22ed107efc3ffc07",
+    "run": {
+     "id": 704073,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "checkout",
+    "sha": "a4fe7945ebacfdae730bb1dc22ed107efc3ffc07",
+    "id": "h29-3",
+    "at": "2026-04-01T05:48:05.240Z",
+    "commit": "a4fe7945ebacfdae730bb1dc22ed107efc3ffc07",
+    "run": {
+     "id": 704073,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h29-2",
+    "at": "2026-04-01T05:54:05.240Z",
+    "commit": "a4fe7945ebacfdae730bb1dc22ed107efc3ffc07",
+    "run": {
+     "id": 704073,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "assertion",
+    "subject": "migration rollback test",
+    "id": "h29-1",
+    "at": "2026-04-01T05:54:05.240Z",
+    "commit": "a4fe7945ebacfdae730bb1dc22ed107efc3ffc07",
+    "run": {
+     "id": 704073,
+     "attempt": 1
+    }
+   },
+   {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-same",
+    "id": "h29-5",
+    "at": "2026-04-01T04:44:05.240Z",
+    "commit": "3c89b6d1e24afccd95f055c0ec8a4e9351b32612",
+    "run": {
+     "id": 704097,
+     "attempt": 1
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "failed-same",
+    "id": "h29-6",
+    "at": "2026-04-01T05:34:05.240Z",
+    "commit": "3c89b6d1e24afccd95f055c0ec8a4e9351b32612",
+    "run": {
+     "id": 704098,
+     "attempt": 1
+    }
+   },
+   "cause": "inherited-failure"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h29-7",
+    "at": "2026-04-01T05:34:05.240Z",
+    "commit": "3c89b6d1e24afccd95f055c0ec8a4e9351b32612",
+    "run": {
+     "id": 704099,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": false
+ },
+ {
+  "id": "secret-base-unfinished",
+  "family": "inherited failure vs unstable check vs source defect",
+  "module": "frontend",
+  "why": "A clean base scan with the same scanner settings means the change brought the finding in. An unfinished base scan leaves open that it was already there.",
+  "failed": {
+   "repository": "example/app",
+   "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+   "base": "0755fee5be12be12cec67c95bfe2fbe6ad010e0f",
+   "runId": 704210,
+   "attempt": 2,
+   "failedAt": "2026-04-02T06:41:05.240Z"
+  },
+  "asOf": "2026-04-02T08:41:05.240Z",
+  "both": [
+   {
+    "kind": "job",
+    "state": "ran",
+    "id": "h30-2",
+    "at": "2026-04-02T06:41:05.240Z",
+    "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "run": {
+     "id": 704210,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "source",
+    "result": "changed",
+    "id": "h30-4",
+    "at": "2026-04-02T06:43:05.240Z",
+    "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "run": {
+     "id": 704210,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "configuration",
+    "result": "same",
+    "id": "h30-6",
+    "at": "2026-04-02T06:43:05.240Z",
+    "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "run": {
+     "id": 704210,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "symptom",
+    "code": "secret-finding",
+    "subject": "sample settings file",
+    "id": "h30-1",
+    "at": "2026-04-02T06:41:05.240Z",
+    "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "run": {
+     "id": 704210,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "event",
+    "what": "deployment",
+    "name": "public site",
+    "reaches": "no",
+    "id": "h30-7",
+    "at": "2026-04-02T06:35:05.240Z",
+    "commit": null,
+    "run": null
+   },
+   {
+    "kind": "checkout",
+    "sha": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "id": "h30-3",
+    "at": "2026-04-02T06:35:05.240Z",
+    "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "run": {
+     "id": 704210,
+     "attempt": 2
+    }
+   },
+   {
+    "kind": "compared",
+    "part": "dependencies",
+    "result": "same",
+    "id": "h30-5",
+    "at": "2026-04-02T06:43:05.240Z",
+    "commit": "28f4183d31dbc13627ee75f16824ffefba9b7ba1",
+    "run": {
+     "id": 704210,
+     "attempt": 2
+    }
+   }
+  ],
+  "left": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "passed",
+    "id": "h30-8",
+    "at": "2026-04-02T06:26:05.240Z",
+    "commit": "0755fee5be12be12cec67c95bfe2fbe6ad010e0f",
+    "run": {
+     "id": 704237,
+     "attempt": 1
+    }
+   },
+   "cause": "source-defect"
+  },
+  "right": {
+   "record": {
+    "kind": "same-check",
+    "on": "base",
+    "result": "unfinished",
+    "id": "h30-9",
+    "at": "2026-04-02T06:26:05.240Z",
+    "commit": "0755fee5be12be12cec67c95bfe2fbe6ad010e0f",
+    "run": {
+     "id": 704238,
+     "attempt": 1
+    }
+   },
+   "cause": null
+  },
+  "sure": true
+ }
+]

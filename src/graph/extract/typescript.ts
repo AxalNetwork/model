@@ -799,16 +799,41 @@ export function extractTypeScript(text: string, language: string, listener: List
     visit(node);
     return { text, map };
   }
+  /** What `prepare` or `exec` is called on, by the constant that holds the text. */
+  let runners: Map<ts.Symbol, Set<string>> | null = null;
+  const written = (call: ts.Node): string | null => (ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression) && /^(?:prepare|exec)$/.test(call.expression.name.text) ? call.expression.expression.getText(source).replace(/\s+/g, '').slice(0, 80) : null);
+  /** Follows `a ? 'SELECT …' : 'SELECT …'` and `const text = 'SELECT …'` to the one binding that runs it. Two bindings give none. */
+  function runsOn(node: ts.Expression): string | null {
+    let from: ts.Node = node;
+    let parent = node.parent;
+    while (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent) || (ts.isConditionalExpression(parent) && parent.condition !== from)) { from = parent; parent = parent.parent; }
+    const direct = written(parent);
+    if (direct !== null) return (parent as ts.CallExpression).arguments[0] === from ? direct : null;
+    if (!ts.isVariableDeclaration(parent) || !ts.isIdentifier(parent.name) || !(ts.getCombinedNodeFlags(parent) & ts.NodeFlags.Const)) return null;
+    if (!runners) {
+      const found = new Map<ts.Symbol, Set<string>>();
+      const visit = (one: ts.Node): void => {
+        const on = written(one);
+        const first = on === null ? undefined : unwrap((one as ts.CallExpression).arguments[0]);
+        const symbol = first && ts.isIdentifier(first) ? checker.getSymbolAtLocation(first) : undefined;
+        if (symbol) found.set(symbol, (found.get(symbol) ?? new Set()).add(on!));
+        ts.forEachChild(one, visit);
+      };
+      visit(source);
+      runners = found;
+    }
+    const symbol = checker.getSymbolAtLocation(parent.name);
+    const on = symbol ? runners.get(symbol) : undefined;
+    const names = new Set([...(on ?? [])].map((text) => text.slice(text.lastIndexOf('.') + 1)));
+    return names.size === 1 ? [...on!].sort()[0]! : null;
+  }
   function sql(node: ts.Expression): void {
     const piece = sqlText(node);
     if (!piece || !looksLikeSql(piece.text)) return;
     const at = (offset: number): number => { let best = piece.map[0]!; for (const entry of piece.map) if (entry[0] <= offset) best = entry; return Math.min(best[1] + offset - best[0], node.getEnd()); };
     const by = enclosing(node);
     if (listener.sql) {
-      let parent = node.parent;
-      while (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent)) parent = parent.parent;
-      const call_ = ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && /^(?:prepare|exec)$/.test(parent.expression.name.text) ? parent.expression.expression : null;
-      listener.sql({ text: piece.text, by, receiver: call_ ? call_.getText(source).replace(/\s+/g, '').slice(0, 80) : null, place: (start, end) => positions.span(at(start), Math.max(at(start) + 1, Math.min(at(end - 1) + 1, node.getEnd()))) });
+      listener.sql({ text: piece.text, by, receiver: runsOn(node), place: (start, end) => positions.span(at(start), Math.max(at(start) + 1, Math.min(at(end - 1) + 1, node.getEnd()))) });
     }
     const seen = new Set<string>();
     for (const fact of sqlFacts(piece.text)) {
