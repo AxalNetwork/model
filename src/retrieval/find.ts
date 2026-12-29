@@ -10,6 +10,7 @@ import type { EvidenceStore, Filter, Hit } from './store.ts';
 export type Strategy = { name: string; related: boolean; file: number; rank: boolean; follow: boolean; /** Judges a document by its best statement: meaning, kind of answer and names. For documents that are searched without code. */ statements?: boolean };
 export const STRATEGIES = {
   words: { name: 'words', related: false, file: 0, rank: false, follow: false },
+  expanded: { name: 'expanded', related: true, file: 0, rank: false, follow: false },
   context: { name: 'context', related: true, file: 0.5, rank: false, follow: false },
   ranked: { name: 'ranked', related: true, file: 0.5, rank: true, follow: false },
   linked: { name: 'linked', related: true, file: 0.5, rank: true, follow: true },

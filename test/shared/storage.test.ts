@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +31,20 @@ test('a store holds one project and refuses records of another', () => {
   assert.throws(() => new RecordStore(db, 'another-project').put(task()), { code: 'PROJECT_MISMATCH' });
   new RecordStore(db, PROJECT).put(task());
   assert.equal(new RecordStore(db, 'another-project').get('Task', TASK_ID), undefined);
+});
+
+test('a new file that another program is about to write is waited for, and not refused at once', async (t) => {
+  const path = join(temp(t), 'new.sqlite');
+  // SQLite itself does not wait here when the file changes to WAL.
+  const other = spawn(process.execPath, ['--no-warnings', '-e', `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.argv[1]);
+    db.exec('CREATE TABLE theirs (a); BEGIN IMMEDIATE'); console.log('held'); setTimeout(() => { db.exec('INSERT INTO theirs VALUES (1); COMMIT'); db.close(); }, 300);`, path], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const ended = once(other, 'close'); await once(other.stdout, 'data');
+  const db = openDatabase(path, { clock });
+  try {
+    assert.equal(db.get('PRAGMA journal_mode')?.['journal_mode'], 'wal');
+    assert.equal(db.get('SELECT count(*) AS n FROM theirs')?.['n'], 1);
+  } finally { db.close(); }
+  assert.equal((await ended)[0], 0);
 });
 
 test('stored records cannot be updated, and an edited file reads as corrupt', () => {

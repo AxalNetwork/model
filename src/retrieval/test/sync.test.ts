@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendRevocation, DriveAccessError, GoogleReader, openExport, runExport, type Authority, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
+import { appendRevocation, digestOf, DriveAccessError, GoogleReader, openExport, runExport, type Authority, type ContentReader, type ExportIndex, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
 import { allowRag, AS_OF, config, keyOf, PURPOSE, ROOT, tabsOf, url, type Row } from '../../intake/test/synthetic.ts';
 import { writeXlsx } from '../../intake/test/zip-writer.ts';
 import { ask, EvidenceStore, syncResearch } from '../index.ts';
@@ -311,4 +311,16 @@ test('the command removes a denied text even if the register is missing', () => 
   put(allowed(1)); assert.equal(run().status, 0);
   put([...allowed(1), ...deny(1)]); rmSync(join(home, 'register.xlsx')); assert.match(run().stderr, /missing/);
   const s = new EvidenceStore(db, { readOnly: true }); assert.deepEqual(s.holding('research'), []); s.close();
+});
+
+test('a manifest from before a pair review was taken back removes the source and does not read it again', async () => {
+  const w = world(), docs = START.slice(0, 2), decisions = docs.flatMap((d) => allowed(d.n)), rows = docs.map((d): Row => [`A-${d.n}`, d.n]), e = openExport(folder(docs));
+  const { digest: _d, ...plain } = runExport(tabsOf(rows, rows), config({ decisions }), e, authority(decisions)).manifest, review = digestOf('an invented review');
+  const body = { ...plain, entries: plain.entries.map((x) => (x.sourceKey === keyOf(2) ? { ...x, linkedBy: [review] } : x)) }, manifest = { ...body, digest: digestOf(body) }, gone = new Set<string>(), reads: string[] = [];
+  const sync = () => syncResearch({ store: w.store, manifest, decisions, revocations: () => [], now: () => NOW, scope: 'engineering', maxRemovedShare: 1, withdrawnReviews: () => gone, reader: { read: async (x, still) => { reads.push(x.sourceKey); return e.reader.read(x, still); } } });
+  await sync();
+  assert.deepEqual(w.held(), keys(1, 2));
+  gone.add(review); reads.length = 0;
+  const r = await sync();
+  assert.deepEqual([w.held(), r.removed, r.failed, reads], [keys(1), 1, {}, []]);
 });

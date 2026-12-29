@@ -34,7 +34,7 @@ export function readZip(bytes: Uint8Array, want: (name: string) => boolean, limi
     const raw = b.subarray(start, start + csize);
     let data: Buffer;
     if (method === 0) data = Buffer.from(raw);
-    else if (method === 8) data = inflateRawSync(raw, { maxOutputLength: Math.max(size, 1) });
+    else if (method === 8) { try { data = inflateRawSync(raw, { maxOutputLength: Math.max(size, 1) }); } catch { throw new IntakeError('zip: compressed data is damaged or larger than it says'); } }
     else throw new IntakeError('zip: unsupported compression');
     if (data.length !== size || crc32(data) !== crc) throw new IntakeError('zip: checksum mismatch');
     out.set(name, data);

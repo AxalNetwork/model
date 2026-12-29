@@ -20,6 +20,9 @@ npm run check
 | Rights asked again before and during each read; no way out of the folder by link, swap or size | Met on synthetic data | `export.test.ts` |
 | Mass removal suspends sources and deletes nothing; explicit withdrawals go first | Met on synthetic data | `src/retrieval/test/sync.test.ts` |
 | Interrupted, partial and repeated imports | Met on synthetic data | `sync.test.ts` |
+| Small import from register to answers in six fields of venture work, with a copy, a denied file, a lapsed permission and a row without evidence (**new**) | Met on synthetic data | `src/retrieval/test/rehearsal.test.ts` |
+| New revision, successor and withdrawal reach answers, cached answers and memory, also after a restart (**new**) | Met on synthetic data | `rehearsal.test.ts` |
+| Counts of what is ready and why the rest is not; a file that was rightly not opened shows the missing right (**new**) | Met on synthetic data | `readiness` in `src/intake/readiness.ts`. Owners are **not in the register** |
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
 | A claim that swaps, widens or half-quotes its source is refused (**new**) | Met on synthetic data: 0 of 104 unseen false claims pass. True claims reworded freely are refused too | `src/retrieval/test/relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
 | A kept answer is used again only with the same code graph; a wrong, unreadable or replaced graph is refused, cold and warm (**new**) | Met on synthetic data | `src/retrieval/test/graph-cache.test.ts`, [#149](https://github.com/AxalNetwork/model/issues/149) |
@@ -34,6 +37,8 @@ npm run check
 |---|---|---|
 | Contradiction, irrelevant citation, injection, empty rights, concurrent revocation, offline restart, two sources | Met on synthetic data | `src/retrieval/test/end-to-end.test.ts`, `guards.test.ts`, `check.test.ts`, `withdrawal.test.ts` |
 | Index only in a private folder; rights checked before the index is made | Met on synthetic data | `src/retrieval/test/cli.test.ts` |
+| Kept answers have a limit in number and in bytes (**new**) | Met on synthetic data | `src/retrieval/test/answer-budget.test.ts`, [SCALE](SCALE.md) |
+| Search with bounded memory returns what the exact search returned (**new**) | Met on synthetic data | `src/retrieval/test/scale.test.ts`, [SCALE](SCALE.md) |
 | Models only from a list pinned by the host, and only while their approval lasts | Met on synthetic data | `cli.test.ts`. With the real `LocalModels` in [PR 87](https://github.com/AxalNetwork/model/pull/87) |
 | Coverage over all questions beside support over given citations | Met | `citationCoverage` in `src/retrieval/evaluate.ts` |
 | 98% recall in 5 | **Not met**: 108/128 (84%) | Frozen set of 25 December, now spent |
@@ -44,6 +49,7 @@ npm run check
 | A better method for documents than the default (**new**) | **Not shown**: 29/70 against 27/70 on set D, 9 questions better and 8 worse | The same section. The default stays |
 | Interface for a local model that compares meaning, with the word rules as fallback (**new**) | Met on synthetic data. **No model approved** | `meaning.test.ts`, `cli.test.ts` |
 | Code questions, development set (**new**) | **Not met**: 61/97 citations (63%), 54/166 answered, 38/44 refused | Unchanged from before. Not a qualification |
+| Every failed question is explained by stage, and a comparison whose rights changed midway does not count (**new**) | Met on synthetic data. No real model was measured | `src/retrieval/test/stages.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
 | A fresh independent set | **Open** | Needs other authors and a reviewer |
 | Embedding, reranking and judging models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
 
