@@ -1,0 +1,84 @@
+# Limits and size
+
+## Kept answers
+
+An answered question is kept until the index changes. The cache now has a limit, given when the store is opened:
+
+```ts
+new EvidenceStore(path, { answers: { entries: 2_000, bytes: 16 * 1024 * 1024, largest: 256 * 1024 } }) // these are the defaults
+```
+
+- `entries` and `bytes` hold after every write. `bytes` counts the answers as UTF-8.
+- An answer above `largest` is never kept, and pushes nothing out.
+- The answer written longest ago goes first. A new answer to an old question counts as new. Reading does not change the order, so reading never writes.
+- With `entries` or `bytes` at 0 nothing is kept. A smaller limit takes effect when the file is next opened.
+- If another process is writing, the answer is given and not kept.
+- Rights, reader and index version are checked as before. An answer leaves together with its links to rights, or neither does.
+
+Totals are kept by two triggers, so a write reads two totals and does not count the table.
+
+### Measured
+
+10,000 different questions that all have an answer, then 250 recent ones four times each. 20 invented documents, Node 22, 4 cores at 2.1 GHz.
+
+| | Before | With the limit |
+|---|---|---|
+| Kept answers | 10,000 | 2,000 |
+| Kept bytes | 7,690,628 | 1,544,064 |
+| Largest answer | 789 bytes | 789 bytes |
+| File before and after | 0.13 to 13.09 MB | 0.14 to 3.14 MB |
+| Largest rollback journal seen, looked at every 200 writes | 25 kB | 83 kB |
+| Repeated recent questions found | 1,000 of 1,000 | 1,000 of 1,000 |
+| New question, p50 and p95 | 6.23 and 7.69 ms | 6.49 and 7.91 ms |
+| Repeated question, p50 and p95 | 0.25 and 0.34 ms | 0.33 and 0.41 ms |
+
+- The file has no write-ahead log. It uses SQLite's rollback journal, which is deleted after every write.
+- The limits are about contents. The file also holds keys, links and free pages, and does not shrink when answers go. `purge` shrinks it.
+- Questions that come back after more than 2,000 others are worked out again. All 10,000 asked in the same order twice would find none.
+
+### Older files, and going back
+
+An older file is taken over when it is first opened for writing. Its kept answers are dropped, and evidence, rights and vectors stay.
+A read-only store changes nothing. The version before this one still works on the file: it ignores the two new tables, and the next start of this
+version drops the answers it kept. Do not let both versions write at the same time, because the older one keeps no limit.
+
+To go back, revert the change. To clean up as well, with no process running: `DROP TRIGGER answer_in; DROP TRIGGER answer_out; DROP TABLE answer_order;
+DROP TABLE answer_total;`. No evidence and no decision is in them.
+
+## Search
+
+A search used to keep one map entry for every matching passage and every vector, sort all of them, and then cut. Now it keeps the best
+`max(5 × limit, 50)` in a heap, one number for each passage, and copies each vector into the same buffer. Order and scores are the same.
+The old method stays in the tests as [the reference](../../src/retrieval/test/exact.ts).
+
+```bash
+node src/retrieval/test/scale.ts 10000     # 1000, 10000 or 100000 passages; the last takes about a minute and 210 MB on disk, and removes it again
+node src/retrieval/test/scale.ts 100000 --store <another checkout>/src/retrieval/store.ts
+```
+
+Invented passages with a few very common words, one in ten a copy of another so that scores tie, a third in a project the reader may not see,
+vectors of 256 numbers. Node 22, 4 cores at 2.1 GHz, 16 GB. The digest of all results is equal before and after at each size.
+
+| Passages | Vectors read | Search | First, ms | p50, ms | p95, ms | Peak memory added, MB |
+|---|---|---|---|---|---|---|
+| 1,000 | 667 | words, before → now | 11 → 8 | 6 → 5 | 12 → 9 | not measured |
+| 10,000 | 6,660 | words | 38 → 41 | 26 → 24 | 41 → 40 | 115 → 89 |
+| 10,000 | 6,660 | words and vectors | 77 → 56 | 59 → 52 | 80 → 68 | 120 → 88 |
+| 100,000 | 66,660 | words | 434 → 284 | 285 → 210 | 445 → 437 | 401 → **107** |
+| 100,000 | 66,660 | words and vectors | 918 → 545 | 779 → 504 | 963 → 673 | 404 → **129** |
+
+- **The proposed target is met at 100,000 passages:** 73% and 68% less peak memory, where 30% was asked for, with p95 2% and 30% lower.
+- At 10,000 passages the saving is 23% and 27%. Those rows are the middle of five runs of each version, taken in turn. The others are one run each,
+  so differences of a few per cent there mean nothing.
+- Peak memory is the highest resident size less the size just before the first search, over 24 to 60 searches. It includes garbage not yet collected.
+- The file is 0.8 MB for each 1,000 passages, and 1.3 MB more with these vectors.
+
+**Limits.** Every search still reads every vector the reader may see and every row of a common word, so time grows with the index: about half a second at
+100,000 passages. That is slow for a benchmark and bearable for one person. An approximate index is not justified yet: it could miss
+passages, and nothing here shows that half a second matters.
+
+A stored vector of another length, or one that is not made of numbers, stops the search with an error. `stop` is asked every 256 rows and ends a search;
+`ask` does not use it yet. No derived state outlives a search except which source each passage belongs to and its length, and that is
+rebuilt when the index changes.
+
+To go back, revert the change. The file is the same.

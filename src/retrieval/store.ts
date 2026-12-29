@@ -2,9 +2,11 @@ import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledge
 import { RetrievalError } from './error.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
+import { QUOTES } from './quote.ts';
 import { roleOf, type Role } from './rank.ts';
 import { HEAD_CHARS, hasNotice, standingOf, type Standing } from './standing.ts';
 import { terms, tokens } from './text.ts';
+import { Top } from './top.ts';
 
 /** Research documents, code at one commit, and dated observations of running systems. They answer different questions. */
 export type Lane = 'research' | 'code' | 'live';
@@ -35,6 +37,7 @@ export type PutContext = { purpose: string; now: string; ledger: LedgerEntry[]; 
 export type PurgeReceipt = { seq: number; head: string; sources: number; chunks: number; vectors: number; cachedAnswers: number; remaining: number };
 
 type Row = Record<string, unknown>;
+type Posting = { ids: Int32Array; tfs: Float64Array; length: number };
 export type Found = { hits: (Hit & { passageScore: number; fileScore: number })[]; allowed: number; withheld: number; weights: Map<string, number>; unseen: Set<string>; /** The same two scores for a passage found another way. */ scoresOf: (h: Hit) => { passageScore: number; fileScore: number } };
 const HIT = 'SELECT c.chunk_id, c.text, c.heading, c.locator, s.*, c.digest cd FROM chunk c JOIN source s ON s.id=c.source';
 const toHit = (r: Row, score: number): Hit => ({ chunkId: r.chunk_id, sourceId: r.source_id, rightsKey: r.rights_key, lane: r.lane, revision: r.revision, title: r.title, reliability: r.reliability, observedAt: r.observed_at, text: r.text, digest: r.cd, fileDigest: r.digest, heading: JSON.parse(r.heading as string), locator: JSON.parse(r.locator as string), score }) as Hit;
@@ -42,6 +45,15 @@ const toHit = (r: Row, score: number): Hit => ({ chunkId: r.chunk_id, sourceId: 
 const under = (paths: readonly string[], id: string) => paths.some((p) => id === p || (p.endsWith('/') && id.startsWith(p)));
 const within = (w: Where, s: Row) => { const id = s.source_id as string; return (!w.lanes || w.lanes.includes(s.lane as Lane)) && (!w.paths || under(w.paths, id)) && (!w.roles || (s.lane === 'code' && w.roles.includes(roleOf(id)))) && (!w.types || w.types.some((t) => id.endsWith(`.${t}`))); };
 
+/**
+ * How much the answer cache may hold. `bytes` counts the kept answers as UTF-8, not the file. `largest` is the size above which one answer is never kept.
+ * With `entries` or `bytes` at zero nothing is kept.
+ */
+export type AnswerBudget = { entries: number; bytes: number; largest: number };
+export const ANSWER_BUDGET: Readonly<AnswerBudget> = { entries: 2_000, bytes: 16 * 1024 * 1024, largest: 256 * 1024 };
+
+/** SQLITE_BUSY. */
+const BUSY = 5;
 const SCHEMA = 'retrieval/1';
 const TEMP = `CREATE VIRTUAL TABLE IF NOT EXISTS temp.lex_term USING fts5vocab(main, lex, instance);
       CREATE TEMP TABLE IF NOT EXISTS allowed(source INTEGER PRIMARY KEY);`;
@@ -51,10 +63,12 @@ const RELATED = 0.4;
 
 export class EvidenceStore {
   readonly #db: DatabaseSync;
-  readonly #lanes: readonly Lane[] | null; readonly #readOnly: boolean;
+  readonly #lanes: readonly Lane[] | null; readonly #readOnly: boolean; readonly #budget: AnswerBudget;
 
   /** `lanes` keeps a file to its own kind of source. A read-only store must exist already, and caches no answers. */
-  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean } = {}) {
+  constructor(path: string, o: { lanes?: readonly Lane[]; readOnly?: boolean; answers?: Partial<AnswerBudget> } = {}) {
+    this.#budget = { ...ANSWER_BUDGET, ...o.answers };
+    if (Object.values(this.#budget).some((n) => !Number.isSafeInteger(n) || n < 0)) throw new RetrievalError('an answer budget is a whole number, zero or more');
     this.#lanes = o.lanes ?? null; this.#readOnly = o.readOnly ?? false;
     this.#db = new DatabaseSync(path, { readOnly: this.#readOnly });
     if (this.#readOnly) { this.#db.exec(TEMP); if (this.#meta('schema') !== SCHEMA) throw new RetrievalError('evidence index has another schema version'); return; }
@@ -70,6 +84,12 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS vector(chunk INTEGER NOT NULL REFERENCES chunk(id) ON DELETE CASCADE, model TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(chunk, model)) STRICT;
       CREATE TABLE IF NOT EXISTS answer(key TEXT PRIMARY KEY, json TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS answer_source(key TEXT NOT NULL REFERENCES answer(key) ON DELETE CASCADE, rights_key TEXT NOT NULL, PRIMARY KEY(key, rights_key)) STRICT;
+      -- The order and size of the kept answers. The triggers keep the totals, also for rows that go with their answer, so no insert has to count.
+      CREATE TABLE IF NOT EXISTS answer_order(seq INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT NOT NULL UNIQUE REFERENCES answer(key) ON DELETE CASCADE, bytes INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS answer_total(id INTEGER PRIMARY KEY CHECK(id=1), entries INTEGER NOT NULL, bytes INTEGER NOT NULL) STRICT;
+      INSERT OR IGNORE INTO answer_total VALUES(1, 0, 0);
+      CREATE TRIGGER IF NOT EXISTS answer_in AFTER INSERT ON answer_order BEGIN UPDATE answer_total SET entries=entries+1, bytes=bytes+new.bytes; END;
+      CREATE TRIGGER IF NOT EXISTS answer_out AFTER DELETE ON answer_order BEGIN UPDATE answer_total SET entries=entries-1, bytes=bytes-old.bytes; END;
       CREATE TABLE IF NOT EXISTS tree(revision TEXT PRIMARY KEY, rights_key TEXT NOT NULL, scope TEXT NOT NULL, paths TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS parsed(source INTEGER PRIMARY KEY REFERENCES source(id) ON DELETE CASCADE, parser TEXT NOT NULL, held TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS suspended(source_id TEXT PRIMARY KEY) STRICT;
@@ -79,6 +99,9 @@ export class EvidenceStore {
     const v = this.#meta('schema');
     if (v === undefined) this.#set('schema', SCHEMA);
     else if (v !== SCHEMA) throw new RetrievalError('evidence index has another schema version');
+    // Answers kept by a version without a limit have no place in the order. They are only a cache, so all of it starts again.
+    if (this.cachedAnswers !== this.#db.prepare('SELECT count(*) n FROM answer_order').get()!.n) this.#tx(() => this.#db.exec('DELETE FROM answer'));
+    if (this.#over(0, 0)) this.#tx(() => this.#trim(0, 0));
   }
   close() { this.#db.close(); }
   #meta(key: string) { return this.#db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value as string | undefined; }
@@ -228,9 +251,11 @@ export class EvidenceStore {
       if (!batch.length) continue;
       const vs = await e.embed(batch.map((r) => r.text as string));
       if (vs.length !== batch.length || vs.some((v) => v.length !== e.dims)) throw new RetrievalError('embedder returned the wrong shape');
-      // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector.
-      this.#tx(() => batch.forEach((r, k) => { const v = unit(vs[k]!); this.#db.prepare('INSERT INTO vector SELECT id, ?, ? FROM chunk WHERE id=? AND text=?').run(e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength), r.id as number, r.text as string); }));
-      done += batch.length;
+      // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector. The same goes for a right that ran out meanwhile.
+      const after = read(), still = new Map<string, boolean>();
+      this.assertCurrent(after.ledger);
+      this.#tx(() => batch.forEach((r, k) => { if (!this.#mayHold(r as never, after.ledger, after.now, still)) return; const v = unit(vs[k]!); this.#db.prepare('INSERT INTO vector SELECT id, ?, ? FROM chunk WHERE id=? AND text=?').run(e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength), r.id as number, r.text as string); }));
+      done += batch.filter((r) => this.#mayHold(r as never, after.ledger, after.now, still)).length;
     }
     return done;
   }
@@ -280,6 +305,15 @@ export class EvidenceStore {
     // A withdrawal can also name bytes, which differ from file to file under one key.
     return memo.get(k) && !isRevoked(f.ledger, { sourceKey: s.rights_key as string, contentDigest: s.digest as string, use: 'retrieval' }) ? 'allowed' : 'withheld';
   }
+  /**
+   * What this reader may see at this moment, as one digest. A right can end by the clock alone, with no new entry in the ledger and no
+   * change to the index, so two runs under one ledger can still have searched different sources.
+   */
+  view(f: Filter): string {
+    this.assertCurrent(f.ledger);
+    const now = utcMs(f.now), memo = new Map<string, boolean>(), held = this.#suspended();
+    return digestOf(this.#db.prepare('SELECT source_id, rights_key, lane, scope, revision, digest, observed_at FROM source ORDER BY source_id, revision, lane').all().filter((s) => this.#gate(s, f, now, memo, held) === 'allowed').map((s) => [s.source_id, s.lane, s.revision, s.digest]));
+  }
   /** Decides which sources this reader may see now. Ranking never touches anything else. */
   #authorize(f: Filter): { allowed: number; withheld: number } {
     this.assertCurrent(f.ledger);
@@ -311,7 +345,7 @@ export class EvidenceStore {
    * With `related`, another word can stand for a question's word at a discount. With `file`, the whole file a passage
    * belongs to adds to its score, because a passage often leaves out what its file is about.
    */
-  search(query: string, f: Filter, limit = 20, vector?: { model: string; query: Float32Array }, o: { related?: (term: string) => string[]; file?: number; /** Also every matching passage of this many leading files. */ deep?: number } = {}): Found {
+  search(query: string, f: Filter, limit = 20, vector?: { model: string; query: Float32Array }, o: { related?: (term: string) => string[]; file?: number; /** Also every matching passage of this many leading files. */ deep?: number; /** Asked now and then. When it says yes, the search ends with an error. */ stop?: () => boolean } = {}): Found {
     const auth = this.#authorize(f);
     const { source: srcOf, length: lenOf } = this.#layout(), files = auth.allowed;
     const open = new Uint8Array(1 + (this.#db.prepare('SELECT coalesce(max(id),0) m FROM source').get()!.m as number)), lengths = new Float64Array(open.length);
@@ -319,56 +353,72 @@ export class EvidenceStore {
     let n = 0, all = 0;
     for (let id = 0; id < srcOf.length; id++) if (open[srcOf[id]!]) { n++; all += lenOf[id]!; lengths[srcOf[id]!]! += lenOf[id]!; }
     const avg = all / n || 1, avgFile = all / (files || 1) || 1;
-    const lexical = new Map<number, number>(), weights = new Map<string, number>(), unseen = new Set<string>(), whole = new Map<number, number>();
+    // One number for each chunk instead of a map entry: a common word touches most of the index.
+    const size = srcOf.length, passage = new Float64Array(size), whole = new Float64Array(open.length), best = new Float64Array(size), bestFile = new Float64Array(open.length), weights = new Map<string, number>(), unseen = new Set<string>();
+    let ticks = 0; const go = () => { if (o.stop && !(++ticks & 255) && o.stop()) throw new RetrievalError('search was stopped'); };
     const q = this.#db.prepare(`SELECT doc id, sum(CASE col WHEN 'head' THEN ${HEAD_WEIGHT} ELSE 1 END) tf FROM temp.lex_term WHERE term=? GROUP BY doc`);
-    const seen = new Map<string, { id: number; tf: number }[]>();
+    const seen = new Map<string, Posting>();
     // Rows of sources this reader may not see are dropped here, before anything is counted.
-    const posting = (t: string) => { let r = seen.get(t); if (!r) seen.set(t, r = (q.all(t) as { id: number; tf: number }[]).filter((x) => open[srcOf[x.id]!])); return r; };
+    const posting = (t: string): Posting => {
+      let r = seen.get(t); if (r) return r;
+      let ids = new Int32Array(64), tfs = new Float64Array(64), n = 0;
+      for (const x of q.iterate(t)) {
+        go(); const id = x.id as number; if (!open[srcOf[id]!]) continue;
+        if (n === ids.length) { const a = new Int32Array(2 * n), b = new Float64Array(2 * n); a.set(ids); b.set(tfs); ids = a; tfs = b; }
+        ids[n] = id; tfs[n++] = x.tf as number;
+      }
+      seen.set(t, r = { ids, tfs, length: n }); return r;
+    };
     const rarity = (df: number, of: number) => Math.log(1 + (of - df + 0.5) / (df + 0.5));
     for (const t of new Set(terms(query))) {
       const rows = posting(t), idf = rarity(rows.length, n);
       weights.set(t, idf);
       if (!rows.length) unseen.add(t);
-      const best = new Map<number, number>(), bestFile = new Map<number, number>();
+      const touched: Posting[] = [], hitFiles: number[] = [];
       for (const [word, share] of [[t, 1], ...(o.related?.(t) ?? []).map((w) => [w, RELATED] as const)] as const) {
         const list = word === t ? rows : posting(word), w = share * Math.min(idf, word === t ? idf : rarity(list.length, n)), perFile = new Map<number, number>();
-        for (const r of list) {
-          const tf = r.tf, id = r.id, src = srcOf[id]!, s = (w * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lenOf[id]!) / avg));
-          if (s > (best.get(id) ?? 0)) best.set(id, s);
+        for (let k = 0; k < list.length; k++) {
+          const tf = list.tfs[k]!, id = list.ids[k]!, src = srcOf[id]!, s = (w * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lenOf[id]!) / avg));
+          if (s > best[id]!) best[id] = s;
           if (o.file) perFile.set(src, (perFile.get(src) ?? 0) + tf);
         }
-        if (o.file) { const wf = share * rarity(perFile.size, files); for (const [src, tf] of perFile) { const s = (wf * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lengths[src]!) / avgFile)); if (s > (bestFile.get(src) ?? 0)) bestFile.set(src, s); } }
+        touched.push(list);
+        if (o.file) { const wf = share * rarity(perFile.size, files); for (const [src, tf] of perFile) { const s = (wf * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * lengths[src]!) / avgFile)); if (s > bestFile[src]!) { bestFile[src] = s; hitFiles.push(src); } } }
       }
-      for (const [id, s] of best) lexical.set(id, (lexical.get(id) ?? 0) + s);
-      for (const [src, s] of bestFile) whole.set(src, (whole.get(src) ?? 0) + s);
+      // Adding clears the place, so a chunk that two words share is added once.
+      for (const l of touched) for (let k = 0; k < l.length; k++) { const id = l.ids[k]!; passage[id]! += best[id]!; best[id] = 0; }
+      for (const src of hitFiles) { whole[src]! += bestFile[src]!; bestFile[src] = 0; }
     }
-    const passage = new Map(lexical);
-    if (o.file) for (const [id, s] of lexical) lexical.set(id, s + o.file * whole.get(srcOf[id]!)!);
-    const order = (m: Map<number, number>) => [...m].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, Math.max(limit * 5, 50));
-    const ranked = order(lexical);
+    const depth = Math.max(limit * 5, 50), scoreOf = (id: number) => (o.file ? passage[id]! + o.file * whole[srcOf[id]!]! : passage[id]!);
+    const lexical = new Top(depth);
+    for (let id = 0; id < size; id++) if (passage[id]! > 0) lexical.add(id, scoreOf(id));
+    const ranked = lexical.sorted();
     let final = new Map(ranked);
     if (vector) {
-      const sim = new Map<number, number>();
+      const sim = new Top(depth), want = vector.query.length * 4;
+      const row = new Float32Array(vector.query.length), raw = new Uint8Array(row.buffer);
       for (const r of this.#db.prepare('SELECT v.chunk id, v.data FROM vector v JOIN chunk c ON c.id=v.chunk WHERE v.model=? AND c.source IN (SELECT source FROM allowed)').iterate(vector.model)) {
-        const b = r.data as Uint8Array;
-        const d = new Float32Array(b.slice().buffer);
-        if (d.length !== vector.query.length) throw new RetrievalError('stored vector has another size');
-        sim.set(r.id as number, dot(vector.query, d));
+        go(); const b = r.data as Uint8Array;
+        if (b.byteLength !== want) throw new RetrievalError('stored vector has another size');
+        // The bytes of a row need not start where a number may start, so they are copied, always into the same place.
+        raw.set(b); const x = dot(vector.query, row);
+        if (!Number.isFinite(x)) throw new RetrievalError('stored vector is not made of numbers');
+        sim.add(r.id as number, x);
       }
       // Reciprocal rank fusion: the two scores are on different scales, their ranks are not.
       final = new Map();
-      for (const list of [ranked, order(sim)]) list.forEach(([id], i) => final.set(id, (final.get(id) ?? 0) + 1 / (60 + i)));
+      for (const list of [ranked, sim.sorted()]) list.forEach(([id], i) => final.set(id, (final.get(id) ?? 0) + 1 / (60 + i)));
     }
     const get = this.#db.prepare(`${HIT} WHERE c.id=?`), chosen = [...final].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit);
     if (o.deep) {
       const lead = new Set<number>(), have = new Set(chosen.map(([id]) => id)), more: [number, number][] = [];
       for (const [id] of chosen) { if (lead.size >= o.deep) break; lead.add(srcOf[id]!); }
-      for (const [id, x] of lexical) if (lead.has(srcOf[id]!) && !have.has(id)) more.push([id, vector ? 0 : x]);
+      for (let id = 0; id < size; id++) if (passage[id]! > 0 && lead.has(srcOf[id]!) && !have.has(id)) more.push([id, vector ? 0 : scoreOf(id)]);
       chosen.push(...more.sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, limit));
     }
-    const hits = chosen.map(([id, score]) => ({ ...toHit(get.get(id)!, score), passageScore: passage.get(id) ?? 0, fileScore: whole.get(srcOf[id]!) ?? 0 }));
+    const hits = chosen.map(([id, score]) => ({ ...toHit(get.get(id)!, score), passageScore: passage[id]!, fileScore: whole[srcOf[id]!]! }));
     const rowOf = this.#db.prepare('SELECT id, source FROM chunk WHERE chunk_id=?');
-    const scoresOf = (h: Hit) => { const r = rowOf.get(h.chunkId); return { passageScore: passage.get(r?.id as number) ?? 0, fileScore: whole.get(r?.source as number) ?? 0 }; };
+    const scoresOf = (h: Hit) => { const r = rowOf.get(h.chunkId); return { passageScore: passage[r?.id as number] ?? 0, fileScore: whole[r?.source as number] ?? 0 }; };
     return { hits, ...auth, weights, unseen, scoresOf };
   }
 
@@ -453,14 +503,30 @@ export class EvidenceStore {
 
   cacheKey(question: string, f: Filter, extra: unknown): string {
     const { now: _now, ledger, ...rest } = f;
-    return digestOf({ question, ...rest, extra, head: ledgerHead(ledger), generation: this.generation });
+    return digestOf({ question, ...rest, extra, quotes: QUOTES, head: ledgerHead(ledger), generation: this.generation });
   }
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
+  /** Kept answers in UTF-8 bytes. The file is larger, and keeps its size after answers are removed until `purge`. */
+  get cachedBytes(): number { return this.#readOnly ? this.#db.prepare('SELECT coalesce(sum(length(CAST(json AS BLOB))),0) n FROM answer').get()!.n as number : this.#db.prepare('SELECT bytes n FROM answer_total').get()!.n as number; }
+  #over(entries: number, bytes: number): boolean { const t = this.#db.prepare('SELECT entries, bytes FROM answer_total').get() as { entries: number; bytes: number }; return t.entries + entries > this.#budget.entries || t.bytes + bytes > this.#budget.bytes; }
+  /** Makes room for one more answer. The one written longest ago goes first, and no two have the same place. */
+  #trim(entries: number, bytes: number): void { const oldest = this.#db.prepare('DELETE FROM answer WHERE key=(SELECT key FROM answer_order ORDER BY seq LIMIT 1)'); while (this.#over(entries, bytes) && oldest.run().changes); }
   cached(key: string): unknown { const r = this.#db.prepare('SELECT json FROM answer WHERE key=?').get(key); return r ? JSON.parse(r.json as string) : undefined; }
   /** `generation` is the one the answer was made from. If a purge or a change came in between, nothing is kept. */
   cache(key: string, value: unknown, rightsKeys: string[], generation: number): void {
-    if (this.#readOnly) return;
-    this.#tx(() => { if (this.generation !== generation) return; this.#db.prepare('INSERT OR REPLACE INTO answer VALUES(?,?)').run(key, canonicalJson(value)); for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k); });
+    if (this.#readOnly || !this.#budget.entries || !this.#budget.bytes) return;
+    const json = canonicalJson(value), size = Buffer.byteLength(json);
+    const put = () => {
+      if (this.generation !== generation) return;
+      // What stood here did not pass its checks any more, or the question would not have been asked again.
+      this.#db.prepare('DELETE FROM answer WHERE key=?').run(key);
+      if (size > Math.min(this.#budget.largest, this.#budget.bytes)) return;
+      this.#trim(1, size);
+      this.#db.prepare('INSERT INTO answer VALUES(?,?)').run(key, json); this.#db.prepare('INSERT INTO answer_order(key, bytes) VALUES(?,?)').run(key, size);
+      for (const k of new Set(rightsKeys)) this.#db.prepare('INSERT INTO answer_source VALUES(?,?)').run(key, k);
+    };
+    // Another process may be writing. The answer is right without being kept, so nobody waits for that.
+    try { this.#tx(put); } catch (e) { if ((e as { errcode?: number }).errcode !== BUSY) throw e; }
   }
 
   /**

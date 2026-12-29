@@ -19,7 +19,8 @@ they can prove. This implements [issue #22](https://github.com/AxalNetwork/model
 6. `merge` reads every citation again under the rights of that moment and the lanes of its own question, and
    drops what it cannot confirm.
 
-Repeated findings are joined, and copies of one passage count as one source. A finding only one reader made is
+Repeated findings are joined. `distinctSources` counts one document, the same bytes under another name, and a passage copied word for word as one, however
+each was cut. A text that retells another in its own words still counts, so the number is an upper bound and no proof of independence. A finding only one reader made is
 kept and marked. Open disagreements, and high-risk questions with a dispute or no answer, go to a person. The
 result is always `unreviewed`: agreement between readers is not proof. A person is also asked when a reader cites
 a source against its own finding, when a search refused because the sources contradict each other, and when a high-risk question gets a true quotation about something else.

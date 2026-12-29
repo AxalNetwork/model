@@ -18,7 +18,11 @@ import { loaderFor, traceWorkflow, type BlobReader, type ThrownErrors } from './
 
 export const CHAIN_SCHEMA = 'axal.evidence-chain/1' as const;
 export type ChainStep = 'page' | 'action' | 'client' | 'route' | 'middleware' | 'guard' | 'database' | 'statement' | 'isolation' | 'test';
+/** What a test does with a request. `nothing`: it only imports the route. `no-method`: it sends something to the path, and nobody can say that it is this request. */
+export type TestSends = 'refusal' | 'answer' | 'request' | 'no-method' | 'skipped' | 'nothing';
 export interface Hop {
+  /** Only on a test. The text says the same for a person, and nothing may be decided by its words. */
+  sends?: TestSends;
   id: string; step: ChainStep;
   /** The hop it follows from. Null for the start of the chain. */
   from: string | null;
@@ -314,11 +318,13 @@ export async function evidenceChain(request: { method: string; path: string }, o
     // The most telling place: the comparison of the refusal, then of any answer, then the request, then the import.
     const shown = refused[0]?.one ?? answered[0] ?? sent[0];
     const place = shown ? { ...test.ref, ...(shown.compared ?? shown.sent) } : test.ref;
+    const live = sent.filter((one) => !one.skipped);
+    const sends: TestSends = weight === 3 ? 'refusal' : weight === 2 ? 'answer' : weight === 0 ? 'nothing' : !live.length ? 'skipped' : live.every((one) => one.method === null) ? 'no-method' : 'request';
     const text = weight === 3 ? `"${refused[0]!.one.name}" sends this request and expects ${refused[0]!.guard.status}${refused[0]!.guard.code ? ` (${refused[0]!.guard.code})` : ''}${refused.length > 1 ? `, and ${refused.length - 1} more expect a refusal` : ''}`
       : weight === 2 ? `"${answered[0]!.name}" sends this request and compares ${answered[0]!.statuses.length ? answered[0]!.statuses.join(', ') : 'its answer'}, which is not a refusal that was found`
-        : weight === 1 ? (sent.every((one) => one.skipped) ? 'the case that sends this request is skipped' : sent.every((one) => one.method === null) ? 'it sends something to this path, and the method is not written beside it' : 'it sends this request, and no comparison of its answer was found')
+        : weight === 1 ? (sends === 'skipped' ? 'the case that sends this request is skipped' : sends === 'no-method' ? 'it sends something to this path, and the method is not written beside it' : 'it sends this request, and no comparison of its answer was found')
           : 'it only imports the file of the route';
-    if (add({ id: `test:${test.path}`, step: 'test', from: 'route', edge: 'tests', symbol: test.path, text, ambiguity: weight === 3 ? expected.filter((guard) => guard !== refused[0]!.guard && guard.status === refused[0]!.guard.status).length : weight === 1 ? 1 : 0, ref: place })) tests.hops.push(`test:${test.path}`);
+    if (add({ id: `test:${test.path}`, step: 'test', from: 'route', edge: 'tests', symbol: test.path, sends, text, ambiguity: weight === 3 ? expected.filter((guard) => guard !== refused[0]!.guard && guard.status === refused[0]!.guard.status).length : weight === 1 ? 1 : 0, ref: place })) tests.hops.push(`test:${test.path}`);
   }
   const covers = read.filter((one) => one.weight === 3).length;
   if (covers) tests.says.push(`${covers} test file(s) send this request and expect a refusal of it. They were not run here, so whether they pass is not known. Where several refusals have that status, the test does not say which one it meets`);
