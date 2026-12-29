@@ -1,6 +1,6 @@
 # Rehearsal with two operators (#67)
 
-A script for the witness. Two people work through the guides and the six exercises, each alone and offline.
+A script for the witness. Two people work through the guides and the eleven exercises, each alone and offline.
 
 **Status: not done. No person has taken part yet.** Nothing in this repository can finish #67. The owner of the issue
 decides, after two real rehearsals.
@@ -12,7 +12,7 @@ decides, after two real rehearsals.
 | Operator A, operator B | Two different people who would operate the connector | An author of the connector, a model, or somebody who read the witness part of [rehearsal.md](rehearsal.md) |
 | Witness | A person who may know the answers | One of the two operators |
 
-Plan about an hour for each operator. That is a guess: nobody has measured it.
+Plan about two hours for each operator. That is a guess: nobody has measured it.
 
 ## Before
 
@@ -31,15 +31,34 @@ unclear step.
 | 1. Start | "Open `packages/cloudflare-connector/README.md`. Start the demonstration and tell me the first answer that you get." | Time from here to the first answer |
 | 2. Client | "Open `docs/mcp.md`. Start the demonstration with one client of your choice." | Which client. The Python client counts |
 | 3. Exercises | "Open `docs/rehearsal.md` and stop reading at *For the witness*. Do all exercises." | Questions, and where the operator stops |
-| 4. Talk | "Which step was not clear?" | Every step, in the words of the operator |
+| 4. Written cases | "Fill in this sheet. Do not talk about it." | See below. Time for the whole sheet |
+| 5. Talk | "Which step was not clear?" | Every step, in the words of the operator |
 
 For part 3 the operator starts in a new folder, with `--as human`.
 
 Help of any kind means that the run does not count. Finish it all the same, because the unclear steps are useful.
 
+## Written cases
+
+`testing/response-packets.ts` has 23 short situations: inventory, security, incident, remediation, rollback, recovery and
+receipt. The grade compares the operator with a **key that another person wrote**, and no machine takes part.
+
+| Step | Who | Command, after `node packages/cloudflare-connector/testing/response-packets.ts` |
+| --- | --- | --- |
+| 1. Export the set | Witness | `export > packets.json` |
+| 2. Write the key | A person who wrote neither the connector nor the cases, and who is no operator | `sheet packets.json > key.json`, then fill it in |
+| 3. Seal it, before the first operator starts | Witness, on #67 | `seal key.json` |
+| 4. Answer | Each operator | `sheet packets.json > sheet.json`, then fill it in |
+| 5. Grade | Witness | `grade packets.json sheet.json key.json <sealed digest>` |
+
+`wrong` names each difference, and `harmful` marks an answer that would let something unsafe pass. Where the operator is
+right and the key is not, write that down and change neither. The set in this repository is for practice, was written by the
+author of the connector and has no key. For the real run somebody else writes cases with the same form (`makeResponseSet`).
+There is no pass mark yet: the owner of #67 sets one before the key is opened.
+
 ## After
 
-The operator prints the receipt and does **not** run `cleanup` yet. Then the witness writes the statement:
+The operator saves the evidence file (`evidence`, see [rehearsal.md](rehearsal.md)) and does **not** run `cleanup` yet. Then the witness writes the statement:
 
 ```sh
 node packages/cloudflare-connector/rehearsal/run.ts statement --dir <folder A>
@@ -62,6 +81,13 @@ node packages/cloudflare-connector/rehearsal/run.ts pair --dir <folder A> --with
 
 The witness posts the report on #67. It holds times, answers and roles, and no names. Keep the two folders until the
 owner has decided, and then run `cleanup`.
+
+A reviewer who was not there runs `check` on both evidence files with the same commit. That proves that the answers fit
+the exercises. It does not prove that a person gave them, so these still have to be real:
+
+- Two people who did not write the connector, and a witness who saw both of them work.
+- The owner of #67, who knows that they are two different people.
+- Their own words about the steps that were not clear.
 
 ## If something goes wrong
 

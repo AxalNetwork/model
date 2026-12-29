@@ -7,7 +7,8 @@ import { compileSchema } from '../contracts.ts';
 import { brokerRendering } from '../host/index.ts';
 import { sampleInput } from '../testing/cases.ts';
 import { ConnectorWorld, registry } from '../testing/world.ts';
-import { McpSession, serveStdio } from './server.ts';
+import { McpSession } from './server.ts';
+import { serveStdio } from './stdio.ts';
 import { functionTools, runFunctionCall, TARGETS_TOOL, toolName, toolsOf } from './tools.ts';
 
 type Rpc = { id?: unknown; result?: any; error?: { code: number; message: string; data?: unknown } } | null;
@@ -155,4 +156,28 @@ if (process.env['AXAL_REQUIRE_PYTHON'] === '1') test('Python is present for the 
 test('the Python client runs a model loop against the demonstration server', { skip: hasPython ? false : 'no python3 here' }, () => {
   const r = spawnSync('python3', ['-I', 'packages/cloudflare-connector/examples/stdio_client.py'], { cwd: root, encoding: 'utf8' });
   assert.match(r.stdout, /^\d+ tools\. Workers: api, web$/m, r.stderr);
+});
+
+test('the Python client follows pages, gives up in time and goes on', () => {
+  const run = `
+import json, sys
+sys.path.insert(0, 'packages/cloudflare-connector/examples'); sys.dont_write_bytecode = True
+from stdio_client import McpError, StdioClient
+demo = ['node', 'packages/cloudflare-connector/mcp/demo.ts', '--project', 'project-a']
+READ = ('cloudflare_workers_list', {'target': 'main'})
+with StdioClient(demo + ['--page-tools', '10']) as c:
+    names = [t['function']['name'] for t in c.function_tools()]
+    # A list that changes between two pages starts again, and one that always changes ends.
+    asked, real = [], c._request
+    def changing(method, params):
+        asked.append('cursor' in params)
+        if 'cursor' in params and len(asked) < 3: raise McpError('changed', 'CURSOR_INVALID')
+        return real(method, params)
+    c._request = changing; again = len(c.function_tools())
+with StdioClient(demo + ['--hang']) as c:
+    c._timeout = 0.3; late = c.call(*READ)['content']; c._timeout = 60
+    after = c.call('cloudflare_kv_list', READ[1])['content']
+print(json.dumps([len(names), len(set(names)), again, asked, late, after.startswith('BEGIN_UNTRUSTED')]))`;
+  const r = spawnSync('python3', ['-c', run], { cwd: root, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(r.stdout || 'null'), [39, 39, 39, [false, true, false, true, true, true], '{"error": "the server did not answer in time"}', true], r.stderr);
 });

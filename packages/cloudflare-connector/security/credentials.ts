@@ -2,9 +2,9 @@ import { createHmac, randomBytes, sign, verify, type KeyObject } from 'node:cryp
 import { AxalError, canonicalize, digestOf, nowUtc, parseUtc, toUtc, type Clock } from '../contracts.ts';
 import { isReadGroup } from '../architecture/define.ts';
 import { matcher } from '../architecture/schema.ts';
-import { ENVIRONMENTS, JURISDICTIONS, type BudgetPort, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type RatePort, type RestTransport } from '../architecture/types.ts';
+import { ENVIRONMENTS, JURISDICTIONS, type BudgetPort, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type RatePort, type RateScope, type RequestOutcome, type RestTransport } from '../architecture/types.ts';
 import { credentialBinding } from './quota.ts';
-import { MemoryCredentialState, MemoryRate, type CredentialState } from './rate.ts';
+import { exhaustedMs, MemoryCredentialState, refusedMs, type CredentialState } from './rate.ts';
 import { at, parseBody } from './response.ts';
 
 /** Where the secrets are. An implementation must not log, cache or put a value into an error. */
@@ -54,15 +54,29 @@ export type PermissionEvidence = { tokenId: string; status: string; permissionGr
 /** `read` sends at most one request, and one is counted for each call. */
 export interface PermissionEvidencePort { read(tokenId: string, signal: AbortSignal): Promise<PermissionEvidence | null> }
 
+/** Why a check gave no lease. For the operator and the audit: a client only learns that there is no credential. */
+export const CHECK_FAILURES = [
+  'VAULT_FAILED', 'VAULT_VALUE_INVALID', 'TOKEN_REFUSED', 'TOKEN_NOT_THE_ONE', 'TOKEN_NOT_ACTIVE', 'TOKEN_NOT_YET_VALID', 'TOKEN_EXPIRED', 'MANIFEST_EXPIRED', 'POLICY_DIFFERS', 'POLICY_UNREADABLE',
+  'BUDGET_REFUSED', 'RATE_REFUSED', 'RATE_STATE_FAILED', 'PROVIDER_UNAVAILABLE', 'ANSWER_UNREADABLE', 'TIME_LIMIT', 'WITHDRAWN', 'UNKNOWN',
+] as const;
+export type CheckFailure = (typeof CHECK_FAILURES)[number];
+/** What an operator should do something about, before reads stop. */
+export type CredentialAttention = 'TOKEN_ENDS_SOON' | 'TOKEN_HAS_NO_END' | 'MANIFEST_ENDS_SOON' | 'LAST_CHECK_FAILED';
+
 export type LeaseView = {
   credentialRef: string; project: string; environment: Environment; revision: number; tokenId: string; state: 'none' | 'active' | 'expired' | 'revoked' | 'superseded' | 'rejected';
-  verifiedAt: string | null; expiresAt: string | null;
+  verifiedAt: string | null; /** End of the lease. It is renewed by itself. */ expiresAt: string | null;
+  /** End of the token as Cloudflare said at the last check. Null before the first one, and for a token without an end. */
+  tokenExpiresAt: string | null; manifestExpiresAt: string;
+  /** Since the last check that succeeded. */
+  lastFailure: { at: string; reason: CheckFailure; inARow: number; nextCheckAt: string } | null;
+  attention: CredentialAttention[];
   /** Digest over account, zones, jurisdictions and permission groups. */
   permissionDigest: string;
   basis: 'owner-attested' | 'owner-attested+policy-read';
 };
-type Lease = { tokenId: string; revision: number; verifiedMs: number; expiresMs: number; fingerprint: string; rejected: boolean };
-type Entry = { manifest: CredentialManifest; lease: Lease | null; pending: Promise<void> | null };
+type Lease = { /** Null when the token has no end. */ tokenEndsMs: number | null; tokenId: string; revision: number; verifiedMs: number; expiresMs: number; fingerprint: string; rejected: boolean };
+type Entry = { manifest: CredentialManifest; lease: Lease | null; pending: Promise<void> | null; /** Checks that failed in a row, and when the next one may start. */ failures: number; retryAtMs: number; failed: { atMs: number; reason: CheckFailure } | null; /** Kept when the lease has ended. Undefined before the first check. */ tokenEndsMs: number | null | undefined };
 
 export type CredentialHostOptions = {
   store: SecretStore;
@@ -74,40 +88,60 @@ export type CredentialHostOptions = {
   /** Asked before every request that a check sends, under `credentialBinding(ref)`. One check without evidence is one request. */
   budget: BudgetPort;
   /** Shared by all processes that use the same credentials. */
-  state?: CredentialState; rate?: RatePort; requestsPerWindow?: number;
+  state?: CredentialState;
+  /** Checks count under the rate policy of the host. Give the connector the same one. */
+  rate: RatePort;
   /** When given, a lease also needs a current policy that equals the manifest. */
   evidence?: PermissionEvidencePort; maxEvidenceAgeMs?: number;
+  /** How long before its end a token or a manifest needs attention in `status()`. 14 days when left out. */
+  warnBeforeMs?: number;
   /** How long one verification holds. */
   leaseMs?: number;
+  /** How long one check may take, with the vault. Then it has failed, also when the vault still hangs. 15 seconds when left out. */
+  checkTimeoutMs?: number;
   /** Gets each change of a lease, without any secret. A failure stops the change. */
   audit?: (entry: Record<string, unknown>) => void;
 };
 
-const unavailable = (why: string): never => { throw new AxalError('CREDENTIAL_UNAVAILABLE', why); };
+/** The reasons are kept beside the errors, so whoever prints or sends an error does not show one. */
+const reasons = new WeakMap<object, CheckFailure>();
+const fail = (code: string, why: string, reason?: CheckFailure): never => { const e = new AxalError(code, why); if (reason) reasons.set(e, reason); throw e; };
+/** Why `install` or a check failed. For the operator of the host. */
+export function checkFailure(error: unknown): CheckFailure {
+  if (!(error instanceof AxalError)) return 'UNKNOWN';
+  return reasons.get(error) ?? (/^(STATE|RATE)_/.test(error.code) ? 'RATE_STATE_FAILED' : 'UNKNOWN');
+}
+const unavailable = (why: string, reason?: CheckFailure): never => fail('CREDENTIAL_UNAVAILABLE', why, reason);
 /** A clear no from the provider or the evidence. It ends a lease that would otherwise still hold. */
-const refused = (why: string): never => { throw new AxalError('CREDENTIAL_REFUSED', why); };
+const refused = (why: string, reason?: CheckFailure): never => fail('CREDENTIAL_REFUSED', why, reason);
 const isRefusal = (e: unknown): boolean => e instanceof AxalError && e.code === 'CREDENTIAL_REFUSED';
 /** The form of a token: printable, without spaces. It keeps a message or a second line of a vault tool out of a header. */
 const isSecret = (value: unknown): value is string => typeof value === 'string' && /^[\x21-\x7e]{20,4096}$/.test(value);
+const when = (ms: number | null | undefined): string | null => (typeof ms === 'number' ? toUtc(ms) : null);
 const same = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && [...a].sort().every((v, i) => v === [...b].sort()[i]);
 
 /** Asks Cloudflare whether a token is active, and compares its id. It says nothing about permissions. */
 export async function verifyToken(rest: RestTransport, m: Pick<CredentialManifest, 'tokenType' | 'tokenId' | 'accountId'>, credential: string, signal: AbortSignal, clock: Clock): Promise<{ expiresMs: number | null }> {
   const path = m.tokenType === 'account' ? `/accounts/${m.accountId}/tokens/verify` : '/user/tokens/verify';
   const response = await rest.send({ protocol: 'rest', method: 'GET', path, query: {}, body: null }, { credential, signal, maxBytes: 64 * 1024 });
-  if (response.status === 429 || response.status >= 500) return unavailable('the provider did not verify the token now');
-  if (response.status !== 200) return refused('the provider did not accept the token');
-  const answer = parseBody(response.body);
+  if (response.status === 429 || response.status >= 500) return unavailable('the provider did not verify the token now', 'PROVIDER_UNAVAILABLE');
+  if (response.status !== 200) return refused('the provider did not accept the token', 'TOKEN_REFUSED');
+  let answer: ReturnType<typeof parseBody>;
+  try { answer = parseBody(response.body); } catch { return unavailable('the verification cannot be read', 'ANSWER_UNREADABLE'); }
   const now = clock.nowMs();
   const moment = (name: string): number | null => {
     const v = at(answer, `result.${name}`);
     if (v === undefined || v === null) return null;
     const ms = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v) ? Date.parse(v) : Number.NaN;
-    return Number.isFinite(ms) ? ms : unavailable('the verification has a time that cannot be read');
+    return Number.isFinite(ms) ? ms : unavailable('the verification has a time that cannot be read', 'ANSWER_UNREADABLE');
   };
-  if (answer['success'] !== true || at(answer, 'result.id') !== m.tokenId || at(answer, 'result.status') !== 'active') return refused('the token is not the active one of the manifest');
+  if (answer['success'] !== true) return refused('the token is not the active one of the manifest', 'TOKEN_REFUSED');
+  if (at(answer, 'result.id') !== m.tokenId) return refused('the token is not the active one of the manifest', 'TOKEN_NOT_THE_ONE');
+  const status = at(answer, 'result.status');
+  if (status !== 'active') return refused('the token is not the active one of the manifest', status === 'expired' ? 'TOKEN_EXPIRED' : 'TOKEN_NOT_ACTIVE');
   const from = moment('not_before'), expiresMs = moment('expires_on');
-  if ((from !== null && from > now) || (expiresMs !== null && expiresMs <= now)) return refused('the token is outside its time');
+  if (from !== null && from > now) return refused('the token is outside its time', 'TOKEN_NOT_YET_VALID');
+  if (expiresMs !== null && expiresMs <= now) return refused('the token is outside its time', 'TOKEN_EXPIRED');
   return { expiresMs };
 }
 
@@ -119,6 +153,7 @@ export async function verifyToken(rest: RestTransport, m: Pick<CredentialManifes
 export class CredentialHost implements CredentialProvider {
   readonly #o: CredentialHostOptions;
   readonly #state: CredentialState;
+  readonly rateIdentity: string;
   readonly #rate: RatePort;
   readonly #leaseMs: number;
   readonly #entries = new Map<string, Entry>();
@@ -128,12 +163,17 @@ export class CredentialHost implements CredentialProvider {
     this.#o = options;
     if (typeof options.budget?.admit !== 'function' || typeof options.budget.settle !== 'function') throw new AxalError('BUDGET_REQUIRED', 'a credential is not checked without a request budget');
     this.#state = options.state ?? new MemoryCredentialState();
-    this.#rate = options.rate ?? new MemoryRate(options.clock);
+    if (typeof options.rate?.scope !== 'function' || 'requestsPerWindow' in options) throw new AxalError('RATE_POLICY_REQUIRED', 'a credential is checked only under the rate policy of the host, which is the only place for limits: see the upgrade to version 4');
+    this.#rate = options.rate;
+    this.rateIdentity = options.rate.identity;
     this.#leaseMs = options.leaseMs ?? 15 * 60_000;
     if (!(this.#leaseMs >= 60_000 && this.#leaseMs <= 60 * 60_000)) throw new AxalError('LEASE_INVALID', 'a lease lasts from one minute to one hour');
   }
   #fingerprint(secret: string): string { return createHmac('sha256', this.#salt).update(secret).digest('hex'); }
   #audit(event: string, m: CredentialManifest, more: Record<string, unknown> = {}): void { this.#o.audit?.({ event, credentialRef: m.credentialRef, project: m.project, environment: m.environment, revision: m.revision, tokenId: m.tokenId, manifestDigest: manifestDigest(m), at: nowUtc(this.#o.clock), ...more }); }
+
+  /** A check that failed changes nothing that a missing audit entry could hide, so its own error goes on. */
+  #auditFailure(m: CredentialManifest, error: unknown, more: Record<string, unknown> = {}): void { try { this.#audit('cloudflare.credential.check_failed', m, { reason: checkFailure(error), ...more }); } catch { /* the check has failed already */ } }
 
   /** Takes a manifest from the owner. For a rotation, the old token serves until the new one is verified. */
   async install(signed: unknown, signal: AbortSignal = new AbortController().signal): Promise<void> {
@@ -150,43 +190,76 @@ export class CredentialHost implements CredentialProvider {
     const old = this.#entries.get(m.credentialRef);
     if (m.revision < this.#state.revision(m.credentialRef) || (old && (m.revision < old.manifest.revision || (m.revision === old.manifest.revision && manifestDigest(m) !== manifestDigest(old.manifest))))) return bad('a newer manifest is in use');
     if (old && (['project', 'environment', 'accountId'] as const).some((k) => m[k] !== old.manifest[k])) return bad('a credential stays with its project, environment and account');
+    if (this.#scopeOf(m).rateGroup !== m.rateGroup) throw new AxalError('RATE_POLICY_CONFLICT', 'the manifest names another rate group than the policy for its account and environment');
     if (this.#state.isRevoked(m.tokenId)) return bad('the token was revoked');
-    const entry: Entry = { manifest: m, lease: null, pending: null };
-    entry.lease = await this.#verify(entry.manifest, signal);
+    const entry: Entry = { manifest: m, lease: null, pending: null, failures: 0, retryAtMs: 0, failed: null, tokenEndsMs: undefined };
+    try { entry.lease = await this.#check(entry.manifest, signal); } catch (error) { this.#auditFailure(m, error); throw error; }
+    entry.tokenEndsMs = entry.lease.tokenEndsMs;
     // Only now does the new revision count. Another process may have been faster with a newer one.
     if (!this.#state.advance(m.credentialRef, m.revision)) return bad('a newer manifest is in use');
     this.#entries.set(m.credentialRef, entry);
-    this.#audit('cloudflare.credential.installed', m, { leaseExpiresAt: toUtc(entry.lease.expiresMs) });
+    this.#audit('cloudflare.credential.installed', m, { leaseExpiresAt: toUtc(entry.lease.expiresMs), tokenExpiresAt: when(entry.lease.tokenEndsMs) });
   }
 
   /** Counts one request of a check. Whatever does not return an answer may have been sent. */
   async #counted<T>(kind: 'credential.verify' | 'credential.policy', m: CredentialManifest, send: () => Promise<T>): Promise<T> {
     const { budget } = this.#o, digest = manifestDigest(m);
     const place = budget.admit({ kind, project: m.project, accountId: m.accountId, environment: m.environment, binding: credentialBinding(m.credentialRef), target: null, operationId: kind, operationDigest: digestOf([kind, m.tokenType]), inputDigest: digest, receipt: null, page: 1, attempt: 1 });
-    if (!place.ok) return unavailable('the budget allows no check of the credential');
-    let answered = false;
-    try { const answer = await send(); answered = true; return answer; } finally { try { budget.settle(place.id, answered ? 'answered' : 'unknown'); } catch { /* stays counted */ } }
+    if (!place.ok) return unavailable('the budget allows no check of the credential', 'BUDGET_REFUSED');
+    let outcome: RequestOutcome = 'not_sent';
+    try {
+      // After the budget, so that a check which may not go out takes no place that a read could use.
+      if (this.#scopeOf(m).reserve('check', kind) > 0) return unavailable('the provider asked for a pause', 'RATE_REFUSED');
+      outcome = 'unknown';
+      const answer = await send();
+      outcome = 'answered';
+      return answer;
+    } finally { try { budget.settle(place.id, outcome); } catch { /* stays counted */ } }
+  }
+
+  /** Reads, checks and reads of a policy all count under one rate policy. */
+  #scopeOf(m: CredentialManifest): RateScope { return this.#rate.scope(m.accountId, m.environment); }
+
+  /** One check with a time limit of its own, so a vault that hangs does not block every later check. */
+  async #check(m: CredentialManifest, signal: AbortSignal): Promise<Lease> {
+    const stop = new AbortController();
+    const end = (): void => stop.abort();
+    if (signal.aborted) return unavailable('the check was cancelled', 'WITHDRAWN');
+    signal.addEventListener('abort', end, { once: true });
+    const timer = setTimeout(end, this.#o.checkTimeoutMs ?? 15_000);
+    const ended = new Promise<never>((_, reject) => stop.signal.addEventListener('abort', () => { try { unavailable('the check took too long or was cancelled', signal.aborted ? 'WITHDRAWN' : 'TIME_LIMIT'); } catch (e) { reject(e); } }, { once: true }));
+    const work = this.#verify(m, stop.signal);
+    work.catch(() => {});
+    try { return await Promise.race([work, ended]); } finally { clearTimeout(timer); signal.removeEventListener('abort', end); }
   }
 
   async #verify(m: CredentialManifest, signal: AbortSignal): Promise<Lease> {
     const { clock, evidence } = this.#o;
-    if (this.#rate.reserve([{ key: `group:${m.rateGroup}`, max: this.#o.requestsPerWindow ?? 600 }]) > 0) return unavailable('the provider asked for a pause');
+    // Without room for a check, the vault is not asked for the secret.
+    if (this.#scopeOf(m).waitMs('check', 'credential.verify') > 0) return unavailable('the provider asked for a pause', 'RATE_REFUSED');
     let secret: string;
-    try { secret = await this.#o.store.read(m.secretRef, signal); } catch { return unavailable('the vault did not return the secret'); }
-    if (!isSecret(secret)) return unavailable('the vault did not return a token');
-    if (this.#state.isRevoked(m.tokenId) || signal.aborted) return unavailable('the token was revoked, or the work was cancelled');
+    try { secret = await this.#o.store.read(m.secretRef, signal); } catch { return unavailable('the vault did not return the secret', 'VAULT_FAILED'); }
+    if (!isSecret(secret)) return unavailable('the vault did not return a token', 'VAULT_VALUE_INVALID');
+    if (this.#state.isRevoked(m.tokenId) || signal.aborted) return unavailable('the token was revoked, or the work was cancelled', 'WITHDRAWN');
     let checked: { expiresMs: number | null };
     // Whatever failed, its message could repeat a part of the request.
-    try { checked = await verifyToken({ send: (request, how) => this.#counted('credential.verify', m, () => this.#o.rest.send(request, how)) }, m, secret, signal, clock); } catch (error) { return isRefusal(error) ? refused('the token was refused') : unavailable('the token could not be verified'); }
+    try { checked = await verifyToken({ send: (request, how) => this.#counted('credential.verify', m, () => this.#o.rest.send(request, how)).then((r) => {
+      // A pause that the check is told about holds for the reads as well.
+      const ms = Math.max(exhaustedMs(r.headers), r.status === 429 ? refusedMs(r.headers) : 0);
+      if (ms > 0) this.#scopeOf(m).block(ms);
+      return r;
+    }) }, m, secret, signal, clock); } catch (error) { return isRefusal(error) ? refused('the token was refused', checkFailure(error)) : unavailable('the token could not be verified', error instanceof AxalError ? checkFailure(error) : 'PROVIDER_UNAVAILABLE'); }
     if (evidence) {
+      if (this.#state.isRevoked(m.tokenId) || signal.aborted) return unavailable('the token was revoked, or the work was cancelled', 'WITHDRAWN');
       const e = await this.#counted('credential.policy', m, () => evidence.read(m.tokenId, signal)).catch((error: unknown) => { if (error instanceof AxalError && error.code === 'CREDENTIAL_UNAVAILABLE') throw error; return null; });
-      const age = e ? clock.nowMs() - Date.parse(e.observedAt) : Number.NaN;
-      if (!e || !(age >= 0 && age <= (this.#o.maxEvidenceAgeMs ?? 24 * 60 * 60_000)) || e.status !== 'active' || e.tokenId !== m.tokenId || e.accountId !== m.accountId || !same(e.permissionGroups, m.permissionGroups) || !same(e.zones, m.zones)) return refused('the policy of the token does not match the manifest');
+      if (!e) return refused('the policy of the token does not match the manifest', 'POLICY_UNREADABLE');
+      const age = clock.nowMs() - Date.parse(e.observedAt);
+      if (!(age >= 0 && age <= (this.#o.maxEvidenceAgeMs ?? 24 * 60 * 60_000)) || e.status !== 'active' || e.tokenId !== m.tokenId || e.accountId !== m.accountId || !same(e.permissionGroups, m.permissionGroups) || !same(e.zones, m.zones)) return refused('the policy of the token does not match the manifest', 'POLICY_DIFFERS');
     }
     const now = clock.nowMs();
     const expiresMs = Math.min(now + this.#leaseMs, parseUtc(m.expiresAt), checked.expiresMs ?? Infinity);
-    if (expiresMs <= now) return unavailable('the token or its manifest has expired');
-    return { tokenId: m.tokenId, revision: m.revision, verifiedMs: now, expiresMs, fingerprint: this.#fingerprint(secret), rejected: false };
+    if (expiresMs <= now) return unavailable('the token or its manifest has expired', parseUtc(m.expiresAt) <= now ? 'MANIFEST_EXPIRED' : 'TOKEN_EXPIRED');
+    return { tokenEndsMs: checked.expiresMs, tokenId: m.tokenId, revision: m.revision, verifiedMs: now, expiresMs, fingerprint: this.#fingerprint(secret), rejected: false };
   }
 
   #stateOf(entry: Entry): LeaseView['state'] {
@@ -205,7 +278,15 @@ export class CredentialHost implements CredentialProvider {
     const state = this.#stateOf(entry);
     if (state === 'revoked' || state === 'superseded') return unavailable('the credential was withdrawn');
     if (state === 'active' && entry.lease && this.#o.clock.nowMs() - entry.lease.verifiedMs < this.#leaseMs / 2) return undefined;
-    entry.pending ??= this.#verify(entry.manifest, AbortSignal.timeout(15_000)).then((lease) => { entry.lease = lease; this.#audit('cloudflare.credential.renewed', entry.manifest, { leaseExpiresAt: toUtc(lease.expiresMs) }); }).finally(() => { entry.pending = null; });
+    // After a failure the next check waits, so that callers who try again do not use up the budget.
+    if (!entry.pending && this.#o.clock.nowMs() < entry.retryAtMs) return state === 'active' ? undefined : unavailable('the last check failed, and the next one is not due yet');
+    entry.pending ??= this.#check(entry.manifest, new AbortController().signal).then((lease) => { entry.lease = lease; entry.tokenEndsMs = lease.tokenEndsMs; entry.failures = 0; entry.retryAtMs = 0; entry.failed = null; this.#audit('cloudflare.credential.renewed', entry.manifest, { leaseExpiresAt: toUtc(lease.expiresMs), tokenExpiresAt: when(lease.tokenEndsMs) }); }).catch((error: unknown) => {
+      entry.failures += 1;
+      entry.retryAtMs = this.#o.clock.nowMs() + Math.min(60_000, 1000 * 2 ** Math.min(entry.failures - 1, 6));
+      entry.failed = { atMs: this.#o.clock.nowMs(), reason: checkFailure(error) };
+      this.#auditFailure(entry.manifest, error, { inARow: entry.failures, nextCheckAt: toUtc(entry.retryAtMs) });
+      throw error;
+    }).finally(() => { entry.pending = null; });
     try { await entry.pending; } catch (error) {
       if (isRefusal(error)) entry.lease = null;
       // A lease that still holds is used until its end when a renewal fails, but not after a refusal.
@@ -227,12 +308,17 @@ export class CredentialHost implements CredentialProvider {
     let secret: string;
     try { secret = await this.#o.store.read(entry.manifest.secretRef, signal); } catch { return unavailable('the vault did not return the secret'); }
     // The vault may have been slow, or may now hold another token that nobody has verified.
-    if (this.#entries.get(credentialRef) !== entry || this.#stateOf(entry) !== 'active' || this.#fingerprint(secret) !== entry.lease?.fingerprint) return unavailable('the credential changed');
+    if (!isSecret(secret) || this.#entries.get(credentialRef) !== entry || this.#stateOf(entry) !== 'active' || this.#fingerprint(secret) !== entry.lease?.fingerprint) return unavailable('the credential changed');
     return use(secret);
   }
 
   /** The provider did not accept the token. The next use verifies it again. */
-  rejected(credentialRef: string): void { const entry = this.#entries.get(credentialRef); if (entry?.lease) entry.lease.rejected = true; }
+  rejected(credentialRef: string): void {
+    const entry = this.#entries.get(credentialRef);
+    if (!entry?.lease || entry.lease.rejected) return;
+    entry.lease.rejected = true;
+    try { this.#audit('cloudflare.credential.rejected', entry.manifest); } catch { /* the lease has ended already */ }
+  }
 
   /** Ends the token for every process that shares the state. Delete it at Cloudflare as well. */
   revoke(credentialRef: string): void {
@@ -251,12 +337,22 @@ export class CredentialHost implements CredentialProvider {
     this.#o.audit?.({ event: 'cloudflare.credential.revoked', tokenId, at: nowUtc(this.#o.clock) });
   }
 
+  #attention({ manifest: m, tokenEndsMs, failed }: Entry): CredentialAttention[] {
+    const soon = this.#o.clock.nowMs() + (this.#o.warnBeforeMs ?? 14 * 24 * 60 * 60_000), found: CredentialAttention[] = [];
+    if (tokenEndsMs === null) found.push('TOKEN_HAS_NO_END');
+    else if (tokenEndsMs !== undefined && tokenEndsMs <= soon) found.push('TOKEN_ENDS_SOON');
+    if (parseUtc(m.expiresAt) <= soon) found.push('MANIFEST_ENDS_SOON');
+    if (failed) found.push('LAST_CHECK_FAILED');
+    return found;
+  }
+
   /** For an operator. It contains no secret. */
   status(): LeaseView[] {
     return [...this.#entries.values()].map((entry) => {
       const { manifest: m, lease } = entry;
       return {
         credentialRef: m.credentialRef, project: m.project, environment: m.environment, revision: m.revision, tokenId: m.tokenId, state: this.#stateOf(entry), verifiedAt: lease ? toUtc(lease.verifiedMs) : null, expiresAt: lease ? toUtc(lease.expiresMs) : null,
+        tokenExpiresAt: when(entry.tokenEndsMs), manifestExpiresAt: m.expiresAt, lastFailure: entry.failed && { at: toUtc(entry.failed.atMs), reason: entry.failed.reason, inARow: entry.failures, nextCheckAt: toUtc(entry.retryAtMs) }, attention: this.#attention(entry),
         permissionDigest: digestOf({ accountId: m.accountId, zones: [...m.zones].sort(), jurisdictions: [...m.r2Jurisdictions].sort(), permissionGroups: [...m.permissionGroups].sort() }), basis: this.#o.evidence ? 'owner-attested+policy-read' : 'owner-attested',
       };
     });

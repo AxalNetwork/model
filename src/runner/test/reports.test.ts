@@ -54,6 +54,15 @@ test('a cancelled test is a failure, not a pass', async (t) => {
   assert.equal((await judge(t, { 'a.test.mjs': "test('a', () => {}); test('b', { signal: AbortSignal.abort() }, () => {});\n" })).exit, 1);
 });
 
+test('a test in a suite that a helper opened has the name of that suite, and not of an earlier one', async (t) => {
+  const helper = 'export const group = (name, run) => describe(name, run);\n', use = "import { group } from './helper.mjs';\ndescribe('first', () => { it('a', () => {}); });\ngroup('second', () => { it('b', () => {}); it('c', () => {}); });\ntest('last', () => {});\n";
+  const files = { 'helper.mjs': helper, 'a.test.mjs': use, 'b.test.mjs': "test('alone', () => {});\n" };
+  assert.deepEqual(await judge(t, files, ['first > a', 'second > b', 'second > c', 'last', 'alone']), { exit: 0, codes: [] });
+  // Nobody ran these. A reporter with one list of names for each file said that they passed.
+  for (const name of ['first > b', 'first > c', 'b', 'last > alone']) assert.deepEqual((await judge(t, files, [name])).codes, ['ASSERTION_NOT_REPORTED'], name);
+  assert.deepEqual((await judge(t, { ...files, 'a.test.mjs': "import { group } from './helper.mjs';\ntest('x', () => {});\ngroup('empty', () => {});\n" })).codes, ['SUITE_EMPTY']);
+});
+
 test('two tests with the name of the expected one leave open which one counts', async (t) => {
   assert.deepEqual((await judge(t, { 'a.test.mjs': "test('a', () => {}); test('a', () => {});\n" }, ['a'])).codes, ['ASSERTION_REPEATED']);
 });

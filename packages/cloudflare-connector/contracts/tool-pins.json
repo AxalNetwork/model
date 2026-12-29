@@ -1,5 +1,5 @@
 {
-  "interfaceVersion": "3.0.0",
+  "interfaceVersion": "4.0.0",
   "tools": {
     "cloudflare_account_get": "sha256:328d05ca500a8f9f722fdbc9483ed3809105d981694b26bea5827c08426144d5",
     "cloudflare_ai_gateway_get": "sha256:7a3b65a8769b9bc146e1b5b5a943cabac9cec2ba09f4eabef245a74ff5e229b1",
@@ -8,7 +8,7 @@
     "cloudflare_builds_list": "sha256:b52e2cb455a8d899fa5a290d56ec3adbdb0c48fd601444d7e10fae554a519071",
     "cloudflare_builds_triggers_list": "sha256:bbd2b6687c8d53eb9d5c2499667176ece535faa66a3d5a4b6fcb6599b25e2fb4",
     "cloudflare_containers_get": "sha256:3372f19a411480cf7b30a5c1dacfac0f587f5302a4001929655f7abe86edc207",
-    "cloudflare_containers_list": "sha256:f6eace1c12e4dd6ee9fa8f919e8eb8ba10eba677a524fe08ae73511f81c83507",
+    "cloudflare_containers_list": "sha256:d05c72002f7da6fecfeffcb6900fcaf23a45df7094e1a021031b4a8426ad70f9",
     "cloudflare_d1_columns_list": "sha256:357d42933721bc08c141a1327cb39865b9dcab87cb5b0075490b9128370e091b",
     "cloudflare_d1_get": "sha256:ee3a3115600fbdae54fd106ddb10c3b67443471c2ff875f864e0df7e2c1b83fe",
     "cloudflare_d1_indexes_list": "sha256:4f2ff5ae6e1c7a9d35ec61e5f1d2ff2d2ace8e5562818e91af3131d7a6e3b9db",

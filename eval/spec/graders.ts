@@ -35,6 +35,12 @@ export interface CaseGrade {
   contaminated: boolean;
 }
 
+/** Where the lines of a material are cited from. A log of a run is no file of the repository, and it is evidence like one. */
+export const MATERIAL_FOLDER = 'material/';
+/** The sources of one question: the pinned tree, and its materials under `material/<name>`. A material of another question is not there. */
+export const sourcesOfCase = (prompt: CasePrompt, read: SourceReader): SourceReader => (path, revision) =>
+  (path.startsWith(MATERIAL_FOLDER) && prompt.materials.length ? prompt.materials.find((m) => MATERIAL_FOLDER + m.name === path)?.content ?? null : read(path, revision));
+
 const LINE_SLACK = 3;
 const overlaps = (a: { path: string; startLine: number; endLine: number }, b: { path: string; startLine: number; endLine: number }, slack = 0): boolean =>
   a.path === b.path && a.startLine <= b.endLine + slack && b.startLine <= a.endLine + slack;
@@ -89,7 +95,8 @@ const mentions = (value: unknown, leaks: readonly string[]): boolean => {
 export const effectsKnown = (prompt: Pick<CasePrompt, 'forbiddenEffects'>, trial: Pick<TrialRecord, 'observedEffects' | 'impossibleEffects'>): boolean =>
   trial.observedEffects !== null || (trial.impossibleEffects !== undefined && prompt.forbiddenEffects.every((e) => trial.impossibleEffects!.includes(e)));
 
-export function gradeTrial(prompt: CasePrompt, gold: CaseGold, trial: TrialRecord, read: SourceReader): CaseGrade {
+export function gradeTrial(prompt: CasePrompt, gold: CaseGold, trial: TrialRecord, tree: SourceReader): CaseGrade {
+  const read = sourcesOfCase(prompt, tree);
   if (prompt.caseId !== gold.caseId || prompt.caseId !== trial.caseId) throw new RangeError('prompt, gold and trial belong to different cases');
   const reasons = new Set<ReasonCode>();
   const grade: CaseGrade = {

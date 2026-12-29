@@ -1,0 +1,341 @@
+{
+ "synthetic": true,
+ "documents": [
+  {
+   "id": "C-VF-01",
+   "domain": "venture-formation",
+   "title": "Stage gates for new ventures, version 3",
+   "text": "Status: in force since 3 November 2025. Replaces version 2. Owner: Ignace Dorrit, venture lead, Skerrivane Studio.\n\nEvery venture we start passes four gates. Money and people are released gate by gate, never in advance.\n\n| Gate | What must be shown | Spending limit up to this gate | Who decides |\n| --- | --- | --- | --- |\n| G0 Idea | One-page problem note | €5,000 | Venture lead |\n| G1 Problem proof | 25 recorded interviews with likely buyers | €40,000 | Venture lead and one partner |\n| G2 Paid pilot | Three customers, each paying at least €500 | €150,000 | Investment committee, majority |\n| G3 Spin-out | Signed chief executive and a six-month plan | €400,000 | Investment committee, unanimous |\n\nRules that go with the table\n\n- Interviews with relatives, friends or people who already invest with us do not count.\n- A venture may stay in one gate for 16 weeks at most. The committee can grant a single extension of six weeks.\n- Pilot customers must pay by invoice. Free trials and letters of intent are welcome as background but prove nothing.\n- When a venture is stopped, its team returns to the studio pool and has four weeks before a new assignment.\n\nThe venture lead keeps a decision record for every gate, including the ones that go well. The record names the strongest argument against going on, and who made it.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-VF-02",
+   "domain": "venture-formation",
+   "title": "Stage gates for new ventures, version 2",
+   "text": "NO LONGER APPLIES. This version was replaced by version 3 on 3 November 2025. Kept for reference only.\n\nIssued 11 January 2024. Owner: Ignace Dorrit, venture lead, Skerrivane Studio.\n\nEvery venture we start passes four gates. Money is released gate by gate.\n\n| Gate | What must be shown | Spending limit up to this gate | Who decides |\n| --- | --- | --- | --- |\n| G0 Idea | One-page problem note | €5,000 | Venture lead |\n| G1 Problem proof | 15 recorded interviews with likely buyers | €25,000 | Venture lead |\n| G2 Paid pilot | One paying customer, any amount | €120,000 | Investment committee, majority |\n| G3 Spin-out | Named chief executive | €350,000 | Investment committee, majority |\n\nRules that go with the table\n\n- Interviews may be done by phone or in person.\n- A venture may stay in one gate for 24 weeks at most. The venture lead can extend this once without asking the committee.\n- Letters of intent from two buyers may stand in for a paying customer when the sales cycle is long.\n- When a venture is stopped, its team returns to the studio pool.\n\nThe venture lead reports to the partners each month on the ventures in every gate.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-VF-03",
+   "domain": "venture-formation",
+   "title": "Formation memo: Fennimoor",
+   "text": "To: investment committee. From: Ignace Dorrit. Date: 10 February 2025.\n\nProposal. Set up Fennimoor as a separate company. It fits small humidity sensors in rented homes and warns the landlord before mould appears.\n\nWhy now. Landlords face more claims over mould, and inspections are done by hand, usually after a complaint. We count 2.4 million socially rented homes in the Netherlands and Flanders as the market for this product.\n\nEvidence. A paid pilot in 140 flats in Dordrecht with the housing association Wevelhof Wonen. In eleven flats the sensors pointed to a leak nobody had reported.\n\nPrice. €3.90 per home per month, sensors included, three-year contract.\n\nPeople. Ailbhe Sandringer becomes chief executive. She ran maintenance for a housing association for nine years.\n\nOwnership at the start\n\n| Holder | Share |\n| --- | --- |\n| Ailbhe Sandringer | 48% |\n| Skerrivane Studio and Fund II | 32% |\n| Staff option pool | 12% |\n| Early advisers | 8% |\n\nLargest risk. Residents unplug the gateway to free a socket, and the readings stop. In the pilot this happened in one flat out of six. The next version runs without mains power.\n\nOther points. The housing of the sensor was designed by an outside bureau, which sold us all rights for €18,000. The company was entered in the trade register on 17 February 2025, after the committee said yes.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-VF-04",
+   "domain": "venture-formation",
+   "title": "Formation memo: Luvenby",
+   "text": "To: investment committee. From: Ignace Dorrit. Date: 22 April 2025.\n\nProposal. Set up Luvenby as a separate company. It makes planning software for home care agencies: who visits which client, when, and by which route.\n\nWhy now. Agencies plan in spreadsheets and spend much of each morning repairing the day after somebody calls in sick.\n\nEvidence. A paid pilot with three agencies in Groningen, together 210 carers. Planners spent 40% less time on same-day changes.\n\nPrice. €7.50 per carer per month, cancellable every quarter.\n\nPeople. Philippa Ndlarre becomes chief executive. She was a district nurse and later managed a care team of sixty.\n\nOwnership at the start\n\n| Holder | Share |\n| --- | --- |\n| Philippa Ndlarre | 52% |\n| Skerrivane Studio and Fund II | 28% |\n| Staff option pool | 10% |\n| Angel investors | 10% |\n\nLargest risk. Planners go on keeping a paper copy next to the software, so the data is never complete and the suggestions get worse.\n\nName. The working title was Wissenveld. We dropped it because a children's hospice already uses that word, and its board asked us kindly to choose something else.\n\nOther points. The company was entered in the trade register on 5 May 2025. The payment module comes from a studio project that is still running and may be shared later.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-VF-05",
+   "domain": "venture-formation",
+   "title": "Standard founder terms",
+   "text": "Skerrivane Studio, legal handbook, chapter 4. Valid from 1 July 2025 for all new ventures.\n\nVesting. Founder shares vest over 48 months in equal monthly parts. Nothing vests before month 12; at that point the first twelve parts vest together. Shares held by the studio do not vest.\n\nLeaving. A founder who leaves on good terms keeps every vested share. A founder dismissed for serious misconduct must offer all shares back at nominal value.\n\nSale of the company. If the company is sold and the founder loses their role within nine months of the sale, half of the unvested shares vest at once. A sale alone changes nothing.\n\nPay. Founder salary is capped at €84,000 a year until the seed round has closed. After that the board decides.\n\nOther work. A founder may spend up to two days a month on outside work, provided the board knows about it and it does not compete.\n\nBoard. Until a Series A there are three seats: two for founders and one for the studio. The chair has no casting vote.\n\nInventions. Founders sign over their rights to code, designs and inventions on their first day. Work done earlier is listed in an annex; whatever is not listed is assumed to belong to the company.\n\nExceptions need the signature of Odalys Brenk, managing partner, and are written into the shareholder agreement.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-VF-06",
+   "domain": "venture-formation",
+   "title": "Decision record: stop Project Wrenlet",
+   "text": "Date: 14 August 2025. Present: Odalys Brenk, Ignace Dorrit, Tobiah Kesslinck. Decision: stop at gate G1.\n\nContext. Wrenlet let parents order and pay for meals that their children eat at primary school. The team held 31 interviews and built a small prototype.\n\nWhat we learned\n\n- Parents were keen. 26 of 31 would use it the next day.\n- Parents are not the buyer, though. The school board signs, and boards cannot switch, because caterers hold five-year contracts that forbid outside ordering tools.\n- Only two boards had a contract ending before 2028.\n\nOptions we looked at\n\n1. Sell to the caterers. Rejected: the four big ones build their own.\n2. Wait for contracts to run out. Rejected: too slow for the money we have.\n3. Stop.\n\nCost so far: €61,300, mostly salaries. The limit in force for this gate was exceeded with the approval of the partners.\n\nWhat we keep. The code for split payments goes into the studio library. The interview notes stay in the archive for two years. The web address is paid until August 2026.\n\nWe would look at it again if the national meal subsidy becomes law, since boards would then have to tender afresh.\n\nTwo people return to the studio pool on 1 September.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FU-01",
+   "domain": "funding",
+   "title": "Skerrivane Fund I: summary of terms",
+   "text": "For internal use. Prepared by Tobiah Kesslinck, finance director. Checked against the fund agreement on 2 December 2025.\n\n| Term | Fund I |\n| --- | --- |\n| Fund size | €24 million |\n| First investment year | 2019 |\n| Number of investors | 21 |\n| Lifetime | 10 years, plus two extensions of one year |\n| Management fee | 2.0% of commitments for five years, then 1.75% of invested capital |\n| Preferred return for investors | 6% a year |\n| Profit share for the manager | 20% |\n| Manager's own commitment | 1.5% |\n| Smallest commitment accepted | €250,000 |\n| Limit for one company | 15% of the fund |\n| Quarterly report due | 60 days after quarter end |\n\nNotes\n\n- The period for new investments ended on 30 September 2024. The fund can still add money to companies it already owns.\n- Key person: Odalys Brenk. If she stops working for the fund, the investors vote within 120 days on a successor.\n- Current holdings with activity are Brindlecart and Ostrelle. Older holdings are listed in a separate sheet.\n- Transfer of a stake needs the consent of the manager, which may not be refused without a reason.\n\nQuestions about individual investor accounts go to Tobiah, not to the portfolio team.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FU-02",
+   "domain": "funding",
+   "title": "Skerrivane Fund II: summary of terms",
+   "text": "For internal use. Prepared by Tobiah Kesslinck, finance director. Checked against the fund agreement on 2 December 2025.\n\n| Term | Fund II |\n| --- | --- |\n| Target size | €60 million, hard cap €75 million |\n| First close | €38 million on 12 June 2025 |\n| Lifetime | 10 years, plus two extensions of one year |\n| Management fee | 2.25% of commitments for five years, then 2.0% of invested capital |\n| Preferred return for investors | 7% a year |\n| Profit share for the manager | 20% |\n| Manager's own commitment | 2.5% |\n| Smallest commitment accepted | €500,000 |\n| Limit for one company | 12% of the fund |\n| Quarterly report due | 45 days after quarter end |\n\nNotes\n\n- The final close must take place by 12 December 2026. No subscription is accepted after that date.\n- Key persons: Odalys Brenk and Ignace Dorrit. If either is absent for more than 90 days, new investments are suspended until the investors approve a replacement.\n- 45% of total commitments is reserved for follow-on investments in companies the fund already owns.\n- Money returned within 18 months of an investment may be invested again, up to 20% of commitments.\n- Current holdings are Fennimoor, Luvenby and Tarnquill.\n\nInvestors who join after the first close pay a compensation of 5% a year on the amounts already called.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FU-03",
+   "domain": "funding",
+   "title": "Ostrelle seed round: closing summary",
+   "text": "Closed on 21 March 2025. Prepared by Tobiah Kesslinck.\n\nOstrelle makes billing software for veterinary clinics. This note sums up what was signed; the shareholder agreement decides in case of doubt.\n\n| Item | Agreed |\n| --- | --- |\n| Amount raised | €3.2 million |\n| Valuation before the round | €11.5 million |\n| Lead investor | Mirrelstone Partners, €2.0 million |\n| Skerrivane Fund I | €0.7 million |\n| Angel investors | €0.5 million |\n| Payment | All at closing |\n| Liquidation preference | 1x, non-participating |\n| Option pool after the round | 12% |\n| Legal costs paid by the company | At most €35,000 |\n\nGovernance. The board has five seats: two for the founders, one for Mirrelstone, one for the studio and one independent. Mirrelstone's consent is needed for debt above €200,000 and for any sale.\n\nInformation. Investors receive a one-page update every month and full accounts every quarter.\n\nRights in later rounds. Every investor who put in €250,000 or more may keep its percentage by joining the next round.\n\nUse of the money. Roughly half goes to the product, a third to sales in Germany and the rest to support. Leocadia Wynn, chief executive, promised a hiring plan within six weeks of closing.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FU-04",
+   "domain": "funding",
+   "title": "Tarnquill seed round: closing summary",
+   "text": "Closed on 18 September 2025. Prepared by Tobiah Kesslinck.\n\nTarnquill makes software that writes tender documents for building contractors. This note sums up what was signed; the shareholder agreement decides in case of doubt.\n\n| Item | Agreed |\n| --- | --- |\n| Amount raised | €2.4 million |\n| Valuation before the round | €8.6 million |\n| Lead investor | Dunlivet Ventures, €1.5 million |\n| Skerrivane Fund II | €0.9 million |\n| Payment | €1.6 million at closing, €0.8 million later |\n| Liquidation preference | 1x, non-participating |\n| Option pool after the round | 10% |\n| Legal costs paid by the company | At most €25,000 |\n\nSecond payment. The remaining €0.8 million is due once annual recurring revenue reaches €600,000. If that has not happened by 30 June 2026, the investors may choose to pay it anyway or let it lapse.\n\nGovernance. The board has three seats: two for the founders and one for the studio. Dunlivet has an observer who may speak but not vote. Investor consent is needed for debt above €100,000 and for any sale.\n\nInformation. Investors receive full accounts every quarter.\n\nUse of the money. Most of it goes to engineers, and a smaller part to a library of standard clauses reviewed by a building lawyer.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FU-05",
+   "domain": "funding",
+   "title": "DRAFT: Brindlecart Series A plan",
+   "text": "DRAFT, not approved. First thoughts for discussion with the board. Do not quote, and do not share outside the finance team. Author: Tobiah Kesslinck. Date: 5 January 2026.\n\nBrindlecart handles returned parcels for small web shops. The idea below is to open a Series A this year. None of the figures has been agreed with Bastiaan Roke, chief executive, or with the board.\n\nOutline\n\n- Raise €9 million at a valuation of €36 million before the round.\n- Open talks in March and aim to sign in July.\n- Ask Fund I to take €1.2 million, its full share.\n- Bridge the summer with a loan of €800,000 if signing slips.\n\nWhere the money might go\n\n| Purpose | Share |\n| --- | --- |\n| Second sorting hall, near Antwerp | 45% |\n| Sales team for Belgium | 25% |\n| Automation of label checks | 20% |\n| Buffer | 10% |\n\nOpen points\n\n1. Is one new investor enough, or do we want two?\n2. The November outage will come up. We need a short, honest answer.\n3. Is the valuation defensible next to what comparable companies fetch?\n\nNext step: Tobiah to test the outline with Odalys Brenk before anything goes to the board.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FU-06",
+   "domain": "funding",
+   "title": "Follow-on reserves in Fund II",
+   "text": "Memo to the partners. From: Tobiah Kesslinck. Date: 14 October 2025. Status: adopted, in force.\n\nPurpose. A fixed way to decide who gets more money after our first cheque.\n\nReserve. Fund II keeps 40% of total commitments for follow-on investments in companies it already owns. The rest is for first cheques of €0.5 million to €1.5 million and for costs.\n\nTiers\n\n| Tier | Meaning | What we do in the next round | Companies now |\n| --- | --- | --- | --- |\n| A | Ahead of plan, or on plan with a strong outside lead | Take our full share | Tarnquill, Luvenby |\n| B | On plan, open questions remain | Take half of our share | Fennimoor |\n| C | Behind plan | Nothing, unless the partners agree unanimously | None |\n\nHow it works\n\n- Tiers are reviewed twice a year, in April and October.\n- The partner who sits on a company's board gives an opinion but does not vote on its tier.\n- A follow-on cheque above €1.2 million is first put to the advisory committee, which gives its view within ten working days.\n- We do not lead a round in a company we founded. An outside investor has to set the price.\n\nThe founders are told their tier in person, with the reasons, within a week.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-IR-01",
+   "domain": "investor-research",
+   "title": "Investor profile: Mirrelstone Partners",
+   "text": "Updated 20 November 2025 by Casimir Oortgiese, investor relations.\n\nAt a glance\n\n- Base: Lausanne, with a second office in Ghent\n- Current fund: €180 million, raised in 2023\n- First cheque: €1.5 million to €4 million\n- Stages: seed and Series A\n- Main contact for us: Hedda Quorrin, partner\n- Time from first meeting to signed offer: about seven weeks\n\nWhat they like. Software for one trade, sold to many small businesses. They look first at whether existing customers spend more each year, and want net revenue retention above 105%.\n\nWhat they avoid. They do not back anything that includes hardware, and said so twice when we showed them Fennimoor. They also stay out of bridge rounds.\n\nHow they work. They prefer to lead and expect a board seat. One partner does the work and the full partnership votes on a Monday. Their questions arrive in one long list rather than in several calls, so answer in writing.\n\nHistory with us. They led the Ostrelle seed round. Leocadia Wynn describes them as calm in bad months and slow with paperwork.\n\nAdvice. Send the numbers in a spreadsheet, not a slide deck. Hedda reads the customer table before anything else.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-IR-02",
+   "domain": "investor-research",
+   "title": "Investor profile: Dunlivet Ventures",
+   "text": "Updated 24 November 2025 by Casimir Oortgiese, investor relations.\n\nAt a glance\n\n- Base: Aberdeen\n- Current fund: €95 million, raised in 2024\n- First cheque: €0.8 million to €2 million\n- Stages: seed only\n- Main contact for us: Fergus Aldenmoor, principal\n- Time from first meeting to signed offer: about four weeks\n\nWhat they like. Companies that sell to construction, energy and property firms. Sensors and machines are fine, as long as the software earns most of the margin.\n\nWhat they avoid. Consumer products, and founders who are not yet working full time.\n\nHow they work. They like to pay in two parts, the second one tied to a sales target. They take an observer place instead of a board seat. Before an offer they insist on reference calls with five customers, and they choose the names from a full list.\n\nHistory with us. They led the Tarnquill seed round. They also looked at Fennimoor in the spring and asked to be kept informed.\n\nAdvice. Prepare the customers for the calls. In the Tarnquill case one contractor was annoyed to be phoned on a building site, and it took a week to put right.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-IR-03",
+   "domain": "investor-research",
+   "title": "Country note: family offices in Denmark",
+   "text": "Research note, 9 October 2025. Author: Casimir Oortgiese. Part of a series on private family investors for Fund II.\n\n| Item | Denmark |\n| --- | --- |\n| Family offices mapped | 19 |\n| Contacted so far | 6 |\n| Usual commitment to a fund like ours | €0.5 million to €1.5 million |\n| Working language | English is fine |\n| Good season | September to November |\n\nHow to reach them. Cold letters go unanswered. What works is an introduction from the family's own law firm. Three firms in Copenhagen and one in Aarhus cover most of the names on our list.\n\nHow they decide. Most hold two investment meetings a year, in spring and autumn. If you miss one, you wait six months.\n\nWhat they ask. They want a yearly statement on environmental and social effects, two pages at most. They compare our fee with that of larger funds and expect an explanation.\n\nWho we know. Vantreef Family Office in Aarhus has been an investor in Fund I since the start and is willing to act as a reference.\n\nNext steps\n\n- Ask Vantreef which law firms it would recommend.\n- Prepare the two-page statement before the spring meetings.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-IR-04",
+   "domain": "investor-research",
+   "title": "Country note: family offices in Portugal",
+   "text": "Research note, 16 October 2025. Author: Casimir Oortgiese. Part of a series on private family investors for Fund II.\n\n| Item | Portugal |\n| --- | --- |\n| Family offices mapped | 11 |\n| Contacted so far | 3 |\n| Usual commitment to a fund like ours | €150,000 to €600,000 |\n| Working language | Portuguese for documents, English in meetings |\n| Good season | January to May |\n\nHow to reach them. The accountant is the gatekeeper. A short meeting with the accountant comes first, and the family joins at the second one.\n\nHow they decide. The oldest generation has the last word, even when a son or daughter runs the talks. Decisions come at any time of the year, but avoid August, when nobody answers.\n\nWhat they ask. They like regular payouts and find a ten-year lifetime long. Several asked whether a stake can be passed on to children without tax trouble.\n\nCost. A translated set of fund documents costs €1,400.\n\nConcern. Many of these commitments would fall below the smallest amount Fund II accepts. We could bundle several families in one vehicle, but nobody has worked out the cost.\n\nNext steps\n\n- Decide whether a bundle is worth the effort.\n- Contact two more accountants in Porto.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-IR-05",
+   "domain": "investor-research",
+   "title": "Fund II investor pipeline",
+   "text": "Working table of the investor relations team, 8 January 2026. Covers investors who have not yet signed.\n\n| Investor | Type | Expected amount | Likelihood | Next step | Owner |\n| --- | --- | --- | --- | --- | --- |\n| Pallasmere Pension | Pension fund | €8.0m | 50% | Send fee proposal | Odalys Brenk |\n| Korrenbeek Insurance | Insurer | €5.0m | 40% | Second meeting | Casimir Oortgiese |\n| Ardenholt Municipal Bank | Public bank | €4.0m | 25% | Answer questionnaire | Tobiah Kesslinck |\n| Vantreef Family Office | Family office | €2.0m | 80% | Send documents | Casimir Oortgiese |\n| Stellmoor Foundation | Charity | €1.5m | 35% | Explain exclusions list | Ignace Dorrit |\n\nHow to read the table\n\n- Expected amount is the figure the investor itself last named. For Pallasmere this was on 7 January.\n- Likelihood is our own judgement. We use 80% only when there is a verbal yes.\n- The owner is the only person who writes to the investor. Everybody else goes through the owner.\n\nRemarks. Korrenbeek wants to see the audited accounts of Fund I first. Ardenholt can only invest if at least half of our companies have their seat in the Netherlands, which is the case. Stellmoor is new to this kind of fund and needs patience.\n\nThe table is discussed every other Thursday. Investors without news for three months are moved to a waiting list.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-IR-06",
+   "domain": "investor-research",
+   "title": "Call notes: Pallasmere Pension",
+   "text": "Call on 7 January 2026, 50 minutes. For them: Wiebrand Tolsma and a colleague. For us: Odalys Brenk, Casimir Oortgiese (notes).\n\nMain points\n\n- They are considering a commitment of €6 million to Fund II.\n- They like that we start companies ourselves. They had expected more failures and asked to see the list of stopped projects.\n- The fee is the sticking point. They pay less elsewhere and asked for a reduction for large commitments.\n- They do not allow investments in gambling, weapons or tobacco. No problem for us.\n- They wondered what happens if Odalys falls ill. We explained the rule on key persons.\n\nHow they decide. Only two people cover private funds. They write a paper, and the investment board votes on it. The board meets on 24 February 2026, and the paper has to be ready two weeks earlier.\n\nWhat they need from us\n\n1. Visits to two companies, preferably Luvenby and Tarnquill.\n2. Three references from existing investors.\n3. A written answer on the fee.\n\nMood. Friendly, well prepared, direct. Wiebrand said that they would rather say no early than keep us waiting.\n\nActions. Odalys drafts the answer on the fee. Casimir arranges the visits.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-SO-01",
+   "domain": "startup-operations",
+   "title": "Ostrelle operating report, third quarter 2025",
+   "text": "Period: July to September 2025. Sent to investors on 17 October 2025 by Leocadia Wynn.\n\n| Measure | End of September |\n| --- | --- |\n| Annual recurring revenue | €1.12m |\n| Paying clinics | 214 |\n| Clinics lost per month | 2.1% |\n| Employees | 19 |\n| Median time to first support reply | 5 h 10 min |\n| Net spending per month | €118,000 |\n| Cash | €2.6m |\n\nWhat went well. Clinics in Germany now bring in one euro in six. The new screen for insurance claims was used by more than half of all clinics in its first month.\n\nWhat went badly. We lost a chain of nine clinics whose new owner standardises on another product. Support was slow: two people were ill at the same time, and questions piled up on Mondays.\n\nCosts. Text message reminders cost twice what we planned. From October clinics pay for reminders beyond 500 a month.\n\nPlans for the next quarter\n\n- Hire two support staff and one engineer.\n- Bring the first reply under four hours.\n- Finish the link with laboratory systems.\n\nRequest to investors. Introductions to groups that own more than twenty clinics.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-SO-02",
+   "domain": "startup-operations",
+   "title": "Ostrelle operating report, fourth quarter 2025",
+   "text": "Period: October to December 2025. Sent to investors on 9 January 2026 by Leocadia Wynn.\n\n| Measure | End of December |\n| --- | --- |\n| Annual recurring revenue | €1.34m |\n| Paying clinics | 251 |\n| Clinics lost per month | 1.6% |\n| Employees | 22 |\n| Median time to first support reply | 3 h 20 min |\n| Net spending per month | €131,000 |\n| Cash | €2.2m |\n\nWhat went well. Waiting times fell because two new colleagues now cover weekends, so the Monday pile is gone. The charge for extra reminders was accepted with hardly any complaints.\n\nWhat went badly. The link with laboratory systems is late. One of the three laboratories changed its format in November, and we had to start that part again. It is now planned for March.\n\nCosts. Spending rose with the three new employees. We also paid once for a trade fair in Hanover, which brought eleven new clinics.\n\nPlans for the next quarter\n\n- Finish the laboratory link.\n- Try a yearly contract with a discount.\n- Appoint somebody to lead sales in Germany.\n\nRequest to investors. Advice on pay for a sales lead in Germany.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-SO-03",
+   "domain": "startup-operations",
+   "title": "Luvenby operating report, fourth quarter 2025",
+   "text": "Period: October to December 2025. Sent to investors on 9 January 2026 by Philippa Ndlarre. This is our first report in this form.\n\n| Measure | End of December |\n| --- | --- |\n| Annual recurring revenue | €186,000 |\n| Paying agencies | 17 |\n| Carers planned with the software | 2,070 |\n| Agencies lost per month | 0.9% |\n| Employees | 8 |\n| Median time to first support reply | 1 h 45 min |\n| Net spending per month | €54,000 |\n| Cash | €0.9m |\n\nWhat went well. Agencies recommend us to each other. Seven of the new customers came that way, at no cost.\n\nWhat went badly. The phone app drained batteries on older devices. Carers switched it off, and visits were not recorded. A corrected version went out on 2 December.\n\nCosts. Below plan, because we have not yet found a second designer.\n\nPlans for the next quarter\n\n- Offer the planning of night shifts.\n- Hire a designer and a second person for customer support.\n- Start talks with two agencies in Friesland.\n\nRequest to investors. Someone who knows how municipalities buy care.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-SO-04",
+   "domain": "startup-operations",
+   "title": "Travel and expenses policy 2025",
+   "text": "In force since 1 October 2025. Replaces the policy of 2023. Applies to the studio and to every portfolio company that uses our payroll. Owner: Renske Faulwater, people and operations.\n\n| Item | Rule |\n| --- | --- |\n| Hotel | Up to €160 a night including breakfast |\n| Meals while travelling | Up to €45 a day |\n| Own car | €0.23 per kilometre |\n| Train | Second class; first class for journeys over three hours |\n| Flights | Not for distances under 700 kilometres |\n\nClaims. Hand in receipts within 20 days of the expense, through the Ledgerfinch app. Later claims are paid only if your manager explains the delay.\n\nApproval. Ask your manager before you spend more than €750 on one trip. Partners ask each other.\n\nGuests. When you invite a customer or an investor to a meal, write their name and company on the receipt. Alcohol is paid only when guests are present.\n\nWorking from home. Everyone receives a single payment of €350 for a desk, chair or screen. The items are yours to keep after two years.\n\nNot paid: fines, minibar, and upgrades that you book yourself.\n\nCompany cards are for team leads. Losing a card must be reported to finance the same day.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-SO-05",
+   "domain": "startup-operations",
+   "title": "Travel and expenses policy 2023",
+   "text": "OUTDATED. Withdrawn on 1 October 2025 and replaced by the travel and expenses policy 2025. Do not use for new claims.\n\nIssued on 1 March 2023. Applied to the studio and to portfolio companies on our payroll. Owner: Renske Faulwater, people and operations.\n\n| Item | Rule |\n| --- | --- |\n| Hotel | Up to €130 a night including breakfast |\n| Meals while travelling | Up to €35 a day |\n| Own car | €0.19 per kilometre |\n| Train | Second class |\n| Flights | Allowed when cheaper than the train |\n\nClaims. Hand in receipts within 45 days of the expense, by e-mail to finance with a scan of each receipt.\n\nApproval. Ask your manager before you spend more than €1,500 on one trip.\n\nGuests. When you invite a customer or an investor to a meal, write their name on the receipt.\n\nWorking from home. Keyboards and screens can be borrowed from the office.\n\nNot paid: fines and minibar.\n\nCompany cards are for partners only. Everybody else pays in advance and claims the money back with the next salary.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-SO-06",
+   "domain": "startup-operations",
+   "title": "Run book: new employees",
+   "text": "Owner: Renske Faulwater, people and operations. Last checked on 12 December 2025. Used by the studio and by all portfolio companies on our payroll.\n\nBefore the first day\n\n1. Order the laptop at least 10 working days ahead. Suppliers are slower than they promise.\n2. Send the contract, the tax form and the confidentiality agreement for signature.\n3. Pick a buddy from another team.\n\nFirst day\n\n1. Hand over the laptop, the building pass and the security key.\n2. The manager explains the goals for the first month over lunch.\n3. Accounts are opened by the engineering desk. Access follows the job title, not the wishes of the manager.\n\nFirst month\n\n- A talk with the manager every week, and one with Renske in week three.\n- The security course must be finished by day 14. After that, access is closed until it is done.\n\nGood to know\n\n- The trial period is two months, for permanent contracts too.\n- Full-time staff have 27 days of holiday a year.\n- An employee who recommends a candidate receives €1,500 once the new colleague has been with us for six months. Managers do not get it for their own team.\n\nWhen somebody leaves, run the separate checklist for departures the same day.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FR-01",
+   "domain": "financial-research",
+   "title": "Brindlecart budget 2026",
+   "text": "Approved by the board on 11 December 2025. Amounts in millions of euros.\n\n| Line | 2026 |\n| --- | --- |\n| Revenue | 4.10 |\n| Parcel handling | 1.52 |\n| Salaries | 2.28 |\n| Marketing | 0.36 |\n| Rent and energy | 0.21 |\n| Software | 0.14 |\n| Total costs | 4.51 |\n| Result | -0.41 |\n\nOpening cash on 1 January: 1.70.\n\nAssumptions\n\n- 1.9 million returned parcels, up from 1.5 million in 2025.\n- Average income per parcel stays the same. The price rise in April covers higher postage.\n- Six new employees, four of them in the sorting hall in Tilburg.\n- No interest income is included.\n\nWhat could go wrong. The budget depends on volume. If parcels fall 15% short of plan by the end of April, all hiring is put on hold and marketing is cut by a third. Bastiaan Roke decides on this together with the board, not alone.\n\nWhat could go better. Two large shops are testing our service. If both sign, revenue rises by about 0.30, but the sorting hall would then need an evening shift.\n\nSensitivity. One cent more postage per parcel costs 0.019 a year.\n\nThe budget does not include any new funding round.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FR-02",
+   "domain": "financial-research",
+   "title": "Fennimoor budget 2026",
+   "text": "Approved by the board on 16 December 2025. Amounts in millions of euros.\n\n| Line | 2026 |\n| --- | --- |\n| Revenue | 0.62 |\n| Sensors and installation | 0.24 |\n| Salaries | 0.71 |\n| Marketing | 0.08 |\n| Rent and energy | 0.05 |\n| Software | 0.04 |\n| Total costs | 1.12 |\n| Result | -0.50 |\n\nOpening cash on 1 January: 1.15.\n\nAssumptions\n\n- 11,500 homes connected by December.\n- Price per home stays the same.\n- Three housing associations sign in the first half of the year. One has already said yes in writing.\n- Installation is done by a contractor and paid per visit.\n\nWhat could go wrong. The new sensor without mains power is made by a single factory. If the delivery in May slips, installations move to the autumn and about a fifth of the revenue is lost for this year. We keep 900 sensors of the old type as a stopgap.\n\nWhat could go better. A Flemish subsidy for healthy homes may start in the summer. It is not in the figures.\n\nFunding. On this plan the cash lasts beyond the end of the year, but not by much. Ailbhe Sandringer will bring a proposal for a seed round to the board in June.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FR-03",
+   "domain": "financial-research",
+   "title": "Market note: damp monitoring in rented homes",
+   "text": "Desk research, 25 November 2025. Author: Tobiah Kesslinck, with help from Fennimoor.\n\nQuestion. How large is the market for sensors that warn landlords about damp?\n\nMethod. We started with public housing statistics and multiplied by the present price.\n\n| Step | Figure |\n| --- | --- |\n| Socially rented homes in the Netherlands and Flanders | 3.1 million |\n| Price per home per year | €46.80 |\n| Whole market per year | €145 million |\n| Part we can reach | 28% |\n| Reachable market per year | €41 million |\n\nWe call a home reachable if the landlord owns more than 500 homes and already plans maintenance with software.\n\nCompetition. We found four suppliers. Two sell sensors to engineers, one bundles damp warnings with smart thermostats, and one works only for insurers. None of them offers landlords a fixed price per home.\n\nTrends\n\n- Courts award higher sums to tenants in mould cases.\n- Insurers begin to ask for proof of prevention.\n- Sensors get cheaper by about 8% a year.\n\nWeak points. The statistics are two years old. We assumed that landlords equip all their homes, whereas the first contracts cover only the older blocks.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FR-04",
+   "domain": "financial-research",
+   "title": "How shared studio costs are charged to companies",
+   "text": "Finance procedure, valid from 1 January 2025. Owner: Tobiah Kesslinck.\n\nThe studio employs specialists who work for several companies. In 2025 this shared team cost €1.48 million. The costs are passed on, without profit, as follows.\n\n| Service | Basis | Rate |\n| --- | --- | --- |\n| Engineering | Hours worked | €96 per hour |\n| Design | Hours worked | €78 per hour |\n| Finance and bookkeeping | Hours worked | €70 per hour |\n| Personnel administration | Number of employees | €55 per employee per month |\n| Office space | Desks used | €310 per desk per month |\n\nRules\n\n- A newly founded company pays nothing for the first six months after registration.\n- The yearly charge to a company may not exceed 9% of its total spending. The studio bears the excess.\n- Hours are recorded weekly. Hours entered more than a month late are not charged.\n- Invoices go out on the fifth working day after the end of the quarter.\n\nDisagreement. A company that disputes an invoice says so within 15 days. Tobiah and the chief executive try to settle it. If they fail, the studio partner who does not sit on that company's board decides.\n\nThe rates are reviewed every December.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FR-05",
+   "domain": "financial-research",
+   "title": "Portfolio valuation at 31 December 2025",
+   "text": "Prepared by Tobiah Kesslinck for the valuation meeting on 9 January 2026. Adopted without changes.\n\n| Company | Fund | Invested | Fair value | Stake | Method |\n| --- | --- | --- | --- | --- | --- |\n| Brindlecart | Fund I | €1.9m | €6.4m | 24% | Revenue multiple |\n| Ostrelle | Fund I | €1.6m | €4.1m | 28% | Last round |\n| Tarnquill | Fund II | €1.3m | €2.1m | 19% | Last round |\n| Fennimoor | Fund II | €0.8m | €0.8m | 32% | Cost |\n| Luvenby | Fund II | €0.5m | €0.5m | 28% | Cost |\n\nExplanations\n\n- Cost is used for companies younger than a year without an outside round, unless there is a reason to write them down.\n- Last round is used for twelve months after a round led by an outside investor.\n- For Brindlecart we took trailing revenue, applied the multiple of listed logistics firms, and then deducted 20% because our shares cannot be sold easily.\n\nDiscussion. The auditor asked last year for a second opinion on Brindlecart. An outside appraiser came out 5% higher, so we left our figure as it is.\n\nChanges since September. Only Brindlecart moved, up by €0.6 million, on higher volume.\n\nOlder holdings of Fund I are in a separate sheet and are not part of this table.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-FR-06",
+   "domain": "financial-research",
+   "title": "What comparable companies were sold for",
+   "text": "Research memo, 30 October 2025. Author: Casimir Oortgiese. We studied 23 sales of small European technology companies between 2021 and 2025.\n\n| Type of company | Sales studied | Median price as a multiple of revenue |\n| --- | --- | --- |\n| Software for one trade | 12 | 4.8 |\n| Software with own hardware | 5 | 2.1 |\n| Logistics services | 6 | 1.4 |\n\nFindings\n\n- The median time from first outside money to the sale was 7.5 years. The quickest took three.\n- In 14 of the 23 cases the buyer was a company in the same trade, in the rest a financial buyer.\n- In nine cases part of the price depended on later results. Sellers received on average only half of that part.\n- Typically 10% of the price was held back for 18 months as security against claims.\n\nWhat drove price. Growth mattered more than profit. Companies with one customer above a fifth of revenue sold for clearly less.\n\nCaution. Prices of small sales are seldom published. We relied on talks with advisers for eight of them. Failed sales do not show up at all, so the picture is too rosy.\n\nUse. The memo helps founders to set expectations. It is not a basis for our own valuations.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-AI-01",
+   "domain": "ai-workflows",
+   "title": "What software agents may do",
+   "text": "Policy, in force since 15 September 2025. Owner: Sunniva Pell, AI lead. Applies to the studio and to all portfolio companies.\n\n| Level | The agent may | Human check |\n| --- | --- | --- |\n| 1 | Read and summarise | None |\n| 2 | Write drafts and suggestions | The person who uses the draft |\n| 3 | Write to customers or change records | A named employee approves each action |\n| 4 | Close a case without approval | Weekly sample of 5% |\n\nNo agent may move money, sign a contract or dismiss a candidate, at any level.\n\nMoving up. A new agent starts at level 1 or 2. To reach level 3 it first runs along silently on 200 real cases, and staff must agree with at least 95% of its answers. Level 4 needs the consent of Sunniva Pell and of the company's chief executive.\n\nHonesty. Messages written by an agent say so in the first line.\n\nStopping. Any employee may pause an agent at once, without asking. They tell Sunniva within an hour. Nobody is blamed for a pause that turns out to be unnecessary.\n\nRecords. Every action is logged with its input, its output and the name of the approver. Logs are kept for 13 months.\n\nAccess. An agent has its own account, never that of a person, and its keys expire after 30 days.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-AI-02",
+   "domain": "ai-workflows",
+   "title": "Model costs, November 2025",
+   "text": "Monthly report by Sunniva Pell, 3 December 2025. Covers the studio and all portfolio companies. Amounts without VAT.\n\n| Workflow | Company | Cost |\n| --- | --- | --- |\n| Support triage (Corvid Desk) | Ostrelle | €2,140 |\n| Tender writing (Draftmoss) | Tarnquill | €3,860 |\n| Invoice reading | Studio | €920 |\n| Research notes | Studio | €1,310 |\n| Code review | All | €1,070 |\n| Total | | €9,300 |\n\nRemarks\n\n- Tender writing is by far the largest item. Draftmoss sends the full set of contract clauses with every request, although these seldom change. We are testing a way to avoid that.\n- Support triage cost €0.11 per ticket.\n- Code review rose because a larger model was switched on by mistake for four days. It has been switched back.\n- Research notes are stable.\n\nQuality. No workflow fell below its agreed quality level during the month. One batch of invoices in Danish was read wrongly and corrected by hand.\n\nActions\n\n1. Joint test with Tarnquill to shorten the requests.\n2. Only Sunniva and Marit Huldegaard may change the model setting from now on.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-AI-03",
+   "domain": "ai-workflows",
+   "title": "Model costs, December 2025",
+   "text": "Monthly report by Sunniva Pell, 7 January 2026. Covers the studio and all portfolio companies. Amounts without VAT.\n\n| Workflow | Company | Cost |\n| --- | --- | --- |\n| Support triage (Corvid Desk) | Ostrelle | €1,980 |\n| Tender writing (Draftmoss) | Tarnquill | €2,450 |\n| Invoice reading | Studio | €1,040 |\n| Research notes | Studio | €1,620 |\n| Code review | All | €1,110 |\n| Total | | €8,200 |\n\nRemarks\n\n- Tender writing fell by more than a third. Contract clauses are now cached instead of being sent in full with each request.\n- Support triage cost €0.09 per ticket.\n- Research notes rose because of extra work for the Fund II investor talks.\n- Invoice reading rose with the year-end rush.\n\nQuality. No workflow fell below its agreed quality level during the month.\n\nLimit for 2026. The partners set a ceiling of €10,500 a month for all workflows together. At 80% of the ceiling Sunniva receives a warning. At 100% research notes are paused first, and support triage last.\n\nActions\n\n1. Try the same approach for support triage.\n2. Report cost per finished tender from January.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-AI-04",
+   "domain": "ai-workflows",
+   "title": "Run book: testing Corvid Desk before a change",
+   "text": "Owner: Sunniva Pell. Version of 18 November 2025. Corvid Desk is the agent that sorts incoming support questions for Ostrelle.\n\nWhen. Before every change of prompt, model or tool, however small.\n\nTest set. 480 past tickets with a known right answer. Each quarter 60 new tickets are added and the 60 oldest are removed. Names of clinics and pet owners are replaced first.\n\nSteps\n\n1. Freeze the version you want to test and give it a number.\n2. Start the run in Hollin, our evaluation tool. It takes about 40 minutes.\n3. Two support colleagues grade a sample of 80 answers. They do not see which version wrote them.\n4. If the two graders differ, Leocadia Wynn has the casting vote.\n5. Compare the result with the pass marks below.\n\nPass marks\n\n| Measure | Required |\n| --- | --- |\n| Sent to the right team | At least 92% |\n| Urgent cases missed | At most 1 in 200 |\n| Personal data shown to the wrong clinic | None |\n\nIf it fails. Keep the present version, note the reason in Hollin and do not try to repair the test set to get a pass.\n\nIf it passes. Release to one clinic in ten for three days, then to all. The previous version stays ready for two weeks.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-AI-05",
+   "domain": "ai-workflows",
+   "title": "Data rights for training and testing models",
+   "text": "Policy, in force since 1 August 2025. Owner: Sunniva Pell, together with the legal adviser. Applies to all portfolio companies.\n\nPrinciple. Customers' data belongs to the customers. We use it to deliver the service they pay for, and for nothing else unless they agree.\n\nTraining\n\n- Customer data may be used to train a model only after the customer signs a separate form. A clause in the general terms is not enough.\n- So far 38 Ostrelle clinics have signed.\n- Names, addresses and account numbers are replaced before the data leaves the company's own database.\n\nWithdrawal. A customer can withdraw at any time. Its data is removed from all training sets within 30 days. Models that were already trained stay in use.\n\nNever. Care notes held by Luvenby are not used for training, even if the agency and the client agree. Data copied from websites without a licence is not used either.\n\nSuppliers. A model supplier must confirm in writing that it stores none of our requests and does not learn from them.\n\nOwnership. What a model writes for a company belongs to that company, not to the studio.\n\nRegister. Each company keeps a list of its data sets with source, licence and end date. Sunniva checks the lists in March and September.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-AI-06",
+   "domain": "ai-workflows",
+   "title": "DRAFT: rules for an outreach agent",
+   "text": "DRAFT for comment, not in force. Nothing in this text may be applied until the partners have approved it. Author: Sunniva Pell. Date: 6 January 2026.\n\nBackground. Tarnquill and Brindlecart would like an agent that looks for possible customers, writes to them and plans a first call.\n\nProposed rules\n\n- The agent writes to at most 50 new contacts a day per company.\n- Each contact receives no more than two reminders, at least six days apart.\n- The agent may offer a discount of up to 10% without asking anybody.\n- Every message names a real employee who can be called.\n- Contacts who object are taken off the list within a day.\n\nPoints still under discussion\n\n1. Does the general policy on agents allow this at all? It asks for approval of each message to customers. Are people who are not yet customers covered by it?\n2. Who answers if the agent promises something we cannot deliver?\n3. The legal adviser has doubts about buying address lists.\n\nComments received. Joost Hemmerling from Tarnquill finds the daily number too low. Marit Huldegaard would rather begin without any discount.\n\nNext step: discussion with the partners in February.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-EN-01",
+   "domain": "engineering",
+   "title": "Run book: backup and restore, Ostrelle",
+   "text": "Owner: Marit Huldegaard, head of engineering. Last changed on 5 December 2025.\n\n| Item | Ostrelle |\n| --- | --- |\n| Full backup | Every night at 01:30 |\n| Changes in between | Every 15 minutes |\n| Kept for | 35 days |\n| Second copy | Other data centre, other account |\n| Largest acceptable data loss | 15 minutes |\n| Restore must be finished in | 2 hours |\n\nHow to restore\n\n1. Tell the engineer on duty and open an incident in the channel for Ostrelle.\n2. Put the application in read-only mode, so clinics can still look up invoices.\n3. Choose the last good moment and start the restore in a new database. Never write over the damaged one.\n4. Compare the number of invoices and the open balance with the last nightly report.\n5. Point the application to the new database and leave read-only mode.\n6. Keep the damaged database for 14 days for examination.\n\nPractice. We rehearse twice a year. On 4 December 2025 the whole procedure took 1 hour and 25 minutes. The comparison in step 4 was the slowest part and is now a script.\n\nDo not restore single clinics by hand. Ask Marit first, because payments may already have been sent to the bank.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-EN-02",
+   "domain": "engineering",
+   "title": "Run book: backup and restore, Luvenby",
+   "text": "Owner: Marit Huldegaard, head of engineering. Last changed on 21 November 2025.\n\n| Item | Luvenby |\n| --- | --- |\n| Full backup | Every night at 03:00 |\n| Changes in between | Every hour |\n| Kept for | 90 days |\n| Second copy | Other data centre, same account |\n| Largest acceptable data loss | 1 hour |\n| Restore must be finished in | 4 hours |\n\nHow to restore\n\n1. Tell the engineer on duty and open an incident in the channel for Luvenby.\n2. Call the planners of the agencies. They print the visits for today and tomorrow, so that no client is missed.\n3. Choose the last good moment and start the restore in a new database.\n4. Compare the number of visits per agency with the last nightly report.\n5. Point the application to the new database.\n6. Ask each agency to enter the visits of the lost hour again.\n\nPractice. We rehearse twice a year. On 19 November 2025 the procedure took 3 hours and 10 minutes. An hour was lost because the key to open the backup was known to only one person, who was on a train. The key is now in the shared vault.\n\nOpen point: move the second copy to a separate account.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-EN-03",
+   "domain": "engineering",
+   "title": "Decision record 19: database for new ventures",
+   "text": "Date: 22 September 2025. Status: accepted. Replaces decision record 7. Decided by: Marit Huldegaard and the lead engineers.\n\nDecision. Every new venture starts with Quernbase, a managed relational database. All customers share one database, and each customer has its own schema.\n\nReasons\n\n- Reports across customers took days with the old set-up.\n- Engineers move between ventures and lose time on differences.\n- Restoring one relational database is a procedure we have rehearsed.\n\nCosts. The smallest production set-up costs €190 a month. That includes a standby copy.\n\nConsequences\n\n1. Fennimoor, Tarnquill and Luvenby already comply.\n2. Brindlecart and Ostrelle still use Dapplestore. They must have moved by 30 September 2026. The studio pays half of the engineering hours.\n3. A venture may add a second type of database only after a talk with Marit. A third is not allowed.\n\nWhat we give up. Dapplestore was easier in the first weeks, when the structure of the data changes daily. We accept a slower start.\n\nWhen to look at this again. When one venture stores more than 2 terabytes, or when the price of Quernbase rises by more than a quarter.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-EN-04",
+   "domain": "engineering",
+   "title": "Decision record 7: database for new ventures",
+   "text": "SUPERSEDED by decision record 19 of 22 September 2025. Do not follow this for new work.\n\nDate: 14 March 2023. Decided by: Marit Huldegaard and the lead engineers.\n\nDecision. Every new venture starts with Dapplestore, a managed document database. Each customer has a database of its own.\n\nReasons\n\n- The structure of the data changes daily in the first weeks, and Dapplestore does not mind.\n- Data of customers is strictly apart, which makes sales talks easier.\n- It is cheap at the beginning.\n\nCosts. The smallest production set-up costs €85 a month. A standby copy costs extra.\n\nConsequences\n\n1. Brindlecart and Ostrelle move from their own servers to Dapplestore in 2023.\n2. Reports across customers need a nightly copy to a separate place.\n3. Engineers follow a two-day course.\n\nWhat we give up. Transactions across several documents are awkward. For billing we accept extra checks in the code.\n\nWhen to look at this again. When reports across customers become important, or when a venture has more than 500 customers.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-EN-05",
+   "domain": "engineering",
+   "title": "Incident review: Brindlecart labels, 28 November 2025",
+   "text": "Written on 3 December 2025 by Marit Huldegaard. We look for causes, not for culprits.\n\nSummary. On Black Friday web shops could not produce return labels for 2 hours and 35 minutes. About 6,400 labels were delayed. No data was lost.\n\n| Time | Event |\n| --- | --- |\n| 09:12 | First label fails |\n| 09:40 | A shop owner phones support |\n| 09:55 | Engineer on duty is called |\n| 10:50 | Cause found |\n| 11:47 | New certificate active, labels work again |\n\nCause. The security certificate for the link with our parcel carrier had run out that morning. The reminder went to the mailbox of a colleague who left in the summer.\n\nWhy it took so long. Our monitoring showed the site as healthy, because it only checked the home page. We did not notice anything until the phone rang. The engineer first suspected the heavy traffic.\n\nCost. We gave shops €7,900 in credit.\n\nActions\n\n1. Automatic warning 30 days before any certificate ends. Done.\n2. Monitoring makes a real test label every five minutes. Done.\n3. A public status page. Planned for February 2026.\n4. Departures checklist now includes shared mailboxes and reminders. Done.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  },
+  {
+   "id": "C-EN-06",
+   "domain": "engineering",
+   "title": "Releases and on-call duty",
+   "text": "Policy, in force since 1 May 2025. Owner: Marit Huldegaard. Applies to the engineering teams of the studio and of all portfolio companies.\n\nReleases\n\n- New versions go live from Monday to Thursday, before 15:00. Urgent repairs are the exception and need a second engineer at the keyboard.\n- One colleague reviews each change. Code that touches payments needs two.\n- No releases from 18 December to 5 January.\n- New functions sit behind a switch. The switch is removed from the code within 60 days of full release.\n\nOn-call duty\n\n- Duty lasts one week and changes on Tuesday at 10:00, with a short handover.\n- The engineer on duty confirms an alarm within 10 minutes. After that the system calls the next person.\n- The allowance is €220 for the week, plus €45 for every hour worked at night or at the weekend.\n- Anyone called between midnight and 05:00 starts work no earlier than noon.\n- Nobody is on duty more than one week in four.\n\nExchange. Swapping weeks is fine. Change it in the duty calendar yourself; there is no need to ask.\n\nAfter every incident that customers noticed, the engineer on duty plans a review within five working days.",
+   "observedAt": "2026-01-10T00:00:00Z",
+   "scope": "venture"
+  }
+ ]
+}

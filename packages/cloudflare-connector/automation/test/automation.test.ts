@@ -3,9 +3,10 @@ import { test } from 'node:test';
 import { ManualClock, openDatabase, scanValue, toUtc, validateRecord } from '#shared';
 import { actor, POLICY, PROJECT, SOURCE_SHA } from '#test-support/records';
 import { ACTIONS, AUTONOMOUS_EXECUTION, GATES, gateReport, mayRunAlone, propose, ShadowLedger, toTask, type ActionId, type DrillResult, type Incident } from '../index.ts';
-import { stateDigest } from '../../operations/index.ts';
+import { makePlan, stateDigest } from '../../operations/index.ts';
 import { approved, desk, DRILLS, regression, runDrills, withinTarget } from '../../testing/drills.ts';
-import { approvalOf, buildArtifact } from '../../testing/platform.ts';
+import { PROFILE } from '../../testing/exercises.ts';
+import { approvalOf, buildArtifact, TARGET } from '../../testing/platform.ts';
 import { detection, look, SCENARIOS } from '../../testing/scenarios.ts';
 
 const refuses = (code: string) => (e: unknown) => { assert.equal((e as { code?: string }).code, code); return true; };
@@ -86,10 +87,11 @@ test('a stop reaches approved work, and an old approval does not come back', asy
   assert.deepEqual([s.get(e.episode).state, s.get(e.episode).reason, d.platform.calls], ['blocked', 'STOPPED', 0]); await assert.rejects(s.execute(e.episode), refuses('STATE_CONFLICT'));
   assert.equal(s.take(regression()).length, 1, 'watching goes on');
 });
-test('a plan that does more than the proposal, or leaves development, is refused', async () => {
+test('a plan that does more than the proposal, is about another Worker or leaves development is refused', async () => {
   const d = desk(); const s = d.open(); const [e] = s.take(regression());
   await assert.rejects(s.propose(e!.episode, d.good, () => d.l0({ kind: 'storage.create', name: 'extra' })), refuses('PLAN_MISMATCH'));
   await assert.rejects(s.propose(e!.episode, d.good, (p) => d.l0(p.change!, 'production')), refuses('PLAN_MISMATCH'));
+  for (const other of [{ resource: 'another-worker' }, { account: 'another-account' }]) await assert.rejects(s.propose(e!.episode, d.good, async (p) => makePlan({ project: PROJECT, change: p.change!, target: { ...TARGET, ...other }, from: await d.platform.read(TARGET), requestedBy: 'agent:planner-1' }, { clock: d.clock, profile: PROFILE })), refuses('PLAN_MISMATCH'), JSON.stringify(other)); assert.equal(s.get(e!.episode).state, 'open');
   const moved = await s.propose(e!.episode, d.good, async (p) => { const plan = await d.l0(p.change!); d.platform.state.routes = []; return plan; });
   assert.deepEqual([moved.state, moved.reason], ['blocked', 'PREVIEW:STATE_CHANGED']);
 });

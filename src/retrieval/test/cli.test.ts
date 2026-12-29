@@ -115,3 +115,18 @@ test('`--now` does not bring back a model whose approval has ended', () => {
   const r = w.run('compare', { models: 'local-embed', now: '2020-02-01T00:00:00Z' }, { AXAL_ADAPTERS: list, AXAL_ADAPTERS_SHA256: sha256(bytes) });
   assert.equal(r.status, 1); assert.match(r.stderr, /expired|approval/);
 });
+
+test('a judge needs a measured limit and the report behind it, and stops with its approval', async () => {
+  const JUDGE: AdapterEntry = { ...RANK, name: 'local-judge', kind: 'judge', driver: 'judge', minSupport: 0.9, qualification: sha256('report') as `sha256:${string}` };
+  const adapter = { local: true as const, model: 'j', minSupport: 0.51, support: async (_: string, ps: string[]) => ps.map(() => 0.95) }, drivers = { judge: () => ({ adapter, digest: ENTRY.digest }) };
+  let now = '2026-06-01T00:00:00Z';
+  const { judge } = openAdapters(list(JUDGE), ['local-judge'], drivers, () => now);
+  assert.equal(judge!.minSupport, 0.9, 'the approved limit holds, not the one the driver names');
+  assert.deepEqual(await judge!.support('q', ['p']), [0.95]);
+  now = '2027-01-01T00:00:00Z'; await assert.rejects(judge!.support('q', ['p']), /not in force/);
+  for (const over of [{ minSupport: undefined }, { minSupport: 0.5 }, { minSupport: 1.1 }, { qualification: undefined }, { qualification: 'yes' }]) assert.throws(() => list({ ...JUDGE, ...over }), /measured limit/);
+  assert.throws(() => list({ ...RANK, minSupport: 0.9 }), /only a judge/);
+  assert.throws(() => openAdapters(list(JUDGE), ['local-judge'], { judge: () => ({ adapter: new OverlapReranker(), digest: ENTRY.digest }) }, () => '2026-06-01T00:00:00Z'), /not a judge/);
+  assert.throws(() => openAdapters(list(JUDGE), ['local-judge'], { judge: gatewayDriver({} as never, 'internal' as never, () => ({}) as never) }, () => '2026-06-01T00:00:00Z'), /no judge/);
+  assert.throws(() => openAdapters(list(JUDGE), ['local-judge'], { judge: localModelsDriver({} as never) }, () => '2026-06-01T00:00:00Z'), /no judge/);
+});

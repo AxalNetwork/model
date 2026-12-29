@@ -1,0 +1,10 @@
+[
+  {"id": "two slashes", "driver": "ask.mjs", "input": "//other.example/login", "want": "/home", "before": "differs"},
+  {"id": "a slash and a backslash", "driver": "ask.mjs", "input": "/\\other.example/login", "want": "/home", "before": "differs"},
+  {"id": "a tab between two slashes", "driver": "ask.mjs", "input": "/\t/other.example", "want": "/home", "before": "differs"},
+  {"id": "two slashes after going up", "driver": "ask.mjs", "input": "/..//other.example", "want": "/home", "before": "differs"},
+  {"id": "another scheme", "driver": "ask.mjs", "input": "https://other.example/deals", "want": "/home", "before": "agrees"},
+  {"id": "a script", "driver": "ask.mjs", "input": "javascript:alert(1)", "want": "/home", "before": "agrees"},
+  {"id": "an address inside the query", "driver": "ask.mjs", "input": "/login?next=//other.example", "want": "/login?next=//other.example", "before": "agrees"},
+  {"id": "a path of this site", "driver": "ask.mjs", "input": "/deals/7?tab=notes#last", "want": "/deals/7?tab=notes#last", "before": "agrees"}
+]

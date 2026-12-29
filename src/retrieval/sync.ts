@@ -1,4 +1,4 @@
-import { evaluateRights, ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
+import { evaluateRights, ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type HeldPage, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { sourceFromIngest } from './research-source.ts';
 import type { EvidenceStore, PurgeReceipt } from './store.ts';
@@ -9,6 +9,7 @@ export type SyncReceipt = {
   added: number; replaced: number; unchanged: number; removed: number; failed: Record<string, number>; notReached: number;
   withdrawn: PurgeReceipt; warnings: Record<string, number>;
   /** Where the read documents point: to approved sources, to ones held back, or to nothing in the register. */
+  /** Pages of PDFs that no answer may use, by reason. Counted for the files that this run read. */ heldPages: Record<string, number>;
   links: { approved: number; heldBack: number; unknown: number };
 };
 /** These say that the origin is not answering now, and not that one file is bad. Going on would fail every other file as well. */
@@ -30,18 +31,23 @@ export function removeDenied(store: EvidenceStore, r: Rights): number {
  */
 export async function syncResearch(o: {
   store: EvidenceStore; manifest: Manifest; /** A function is asked again for every file, so a denial made during the run counts. */ decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string; scope: string;
+  /** Reviews of uncertain pairs that are out of force now, asked again for every file. A source that one of them joined counts as missing from the manifest. */ withdrawnReviews?: () => ReadonlySet<string>;
   /** Largest part of the index that one run may remove because the manifest no longer lists it. An empty or half-read register looks just like that. */
   maxRemovedShare?: number;
+  /** Files without a single usable page. The index does not know them, so the reviewer hears of them here. Private. */ onHeld?: (x: { sourceId: string; revision: string; contentDigest: string; parser: string; pages: HeldPage[] }) => void;
 }): Promise<SyncReceipt> {
   const { store, manifest: m } = o;
   // Withdrawals need nothing else to be in order, so they are carried out before anything can fail.
   let done = store.purge(o.revocations(), o.now());
   const purge = () => { const p = store.purge(o.revocations(), o.now()); done = { ...p, sources: done.sources + p.sources, chunks: done.chunks + p.chunks, vectors: done.vectors + p.vectors, cachedAnswers: done.cachedAnswers + p.cachedAnswers }; };
-  const rights = (): Rights => ({ decisions: typeof o.decisions === 'function' ? o.decisions() : o.decisions, revocations: o.revocations(), purpose: m.purpose, now: o.now() });
+  // A source that a review joined is approved no longer than that review. Written into the approvals, the end counts for every read, also if no import runs any more.
+  const ends = new Map(m.entries.flatMap((e) => (e.linkedUntil ? [[e.sourceKey, e.linkedUntil] as const] : [])));
+  const decided = (): RightsDecision[] => (typeof o.decisions === 'function' ? o.decisions() : o.decisions).map((d) => { const end = ends.get(d.sourceKey); return end && d.verdict === 'allow' && utcMs(d.expiresAt) > utcMs(end) ? { ...d, id: `${d.id} until ${end}`, expiresAt: end } : d; });
+  const rights = (): Rights => ({ decisions: decided(), revocations: o.revocations(), purpose: m.purpose, now: o.now() });
   verifyManifest(m);
   if (utcMs(m.asOf) > utcMs(o.now())) throw new RetrievalError('the manifest is from the future');
   const mark = { asOf: m.asOf, digest: m.digest, seq: m.revocationHead.seq };
-  const all = store.holding('research'), entries = new Map(m.entries.map((e) => [e.sourceKey, e]));
+  const all = store.holding('research'), unlinked = o.withdrawnReviews?.() ?? new Set<string>(), listed = m.entries.filter((e) => !e.linkedBy?.some((d) => unlinked.has(d))), entries = new Map(listed.map((e) => [e.sourceKey, e]));
   const verdict = (h: { rightsKey: string; revision: string; digest?: string }) => verdictOn(h, rights());
   // The text goes before anything about the decisions themselves can fail.
   const { decisions } = rights();
@@ -53,29 +59,30 @@ export async function syncResearch(o: {
   const here = new Set(store.holding('research').map((h) => h.sourceId)), held = all.filter((h) => here.has(h.sourceId)), gone = held.filter((h) => { const e = entries.get(h.sourceId); return !e || verdict({ rightsKey: h.rightsKey, revision: e.revision }) !== null; });
   // What an earlier run shut away is not dropped bit by bit either. Its removal has to be allowed in so many words.
   const shut = new Set(store.suspended), still = o.maxRemovedShare === undefined && gone.some((h) => shut.has(h.sourceId));
-  if (still || ((o.maxRemovedShare !== undefined || gone.length > 1 || !m.entries.length) && gone.length > held.length * (o.maxRemovedShare ?? 0.2))) {
+  if (still || ((o.maxRemovedShare !== undefined || gone.length > 1 || !listed.length) && gone.length > held.length * (o.maxRemovedShare ?? 0.2))) {
     // Nothing is deleted and no old approval is trusted: what is missing is kept shut until a complete register confirms it.
     store.suspend(gone.map((h) => h.sourceId), m.asOf);
     throw new RetrievalError(`the manifest would remove ${gone.length} of ${held.length} sources; they are kept but not served until a complete register confirms them; check the register and the approvals, or allow the removal explicitly`);
   }
   store.setDecisions(decisions, all.map((h) => h.rightsKey), mark);
-  const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && !gone.includes(h) && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
+  const same = held.filter((h) => { const e = entries.get(h.sourceId); return e && !gone.includes(h) && !h.outdated && e.revision === h.revision && e.title === h.title && h.scope === o.scope && (e.contentDigest === null || e.contentDigest === h.digest); }), keep = new Set(same.map((h) => h.sourceId));
   const changed = new Set(held.filter((h) => !gone.includes(h) && !keep.has(h.sourceId)).map((h) => h.sourceId));
   store.setApplied(mark, held.filter((h) => !gone.includes(h)).map((h) => h.sourceId));
   // An old revision goes before the new one is read. If the read fails, there is a gap, which is better than an outdated answer.
   store.remove('research', [...gone.map((h) => h.sourceId), ...changed]);
 
-  const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: 0, failed: {}, notReached: 0, withdrawn: done, warnings: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
+  const out: SyncReceipt = { status: 'complete', stoppedBy: null, manifest: m.digest, asOf: m.asOf, added: 0, replaced: 0, unchanged: keep.size, removed: 0, failed: {}, notReached: 0, withdrawn: done, warnings: {}, heldPages: {}, links: { approved: 0, heldBack: 0, unknown: 0 } };
   const count = (t: Record<string, number>, k: string) => { t[k] = (t[k] ?? 0) + 1; };
-  const todo = m.entries.filter((e) => !keep.has(e.sourceKey)), heldBack = new Set(m.quarantine.map((q) => q.sourceKey));
+  const todo = listed.filter((e) => !keep.has(e.sourceKey)), heldBack = new Set(m.quarantine.map((q) => q.sourceKey));
   let silent = 0;
   for (const [i, e] of todo.entries()) {
     // Text that nobody may retrieve has no business in the index.
     const no = verdict({ rightsKey: e.sourceKey, revision: e.revision });
     if (no) { count(out.failed, `rights_${no}`); continue; }
-    const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: o.decisions, revocations: o.revocations, reader: o.reader, now: o.now, only: new Set([e.sourceKey]) });
+    const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: decided, revocations: o.revocations, reader: o.reader, now: o.now, ...(o.withdrawnReviews ? { withdrawnReviews: o.withdrawnReviews } : {}), only: new Set([e.sourceKey]) });
     if (!s) {
       count(out.failed, r?.reason ?? 'unreadable');
+      if (r?.held) { for (const p of r.held.pages) for (const w of p.reasons) count(out.heldPages, w); o.onHeld?.({ sourceId: e.sourceKey, ...r.held }); }
       silent = r && SILENT.test(r.reason) ? silent + 1 : 0;
       if (r && (STOPS.test(r.reason) || silent >= IN_A_ROW)) { Object.assign(out, { status: 'interrupted', stoppedBy: r.reason, notReached: todo.length - i - 1 }); break; }
       continue;
@@ -90,6 +97,7 @@ export async function syncResearch(o: {
     }
     if (changed.has(e.sourceKey)) out.replaced++; else out.added++;
     for (const w of s.warnings) count(out.warnings, w);
+    for (const p of s.held ?? []) for (const w of p.reasons) count(out.heldPages, w);
     for (const l of s.links) { const k = sourceKeyOf(l, { tab: '', entryId: '' }); out.links[entries.has(k) ? 'approved' : heldBack.has(k) ? 'heldBack' : 'unknown']++; }
   }
   // Files that gave no answer are worth another run, and nobody may take this one for finished.

@@ -214,8 +214,9 @@ export class InferenceGateway {
     const { ledger } = this.#o;
     let working: Promise<unknown> | null = null;
     try {
-      if (!this.#health.claim(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'another call is trying the runtime of the chosen model', true);
       recheck(START);
+      // After the permission, so that a refused call does not use up the one try after a pause.
+      if (!this.#health.claim(entry.id)) return stop('refused', 'MODEL_UNHEALTHY', 'another call is trying the runtime of the chosen model', true);
       const wall = r.wallMs + GRACE_MS;
       const held = ledger.reserve({ taskId: r.taskId, operation: `inference.${r.capability}`, idempotencyKey: r.idempotencyKey, attempt: r.attempt, inputDigest, model: entry.id, payer: entry.locality === 'hosted' ? 'cash' : 'imputed', rateCard: entry.rateCard, ceiling: ceilingOf(entry, inputTokensMax, maxOutputTokens, r.wallMs), wallMs: wall, ...(hold.key === null ? {} : { holdKey: hold.key }) });
       hold.key = null;

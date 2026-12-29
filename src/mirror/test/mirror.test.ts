@@ -133,7 +133,7 @@ describe('classification', () => {
       'cloudflare-worker/src/index.ts', 'frontend/src/App.jsx', 'backend/app/main.py', 'workspace-engine/worker/index.ts', 'agent-compute/worker.ts',
       'wrangler.agent-compute.toml', 'documentation/architecture/GOTCHAS.md', 'documentation/audits/A.md', 'docs/index.html', 'cloudflare-worker-tail/src/index.ts',
       'merge-control/src/index.ts', '.github/staged-workflows/x.yml', 'cloudflare-worker/sql/historical/a.sql', 'cloudflare-worker/sql/migrations/001_a.sql',
-      'cloudflare-worker/src/agents/runtime.ts', 'cloudflare-worker/test/a.test.ts', 'engineering-slack/worker.mjs', 'cloudflare-worker/src/routes/_registry.ts', 'mystery/x.ts',
+      'cloudflare-worker/src/agents/runtime.ts', 'cloudflare-worker/test/a.test.ts', 'engineering-slack/worker.mjs', 'cloudflare-worker/src/routes/_registry.ts', 'mystery/x.ts', 'brandtemplates/a/page.tsx',
     ];
     const { manifest } = await indexed(upstream({ ...studioosEvidence(), ...Object.fromEntries(paths.map((path) => [path, 'x'])) }));
     const got = Object.fromEntries(paths.map((path) => { const { status, shipping } = entry(manifest, path); return [path, `${status}/${shipping}`]; }));
@@ -145,7 +145,9 @@ describe('classification', () => {
       'cloudflare-worker/sql/historical/a.sql': 'archived/none', 'cloudflare-worker/sql/migrations/001_a.sql': 'production/automatic',
       'cloudflare-worker/src/agents/runtime.ts': 'production/automatic', 'cloudflare-worker/test/a.test.ts': 'development-only/none', 'engineering-slack/worker.mjs': 'disabled/none',
       'cloudflare-worker/src/routes/_registry.ts': 'generated/automatic', 'mystery/x.ts': 'unknown/unknown',
+      'brandtemplates/a/page.tsx': 'development-only/none',
     });
+    assert.equal(entry(manifest, 'brandtemplates/a/page.tsx').provenance, 'vendored');
     assert.equal(entry(manifest, 'documentation/architecture/GOTCHAS.md').provenance, 'authored');
     assert.equal(entry(manifest, 'docs/index.html').provenance, 'generated');
     // The switch is read from the production table of the same commit, not from another table.

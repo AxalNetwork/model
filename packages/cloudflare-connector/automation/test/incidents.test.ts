@@ -46,7 +46,9 @@ test('an incident with two alarms closes only when both are normal again', () =>
   const d = desk(); const s = d.open(); const [i] = look({ observations: [...errors(200), ...dead(30)] }).incidents as [Incident]; assert.deepEqual(i.alarms.map((a) => a.rule), ['queue.dead_letters', 'worker.error_share']);
   const [e] = s.take([i]) as [Episode]; d.clock.advance(2 * HOUR);
   const state = (v: Verdict[]) => s.verify(e.episode, v).state; const good = at(2, (o, t) => errors(1, o, t)); const queue = at(2, (o, t) => dead(0, o, t));
-  assert.equal(state(good), 'open', 'nobody read the queue'); assert.equal(state([...good, ...at(2, (o, t) => dead(30, o, t))]), 'open');
+  assert.equal(state(good), 'open', 'nobody read the queue'); const bad = [...good, ...at(2, (o, t) => dead(30, o, t))];
+  // Its own incident, because one that has seen a bad hour does not forget it.
+  const twin = desk(); const other = twin.open(); const [f] = other.take([i]) as [Episode]; twin.clock.advance(2 * HOUR); assert.equal(other.verify(f.episode, bad).state, 'open'); assert.deepEqual(other.get(f.episode).incident.alarms.map((a, n) => a.until === i.alarms[n]!.until), [false, true], 'only the bad signal needs a later hour'); assert.equal(other.verify(f.episode, [...good, ...queue]).state, 'open', 'the same hour, read again');
   const lost = at(2, (o, t) => dead(0, o, t).map((x) => ({ ...x, value: unknown('gaps', 0) }))); assert.equal(state([...good, ...lost]), 'open');
   assert.equal(state([...good, ...queue.map((v) => ({ ...v, account: 'other' }))]), 'open', 'the queue of another account');
   assert.equal(state([...good, ...queue.map((v) => ({ ...v, evidence: [] }))]), 'open', 'no evidence'); assert.equal(state([...good, ...at(0, (o, t) => dead(0, o, t))]), 'open', 'the window of the alarm itself');
@@ -66,7 +68,7 @@ test('an alarm that joins later has to be normal too, and evidence that went sta
 
 const link: ReleaseLink = { repository: 'AxalNetwork/StudioOS', releaseSha: 'a'.repeat(40), evidenceDigest: `sha256:${'1'.repeat(64)}` };
 test('a resource observation is given a release only when a deployment record shows it', () => {
-  const ref = versionRef('dev-account', 'site-dev', 'v'); const steady: ReleaseHistory = { state: 'read', complete: true, deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 100 }] }] };
+  const ref = versionRef('dev-account', 'site-dev', 'v'); const steady: ReleaseHistory = { state: 'read', complete: true, readAt: toUtc(NOW), deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 100 }] }] };
   const release = (observations: Observation[], rule: string, history: ReleaseHistory | null, commits: Record<string, ReleaseLink> = { [ref]: link }) => toResourceObservation(only(look({ observations }).verdicts, rule), 'p', { releases: history ? { 'dev-account/site-dev': history, 'dev-account/jobs': history } : {}, commits })?.release;
   assert.deepEqual(release(errors(200), 'worker.error_share', steady), link);
   for (const [why, history, commits] of [['no history', null, undefined], ['no record of the commit', steady, {}], ['unreadable', { state: 'unknown', reason: 'x' }, undefined], ['split', { state: 'read', complete: true, deployments: [{ at: toUtc(NOW - 9 * HOUR), versions: [{ ref, percentage: 90 }, { ref: 'ver_x', percentage: 10 }] }] }, undefined], ['mixed', { state: 'read', complete: true, deployments: [{ at: toUtc(NOW - HOUR / 2), versions: [{ ref, percentage: 100 }] }, ...steady.deployments] }, undefined]] as [string, ReleaseHistory | null, Record<string, ReleaseLink> | undefined][]) assert.equal(release(errors(200), 'worker.error_share', history, commits), null, why);
@@ -75,7 +77,7 @@ test('a resource observation is given a release only when a deployment record sh
 test('development, shared and unknown readings are handed over, and every one that is not has a reason', () => {
   assert.equal(new Set(RULES.map((r) => toResourceObservation({ ...only(look({ observations: errors(200) }).verdicts, 'worker.error_share'), rule: r.id }, 'p', { releases: {}, commits: {} })?.signal)).size, RESOURCE_SIGNALS.length, 'every rule has its signal');
   const verdicts = SCENARIOS.flatMap((s) => look(s).verdicts); const accept = { admit: () => {} }; const context = { releases: {}, commits: {} };
-  const all = handOver(verdicts, 'p', context, accept); assert.equal(all.sent.length, verdicts.length); assert.deepEqual([all.dropped, all.refused], [{}, {}]); assert.deepEqual(scanValue(all.sent), []);
+  const all = handOver(verdicts, 'p', context, accept); assert.equal(all.sent.length, verdicts.length); assert.deepEqual([all.dropped, all.refused], [{}, {}]); assert.deepEqual(handOver(verdicts.filter((v) => v.resourceKind === 'worker').slice(0, 1), 'p', { releases: {}, commits: {} }, accept).unlinked, { history_unknown: 1 }); assert.deepEqual(scanValue(all.sent), []);
   assert.ok(all.sent.some((o) => o.samples === null) && all.sent.every((o) => o.samples !== 0), 'an unknown number of rows is not zero rows');
   for (const o of all.sent) {
     assert.equal(o.source, o.signal === 'billed-cost-usd-micros' ? 'cloudflare-billing' : 'cloudflare-metric');

@@ -54,7 +54,7 @@ test('a service is healthy only when every required rule was answered', () => {
 });
 
 const at = (hoursAgo: number, ...refs: string[]) => ({ at: toUtc(NOW - hoursAgo * HOUR), versions: refs.map((ref) => ({ ref, percentage: 100 / refs.length })) });
-const history = (...deployments: ReturnType<typeof at>[]): ReleaseHistory => ({ state: 'read', complete: true, deployments });
+const history = (...deployments: ReturnType<typeof at>[]): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), deployments });
 /** The verdict about one hour, as it was made at the end of that hour. */
 const then = (hoursAgo: number, n: number): Verdict => share(errors(n, {}, NOW - (hoursAgo - 1) * HOUR), NOW - (hoursAgo - 1) * HOUR);
 test('a deployment before an incident supports, contradicts or proves nothing', () => {

@@ -40,7 +40,8 @@ names private keys, so it stays in the private folder.
 
 1. **Join.** Rows join only when the Entry ID is identical, character for character. IDs that share a
    trailing number, such as `X-001` and `X-E001`, become candidates. No signal turns a candidate into a
-   link. A reviewer can, with an adjudication bound to the digests of the two rows they read.
+   link. A reviewer can, with a signed review that is bound to the two rows and to the whole register.
+   They must answer to another controller than the preparer. See the [runbook](RUNBOOK.md#settle-uncertain-pairs).
 2. **Provenance.** The origin, revision and locator are checked separately against file metadata read
    from Drive, not from the register. A file must sit under an approved folder with no excluded folder
    above it. Shortcuts are recorded and never followed.
@@ -55,7 +56,7 @@ Every register row ends with one disposition:
 | Disposition | Meaning |
 |---|---|
 | `exact_match` | Same Entry ID on both sides |
-| `adjudicated_match` | A reviewer accepted a candidate pair |
+| `adjudicated_match` | A signed and independent review accepted a candidate pair |
 | `candidate_only` | Shares a trailing number, waiting for a reviewer |
 | `unmatched` | Nothing on the other side |
 | `ambiguous_id` | Two different live resources use this ID |
@@ -64,6 +65,28 @@ Every register row ends with one disposition:
 | `invalid_id` | No Entry ID |
 
 The reliability score orders review work. It never grants a use.
+
+## Files that can be read
+
+| Type | A passage is cited by |
+|---|---|
+| Markdown and plain text, UTF-8 | Line numbers |
+| PDF with a text layer | Page |
+| DOCX, Google Docs | Heading and paragraph. A table row is one paragraph |
+| XLSX, Google Sheets | Sheet and cell range, each value beside its column name |
+| CSV (`text/csv`), TSV (`text/tab-separated-values`), UTF-8 | The same, in a sheet named `table` |
+
+Everything else is `unsupported type`. A file that cannot be read safely is held back with one fixed sentence that never quotes it:
+
+| Reason begins with | What to do |
+|---|---|
+| `text: written as UTF-16`, `text: not written as UTF-8` | Export the file again as UTF-8. The encoding is not guessed |
+| `text: holds control characters` | It is no text file. Check its type in `export.json` |
+| `csv: …` | The table was cut, or uses another separator or quoting. Which value belongs to which column would be a guess |
+| `zip: …`, `xml: …`, `pdf: compressed data is damaged` | The file is damaged. Export it again, compare its size with the original |
+| `docx: unresolved tracked changes`, `google doc: unresolved suggestions` | Accept or reject the changes in the source. That is a new revision |
+| `…: too many cells`, `too much text for one document`, `pdf: too much work` | Split the document |
+| `…: damaged, or not what its type says` | No reader expected this form. Convert the file and look at the result |
 
 ## Limits
 

@@ -15,7 +15,7 @@ Guides: [README](README.md) for the register, [RETRIEVAL](RETRIEVAL.md), [MEMORY
 | Issue | Done | Open |
 |---|---|---|
 | [#3](https://github.com/AxalNetwork/model/issues/3) register | Reconciliation, rights, withdrawals and a resumable import that opens approved files only. The counts reported in the issue are reproduced on invented rows | This code has not read the real register. The 100 pairs need a reviewer. Rights decisions for each document |
-| [#9](https://github.com/AxalNetwork/model/issues/9) retrieval | Structure-aware search, comparison command, answer checking, interface for a local writer | On code 84% recall and 65% citation support, on invented venture documents 86% support and 37% answered. Not 98%. No model compared. No Drive document indexed |
+| [#9](https://github.com/AxalNetwork/model/issues/9) retrieval | Structure-aware search, comparison command, the stage at which each question fails, answer checking, interface for a local writer | On code 84% recall and 65% citation support, on invented venture documents 86% support and 37% answered. Not 98%. No model compared. No Drive document indexed |
 | [#21](https://github.com/AxalNetwork/model/issues/21) memory | `signedMemory` with real signatures, current rights and a signed answer from the sealed set | No real lesson. An independent person has to accept the sealed pack before a guard exists, and a reviewer has to sign |
 | [#22](https://github.com/AxalNetwork/model/issues/22) research | Benchmark for one reader against two or three, run on real questions without a model | A run with an approved local model and real review times |
 
@@ -33,12 +33,14 @@ a withdrawal during writing could still show the old quotes, one export file cou
 change "14 days" into "14 hours". All 12 are fixed, each with a test. Nobody outside this session has looked at the fixes.
 
 Known limits: who admits a lesson is compared with its writers by account only, while the reviewer has to be under other
-control. A right that ends by date during a benchmark is not noticed as a change. The note about a missing file means that the
+control. A right that ends by date during a benchmark of
+readers is not noticed as a change. A comparison of searches does notice it. The note about a missing file means that the
 reader of the answer cannot see such a file, so it can be wrong if the file is in another scope.
 
 ## Next steps
 
 1. Connect Drive or export the register, then work through section 7 of the [RUNBOOK](RUNBOOK.md#7-before-real-use-checks-that-still-need-the-real-thing).
-2. Approve weights for one embedding and one reranking model, then run `compare`. Most misses use other words than the code, so this
-   is where the gain is.
-3. Write a new frozen question set, with a person reviewing it. All earlier sets are spent, and so are the venture sets A and B.
+2. Approve weights for one reranking model, then follow the list under
+   [Comparing searches fairly](RETRIEVAL.md#comparing-searches-fairly). In everyday words the right passage is found and then not put first,
+   so a reranker comes before an embedder.
+3. Write a new frozen question set, with a person reviewing it. All earlier sets are spent, and so are the venture sets A to D.

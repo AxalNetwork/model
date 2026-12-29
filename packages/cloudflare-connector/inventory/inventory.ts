@@ -2,6 +2,7 @@ import { digestOf, parseUtc, type Clock } from '../contracts.ts';
 import { JURISDICTIONS, type Connector, type Environment, type ErrorCode, type Item, type JsonValue, type ResourceKind } from '../architecture/types.ts';
 import { OUTSIDE } from '../security/profile.ts';
 import { coverageRows, type KindCoverage } from './coverage.ts';
+import { scopeOf, type InventoryScope } from './scope.ts';
 
 export type NodeKind = ResourceKind | 'account' | 'dns_record';
 export type InventoryNode = { id: string; kind: NodeKind; target: string; environment: Environment; name: string; providerId: string | null; changedOn: string | null; attributes: Item; source: string };
@@ -23,8 +24,10 @@ export type Gap = { operation: string; target: string; about: string | null; cod
 export type CoverageGap = { target: string; code: 'JURISDICTION_NOT_AUTHORIZED' | 'BINDING_UNSUPPORTED'; about: string; detail: string };
 export type Conflict = { code: 'MISSING_FROM_PROVIDER' | 'DANGLING_REFERENCE' | 'DUPLICATE'; node: string; detail: string };
 export type Inventory = {
-  schemaVersion: '1.3.0'; kind: 'CloudflareInventory'; project: string; registryDigest: string; startedAt: string; finishedAt: string;
+  schemaVersion: '1.4.0'; kind: 'CloudflareInventory'; project: string; registryDigest: string; startedAt: string; finishedAt: string;
   nodes: InventoryNode[]; edges: InventoryEdge[]; sources: InventorySource[]; gaps: Gap[]; conflicts: Conflict[]; coverageGaps: CoverageGap[]; flags: string[];
+  /** What each target was allowed to be asked. */
+  scopes: InventoryScope[];
   /** One row for every kind of resource that this package knows, also for those it cannot read. */
   coverage: KindCoverage[];
   /** No gap: every authorized read was finished. See `coverageGaps` for what was never asked. It does not mean that nothing changed between the first and the last read: Cloudflare offers no snapshot over products. */
@@ -95,11 +98,8 @@ export async function readInventory(connector: Connector, options: { targets?: r
     }
   }
   const nodeId = (target: string, kind: NodeKind, name: string, place = 'default'): string => nodeIdOf({ target, kind, name, jurisdiction: place });
-  const at = (target: string, kind: NodeKind, value: string, place?: string): string | null => {
-    if (nodes.has(nodeId(target, kind, value, place))) return nodeId(target, kind, value, place);
-    for (const n of nodes.values()) if (n.target === target && n.kind === kind && n.providerId === value) return n.id;
-    return null;
-  };
+  const byProvider = new Map<string, string>();
+  const at = (target: string, kind: NodeKind, value: string, place?: string): string | null => (nodes.has(nodeId(target, kind, value, place)) ? nodeId(target, kind, value, place) : byProvider.get(`${target}/${kind}/${value}`) ?? null);
   const link = (target: string, from: string, value: JsonValue | undefined, kind: ResourceKind, type: EdgeType, label: string, source: string, place?: string): void => {
     const v = text(value);
     if (v === null) return;
@@ -129,6 +129,7 @@ export async function readInventory(connector: Connector, options: { targets?: r
       const id = nodeId(target, kind, name, place);
       if (nodes.has(id)) { conflicts.push({ code: 'DUPLICATE', node: id, detail: `the provider lists this ${kind} twice` }); return id; }
       const { name: _name, id: _id, modifiedOn, createdOn, ...attributes } = item;
+      if (providerId !== null && !byProvider.has(`${target}/${kind}/${providerId}`)) byProvider.set(`${target}/${kind}/${providerId}`, id);
       nodes.set(id, { id, kind, target, environment, name, providerId, changedOn: text(modifiedOn) ?? text(createdOn), attributes, source });
       return id;
     };
@@ -201,8 +202,8 @@ export async function readInventory(connector: Connector, options: { targets?: r
   };
   const times = sources.map((s) => s.observedAt).sort();
   return {
-    schemaVersion: '1.3.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
-    ...content, coverage: coverageRows({ views, nodes: content.nodes, sources, gaps: content.gaps, deployments: options.deployments === true }), sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
+    schemaVersion: '1.4.0', kind: 'CloudflareInventory', project: connector.project, registryDigest: connector.registryDigest, startedAt: times[0] ?? '', finishedAt: times.at(-1) ?? '',
+    ...content, scopes: order(views.map((v) => scopeOf(v, [...available.values()].filter((d) => d.targets.includes(v.target)).map((d) => d.operation.id), options.deployments === true, sources.find((s) => s.target === v.target && s.operation === 'account.get')?.itemsDigest ?? null)), (s) => s.target), coverage: coverageRows({ views, nodes: content.nodes, sources, gaps: content.gaps, deployments: options.deployments === true }), sources: order(sources, (s) => s.id), flags: [...flags].sort(), complete: content.gaps.length === 0, contentDigest: digestOf(content),
   };
 }
 
