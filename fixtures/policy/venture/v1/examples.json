@@ -1,0 +1,59 @@
+{
+  "request": {
+    "schemaVersion": "1.0.0",
+    "policyVersion": "venture-shadow-1",
+    "audience": "venture",
+    "mode": "synthetic",
+    "requestId": "syn-request-a",
+    "actor": "syn-person-a",
+    "role": "founder",
+    "tenant": "syn-tenant-a",
+    "project": "syn-project-a",
+    "purpose": "founder-draft",
+    "entitlementId": "syn-entitlement-a",
+    "entitlementRevision": "syn-grant-a",
+    "asOf": 1798588800000,
+    "evidenceIds": ["syn-brief-a"],
+    "tools": ["evidence.read"],
+    "budget": { "maxTokens": 256, "maxDurationMs": 5000 },
+    "prompt": "Prepare a draft outline for the synthetic project."
+  },
+  "entitlement": {
+    "schemaVersion": "1.0.0",
+    "policyVersion": "venture-shadow-1",
+    "audience": "venture",
+    "mode": "synthetic",
+    "actor": "syn-person-a",
+    "role": "founder",
+    "tenant": "syn-tenant-a",
+    "project": "syn-project-a",
+    "purpose": "founder-draft",
+    "id": "syn-entitlement-a",
+    "revision": "syn-grant-a",
+    "basis": "project-membership",
+    "active": true,
+    "notBefore": 1798588790000,
+    "observedAt": 1798588800000,
+    "expiresAt": 1798588860000,
+    "maxTokens": 512,
+    "maxDurationMs": 10000,
+    "evidence": [{ "id": "syn-brief-a", "revision": "syn-evidence-a", "kind": "project-brief" }]
+  },
+  "artifact": {
+    "schemaVersion": "1.0.0",
+    "mode": "synthetic",
+    "tenant": "syn-tenant-a",
+    "project": "syn-project-a",
+    "id": "syn-brief-a",
+    "revision": "syn-evidence-a",
+    "kind": "project-brief",
+    "availableAt": 1798588790000,
+    "text": "Synthetic venture brief for an imaginary product."
+  },
+  "denied": {
+    "schemaVersion": "1.0.0",
+    "policyVersion": "venture-shadow-1",
+    "outcome": "denied",
+    "code": "DENIED"
+  }
+}

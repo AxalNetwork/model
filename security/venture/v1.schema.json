@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "version": {"const": "1.0.0"},
+    "policy": {"const": "venture-shadow-1"},
+    "id": {"type": "string", "pattern": "^syn-[a-z0-9][a-z0-9-]{0,62}$(?![\\s\\S])"},
+    "time": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
+    "role": {"enum": ["founder", "investor", "advisor", "operating-partner", "administrator"]},
+    "purpose": {"enum": ["founder-draft", "investment-draft", "advisory-draft", "operations-draft", "sensitive-review-draft"]},
+    "artifactKind": {"enum": ["project-brief", "shared-brief", "engagement-note", "delivery-brief", "review-excerpt"]},
+    "basis": {"enum": ["project-membership", "explicit-share", "active-engagement", "company-assignment", "review-assignment"]},
+    "identity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "policyVersion", "audience", "mode", "tenant", "project", "actor", "role"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/version"},
+        "policyVersion": {"$ref": "#/$defs/policy"},
+        "audience": {"const": "venture"},
+        "mode": {"const": "synthetic"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"}
+      }
+    },
+    "budget": {
+      "type": "object", "additionalProperties": false,
+      "required": ["maxTokens", "maxDurationMs"],
+      "properties": {
+        "maxTokens": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "maxDurationMs": {"type": "integer", "minimum": 1, "maximum": 30000}
+      }
+    },
+    "evidenceRef": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "revision", "kind"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"$ref": "#/$defs/id"},
+        "kind": {"$ref": "#/$defs/artifactKind"}
+      }
+    },
+    "request": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "policyVersion", "audience", "mode", "tenant", "project", "actor", "role", "requestId", "purpose", "entitlementId", "entitlementRevision", "asOf", "evidenceIds", "tools", "budget", "prompt"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/version"},
+        "policyVersion": {"$ref": "#/$defs/policy"},
+        "audience": {"const": "venture"},
+        "mode": {"const": "synthetic"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"},
+        "requestId": {"$ref": "#/$defs/id"},
+        "purpose": {"$ref": "#/$defs/purpose"},
+        "entitlementId": {"$ref": "#/$defs/id"},
+        "entitlementRevision": {"$ref": "#/$defs/id"},
+        "asOf": {"$ref": "#/$defs/time"},
+        "evidenceIds": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "tools": {"type": "array", "minItems": 1, "maxItems": 1, "uniqueItems": true, "items": {"const": "evidence.read"}},
+        "budget": {"$ref": "#/$defs/budget"},
+        "prompt": {"type": "string", "minLength": 1, "maxLength": 8192}
+      }
+    },
+    "entitlement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "policyVersion", "audience", "mode", "tenant", "project", "actor", "role", "maxTokens", "maxDurationMs", "id", "revision", "purpose", "basis", "active", "notBefore", "observedAt", "expiresAt", "evidence"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/version"},
+        "policyVersion": {"$ref": "#/$defs/policy"},
+        "audience": {"const": "venture"},
+        "mode": {"const": "synthetic"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"},
+        "maxTokens": {"type": "integer", "minimum": 1, "maximum": 4096},
+        "maxDurationMs": {"type": "integer", "minimum": 1, "maximum": 30000},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"$ref": "#/$defs/id"},
+        "purpose": {"$ref": "#/$defs/purpose"},
+        "basis": {"$ref": "#/$defs/basis"},
+        "active": {"type": "boolean"},
+        "notBefore": {"$ref": "#/$defs/time"},
+        "observedAt": {"$ref": "#/$defs/time"},
+        "expiresAt": {"$ref": "#/$defs/time"},
+        "evidence": {"type": "array", "minItems": 0, "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/evidenceRef"}},
+        "actorCompany": {"$ref": "#/$defs/id"},
+        "assignedCompany": {"$ref": "#/$defs/id"}
+      }
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "mode", "tenant", "project", "id", "revision", "kind", "availableAt", "text"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/version"},
+        "mode": {"const": "synthetic"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"$ref": "#/$defs/id"},
+        "kind": {"$ref": "#/$defs/artifactKind"},
+        "availableAt": {"$ref": "#/$defs/time"},
+        "text": {"type": "string", "minLength": 1, "maxLength": 8192}
+      }
+    },
+    "adapterDraft": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schemaVersion", "kind", "evidenceIds", "usedTokens"],
+      "properties": {
+        "schemaVersion": {"$ref": "#/$defs/version"},
+        "kind": {"$ref": "#/$defs/purpose"},
+        "evidenceIds": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "usedTokens": {"type": "integer", "minimum": 0, "maximum": 4096}
+      }
+    },
+    "result": {"oneOf": [{"type": "object", "additionalProperties": false, "required": ["schemaVersion", "policyVersion", "outcome", "code"], "properties": {"schemaVersion": {"$ref": "#/$defs/version"}, "policyVersion": {"$ref": "#/$defs/policy"}, "outcome": {"const": "denied"}, "code": {"const": "DENIED"}}}, {"type": "object", "additionalProperties": false, "required": ["schemaVersion", "policyVersion", "outcome", "kind", "evidenceIds", "asOf", "scopeDigest"], "properties": {"schemaVersion": {"$ref": "#/$defs/version"}, "policyVersion": {"$ref": "#/$defs/policy"}, "outcome": {"const": "draft"}, "kind": {"$ref": "#/$defs/purpose"}, "evidenceIds": {"type": "array", "minItems": 1, "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}, "asOf": {"$ref": "#/$defs/time"}, "scopeDigest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$(?![\\s\\S])"}}}]}
+  }
+}
