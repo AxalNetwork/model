@@ -101,6 +101,28 @@ date, and import once, to keep the document without a gap.
 back from an old copy stops the run. **Without that value a deleted record is not noticed.** Never write the record by hand: only a withdrawal that the
 reviewer signed, or a digest in `withdrawnReviews`, gets in. A review that rejects a pair and is deleted without a withdrawal is not noticed either.
 
+### Who decided on the rights
+
+A rights decision names a `preparedBy` and a `reviewer`, and one person can have two names. With `--reviewers`, an approval gives no right if
+
+- both names answer to the same controller (`reviewer_not_independent`),
+- its reviewer is not active or has no review role (`not_a_reviewer`), or
+- its `project` is another one (`other_project`).
+
+The output counts these under `rightsReviewers.refused`. `unproven` counts approvals with a name that is not in the list. They still work, so before real use set
+`"knownReviewersOnly": true` in the config: then both names must be in the list and every approval must name its `project`. A denial always counts.
+This check catches a second account, but not somebody who can edit the config and writes a known reviewer into it. `unsigned` counts the approvals that nobody
+signed. To demand signatures, write `"rightsDecisions": "signed"` into `reviewers.json` and pin its new digest. The config cannot switch that off, and an import
+that leaves out `--reviewers` while the pin is set stops. (`"known"` demands the same as `knownReviewersOnly`.) Then the reviewer runs
+
+```bash
+node src/intake/cli.ts rights --config ~/axal-private/config.json --reviewers ~/axal-private/reviewers.json --as "<reviewer>" --private-out ~/axal-private/review
+```
+
+and reads the open decisions in `rights-approval.json`. If they are right, the reviewer signs the printed digest with their own key, as for a review of pairs, and
+`{ "approval": ..., "proof": ... }` goes into `rightsApprovals` in the config. The signature covers every field, so a new revision, use, purpose or end date needs
+a new one. It gives no right by itself: denials, revocations and expiry count as before. A signed training approval still gives no way to train.
+
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
 
 `readiness` in the output says how much could answer today, in counts only:
