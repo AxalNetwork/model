@@ -81,6 +81,9 @@ keys, and the lists `revokedKeys`, `revokedPrincipals` and `withdrawnReviews`. T
 **To correct or withdraw** a review, the reviewer signs `pairWithdrawalOf(review)` with the purpose `revocation`. Add it as `withdrawal` beside the
 proof, then sign a new review. The operator can also list the digest in `withdrawnReviews`. The next import holds the pair again.
 
+**When a review ends**, its document is not shown from that moment, also if no import runs. The next import deletes the text. Sign a new review before that
+date, and import once, to keep the document without a gap.
+
 | Reason | Meaning |
 |---|---|
 | `unsigned` | An entry without a signature, such as the old `adjudications` in the config |
@@ -111,6 +114,23 @@ The output counts these under `rightsReviewers.refused`. `unproven` counts appro
 Rights decisions are not signed. This check catches a second account, but not somebody who can edit the config.
 
 A changed file needs a rights decision for its new revision. Until then its old text is gone too.
+
+`readiness` in the output says how much could answer today, in counts only:
+
+| Field | Meaning |
+|---|---|
+| `sources` | Sources in the register, with those held back |
+| `currentRevision` | Seen in an approved folder, in the revision that the register names |
+| `ready` | May also be stored, indexed and shown for this purpose now. Only these answer |
+| `reviewed` | Ready, and every decision names a reviewer |
+| `endingSoon` | Ready, with a decision that ends within 30 days |
+| `copies` | Files with the same bytes as another one |
+| `notReady` | Reasons and how often each occurs. A source can have several |
+
+The register has no column for the owner of a document, so `owner` always says `not_in_register`.
+
+**Start small.** Take about ten approved files first, ask one question for each, then replace one and withdraw another. `src/retrieval/test/rehearsal.test.ts`
+does exactly that with invented files in six fields of venture work, through the real command and with a new start after each step.
 
 **After an update of the PDF reader**, PDFs are not served until the import has run again. Run the same import command with a new `asOf`. It reads the PDFs again
 although they did not change. Do not edit the index by hand to avoid this.

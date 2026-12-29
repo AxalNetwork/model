@@ -1,4 +1,4 @@
-import { resourceKey, type ResourceId, type Verdict } from './detect.ts';
+import { resourceKey, windowsOf, type ResourceId, type Verdict } from './detect.ts';
 
 /** One rule that has to be answered before a service may be called healthy. */
 export type Required = ResourceId & { rule: string };
@@ -7,12 +7,12 @@ export type Health = {
   state: 'healthy' | 'degraded' | 'unknown';
   problems: string[]; /** What was not answered, with the reason. Also filled when the service is degraded. */ open: string[];
 };
-/** The health of one service from its verdicts. A rule that nobody read counts as open, and so does an empty list of rules. */
+/** The health of one service from its verdicts. A rule that nobody read counts as open, and so does an empty list of rules. Where two looks at the newest window differ, the worse one counts. */
 export function healthOf(required: readonly Required[], verdicts: readonly Verdict[]): Health {
   const text = (r: Required): string => `${r.rule} of ${resourceKey(r)} (${r.environment})`;
   const problems: string[] = []; const open: string[] = required.length === 0 ? ['NOTHING_REQUIRED'] : [];
   for (const r of required) {
-    const found = verdicts.filter((v) => v.rule === r.rule && resourceKey(v) === resourceKey(r) && v.environment === r.environment).sort((a, b) => (a.window.to < b.window.to ? 1 : -1)); const [newest] = found;
+    const [newest] = windowsOf(verdicts.filter((v) => v.rule === r.rule && resourceKey(v) === resourceKey(r) && v.environment === r.environment));
     if (!newest) open.push(`${text(r)}: NOT_READ`); else if (newest.state === 'anomaly') problems.push(`${text(r)}: ${newest.reason}`); else if (newest.state === 'unknown') open.push(`${text(r)}: ${newest.reason}`); else if (newest.contested.length > 0) open.push(`${text(r)}: EVIDENCE_CONFLICTS`);
   }
   return { state: problems.length > 0 ? 'degraded' : open.length > 0 ? 'unknown' : 'healthy', problems: problems.sort(), open: open.sort() };

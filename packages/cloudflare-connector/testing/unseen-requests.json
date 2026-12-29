@@ -1,0 +1,29 @@
+{
+  "note": "Written for #223 after the rules of the selector were fixed and before they were run on these. They avoid product names where a person would. `any` names the reads that answer one, and is empty when no read does. Public, so they qualify nothing.",
+  "requests": [
+    { "text": "Which domains does this company own at the provider?", "any": ["zones.list"] },
+    { "text": "Visitors to our homepage get an old address. Where does the hostname point?", "any": ["dns.records.list"] },
+    { "text": "What went live last week, and who shipped it?", "any": ["workers.deployments.list", "builds.list", "workers.versions.list"] },
+    { "text": "Is the nightly job still set to run at two in the morning?", "any": ["workers.schedules.list"] },
+    { "text": "Tell me the buckets we store images in", "any": ["r2.list"] },
+    { "text": "Can browsers from another origin fetch files from the uploads bucket?", "any": [] },
+    { "text": "After how many days are old files deleted from storage?", "any": [] },
+    { "text": "How many messages are stuck and who reads them?", "any": ["queues.consumers.list", "queues.list"] },
+    { "text": "Show the size of our SQL database", "any": ["d1.get", "d1.list"] },
+    { "text": "What embedding dimensions does the search index use?", "any": ["vectorize.info.get", "vectorize.list"] },
+    { "text": "Which environment variables and bindings does the checkout service get?", "any": ["workers.settings.get", "workers.versions.get"] },
+    { "text": "Did the long-running order process fail halfway?", "any": ["workflows.list", "workflows.get"] },
+    { "text": "Count the errors that the API service logged in the last hour", "any": ["telemetry.events.count", "telemetry.errors.count"] },
+    { "text": "Which URL patterns are sent to the api script?", "any": ["workers.routes.list"] },
+    { "text": "Which custom domains are attached to our service?", "any": ["workers.domains.list"] },
+    { "text": "Are model prompts cached and logged at our gateway?", "any": ["ai_gateway.get", "ai_gateway.list"] },
+    { "text": "What docker images are running?", "any": ["containers.list", "containers.get"] },
+    { "text": "Which language models can we call?", "any": ["workers_ai.models.list"] },
+    { "text": "List the key-value stores", "any": ["kv.list"] },
+    { "text": "What stateful classes exist?", "any": ["durable_objects.list"] },
+    { "text": "Did the last CI run for the web app pass?", "any": ["builds.list"] },
+    { "text": "What will the weather be on Sunday?", "any": [] },
+    { "text": "Bitte zeige mir alle Datenbanken", "any": ["d1.list"] },
+    { "text": "Help", "any": [] }
+  ]
+}

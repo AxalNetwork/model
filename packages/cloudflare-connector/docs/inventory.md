@@ -54,7 +54,7 @@ namespaces, mTLS certificates and Pages are `unsupported`.
 | `unreferenced(inventory)` | which resources no Worker is bound to |
 | `compareInventories(before, after)` | what was added, removed or changed between two reads |
 | `assessChanges(before, after, { clock, second })` | what those differences mean, and which removals are confirmed |
-| `changeRecords(report, aliasOf)` | the same as portable records for `surroundings` in [automation](automation.md) |
+| `changeRecords(report, aliasOf)` | the same as portable records for `surroundings` in [automation](automation.md). `aliasOf` names the account, the resource and the environment |
 | `reconcileBindings(intended, inventory)` | whether each binding of a Wrangler file is the one that Cloudflare has |
 
 They are exported by `inventory/index.ts`. Each one separates "no" from "not known":

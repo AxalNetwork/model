@@ -1,6 +1,6 @@
 /** Generated readings for size tests. Every number is invented. */
 import { toUtc } from '../contracts.ts';
-import { freshness, observed, seal, unknown, type Observation } from '../observations/index.ts';
+import { freshness, observed, seal, unknown, type Observation, type Wanted } from '../observations/index.ts';
 
 /**
  * `one-window`: every reading is about one hour of one Worker. `copies`: ten measurements, delivered again and again.
@@ -40,3 +40,21 @@ export function* eachReading(shape: Shape, size: number): Generator<Observation>
 }
 /** A fixed order for each seed, so a failure can be repeated. */
 export function shuffled<T>(list: readonly T[], seed: number): T[] { const out = [...list]; let s = seed; for (let i = out.length - 1; i > 0; i -= 1) { s = (s * 48_271) % 2_147_483_647; const j = s % (i + 1); [out[i], out[j]] = [out[j] as T, out[i] as T]; } return out; }
+/**
+ * Readings and what somebody wants of them (#224). `busy`: one Worker with every hour of two environments. `sparse`: two
+ * hours each of many Workers. Some are missing, unknown, old or read twice with two results, so every state appears.
+ */
+export function eachCovered(shape: 'busy' | 'sparse', size: number): { observations: Observation[]; wanted: Wanted[]; now: number } {
+  const names = shape === 'busy' ? 1 : Math.ceil(size / 8); const perName = size / names; const now = START + 10_000 * HOUR; const observations: Observation[] = []; const wanted: Wanted[] = [];
+  for (let i = 0; i < names; i += 1) for (let n = 0; n < perName && observations.length < size; n += 1) {
+    const case_ = i % 9; const hour = 9_999 - Math.floor(n / 4) - (case_ === 2 ? 9 : 0); const environment = n % 2 === 0 ? 'development' as const : 'staging' as const; const metric = n % 4 < 2 ? 'errors' : 'requests'; const [from, to] = [START + hour * HOUR, START + (hour + 1) * HOUR];
+    const value = case_ === 1 && environment === 'staging' ? unknown('permission_denied') : observed(metric === 'errors' ? n % 7 : 1_000);
+    observations.push(seal({
+      signal: 'worker.invocations', metric, resource: { alias: `site-${i}`, kind: 'worker', environment, account: `account-${i % 3}` }, labels: {}, window: { from: toUtc(from), to: toUtc(to) }, value, unit: metric === 'errors' ? 'errors' : 'requests', aggregate: 'sum', series: [], sampling: { state: 'unsampled' }, completeness: { state: 'complete', expectedBuckets: 1, seenBuckets: 1 }, attribution: { state: 'direct' },
+      provenance: { template: 'invocations', dataset: 'synthetic', requestDigest: `sha256:${'0'.repeat(64)}`, responseDigest: null, requests: 1, verification: 'mock-only', documentation: 'https://developers.cloudflare.com/analytics/graphql-api/' }, freshness: freshness(now, toUtc(to), HOUR), caveats: [],
+    }));
+    const last = observations.at(-1) as Observation; if (case_ === 3 && n < 4 && observations.length < size) { const { schemaVersion, id, ...draft } = last; observations.push(seal({ ...draft, value: observed(77), freshness: freshness(now - 1, toUtc(to), HOUR) })); }
+    if (n < 4) wanted.push({ account: last.resource.account, resource: case_ === 4 ? `absent-${i}` : last.resource.alias, environment, kind: 'worker', signal: last.signal, metric, maxLagMs: 3 * HOUR });
+  }
+  return { observations, wanted, now };
+}

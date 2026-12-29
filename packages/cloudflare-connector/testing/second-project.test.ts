@@ -95,6 +95,25 @@ for (const [client, { protocol, reads, messages }] of Object.entries(patterns)) 
   assert.deepEqual([await s.end(), s.errors()], [0, '']);
 });
 
+test('the installed package chooses tools from the words of a request, inside the grant of the second project', () => {
+  writeFileSync(join(repo, 'choose.mjs'), `
+    import { callTool, McpSession, selectTools } from '@axalnetwork/cloudflare-connector';
+    import { syntheticHost } from '@axalnetwork/cloudflare-connector/testing';
+    const { connector, mock, authorization, clock } = syntheticHost(), limits = { maxBytes: 8000, outputSchemas: false };
+    const p = await selectTools(connector, { text: 'kv namespaces of the shop' }, limits);
+    const s = new McpSession(connector, { ...p.choice, discovery: { clock, maxBytes: p.maxBytes } });
+    await s.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+    const text = await s.text({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), { result } = JSON.parse(text);
+    const outside = await callTool(connector, 'cloudflare_workers_list', { target: 'main' }, p.choice), sent = mock.sent.length;
+    const inside = await callTool(connector, 'cloudflare_kv_list', { target: 'main' }, p.choice);
+    authorization.active = false;
+    const ended = await selectTools(connector, { text: 'kv namespaces of the shop' }, limits);
+    console.log(JSON.stringify({ basis: p.basis, same: JSON.stringify(result.tools.map((t) => t.name)) === JSON.stringify(p.tools), kv: p.tools.includes('cloudflare_kv_list'), below: Buffer.byteLength(text) <= 8000, pages: [p.pages, 'nextCursor' in result], outside, sent, inside: inside.ok, ended: ended.tools }));`);
+  const r = node('choose.mjs');
+  assert.equal(r.stderr, '');
+  assert.deepEqual(JSON.parse(r.stdout), { basis: 'text', same: true, kv: true, below: true, pages: [1, false], outside: null, sent: 0, inside: true, ended: ['cloudflare_targets'] });
+});
+
 test('two principals of one project get different tools, and an unknown one gets no server', async () => {
   const s = serve('state-two', 'agent:notes-staging');
   await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } });
