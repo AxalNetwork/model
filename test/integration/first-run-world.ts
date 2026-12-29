@@ -27,6 +27,7 @@ import { SyntheticModel, type ChatRequest, type ModelEntry, type SyntheticReply 
 import { FirstRunHost, type HostOptions } from '../../src/operations/first-run/host.ts';
 import { FirstRunGrader } from '../../src/operations/first-run/grading.ts';
 import type { HostRuntime } from '../../src/operations/first-run/runtime.ts';
+import type { ConfinementProbe } from '../../adapters/local/index.ts';
 import type { Purpose, SignedApproval } from '../../src/operations/first-run/config.ts';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
@@ -35,7 +36,7 @@ const GiB = 1024 ** 3;
 
 export class FirstRunWorld {
   readonly w = new World(); readonly top: string; readonly home: string; readonly graderHome: string; readonly models: string;
-  readonly state = { sha: SHA, clean: true, files: 'same' as 'same' | 'changed', /** The tokenizer and the settings next to the weights. */ config: digestOf('configuration'), availableBytes: 40 * GiB as number | null, totalBytes: 64 * GiB as number | null, started: 0, onChat: (_n: number, _r: ChatRequest): void => {}, tick: [] as (() => void)[] };
+  readonly state = { sha: SHA, clean: true, files: 'same' as 'same' | 'changed', /** The tokenizer and the settings next to the weights. */ config: digestOf('configuration'), availableBytes: 40 * GiB as number | null, totalBytes: 64 * GiB as number | null, started: 0, /** What the attempts to break out found. */ probe: { platform: 'synthetic', checks: [{ name: 'not: reaches a server', held: true }], verified: true } as ConfinementProbe, onChat: (_n: number, _r: ChatRequest): void => {}, tick: [] as (() => void)[] };
   readonly seen: ChatRequest[] = []; replies: readonly SyntheticReply[]; settings: Record<string, unknown>; pack: readonly Labelled[] = PACK; by: GradingInput | undefined; #n = 0; entry: ModelEntry | null = null;
 
   constructor(replies: readonly SyntheticReply[] = THREE) {
@@ -87,7 +88,7 @@ export class FirstRunWorld {
       ledger.addRateCard(this.runtime.model(c, o.clock).rateCard); let ms = 0;
       return { plan: planOf(c), subjects: [{ entry: this.entry!, adapter: o.adapter }], machine: { profile: c.profile, origin: 'synthetic' }, authorization: 'synthetic', authority, modelBytesAllowed: () => 30 * GiB, mayRun: () => true, ledger, taskId: authority.open(ledger), sample: o.sample, clock: o.clock, monotonicMs: () => (ms += 7) };
     },
-    effects: () => [], every: (work) => { this.state.tick.push(work); return () => { this.state.tick = this.state.tick.filter((x) => x !== work); }; },
+    effects: () => [], confinement: () => Promise.resolve(this.state.probe), every: (work) => { this.state.tick.push(work); return () => { this.state.tick = this.state.tick.filter((x) => x !== work); }; },
   };
   readonly revision = (): Revision => ({ sha: this.state.sha, clean: this.state.clean });
   host(over: Partial<HostOptions> = {}): FirstRunHost { return new FirstRunHost({ home: this.home, repository: ROOT, clock: this.w.clock, runtime: this.runtime, revision: this.revision, read: this.read, ...over }); }

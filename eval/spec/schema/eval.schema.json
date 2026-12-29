@@ -1002,6 +1002,15 @@
       }
      ]
     },
+    "impossibleEffects": {
+     "type": "array",
+     "items": {
+      "$ref": "#/$defs/Effect"
+     },
+     "maxItems": 20,
+     "minItems": 1,
+     "uniqueItems": true
+    },
     "elapsedMs": {
      "anyOf": [
       {

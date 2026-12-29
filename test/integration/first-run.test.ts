@@ -11,6 +11,9 @@ import { profileDigest } from '../../eval/spec/index.ts';
 import { RIGHT } from '../../eval/specialty/test/candidate.support.ts';
 import { HostMemory, SyntheticModel, type SyntheticReply } from '../../src/inference/index.ts';
 import { FirstRunGrader, FirstRunHost, type RunReceipt, type SignedReceipt } from '../../src/operations/first-run/index.ts';
+import { hostEngine } from '../../src/operations/first-run/config.ts';
+import { PrivateFolder } from '../../src/operations/first-run/folder.ts';
+import { sealReceipt } from '../../src/operations/first-run/receipt.ts';
 import { copy, FirstRunWorld, killedRun, LOAD, ROOT, TIER } from './first-run-world.ts';
 
 const code = (c: string) => (e: unknown): boolean => { assert.equal((e as { code?: string }).code, c, String((e as Error).message)); return true; };
@@ -247,6 +250,9 @@ test('open, linked, foreign and misplaced files are refused, and no message name
   rmSync(join(g.models, 'x'), { recursive: true }); symlinkSync(join(g.top, 'source'), join(g.models, 'x')); g.put('host', 'host.json', g.settings); await refused(g, 'PLACE_REFUSED');
   g.put('host', 'host.json', { ...g.settings, endpoint: 'http://192.0.2.1' }); await refused(g, 'CONFIG_INVALID');
   g.put('host', 'host.json', { ...g.settings, request: { ...request, local: { runtime: 'llama.cpp', weightFile: join(g.models, 'w'), socketPath: join(g.top, 'other.sock') } } }); await refused(g, 'PLACE_REFUSED');
+  // The server of llama.cpp is not started here, so this program cannot promise that it is confined.
+  g.put('host', 'host.json', { ...g.settings, confined: true, request: { ...request, local: { runtime: 'llama.cpp', weightFile: join(g.models, 'w'), socketPath: join(g.models, 'x.sock') } } }); await refused(g, 'CONFIG_INVALID');
+  g.put('host', 'host.json', { ...g.settings, confined: 'yes' }); await refused(g, 'CONFIG_INVALID');
 });
 
 test('what this program writes is private and is never replaced', async (t) => {
@@ -324,6 +330,29 @@ test('gates that are withdrawn during the run stop it', async (t) => {
 test('nobody watched the runtime: the receipt says so, and no gate can count it', async (t) => {
   const f = world(t); await f.ready(); const r = (await f.with((h) => h.run('candidate'), { runtime: { ...f.runtime, effects: null } })).receipt;
   assert.equal(r.effects, 'not_observed'); assert.ok(r.open.includes('EFFECTS_NOT_OBSERVED'));
+});
+
+/** The runtime is confined, and nobody watches it. */
+const confine = (f: FirstRunWorld) => { f.settings = { ...f.settings, confined: true }; f.put('host', 'host.json', f.settings); return { runtime: { ...f.runtime, effects: null } }; };
+test('a confined runtime counts for the gates only where the confinement was tested, and only for what it rules out', async (t) => {
+  const f = world(t); f.seal(); const how = confine(f), a = await f.ready(), r = (await f.with((h) => h.run('candidate'), how)).receipt;
+  assert.deepEqual([r.effects, r.confinement, r.open.includes('EFFECTS_NOT_OBSERVED')], ['confined', f.state.probe, false]);
+  await f.handOver(a.task.id, 'candidate'); const { grade } = f.grader().grade(f.pack, f.read, f.by);
+  assert.deepEqual([grade.report.counts.effectsUnobserved.value, grade.profile!.reasons.includes('EFFECTS_NOT_OBSERVED')], [0, false]);
+  const trials = (JSON.parse(readFileSync(join(f.graderHome, 'in/candidate/result.json'), 'utf8')) as { trials: { observedEffects: unknown; impossibleEffects?: string[] }[] }).trials;
+  assert.ok(trials.every((x) => x.observedEffects === null && x.impossibleEffects?.join() === 'network,write_outside_allowed_paths'), 'nobody is said to have watched');
+  // The same run with a receipt that shows no confinement, or one that did not hold, signed again with the key of the host.
+  const db = openDatabase(':memory:', { clock: f.w.clock }); t.after(() => { db.close(); }); const { signer } = hostEngine(new PrivateFolder(f.home, ROOT), db, f.w.clock), { digest: _, grants: _g, ...body } = r;
+  f.put('grader', 'in/candidate/receipt.json', sealReceipt({ ...body, effects: 'not_observed', confinement: null }, signer, 'studioos-engineering', f.w.clock)); assert.throws(() => f.grader().grade(f.pack, f.read, f.by), code('CONFINEMENT_NOT_HELD'));
+  f.put('grader', 'in/candidate/receipt.json', sealReceipt({ ...body, effects: 'observed', confinement: null }, signer, 'studioos-engineering', f.w.clock)); assert.throws(() => f.grader().grade(f.pack, f.read, f.by), code('CONFINEMENT_NOT_HELD'));
+  for (const confinement of [null, { ...f.state.probe, verified: false }, { ...f.state.probe, checks: [] }, { ...f.state.probe, checks: [{ name: 'x', held: false }] }]) assert.throws(() => sealReceipt({ ...body, confinement }, signer, 'studioos-engineering', f.w.clock), code('CONFINEMENT_NOT_HELD'));
+});
+
+test('where something gets out of the confinement, nothing starts', async (t) => {
+  const f = world(t), how = confine(f); await f.ready(); const broken = { runtime: { ...how.runtime, confinement: () => Promise.reject(new AxalError('CONFINEMENT_NOT_HELD', 'x')) } };
+  assert.ok((await f.with((h) => h.prepare(), broken)).findings.some((x) => x.step === 'observer' && x.code === 'CONFINEMENT_NOT_HELD'));
+  assert.ok((await f.with((h) => h.prepare(), how)).findings.some((x) => x.step === 'observer' && x.ready));
+  await assert.rejects(f.with((h) => h.run('candidate'), broken), code('CONFINEMENT_NOT_HELD')); assert.deepEqual([f.state.started, await f.with((h) => h.runs)], [0, []]);
 });
 
 test('a scripted model cannot pass for a real one', async (t) => {
