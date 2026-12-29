@@ -1,0 +1,284 @@
+{
+  "valuation": {
+    "previousValues": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "20"
+    },
+    "values": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "pool": "1285714",
+      "new investor": "2571428"
+    },
+    "totalWhole": "12857142",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "valuation.other_entity": {
+    "previousValues": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "20"
+    },
+    "values": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "pool": "1285714",
+      "new investor": "2571428"
+    },
+    "totalWhole": "12857142",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "valuation.lower_precedence": {
+    "previousValues": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "20"
+    },
+    "values": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "pool": "1285714",
+      "new investor": "2571428"
+    },
+    "totalWhole": "12857142",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "valuation.equal_second_source": {
+    "previousValues": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "20"
+    },
+    "values": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "pool": "1285714",
+      "new investor": "2571428"
+    },
+    "totalWhole": "12857142",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "valuation.superseded_register": {
+    "previousValues": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "20"
+    },
+    "values": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "pool": "1285714",
+      "new investor": "2571428"
+    },
+    "totalWhole": "12857142",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "valuation.withdrawn_other": {
+    "previousValues": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "20"
+    },
+    "values": {
+      "postMoney": "10000000",
+      "price": "0.7777",
+      "newShares": "2571428",
+      "investorShare": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "pool": "1285714",
+      "new investor": "2571428"
+    },
+    "totalWhole": "12857142",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "captable": {
+    "previousValues": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "8",
+      "share of pool": "7.2",
+      "share of new investor": "20"
+    },
+    "values": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "7.99",
+      "share of pool": "7.2",
+      "share of new investor": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "Cy Angel": "1111111",
+      "pool": "1000000",
+      "new investor": "2777777"
+    },
+    "totalWhole": "13888888",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "captable.other_entity": {
+    "previousValues": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "8",
+      "share of pool": "7.2",
+      "share of new investor": "20"
+    },
+    "values": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "7.99",
+      "share of pool": "7.2",
+      "share of new investor": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "Cy Angel": "1111111",
+      "pool": "1000000",
+      "new investor": "2777777"
+    },
+    "totalWhole": "13888888",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "captable.lower_precedence": {
+    "previousValues": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "8",
+      "share of pool": "7.2",
+      "share of new investor": "20"
+    },
+    "values": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "7.99",
+      "share of pool": "7.2",
+      "share of new investor": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "Cy Angel": "1111111",
+      "pool": "1000000",
+      "new investor": "2777777"
+    },
+    "totalWhole": "13888888",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "captable.equal_second_source": {
+    "previousValues": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "8",
+      "share of pool": "7.2",
+      "share of new investor": "20"
+    },
+    "values": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "7.99",
+      "share of pool": "7.2",
+      "share of new investor": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "Cy Angel": "1111111",
+      "pool": "1000000",
+      "new investor": "2777777"
+    },
+    "totalWhole": "13888888",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "captable.superseded_register": {
+    "previousValues": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "8",
+      "share of pool": "7.2",
+      "share of new investor": "20"
+    },
+    "values": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "7.99",
+      "share of pool": "7.2",
+      "share of new investor": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "Cy Angel": "1111111",
+      "pool": "1000000",
+      "new investor": "2777777"
+    },
+    "totalWhole": "13888888",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  },
+  "captable.withdrawn_other": {
+    "previousValues": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "8",
+      "share of pool": "7.2",
+      "share of new investor": "20"
+    },
+    "values": {
+      "share of Ada Holder": "43.2",
+      "share of Bo Holder": "21.6",
+      "share of Cy Angel": "7.99",
+      "share of pool": "7.2",
+      "share of new investor": "19.99"
+    },
+    "issuedShares": {
+      "Ada Holder": "6000000",
+      "Bo Holder": "3000000",
+      "Cy Angel": "1111111",
+      "pool": "1000000",
+      "new investor": "2777777"
+    },
+    "totalWhole": "13888888",
+    "reason": "Ownership now uses whole issued shares divided by total whole shares. Legacy ideal fractions stay archived."
+  }
+}

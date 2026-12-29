@@ -6,6 +6,7 @@
 import { AxalError, digestOf, type Sha256Digest } from '#shared';
 import type { Span } from '../specialty/index.ts';
 import { add, compare, div, exact, show, sub, ZERO, type Exact } from './exact.ts';
+import { settlementReceipt, type SettlementReceipt } from './settlement.ts';
 import { type Safe, assessment, capitalAccount, concentration, dealMultiple, FINANCE_FORMULAS, fundMultiples, pricedRound, runway, unitEconomics, yearlyReturnBp } from './formulas.ts';
 import { assertRegister, dayBefore, daysBetween, MEASURES, ROUND, SAFE, previous, same, steps, unusable, wholeMonths, worth, type FinanceMeasure, type FinanceRow, type FinanceState, type FinanceTable, type FinanceTask } from './register.ts';
 
@@ -80,9 +81,10 @@ export type ResolveCode = 'INPUT_MISSING' | 'CONFLICT' | 'SOURCE_GAP' | 'CURRENC
 export class Stop extends Error { readonly code: ResolveCode; constructor(code: ResolveCode) { super(code); this.code = code; } }
 const stop = (ok: boolean, code: ResolveCode): void => { if (!ok) throw new Stop(code); };
 export type FinanceResult = {
-  schemaVersion: 'axal.finance-result/1'; formulaVersion: typeof FINANCE_FORMULAS; template: string; currency: FinanceTask['currency']; state: 'calculated' | 'withheld'; code: ResolveCode | null;
+  schemaVersion: 'axal.finance-result/2'; formulaVersion: typeof FINANCE_FORMULAS; template: string; currency: FinanceTask['currency']; state: 'calculated' | 'withheld'; code: ResolveCode | null;
   /** Rounded down: money to cents, prices to four digits, multiples to two, shares to basis points in percent, months and shares to whole numbers. */ values: Record<string, { kind: Kind; value: string }>;
   /** What the result rests on, the weakest first. `forecast` and `estimate` are never shown as history. */ basis: FinanceState[]; inputs: { role: string; source: string; revision: string; row: string; printed: string; state: FinanceState; item: string | null; period: Span }[];
+  settlement: SettlementReceipt | null;
   taskDigest: Sha256Digest; tablesDigest: Sha256Digest; grants: 'nothing'; digest: Sha256Digest;
 };
 const DIGITS = { money: 2, price: 4, multiple: 2, duration: 2, share: 2, points: 0, months: 0, shares: 0 } as const;
@@ -156,10 +158,13 @@ function roundOf(r: Rule, task: FinanceTask, tables: readonly FinanceTable[], no
 /** Money that moved, or value that was there, before the period of a return. Without it the return would be of another investment. */
 const hasHistory = (task: FinanceTask, tables: readonly FinanceTable[], now: string): boolean => tables.filter((t) => unusable(t, now) !== 'SOURCE_SUPERSEDED').some((t) => t.rows.some((x) => ['capitalCall', 'distribution', 'netAssetValue', 'paidInCapital', 'distributedCapital'].includes(x.measure) && (x.state === 'actual' || x.state === 'estimate') && (x.entity ?? t.entity) === task.entity && x.period.from < task.period!.from && worth(t, x).n !== 0n));
 /** Calculates with given rows and checks none of them. Only for showing what an unchecked choice leads to. */
-export function calculate(task: FinanceTask, picked: readonly Picked[]): FinanceResult['values'] {
+function givenOf(task: FinanceTask, picked: readonly Picked[]): Given {
   const of = (id: string): Picked[] => picked.filter((p) => p.role === id).sort((a, b) => (a.row.period.from < b.row.period.from ? -1 : a.row.period.from > b.row.period.from ? 1 : 0)), one = (id: string): Exact => { const v = of(id)[0]; if (!v) throw new Stop('INPUT_MISSING'); return v.value; };
   const g: Given = { one, all: (id) => of(id).map((p) => p.value), named: (id) => Object.fromEntries(of(id).map((p) => [p.row.item ?? 'unnamed', p.value])), safes: () => safesOf(of('safeAmount'), of('safeCap')), has: (id) => of(id).length > 0, months: task.period ? wholeMonths(task.period)! : 0 };
-  return Object.fromEntries(Object.entries(templateOf(task.template).run(g, task)).map(([k, v]) => [k, print(v)]));
+  return g;
+}
+export function calculate(task: FinanceTask, picked: readonly Picked[]): FinanceResult['values'] {
+  return Object.fromEntries(Object.entries(templateOf(task.template).run(givenOf(task,picked), task)).map(([k,v])=>[k,print(v)]));
 }
 export function resolve(task: FinanceTask, tables: readonly FinanceTable[], now: string): FinanceResult & { picked: Picked[] } {
   assertRegister(task, tables, now);
@@ -167,7 +172,8 @@ export function resolve(task: FinanceTask, tables: readonly FinanceTable[], now:
   const end = (x: Pick<FinanceResult, 'state' | 'code' | 'values'>, picked: Picked[]): FinanceResult & { picked: Picked[] } => {
     const states = new Set(picked.map((p) => p.row.state));
     const body = {
-      schemaVersion: 'axal.finance-result/1' as const, formulaVersion: FINANCE_FORMULAS as typeof FINANCE_FORMULAS, template: task.template, currency: task.currency, ...x, basis: WEAK.filter((s) => states.has(s)),
+      schemaVersion: 'axal.finance-result/2' as const, formulaVersion: FINANCE_FORMULAS as typeof FINANCE_FORMULAS, template: task.template, currency: task.currency, ...x, basis: WEAK.filter((s) => states.has(s)),
+      settlement: x.state === 'calculated' && (task.template === 'round.valuation' || task.template === 'round.cap_table') ? settlementReceipt(round(givenOf(task,picked))) : null,
       inputs: picked.map((p) => ({ role: p.role, source: p.table.ref, revision: p.table.revision, row: p.row.row, printed: p.row.value, state: p.row.state, item: p.row.item, period: p.row.period })), taskDigest: digestOf(task), tablesDigest: digestOf(tables), grants: 'nothing' as const,
     };
     return { ...body, digest: digestOf(body), picked };

@@ -1,3 +1,5 @@
+import { digestOf } from '#shared';
+import labelUpdates from './settlement-labels.json' with { type: 'json' };
 /**
  * Public, invented questions about tables (#143, #220). One valid question for each kind, and copies in which one thing differs. The
  * expected numbers were worked out by hand and are written down here, not taken from the code. One author wrote code, cases and labels,
@@ -156,7 +158,19 @@ const OWN: Record<string, Changed[]> = {
   ],
   diligence: [{ change: 'claim_is_right', gold: good('diligence', { difference: '0', agrees: 'yes' }), tables: edit('diligence', 'T2', (t) => { rowOf(t, '1').value = '600'; }) }],
 };
-export const financeCases = (): FinanceCase[] => BASES.flatMap((b) => [
+export const legacyFinanceCases = (): FinanceCase[] => BASES.flatMap((b) => [
   { caseId: b.id, group: b.id, change: 'none', task: b.task, tables: b.tables, gold: { outcome: 'calculate' as const, values: b.values, inputs: b.inputs } },
   ...[...copies(b), ...(OWN[b.id] ?? [])].map((c) => ({ caseId: `${b.id}.${c.change}`, group: b.id, change: c.change, task: { ...b.task, ...c.task }, tables: c.tables, gold: c.gold })),
 ]);
+
+/** The archived #251 labels remain available above. Whole-share labels have an explicit, reviewed-change ledger. */
+export const FINANCE_LABELS_VERSION='axal.finance-labels/2';
+export function financeCases():FinanceCase[] {
+  const updates=labelUpdates as Record<string,{previousValues:Record<string,string>;values:Record<string,string>}>;
+  return legacyFinanceCases().map(c=>{
+    const update=updates[c.caseId];
+    if(!update || c.gold.outcome!=='calculate') return c;
+    if(digestOf(update.previousValues)!==digestOf(c.gold.values)) throw new Error('Archived finance labels changed');
+    return {...c,gold:{...c.gold,values:{...update.values}}};
+  });
+}

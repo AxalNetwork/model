@@ -68,7 +68,7 @@ number is assumed. An empty quarter needs a row with 0.
   than one rate may fit. Some of them have only one, and are refused too.
 - **SAFEs:** post-money, with a cap only. A round below a cap is refused. The register has no field for a discount, interest or a
   liquidation preference, so code cannot notice one. Do not register such a contract as a plain SAFE. The pool increase comes before the round and does not dilute the new investor.
-- **Shares of a cap table** are exact before rounding. Only the count of new shares is rounded to whole ones.
+- **Shares of a cap table:** `parts` and displayed ownership use whole issued shares. `idealParts` retains the pre-rounding interest for comparison. Every rounding remainder is explicit in the hypothetical settlement receipt.
 - **Planned round:** its money counts from the start of the plan. A round dated inside the plan is refused.
 - **Lifetime value:** contribution divided by churn, with constant churn.
 - **Capital account:** a fund that calls more than was promised, for example after recycling, is refused.
@@ -81,3 +81,65 @@ number is assumed. An empty quarter needs a row with 0.
 ## Run it
 
 `node --import ./test/support/offline.ts --test eval/finance/test/finance.test.ts`
+
+
+## Whole-share reconciliation (#270)
+
+Formula version `axal.finance-figures/3` uses the proposed
+`axal.whole-share-hypothetical/1` convention. Whole shares still floor for each
+SAFE, pool increase and new-money allocation. Issued ownership is now the exact
+whole count divided by total whole shares. Zero issued shares have zero issued
+ownership. `idealParts` separately preserves theoretical pre-rounding interests.
+
+Every priced round carries `settlement`, with exact requested consideration,
+price, issued shares, represented consideration and residual for the investor
+and each SAFE. Requested = represented + residual. Ideal total shares = issued
+total + unissued fractional shares. Pool remainder is recorded separately.
+Requested post-money and represented-consideration post-money are distinct.
+Fractions serialize as numerator/denominator strings in `SettlementReceipt`.
+Sub-cent residuals retain their exact fractions. Cash received stays
+`not_verified`. An issued-share proposal supplies no bank receipt.
+
+The convention's status is always `hypothetical_unapproved`, including exact
+multiples. Independent finance/legal review must decide whether any remainder
+is refunded, retained, escrowed or handled under another agreement-specific
+rule. Code chooses none of those treatments. `FinanceResult` and checked-answer
+receipts are version 2. Memorandum checks require explicit structured
+`framing: "hypothetical"` for round figures and withhold missing settlement
+metadata. Numeric support applies to that framing. Human approval remains open.
+Unsupported note/discount/interest fields at the public priced-round boundary
+raise `FIGURE_INVALID`. Direct runway periods must be positive safe integers,
+including at the public helper boundary, and invalid periods receive the same
+stable domain error.
+
+### Preserved comparison and changed labels
+
+`legacyFinanceCases()` preserves all 199 original #251 fixtures/labels exactly.
+Its canonical digest is
+`sha256:444313ed7d21d0c2d43a4115e0425328f5519620b9e28b95fe3e7da2fa35eb78`.
+`financeCases()` uses explicit `axal.finance-labels/2` updates from
+`settlement-labels.json`. The 12 changed cases are the valuation and cap-table
+bases and their other-entity, lower-precedence, equal-second-source,
+superseded-register and withdrawn-other controls. The ledger records every old
+and new result, whole allocation, denominator and reason. Percentage labels
+now floor issued ownership, for example 19.99 instead of the ideal 20 and 7.99
+instead of the ideal 8. The original theoretical percentages remain available
+in the archived comparison and receipt. The several-SAFEs regression similarly
+uses 11.99 instead of ideal 12 when floor allocation leaves a fraction.
+
+These are semantic convention changes, pending independent review. Tests retain
+all labels through the archive digest and check the new ownership against whole
+counts. Reports bind the actual labels digest and formula version. The legacy
+comparison can still be replayed explicitly. Synthetic results remain ineligible
+for qualification.
+
+### Independent financial review requirements
+
+A reviewer independent of the author and account must verify the proposed
+round type, pre/post-money SAFE basis, pool dilution order, per-contract rounding,
+reserved consideration treatment, requested versus represented valuation and
+legal settlement terminology. Recompute the six price-100 examples, fractional
+prices, tiny/multiple SAFEs, zero allocation and pool boundaries. Confirm exact
+conservation and distinguish signed terms from cash receipts. Review all 12
+label changes and the memo framing requirement. Keep #270/#143/#220 open until
+their independent conventions and labels are accepted.

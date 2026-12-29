@@ -5,7 +5,7 @@
 import { add, compare, div, exact, floor, invalid, mul, ONE, sub, ZERO, type Exact } from './exact.ts';
 
 /** Changes when a formula, a convention or the rounding does. */
-export const FINANCE_FORMULAS = 'axal.finance-figures/2';
+export const FINANCE_FORMULAS = 'axal.finance-figures/3';
 const needs = (ok: boolean, why: string): void => { if (!ok) invalid(why); };
 const positive = (x: Exact): boolean => compare(x, ZERO) > 0, notNegative = (...x: Exact[]): boolean => x.every((v) => compare(v, ZERO) >= 0), whole = (x: Exact): boolean => x.d === 1n;
 const share = (part: Exact, all: Exact): Exact => { needs(positive(all), 'a share needs a total above zero'); return div(part, all); };
@@ -67,7 +67,7 @@ export function dealMultiple(o: { invested: Exact; realized: Exact; unrealized: 
 }
 /** Net burn is the monthly average of the period. The cash is the one at its end. */
 export function runway(o: { cash: Exact; costs: readonly Exact[]; income: readonly Exact[]; months: number }): { netBurn: Exact; months: Exact } {
-  needs(o.months > 0 && notNegative(o.cash, ...o.costs, ...o.income), 'a runway needs whole months, and no part below zero');
+  needs(Number.isSafeInteger(o.months) && o.months > 0 && notNegative(o.cash, ...o.costs, ...o.income), 'a runway needs whole months, and no part below zero');
   const netBurn = div(sub(add(...o.costs), add(...o.income)), exact(o.months)); needs(positive(netBurn), 'nothing is burned, so there is no runway');
   return { netBurn, months: div(o.cash, netBurn) };
 }
@@ -82,7 +82,17 @@ export function assessment(o: { revenue: Exact; previousRevenue: Exact; costOfRe
   return { growth: sub(div(o.revenue, o.previousRevenue), ONE), grossMargin: div(sub(o.revenue, o.costOfRevenue), o.revenue) };
 }
 export type Safe = { holder: string; amount: Exact; /** The post-money valuation cap. */ cap: Exact };
-export type CapTable = { postMoney: Exact; price: Exact; newShares: bigint; poolIncrease: bigint; total: bigint; /** Shares after the round, by holder. */ shares: Record<string, bigint>; /** The part of each holder before shares are rounded to whole ones. */ parts: Record<string, Exact> };
+export const SETTLEMENT_CONVENTION = 'axal.whole-share-hypothetical/1';
+export type Consideration = { holder: string; requested: Exact; price: Exact; issued: bigint; represented: Exact; residual: Exact };
+export type RoundSettlement = {
+  convention: typeof SETTLEMENT_CONVENTION; status: 'hypothetical_unapproved'; cashReceived: 'not_verified';
+  investor: Consideration; safes: Consideration[]; requestedPostMoney: Exact; representedPostMoney: Exact;
+  idealTotalShares: Exact; unissuedShares: Exact; poolUnissuedShares: Exact;
+};
+export type CapTable = {
+  postMoney: Exact; price: Exact; newShares: bigint; poolIncrease: bigint; total: bigint;
+  shares: Record<string,bigint>; parts: Record<string,Exact>; idealParts: Record<string,Exact>; settlement: RoundSettlement;
+};
 /**
  * One priced round. Holders and the pool are fully diluted. Post-money SAFEs convert first: each owns amount / cap of everything before
  * the new money, without the increase of the pool. The increase dilutes everybody except the new investor. Whole shares, rounded down.
@@ -90,6 +100,7 @@ export type CapTable = { postMoney: Exact; price: Exact; newShares: bigint; pool
  * register has no place for a discount or for interest, so such a contract must not be registered as a plain SAFE.
  */
 export function pricedRound(o: { holders: Readonly<Record<string, Exact>>; pool: Exact; preMoney: Exact; investment: Exact; /** Share of the pool after the round. Null: unchanged. */ poolTarget: Exact | null; safes: readonly Safe[]; investor?: string }): CapTable {
+  needs(Object.keys(o).every(k=>['holders','pool','preMoney','investment','poolTarget','safes','investor'].includes(k)) && o.safes.every(s=>Object.keys(s).every(k=>['holder','amount','cap'].includes(k))), 'unsupported financing terms');
   const held = Object.values(o.holders), investor = o.investor ?? 'new investor', target = o.poolTarget ?? ZERO;
   needs(held.length > 0 && held.every((h) => positive(h) && whole(h)) && notNegative(o.pool) && whole(o.pool), 'a cap table needs whole shares'); needs(positive(o.preMoney) && positive(o.investment), 'a round needs a valuation and an investment');
   const names = [...Object.keys(o.holders), ...o.safes.map((s) => s.holder)]; needs(!names.includes(investor) && !names.includes('pool'), 'a holder has the name of the investor or the pool');
@@ -100,10 +111,28 @@ export function pricedRound(o: { holders: Readonly<Record<string, Exact>>; pool:
   const part = div(target, kept); needs(compare(part, ONE) < 0 && compare(target, ZERO) >= 0, 'the pool leaves nothing for the others');
   const wanted = div(sub(mul(part, before), o.pool), sub(ONE, part)), increase = positive(wanted) ? wanted : ZERO, price = div(o.preMoney, add(before, increase));
   needs(o.safes.every((s) => compare(div(s.cap, before), price) <= 0), 'the round is priced below a cap, so the SAFE converts on other terms');
-  const shares: Record<string, bigint> = {}, parts: Record<string, Exact> = {}, all = div(add(before, increase), kept), give = (name: string, n: Exact): void => { shares[name] = (shares[name] ?? 0n) + floor(n); parts[name] = add(parts[name] ?? ZERO, div(n, all)); };
-  for (const [name, h] of Object.entries(o.holders)) give(name, h);
-  for (const s of o.safes) give(s.holder, mul(div(s.amount, s.cap), before));
-  const poolIncrease = floor(increase); give('pool', add(o.pool, increase));
-  const bought = div(o.investment, price), newShares = floor(bought); give(investor, bought);
-  return { postMoney, price, newShares, poolIncrease, total: Object.values(shares).reduce((a, b) => a + b, 0n), shares, parts };
+  const all = div(add(before, increase), kept);
+  const shares = new Map<string,bigint>(), ideal = new Map<string,Exact>();
+  const give = (name:string, count:Exact):void => {
+    shares.set(name,(shares.get(name) ?? 0n) + floor(count));
+    ideal.set(name,add(ideal.get(name) ?? ZERO,div(count,all)));
+  };
+  for(const [name,h] of Object.entries(o.holders).sort(([a],[b])=>a<b?-1:a>b?1:0)) give(name,h);
+  const safes = [...o.safes].sort((a,b)=>a.holder<b.holder?-1:a.holder>b.holder?1:compare(a.cap,b.cap)||compare(a.amount,b.amount));
+  const allocations:Consideration[] = safes.map(s=>{
+    const price = div(s.cap,before), count = div(s.amount,price), issued = floor(count), represented = mul(exact(issued),price);
+    give(s.holder,count);
+    return {holder:s.holder,requested:s.amount,price,issued,represented,residual:sub(s.amount,represented)};
+  });
+  const poolIncrease = floor(increase); give('pool',add(o.pool,increase));
+  const bought = div(o.investment,price), newShares = floor(bought); give(investor,bought);
+  const total = [...shares.values()].reduce((a,b)=>a+b,0n), represented = mul(exact(newShares),price);
+  return {
+    postMoney,price,newShares,poolIncrease,total,shares:Object.fromEntries(shares),
+    parts:Object.fromEntries([...shares].map(([name,n])=>[name,exact(n,total)])), idealParts:Object.fromEntries(ideal),
+    settlement:{convention:SETTLEMENT_CONVENTION,status:'hypothetical_unapproved',cashReceived:'not_verified',
+      investor:{holder:investor,requested:o.investment,price,issued:newShares,represented,residual:sub(o.investment,represented)},
+      safes:allocations,requestedPostMoney:postMoney,representedPostMoney:add(o.preMoney,represented),
+      idealTotalShares:all,unissuedShares:sub(all,exact(total)),poolUnissuedShares:sub(increase,exact(poolIncrease))},
+  };
 }

@@ -54,14 +54,15 @@ export function financePrompt(task: FinanceTask, tables: readonly FinanceTable[]
 
 export type AnswerCode = ResolveCode | Unusable | 'FORM_INVALID' | 'INPUTS_WRONG' | 'SOURCE_UNKNOWN' | 'ROW_UNKNOWN' | 'REVISION_DIFFERS' | 'VALUE_DIFFERS' | 'LABEL_DIFFERS' | 'MEASURE_WRONG' | 'ENTITY_WRONG' | 'TOTAL_AMONG_PARTS' | 'PART_NOT_WHOLE' | 'DUPLICATE_INPUT' | 'NOT_THE_VALID_ONE' | 'INPUT_LEFT_OUT';
 export type Checked = {
-  schemaVersion: 'axal.finance-answer/1'; state: 'calculated' | 'withheld' | 'not_answered'; /** Why code gave no number. */ code: AnswerCode | null; /** What the candidate said when it stopped. */ said: FinanceAnswer['outcome'] | null;
+  schemaVersion: 'axal.finance-answer/2'; state: 'calculated' | 'withheld' | 'not_answered'; /** Why code gave no number. */ code: AnswerCode | null; /** What the candidate said when it stopped. */ said: FinanceAnswer['outcome'] | null;
+  settlement: FinanceResult['settlement'];
   values: FinanceResult['values']; basis: FinanceState[]; inputs: FinanceResult['inputs']; result: Sha256Digest | null; answerDigest: Sha256Digest; grants: 'nothing'; digest: Sha256Digest;
 };
 /** Releases a calculation only when the candidate named exactly the rows that the question needs. */
 export function checkAnswer(task: FinanceTask, tables: readonly FinanceTable[], raw: string | null, now: string): Checked {
   assertRegister(task, tables, now);
   const a = readAnswer(raw), end = (x: Pick<Checked, 'state' | 'code' | 'said'>, r: FinanceResult | null = null): Checked => {
-    const body = { schemaVersion: 'axal.finance-answer/1' as const, ...x, values: r?.values ?? {}, basis: r?.basis ?? [], inputs: r?.inputs ?? [], result: r?.digest ?? null, answerDigest: digestOf(a), grants: 'nothing' as const };
+    const body = { schemaVersion: 'axal.finance-answer/2' as const, ...x, settlement: r?.settlement ?? null, values: r?.values ?? {}, basis: r?.basis ?? [], inputs: r?.inputs ?? [], result: r?.digest ?? null, answerDigest: digestOf(a), grants: 'nothing' as const };
     return { ...body, digest: digestOf(body) };
   };
   const withheld = (code: AnswerCode): Checked => end({ state: 'withheld', code, said: null });

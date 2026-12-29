@@ -220,9 +220,9 @@ test('the counts of a small comparison, by hand', () => {
 });
 
 test('units and unknown results in a memorandum', () => {
-  const c = base('valuation'), r = solve(c), say = (text: string, key: string, digest = r.digest) => checkMemo([{ section: 'valuation', text, figures: [{ result: digest, key }] }], [r], c.tables).statements[0]!.code;
-  assert.equal(say('They get 2,571,428 new shares.', 'newShares'), null); assert.equal(say('They get 2,571,428 euros.', 'newShares'), 'UNIT_NOT_SHOWN'); assert.equal(say('A share costs 0.7777 EUR.', 'price'), null); assert.equal(say('They own 20 percent.', 'investorShare'), null); assert.equal(say('They own 20 parts.', 'investorShare'), 'UNIT_NOT_SHOWN');
-  assert.equal(say('They own 20 percent.', 'investorShare', r.tablesDigest), 'RESULT_UNKNOWN'); assert.equal(say('They own 1.250 percent.', 'investorShare'), 'NUMBER_DIFFERS', 'a number that could mean two things');
+  const c = base('valuation'), r = solve(c), say = (text: string, key: string, digest = r.digest) => checkMemo([{ section: 'valuation', framing: 'hypothetical', text, figures: [{ result: digest, key }] }], [r], c.tables).statements[0]!.code;
+  assert.equal(say('They get 2,571,428 new shares.', 'newShares'), null); assert.equal(say('They get 2,571,428 euros.', 'newShares'), 'UNIT_NOT_SHOWN'); assert.equal(say('A share costs 0.7777 EUR.', 'price'), null); assert.equal(say('They own 19.99 percent.', 'investorShare'), null); assert.equal(say('They own 19.99 parts.', 'investorShare'), 'UNIT_NOT_SHOWN');
+  assert.equal(say('They own 19.99 percent.', 'investorShare', r.tablesDigest), 'RESULT_UNKNOWN'); assert.equal(say('They own 1.250 percent.', 'investorShare'), 'NUMBER_DIFFERS', 'a number that could mean two things');
   const m = base('multiples'), x = solve(m), tvpi = (text: string) => checkMemo([{ section: 'fund_fit', text, figures: [{ result: x.digest, key: 'tvpi' }] }], [x], m.tables).statements[0]!.code; assert.equal(tvpi('TVPI is 1.5x.'), null); assert.equal(tvpi('TVPI is 1.5 x.'), null); assert.equal(tvpi('TVPI is 1.5 EUR.'), 'UNIT_NOT_SHOWN');
 });
 
@@ -233,9 +233,10 @@ const CO = 'Kestrel Robotics', FUND = 'Lindenhof Fund I', safe = (n: number, id:
 
 test('several SAFEs of one holder, also of a shareholder, all count', () => {
   const only = (...safes: FinanceTable[]) => { const c = base('captable'); return resolve(c.task, [...c.tables.slice(0, 2), ...safes], CASES_NOW); };
+  // Ideal interests are retained in the receipt. Issued ownership below uses whole allocations.
   // 0.5 / 5 and 0.4 / 8 own 15 percent before the new money: 60 * 0.85 * 0.8 = 40.8, 20.4, 6.8, and 15 * 0.8 = 12.
-  assert.deepEqual(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '400,000', '8,000,000', '2026-02-10'))), { 'share of Ada Holder': '40.8', 'share of Bo Holder': '20.4', 'share of Cy': '12', 'share of pool': '6.8', 'share of new investor': '20' });
-  assert.equal(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '500,000', '5,000,000')))['share of Cy'], '16', 'two equal contracts of one day'); assert.equal(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'A', 'Cy', '500,000', '5,000,000')))['share of Cy'], '8', 'one contract in two tables');
+  assert.deepEqual(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '400,000', '8,000,000', '2026-02-10'))), { 'share of Ada Holder': '40.8', 'share of Bo Holder': '20.4', 'share of Cy': '11.99', 'share of pool': '6.8', 'share of new investor': '19.99' });
+  assert.equal(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '500,000', '5,000,000')))['share of Cy'], '16', 'two equal contracts of one day'); assert.equal(plain(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'A', 'Cy', '500,000', '5,000,000')))['share of Cy'], '7.99', 'one contract in two tables; whole-share ownership');
   assert.equal(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'B', 'Cy', '400,000', null, '2026-02-10')).code, 'INPUT_MISSING', 'the cap of another SAFE is no cap'); assert.equal(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), safe(4, 'A', 'Dee', '500,000', '5,000,000')).code, null);
   const lone = changed(safe(4, 'B', 'Cy', '1', '5,000,000'), (t) => { t.rows.shift(); }); assert.equal(only(safe(3, 'A', 'Cy', '500,000', '5,000,000'), lone).code, 'INPUT_MISSING', 'a cap without an amount');
   // Ada: 43.2 for the shares and 8 for the SAFE.
@@ -288,10 +289,10 @@ test('only the number that counts has to be in the currency', () => {
 });
 
 test('a memorandum with a larger or another unit', () => {
-  const say = (id: string, key: string, text: string) => { const c = base(id), r = solve(c); return checkMemo([{ section: 'risks', text, figures: [{ result: r.digest, key }] }], [r], c.tables).statements[0]!.code; }, no = 'UNIT_NOT_SHOWN';
+  const say = (id: string, key: string, text: string) => { const c = base(id), r = solve(c); return checkMemo([{ section: 'risks', framing: 'hypothetical', text, figures: [{ result: r.digest, key }] }], [r], c.tables).statements[0]!.code; }, no = 'UNIT_NOT_SHOWN';
   for (const text of ['EUR 200,000 million', 'EUR 200,000k', 'EUR 200,000 k', 'EUR 200,000 bn', '200,000 EUR million', '200,000 million EUR', 'USD 200,000 EUR', 'USD 200,000', '$200,000', 'EUR 200,000 %', 'EUR 200,000 months', 'EUR 200,000 USD']) assert.equal(say('scenario', 'plannedBurn', `Burn is ${text}.`), no, text);
   for (const text of ['EUR 200,000', '200,000 EUR', 'EUR 200,000 a month']) assert.equal(say('scenario', 'plannedBurn', `Burn is ${text}.`), null, text);
-  for (const [id, key, text, code] of [['multiples', 'tvpi', '1.5 months', no], ['multiples', 'tvpi', 'EUR 1.5x', no], ['multiples', 'tvpi', '1.5x', null], ['units', 'paybackMonths', '10x', no], ['units', 'paybackMonths', '10 months', null], ['units', 'ltvToCac', '5 times', null], ['valuation', 'newShares', '2,571,428 million shares', no], ['valuation', 'investorShare', '$20 %', no],
+  for (const [id, key, text, code] of [['multiples', 'tvpi', '1.5 months', no], ['multiples', 'tvpi', 'EUR 1.5x', no], ['multiples', 'tvpi', '1.5x', null], ['units', 'paybackMonths', '10x', no], ['units', 'paybackMonths', '10 months', null], ['units', 'ltvToCac', '5 times', null], ['valuation', 'newShares', '2,571,428 million shares', no], ['valuation', 'investorShare', '$19.99 %', no],
     ['concentration', 'hhi', '3,800', null], ['concentration', 'hhi', '3,800 %', no], ['concentration', 'hhi', 'EUR 3,800', no], ['concentration', 'hhi', '3,800 EUR', no], ['concentration', 'aboveLimit', '2 companies', null], ['concentration', 'aboveLimit', '2 million', no]] as const) assert.equal(say(id, key, `It is ${text}.`), code, text);
 });
 
