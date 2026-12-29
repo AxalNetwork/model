@@ -19,6 +19,10 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    An answer that used a code graph is kept for that very graph: repository, commit, manifest, indexer version and digest. If the graph does not give all of them, nothing is kept.
    A graph for another commit, one that cannot be read, and one that is replaced while a question runs are refused, with or without a kept answer.
 
+5. Excel content is read as the sheet shows it: a date as `2025-06-04`, a share as `7.25%`, an amount with its currency or unit, `TRUE` or `FALSE`. A number keeps all
+   its digits. Struck out cells and formats that show nothing are dropped with a warning. `number_format_unclear` counts formats whose currency or date the file does
+   not name, or that choose by a rule of their own. The register is read with its stored numbers instead, because reviews are signed over its rows.
+
 ## Path of a question
 
 1. The store decides which sources this reader may see now: rights, purpose, scope, lane, commit, age.
