@@ -207,6 +207,13 @@ It works offline and starts no model. It does not open a model file until there 
 
 See also [CAPABILITY-GAPS.md](CAPABILITY-GAPS.md) and [PORTFOLIO.md](PORTFOLIO.md).
 
+## Do the documents agree?
+
+`node bench/qualification/reconcile.ts` compares specifications, gate profiles, graders and routes, and
+[RECONCILIATION.md](RECONCILIATION.md) shows the result with the decisions that an owner has to take. It changes no gate.
+`criticalErrors` counts the critical mistakes that a report names. `unknown` means that an answer is missing or that the report
+cannot name one of the mistakes, and never that there was none.
+
 ## What did a changed model lose?
 
 `modelLosses(plan, versions)` takes the accepted version first and then each later one, for example a quantized or distilled copy.
