@@ -7,6 +7,7 @@ import type { SourceRef } from '../../mirror/index.ts';
 import { INCIDENT_SCHEMA, isReleaseIncident, type Incident, type ReleaseIncident, type ResourceIncident } from '../../incidents/index.ts';
 import { DIAGNOSIS_RECORD, type DiagnosisRecord } from '../../diagnosis/index.ts';
 import type { RepositoryFacts, WorkRequest } from '../spec/index.ts';
+import { agrees, assertCausal, causesFrom } from './causes.ts';
 import type { IncidentBasis, IncidentCase } from './contract.ts';
 
 export interface IncidentReading { basis: IncidentBasis; request: WorkRequest | null; risks: { text: string; basis: 'incident' | 'diagnosis'; ref: SourceRef | null }[]; verification: string[]; rollback: string[]; unknowns: string[] }
@@ -32,18 +33,21 @@ function resourceEvidence(incident: ResourceIncident): ReturnType<typeof release
   };
 }
 
-export function readIncident({ incident, record = null }: IncidentCase, facts: RepositoryFacts): IncidentReading {
+export function readIncident(from: IncidentCase, facts: RepositoryFacts): IncidentReading {
+  const { incident, record: given = null, causal = null } = from;
   if (incident.schemaVersion !== INCIDENT_SCHEMA) throw new AxalError('BRIEF_INPUT_INVALID', 'the incident has another version');
-  if (record) {
-    const { digest, ...rest } = record;
-    if (record.schemaVersion !== DIAGNOSIS_RECORD || digestOf(rest) !== digest) throw new AxalError('BRIEF_INPUT_INVALID', 'the diagnosis record does not match its digest');
-    if (record.repository !== facts.repository) throw new AxalError('BRIEF_INPUT_INVALID', 'the diagnosis record belongs to another repository');
+  if (given) {
+    const { digest, ...rest } = given;
+    if (given.schemaVersion !== DIAGNOSIS_RECORD || digestOf(rest) !== digest) throw new AxalError('BRIEF_INPUT_INVALID', 'the diagnosis record does not match its digest');
+    if (given.repository !== facts.repository) throw new AxalError('BRIEF_INPUT_INVALID', 'the diagnosis record belongs to another repository');
   }
   const own = isReleaseIncident(incident);
   if (own && incident.subject.repository !== facts.repository) throw new AxalError('BRIEF_INPUT_INVALID', 'the incident belongs to another repository');
   // A resource says which release ran only when every bad window proves the same one.
   const release = own ? incident.subject.releaseSha : incident.release?.repository === facts.repository ? incident.release.releaseSha : null;
-  if (record && record.head !== release) throw new AxalError('BRIEF_COMMIT_MISMATCH', release === null ? 'the incident names no release, so a diagnosis of a commit cannot be tied to it' : 'the diagnosis is of another commit than the incident');
+  if (given && given.head !== release) throw new AxalError('BRIEF_COMMIT_MISMATCH', release === null ? 'the incident names no release, so a diagnosis of a commit cannot be tied to it' : 'the diagnosis is of another commit than the incident');
+  if (causal) assertCausal(causal, { repository: facts.repository, commit: release });
+  const record = recordOf(from);
 
   const { seen, expected, verification } = own ? releaseEvidence(incident) : resourceEvidence(incident);
   const because: string[] = [];
@@ -54,6 +58,7 @@ export function readIncident({ incident, record = null }: IncidentCase, facts: R
   const basis: IncidentBasis = {
     id: incident.id, standing: seen.length ? 'verified' : 'not-verified', because, missing, release, evidence: seen,
     causes: (record?.causes ?? []).map((cause) => ({ id: cause.id, status: cause.status, mechanism: cause.mechanism, claim: cause.claim, wrongIf: cause.wrongIf, refs: cause.because.flatMap((item) => (item.ref ? [item.ref] : [])) })),
+    ...(causal ? { weighed: causesFrom(causal) } : {}),
   };
   if (!seen.length) return { basis, request: null, risks: [], verification, rollback: [], unknowns: missing.map((item) => `Needed first: ${item}.`) };
 
@@ -70,6 +75,7 @@ export function readIncident({ incident, record = null }: IncidentCase, facts: R
   }
   if (!record) unknowns.push('No diagnosis was given, so no file is named as the cause.');
   else if (!supported.length) unknowns.push(`The diagnosis supports no cause. ${record.causes.length} are possible, and none is planned as a fix.`);
+  if (causal) for (const cause of given?.causes ?? []) if (cause.status === 'supported' && !supported.some((one) => one.id === cause.id)) unknowns.push(`The diagnosis record supports a cause (${cause.mechanism}), and the causal answer does not, so it stays possible.${causal.next ? ` Read ${causal.next.what}.` : ''}`);
   if (!own && release === null) unknowns.push('The readings name no release. When a deployment was close in time, that is a reason to compare and not a cause.');
   if (!own && incident.tracks.some((track) => track.notCounted.some((item) => item.why === 'shared-measurement'))) unknowns.push('Some readings are of the whole account, so they do not prove anything about this resource.');
   for (const item of record?.uncertainty ?? []) unknowns.push(`${item.about}: ${item.detail}`);
@@ -90,4 +96,9 @@ export function readIncident({ incident, record = null }: IncidentCase, facts: R
   };
   return { basis, request, risks, verification, rollback, unknowns };
 }
-export const recordOf = (from: IncidentCase | undefined): DiagnosisRecord | null => from?.record ?? null;
+/** The record, with a cause that the causal answer does not support put back to `possible`. */
+export function recordOf(from: IncidentCase | undefined): DiagnosisRecord | null {
+  const record = from?.record ?? null;
+  const causal = from?.causal;
+  return record && causal ? { ...record, causes: record.causes.map((cause) => (cause.status === 'supported' && !agrees(causal, cause.mechanism) ? { ...cause, status: 'possible' as const } : cause)) } : record;
+}

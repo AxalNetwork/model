@@ -75,3 +75,14 @@ test('one of two places can be fixed while the other one still has the problem',
   assert.deepEqual([proof([later], 30, first, app.id)[0], proof([later], 30, first, other.id)[0]], ['fixed', 'still_there']);
   const part = report(10, (c) => { two(c); c.dns.value.records[1].proxied = true; c.dns.complete = false; }); assert.deepEqual(proof([part], 30, first, app.id), ['unproven', ['CONTROL_NOT_ANSWERED']], 'a page is missing, and the record could be on it');
 });
+test('an accepted risk whose time is over stays open until somebody looked again', () => {
+  const both = (a: (c: any, b: any) => void) => (c: any, b: any): void => { excuse(20)(c, b); a(c, b); }; const first = report(0, excuse(20)); const blind = report(15, both(deny));
+  assert.deepEqual(brief(look([first, blind], 19)).filter((x) => x[2]?.includes('EXCEPTION_ENDED_AFTER_THE_READ' as never)), [], 'it still holds');
+  const said = issue(look([blind, first], 21)).find((i) => i.resource === 'app'); assert.deepEqual([said?.state, said?.reasons, said?.action.next, said?.validUntil], ['unknown', ['EXCEPTION_ENDED_AFTER_THE_READ'], 'read_again', time(60)]);
+  assert.ok(issue(look([first], 61)).some((i) => i.resource === 'app'), 'also when every report is old');
+  assert.deepEqual(issue(look([first, report(15, (_, b) => { excuse(20)({ dns: { value: { records: [0, {}] } } }, b); })], 21)), [], 'a later look did not find it');
+});
+test('controls that the baseline does not ask for are named', () => {
+  assert.deepEqual(look([report(0)]).notAsked.includes('dns.dnssec_off'), false); const less = look([report(0, (c, b) => { b.dnssec = false; c.dns.value.dnssec = 'disabled'; })]);
+  assert.deepEqual([less.clean, less.notAsked.includes('dns.dnssec_off')], [true, true]);
+});

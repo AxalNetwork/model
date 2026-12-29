@@ -40,7 +40,10 @@ export async function syncResearch(o: {
   // Withdrawals need nothing else to be in order, so they are carried out before anything can fail.
   let done = store.purge(o.revocations(), o.now());
   const purge = () => { const p = store.purge(o.revocations(), o.now()); done = { ...p, sources: done.sources + p.sources, chunks: done.chunks + p.chunks, vectors: done.vectors + p.vectors, cachedAnswers: done.cachedAnswers + p.cachedAnswers }; };
-  const rights = (): Rights => ({ decisions: typeof o.decisions === 'function' ? o.decisions() : o.decisions, revocations: o.revocations(), purpose: m.purpose, now: o.now() });
+  // A source that a review joined is approved no longer than that review. Written into the approvals, the end counts for every read, also if no import runs any more.
+  const ends = new Map(m.entries.flatMap((e) => (e.linkedUntil ? [[e.sourceKey, e.linkedUntil] as const] : [])));
+  const decided = (): RightsDecision[] => (typeof o.decisions === 'function' ? o.decisions() : o.decisions).map((d) => { const end = ends.get(d.sourceKey); return end && d.verdict === 'allow' && utcMs(d.expiresAt) > utcMs(end) ? { ...d, id: `${d.id} until ${end}`, expiresAt: end } : d; });
+  const rights = (): Rights => ({ decisions: decided(), revocations: o.revocations(), purpose: m.purpose, now: o.now() });
   verifyManifest(m);
   if (utcMs(m.asOf) > utcMs(o.now())) throw new RetrievalError('the manifest is from the future');
   const mark = { asOf: m.asOf, digest: m.digest, seq: m.revocationHead.seq };
@@ -76,7 +79,7 @@ export async function syncResearch(o: {
     // Text that nobody may retrieve has no business in the index.
     const no = verdict({ rightsKey: e.sourceKey, revision: e.revision });
     if (no) { count(out.failed, `rights_${no}`); continue; }
-    const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: o.decisions, revocations: o.revocations, reader: o.reader, now: o.now, ...(o.withdrawnReviews ? { withdrawnReviews: o.withdrawnReviews } : {}), only: new Set([e.sourceKey]) });
+    const { sources: [s], outcomes: [r] } = await ingest({ manifest: m, decisions: decided, revocations: o.revocations, reader: o.reader, now: o.now, ...(o.withdrawnReviews ? { withdrawnReviews: o.withdrawnReviews } : {}), only: new Set([e.sourceKey]) });
     if (!s) {
       count(out.failed, r?.reason ?? 'unreadable');
       if (r?.held) { for (const p of r.held.pages) for (const w of p.reasons) count(out.heldPages, w); o.onHeld?.({ sourceId: e.sourceKey, ...r.held }); }

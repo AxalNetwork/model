@@ -10,7 +10,7 @@ const gauge = () => { let t = 0; return { clock: () => (t += 1), memory: () => 5
 test('every search runs on the same questions, and the synthetic models go through the real path', async () => {
   const b = build(), real = new TrigramEmbedder(), batches: number[] = [], embedder: Embedder = { local: true, model: real.model, dims: real.dims, embed: (t) => { batches.push(t.length); return real.embed(t); } };
   const r = await compareSearch(cases as CaseSet, b.options, arms({ embedder, reranker: new OverlapReranker() }), gauge());
-  assert.deepEqual(r.rows.map((x) => x.arm), ['words', 'context', 'ranked', 'linked', 'linked + trigram-hash/1', 'linked + word-overlap/1', 'linked + trigram-hash/1 + word-overlap/1']);
+  assert.deepEqual(r.rows.map((x) => x.arm), ['words', 'expanded', 'context', 'ranked', 'linked', 'linked + trigram-hash/1', 'linked + word-overlap/1', 'linked + trigram-hash/1 + word-overlap/1']);
   assert.equal(new Set(r.rows.map((x) => x.caseDigest)).size, 1);
   for (const x of r.rows) {
     assert.equal(x.recallAt5.of, 30); assert.equal(x.correctAbstentions.of, 15); assert.equal(x.unauthorizedRetrievals, 0, x.arm);
@@ -18,7 +18,9 @@ test('every search runs on the same questions, and the synthetic models go throu
     assert.ok(x.indexBytes > 0 && x.memoryBytes > 0 && x.latencyMs.p95 > 0);
   }
   assert.ok(batches.some((n) => n > 5), 'the passages were embedded, not only the questions');
-  assert.equal(table(r).split('\n').length, 9);
+  assert.equal(table(r).split('\n').filter((l) => l.startsWith('|')).length, 10);
+  assert.ok(r.comparable); assert.deepEqual(r.unavailable, [{ arm: 'linked + code graph', reason: 'no_graph' }]);
+  assert.deepEqual(r.rows.map((x) => x.modelCalls > 0), [false, false, false, false, false, true, true, true]);
 });
 
 test('a model that is not local is refused before it sees a passage', () => {
