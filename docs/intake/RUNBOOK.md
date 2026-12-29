@@ -103,6 +103,18 @@ date, and import once, to keep the document without a gap.
 back from an old copy stops the run. **Without that value a deleted record is not noticed.** Never write the record by hand: only a withdrawal that the
 reviewer signed, or a digest in `withdrawnReviews`, gets in. A review that rejects a pair and is deleted without a withdrawal is not noticed either.
 
+### Replaced documents
+
+A row with the status `superseded`, or with an id under `Superseded By`, is not imported. `cli.ts reconcile` follows each one to the row that counts today, prints
+how many lines do not work out under `succession`, and writes the rows to `succession.json` in the private folder.
+
+| Reason | What to do |
+|---|---|
+| `successor_not_named`, `successor_missing` | Write the exact id of the new document into the register. A similar id is not taken |
+| `successor_ambiguous`, `succession_loop` | Several rows, or a circle: correct the register |
+| `successor_not_approved` | The new document is held back, so neither version answers. Look up why in `manifest.json` |
+| `replaced_but_listed` | Another row still offers the replaced file as current. **The file is held back** (`replaced_by_other_source`) until the register says one thing |
+
 ### Who decided on the rights
 
 A rights decision names a `preparedBy` and a `reviewer`, and one person can have two names. With `--reviewers`, an approval gives no right if
