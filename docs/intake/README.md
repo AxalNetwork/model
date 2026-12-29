@@ -30,7 +30,7 @@ numbers to compare with an earlier inspection.
 ## Bring the index up to date
 
 `sync-cli.ts` does everything in one run: it reconciles the register, checks rights, applies withdrawals, and reads only what is new
-or changed. See the [runbook](RUNBOOK.md).
+or changed. See the [runbook](RUNBOOK.md), and [EXPORTS](EXPORTS.md) for the first import.
 
 It compares the new manifest with the last one that was applied and prints counts only: documents that are new, edited, renamed,
 gone, held back (with the reason, such as moved, deleted, withdrawn or unreadable) or released again. `compareManifests` lists them one by one. That list
