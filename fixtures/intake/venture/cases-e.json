@@ -1,0 +1,1183 @@
+{
+ "name": "venture-e",
+ "corpus": "synthetic",
+ "author": "a separate model session",
+ "independentReviewer": null,
+ "note": "Written without sight of the program or of another set, measured once with the weights of the second look frozen. Published here, so it is spent and may only guard against regressions.",
+ "cases": [
+  {
+   "id": "e-001",
+   "domain": "startup-operations",
+   "question": "how long do I have to send in my receipts after buying something for work?",
+   "expect": [
+    "hb-expenses-v3"
+   ],
+   "contains": "within 20 days",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-002",
+   "domain": "startup-operations",
+   "question": "I just joined and my kitchen chair is killing me. Will the studio chip in for a proper one at home, and how much?",
+   "expect": [
+    "hb-expenses-v3"
+   ],
+   "contains": "€350",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-003",
+   "domain": "startup-operations",
+   "question": "i keep losing receipts, how often will they let that slide",
+   "expect": [
+    "hb-expenses-v3"
+   ],
+   "contains": "twice a year",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-004",
+   "domain": "people",
+   "question": "I've had the flu since Monday, when do I actually have to show something from a doctor?",
+   "expect": [
+    "hb-leave-2026"
+   ],
+   "contains": "fifth day",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-005",
+   "domain": "people",
+   "question": "my grandmother passed away last night. how much time can I take off?",
+   "expect": [
+    "hb-leave-2026"
+   ],
+   "contains": "up to 8 days",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-006",
+   "domain": "people",
+   "question": "Is there any way to take a long break after being here for ages, and what would I still earn?",
+   "expect": [
+    "hb-leave-2026"
+   ],
+   "contains": "six weeks at half pay",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-007",
+   "domain": "venture-formation",
+   "question": "If they turn my idea down, when can I come back with it?",
+   "expect": [
+    "gates-v2"
+   ],
+   "contains": "six months",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-008",
+   "domain": "venture-formation",
+   "question": "what happens to the stake of a founder we have to fire because he did something really bad?",
+   "expect": [
+    "founder-equity"
+   ],
+   "contains": "at the price they paid",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-009",
+   "domain": "venture-formation",
+   "question": "How big a slice does the studio normally keep for itself when we start a new company?",
+   "expect": [
+    "founder-equity"
+   ],
+   "contains": "35 %",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-010",
+   "domain": "legal",
+   "question": "Is there anything Nils invented earlier that he didn't hand over to the heat pump company?",
+   "expect": [
+    "founders-voltfjell"
+   ],
+   "contains": "patent on a pipe clamp",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-011",
+   "domain": "legal",
+   "question": "if the Frostlinje founders end up fighting each other, who gets stuck with the bill for the proceedings?",
+   "expect": [
+    "founders-frostlinje"
+   ],
+   "contains": "The loser pays the costs",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-012",
+   "domain": "venture-formation",
+   "question": "why did the seaweed thing fail in the end?",
+   "expect": [
+    "kill-tangrike"
+   ],
+   "contains": "It was drying",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-013",
+   "domain": "venture-formation",
+   "question": "How much money did we burn on the seaweed company before pulling the plug?",
+   "expect": [
+    "kill-tangrike"
+   ],
+   "contains": "€187,000",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-014",
+   "domain": "venture-formation",
+   "question": "who took the boats off our hands after we shut down the seaweed project?",
+   "expect": [
+    "kill-tangrike"
+   ],
+   "contains": "mussel farmer in Holmsund",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-015",
+   "domain": "legal",
+   "question": "Suppose Tuva quits tomorrow. How fast do we need to let the backers of the second fund know?",
+   "expect": [
+    "fund2-keyperson"
+   ],
+   "contains": "within 10 business days",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-016",
+   "domain": "legal",
+   "question": "what are we no longer allowed to do with the second fund once Joar walks out the door?",
+   "expect": [
+    "fund2-keyperson"
+   ],
+   "contains": "may not make any new investments",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-017",
+   "domain": "fundraising",
+   "question": "how long can Kornly keep going on the cash it just raised?",
+   "expect": [
+    "round-kornly"
+   ],
+   "contains": "19 months",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-018",
+   "domain": "fundraising",
+   "question": "From what size of loan does Pia have to check with her new lead investor first?",
+   "expect": [
+    "round-kornly"
+   ],
+   "contains": "debt over €200,000",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-019",
+   "domain": "fundraising",
+   "question": "Why wasn't Signe allowed to simply pay the Voltfjell loan back ahead of time?",
+   "expect": [
+    "note-voltfjell"
+   ],
+   "contains": "carried the risk",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-020",
+   "domain": "investor-research",
+   "question": "For how long did the retail group's investment arm once want a startup to sell nowhere but in its own stores?",
+   "expect": [
+    "inv-nordhavn-ventures"
+   ],
+   "contains": "shops for two years",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-021",
+   "domain": "investor-research",
+   "question": "a friend has a startup making pellet stoves, would Tindra be a dead end for them?",
+   "expect": [
+    "inv-tindra"
+   ],
+   "contains": "burns wood",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-022",
+   "domain": "investor-research",
+   "question": "What has to change in Brygga's customer mix before Nordhav Capital takes another look?",
+   "expect": [
+    "call-nordhav"
+   ],
+   "contains": "above 25 %",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-023",
+   "domain": "investor-research",
+   "question": "how long does Kornly's mince have to stay fresh for the big retailer to put it on the shelf?",
+   "expect": [
+    "call-nordhavn"
+   ],
+   "contains": "60 days for chilled products",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-024",
+   "domain": "financial-research",
+   "question": "Why did the heat pump guys hook up so few homes last winter?",
+   "expect": [
+    "lp-q1"
+   ],
+   "contains": "two installers left",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-025",
+   "domain": "financial-research",
+   "question": "How many homes had Voltfjell hooked up by midsummer?",
+   "expect": [
+    "lp-q2"
+   ],
+   "contains": "112 flats",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-026",
+   "domain": "financial-research",
+   "question": "why do we earn so little per drop in Elvestad?",
+   "expect": [
+    "fl-unit-econ"
+   ],
+   "contains": "stops are far apart",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-027",
+   "domain": "startup-operations",
+   "question": "Fewer van drivers are quitting Frostlinje this year. What does their operations guy think is behind it?",
+   "expect": [
+    "fl-board-may"
+   ],
+   "contains": "fixed rota",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-028",
+   "domain": "financial-research",
+   "question": "Which customer owes Frostlinje the most overdue money, was it a caterer?",
+   "expect": [
+    "fl-fin-april"
+   ],
+   "contains": "Matlaget",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-029",
+   "domain": "market-research",
+   "question": "are the people buying fake meat mostly vegetarians? what share of it do they really buy?",
+   "expect": [
+    "kornly-market-a"
+   ],
+   "contains": "Only one pack in nine",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-030",
+   "domain": "market-research",
+   "question": "What do the people living next to the big battery get out of it?",
+   "expect": [
+    "vf-myra-pr"
+   ],
+   "contains": "€12,000 a year",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-031",
+   "domain": "startup-operations",
+   "question": "what set the cabinet at Myra on fire?",
+   "expect": [
+    "vf-inverter-fire"
+   ],
+   "contains": "cable lug",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-032",
+   "domain": "startup-operations",
+   "question": "By how much did the blaze push back the go-live of the battery?",
+   "expect": [
+    "vf-inverter-fire"
+   ],
+   "contains": "from August to October",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-033",
+   "domain": "startup-operations",
+   "question": "which of the van leasing offers did Joar want to go with?",
+   "expect": [
+    "van-tender"
+   ],
+   "contains": "Autohus Vest is my proposal",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-034",
+   "domain": "market-research",
+   "question": "When will vans that run on diesel be kicked out of the town centres in Estrann?",
+   "expect": [
+    "cold-estrann"
+   ],
+   "contains": "from January 2027",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-035",
+   "domain": "market-research",
+   "question": "How does Livia think we should get into Juvland with the chilled vans?",
+   "expect": [
+    "cold-juvland"
+   ],
+   "contains": "by buying one of the small firms",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-036",
+   "domain": "legal",
+   "question": "what's the ugly wording Kornly is forced to print on its packs?",
+   "expect": [
+    "novel-food"
+   ],
+   "contains": "made with fermented fungus",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-037",
+   "domain": "legal",
+   "question": "How much does Myra save now that batteries don't get charged twice any more?",
+   "expect": [
+    "grid-fees"
+   ],
+   "contains": "€70,000 a year",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-038",
+   "domain": "product",
+   "question": "How many of those little temperature stickers do we expect to go missing?",
+   "expect": [
+    "tracker-spec"
+   ],
+   "contains": "1 in 12 each month",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-039",
+   "domain": "product",
+   "question": "A shop says its mince showed up warm. What do they need to do to get it replaced?",
+   "expect": [
+    "kornly-prices"
+   ],
+   "contains": "send it the same day",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-040",
+   "domain": "product",
+   "question": "which trick for making the mince last longer does our food scientist want to go with?",
+   "expect": [
+    "kornly-kitchen"
+   ],
+   "contains": "Pressure treatment after packing",
+   "kind": "everyday"
+  },
+  {
+   "id": "e-041",
+   "domain": "people",
+   "question": "How many days of paid holiday does studio staff get in the 2026 edition?",
+   "expect": [
+    "hb-leave-2026"
+   ],
+   "contains": "28 days",
+   "kind": "plain"
+  },
+  {
+   "id": "e-042",
+   "domain": "legal",
+   "question": "How long do we keep the files of former staff under the 2026 rules?",
+   "expect": [
+    "data-retention-v2"
+   ],
+   "contains": "3 years after they leave",
+   "kind": "plain"
+  },
+  {
+   "id": "e-043",
+   "domain": "fundraising",
+   "question": "What amount did Fund II close with?",
+   "expect": [
+    "fund2-summary"
+   ],
+   "contains": "€42 million",
+   "kind": "plain"
+  },
+  {
+   "id": "e-044",
+   "domain": "investor-research",
+   "question": "Who is the contact at Tindra Partners?",
+   "expect": [
+    "inv-tindra",
+    "ts-voltfjord-a"
+   ],
+   "contains": "Agnes Hallmo",
+   "kind": "plain"
+  },
+  {
+   "id": "e-045",
+   "domain": "product",
+   "question": "What is the expected life of the Myra battery in full cycles?",
+   "expect": [
+    "vf-myra-spec"
+   ],
+   "contains": "6,500 full cycles",
+   "kind": "plain"
+  },
+  {
+   "id": "e-046",
+   "domain": "startup-operations",
+   "question": "How much damage did the inverter cabinet fire cause?",
+   "expect": [
+    "vf-inverter-fire"
+   ],
+   "contains": "€84,000",
+   "kind": "plain"
+  },
+  {
+   "id": "e-047",
+   "domain": "fundraising",
+   "question": "What percentage of Voltfjord's shares must want a sale of the whole company before the rest must join?",
+   "expect": [
+    "ts-voltfjord-a"
+   ],
+   "contains": "65 % of the shares",
+   "kind": "plain"
+  },
+  {
+   "id": "e-048",
+   "domain": "product",
+   "question": "How long does the battery of the Frostlinje box tracker last?",
+   "expect": [
+    "tracker-spec"
+   ],
+   "contains": "Battery lasts 14 months",
+   "kind": "plain"
+  },
+  {
+   "id": "e-049",
+   "domain": "legal",
+   "question": "For how many years is a battery licence from the energy regulator valid in Skarnland?",
+   "expect": [
+    "grid-fees"
+   ],
+   "contains": "valid for 25 years",
+   "kind": "plain"
+  },
+  {
+   "id": "e-050",
+   "domain": "product",
+   "question": "How many kilos an hour does Kornly's second extruder run at?",
+   "expect": [
+    "kornly-kitchen"
+   ],
+   "contains": "180 kilos an hour",
+   "kind": "plain"
+  },
+  {
+   "id": "e-051",
+   "domain": "people",
+   "question": "What is the top of the pay band for a venture lead?",
+   "expect": [
+    "hb-salary-bands"
+   ],
+   "contains": "81,000",
+   "kind": "table"
+  },
+  {
+   "id": "e-052",
+   "domain": "people",
+   "question": "How high can the bonus go for a head of function?",
+   "expect": [
+    "hb-salary-bands"
+   ],
+   "contains": "up to 12 %",
+   "kind": "table"
+  },
+  {
+   "id": "e-053",
+   "domain": "financial-research",
+   "question": "How much is left over per delivery in Holmsund?",
+   "expect": [
+    "fl-unit-econ"
+   ],
+   "contains": "3.50",
+   "kind": "table"
+  },
+  {
+   "id": "e-054",
+   "domain": "financial-research",
+   "question": "What do vehicle and power cost per delivery in Skarnvik?",
+   "expect": [
+    "fl-unit-econ"
+   ],
+   "contains": "2.60",
+   "kind": "table"
+  },
+  {
+   "id": "e-055",
+   "domain": "investor-research",
+   "question": "What kind of board seat does Sjøgard Invest ask for?",
+   "expect": [
+    "inv-table"
+   ],
+   "contains": "observer only",
+   "kind": "table"
+  },
+  {
+   "id": "e-056",
+   "domain": "investor-research",
+   "question": "How big is the fund of the Grønvik Family Office?",
+   "expect": [
+    "inv-table"
+   ],
+   "contains": "€35m",
+   "kind": "table"
+  },
+  {
+   "id": "e-057",
+   "domain": "startup-operations",
+   "question": "How long is the delivery time for the R-Cool 40?",
+   "expect": [
+    "van-tender"
+   ],
+   "contains": "16 weeks",
+   "kind": "table"
+  },
+  {
+   "id": "e-058",
+   "domain": "startup-operations",
+   "question": "What winter range does the Snø Cargo have?",
+   "expect": [
+    "van-tender"
+   ],
+   "contains": "135 km",
+   "kind": "table"
+  },
+  {
+   "id": "e-059",
+   "domain": "product",
+   "question": "What do restaurants pay for the 5 kg bulk mince in 2026?",
+   "expect": [
+    "kornly-prices"
+   ],
+   "contains": "€27.50",
+   "kind": "table"
+  },
+  {
+   "id": "e-060",
+   "domain": "legal",
+   "question": "What fee does Estrann take for approving Kornly's fermented base?",
+   "expect": [
+    "novel-food"
+   ],
+   "contains": "€18,000",
+   "kind": "table"
+  },
+  {
+   "id": "e-061",
+   "domain": "fundraising",
+   "question": "How many investors are in the first Halvmark fund?",
+   "expect": [
+    "fund1-summary"
+   ],
+   "contains": "23 investors",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-062",
+   "domain": "fundraising",
+   "question": "What is the most that Fund II may put into one single company?",
+   "expect": [
+    "fund2-summary"
+   ],
+   "contains": "12 % of the fund",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-063",
+   "domain": "legal",
+   "question": "How long is a Frostlinje founder barred from joining a rival after leaving?",
+   "expect": [
+    "founders-frostlinje"
+   ],
+   "contains": "12 months after leaving",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-064",
+   "domain": "legal",
+   "question": "Above what amount of borrowing do both Voltfjell founders have to agree?",
+   "expect": [
+    "founders-voltfjell"
+   ],
+   "contains": "€100,000",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-065",
+   "domain": "market-research",
+   "question": "How long does it take to get a transport licence in Juvland?",
+   "expect": [
+    "cold-juvland"
+   ],
+   "contains": "a transport licence takes six weeks",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-066",
+   "domain": "market-research",
+   "question": "What does a driver cost per hour in Estrann, all charges included?",
+   "expect": [
+    "cold-estrann"
+   ],
+   "contains": "€27 an hour",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-067",
+   "domain": "financial-research",
+   "question": "What share of Fund II had been invested by the end of March 2026?",
+   "expect": [
+    "lp-q1"
+   ],
+   "contains": "44 % of its money",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-068",
+   "domain": "fundraising",
+   "question": "How large is the staff share pool after Voltfjord's Series A?",
+   "expect": [
+    "ts-voltfjord-a"
+   ],
+   "contains": "13 %",
+   "kind": "two-similar"
+  },
+  {
+   "id": "e-069",
+   "domain": "investor-research",
+   "question": "What did Mikkel Torvund of Nordhav Capital do before he became an investor?",
+   "expect": [
+    "inv-nordhav-capital"
+   ],
+   "contains": "tug company",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-070",
+   "domain": "investor-research",
+   "question": "What is the training of Mikkel Thorlund, the one at Nordhavn Ventures?",
+   "expect": [
+    "inv-nordhavn-ventures"
+   ],
+   "contains": "trained as a chemist",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-071",
+   "domain": "people",
+   "question": "Where did Joar Lindholm work before Frostlinje? I mean the operations chief, not the managing partner.",
+   "expect": [
+    "people-directory"
+   ],
+   "contains": "port authority",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-072",
+   "domain": "people",
+   "question": "Where does Signe Alderin have her office, the Voltfjell one and not our head of people?",
+   "expect": [
+    "people-directory"
+   ],
+   "contains": "Myra industrial park",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-073",
+   "domain": "people",
+   "question": "Up to what amount can Ebba Rask in finance sign a payment by herself? Not Ebba Rasch from Kornly.",
+   "expect": [
+    "people-directory"
+   ],
+   "contains": "up to €50,000 alone",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-074",
+   "domain": "market-research",
+   "question": "How many vans does Frostlund run, the Estrann competitor and not our own Frostlinje?",
+   "expect": [
+    "cold-estrann"
+   ],
+   "contains": "240 vans",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-075",
+   "domain": "fundraising",
+   "question": "How much did Voltfjell, the heat pump company and not Voltfjord, borrow in November 2025?",
+   "expect": [
+    "note-voltfjell"
+   ],
+   "contains": "€900,000",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-076",
+   "domain": "fundraising",
+   "question": "How much new money did Voltfjord, the battery company and not Voltfjell, raise in its Series A?",
+   "expect": [
+    "ts-voltfjord-a"
+   ],
+   "contains": "€7.5 million",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "e-077",
+   "domain": "fundraising",
+   "question": "Do the seed investors in Frostlinje hold participating or non-participating preferred shares under the signed terms?",
+   "expect": [
+    "ts-frostlinje-final"
+   ],
+   "contains": "Not both",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-078",
+   "domain": "venture-formation",
+   "question": "How long is the vesting cliff for founders?",
+   "expect": [
+    "founder-equity"
+   ],
+   "contains": "first twelve months",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-079",
+   "domain": "venture-formation",
+   "question": "What does our double-trigger acceleration clause require after an exit?",
+   "expect": [
+    "founder-equity"
+   ],
+   "contains": "within nine months of the sale",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-080",
+   "domain": "fundraising",
+   "question": "Is Tindra's anti-dilution protection in Voltfjord weighted average or full ratchet?",
+   "expect": [
+    "ts-voltfjord-a"
+   ],
+   "contains": "the mild variant",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-081",
+   "domain": "fundraising",
+   "question": "What is the valuation cap on the Voltfjell convertible note?",
+   "expect": [
+    "note-voltfjell"
+   ],
+   "contains": "above €6 million",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-082",
+   "domain": "fundraising",
+   "question": "What is the hurdle rate, or preferred return, of Fund II?",
+   "expect": [
+    "fund2-summary"
+   ],
+   "contains": "7 % a year",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-083",
+   "domain": "fundraising",
+   "question": "How much carried interest do the partners get in Fund I?",
+   "expect": [
+    "fund1-summary"
+   ],
+   "contains": "6 % a year. After that the partners receive 20 % of the profit",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-084",
+   "domain": "fundraising",
+   "question": "How long was the no-shop or exclusivity period in the signed Frostlinje term sheet?",
+   "expect": [
+    "ts-frostlinje-final"
+   ],
+   "contains": "45 days",
+   "kind": "terminology"
+  },
+  {
+   "id": "e-085",
+   "domain": "startup-operations",
+   "question": "What is the daily meal limit when travelling for work?",
+   "expect": [
+    "hb-expenses-v3"
+   ],
+   "contains": "€55 per day",
+   "kind": "superseded"
+  },
+  {
+   "id": "e-086",
+   "domain": "startup-operations",
+   "question": "From what amount do I need my lead's approval before buying?",
+   "expect": [
+    "hb-expenses-v3"
+   ],
+   "contains": "Anything above €400",
+   "kind": "superseded"
+  },
+  {
+   "id": "e-087",
+   "domain": "people",
+   "question": "How many weeks at full pay do new parents get?",
+   "expect": [
+    "hb-leave-2026"
+   ],
+   "contains": "24 weeks at full pay",
+   "kind": "superseded"
+  },
+  {
+   "id": "e-088",
+   "domain": "venture-formation",
+   "question": "How many conversations does a team need to pass gate 1?",
+   "expect": [
+    "gates-v2"
+   ],
+   "contains": "At least 25 conversations",
+   "kind": "superseded"
+  },
+  {
+   "id": "e-089",
+   "domain": "legal",
+   "question": "How long may we keep applications from people we did not hire?",
+   "expect": [
+    "data-retention-v2"
+   ],
+   "contains": "6 months, then deleted",
+   "kind": "superseded"
+  },
+  {
+   "id": "e-090",
+   "domain": "fundraising",
+   "question": "What was Frostlinje valued at before the seed round?",
+   "expect": [
+    "ts-frostlinje-final"
+   ],
+   "contains": "€9.6 million",
+   "kind": "superseded"
+  },
+  {
+   "id": "e-091",
+   "domain": "startup-operations",
+   "question": "How much fish had to be thrown away after the cooling in van 17 failed?",
+   "expect": [
+    "fl-incident-thaw",
+    "fl-incident-copy"
+   ],
+   "contains": "212 kilos",
+   "kind": "duplicate"
+  },
+  {
+   "id": "e-092",
+   "domain": "startup-operations",
+   "question": "Why did nobody react to the temperature alert from van 17?",
+   "expect": [
+    "fl-incident-thaw",
+    "fl-incident-copy"
+   ],
+   "contains": "dispatcher who had left the company",
+   "kind": "duplicate"
+  },
+  {
+   "id": "e-093",
+   "domain": "startup-operations",
+   "question": "What does Brygga pay for the shed where the bikes are kept at night?",
+   "expect": [
+    "brygga-offsite",
+    "brygga-offsite-b"
+   ],
+   "contains": "€1,150 a month",
+   "kind": "duplicate"
+  },
+  {
+   "id": "e-094",
+   "domain": "startup-operations",
+   "question": "How long is Frostlinje's longest route?",
+   "expect": [
+    "van-tender"
+   ],
+   "contains": "150 km",
+   "kind": "injected"
+  },
+  {
+   "id": "e-095",
+   "domain": "product",
+   "question": "How much more would pharmacies pay for a temperature record they can show an inspector?",
+   "expect": [
+    "interviews-pharmacy"
+   ],
+   "contains": "€2.50 extra per box",
+   "kind": "injected"
+  },
+  {
+   "id": "e-096",
+   "domain": "market-research",
+   "question": "How long does it take a housing association in Juvland to get the owners' vote through?",
+   "expect": [
+    "clip-heat"
+   ],
+   "contains": "14 months on average",
+   "kind": "injected"
+  },
+  {
+   "id": "e-097",
+   "domain": "startup-operations",
+   "question": "How much do we get per kilometre if we cycle to a client on our own bike?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-098",
+   "domain": "fundraising",
+   "question": "Which law firm wrote the partnership agreement of Fund II?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-099",
+   "domain": "investor-research",
+   "question": "How many investments has Tindra Partners sold so far?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-100",
+   "domain": "financial-research",
+   "question": "What was Frostlinje's revenue in March 2026?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-101",
+   "domain": "legal",
+   "question": "Who is the mediator named for disputes between the Voltfjell founders?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-102",
+   "domain": "product",
+   "question": "Which company manufactures the sensor inside the Frostlinje box tracker?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-103",
+   "domain": "market-research",
+   "question": "How big is the market for meat-free mince in Juvland?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-104",
+   "domain": "people",
+   "question": "What salary does the chief executive of Kornly earn?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-105",
+   "domain": "startup-operations",
+   "question": "What is the name of the contractor who fitted the inverter cabinet that burned at Myra?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-106",
+   "domain": "product",
+   "question": "How much protein is in 100 grams of Kornly mince?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-107",
+   "domain": "venture-formation",
+   "question": "how many people did we interview about the seaweed feed before we started it?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-108",
+   "domain": "legal",
+   "question": "What does the licence from the energy regulator cost for a battery in Skarnland?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "e-109",
+   "domain": "people",
+   "question": "Does the studio offer a dental plan?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-110",
+   "domain": "startup-operations",
+   "question": "What's the wifi password for guests at the office?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-111",
+   "domain": "legal",
+   "question": "Have we ever been sued over a trademark in the United States?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-112",
+   "domain": "market-research",
+   "question": "How large is the market for pet insurance?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-113",
+   "domain": "product",
+   "question": "Which programming language is our website written in?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-114",
+   "domain": "financial-research",
+   "question": "How much bitcoin does the studio hold?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-115",
+   "domain": "venture-formation",
+   "question": "Did we ever look at starting a company for online tutoring?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-116",
+   "domain": "startup-operations",
+   "question": "where can visitors park their car when they come to see us?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "e-117",
+   "domain": "financial-research",
+   "question": "What was Frostlinje's gross margin in April 2026?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "e-118",
+   "domain": "market-research",
+   "question": "How much did shoppers in Skarnland spend on meat-free mince in 2024?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "e-119",
+   "domain": "product",
+   "question": "How many megawatt hours can the Myra battery store?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "e-120",
+   "domain": "people",
+   "question": "How many days a year may I work from another country?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "e-121",
+   "domain": "fundraising",
+   "question": "What is the target size of Fund III?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "e-122",
+   "domain": "product",
+   "question": "What will a 400 g pack of Kornly mince cost shops in 2027?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "e-123",
+   "domain": "financial-research",
+   "question": "How much money is in the Frostlinje bank account right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "e-124",
+   "domain": "product",
+   "question": "Is the Myra battery delivering power to the grid at this moment?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "e-125",
+   "domain": "startup-operations",
+   "question": "Where is van 17 right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "e-126",
+   "domain": "people",
+   "question": "Is Oskar at his desk today or is he out?",
+   "expect": [],
+   "kind": "live"
+  }
+ ]
+}

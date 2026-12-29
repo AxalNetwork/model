@@ -8,7 +8,8 @@ export { sourcesFromGit, type Chunking, type CodeOptions } from './code-source.t
 export { OverlapReranker, TrigramEmbedder, type Embedder, type Judge, type Reranker } from './embed.ts';
 export { diagnose, STAGES, stageTable, type Stage, type Trace } from './diagnose.ts';
 export { evaluate, gives, needsOf, ratio, THRESHOLD, type Case, type CaseSet, type Need, type Ratio, type Spot } from './evaluate.ts';
-export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, type FindResult, type Strategy } from './find.ts';
+export { DEFAULT_STRATEGY, find, STRATEGIES, type Candidate, type FindOptions, type FindResult, type Ranking, type Strategy } from './find.ts';
+export { MODEL_BOUNDS, RERANK, rerankDigest, type Features, type ModelBounds, type ModelFault, type Moved, type Reranked, type RerankConfig } from './rerank.ts';
 export { placesFor, type CodeGraph } from './graph.ts';
 export { toRecords, type Origin, type RecordContext, type SourceKey } from './records.ts';
 export { sourceFromIngest } from './research-source.ts';

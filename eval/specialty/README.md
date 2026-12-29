@@ -228,3 +228,16 @@ question that has to be refused has no answer here. Those three routes stay disa
 
 There are no sealed questions of this kind, nobody has approved the gates, and no model was asked. The cases in the tests are invented and
 practise the tooling. The sets in `fixtures/diagnosis` are records for the rules of `src/diagnosis`, and they are open.
+
+## Venture workflow questions as cited facts
+
+`workflow.ts` turns the 58 public questions of `venture.ts` into the form that the strict grader reads: one fact for each rule of the owner,
+with the line that shows it. The labels stay the same, and the question says nothing about them.
+
+- `gradeWorkflow` reads each answer twice, with the strict grader and with the rules of `venture.ts`. It counts only if neither finds a
+  mistake. The strict grader alone lets two things through: the whole file as evidence when the file is short, and an extra answer without a line.
+- `workflowReport` names critical mistakes, such as a missed gap, for every repeat. With an answer missing it says `unknown` and never `clear`.
+- A system can only say that it does not answer. Whether it refused or lacked the source is not visible here.
+
+**This switches nothing on.** The proposed gates name no grader for this work, no candidate can be asked this way yet, and the gateway
+refuses it. The questions are public, so they can never qualify a model.

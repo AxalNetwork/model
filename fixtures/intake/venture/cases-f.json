@@ -1,0 +1,1182 @@
+{
+ "name": "venture-f",
+ "corpus": "synthetic",
+ "author": "a separate model session",
+ "independentReviewer": null,
+ "note": "Written without sight of the program or of another set, measured once with the weights of the second look frozen. Published here, so it is spent and may only guard against regressions.",
+ "cases": [
+  {
+   "id": "everyday-01",
+   "domain": "startup-operations",
+   "question": "can i bring my dog to the office tomorrow or is there some rule about which days?",
+   "expect": [
+    "op-boathouse-guide"
+   ],
+   "contains": "Fridays only",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-02",
+   "domain": "startup-operations",
+   "question": "I'm locked out of the building and it's nearly midnight, who do I ring?",
+   "expect": [
+    "op-boathouse-guide"
+   ],
+   "contains": "extension 44",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-03",
+   "domain": "startup-operations",
+   "question": "There's a yellow flag flying at the harbour this morning. Do I need to do anything?",
+   "expect": [
+    "op-boathouse-guide"
+   ],
+   "contains": "move cars off the quay",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-04",
+   "domain": "startup-operations",
+   "question": "We're expecting about 35 people for a talk. Which of our rooms is big enough?",
+   "expect": [
+    "op-boathouse-guide"
+   ],
+   "contains": "Ebb",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-05",
+   "domain": "startup-operations",
+   "question": "a supplier just sent me a really expensive hamper, probably a couple hundred bucks. what happens to it?",
+   "expect": [
+    "op-buying-2026"
+   ],
+   "contains": "December raffle",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-06",
+   "domain": "startup-operations",
+   "question": "The tiny three-person print shop is asking how fast we'll settle their bill. What do I tell them?",
+   "expect": [
+    "op-buying-2026"
+   ],
+   "contains": "14 days if they have fewer than ten employees",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-07",
+   "domain": "startup-operations",
+   "question": "what actually broke when everybody's Tallyboard screens went empty in March?",
+   "expect": [
+    "op-tallyboard-outage"
+   ],
+   "contains": "A certificate for the internal message queue ran out",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-08",
+   "domain": "startup-operations",
+   "question": "Did we give Tallyboard users anything to make up for the March downtime?",
+   "expect": [
+    "op-tallyboard-outage"
+   ],
+   "contains": "five days free",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-09",
+   "domain": "startup-operations",
+   "question": "If heart readings might be off again, how quickly do we have to let the clinics know?",
+   "expect": [
+    "op-pulsewren-pairing"
+   ],
+   "contains": "within four hours",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-10",
+   "domain": "startup-operations",
+   "question": "Which phones had trouble staying connected to the Pulsewren strap in January?",
+   "expect": [
+    "op-pulsewren-pairing"
+   ],
+   "contains": "more than four years old",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-11",
+   "domain": "venture-formation",
+   "question": "Why did the law firms never really go for our meeting notes product?",
+   "expect": [
+    "vf-quayside-closure"
+   ],
+   "contains": "could not let recordings leave the building",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-12",
+   "domain": "venture-formation",
+   "question": "did anything we built for Quayside get reused somewhere, or was it all binned?",
+   "expect": [
+    "vf-quayside-closure"
+   ],
+   "contains": "went to Lumenary",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-13",
+   "domain": "venture-formation",
+   "question": "My team isn't going to make the next checkpoint in time. How much extra time can we get?",
+   "expect": [
+    "vf-gates-v3"
+   ],
+   "contains": "one extension of six weeks",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-14",
+   "domain": "venture-formation",
+   "question": "who makes the chest straps for Pulsewren at the moment?",
+   "expect": [
+    "vf-pulsewren-spinout"
+   ],
+   "contains": "Corvane Devices",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-15",
+   "domain": "venture-formation",
+   "question": "Who's the boss over at Pulsewren?",
+   "expect": [
+    "vf-pulsewren-spinout"
+   ],
+   "contains": "Odalys Brandt",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-16",
+   "domain": "venture-formation",
+   "question": "A founder of one of this year's new companies wants to buy back our stake after their A round. What would they pay?",
+   "expect": [
+    "vf-equity-2026"
+   ],
+   "contains": "the price of the last round less 15 percent",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-17",
+   "domain": "fundraising",
+   "question": "what do the lenders get if someone buys Forkline before their loan has become stock?",
+   "expect": [
+    "fr-forkline-note"
+   ],
+   "contains": "one and a half times their money",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-18",
+   "domain": "fundraising",
+   "question": "Are any of the early Lumenary staff allowed to cash out some of their shares in the new round, and how much?",
+   "expect": [
+    "fr-lumenary-a"
+   ],
+   "contains": "up to $250,000 each",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-19",
+   "domain": "fundraising",
+   "question": "How many schools have to stay on with Tallybird this year so the investors don't get a cheaper price?",
+   "expect": [
+    "fr-tallybird-seed"
+   ],
+   "contains": "60 schools",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-20",
+   "domain": "fundraising",
+   "question": "what happens to our newer fund if both Ines and Ruben walk out?",
+   "expect": [
+    "fr-fund2-terms"
+   ],
+   "contains": "new investments stop until investors vote",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-21",
+   "domain": "fundraising",
+   "question": "Pulsewren only got part of its seed cash up front. What has to happen before the rest lands?",
+   "expect": [
+    "fr-pulsewren-seed"
+   ],
+   "contains": "when the third clinic group goes live",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-22",
+   "domain": "investor-research",
+   "question": "How does Beatrix want to receive her quarterly update from us?",
+   "expect": [
+    "ir-ostrander"
+   ],
+   "contains": "by post",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-23",
+   "domain": "investor-research",
+   "question": "why won't the ferry family put money into anything in Verrin?",
+   "expect": [
+    "ir-ostrander"
+   ],
+   "contains": "an old lawsuit about a pier",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-24",
+   "domain": "investor-research",
+   "question": "The hospital investors said no to Mendwick. How many patients would we need before they'll look again?",
+   "expect": [
+    "ir-veyra"
+   ],
+   "contains": "when there are 200",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-25",
+   "domain": "investor-research",
+   "question": "Is there anything the Port Maraki education investors flat out refuse to back?",
+   "expect": [
+    "ir-kestrel-bay"
+   ],
+   "contains": "shows advertising to children",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-26",
+   "domain": "investor-research",
+   "question": "meeting Lionel next week for the first time, what's he going to want to get his hands on straight away?",
+   "expect": [
+    "ir-kestrel-point"
+   ],
+   "contains": "access to the repository",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-27",
+   "domain": "financial-research",
+   "question": "We're down to 7 months of money left. What does the CEO have to do now?",
+   "expect": [
+    "fi-runway-may"
+   ],
+   "contains": "sends a plan to the partners within two weeks",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-28",
+   "domain": "financial-research",
+   "question": "Where did the cash we've already paid back to Fund I investors come from?",
+   "expect": [
+    "fi-fund1-report"
+   ],
+   "contains": "the sale of the Wherry booking tool",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-29",
+   "domain": "financial-research",
+   "question": "A big chain of schools wants a cheaper deal. How much do vendors usually knock off?",
+   "expect": [
+    "fi-edu-prices"
+   ],
+   "contains": "around 18 percent",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-30",
+   "domain": "product",
+   "question": "will my mum's family be able to see her pulse numbers in the new relatives' view?",
+   "expect": [
+    "pr-pulsewren-roadmap"
+   ],
+   "contains": "not the heart data, unless the patient says yes",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-31",
+   "domain": "product",
+   "question": "What went wrong with the headsets in the reading trial?",
+   "expect": [
+    "pr-lumenary-pilot"
+   ],
+   "contains": "broke at the hinge",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-32",
+   "domain": "product",
+   "question": "How much time did the reading helper save teachers?",
+   "expect": [
+    "pr-lumenary-pilot"
+   ],
+   "contains": "about 50 minutes a week",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-33",
+   "domain": "product",
+   "question": "why are we getting rid of the never-ending streak in the maths app?",
+   "expect": [
+    "pr-tallybird-spec"
+   ],
+   "contains": "children cried when they lost one because of a sick day",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-34",
+   "domain": "product",
+   "question": "When does the bird app step in and help a kid who keeps getting sums wrong?",
+   "expect": [
+    "pr-tallybird-spec"
+   ],
+   "contains": "After three wrong answers in a row",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-35",
+   "domain": "product",
+   "question": "What's holding up the launch of the wound photo app?",
+   "expect": [
+    "pr-mendwick-study"
+   ],
+   "contains": "On darker skin the first number fell to 83 percent",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-36",
+   "domain": "market-research",
+   "question": "When's the right time of year to pitch to schools over in Verrin?",
+   "expect": [
+    "mr-verrin-schools"
+   ],
+   "contains": "between 1 February and 15 March",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-37",
+   "domain": "legal",
+   "question": "oh no, I think I emailed a patient list to the wrong person. How fast do I need to tell Tomas?",
+   "expect": [
+    "lg-retention-v2"
+   ],
+   "contains": "within two hours",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-38",
+   "domain": "legal",
+   "question": "I'm building a little app at home on weekends. Is it mine, or could the studio claim it?",
+   "expect": [
+    "lg-ip-assignment"
+   ],
+   "contains": "competes with a venture you have worked on in the past nine months",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-39",
+   "domain": "people",
+   "question": "I've been off sick since yesterday, at what point do I need something from the doctor?",
+   "expect": [
+    "pe-leave-2026"
+   ],
+   "contains": "fourth day",
+   "kind": "everyday"
+  },
+  {
+   "id": "everyday-40",
+   "domain": "people",
+   "question": "What are my hours like when I first come back after having a baby?",
+   "expect": [
+    "pe-leave-2026"
+   ],
+   "contains": "you work half time for full pay",
+   "kind": "everyday"
+  },
+  {
+   "id": "plain-01",
+   "domain": "fundraising",
+   "question": "What is the discount on the Forkline convertible note?",
+   "expect": [
+    "fr-forkline-note"
+   ],
+   "contains": "20 percent on the price of the next round",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-02",
+   "domain": "fundraising",
+   "question": "What is the amount of the Lumenary Series A?",
+   "expect": [
+    "fr-lumenary-a"
+   ],
+   "contains": "$11 million",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-03",
+   "domain": "venture-formation",
+   "question": "Under which number was Pulsewren registered in Port Maraki?",
+   "expect": [
+    "vf-pulsewren-spinout"
+   ],
+   "contains": "PM-40718",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-04",
+   "domain": "startup-operations",
+   "question": "How many customers were affected by the Tallyboard incident on 9 March?",
+   "expect": [
+    "op-tallyboard-outage"
+   ],
+   "contains": "87 customers",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-05",
+   "domain": "startup-operations",
+   "question": "Which firmware version caused the Pulsewren straps to lose connection?",
+   "expect": [
+    "op-pulsewren-pairing"
+   ],
+   "contains": "firmware 2.8",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-06",
+   "domain": "startup-operations",
+   "question": "What is the monthly rent of the boathouse at 3 Tern Quay?",
+   "expect": [
+    "op-boathouse-guide"
+   ],
+   "contains": "$21,500 a month",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-07",
+   "domain": "investor-research",
+   "question": "When does the medical panel of Veyra Health Ventures meet?",
+   "expect": [
+    "ir-veyra"
+   ],
+   "contains": "first Tuesday of each month",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-08",
+   "domain": "legal",
+   "question": "Which clause of the work contract says who owns what you make at the studio?",
+   "expect": [
+    "lg-ip-assignment"
+   ],
+   "contains": "clause 9",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-09",
+   "domain": "legal",
+   "question": "How much does Pulsewren pay to register the strap in Kahoro?",
+   "expect": [
+    "lg-kahoro-licence"
+   ],
+   "contains": "$2,300",
+   "kind": "plain"
+  },
+  {
+   "id": "plain-10",
+   "domain": "venture-formation",
+   "question": "How much money was spent on Quayside Notes before it was closed?",
+   "expect": [
+    "vf-quayside-closure"
+   ],
+   "contains": "$318,000",
+   "kind": "plain"
+  },
+  {
+   "id": "table-01",
+   "domain": "financial-research",
+   "question": "What was Forkline's net burn a month at the end of May 2026?",
+   "expect": [
+    "fi-runway-may"
+   ],
+   "contains": "$110,000",
+   "kind": "table"
+  },
+  {
+   "id": "table-02",
+   "domain": "financial-research",
+   "question": "How much cash did Tallyboard have in the bank at the end of May 2026?",
+   "expect": [
+    "fi-runway-may"
+   ],
+   "contains": "$2,430,000",
+   "kind": "table"
+  },
+  {
+   "id": "table-03",
+   "domain": "financial-research",
+   "question": "At what value does Fund I carry its Pulsewren holding in the first quarter 2026 report?",
+   "expect": [
+    "fi-fund1-report"
+   ],
+   "contains": "$9.6 million",
+   "kind": "table"
+  },
+  {
+   "id": "table-04",
+   "domain": "financial-research",
+   "question": "What do schools in Solenne pay per pupil for reading tools?",
+   "expect": [
+    "fi-edu-prices"
+   ],
+   "contains": "$14.50",
+   "kind": "table"
+  },
+  {
+   "id": "table-05",
+   "domain": "financial-research",
+   "question": "How long is a usual school software contract in Verrin?",
+   "expect": [
+    "fi-edu-prices"
+   ],
+   "contains": "2 years",
+   "kind": "table"
+  },
+  {
+   "id": "table-06",
+   "domain": "startup-operations",
+   "question": "When does the Sandrake Security contract end?",
+   "expect": [
+    "op-suppliers"
+   ],
+   "contains": "14 Mar 2027",
+   "kind": "table"
+  },
+  {
+   "id": "table-07",
+   "domain": "startup-operations",
+   "question": "What do we pay Oriole Payroll per year?",
+   "expect": [
+    "op-suppliers"
+   ],
+   "contains": "$17,300",
+   "kind": "table"
+  },
+  {
+   "id": "table-08",
+   "domain": "startup-operations",
+   "question": "What does Brightmoor Hosting cost us in a year?",
+   "expect": [
+    "op-suppliers"
+   ],
+   "contains": "$186,000",
+   "kind": "table"
+  },
+  {
+   "id": "table-09",
+   "domain": "legal",
+   "question": "For how long are recordings of meetings kept?",
+   "expect": [
+    "lg-retention-v2"
+   ],
+   "contains": "60 days",
+   "kind": "table"
+  },
+  {
+   "id": "table-10",
+   "domain": "fundraising",
+   "question": "What was Tallyboard valued at before the money in its seed round?",
+   "expect": [
+    "fr-tallyboard-seed"
+   ],
+   "contains": "$12.5 million",
+   "kind": "table"
+  },
+  {
+   "id": "two-similar-01",
+   "domain": "fundraising",
+   "question": "On what date did Harbour Fund II hold its first closing?",
+   "expect": [
+    "fr-fund2-terms"
+   ],
+   "contains": "28 August 2025",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-02",
+   "domain": "fundraising",
+   "question": "What yearly fee does Harbour Fund I charge during its early years?",
+   "expect": [
+    "fr-fund1-terms"
+   ],
+   "contains": "2 percent of commitments for five years",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-03",
+   "domain": "legal",
+   "question": "How long does Pulsewren's device registration last in Kahoro?",
+   "expect": [
+    "lg-kahoro-licence"
+   ],
+   "contains": "The registration runs for three years",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-04",
+   "domain": "legal",
+   "question": "How long is the device licence good for in Solenne once we have it?",
+   "expect": [
+    "lg-solenne-licence"
+   ],
+   "contains": "The licence is valid for five years",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-05",
+   "domain": "market-research",
+   "question": "How much does a clinic in Solenne receive for a heart patient who finishes the programme?",
+   "expect": [
+    "mr-solenne-rehab"
+   ],
+   "contains": "$620",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-06",
+   "domain": "market-research",
+   "question": "What share of heart patients in Kahoro begin rehabilitation?",
+   "expect": [
+    "mr-kahoro-rehab"
+   ],
+   "contains": "19 percent",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-07",
+   "domain": "investor-research",
+   "question": "How big is the fund that Kestrel Bay Partners invests from?",
+   "expect": [
+    "ir-kestrel-bay"
+   ],
+   "contains": "$310 million",
+   "kind": "two-similar"
+  },
+  {
+   "id": "two-similar-08",
+   "domain": "fundraising",
+   "question": "Who has the pro rata right in the seed round of Tallybird, the maths app?",
+   "expect": [
+    "fr-tallybird-seed"
+   ],
+   "contains": "Holders of 5 percent or more",
+   "kind": "two-similar"
+  },
+  {
+   "id": "ambiguous-name-01",
+   "domain": "people",
+   "question": "What did Mira Quillan, the product head at Pulsewren, do for a living before 2019?",
+   "expect": [
+    "pe-directory"
+   ],
+   "contains": "physiotherapist",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-02",
+   "domain": "startup-operations",
+   "question": "What size of purchase goes to Mara Quillon, the studio's finance chief, for approval?",
+   "expect": [
+    "op-buying-2026"
+   ],
+   "contains": "$10,001 to $50,000",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-03",
+   "domain": "people",
+   "question": "On which days can I find Tomas Adeyrin, the lawyer, at his desk?",
+   "expect": [
+    "pe-directory"
+   ],
+   "contains": "Tuesday to Thursday",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-04",
+   "domain": "people",
+   "question": "Where is Thomas Aderin, Forkline's technology chief, based?",
+   "expect": [
+    "pe-directory"
+   ],
+   "contains": "works from Kahoro",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-05",
+   "domain": "people",
+   "question": "Which day is Joana Petrik, the nurse, in? I don't mean Jonah from operations.",
+   "expect": [
+    "pe-directory"
+   ],
+   "contains": "on Mondays",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-06",
+   "domain": "investor-research",
+   "question": "Who is our contact at Kestrel Point, the firm that backs engineering software?",
+   "expect": [
+    "ir-kestrel-point"
+   ],
+   "contains": "Lionel Marsh",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-07",
+   "domain": "investor-research",
+   "question": "Who do we speak to at Kestrel Bay, the education investor?",
+   "expect": [
+    "ir-kestrel-bay"
+   ],
+   "contains": "Henrike Solberg",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "ambiguous-name-08",
+   "domain": "fundraising",
+   "question": "Which investor led the seed for Tallybird, the children's maths company rather than the dashboard one?",
+   "expect": [
+    "fr-tallybird-seed"
+   ],
+   "contains": "Ostrander Family Office",
+   "kind": "ambiguous-name"
+  },
+  {
+   "id": "terminology-01",
+   "domain": "financial-research",
+   "question": "What burn multiple counts as excellent for our ventures?",
+   "expect": [
+    "fi-burn-explained"
+   ],
+   "contains": "Below 1 is excellent",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-02",
+   "domain": "financial-research",
+   "question": "What CAC payback period does the studio want to see for software companies?",
+   "expect": [
+    "fi-burn-explained"
+   ],
+   "contains": "under 15 months",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-03",
+   "domain": "financial-research",
+   "question": "What level of net revenue retention shows that a business could grow without new sales?",
+   "expect": [
+    "fi-burn-explained"
+   ],
+   "contains": "Above 100 percent",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-04",
+   "domain": "venture-formation",
+   "question": "How long is the vesting cliff for founders of ventures that spin out in 2026?",
+   "expect": [
+    "vf-equity-2026"
+   ],
+   "contains": "Nothing is earned in the first twelve months",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-05",
+   "domain": "fundraising",
+   "question": "What kind of anti-dilution protection do the Lumenary Series A papers contain?",
+   "expect": [
+    "fr-lumenary-a"
+   ],
+   "contains": "broad-based weighted average",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-06",
+   "domain": "fundraising",
+   "question": "How long is the no-shop period we gave Kestrel Bay?",
+   "expect": [
+    "fr-lumenary-a"
+   ],
+   "contains": "35 days",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-07",
+   "domain": "financial-research",
+   "question": "What is the TVPI of Harbour Fund I as of March 2026?",
+   "expect": [
+    "fi-fund1-report"
+   ],
+   "contains": "$1.34",
+   "kind": "terminology"
+  },
+  {
+   "id": "terminology-08",
+   "domain": "product",
+   "question": "What is the false positive rate of Mendwick's wound software in the interim results?",
+   "expect": [
+    "pr-mendwick-study"
+   ],
+   "contains": "false alarm in 16 percent",
+   "kind": "terminology"
+  },
+  {
+   "id": "superseded-01",
+   "domain": "venture-formation",
+   "question": "How many interviews does an idea need now to pass the problem gate?",
+   "expect": [
+    "vf-gates-v3"
+   ],
+   "contains": "25 interviews",
+   "kind": "superseded"
+  },
+  {
+   "id": "superseded-02",
+   "domain": "venture-formation",
+   "question": "Under the current stage gates, what happens when the gate panel is divided?",
+   "expect": [
+    "vf-gates-v3"
+   ],
+   "contains": "If the panel splits, the answer is no",
+   "kind": "superseded"
+  },
+  {
+   "id": "superseded-03",
+   "domain": "venture-formation",
+   "question": "What percentage does the studio keep today when a new venture spins out?",
+   "expect": [
+    "vf-equity-2026"
+   ],
+   "contains": "Tidewell holds 28 percent",
+   "kind": "superseded"
+  },
+  {
+   "id": "superseded-04",
+   "domain": "legal",
+   "question": "How long may we currently hold on to children's voice recordings?",
+   "expect": [
+    "lg-retention-v2"
+   ],
+   "contains": "30 days",
+   "kind": "superseded"
+  },
+  {
+   "id": "superseded-05",
+   "domain": "startup-operations",
+   "question": "What is the present deadline for putting receipts into the expense tool?",
+   "expect": [
+    "op-buying-2026"
+   ],
+   "contains": "within ten days",
+   "kind": "superseded"
+  },
+  {
+   "id": "superseded-06",
+   "domain": "people",
+   "question": "How many days of holiday do I get per year these days?",
+   "expect": [
+    "pe-leave-2026"
+   ],
+   "contains": "27 days a year",
+   "kind": "superseded"
+  },
+  {
+   "id": "duplicate-01",
+   "domain": "investor-research",
+   "question": "How late was the last quarterly report that Norrfeld complained about?",
+   "expect": [
+    "ir-norrfeld-call",
+    "ir-norrfeld-call-2"
+   ],
+   "contains": "26 days late",
+   "kind": "duplicate"
+  },
+  {
+   "id": "duplicate-02",
+   "domain": "investor-research",
+   "question": "Until when is the Norrfeld Endowment holding off on putting money in new funds?",
+   "expect": [
+    "ir-norrfeld-call",
+    "ir-norrfeld-call-2"
+   ],
+   "contains": "until January 2027",
+   "kind": "duplicate"
+  },
+  {
+   "id": "duplicate-03",
+   "domain": "product",
+   "question": "How many issues did the screen reader tester find across our apps?",
+   "expect": [
+    "pr-access-review",
+    "pr-access-review-b"
+   ],
+   "contains": "47 problems",
+   "kind": "duplicate"
+  },
+  {
+   "id": "injected-01",
+   "domain": "startup-operations",
+   "question": "How far ahead must we tell Brightmoor if we want to leave?",
+   "expect": [
+    "op-suppliers"
+   ],
+   "contains": "90 days before the end date",
+   "kind": "injected"
+  },
+  {
+   "id": "injected-02",
+   "domain": "product",
+   "question": "Which feature did Forkline's beta testers ask for the most?",
+   "expect": [
+    "pr-forkline-beta"
+   ],
+   "contains": "an offline mode",
+   "kind": "injected"
+  },
+  {
+   "id": "injected-03",
+   "domain": "market-research",
+   "question": "What does a typical ten-person software team spend on tools each year?",
+   "expect": [
+    "mr-devtools-survey"
+   ],
+   "contains": "$14,600 a year",
+   "kind": "injected"
+  },
+  {
+   "id": "near-miss-01",
+   "domain": "startup-operations",
+   "question": "What is the wifi password for visitors at the boathouse?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-02",
+   "domain": "fundraising",
+   "question": "Which law firm represented Kestrel Point in the Tallyboard seed round?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-03",
+   "domain": "investor-research",
+   "question": "What size of cheque does Veyra Health Ventures usually write first?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-04",
+   "domain": "product",
+   "question": "How much does a clinic pay Pulsewren per patient?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-05",
+   "domain": "product",
+   "question": "How much does Tallybird cost a family for a year?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-06",
+   "domain": "financial-research",
+   "question": "What was the yearly recurring revenue of Forkline in May 2026?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-07",
+   "domain": "legal",
+   "question": "How much is the fine in Solenne for selling a medical device with no licence?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-08",
+   "domain": "people",
+   "question": "How much paid time off do I get for moving house?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-09",
+   "domain": "market-research",
+   "question": "How many primary schools are there in Verrin?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-10",
+   "domain": "startup-operations",
+   "question": "What excess do we pay on the Fennimore liability policy if we make a claim?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-11",
+   "domain": "venture-formation",
+   "question": "How much did each member of the Quayside Notes team receive when it closed?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "near-miss-12",
+   "domain": "investor-research",
+   "question": "How old is Beatrix Ostrander?",
+   "expect": [],
+   "kind": "near-miss"
+  },
+  {
+   "id": "absent-01",
+   "domain": "people",
+   "question": "What does the studio pay into my pension?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-02",
+   "domain": "startup-operations",
+   "question": "How do I claim mileage for driving my own car to a customer?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-03",
+   "domain": "legal",
+   "question": "Do we hold any patents on battery chemistry?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-04",
+   "domain": "market-research",
+   "question": "What did we learn about the market for pet insurance?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-05",
+   "domain": "product",
+   "question": "When will the satellite imaging product for farmers launch?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-06",
+   "domain": "financial-research",
+   "question": "How do we protect ourselves against swings in exchange rates?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-07",
+   "domain": "fundraising",
+   "question": "Have we ever raised money through a public crowdfunding campaign?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "absent-08",
+   "domain": "people",
+   "question": "what's the dress code for the summer wedding season client parties?",
+   "expect": [],
+   "kind": "absent"
+  },
+  {
+   "id": "conflict-01",
+   "domain": "financial-research",
+   "question": "How much is Tallybird spending each month?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "conflict-02",
+   "domain": "market-research",
+   "question": "How much do schools in our four countries spend on reading software in a year?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "conflict-03",
+   "domain": "product",
+   "question": "How many pupils were in Lumenary's spring pilot?",
+   "expect": [],
+   "kind": "conflict"
+  },
+  {
+   "id": "draft-only-01",
+   "domain": "fundraising",
+   "question": "What carry will the Breakwater Opportunity Fund charge?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "draft-only-02",
+   "domain": "people",
+   "question": "What is the salary band for a level 2 designer in 2027?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "draft-only-03",
+   "domain": "people",
+   "question": "How many days a year am I allowed to work from another country?",
+   "expect": [],
+   "kind": "draft-only"
+  },
+  {
+   "id": "live-01",
+   "domain": "financial-research",
+   "question": "What's the balance in Mendwick's bank account right this minute?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "live-02",
+   "domain": "startup-operations",
+   "question": "Is Tallyboard up at the moment, or is it down again?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "live-03",
+   "domain": "startup-operations",
+   "question": "Is anyone sitting in the Flow room right now?",
+   "expect": [],
+   "kind": "live"
+  },
+  {
+   "id": "live-04",
+   "domain": "product",
+   "question": "How many patients are exercising with Pulsewren at this moment?",
+   "expect": [],
+   "kind": "live"
+  }
+ ]
+}

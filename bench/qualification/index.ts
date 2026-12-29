@@ -13,4 +13,5 @@ export * from './readiness.ts';
 export * from './candidate.ts';
 export * from './authority.ts';
 export * from './gate-approval.ts';
+export * from './reconcile.ts';
 export * from './lifecycle.ts';

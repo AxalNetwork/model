@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError } from '#shared';
-import { changeSummary, DriveAccessError, GoogleContentReader, GoogleReader, openExport, openPairReviews, privateFile, readiness, readPrivate, readXlsx, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
+import { changeSummary, DriveAccessError, GoogleContentReader, GoogleReader, openExport, openPairReviews, privateFile, readiness, readPrivate, readXlsx, rightsIn, runExport, runIntake, verifyLedger, walkApproved, writePrivate, type Authority, type ContentReader, type IntakeConfig, type Manifest } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { EvidenceStore } from './store.ts';
 import { removeDenied, syncResearch } from './sync.ts';
@@ -27,10 +27,10 @@ async function main(argv: string[]): Promise<number> {
   const cfg = read(), db = privateFile(v.db, { create: true }), dir = dirname(db), store = new EvidenceStore(db, { lanes: ['research'] });
   try {
     // First of all, so that a missing file or an ended token cannot hold up a withdrawal or a denial.
-    store.purge(cfg.revocations ?? [], now());
+    const early = store.purge(cfg.revocations ?? [], now());
     const denied = removeDenied(store, { decisions: cfg.decisions ?? [], revocations: cfg.revocations ?? [], purpose: cfg.purpose, now: now() });
     // The config is read again for every check, so a withdrawal written to it during the run counts.
-    const authority: Authority = { decisions: () => read().decisions ?? [], revocations: () => read().revocations ?? [], now };
+    const authority: Authority = { decisions: () => { const c = read(); return rightsIn(c, by?.trust ?? null).decisions; }, revocations: () => read().revocations ?? [], now };
     const bytes = readPrivate(register), tabs = bytes[0] === 0x50 ? readXlsx(bytes) : JSON.parse(bytes.toString('utf8')).tabs;
     let run: ReturnType<typeof runIntake> & { notOpened?: Record<string, number> }, reader: ContentReader;
     if (v.export) { const e = openExport(v.export); run = runExport(tabs, cfg, e, authority, by); reader = e.reader; } else {
@@ -43,12 +43,14 @@ async function main(argv: string[]): Promise<number> {
     const changes = since(dir, run.manifest);
     const held: ReturnType<EvidenceStore['heldPages']> = [];
     const receipt = await syncResearch({ store, onHeld: (x) => held.push(x), manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(by?.withdrawn ? { withdrawnReviews: by.withdrawn } : {}), ...(share === undefined ? {} : { maxRemovedShare: share }) });
-    receipt.removed += denied;
+    // Text that went before the run began is part of what this command did.
+    receipt.removed += denied + early.sources;
+    for (const k of ['sources', 'chunks', 'vectors', 'cachedAnswers'] as const) receipt.withdrawn[k] += early[k];
     // Kept only once it was applied, so the next run is compared with what the index really holds.
     writePrivate(dir, 'manifest.json', run.manifest);
     // For the reviewer: which pages no answer may use, and why. No text of them is kept anywhere.
     writePrivate(dir, 'held.json', [...held, ...store.heldPages()]);
-    console.log(JSON.stringify({ register: run.summary, readiness: readiness(run.manifest, authority.decisions()), ...(run.notOpened ? { notOpened: run.notOpened } : {}), changes, sync: receipt }, null, 2));
+    console.log(JSON.stringify({ register: run.summary, rightsReviewers: run.rightsReviewers, readiness: readiness(run.manifest, authority.decisions()), ...(run.notOpened ? { notOpened: run.notOpened } : {}), changes, sync: receipt }, null, 2));
     return receipt.status === 'complete' ? 0 : 3;
   } finally { store.close(); }
 }

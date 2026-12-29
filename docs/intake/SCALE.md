@@ -73,6 +73,18 @@ vectors of 256 numbers. Node 22, 4 cores at 2.1 GHz, 16 GB. The digest of all re
 - Peak memory is the highest resident size less the size just before the first search, over 24 to 60 searches. It includes garbage not yet collected.
 - The file is 0.8 MB for each 1,000 passages, and 1.3 MB more with these vectors.
 
+The whole `find`, with the default order and with the [second look](RETRIEVAL.md#a-second-look-at-the-first-passages), on the same index (Node 22, 4 cores at 2.3 GHz, one run each):
+
+| Passages | Order | p50, ms | p95, ms | Peak memory added, MB | Asked for by one search, MB |
+|---|---|---|---|---|---|
+| 10,000 | default | 34 | 42 | 91 | 28 |
+| 10,000 | second look | 39 | 49 | 96 | 32 |
+| 100,000 | default | 198 | 248 | 107 | 112 |
+| 100,000 | second look | 199 | 259 | 99 | 115 |
+
+The second look reads 20 passages whatever the size, so its cost does not grow with the index. These invented passages are short. On the invented studios, with
+real sentences, it takes about three times as long as the default: p95 24 ms against 9 ms.
+
 **Limits.** Every search still reads every vector the reader may see and every row of a common word, so time grows with the index: about half a second at
 100,000 passages. That is slow for a benchmark and bearable for one person. An approximate index is not justified yet: it could miss
 passages, and nothing here shows that half a second matters.

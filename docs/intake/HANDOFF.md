@@ -43,4 +43,4 @@ reader of the answer cannot see such a file, so it can be wrong if the file is i
 2. Approve weights for one reranking model, then follow the list under
    [Comparing searches fairly](RETRIEVAL.md#comparing-searches-fairly). In everyday words the right passage is found and then not put first,
    so a reranker comes before an embedder.
-3. Write a new frozen question set, with a person reviewing it. All earlier sets are spent, and so are the venture sets A to D.
+3. Write a new frozen question set, with a person reviewing it. All earlier sets are spent, and so are the venture sets A to F.
