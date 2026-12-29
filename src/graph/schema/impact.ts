@@ -5,12 +5,15 @@
  * schemas, and follows what breaks to routes, guards and tests. No database is opened and no SQL is run. A finding is
  * about the declared schema: what production holds is not known here.
  */
+import ts from 'typescript';
 import { AxalError, digestOf } from '#shared';
 import type { CommitSha, Digest, Manifest, SourceRef } from '../../mirror/index.ts';
 import type { GraphQueries } from '../contract.ts';
 import { rankTests, type RankedChange, type RankedTest, type Step } from '../rank.ts';
+import { HOLE, looksLikeSql } from '../extract/sql.ts';
+import { Positions } from '../facts.ts';
 import type { SourceReader } from '../scans.ts';
-import { consumersOf, fieldsOf, Sources, type Consumer, type Pieces } from './consumers.ts';
+import { bindingOf, consumersOf, fieldsOf, Sources, type Consumer, type Pieces } from './consumers.ts';
 import { diffSchemas, type SchemaChangeKind, type SchemaDifference } from './diff.ts';
 import { orderMigrations, replaySchema, type DatabaseRule, type GapCode, type Schema } from './history.ts';
 import { checkStatement, type ColumnUse, type Problem, type StatementCheck } from './statement.ts';
@@ -36,7 +39,7 @@ export type BoundaryReader = (method: string, path: string) => Promise<RouteBoun
 export interface SchemaFinding {
   id: string;
   class: FindingClass;
-  /** Ids of the schema changes it comes from. Empty only for `unsupported`. */
+  /** Ids of the schema changes it comes from. Empty when no change explains it: the migration itself, or a statement that is new in the candidate and does not fit. */
   changes: string[];
   database: string;
   /** Which Worker on which schema. */
@@ -49,9 +52,11 @@ export interface SchemaFinding {
   /** Guards of those routes that rest on the consumer: a break here changes who is let in or refused. */
   decides: { method: string; path: string; workflow: string | null; guard: string; basis: string[]; ref: SourceRef }[];
 }
+/** A call of `prepare` or `exec` whose SQL is not written where it can be read. Nothing was compared for it. */
+export interface UntoldSql { worker: Side; database: string; /** The schemas that lack something or changed, so that the statement may not fit. */ schemas: Side[]; ref: SourceRef }
 export type AdviceKind = 'tenant-scope' | 'nullability' | 'write-order' | 'rollback' | 'query-plan';
 export interface Advice { kind: AdviceKind; text: string; findings: string[]; refs: SourceRef[] }
-export interface Combination { worker: Side; schema: Side; definite: number; probable: number; /** `fits` only when nothing definite, probable or unknown was found. */ verdict: 'breaks' | 'at-risk' | 'fits' }
+export interface Combination { worker: Side; schema: Side; definite: number; probable: number; /** `fits` only when nothing definite, probable or unknown was found, and each statement was read or cannot meet a change. */ verdict: 'breaks' | 'at-risk' | 'fits' }
 
 export interface SchemaImpact {
   schemaVersion: typeof SCHEMA_IMPACT;
@@ -61,6 +66,7 @@ export interface SchemaImpact {
   databases: { database: string; statedIn: string; bindings: DatabaseRule['bindings']; files: { base: number; candidate: number }; tables: { base: number; candidate: number }; newMigrations: string[] }[];
   changes: SchemaChangeView[];
   findings: SchemaFinding[];
+  untold: UntoldSql[];
   combinations: Combination[];
   /** The order that no combination above breaks, or the reason there is none. */
   sequence: string[];
@@ -116,13 +122,14 @@ function routesOf(graph: GraphQueries, symbol: string, limit: number): { routes:
 }
 
 /** The changes a problem comes from: those of its table and column first, then those of its table. */
-function causes(problem: { table: string | null; column: string | null; kind: Problem['kind']; among?: string[] | undefined; via?: string | undefined }, changes: SchemaDifference[]): SchemaDifference[] {
+function causes(problem: { table: string | null; column: string | null; kind: Problem['kind']; among?: string[] | undefined; via?: string | undefined }, changes: SchemaDifference[], /** What the statement names. A column that a view lacks comes without the name of the view. */ named: readonly string[] = []): SchemaDifference[] {
   const names = new Set((problem.column ?? '').split(', '));
   const at = changes.filter((change) => (problem.table === null ? !problem.among || problem.among.includes(change.table) || problem.among.includes(change.to ?? '') : change.table === problem.table || change.to === problem.table) && change.kind !== 'table-added');
   const exact = at.filter((change) => (change.name !== null && (names.has(change.name) || (change.to !== null && names.has(change.to)))) || (problem.column === null && change.name === null));
   if (exact.length) return exact;
   const kinds: Partial<Record<Problem['kind'], SchemaChangeKind[]>> = { 'conflict-target-missing': ['unique-dropped'], 'insert-count': ['column-added', 'column-dropped'], 'index-missing': ['index-dropped', 'unique-dropped'], 'parent-missing': ['table-dropped', 'table-renamed'], 'view-write': ['view-added', 'trigger-dropped'], 'view-circular': ['view-added', 'view-changed', 'table-renamed'], 'column-count': ['column-added', 'column-dropped', 'view-changed'], 'insert-omits-required': ['column-added', 'not-null-added', 'default-removed'], 'table-missing': ['table-dropped', 'table-renamed'] };
-  const near = at.filter((change) => kinds[problem.kind]?.includes(change.kind) ?? change.kind.startsWith('column'));
+  // A view that went, or was made again as something else, can lack the name itself and each of its columns.
+  const near = at.filter((change) => (kinds[problem.kind]?.includes(change.kind) ?? change.kind.startsWith('column')) || ((change.kind === 'view-dropped' || change.kind === 'view-changed') && (problem.table !== null || named.includes(change.table))));
   // What is written in a new or changed view or trigger comes with it, also when the table that it names never changed.
   return near.length ? near : changes.filter((change) => ['view-added', 'view-changed', 'trigger-added', 'trigger-changed'].includes(change.kind) && problem.via === `${change.kind.split('-')[0]} ${change.name}`);
 }
@@ -142,13 +149,116 @@ const SAY: Record<Problem['kind'], (problem: Problem) => string> = {
   'index-missing': (one) => `asks for an index of ${one.table ?? 'a table'} that is not there`,
 };
 
+type Text = ts.Expression | undefined;
+const bare = (node: Text): Text => { let now = node; while (now && (ts.isParenthesizedExpression(now) || ts.isAsExpression(now) || ts.isSatisfiesExpression(now) || ts.isNonNullExpression(now) || ts.isTypeAssertionExpression(now))) now = now.expression; return now; };
+const namesOf = (name: ts.BindingName): string[] => (ts.isIdentifier(name) ? [name.text] : name.elements.flatMap((item) => (ts.isBindingElement(item) ? namesOf(item.name) : [])));
+/** What a name holds: one value, or each member of a list. */
+interface Holds { value: Text; each: boolean; path: string }
+
+/**
+ * Finds the calls whose SQL text cannot be read: a parameter, a joined list, a text that grows in a `let`. It reads syntax only, so
+ * a text that comes from a function counts as not read. A text with a part that is put in is read, and is judged with the others.
+ */
+class Untold {
+  private readonly files = new Map<string, ts.SourceFile | null>();
+  private readonly sources: Sources;
+  constructor(sources: Sources) { this.sources = sources; }
+  private file(path: string): ts.SourceFile | null {
+    let file = this.files.get(path);
+    if (file === undefined) { const text = this.sources.text(path); this.files.set(path, file = text === null ? null : ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true)); }
+    return file;
+  }
+  private holds(id: ts.Identifier, path: string): Holds | null {
+    for (let at: ts.Node = id.parent; at; at = at.parent) {
+      if (ts.isFunctionLike(at)) {
+        const index = at.parameters.findIndex((one) => namesOf(one.name).includes(id.text));
+        if (index >= 0) { const call = at.parent; return index === 0 && ts.isIdentifier(at.parameters[0]!.name) && ts.isCallExpression(call) && call.arguments[0] === at && ts.isPropertyAccessExpression(call.expression) && ['map', 'forEach', 'flatMap'].includes(call.expression.name.text) ? { value: call.expression.expression, each: true, path } : null; }
+      } else if (ts.isForOfStatement(at) && ts.isVariableDeclarationList(at.initializer) && at.initializer.declarations.some((one) => namesOf(one.name).includes(id.text))) return ts.isIdentifier(at.initializer.declarations[0]!.name) && at.initializer.flags & ts.NodeFlags.Const ? { value: at.expression, each: true, path } : null;
+      else if (ts.isSourceFile(at) || ts.isBlock(at) || ts.isModuleBlock(at) || ts.isCaseOrDefaultClause(at)) {
+        for (const statement of at.statements) {
+          if (ts.isVariableStatement(statement)) for (const one of statement.declarationList.declarations) if (namesOf(one.name).includes(id.text)) return ts.isIdentifier(one.name) && statement.declarationList.flags & ts.NodeFlags.Const ? { value: one.initializer, each: false, path } : null;
+          if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier) && statement.importClause?.namedBindings && ts.isNamedImports(statement.importClause.namedBindings)) for (const one of statement.importClause.namedBindings.elements) if (one.name.text === id.text) return this.exported(path, statement.moduleSpecifier.text, (one.propertyName ?? one.name).text);
+        }
+      }
+    }
+    return null;
+  }
+  private exported(from: string, specifier: string, name: string): Holds | null {
+    if (!specifier.startsWith('.')) return null;
+    const parts = from.split('/').slice(0, -1);
+    for (const part of specifier.split('/')) if (part === '..') parts.pop(); else if (part !== '.') parts.push(part);
+    const at = parts.join('/');
+    const path = [at, `${at}.ts`, `${at}.js`, at.replace(/\.js$/, '.ts'), `${at}/index.ts`].find((one) => this.sources.text(one) !== null);
+    for (const statement of path ? this.file(path)!.statements : []) if (ts.isVariableStatement(statement) && statement.declarationList.flags & ts.NodeFlags.Const) for (const one of statement.declarationList.declarations) if (ts.isIdentifier(one.name) && one.name.text === name) return { value: one.initializer, each: false, path: path! };
+    return null;
+  }
+  /** Something is put into the list or the object after it was made, so what it was made with does not tell what it holds. */
+  private filled(id: ts.Identifier, ...paths: string[]): boolean {
+    const name = id.text.replaceAll('$', '\\$');
+    const later = new RegExp(`(?<![\\w$.])${name}\\s*(?:\\.\\s*(?:push|unshift|splice|fill|copyWithin)\\b|(?:\\.\\s*[\\w$]+|\\[[^\\]]*\\])\\s*(?:\\+|\\?\\?|\\|\\||&&)?=(?![=>]))|\\bassign\\s*\\(\\s*${name}(?![\\w$])`);
+    return paths.some((path) => later.test(this.sources.text(path) ?? ''));
+  }
+  private object(node: Text, path: string): { value: ts.ObjectLiteralExpression; path: string } | null {
+    const at = bare(node);
+    const held = at && ts.isIdentifier(at) ? this.holds(at, path) : null;
+    const value = held && !held.each && !this.filled(at as ts.Identifier, path, held.path) ? bare(held.value) : undefined;
+    return value && ts.isObjectLiteralExpression(value) ? { value, path: held!.path } : null;
+  }
+  private members(node: Text, path: string, depth: number): boolean {
+    const at = bare(node);
+    if (!at || depth < 0) return false;
+    if (ts.isArrayLiteralExpression(at)) return at.elements.length > 0 && at.elements.every((one) => this.known(one, path, depth - 1));
+    const held = ts.isIdentifier(at) ? this.holds(at, path) : null;
+    return held !== null && !held.each && !this.filled(at as ts.Identifier, path, held.path) && this.members(held.value, held.path, depth - 1);
+  }
+  private known(node: Text, path: string, depth = 6): boolean {
+    const at = bare(node);
+    if (!at || depth < 0) return false;
+    if (ts.isConditionalExpression(at)) return this.known(at.whenTrue, path, depth - 1) && this.known(at.whenFalse, path, depth - 1);
+    if (ts.isIdentifier(at)) { const held = this.holds(at, path); return held !== null && (held.each ? this.members(held.value, held.path, depth - 1) : this.known(held.value, held.path, depth - 1)); }
+    if (ts.isPropertyAccessExpression(at)) {
+      const held = this.object(at.expression, path);
+      const field = held?.value.properties.find((one) => one.name !== undefined && (ts.isIdentifier(one.name) || ts.isStringLiteral(one.name)) && one.name.text === at.name.text);
+      return field !== undefined && ts.isPropertyAssignment(field) && !held!.value.properties.some(ts.isSpreadAssignment) && this.known(field.initializer, held!.path, depth - 1);
+    }
+    const text = (one: Text): string => {
+      const part = bare(one);
+      if (part && ts.isStringLiteralLike(part)) return part.text;
+      if (part && ts.isTemplateExpression(part)) return part.head.text + part.templateSpans.map((span) => HOLE + span.literal.text).join('');
+      return part && ts.isBinaryExpression(part) && part.operatorToken.kind === ts.SyntaxKind.PlusToken ? text(part.left) + text(part.right) : HOLE;
+    };
+    const sql = text(at);
+    return looksLikeSql(sql) || /^\s*PRAGMA\b/i.test(sql);
+  }
+  in(path: string, names: ReadonlySet<string>): { receiver: string; ref: SourceRef }[] {
+    if (!/\.\s*(?:prepare|exec)\b/.test(this.sources.text(path) ?? '')) return [];
+    // Syntax trees of a whole Worker would take gigabytes, so only a few stay.
+    if (this.files.size > 50) this.files.clear();
+    const file = this.file(path)!;
+    const positions = new Positions(file.text);
+    const out: { receiver: string; ref: SourceRef }[] = [];
+    const visit = (node: ts.Node): void => {
+      if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.arguments.length) {
+        const receiver = node.expression.expression.getText(file).replace(/\s+/g, '').slice(0, 80);
+        const own = receiver.slice(receiver.lastIndexOf('.') + 1);
+        // `exec` is also what a regular expression does, so there the receiver has to look like a database.
+        if ((node.expression.name.text === 'prepare' || (node.expression.name.text === 'exec' && (names.has(own) || /^(?:db|database)$/i.test(own)))) && !this.known(node.arguments[0], path)) out.push({ receiver, ref: this.sources.ref(path, positions.span(node.getStart(file), node.getEnd())) });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+    return out;
+  }
+}
+
 export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, options: ImpactOptions): Promise<SchemaImpact> {
   for (const side of [base, candidate]) if (side.graph.info().commit !== side.manifest.commit || side.graph.info().manifestDigest !== side.manifest.digest) throw new AxalError('GRAPH_COMMIT_MISMATCH', 'a graph and its manifest are of different commits');
   if (base.manifest.repository !== candidate.manifest.repository) throw new AxalError('GRAPH_REPOSITORY_MISMATCH', `${base.manifest.repository} and ${candidate.manifest.repository}`);
   if (!options.rules.length) throw new AxalError('INVALID_INPUT', 'no database is described');
   const all: Record<Side, Sources> = { base: new Sources(base.manifest, base.source), candidate: new Sources(candidate.manifest, candidate.source) };
-  const out = { databases: [] as SchemaImpact['databases'], changes: [] as SchemaChangeView[], gaps: [] as SchemaImpact['gaps'], drafts: [] as Draft[] };
+  const out = { databases: [] as SchemaImpact['databases'], changes: [] as SchemaChangeView[], gaps: [] as SchemaImpact['gaps'], drafts: [] as Draft[], untold: [] as UntoldSql[] };
   const pieces: Pieces = new Map();
+  const silent: Record<Side, Untold> = { base: new Untold(all.base), candidate: new Untold(all.candidate) };
   const touched = new Set<string>();
   const planOnly: { change: string; ref: SourceRef }[] = [];
   const tightened: { change: string; ref: SourceRef; text: string }[] = [];
@@ -186,23 +296,38 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
     const idOf = new Map(differences.map((change) => [change, digestOf([rule.database, change.kind, change.table, change.name, change.to]).slice(7, 19)]));
     for (const change of differences) out.changes.push({ id: idOf.get(change)!, database: rule.database, kind: change.kind, table: change.table, name: change.name, to: change.to, detail: change.detail, definition: to.sources.entry(change.origin.path) ? to.sources.origin(change.origin) : from.sources.origin(change.origin), was: change.was ? from.sources.origin(change.was) : null });
     out.databases.push({ database: rule.database, statedIn: rule.statedIn, bindings: rule.bindings, files: { base: from.files.length, candidate: to.files.length }, tables: { base: from.schema.tables.size, candidate: to.schema.tables.size }, newMigrations: added });
-    if (!differences.length) continue;
     for (const path of added) touched.add(path);
     const tables = new Set(differences.flatMap((change) => (change.to && change.kind === 'table-renamed' ? [change.table, change.to] : change.to && change.kind.startsWith('foreign-key-') ? [change.table, change.to, ...(from.schema.tables.get(change.table)?.foreign.filter((key) => key.columns.join(', ') === change.name).map((key) => key.to) ?? [])] : [change.table])));
 
-    // Statements: a file matters when it names a changed table, or a table that is computed.
+    // A row of a table with a key to one that went or lost its key is refused, so who writes that table matters too.
+    const parents = new Set(differences.filter((change) => ['table-dropped', 'table-renamed', 'column-dropped', 'column-renamed', 'unique-dropped'].includes(change.kind)).flatMap((change) => (change.kind === 'table-renamed' ? [change.table, change.to!] : [change.table])));
+    const children = [from.schema, to.schema].flatMap((schema) => [...schema.tables].filter(([, table]) => table.foreign.some((key) => parents.has(key.to))).map(([name]) => name));
+    const objects = [...new Set([...[...tables, ...children].map((name) => `table:${name}`), ...differences.filter((change) => change.kind.startsWith('view-')).map((change) => `view:${change.name}`)])];
+
+    // Statements: a file matters when it names a changed table or view, or a table that is computed. What the commit itself
+    // changed is read too, because a new statement can be wrong without any change of the schema.
     const roots = [...new Set(rule.bindings.map((binding) => binding.sources))];
     for (const one of [from, to]) {
       const inside = (path: string): boolean => roots.some((root) => path.startsWith(root)) && one.sources.entry(path)?.role !== 'test';
       const files = new Set<string>();
       if (options.everything) for (const entry of one.sources.manifest.entries) { if (inside(entry.path)) files.add(entry.path); }
       else {
-        for (const table of tables) for (const use of one.graph.usersOf(`table:${table}`).results) if (inside(use.path)) files.add(use.path);
-        for (const edge of one.graph.unresolved('reads').concat(one.graph.unresolved('writes'))) if (inside(edge.ref.path)) files.add(edge.ref.path);
+        for (const object of objects) for (const use of one.graph.usersOf(object).results) if (inside(use.path)) files.add(use.path);
+        const other = one === from ? to : from;
+        for (const entry of one.sources.manifest.entries) if (inside(entry.path) && other.sources.entry(entry.path)?.blob !== entry.blob) files.add(entry.path);
+        if (differences.length) for (const edge of one.graph.unresolved('reads').concat(one.graph.unresolved('writes'))) if (inside(edge.ref.path)) files.add(edge.ref.path);
       }
       const sorted = [...files].sort();
       await one.sources.load(sorted);
       for (const path of sorted) for (const consumer of consumersOf(one.sources, path, rule, options.rules, pieces)) one.statements.push({ consumer });
+    }
+    if (differences.length) for (const one of [from, to]) {
+      const paths = one.sources.manifest.entries.filter((entry) => roots.some((root) => entry.path.startsWith(root)) && entry.role !== 'test' && entry.exclusion === null && ['typescript', 'tsx', 'javascript', 'jsx'].includes(entry.language ?? '')).map((entry) => entry.path).sort();
+      await one.sources.load(paths);
+      // What is only taken away was still there before, so the schema of the base lacks nothing for it.
+      const schemas: Side[] = differences.some((change) => !/^(?:table|column|view|index)-dropped$/.test(change.kind)) ? ['base', 'candidate'] : ['candidate'];
+      const names = new Set(options.rules.flatMap((other) => other.bindings.map((binding) => binding.name)));
+      for (const path of paths) for (const call of silent[one.side].in(path, names)) if (bindingOf(path, call.receiver, rule, options.rules)) out.untold.push({ worker: one.side, database: rule.database, schemas, ref: call.ref });
     }
     const refOf = (change: SchemaDifference): SourceRef => out.changes.find((view) => view.id === idOf.get(change))!.definition;
     const certain = (consumer: Consumer, table: string | null, from_: FindingClass): FindingClass => (consumer.binding === 'unknown' ? 'unknown' : from_ === 'definite' && table !== null && rewritten.has(table) ? 'probable' : from_);
@@ -220,14 +345,17 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       return both;
     };
     const starred: Record<Side, { symbol: string; tables: string[] }[]> = { base: [], candidate: [] };
+    const written = new Set(from.statements.map(({ consumer }) => consumer.text));
     for (const one of [from, to]) for (const { consumer } of one.statements) {
+      const told = new Set<string>();
       const [old, now] = checked(consumer.text);
       const compare = (schema: Side, bad: StatementCheck, good: StatementCheck): void => {
         const known = new Set(good.problems.map(key));
         for (const problem of bad.problems) {
           if (known.has(key(problem))) continue;
-          const by = causes(problem, differences);
+          const by = causes(problem, differences, bad.tables.map((item) => item.name));
           if (!by.length) continue;
+          told.add(`${schema} ${key(problem)}`);
           // SQLite rewrites nothing in code, so a use is lost with the name.
           const use = good.uses.find((item) => item.column === problem.column && item.at.start === problem.at.start);
           report(one, schema, consumer, consumer.place(problem.at.start, problem.at.end), problem.certainty, problem.table, use?.role ?? null, say(problem), by);
@@ -236,6 +364,11 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       compare('candidate', now, old);
       // The other way round is the new Worker before the migration, or after the schema was put back.
       compare('base', old, now);
+      // A statement that is new in this Worker can be wrong by itself. With several databases and none written beside it, nobody can say.
+      if (one === to && consumer.binding !== 'unknown' && !written.has(consumer.text)) for (const [schema, check] of [['base', old], ['candidate', now]] as const) for (const problem of check.problems) {
+        if (problem.skips || told.has(`${schema} ${key(problem)}`)) continue;
+        report(one, schema, consumer, consumer.place(problem.at.start, problem.at.end), 'probable', problem.table, null, `${say(problem)}. The statement is new, and whether something outside of the migrations makes up for it is not known`, []);
+      }
       const fits = one.side === 'base' ? old : now;
       for (const change of differences) {
         const table = one.side === 'candidate' && change.kind === 'table-renamed' ? change.to! : change.table;
@@ -271,9 +404,9 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
       const about = differences.filter((change) => near.includes(change.table) && !['table-added', 'index-added', 'index-dropped'].includes(change.kind));
       if (about.length) report(one, 'candidate', consumer, consumer.whole, 'unknown', null, null, `names ${[...new Set(about.map((change) => change.table))].join(', ')} in a text that was not read: ${fits.unread.join(', ')}`, about);
       if (met.length && fits.partial) {
-        const hidden = differences.filter((change) => met.includes(change.table) && (change.kind.startsWith('column-') || change.kind === 'type-changed') && change.kind !== 'column-added' && !fits.uses.some((use) => use.table === change.table && use.column === change.name));
+        const hidden = differences.filter((change) => met.includes(change.table) && (change.kind.startsWith('column-') || change.kind === 'type-changed') && !fits.uses.some((use) => use.table === change.table && use.column === change.name));
         if (hidden.length) report(one, 'candidate', consumer, consumer.whole, 'unknown', null, null, `uses ${[...new Set(hidden.map((change) => change.table))].join(', ')}, and part of its text is put together at run time, so it may name ${hidden.map((change) => change.name).join(', ')}`, hidden);
-      } else if (fits.computed && differences.some((change) => !['table-added', 'index-added', 'index-dropped', 'view-added'].includes(change.kind))) report(one, 'candidate', consumer, consumer.whole, 'unknown', null, null, COMPUTED, differences.filter((change) => !['table-added', 'index-added', 'index-dropped', 'view-added'].includes(change.kind)));
+      } else if (fits.computed && differences.some((change) => !change.kind.startsWith('index-'))) report(one, 'candidate', consumer, consumer.whole, 'unknown', null, null, COMPUTED, differences.filter((change) => !change.kind.startsWith('index-')));
     }
 
     // `SELECT *` still runs without the column. The code that reads the row is where it is missed.
@@ -386,7 +519,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
   const combinations = (['base', 'candidate'] as const).flatMap((worker) => (['base', 'candidate'] as const).map((schema): Combination => {
     const list = of(worker, schema);
     const count = (cls: FindingClass): number => list.filter((item) => item.class === cls).length;
-    return { worker, schema, definite: count('definite'), probable: count('probable'), verdict: count('definite') ? 'breaks' : list.length ? 'at-risk' : 'fits' };
+    return { worker, schema, definite: count('definite'), probable: count('probable'), verdict: count('definite') ? 'breaks' : list.length || out.untold.some((item) => item.worker === worker && item.schemas.includes(schema)) ? 'at-risk' : 'fits' };
   }));
   const breaks = (worker: Side, schema: Side): boolean => combinations.find((item) => item.worker === worker && item.schema === schema)!.verdict === 'breaks';
   const sequence: string[] = [];
@@ -396,6 +529,8 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
   else if (!breaks('candidate', 'base')) sequence.push('Deploy the new Worker first. No definite break was found for it on the schema that is there now.', 'Apply the migration when no old Worker is left. The old Worker breaks on the new schema.', 'After the migration, going back to the old Worker is not safe.');
   else sequence.push('No order of these two steps is safe: the old Worker breaks on the new schema, and the new Worker breaks on the old one.', 'Release 1: add the new name beside the old one, copy the rows, and write both.', 'Release 2: read the new name only. Until here the Worker can be put back.', 'Release 3: remove the old name, when no Worker that reads it is left.');
   if (out.changes.length && findings.some((item) => item.class === 'unknown' || item.class === 'unsupported')) sequence.push('Some statements or migrations could not be judged. Read the unknown and unsupported findings before relying on this order.');
+
+  if (out.untold.length) sequence.push(`The SQL of ${out.untold.length} calls is not written where it can be read. Nothing was compared for them.`);
 
   const advice: Advice[] = [];
   const advise = (kind: AdviceKind, text: string, list: SchemaFinding[], refs: SourceRef[] = []): void => { if (list.length || refs.length) advice.push({ kind, text, findings: list.map((item) => item.id), refs: refs.length ? refs : list.slice(0, 5).map((item) => item.consumer.ref) }); };
@@ -413,7 +548,7 @@ export async function schemaImpact(base: ImpactSide, candidate: ImpactSide, opti
   const most = options.tests ?? 25;
   const info = (side: ImpactSide): SchemaImpact['base'] => ({ commit: side.manifest.commit, graphDigest: side.graph.info().digest, manifestDigest: side.manifest.digest });
   const body: Omit<SchemaImpact, 'digest'> = {
-    schemaVersion: SCHEMA_IMPACT, repository: base.manifest.repository, base: info(base), candidate: info(candidate), databases: out.databases, changes: out.changes, findings, combinations, sequence, advice,
+    schemaVersion: SCHEMA_IMPACT, repository: base.manifest.repository, base: info(base), candidate: info(candidate), databases: out.databases, changes: out.changes, findings, untold: out.untold, combinations, sequence, advice,
     tests: { first: ranking?.first.slice(0, most) ?? [], others: ranking ? Math.max(0, ranking.first.length - most) + ranking.then.length : 0, scope: ranking?.scope ?? 'full-suite' },
     gaps: out.gaps, counts: Object.fromEntries(FINDING_CLASSES.map((cls) => [cls, findings.filter((item) => item.class === cls).length])) as Record<FindingClass, number>,
   };
