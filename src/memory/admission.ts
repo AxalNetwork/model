@@ -1,4 +1,4 @@
-import { AxalError, decisionRefusal, validateRecord, type ContractRecord, type Decision, type OperationReceipt, type Review, type SourceRef } from '#shared';
+import { AxalError, decisionRefusal, validateRecord, type Claim, type ContractRecord, type Decision, type OperationReceipt, type Review, type SourceRef } from '#shared';
 import { isRevoked, type LedgerEntry } from '../intake/index.ts';
 import { looksLikeInstruction } from '../retrieval/index.ts';
 import { refuse } from './error.ts';
@@ -58,7 +58,10 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
   }
   const get = <T extends ContractRecord>(id: string, kind: T['kind']) => { const r = byId.get(id); return r?.kind === kind ? (r as T) : null; };
   const sources = records.filter((r): r is SourceRef => r.kind === 'SourceRef');
+  // Commits of the code that the lesson is about. A blob or a run from any other commit says nothing about this change.
+  const at = new Set([l.base, l.change]);
   for (const s of sources) {
+    if ((s.sourceType === 'git_blob' || s.sourceType === 'git_commit') && [l.scope.repository, `github:${l.scope.repository}`].includes(s.locator) && !at.has(s.revision)) refuse('EVIDENCE_OF_OTHER_COMMIT', 'a source from this repository is neither at the base nor at the change');
     if (s.rights !== 'permitted' || s.sensitivity === 'restricted' || (s.evidenceState !== 'observed' && s.evidenceState !== 'verified')) refuse('EVIDENCE_NOT_PERMITTED', 'a source is not permitted or was not observed');
     const k = l.sourceKeys.find((x) => x.source === s.id);
     if (!k || (s.sourceType === 'drive_revision' && (s.locator.split(' ')[0] !== k.key || !k.file))) refuse('EVIDENCE_NOT_PERMITTED', 'a source has no rights key or file digest, or names another key');
@@ -73,6 +76,11 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
     if (r.kind === 'Claim' && !cited.some((x) => x.kind === 'SourceRef')) refuse('EVIDENCE_MISSING', 'a claim names no source');
   }
 
+  // Whoever writes the lesson has seen something that speaks against it. That is for a person to settle first.
+  if (l.evidence.some((x) => x.rel === 'contradicts')) refuse('EVIDENCE_DISPUTED', 'the lesson names evidence against itself');
+  const claims = records.filter((r): r is Claim => r.kind === 'Claim');
+  if (claims.some((r) => ['conflicting', 'stale', 'revoked', 'unavailable'].includes(r.evidenceState))) refuse('EVIDENCE_DISPUTED', 'a claim behind the lesson is disputed, out of date, withdrawn or missing');
+
   const receipts = l.tests.map((t) => get<OperationReceipt>(t.receipt, 'OperationReceipt'));
   if (receipts.some((r) => !r) || l.failedAttempts.some((a) => a.receipt && !get(a.receipt, 'OperationReceipt'))) refuse('EVIDENCE_MISSING', 'a test or attempt names no receipt in the evidence');
   const outcome = l.outcomeReview ? get<Review>(l.outcomeReview, 'Review') : null;
@@ -83,6 +91,14 @@ export function checkEvidence(value: Lesson, records: readonly ContractRecord[],
   // A trailing slash is a whole subtree. One failure does not condemn a directory.
   if (isNegative(l.kind) && l.scope.paths.some((p) => p.endsWith('/'))) refuse('LESSON_TOO_BROAD', 'a lesson about what to avoid must name files');
   if (['accepted_fix', 'rejected_patch', 'failed_approach'].includes(l.kind) && !l.scope.symbols.length) refuse('LESSON_TOO_BROAD', 'a lesson about code must name a symbol, or a later change to that code would go unnoticed');
+  if ([...receipts, outcome].some((r) => r && !at.has(r.sourceSha))) refuse('EVIDENCE_OF_OTHER_COMMIT', 'a test or the review of the change belongs to another commit');
+  if (outcome && (l.kind === 'accepted_fix' || l.kind === 'rejected_patch')) {
+    // Otherwise a review of one change could stand beside the test of another.
+    if (receipts.some((r) => !outcome.checks.some((c) => c.receipt?.id === r!.id && c.receipt.digest === r!.digest))) refuse('EVIDENCE_NOT_REVIEWED', 'the review of the change did not see a test that the lesson names');
+    if (receipts.some((r) => (r!.finishedAt ?? r!.createdAt) > outcome.createdAt)) refuse('EVIDENCE_NOT_REVIEWED', 'the change was reviewed before its tests had ended');
+  }
+  // The order of answers follows the confidence, so its writer cannot simply claim it.
+  if (l.confidence === 'high' && (l.kind !== 'architecture_decision' && !receipts.some((r) => (r!.status === 'succeeded' || r!.status === 'failed') && r!.evidenceState !== 'unavailable') || claims.some((r) => r.evidenceState === 'inferred' || r.evidenceState === 'reported'))) refuse('CONFIDENCE_UNSUPPORTED', 'high confidence needs a test that ran or a decision, and no claim that is only inferred or reported');
   const wants = { accepted_fix: 'accepted', rejected_patch: 'rejected', security_finding: 'accepted', incident_root_cause: 'accepted' }[l.kind as string];
   if (wants && outcome?.verdict !== wants) refuse('LESSON_NEEDS_REVIEWED_OUTCOME', `this kind of lesson needs a review whose verdict is ${wants}`);
   if ((l.kind === 'accepted_fix' || l.kind === 'rejected_patch') && !l.change) refuse('LESSON_INVALID', 'the lesson does not name the change');

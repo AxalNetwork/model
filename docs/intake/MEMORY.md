@@ -25,7 +25,10 @@ user. For that, run each role as its own operating system user.
 
 1. `stage` checks the evidence: exact records, permitted and observed sources, at least one original source, and
    what its kind needs. An accepted fix needs an accepted review and passing test receipts. A lesson about what
-   to avoid needs bounds and exact files.
+   to avoid needs bounds and exact files. Sources from the repository, tests and the review of the change must belong to the
+   base or the change that the lesson names, and that review must have seen those very tests after they ended. A claim that is
+   disputed, out of date or withdrawn stops the lesson, and so does evidence that contradicts it. `high` confidence needs a
+   test that ran (or a recorded decision) and no claim that is only inferred or reported.
 2. It refuses transcripts, raw logs, secrets, text that gives orders, and overlap with sealed evaluation cases.
 3. `admit` needs an accepted `Review` of that exact text, then a `memory_admission` `Decision` by a person. The
    author of the lesson, or of the change behind it, can be neither.
@@ -111,6 +114,26 @@ safe one is left, lookups stop until a new generation is approved.
   later takes the copy and the lesson with it.
 - **Code state (#8).** `symbolDigests` makes symbol digests from the code graph and the files of one commit. The
   caller supplies the current versions of dependencies and digests of decisions.
+
+## Measuring retrieval
+
+```sh
+node src/memory/test/bench.ts
+```
+
+It fills one store with invented lessons from twelve areas. Beside each right lesson stand others on the same file with the same words, each with one
+fault: not reviewed, changed symbol, reverted, never merged, withdrawn, expired, superseded, in conflict, or from another repository.
+On 28 December 2026, with 288 lessons and 24 questions:
+
+| Question | Right lesson first | Among the first five |
+|---|---|---|
+| File and words, or the file alone | 24 of 24 | 24 of 24 |
+| Whole source folder, in the words of the lesson | 20 of 24 | 22 of 24 |
+| Whole source folder, in other words | 16 of 24 | 18 of 24 |
+
+No faulty lesson was shown, and none for a file without a lesson. One lookup among 432 lessons took a median of 23 ms on a shared
+4-core machine. The questions and lessons have one writer and are not blind, so these figures compare versions of this
+code. They do not say how well it will do on real lessons. Words alone find too little: always pass the files.
 
 ## Known limits
 

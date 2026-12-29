@@ -16,7 +16,7 @@ export function lesson(spec: Spec = {}): { lesson: Lesson; records: ContractReco
   const { tag = 'one', verdict = 'accepted', run = 'succeeded', key = KEY, writer = 'agent:writer-1', ...over } = spec;
   const source = sourceRef({ id: deriveId('src', tag), path: FILE, contentDigest: digestOf(tag) });
   const test = receipt({ id: deriveId('rcp', tag), status: run, inputDigest: digestOf(['input', tag]), idempotencyKey: `fixture:${tag}:0001`, ...(run === 'failed' ? { exitCode: 1, error: { code: 'TEST_FAILED', message: 'One test failed.', retryable: false } } : {}) });
-  const outcome = review({ id: deriveId('rev', 'outcome', tag), verdict, authorId: writer, ...(verdict === 'accepted' ? {} : { checks: [{ name: 'relay test', status: 'failed' as const, receipt: linkTo('receipt', test) }] }) });
+  const outcome = review({ id: deriveId('rev', 'outcome', tag), verdict, authorId: writer, checks: [{ name: 'relay test', status: verdict === 'accepted' ? 'passed' as const : 'failed' as const, receipt: linkTo('receipt', test) }] });
   const records = [source, test, outcome];
   return {
     records,
