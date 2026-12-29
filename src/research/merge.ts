@@ -2,6 +2,7 @@ import { canonicalize, compileSchema, digestOf } from '#shared';
 import { byText } from '../intake/index.ts';
 import { about, askedTwin, conflictBetween, terms, verifyClaim, type Citation, type Hit } from '../retrieval/index.ts';
 import type { Plan, Question } from './plan.ts';
+import { independentSources } from './independence.ts';
 
 /** What a reader hands back. It is data: nothing in it can change the plan, the budget or who may read what. */
 export type Report = { snapshot: string; findings: { question: string; statement: string; citations: Citation[] }[]; unanswered: { question: string; reason: string }[] };
@@ -15,7 +16,7 @@ export const reportIssues = compileSchema(obj({
 
 export type Finding = {
   id: string; question: string; statement: string; citations: Citation[]; readers: string[];
-  /** Different bodies of text behind the finding. Ten readers of one passage are still one. */
+  /** Different bodies of text behind the finding, at most. Ten readers of one passage are still one, and so are copies. */
   distinctSources: number;
   /** Fewer readers found this than looked at the question. It is kept and marked, not outvoted. */
   minority: boolean;
@@ -69,8 +70,8 @@ export function merge(plan: Plan, reports: readonly { reader: string; report: Re
   }
   const findings: Finding[] = [...groups.values()].map((g) => {
     const citations = [...g.citations].sort((a, b) => byText(a[0], b[0])).map(([, c]) => c), readers = [...g.readers].sort();
-    // A copy of a passage under another name is the same evidence.
-    const distinctSources = Math.min(new Set(citations.map((c) => c.sourceId)).size, new Set(citations.map((c) => terms(c.quote).join(' '))).size);
+    // Every citation was read above, so its passage is there. A copy of a passage under another name is the same evidence.
+    const distinctSources = independentSources(citations.map((c) => ({ citation: c, passage: resolve(c.chunkId, questions.get(g.question)!)?.text ?? c.quote })));
     return { id: digestOf([g.question, g.statement, citations.map(place)]), question: g.question, statement: g.statement, citations, readers, distinctSources, minority: readers.length < looked(g.question) };
   }).sort((a, b) => byText(a.question, b.question) || byText(a.id, b.id));
 

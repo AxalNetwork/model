@@ -32,18 +32,58 @@ export type ToolPins = Readonly<Record<string, string>>;
  */
 export const toolPin = (op: Operation): string => digestOf({ name: toolName(op.id), title: op.title, description: describe(op), input: inputSchemaOf(op), output: outputSchemaOf(op), operation: op });
 export const toolPins = (operations: readonly Operation[]): ToolPins => Object.fromEntries([[TARGETS_TOOL, digestOf(targetsTool)] as const, ...operations.map((op) => [toolName(op.id), toolPin(op)] as const)].sort(([a], [b]) => (a < b ? -1 : 1)));
+/** What a task usually reads, by the beginning of the operation. A new operation is in the task of its kind without a change here. */
+export const TASKS = {
+  overview: ['account.', 'zones.list', 'workers.list', 'd1.list', 'kv.list', 'r2.list', 'queues.list'],
+  workers: ['workers.'],
+  releases: ['builds.', 'workers.list', 'workers.deployments.', 'workers.versions.'],
+  compute: ['containers.', 'durable_objects.', 'workflows.', 'queues.'],
+  storage: ['d1.', 'kv.', 'r2.'],
+  ai: ['ai_gateway.', 'vectorize.', 'workers_ai.'],
+  network: ['zones.', 'dns.', 'workers.list', 'workers.routes.', 'workers.domains.'],
+  observability: ['telemetry.', 'analytics.', 'workers.list'],
+} as const satisfies Record<string, readonly string[]>;
+export type Task = keyof typeof TASKS;
+
 /** What the host leaves of the tools that a caller may use. It only ever takes away. */
 export type ToolChoice = {
   /** From `toolPins`. A tool without a pin is not offered, so an upgrade adds nothing by itself. */
   pins?: ToolPins;
   /** Names of the tools that a task needs. A name that is not granted stays unavailable. */
   tools?: readonly string[];
-  /** False leaves `outputSchema` out of the list, which is two thirds of it. Pins and results stay the same. */
-  outputSchemas?: boolean;
+  /** The same for whole tasks. With `tools`, both are offered. */
+  tasks?: readonly Task[];
+  /**
+   * False leaves `outputSchema` out of the list, which is two thirds of it. `compact` keeps the names and types of all fields
+   * and leaves out what a model does not need, such as longest lengths. Pins and results stay the same.
+   */
+  outputSchemas?: boolean | 'compact';
 };
-const chosen = (o: ToolChoice, name: string): boolean => (!o.pins || Object.hasOwn(o.pins, name)) && (!o.tools || o.tools.includes(name));
+/** A task that is spelled wrong would offer nothing, and nobody would see why. */
+export function assertChoice({ tasks, outputSchemas }: ToolChoice): void {
+  if (tasks?.some((t) => !Object.hasOwn(TASKS, t))) throw new AxalError('TASK_UNKNOWN', `a task is one of ${Object.keys(TASKS).join(', ')}`);
+  if (![undefined, true, false, 'compact'].includes(outputSchemas)) throw new AxalError('MCP_LIMITS_INVALID', "outputSchemas is true, false or 'compact'");
+}
+const chosen = (o: ToolChoice, id: string): boolean => {
+  const name = toolName(id);
+  if (o.pins && !Object.hasOwn(o.pins, name)) return false;
+  return (!o.tools && !o.tasks) || (o.tools?.includes(name) ?? false) || (o.tasks?.some((t) => TASKS[t].some((begin) => id.startsWith(begin))) ?? false);
+};
+type Schema = Record<string, unknown>;
+const isSchema = (v: unknown): v is Schema => v !== null && typeof v === 'object' && !Array.isArray(v);
+/** Everything that fits a schema also fits its short form. */
+function compact(schema: Schema): Schema {
+  const { maxLength: _, minLength: _2, maxItems: _3, additionalProperties, required: _4, enum: words, properties, items, anyOf, ...rest } = schema;
+  const [one, none] = Array.isArray(anyOf) ? anyOf as Schema[] : [];
+  if (Array.isArray(anyOf) && anyOf.length === 2 && typeof one?.['type'] === 'string' && !('const' in one) && none?.['type'] === 'null') return { ...compact(one), type: [one['type'], 'null'] };
+  return {
+    ...rest, ...(Array.isArray(words) ? words.every((x) => typeof x === 'string') ? { type: 'string' } : { enum: words } : {}), ...(anyOf ? { anyOf: (anyOf as Schema[]).map((x) => compact(x)) } : {}),
+    ...(isSchema(properties) ? { properties: Object.fromEntries(Object.entries(properties).map(([k, v]) => [k, compact(v as Schema)])) } : {}),
+    ...(isSchema(items) ? { items: compact(items) } : {}), ...(isSchema(additionalProperties) ? { additionalProperties: compact(additionalProperties) } : {}),
+  };
+}
 const offered = (connector: Connector, o: ToolChoice, only?: string) => {
-  const wanted = (id: string): boolean => chosen(o, toolName(id)) && (only === undefined || toolName(id) === only);
+  const wanted = (id: string): boolean => chosen(o, id) && (only === undefined || toolName(id) === only);
   // Both: a connector that somebody wrapped may show more than it was asked for.
   return connector.discover(wanted).filter((d) => wanted(d.operation.id));
 };
@@ -55,11 +95,13 @@ export const changedTools = (connector: Connector, pins: ToolPins): string[] => 
 
 /** The tools that this caller can use now, in a fixed order. */
 export function toolsOf(connector: Connector, choice: ToolChoice = {}): Tool[] {
+  assertChoice(choice);
   const found = offered(connector, choice).map(({ operation: op, inputSchema, outputSchema }): Tool => ({ name: toolName(op.id), title: op.title, description: describe(op), inputSchema, outputSchema, annotations: READ_ONLY }));
   if (new Set(found.map((t) => t.name)).size !== found.length) throw new AxalError('TOOL_NAME_CLASH', 'two operations have the same tool name');
   // The list of targets is always there: without it, no other tool can be called.
   const all = [targetsTool, ...found];
-  return choice.outputSchemas === false ? all.map(({ outputSchema: _, ...t }) => t) : all;
+  if (choice.outputSchemas === false) return all.map(({ outputSchema: _, ...t }) => t);
+  return choice.outputSchemas === 'compact' ? all.map((t) => (t.outputSchema ? { ...t, outputSchema: compact(t.outputSchema) } : t)) : all;
 }
 
 /** Null when there is no such tool for this caller. */

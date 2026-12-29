@@ -6,12 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
-import { ownerKeys } from '../testing/credentials.ts';
+import type { BudgetPort } from '../architecture/types.ts';
+import { ownerKeys, signedManifest } from '../testing/credentials.ts';
+import { id32, json } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld } from '../testing/world.ts';
 import { CredentialHost } from './credentials.ts';
 import { credentialBinding, RequestQuota } from './quota.ts';
 import { parseRatePolicies, parseRatePolicy, RATE_WINDOW_MS, ratePolicyDigest, type RatePolicy } from './policy.ts';
-import { changeRatePolicy, MemoryRate, SharedState } from './rate.ts';
+import { changeRatePolicy, exhaustedMs, MemoryRate, SharedState } from './rate.ts';
 
 const code = (work: () => unknown): string => { try { work(); return 'OK'; } catch (e) { const { code: c = 'none' } = e as { code?: string }; assert.ok(!/[0-9a-f]{32}/.test((e as Error).message), 'an account id in an error'); return c; } };
 const w = new ConnectorWorld(), [ALPHA, BETA] = [w.alpha.id, w.beta.id];
@@ -249,4 +251,63 @@ test('a pause that cannot be written down ends the call, and nothing is tried ag
   world.mock.fault = () => { rate.close(); return { status: 429, headers: { 'retry-after': '1' }, body: new Uint8Array() }; };
   assert.deepEqual([await read(connector), world.mock.sent.length], ['INTERNAL', 1]);
   assert.deepEqual([await read(connector), world.mock.sent.length], ['INTERNAL', 1]);
+});
+
+test('a task that may send nothing more takes no place of the shared window for a check of the credential', async () => {
+  const w = new ConnectorWorld(), quota = new RequestQuota(':memory:', w.clock);
+  const outcomes: string[] = [];
+  w.mock.tokens.set('synthetic-credential-alpha', { id: id32('token', '1'), status: 'active' });
+  const budget: BudgetPort = { money: 'unknown', admit: (a) => { quota.open({ project: a.project, accountId: a.accountId, environment: a.environment, binding: a.binding }, a.binding === credentialBinding('alpha-read') ? 100 : 2); return quota.admit(a); }, settle: (id, outcome) => { outcomes.push(outcome); quota.settle(id, outcome); } };
+  let vault = true;
+  const host = new CredentialHost({ store: { read: async () => { if (!vault) throw new Error('down'); return 'synthetic-credential-alpha'; } }, rest: w.mock, owners: ownerKeys, clock: w.clock, budget, rate: w.rate });
+  await host.install(signedManifest(w, 'alpha-read'));
+  const { connector } = w.connect({ host: { credentials: host, budget } });
+  const sent = () => [w.rate.report()[0]?.sent, w.rate.report()[0]?.checks, w.mock.sent.length];
+  const reads = () => { const q = quota.report().find((v) => v.binding !== credentialBinding('alpha-read')); return [q?.answered, q?.notSent, q?.open, q?.remaining]; };
+  assert.deepEqual([await read(connector), reads()], ['OK', [1, 0, 0, 1]]);
+  // The lease has ended and the vault fails. The read took its place before the check, was not sent, and has it back.
+  w.clock.advance(16 * 60_000); vault = false;
+  assert.deepEqual([await read(connector), reads()], ['CREDENTIAL_UNAVAILABLE', [1, 1, 0, 1]]);
+  w.clock.advance(60_000); vault = true;
+  assert.deepEqual([await read(connector), reads(), w.mock.sent.length], ['OK', [2, 1, 0, 0], 4], 'a check, a read, a check and a read');
+  // Used up. Each lease ends, and the task asks again and again.
+  for (let i = 0; i < 4; i += 1) {
+    w.clock.advance(16 * 60_000);
+    assert.equal(await read(connector), 'BUDGET_EXHAUSTED');
+    assert.deepEqual(sent(), [0, 0, 4], 'nothing went out, and the window is free for others');
+  }
+  assert.deepEqual(outcomes.filter((o) => o === 'unknown'), []);
+});
+
+test('a call that is cancelled during the check of the credential gives its place back one time', async () => {
+  const w = new ConnectorWorld(), settled: [string, string][] = [], stop = new AbortController();
+  const budget: BudgetPort = { money: 'unknown', admit: (a) => ({ ok: true, id: `${a.page}/${a.attempt}` }), settle: (id, outcome) => { settled.push([id, outcome]); } };
+  const { connector } = w.connect({ host: { budget, credentials: { describe: (ref) => w.credentials.describe(ref), withCredential: (ref, use) => w.credentials.withCredential(ref, use), prepare: async () => { stop.abort(); await new Promise(() => {}); } } } });
+  const a = await connector.invoke('workers.list', { target: 'main' }, { signal: stop.signal });
+  assert.deepEqual([a.ok ? 'OK' : a.code, settled, w.mock.sent.length, w.rate.report()[0]?.sent], ['CANCELLED', [['1/1', 'not_sent']], 0, 0]);
+});
+
+test('one limit without anything left stops the group, wherever it stands in the header', async () => {
+  for (const [header, ms] of [
+    ['"default";r=0;t=30', 30_000], ['"burst";r=5;t=1, "default";r=0;t=30', 30_000], ['"a";r=0;t=5, "b";r=0;t=30, "c";r=0;t=9', 30_000], ['"a";t=30;r=0', 30_000], ['"a"; r=0; t=30', 30_000], ['"a";r=0;w=60;t=30', 30_000],
+    ['"a";r=5;t=30', 0], ['"a";r=10;t=30, "b";r=100;t=9', 0], ['"a";r=0', 0], ['', 0], ['r=0;t', 0],
+  ] as const) assert.equal(exhaustedMs({ ratelimit: header }), ms, header);
+  assert.equal(exhaustedMs({}), 0);
+  const w = new ConnectorWorld(), { connector } = w.connect();
+  w.mock.fault = (_, __, answer) => ({ ...answer(), headers: { ratelimit: '"burst";r=40;t=1, "default";r=0;t=30' } });
+  assert.deepEqual([await read(connector), await read(connector), w.mock.sent.length], ['OK', 'RATE_LIMITED', 1]);
+});
+
+test('a provider that is down says when to come back: no attempt comes earlier, and the group is not stopped', async () => {
+  const run = async (header: Record<string, string>, body?: Uint8Array) => {
+    const w = new ConnectorWorld(), waits: number[] = [];
+    const { connector } = w.connect({ host: { retry: { attempts: 3, maxWaitMs: 5000, sleep: async (ms) => { waits.push(ms); } } } });
+    w.mock.fault = () => ({ ...json({ success: false, errors: [] }, 503, header), ...(body ? { body } : {}) });
+    const a = await connector.invoke('workers.list', { target: 'main' });
+    return [a.ok ? 'OK' : a.code, a.ok ? null : a.retryAfterMs, waits, w.mock.sent.length, w.rate.report()[0]?.waitMs];
+  };
+  assert.deepEqual(await run({ 'retry-after': '2' }), ['PROVIDER_UNAVAILABLE', 2000, [2000, 2000], 3, 0]);
+  assert.deepEqual(await run({ 'retry-after': '2' }, new Uint8Array()), ['PROVIDER_UNAVAILABLE', 2000, [2000, 2000], 3, 0]);
+  assert.deepEqual(await run({ 'retry-after': '60' }), ['PROVIDER_UNAVAILABLE', 60_000, [], 1, 0], 'longer than the host waits');
+  for (const none of [{}, { 'retry-after': '0' }, { 'retry-after': 'Wed, 21 Oct 2026 07:28:00 GMT' }]) assert.deepEqual(await run(none as Record<string, string>), ['PROVIDER_UNAVAILABLE', null, [250, 500], 3, 0], JSON.stringify(none));
 });

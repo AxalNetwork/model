@@ -11,13 +11,22 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    parses it, and checks the right again before handing anything on.
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
-   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
+   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning,
+   and so is struck out text in DOCX and Google Docs. There, a formula or a sign without a text leaves a `�` in its place. Pictures, headers, footers and
+   footnotes are not indexed. The import counts each of these under `warnings`.
    A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
+   Rows of a table in DOCX and Google Docs also carry the number of the table and the row, such as `Fees ¶2-7 (table 1 rows 1-6)`.
+   A long table is cut into passages. One that begins inside the table has the column names in its heading, if the file marks the header row.
+   The passage and the quote are chosen by the row that holds most of the question, not by words spread over several rows. A tab of a sheet, or a CSV file, counts as one table.
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
    An answer that used a code graph is kept for that very graph: repository, commit, manifest, indexer version and digest. If the graph does not give all of them, nothing is kept.
    A graph for another commit, one that cannot be read, and one that is replaced while a question runs are refused, with or without a kept answer.
+
+5. Excel content is read as the sheet shows it: a date as `2025-06-04`, a share as `7.25%`, an amount with its currency or unit, `TRUE` or `FALSE`. A number keeps all
+   its digits. Struck out cells and formats that show nothing are dropped with a warning. `number_format_unclear` counts formats whose currency or date the file does
+   not name, or that choose by a rule of their own. The register is read with its stored numbers instead, because reviews are signed over its rows.
 
 ## Path of a question
 
@@ -35,8 +44,8 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    words of the question that no source uses. Documents have a certainty and a floor (0.6) of their own. A question for an amount is not answered by a passage without one.
 6. Conflicting documents cause a refusal that shows both. That includes two that give different amounts for what was asked. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
-7. An answer carries a note if a cited document was last checked more than 180 days ago, or names a code file that is not in the
-   pinned commit.
+7. An answer carries a note if a cited document was last checked more than 180 days ago.
+   Another note tells if it names a code file that is not in the pinned commit, or that could not be checked (see [below](#is-a-file-missing)).
 8. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
@@ -199,6 +208,22 @@ Measured on 170 questions made by joining two published ones of the sets A to D 
 
 It makes no part better than the question alone, and wrong quotations rise with the number of answers. So nothing calls it unless a host does, and `ask` is unchanged.
 Names are only separated if they are compared or have one form, such as Fund I and Fund II. "The Netherlands and Flanders" stays one market.
+
+## Is a file missing
+
+- **Is there code that this reader may see?** `hasCode` goes through the files of the commit one by one and stops at the first that is allowed. Up to
+  27 December 2026 it looked at 50 files only, so a reader could be told that there is none although a later file was open to them.
+- **Is this path missing?** `codePath` says `present`, `missing` or `unknown`. `missing` needs three things: the index holds the full list of files of
+  that commit, no filter applies, and this reader may see every indexed file of it. `index-code` stores the list, also the names that
+  `--match` leaves out. An index built before has none, so index the commit again.
+- **Everyone else gets `unknown`.** A hidden file and one that does not exist look the same, and neither note names a file.
+- The list goes when the repository is withdrawn, and when a file is removed from that commit. The note is worked out again for every answer, from the cache too.
+
+The time grows with the number of files, and memory does not: 10,001 files take well under a second. Test it with:
+
+```bash
+node --disable-warning=ExperimentalWarning --test src/retrieval/test/visibility.test.ts
+```
 
 ## Compare searches
 

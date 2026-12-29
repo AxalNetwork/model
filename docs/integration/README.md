@@ -3,6 +3,8 @@
 How the parts of this repository came together, how they connect, and what is still missing. The code rests on the
 decisions in [docs/decisions](../decisions/README.md).
 
+**Open now:** [what a person can review next](STACK.md), and [how the open pull requests are joined and tested](STACKS.md).
+
 **Landed:** pull request 79 went into 42, and the project owner merged 42 into `main` on 26 December 2026 as `7cb4aa7cc8`.
 That commit has the same files as `2abc89ec1a`, the last commit tested in 79. **Landing is not an independent review.
 None is recorded for any of these pull requests.**
@@ -150,6 +152,8 @@ patches. `NamespaceBackend` in `src/runner/` replays the reviewed fixtures.
 | #40 Automation | 50 independent decisions for each action, real drills and cost, a written activation |
 | #63 Live reads | Permission for one scoped live call for each read |
 | #1 Programme | All of the above |
+
+The parts also run together on one invented question: see the [rehearsal](REHEARSAL.md).
 
 ## Order of review
 

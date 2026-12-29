@@ -31,6 +31,7 @@ test('an ambiguous history is named in the incident and in the next step', () =>
 test('surroundings do not claim that nothing changed when a list is too short or too old', () => {
   const s = MULTI_SERVICE.find((x) => x.id === 'multi-4')!; const [i] = judge(s); const of = (history: ReleaseHistory, infrastructure = s.infrastructure) => surroundings(i!, { topology: SERVICES, releases: { 'dev-account/site-dev': history }, infrastructure }); const good = s.releases['dev-account/site-dev'] as Extract<ReleaseHistory, { state: 'read' }>;
   assert.equal(of(good).state, 'none_seen'); assert.deepEqual(of({ ...good, deployments: [{ ...good.deployments[0]!, at: toUtc(NOW - 3 * HOUR) }] }).unread, ['deployments of site-dev: history_too_short']); assert.deepEqual(of({ ...good, readAt: toUtc(NOW - 2 * HOUR) }).unread, ['deployments of site-dev: history_outdated']);
+  const { readAt: _, ...undated } = good; assert.deepEqual([of(undated).state, of(undated).unread], ['unknown', ['deployments of site-dev: history_undated']]);
   assert.deepEqual(of(good, { ...s.infrastructure!, from: toUtc(NOW - 3 * HOUR) }).unread, ['infrastructure: only_partly_read']); assert.deepEqual(of({ state: 'unknown', reason: 'x' }).unread, ['deployments of site-dev: history_unknown']);
 });
 

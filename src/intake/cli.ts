@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError, systemClock } from '#shared';
@@ -12,6 +13,7 @@ import { reconcile } from './reconcile.ts';
 import { readTab, type Tab, type TabConfig } from './register.ts';
 import type { LedgerEntry } from './revocations.ts';
 import type { Observation, RightsDecision } from './types.ts';
+import { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnHead } from './withdrawn-reviews.ts';
 import { readXlsx } from './xlsx.ts';
 
 /**
@@ -22,7 +24,8 @@ import { readXlsx } from './xlsx.ts';
  * node src/intake/cli.ts draft     --packet pairs.json --decided decided.json --private-out <folder> --reviewers reviewers.json --as <principal>
  *
  * The private folder, reviews and packets have to lie outside Git. Standard output is counts and digests. Rows, ids and locators go to the private folder only.
- * AXAL_REVIEWERS_SHA256 holds the digest of `reviewers.json`. No command opens a source or holds a private key.
+ * AXAL_REVIEWERS_SHA256 holds the digest of `reviewers.json`. AXAL_WITHDRAWN_REVIEWS_SEEN holds the last `withdrawnReviews` that a run printed, so
+ * that an old copy of `withdrawn-reviews.json`, which is kept beside `reviewers.json`, is refused. No command opens a source or holds a private key.
  */
 export type IntakeConfig = {
   asOf: string; purpose: string; scope: Scope; resource: TabConfig; evidence: TabConfig;
@@ -30,7 +33,7 @@ export type IntakeConfig = {
   /** The form used before reviews were signed. Each line is refused as `unsigned`. */ adjudications?: unknown[];
 };
 /** The reviews are asked for again before the manifest leaves, so one that is taken back meanwhile does not count. */
-export type PairReviews = { trust: PairTrust; reviews: () => readonly unknown[] };
+export type PairReviews = { trust: PairTrust; reviews: () => readonly unknown[]; /** Every review that was ever seen to be withdrawn, read again now. */ withdrawn?: () => ReadonlySet<string>; /** Where the record of them ends. */ head?: () => WithdrawnHead };
 
 export function runIntake(tabs: Tab[], cfg: IntakeConfig, beforeReading = false, by: PairReviews | null = null) {
   const r = readTab(tabs, cfg.resource), e = readTab(tabs, cfg.evidence);
@@ -50,12 +53,29 @@ export function runExport(tabs: Tab[], cfg: Omit<IntakeConfig, 'observations'>, 
 }
 
 const json = (path: string): unknown => JSON.parse(readPrivate(path).toString('utf8'));
-/** Signed reviews and the list of people who may sign. Without the pin of the host the list is worth nothing. */
-export function openPairReviews(reviews: string | undefined, reviewers: string | undefined, pin = process.env['AXAL_REVIEWERS_SHA256'] ?? '', clock = systemClock): PairReviews | null {
+export const WITHDRAWN = 'withdrawn-reviews.json';
+/**
+ * Signed reviews and the list of people who may sign. Without the pin of the host the list is worth nothing. A withdrawal is written down beside
+ * the list the first time it is seen, so that an older `reviews.json` or `reviewers.json` does not put the review in force again.
+ */
+export function openPairReviews(reviews: string | undefined, reviewers: string | undefined, pin = process.env['AXAL_REVIEWERS_SHA256'] ?? '', clock = systemClock, seen = process.env['AXAL_WITHDRAWN_REVIEWS_SEEN'] ?? ''): PairReviews | null {
   if (!reviewers) { if (reviews) throw new IntakeError('reviews need the list of reviewers'); return null; }
-  return { trust: openTrust(readPrivate(reviewers), pin, sha256, clock), reviews: () => { const x = reviews ? json(reviews) : []; if (!Array.isArray(x)) throw new IntakeError('the reviews are not a list'); return x; } };
+  const base = openTrust(readPrivate(reviewers), pin, sha256, clock), withdrawn = new Set(base.withdrawn), trust = { ...base, withdrawn }, record = join(dirname(reviewers), WITHDRAWN);
+  const stored = () => openWithdrawn(existsSync(record) ? json(record) : null, seen);
+  const read = () => {
+    const x = reviews ? json(reviews) : [];
+    if (!Array.isArray(x)) throw new IntakeError('the reviews are not a list');
+    const old = stored(), now = keepWithdrawn(old, x, trust, clock);
+    // Written before anybody relies on it. If it cannot be written, there is no run.
+    if (now !== old) writePrivate(privateDir(dirname(reviewers)), WITHDRAWN, { schemaVersion: 'intake-withdrawn-reviews/1', entries: now });
+    for (const e of now) withdrawn.add(e.review);
+    return x;
+  };
+  return { trust, reviews: read, withdrawn: () => { read(); return withdrawn; }, head: () => withdrawnHead(stored()) };
 }
 
+/** The form that AXAL_WITHDRAWN_REVIEWS_SEEN takes. */
+const seenAs = (by: PairReviews | null): string => { const h = by?.head?.() ?? { seq: 0, digest: 'genesis' }; return `${h.seq}:${h.digest}`; };
 function main(argv: string[]): number {
   const { positionals: [command = ''], values: v } = parseArgs({ args: argv, allowPositionals: true, options: Object.fromEntries(['register', 'config', 'private-out', 'reviews', 'reviewers', 'as', 'packet', 'decided'].map((k) => [k, { type: 'string' as const }])) });
   const needs: Record<string, string[]> = { count: ['register', 'config'], reconcile: ['register', 'config', 'private-out'], verify: ['register', 'config', 'reviews', 'reviewers'], pairs: ['register', 'config', 'private-out', 'reviewers', 'as'], draft: ['packet', 'decided', 'private-out', 'reviewers', 'as'] };
@@ -71,14 +91,14 @@ function main(argv: string[]): number {
   const bytes = readFileSync(v['register'] as string), tabs: Tab[] = bytes[0] === 0x50 ? readXlsx(bytes) : (JSON.parse(bytes.toString('utf8')) as { tabs: Tab[] }).tabs;
   const { reconciliation: rec, manifest, summary, at } = runIntake(tabs, JSON.parse(readFileSync(v['config'] as string, 'utf8')) as IntakeConfig, false, by);
   if (command === 'count') console.log(JSON.stringify({ counts: summary.counts, everyRowHasOneDisposition: summary.everyRowHasOneDisposition }, null, 2));
-  else if (command === 'verify') console.log(JSON.stringify({ settledPairs: rec.links.filter((l) => l.basis === 'adjudicated').length, openPairs: summary.counts.candidatePairs, refused: summary.rejectedAdjudications }, null, 2));
+  else if (command === 'verify') console.log(JSON.stringify({ settledPairs: rec.links.filter((l) => l.basis === 'adjudicated').length, openPairs: summary.counts.candidatePairs, refused: summary.rejectedAdjudications, withdrawnReviews: seenAs(by) }, null, 2));
   else if (command === 'pairs') {
     writePrivate(privateDir(v['private-out'] as string), 'pairs.json', pairPacket(rec.candidates, at, by!.trust, as));
     console.log(JSON.stringify({ openPairs: rec.candidates.length, register: at.register }, null, 2));
   } else {
     const out = privateDir(v['private-out'] as string);
     writePrivate(out, 'manifest.json', manifest); writePrivate(out, 'reconciliation.json', rec); writePrivate(out, 'summary.json', summary);
-    console.log(JSON.stringify(summary, null, 2));
+    console.log(JSON.stringify({ ...summary, ...(by ? { withdrawnReviews: seenAs(by) } : {}) }, null, 2));
   }
   return 0;
 }
