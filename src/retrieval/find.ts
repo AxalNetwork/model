@@ -1,13 +1,13 @@
 import type { Embedder, Reranker } from './embed.ts';
-import { RetrievalError } from './error.ts';
 import { evidenceFor, evidencePoints, type Evidence } from './evidence.ts';
 import { amongDocuments, relatedFor } from './expand.ts';
 import { ASKS_FOR_DEFINITION, calledFrom, namedPlaces, placesFor, type CodeGraph, type Place } from './graph.ts';
 import { signals, weigh, type Signals } from './rank.ts';
+import { boundsOf, fitting, ModelRefused, RERANK, rerank, scoreWithin, type ModelBounds, type ModelFault, type Moved, type Reranked, type RerankConfig } from './rerank.ts';
 import type { EvidenceStore, Filter, Hit } from './store.ts';
 
 /** The parts of a search that can be switched, so that each can be measured by leaving it out. */
-export type Strategy = { name: string; related: boolean; file: number; rank: boolean; follow: boolean; /** Judges a document by its best statement: meaning, kind of answer and names. For documents that are searched without code. */ statements?: boolean };
+export type Strategy = { name: string; related: boolean; file: number; rank: boolean; follow: boolean; /** Judges a document by its best statement: meaning, kind of answer and names. For documents that are searched without code. */ statements?: boolean; /** Looks at the first documents a second time, with these limits and weights. See `rerank.ts`. */ rerank?: RerankConfig };
 export const STRATEGIES = {
   words: { name: 'words', related: false, file: 0, rank: false, follow: false },
   expanded: { name: 'expanded', related: true, file: 0, rank: false, follow: false },
@@ -15,12 +15,15 @@ export const STRATEGIES = {
   ranked: { name: 'ranked', related: true, file: 0.5, rank: true, follow: false },
   linked: { name: 'linked', related: true, file: 0.5, rank: true, follow: true },
   stated: { name: 'stated', related: true, file: 0.5, rank: true, follow: true, statements: true },
+  reranked: { name: 'reranked', related: true, file: 0.5, rank: true, follow: true, rerank: RERANK },
 } as const satisfies Record<string, Strategy>;
 export const DEFAULT_STRATEGY: Strategy = STRATEGIES.linked;
 
-export type Candidate = { hit: Hit; signals: Signals; /** The statement that speaks best to the question. Only for documents that are searched without code. */ evidence?: Evidence };
-export type FindOptions = { store: EvidenceStore; commit?: string; graph?: CodeGraph; embedder?: Embedder; reranker?: Reranker; strategy?: Strategy; /** Reads clock and withdrawals again after a model has run. */ fresh?: () => Filter };
-export type FindResult = { candidates: Candidate[]; weights: Map<string, number>; unseen: Set<string>; /** Line within the chunk where a definition starts. */ defined: Map<string, number> };
+export type Candidate = { hit: Hit; signals: Signals; /** The statement that speaks best to the question. Only for documents that are searched without code. */ evidence?: Evidence; /** How the second look placed it. */ reranked?: Moved };
+/** What put the passages in their final order. `fault` says why a local model that was asked for did not. */
+export type Ranking = { by: 'search' | 'rules' | 'model'; rules: Reranked | null; model: { name: string; given: number; fault: ModelFault | null } | null };
+export type FindOptions = { store: EvidenceStore; commit?: string; graph?: CodeGraph; embedder?: Embedder; reranker?: Reranker; /** Limits for the local reranker. */ bounds?: Partial<ModelBounds>; /** What to do when it fails: an error, or the order it would have changed. An error unless the host says otherwise. */ onModelFault?: 'error' | 'keep_order'; /** Ends the search. */ cancel?: AbortSignal; strategy?: Strategy; /** Reads clock and withdrawals again after a model has run. */ fresh?: () => Filter };
+export type FindResult = { candidates: Candidate[]; weights: Map<string, number>; unseen: Set<string>; /** Line within the chunk where a definition starts. */ defined: Map<string, number>; ranking: Ranking };
 const POOL = 150;
 /** What the best vector match adds, and the range that an unranked list is spread over. */
 const VECTOR = 4, SPREAD = 15;
@@ -65,15 +68,33 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
     const known = new Set(hits.map((h) => h.chunkId)), fresh = unique(more).filter((h) => !known.has(h.chunkId));
     if (fresh.length) candidates = rank([...hits, ...fresh]);
   }
-  candidates = candidates.slice(0, limit);
-  if (o.reranker && o.fresh) { const now = o.fresh(); candidates = candidates.filter((c) => o.store.recheck(c.hit.chunkId, now)); }
-  if (o.reranker && candidates.length) {
-    const scores = await o.reranker.score(question, candidates.map((c) => c.hit.text));
-    if (scores.length !== candidates.length || scores.some((x) => !Number.isFinite(x))) throw new RetrievalError('reranker returned the wrong shape');
-    // Its scale is its own, so the places it gives out keep the scores they had.
-    const order = candidates.map((_, i) => i).sort((a, b) => scores[b]! - scores[a]! || a - b), ladder = candidates.map((c) => c.hit.score);
-    candidates = order.map((i, at) => ({ ...candidates[i]!, hit: { ...candidates[i]!.hit, score: ladder[at]! } }));
+  const ranking: Ranking = { by: 'search', rules: null, model: null };
+  // The features read prose, so among code the order stays.
+  if (s.rerank && candidates.length && amongDocuments(f)) {
+    const r = rerank(question, candidates, { weights: found.weights, unseen: found.unseen, standing: (c) => o.store.standing(c.hit) }, s.rerank);
+    candidates = r.candidates; ranking.by = 'rules'; ranking.rules = r.report;
   }
-  return { candidates, weights: found.weights, unseen: found.unseen, defined };
+  candidates = candidates.slice(0, limit);
+  if (o.reranker) {
+    const b = boundsOf(o.bounds), still = () => { if (o.fresh) { const now = o.fresh(); candidates = candidates.filter((c) => o.store.recheck(c.hit.chunkId, now)); } };
+    still();
+    const given = fitting(candidates.map((c) => c.hit.text), b);
+    ranking.model = { name: o.reranker.model, given, fault: null };
+    if (given) {
+      try {
+        const scores = await scoreWithin(o.reranker, question, candidates.slice(0, given).map((c) => c.hit.text), b, o.cancel);
+        // Its scale is its own, so the places it gives out keep the scores they had. What it was not shown stays behind.
+        const order = scores.map((_, i) => i).sort((x, y) => scores[y]! - scores[x]! || x - y), ladder = candidates.map((c) => c.hit.score);
+        candidates = [...order.map((i, at) => ({ ...candidates[i]!, hit: { ...candidates[i]!.hit, score: ladder[at]! } })), ...candidates.slice(given)];
+        ranking.by = 'model';
+      } catch (e) {
+        if (!(e instanceof ModelRefused) || o.onModelFault !== 'keep_order') throw e;
+        ranking.model.fault = e.fault;
+      }
+      // It took time, and a withdrawal may have come in.
+      still();
+    }
+  }
+  return { candidates, weights: found.weights, unseen: found.unseen, defined, ranking };
 }
 const unique = (hits: Hit[]): Hit[] => [...new Map(hits.map((h) => [h.chunkId, h] as const).reverse()).values()].reverse();

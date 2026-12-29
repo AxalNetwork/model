@@ -4,17 +4,18 @@ import type { Embedder, Judge, Reranker } from './embed.ts';
 import { RetrievalError } from './error.ts';
 import { evaluate, type CaseSet } from './evaluate.ts';
 import { DEFAULT_STRATEGY, STRATEGIES, type Strategy } from './find.ts';
+import { ModelRefused, type ModelFault } from './rerank.ts';
 
 /** One way to search. Everything else (index, questions, rights, commit) is the same for every arm. */
 export type SearchArm = { name: string; strategy: Strategy; graph: boolean; embedder?: Embedder; reranker?: Reranker; judge?: Judge };
 export type Gauge = { /** Milliseconds from any fixed point. */ clock: () => number; /** Memory of this process in bytes. */ memory: () => number };
 /** A cell of the comparison that was not measured, and why. It is shown, so that a missing result is not taken for a bad or a good one. */
-export type Unavailable = { arm: string; reason: 'no_approved_driver' | 'no_graph' | 'conditions_changed' | 'rights_unreadable' | 'driver_failed' };
+export type Unavailable = { arm: string; reason: 'no_approved_driver' | 'no_graph' | 'conditions_changed' | 'rights_unreadable' | 'driver_failed' | ModelFault };
 
 /** The arms that search by words, one part added at a time, then the full search with each local model that is present. */
 export function arms(models: { embedder?: Embedder; reranker?: Reranker; judge?: Judge } = {}): SearchArm[] {
-  const { words, expanded, context, ranked, linked } = STRATEGIES, out: SearchArm[] = [words, expanded, context, ranked].map((s) => ({ name: s.name, strategy: s, graph: false }));
-  out.push({ name: 'linked', strategy: linked, graph: true });
+  const { words, expanded, context, ranked, linked, reranked } = STRATEGIES, out: SearchArm[] = [words, expanded, context, ranked].map((s) => ({ name: s.name, strategy: s, graph: false }));
+  out.push({ name: 'linked', strategy: linked, graph: true }, { name: 'reranked', strategy: reranked, graph: true });
   const { embedder, reranker, judge } = models;
   for (const m of [embedder, reranker, judge]) if (m && m.local !== true) throw new RetrievalError('only a local model may see passages');
   if (embedder) out.push({ name: `linked + ${embedder.model}`, strategy: linked, graph: true, embedder });
@@ -36,7 +37,7 @@ function counted(a: SearchArm) {
   const { embedder: e, reranker: r, judge: j } = a;
   return { n, models: {
     ...(e ? { embedder: { local: true as const, model: e.model, dims: e.dims, embed: (t: string[]) => { add(t.length); return e.embed(t); } } } : {}),
-    ...(r ? { reranker: { local: true as const, model: r.model, score: (q: string, t: string[]) => { add(t.length); return r.score(q, t); } } } : {}),
+    ...(r ? { reranker: { local: true as const, model: r.model, score: (q: string, t: string[], stop?: AbortSignal) => { add(t.length); return r.score(q, t, stop); } } } : {}),
     ...(j ? { judge: { local: true as const, model: j.model, minSupport: j.minSupport, support: (q: string, t: string[]) => { add(t.length); return j.support(q, t); } } } : {}),
   } };
 }
@@ -56,14 +57,14 @@ export async function compareSearch(set: CaseSet, o: AskOptions, list: readonly 
   let stopped: Unavailable['reason'] | null = start === null ? 'rights_unreadable' : null;
   for (const a of list) {
     if (stopped) { unavailable.push({ arm: a.name, reason: stopped }); continue; }
-    const { graph, embedder: _e, reranker: _r, judge: _j, strategy: _s, ...rest } = o, { n, models } = counted(a), check = () => { const now = same(); if (now !== start) stopped = now === null ? 'rights_unreadable' : 'conditions_changed'; return !stopped; };
+    const { graph, onModelFault: _o, embedder: _e, reranker: _r, judge: _j, strategy: _s, ...rest } = o, { n, models } = counted(a), check = () => { const now = same(); if (now !== start) stopped = now === null ? 'rights_unreadable' : 'conditions_changed'; return !stopped; };
     let r: Awaited<ReturnType<typeof evaluate>> | null = null;
     try {
       if (models.embedder) await o.store.embedAll(models.embedder, () => ({ ledger: o.ledger(), now: o.now() }));
       if (check()) r = await evaluate(set, { ...rest, strategy: a.strategy, ...(a.graph && graph ? { graph } : {}), ...models }, g.clock);
     } catch (e) {
       // Rights that ran out can look like a fault of the model, so they are looked at first.
-      if (check()) { if (!(a.embedder || a.reranker || a.judge)) throw e; unavailable.push({ arm: a.name, reason: 'driver_failed' }); continue; }
+      if (check()) { if (!(a.embedder || a.reranker || a.judge)) throw e; unavailable.push({ arm: a.name, reason: e instanceof ModelRefused ? e.fault : 'driver_failed' }); continue; }
     }
     if (!check() || !r) { unavailable.push({ arm: a.name, reason: stopped! }); continue; }
     rows.push({ arm: a.name, ...r, modelCalls: n.calls, modelTexts: n.texts, memoryBytes: g.memory(), indexBytes: o.store.bytes });

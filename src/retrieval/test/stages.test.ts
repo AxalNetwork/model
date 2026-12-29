@@ -58,7 +58,7 @@ test('a right that ends by the clock alone, between two arms, spoils the compari
 test('a right that ends while passages are embedded leaves no vector, and what was measured with it is thrown away', async () => {
   const b = early(), real = new TrigramEmbedder(); let calls = 0;
   const embedder: Embedder = { local: true, model: 'slow', dims: real.dims, embed: async (t) => { if (++calls === 1) b.state.now = LATE; return real.embed(t); } };
-  const r = await compareSearch(set, b.options, arms({ embedder }).slice(-2), gauge);
+  const r = await compareSearch(set, b.options, arms({ embedder }).filter((a) => a.name.startsWith('linked')), gauge);
   assert.equal(r.comparable, false); assert.deepEqual(r.rows.map((x) => x.arm), ['linked']);
   // The clock is set back, so only a vector that was kept could show the document.
   b.state.now = EARLY;
@@ -95,7 +95,7 @@ test('a driver that breaks costs its own cell and no other', async () => {
   ];
   for (const [model, over] of broken) {
     const r = await compareSearch(set, build().options, arms({ embedder: { local: true, model, dims: real.dims, embed: (t) => real.embed(t), ...over }, reranker: new OverlapReranker() }), gauge);
-    assert.ok(r.comparable, model); assert.equal(r.rows.length, 6, model);
+    assert.ok(r.comparable, model); assert.equal(r.rows.length, 7, model);
     assert.deepEqual(r.unavailable.filter((u) => u.reason === 'driver_failed').map((u) => u.arm), [`linked + ${model}`, `linked + ${model} + word-overlap/1`], model);
   }
 });

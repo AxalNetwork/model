@@ -4,7 +4,7 @@ import { tokens } from './text.ts';
 /** `local` is a literal type, so a hosted embedder does not fit this interface. */
 export interface Embedder { readonly local: true; readonly model: string; readonly dims: number; embed(texts: string[]): Promise<Float32Array[]> }
 /** Sees authorized candidates only, and can only reorder them. */
-export interface Reranker { readonly local: true; readonly model: string; score(query: string, texts: string[]): Promise<number[]> }
+export interface Reranker { readonly local: true; readonly model: string; /** `signal` says that nobody waits for the result any more. */ score(query: string, texts: string[], signal?: AbortSignal): Promise<number[]> }
 
 /**
  * Says how likely each passage is to answer the question, between 0 and 1. This is what a local model that understands meaning would do, and none is
