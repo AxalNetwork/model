@@ -5,7 +5,8 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (_, e: string) => {
   if (e[0] === '#') {
     const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    if (!(n > 0 && n <= 0x10ffff)) throw new IntakeError('xml: bad character reference');
+    // Half of a pair is no character, and would be stored as another one.
+    if (!(n > 0 && n <= 0x10ffff) || (n >= 0xd800 && n < 0xe000)) throw new IntakeError('xml: bad character reference');
     return String.fromCodePoint(n);
   }
   const v = ENTITIES[e];

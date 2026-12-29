@@ -8,6 +8,7 @@ import { pinGraph, type CodeGraph } from './graph.ts';
 import { closest, disagree, elsewhere, namesNothing } from './about.ts';
 import { windowFor } from './quote.ts';
 import { evidenceCertainty, evidenceFloor, MIN_EVIDENCE, MIN_OTHER_KIND, says } from './evidence.ts';
+import { bestRow, sameTable } from './quote.ts';
 import { certainty, CROWD, documentCertainty, givesAmount, MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, NO_CROWD, answersInForm } from './rank.ts';
 import type { EvidenceStore, Filter, Hit, Reader, Where } from './store.ts';
 import { identifiers, looksLikeInstruction, properNames, sentences, terms } from './text.ts';
@@ -128,6 +129,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return { ...abstain('revocation_state_unavailable'), leads: [] }; }
     if (list) { judged = true; candidates = list.filter((c) => o.store.recheck(c.hit.chunkId, f)); } else notes.add('local_model_failed_so_word_rules_decided');
   }
+  const rows = new Map<string, number>(), rowOf = (h: Hit) => { let n = rows.get(h.chunkId); if (n === undefined) rows.set(h.chunkId, (n = bestRow(question, h.text, weights))); return n; };
   const passages: Passage[] = [];
   let low = false;
   if (standing.includes('outdated')) notes.add('outdated_document_ignored');
@@ -136,6 +138,8 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
     if (live && hit.lane !== 'live') continue;
     if (!valid.length) break;
     if (!defined.size && named(hit) < most) continue;
+    // A long table is cut into passages. The one with the row that was asked for answers, not one with the same words in other rows.
+    if (hit.lane === 'research' && candidates.some((c) => c.hit.sourceId === hit.sourceId && sameTable(c.hit, hit) && rowOf(c.hit) > rowOf(hit))) continue;
     const parts = sentences(hit.text).map((s) => {
       const pe = environments(s.text), injected = looksLikeInstruction(s.text), elsewhere = envs.length > 0 && pe.length > 0 && !pe.some((e) => envs.includes(e));
       if (injected) notes.add('instruction_like_text_ignored');
