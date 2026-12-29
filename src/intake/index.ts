@@ -11,6 +11,7 @@ export { buildManifest, deletionManifest, sanitizedSummary, verifyManifest, type
 export { changeSummary, compareManifests, type SourceChange } from './changes.ts';
 export { readiness } from './readiness.ts';
 export { draftPairReview, openTrust, pairPacket, pairWithdrawalOf, registerDigest, scopeDigest, sealPairReview, verifyPairReviews, type PairPacket, type PairRefusal, type PairReview, type PairTrust, type SignedPairReview, type TrustFile, type VerifiedPairs } from './pair-review.ts';
+export { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnFile, type WithdrawnHead, type WithdrawnReview } from './withdrawn-reviews.ts';
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 export { evaluateRights, isRevoked, validateDecision, type RightsQuery, type RightsVerdict } from './rights.ts';
 export { chunkBlocks, type Chunk } from './chunk.ts';

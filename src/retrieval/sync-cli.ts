@@ -42,7 +42,7 @@ async function main(argv: string[]): Promise<number> {
     }
     const changes = since(dir, run.manifest);
     const held: ReturnType<EvidenceStore['heldPages']> = [];
-    const receipt = await syncResearch({ store, onHeld: (x) => held.push(x), manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(share === undefined ? {} : { maxRemovedShare: share }) });
+    const receipt = await syncResearch({ store, onHeld: (x) => held.push(x), manifest: run.manifest, decisions: authority.decisions, revocations: authority.revocations, reader, now, scope: v.scope, ...(by?.withdrawn ? { withdrawnReviews: by.withdrawn } : {}), ...(share === undefined ? {} : { maxRemovedShare: share }) });
     receipt.removed += denied;
     // Kept only once it was applied, so the next run is compared with what the index really holds.
     writePrivate(dir, 'manifest.json', run.manifest);

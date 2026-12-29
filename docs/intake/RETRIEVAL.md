@@ -11,13 +11,22 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    parses it, and checks the right again before handing anything on.
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
-   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
+   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning,
+   and so is struck out text in DOCX and Google Docs. There, a formula or a sign without a text leaves a `�` in its place. Pictures, headers, footers and
+   footnotes are not indexed. The import counts each of these under `warnings`.
    A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
+   Rows of a table in DOCX and Google Docs also carry the number of the table and the row, such as `Fees ¶2-7 (table 1 rows 1-6)`.
+   A long table is cut into passages. One that begins inside the table has the column names in its heading, if the file marks the header row.
+   The passage and the quote are chosen by the row that holds most of the question, not by words spread over several rows. A tab of a sheet, or a CSV file, counts as one table.
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
    An answer that used a code graph is kept for that very graph: repository, commit, manifest, indexer version and digest. If the graph does not give all of them, nothing is kept.
    A graph for another commit, one that cannot be read, and one that is replaced while a question runs are refused, with or without a kept answer.
+
+5. Excel content is read as the sheet shows it: a date as `2025-06-04`, a share as `7.25%`, an amount with its currency or unit, `TRUE` or `FALSE`. A number keeps all
+   its digits. Struck out cells and formats that show nothing are dropped with a warning. `number_format_unclear` counts formats whose currency or date the file does
+   not name, or that choose by a rule of their own. The register is read with its stored numbers instead, because reviews are signed over its rows.
 
 ## Path of a question
 

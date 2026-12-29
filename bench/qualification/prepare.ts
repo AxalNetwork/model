@@ -11,11 +11,14 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError, compileSchema, digestOf, isUtc, nowUtc, systemClock, type Clock, type Sha256Digest } from '#shared';
 import { hashWeights, safetensorsIn, templateDigestIn } from '../../adapters/local/index.ts';
+import type { IntakeStatement } from '../../eval/holdout/index.ts';
+import { loadProfiles, profileDigest, profileFor, shortages, type GateProfile, type Shortage } from '../../eval/spec/index.ts';
 import { SPECIALTIES, type Specialty } from '../../src/inference/index.ts';
 import { loadTiers, type Tiers } from '../hardware/plan.ts';
 import { digestOfArtifact, loadCatalogue, runtimeOf, type Catalogue } from '../models/catalogue.ts';
 import type { RunConfig } from '../models/run.ts';
 import { readJson, writePrivate } from './files.ts';
+import { GATES_PAGE, renderGates } from './gates-page.ts';
 import { compatibility, loadSpecs, type SpecRow } from './specs.ts';
 
 export type PrepareRequest = {
@@ -27,11 +30,12 @@ export type PrepareRequest = {
   /** Commitment of a sealed set and the digest of its signed protocol. Its cases are never read here. */
   sealed: { pack: Sha256Digest; protocol: Sha256Digest } | null;
 };
-export type StepId = 'form' | 'gates' | 'candidate' | 'memory' | 'speed' | 'rights' | 'files' | 'sealed_set' | 'route';
+export type StepId = 'form' | 'grader' | 'gates' | 'candidate' | 'memory' | 'speed' | 'rights' | 'files' | 'sealed_set' | 'cases' | 'runner' | 'route';
 export type Step = { step: StepId; ready: boolean; code: string | null; needs: string | null };
 export type Preparation = {
   schemaVersion: 'axal.preparation/1'; at: string; specialty: Specialty; specDigest: Sha256Digest; artifactId: string; hostId: string;
   steps: Step[];
+  /** The gates that a person has to approve, and what the sealed set still lacks for them. */ gates: { profile: string; digest: Sha256Digest; missingCases: Shortage[] };
   /** `blocked`: not even speed and memory may be measured. `benchmark_only`: they may, and nothing about quality can count. `ready`: all that a program can see is there. */
   state: 'blocked' | 'benchmark_only' | 'ready';
   /** A preparation never starts, permits or qualifies anything. */ grants: 'nothing'; digest: Sha256Digest;
@@ -65,7 +69,14 @@ export const checkFiles: FileCheck = async (l, signal) => {
   return { weights: await hashWeights(files, signal), template: templateDigestIn(l.modelDirectory) };
 };
 
-export type PrepareOptions = { specs?: SpecRow[]; catalogue?: Catalogue; tiers?: Tiers; clock?: Clock; files?: FileCheck; signal?: AbortSignal };
+export type PrepareOptions = { specs?: SpecRow[]; catalogue?: Catalogue; tiers?: Tiers; clock?: Clock; files?: FileCheck; signal?: AbortSignal; profiles?: ReadonlyMap<string, GateProfile>;
+  /** Only the program of the host can answer these. Without it each one stays open. */
+  host?: {
+    /** `gateRefusal` for this profile. */ gates: (p: GateProfile) => string | null;
+    /** The signed statement about the sealed set, with the answer of `intakeRefusals`. */ intake: { statement: IntakeStatement; refusals: readonly string[] } | null;
+    /** This program can start an approved run. */ runner: boolean;
+  };
+};
 export async function prepareMeasurement(value: unknown, o: PrepareOptions = {}): Promise<{ report: Preparation; config: RunConfig | null }> {
   const r = parseRequest(value), clock = o.clock ?? systemClock, now = nowUtc(clock), catalogue = o.catalogue ?? loadCatalogue();
   const spec = (o.specs ?? loadSpecs()).find((s) => s.id === r.specialty)!, artifact = catalogue.artifacts.find((a) => a.id === r.artifactId);
@@ -73,14 +84,19 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
   const steps: Step[] = [], add = (step: StepId, code: string | null, needs: string): void => { steps.push({ step, ready: code === null, code, needs: code === null ? null : needs }); };
 
   add('form', spec.form ? null : 'ANSWER_FORM_MISSING', 'A closed form of the answer and a grader for it');
-  add('gates', spec.open.includes('GATES_DO_NOT_FIT') ? 'GATES_DO_NOT_FIT' : null, 'Gates of the owner that this work can pass, set before the first run (docs/qualification/FIRST_RUN.md)');
+  const profile = profileFor(r.specialty, { split: 'qualification', evidence: 'supplied' }, o.profiles ?? loadProfiles()), intake = o.host?.intake ?? null;
+  const missingCases = shortages(profile, intake?.statement.counts ?? { cases: 0, facts: 0, families: 0, largestFamily: 0, groups: {}, otherGrader: 0 });
+  add('grader', profile.grader ? null : 'GRADER_MISSING', 'A grader whose verdicts reach the report that the gates read');
+  add('gates', o.host ? o.host.gates(profile) : 'GATES_NOT_APPROVED', `The signature of a person under the gates ${profile.id}, before the first run (docs/qualification/GATES.md)`);
   const stop = !artifact ? 'NOT_PINNED' : !row ? 'NOT_FOR_THIS_WORK' : row.stops.find((s) => ['RUNTIME_UNSUPPORTED', 'LICENSE_NOT_REVIEWED', 'TEMPLATE_NOT_PINNED', 'MODEL_UNAVAILABLE', 'CONTEXT_EXCEEDED'].includes(s)) ?? null;
   add('candidate', stop, 'Files that are pinned in bench/models/candidates.json, for this work and a supported runtime');
   add('memory', !row ? 'MEMORY_UNKNOWN' : row.memory === 'FITS' ? null : row.memory, 'A class of machine with a known size on which the model fits');
   add('speed', row?.speedPossible === false ? 'TOO_SLOW' : null, 'A smaller model or more memory bandwidth');
   add('rights', !r.approval ? 'RIGHTS_MISSING' : r.approval.expiresAt <= now ? 'RIGHTS_EXPIRED' : null, 'A decision of a person about these exact files');
   add('files', ...await fileStep());
-  add('sealed_set', r.sealed ? null : 'SEALED_SET_MISSING', 'A fresh sealed set with a signed protocol (eval/holdout/FRESH-HOLDOUT.md)');
+  add('sealed_set', !r.sealed ? 'SEALED_SET_MISSING' : !intake ? 'INTAKE_NOT_CHECKED' : intake.statement.pack !== r.sealed.pack ? 'PACK_CHANGED' : intake.refusals.length ? 'INTAKE_REFUSED' : null, 'A fresh sealed set with a signed protocol and a signed intake (eval/holdout/FRESH-HOLDOUT.md)');
+  add('cases', missingCases.length ? 'TOO_FEW_CASES' : null, 'Cases from independent authors, as listed under `gates.missingCases`');
+  add('runner', o.host?.runner === true ? null : 'RUNNER_MISSING', 'A host program that starts exactly the approved run (#214)');
   // Nothing in a request can prove a reviewer. It comes after the run, with a signature.
   add('route', spec.profile === null ? 'ROUTE_DISABLED' : null, 'A decision that a model may do this work at all');
 
@@ -100,8 +116,8 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
     } catch (e) { return [e instanceof AxalError && e.code === 'CANCELLED' ? 'CANCELLED' : 'FILES_MISSING', needs]; }
   }
   const missing = (...ids: StepId[]): boolean => steps.some((s) => ids.includes(s.step) && !s.ready);
-  const state = missing('candidate', 'memory', 'rights', 'files') ? 'blocked' as const : missing('form', 'gates', 'speed', 'sealed_set', 'route') ? 'benchmark_only' as const : 'ready' as const;
-  const body = { schemaVersion: 'axal.preparation/1' as const, at: now, specialty: r.specialty, specDigest: spec.digest, artifactId: r.artifactId, hostId: r.hostId, steps, state, grants: 'nothing' as const };
+  const state = missing('candidate', 'memory', 'rights', 'files') ? 'blocked' as const : missing('form', 'grader', 'gates', 'speed', 'sealed_set', 'cases', 'runner', 'route') ? 'benchmark_only' as const : 'ready' as const;
+  const body = { schemaVersion: 'axal.preparation/1' as const, at: now, specialty: r.specialty, specDigest: spec.digest, artifactId: r.artifactId, hostId: r.hostId, steps, gates: { profile: profile.id, digest: profileDigest(profile), missingCases }, state, grants: 'nothing' as const };
   const l = r.local;
   const config: RunConfig | null = state === 'blocked' || !l || l.runtime === 'ollama' || !r.approval ? null : {
     profile: r.hostId, seed: r.seed, approval: { approver: r.approval.approver, expiresAt: r.approval.expiresAt, maxCostMicros: r.approval.maxCostMicros, artifacts: [{ id: r.artifactId, rightsDecisionId: r.approval.rightsDecisionId }] },
@@ -136,7 +152,7 @@ export const SPECS_PAGE = new URL('../../docs/qualification/SPECS.md', import.me
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { values } = parseArgs({ options: { list: { type: 'boolean', default: false }, write: { type: 'boolean', default: false }, request: { type: 'string' }, out: { type: 'string' } } });
-    if (values.write) writeFileSync(SPECS_PAGE, renderSpecs());
+    if (values.write) { writeFileSync(SPECS_PAGE, renderSpecs()); writeFileSync(GATES_PAGE, renderGates()); }
     else if (values.list) for (const s of loadSpecs()) console.log(`${s.id}: ${s.sealedCases} sealed cases, ${s.passCases} right, ${s.contextTokens} tokens${s.open.length ? `, open: ${s.open.join(', ')}` : ''}`);
     else if (values.request) {
       const { report, config } = await prepareMeasurement(readJson(values.request, 100_000));
