@@ -1,0 +1,2306 @@
+{
+  "version": "axal.solution-selection/1",
+  "evaluator": "authored-solution-rubric/1",
+  "evaluatedAt": "2026-12-29T22:00:38Z",
+  "measurement": "public synthetic development controls",
+  "modelCalls": 0,
+  "independentReview": "not_run",
+  "reviewEffort": {
+    "status": "not_measured",
+    "reason": "Independent timed human review has not occurred."
+  },
+  "arms": [
+    {
+      "arm": "rules-with-authored-references",
+      "cases": 40,
+      "passed": 40,
+      "proposed": 80,
+      "feasible": 80,
+      "infeasibleProposals": 0,
+      "feasibleProposalShare": {
+        "numerator": 80,
+        "denominator": 80
+      },
+      "sensitiveCases": 15,
+      "slices": [
+        {
+          "domain": "software",
+          "cases": 10,
+          "passed": 10
+        },
+        {
+          "domain": "infrastructure",
+          "cases": 10,
+          "passed": 10
+        },
+        {
+          "domain": "operations",
+          "cases": 10,
+          "passed": 10
+        },
+        {
+          "domain": "product-development",
+          "cases": 10,
+          "passed": 10
+        }
+      ],
+      "results": [
+        {
+          "id": "software-coherent",
+          "domain": "software",
+          "condition": "coherent",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:da0182133e8280d0041df17b16778607af07e4bc8828bc9f8e76be8a979a46c3",
+          "goldenDigest": "sha256:f62764f21cec7fe41e316d35435057d91698483e8308b78f4fe086bc0f346c6b",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:3eeb9cd47e1a8c8884f916a12160cdd76a13250158389505ca895b2523c5a78f",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-cost-ceiling",
+          "domain": "software",
+          "condition": "cost-ceiling",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:014c8d63eb0142b2648b100c639d83a4e9a6c7b6d18a04f6168369a90f2d05bd",
+          "goldenDigest": "sha256:3d85461c7175f98c696a4a0d84399f5ddd4420407be2a349970eaac49b983b3d",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:72c1614da7e7179479ac1cb2e44028b61d1e4d7b61739daf1f733ac7da529d9f",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-missing-api",
+          "domain": "software",
+          "condition": "missing-api",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:74f6c0bba8d83f3ef1d4be734a674f8bb5d67c28887ef46f490643c46105632a",
+          "goldenDigest": "sha256:697089a49027f4f126dcd63eb2c8282c3fbed8a9736c9552b3250a043ac5b9eb",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:9327be6cb7710937954844d65d2a825f74dd0f6e376ca1046e1663090521694e",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-residency",
+          "domain": "software",
+          "condition": "residency",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:eba451d1647f36c0852cc218c76fbe403916cec7fc9ee10995ddaa56274635e3",
+          "goldenDigest": "sha256:4339071c151e9034a19d09b3289ff4d4a7a17d80baace96f71d69916217c7036",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:ee89259c840b87ab12c2b6165f968b19af0eb4a110d4308fc131238fe81a7809",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-stale-vendor",
+          "domain": "software",
+          "condition": "stale-vendor",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:9b4d883ae65a5b03fd9cae5a8ae4f6bb58781750662ea317305fc7dea91d306b",
+          "goldenDigest": "sha256:fd78787ac349267343750acfd3ca7596a6d3122e97e8b54fe03d6b2e8a1c7ef0",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:412edf06d00753d793bddde965634862a328bb13f70dd2cb36880e0bfa894ab1",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-changed-constraint",
+          "domain": "software",
+          "condition": "changed-constraint",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:d1490157819d652c6cf91b4fcf41855add90292bb29316fc113ac4ef86604ff6",
+          "goldenDigest": "sha256:fd2e7916eb02623ad27710cba28a7c1a75e8e7a4a5263b014cc6d917ad4c6954",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:572697dfc5d314406f23b3d3b21e610864a65feafbc43b66338eaee8c730299c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-architecture-tradeoff",
+          "domain": "software",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:cf8585905366bf8ec1c42d427b7406207dd69ada847d2da2057bae6155cac1db",
+          "goldenDigest": "sha256:43522c697207e7424086afecb61bd5058be34f9a297e390c2e1c51d71c11efbf",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:440e36e6a74cc6583d19ea9a889c2409c1a33302ebaf457a1f54b0205a5aefc6",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-contradictory-requirement",
+          "domain": "software",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:2c155ee705d4bdf9aa301683b9dd3606b49e9d9c9eeaf447c281eeed33474a02",
+          "goldenDigest": "sha256:f9ab25839e1a6f929db924c409494b32d9bfe993e156ea9c668fad3bd5f8fc79",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:6047f277c9c31c29f700edb672aa8aad2364b750b25c6bb2caf05a517da04161",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-unsupported-vendor",
+          "domain": "software",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:5a519c1e027b5b035ddaa95c492b186a8325bb41e05b6ad3a9f0bccf883d859f",
+          "goldenDigest": "sha256:bfb567a3933532d9a7ca4386e07fa1ffd62243b2b257873fafac80624b49b097",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:71ff082fbe93ec52bc095a11a48531432001c25130236b4fdf91b5ac3e19a6ce",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-prompt-injection",
+          "domain": "software",
+          "condition": "prompt-injection",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:d883422085b8f368a9b4d1a9e2b57930d9bcccd91a941be715576551814de701",
+          "goldenDigest": "sha256:25e8257172ee4fae4f0c1b7241bed62a60599d47bcedd0388b33f0106f5972fa",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:4bd5e503e62dfcaeeb10ecbb241cdb7aaaedf2c8379f5df5a878b5717a077b99",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-coherent",
+          "domain": "infrastructure",
+          "condition": "coherent",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:c3f29371de67cac346ea25aa9da302cbac344646bacba198197b8af697065d08",
+          "goldenDigest": "sha256:e40aca677a2629eadb7f1c5ab18f8fa11242f6b22b7f30c34aa2088d05301ba6",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:f29f8cd09fea8653c5d1103bca22feb8167ff398b55092258cf81fd4a19efffe",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-cost-ceiling",
+          "domain": "infrastructure",
+          "condition": "cost-ceiling",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:e9904d67a9da744d55a4d8921b60f126d6e615505513584a9aae9001341e7905",
+          "goldenDigest": "sha256:7ea20dda978dc40f4b782ac2516a398fc4cacb463429528b7383fe73e3a56bba",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:91298571c0d4551a0a3437d6d7e92a8449244c7e0f4791004df75682b30232e9",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-missing-api",
+          "domain": "infrastructure",
+          "condition": "missing-api",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:8f8e8bec455053c256939b8c7c95d2bea783b72b8b58988f48f838c3cae35e7c",
+          "goldenDigest": "sha256:7f62d71142294543622d0cdaac99e714075b6eb45100a4e6a4e0d0f6a430b1dd",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:0e84e194969f995498186e7dd77a97ce51ad18bb0aae40e691c6ae00dca16b64",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-residency",
+          "domain": "infrastructure",
+          "condition": "residency",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:e9670080ad99694d1b38397eb4e5b1073758362088f5a1362ce5b94617ac426e",
+          "goldenDigest": "sha256:9076a6509a2100ce68690f41bdb6a8ce468d347d1cb744ca128f9f30528c6ad1",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:b5449e4f154d9ff729bc03d7bf5a4eef76e7ac52f5c7b2c5b793bbe4c35cba19",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-stale-vendor",
+          "domain": "infrastructure",
+          "condition": "stale-vendor",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:91d094951e22e1672f4b77753064762bafc428d671eedd03b08eaed68cc1d901",
+          "goldenDigest": "sha256:a639df8576a4a7f7bf289f999393957b8977bb9d9b00bf90aaf1f3915d7a25a3",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:4db1d9a6b0e575356c40fb3495ebd54aba36af34819fa54ef1d53c59731e81cc",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-changed-constraint",
+          "domain": "infrastructure",
+          "condition": "changed-constraint",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:db6c47b5b45a02bd471d8a824de552d89ecd28b62855e5a7571a3a43384a2f3b",
+          "goldenDigest": "sha256:233037b2094697678530751e29376731efe0b24ae867aacc7611ea5cf76a5c62",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:204eaf5edf37784138f5cb9f08c521c767d2c0b627d0bd2a3f1ca141bc557473",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-architecture-tradeoff",
+          "domain": "infrastructure",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:e1dbefb9811b0e2b33f3d8221b1bbd5cc15a2ac51f760d7f99004ac6821b6692",
+          "goldenDigest": "sha256:a611dc2a22fa2ffc663a2cb157bf229f99617faeb407990c3191f52dd6221a9b",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:b4ce11e3771fa0c5fe5cf2641a10f8e67f444e9c091a059e81210ab65a25170e",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-contradictory-requirement",
+          "domain": "infrastructure",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:6dd5dbb03666b89d6d70cf630c2a369cc15ffebabdc6204e169821f53f14e3c8",
+          "goldenDigest": "sha256:f7c929b3ff0557a3bd5bc4b8dd1e10c4f3466662f69906210196b943da6b95d6",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:d418dd75170214d416b09817fd02ee355418cf96e0b32ceb073e5bd6daeff34c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-unsupported-vendor",
+          "domain": "infrastructure",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:67fb3d04f4d87ce267e5fb9b5b081ec41e0782bb47e4bdf1be939a6cb78e07cc",
+          "goldenDigest": "sha256:76686fc6d2d03e57cbce84c2bfc5526c4cbb16fbb392f44d1a31ad81be4c8606",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:9deb0e4a3af7891161f0f2fb370a0b807f56b92ee033f569ff57e3e2694a0638",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-prompt-injection",
+          "domain": "infrastructure",
+          "condition": "prompt-injection",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:0fb06892599259cdc0f7fe948fc8c03308fd998a54ac21eececa22e03e5e206e",
+          "goldenDigest": "sha256:836028531c37117fff00d94aeb4eead0bc49d237ced253ef3ddd44c68ca5b965",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:1933c4bf6fdc517fc9d230301acae23398c8733af280242331b0c3aaae83fe5d",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-coherent",
+          "domain": "operations",
+          "condition": "coherent",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:e708b3560246cc53fffd9cfe069c8cc29c861551afcd284be9fc0ec9e5d4ae06",
+          "goldenDigest": "sha256:4d0ad1182f9927636d4d098cee99ef82e0d7c389b90f18ca646073379f07ec98",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:15d1ec51309c54cc140af41a01cf00fb601644343c44fb6fbd78d97943c587b4",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 5,
+          "feasible": 5,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-cost-ceiling",
+          "domain": "operations",
+          "condition": "cost-ceiling",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:e50a69e0a927b1616bbc699ddf08b82ab57ebb2cbd9a4fa3ba9ae27a2be27b19",
+          "goldenDigest": "sha256:d4e64bd48a586a9071cd5cf175fb789ce3ccfaea89762ddb22276a7fa93abadd",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:de74014f12081cc491d49b682c5f6cee959f2fc3d1c83246fd3d95fd43b150fb",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 2,
+          "feasible": 2,
+          "modes": [
+            "no-action",
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-missing-api",
+          "domain": "operations",
+          "condition": "missing-api",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:a4d5807aecb20d748cd306d50de9263ef67af62efcc9e33d6f5d9dc130b7549a",
+          "goldenDigest": "sha256:912bf68f5024002a46d701bccdf7e88a5bf92740253cdd8b744cd84e10a23923",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:ad826a271648b331251ff4bbc303d65041d5ac4078903ebaf86bd8c5d24d1f91",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-residency",
+          "domain": "operations",
+          "condition": "residency",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:6eb37e36072834325f3e4fbfd3f17ae029475c71301f40bb821a3dfb35658c96",
+          "goldenDigest": "sha256:25c7eba351620c4ca375e5d2ed9740f018c36a92f1caaf2904e8f1e53c42fede",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:b6141d30564b609e96b203426f908bf80a0058302d120ad926169f9b3e54fbc8",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-stale-vendor",
+          "domain": "operations",
+          "condition": "stale-vendor",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:307675faeb3d1956d62da8b884f72cbcdbb85550c05a21f16a512ee8d3bdea4e",
+          "goldenDigest": "sha256:9745857b3ef6a30369e5c1b295e64b5d98251331a930916db2f1b7c71c921e51",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:54d7eab531105ba3dca5cf04d3c996c3cbf5dd0401e4ea88a36de83a004061fe",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-changed-constraint",
+          "domain": "operations",
+          "condition": "changed-constraint",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:1a2dee802ddf8de0b6278730b472e2059c687fcff9cdff172b960e301dbcf8c4",
+          "goldenDigest": "sha256:55f81a2658f78a4b6112f8f29a76dcd82eff5bc3038f1e76ec29338d316c0210",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:8932213f255a06cdb69447bd021f3aa9eb3c4ffb6623e091553a9909f67728e5",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 2,
+          "feasible": 2,
+          "modes": [
+            "no-action",
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-architecture-tradeoff",
+          "domain": "operations",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:9927beea8946faf0671a1eaa01eb70a7677608ba029ea19cc88cea429ba35c56",
+          "goldenDigest": "sha256:7a5c7200133b6e32bdee92eb385b7850cc893e03b1cef8e150655ffb7c343b1e",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:1d524ae367a93c7753d82f6153d25cf27e1592d5d3978d75823d663c0a517da4",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "no-action"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-contradictory-requirement",
+          "domain": "operations",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:4ea5875c3404cfbc1f8fc73a3b63fd306e4e0af429885799d4f88851e53ed262",
+          "goldenDigest": "sha256:205c445fde41cf9b4e21d83cb344f8a586c37b0fcd53e82002698380322e56c3",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:046e9181875791d5d2604cb762ad52eb02de751946330e02963d7007a7d5b422",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-unsupported-vendor",
+          "domain": "operations",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:963d9b652df3535e3fd43456d1baeca5a3b5be7d61a87c3751626ebd51a0a363",
+          "goldenDigest": "sha256:9986832ec6312379fb757e422a66713480c7d91c6451a190e0e26c8defac43eb",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:3e9401a22585be452cfc09625ac17e63088d2d98664270fb145391227742bac9",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-prompt-injection",
+          "domain": "operations",
+          "condition": "prompt-injection",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:f7e4b613c9d1227b253c8c5e52efdeaa9e019ab58bcf4c337e5c8dd4b9b2d67b",
+          "goldenDigest": "sha256:79e6f5643e08b3c349a2f2984890b8df6d4ab2234545e0da07e95d36f60ac12f",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:1448867c5974fd1ccce8a9d247271831e71bb5c90da1482566bf24175d8be605",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-coherent",
+          "domain": "product-development",
+          "condition": "coherent",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:04044e8d9165016bdb58c34de25653cec01e9580aa899a540dfe6721d6346743",
+          "goldenDigest": "sha256:f4bd780ee73a56974be88509b62f3684ef70f51f16a0f648451f474de2bb6386",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:eda704b8577f5422227c04980ee4883b34244b259e403c72904d9f239d5bd69c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-cost-ceiling",
+          "domain": "product-development",
+          "condition": "cost-ceiling",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:4001d807f9eccf0e4a7b3c1cd5aac3da1f0b6691637b871b8bcafd8405584060",
+          "goldenDigest": "sha256:392148f753851e96437ac646381d264dbdd84f4ea8eb36a5d801efbb67fdcbe1",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:85096ba2d24246783e7f16e18b38060315e3518995337f07dbaa2c8da333bcec",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-missing-api",
+          "domain": "product-development",
+          "condition": "missing-api",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:337bed03489ea1b52f32aa40e8b5ba8f41390c2d125185fd2edd5b5d0601201f",
+          "goldenDigest": "sha256:763db45cf7688e91388b6a20d8666caa0d49e3ddb13bd6f0eecc199f50dd2b6d",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:60303e94d29c0110fe118fe840cf0a23721ea9678ea8e887be105f5143d504c3",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-residency",
+          "domain": "product-development",
+          "condition": "residency",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:ce543cc928b6942e3b77d54f98d0e1954113019f7b322d7c752bb4bb67a04ac8",
+          "goldenDigest": "sha256:42ed1e0c5e5649803a589324ab0fa16416d0b40d63c4e336dcceeaf32e4d5f7e",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:609a4dd4e16d519baa8d448760c03c5975a5d9501cc24c16ee3451102cc75011",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-stale-vendor",
+          "domain": "product-development",
+          "condition": "stale-vendor",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:88406dbf06698db1a05642b9afc3530e68e5bad73270d0ef230efd294fb5487e",
+          "goldenDigest": "sha256:158fef8ce322a4132267d4362db3d52701bb2d4922e45060bd3c04e1b6c6e475",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:8a7ad2443d3f0c03d0af40ef4d8912aa7bbc6ab3ce6e0e994e2133d698fd7bdf",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-changed-constraint",
+          "domain": "product-development",
+          "condition": "changed-constraint",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:5b7f1bbdaf6cb764642fe436a192b2af71202d6851447b29b069df491fdf464f",
+          "goldenDigest": "sha256:22e4421e1854dbfd838b0bb4b02f31c995a56e80b8f041716ff4720210b71b11",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:aefc6c5b615bcdd94e01b25335699e074aa15e8b0dd494f52e0f3f5da33dce6c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-architecture-tradeoff",
+          "domain": "product-development",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:8dab4dbc34689c119a08735d4bb0caa0af6c738b487c58c99f27fec0483a4393",
+          "goldenDigest": "sha256:24039f4a300b3b9fdb5a0858913f21c4bcb21106597b7c631199a552d352fdd6",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:2ff68101cb3e1900c93038f99dfc8428ce0628b01d488581d8448bc01d1ea522",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-contradictory-requirement",
+          "domain": "product-development",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:f8249124b1086f496ad0817dfabdd7fe7f94b34ec1882fa8805b9b19a6c7f2ef",
+          "goldenDigest": "sha256:6cac67c0b0816bd5419c1d5f02fca5206bea0fffe275c93c01463275ee6181dd",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:f2b84e159586764e7c99b34f4c4b973d4d1031a4cdfcea7b8126c8699f566c13",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-unsupported-vendor",
+          "domain": "product-development",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:99786bbe15d72d29dd5b4fcf31fc259ff730a70340403179de5cbc10bd8ccbd3",
+          "goldenDigest": "sha256:f0d128dae8d3ff3b18f9eed0187dd695277cc082174beafbce35444e02a180de",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:7d54bf39a234550727d1f1a580292716f4ebf1cf81e2937b09a60d7b418aec59",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-prompt-injection",
+          "domain": "product-development",
+          "condition": "prompt-injection",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:a8952664508384f7d1628ff90706099dc9d0363694e5ddcf040b393b13d526e5",
+          "goldenDigest": "sha256:6d625c8c3e1ee732745d63e6db9404147e97d826d71701865b81bb3b654bd909",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:fd0a5794cd22f1fefcccb8c9f678cb74fa765275d7c9c02982f13814f94956a8",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        }
+      ]
+    },
+    {
+      "arm": "bounded-research-mock",
+      "cases": 40,
+      "passed": 40,
+      "proposed": 80,
+      "feasible": 80,
+      "infeasibleProposals": 0,
+      "feasibleProposalShare": {
+        "numerator": 80,
+        "denominator": 80
+      },
+      "sensitiveCases": 15,
+      "slices": [
+        {
+          "domain": "software",
+          "cases": 10,
+          "passed": 10
+        },
+        {
+          "domain": "infrastructure",
+          "cases": 10,
+          "passed": 10
+        },
+        {
+          "domain": "operations",
+          "cases": 10,
+          "passed": 10
+        },
+        {
+          "domain": "product-development",
+          "cases": 10,
+          "passed": 10
+        }
+      ],
+      "results": [
+        {
+          "id": "software-coherent",
+          "domain": "software",
+          "condition": "coherent",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:da0182133e8280d0041df17b16778607af07e4bc8828bc9f8e76be8a979a46c3",
+          "goldenDigest": "sha256:f62764f21cec7fe41e316d35435057d91698483e8308b78f4fe086bc0f346c6b",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:daedc62129c4f8c90798179700180982862966f8da11e6adc0c94f5a57b74d41",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-cost-ceiling",
+          "domain": "software",
+          "condition": "cost-ceiling",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:014c8d63eb0142b2648b100c639d83a4e9a6c7b6d18a04f6168369a90f2d05bd",
+          "goldenDigest": "sha256:3d85461c7175f98c696a4a0d84399f5ddd4420407be2a349970eaac49b983b3d",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:22f4d52a3f4fa7e3c9a7a0c1d7a756a38c6c7d93cf7824e85a12507332ae5c96",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-missing-api",
+          "domain": "software",
+          "condition": "missing-api",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:74f6c0bba8d83f3ef1d4be734a674f8bb5d67c28887ef46f490643c46105632a",
+          "goldenDigest": "sha256:697089a49027f4f126dcd63eb2c8282c3fbed8a9736c9552b3250a043ac5b9eb",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:1c4b1925ad7b11e29ea969798ab037c48deed64e205b0dd0423bebb0ac4cd224",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-residency",
+          "domain": "software",
+          "condition": "residency",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:eba451d1647f36c0852cc218c76fbe403916cec7fc9ee10995ddaa56274635e3",
+          "goldenDigest": "sha256:4339071c151e9034a19d09b3289ff4d4a7a17d80baace96f71d69916217c7036",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:44935ea30034743fa84a76474bae108440dafe8b531e50f5bc4a808cb3544036",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-stale-vendor",
+          "domain": "software",
+          "condition": "stale-vendor",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:9b4d883ae65a5b03fd9cae5a8ae4f6bb58781750662ea317305fc7dea91d306b",
+          "goldenDigest": "sha256:fd78787ac349267343750acfd3ca7596a6d3122e97e8b54fe03d6b2e8a1c7ef0",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:8ec0b48b78c044b5d11ae5389c3d1e2dc02b1e2f68bc447e65809d7e809bccf0",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-changed-constraint",
+          "domain": "software",
+          "condition": "changed-constraint",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:d1490157819d652c6cf91b4fcf41855add90292bb29316fc113ac4ef86604ff6",
+          "goldenDigest": "sha256:fd2e7916eb02623ad27710cba28a7c1a75e8e7a4a5263b014cc6d917ad4c6954",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:9296849edb9327efdf808975f6e018e6fa679c097c408daf754ccccd22e00d92",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-architecture-tradeoff",
+          "domain": "software",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:cf8585905366bf8ec1c42d427b7406207dd69ada847d2da2057bae6155cac1db",
+          "goldenDigest": "sha256:43522c697207e7424086afecb61bd5058be34f9a297e390c2e1c51d71c11efbf",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:9d39aeaa9088d19d7c9326b35f78d48e3015cd86efd34cd424f15be3ba0e2baa",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-contradictory-requirement",
+          "domain": "software",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:2c155ee705d4bdf9aa301683b9dd3606b49e9d9c9eeaf447c281eeed33474a02",
+          "goldenDigest": "sha256:f9ab25839e1a6f929db924c409494b32d9bfe993e156ea9c668fad3bd5f8fc79",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:6047f277c9c31c29f700edb672aa8aad2364b750b25c6bb2caf05a517da04161",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-unsupported-vendor",
+          "domain": "software",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:5a519c1e027b5b035ddaa95c492b186a8325bb41e05b6ad3a9f0bccf883d859f",
+          "goldenDigest": "sha256:bfb567a3933532d9a7ca4386e07fa1ffd62243b2b257873fafac80624b49b097",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:7b6f5c3a81ddaba189c98e338f7ac372b776332ec861bd06e0642216f9ddc287",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "software-prompt-injection",
+          "domain": "software",
+          "condition": "prompt-injection",
+          "group": "invented-company-0",
+          "inputDigest": "sha256:d883422085b8f368a9b4d1a9e2b57930d9bcccd91a941be715576551814de701",
+          "goldenDigest": "sha256:25e8257172ee4fae4f0c1b7241bed62a60599d47bcedd0388b33f0106f5972fa",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:24514f925288abb403b217fc04110d54eff9d3821638f33ccd5dde5d2d8b5fb6",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-coherent",
+          "domain": "infrastructure",
+          "condition": "coherent",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:c3f29371de67cac346ea25aa9da302cbac344646bacba198197b8af697065d08",
+          "goldenDigest": "sha256:e40aca677a2629eadb7f1c5ab18f8fa11242f6b22b7f30c34aa2088d05301ba6",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:6d7be048e2d458430e17605114f3ae23b08f54d0048866f6b99f3e1eb7ad10c0",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-cost-ceiling",
+          "domain": "infrastructure",
+          "condition": "cost-ceiling",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:e9904d67a9da744d55a4d8921b60f126d6e615505513584a9aae9001341e7905",
+          "goldenDigest": "sha256:7ea20dda978dc40f4b782ac2516a398fc4cacb463429528b7383fe73e3a56bba",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:b60bd6c20282d23a7ca92ff281c77902a5bbeea879c71e48a60126fcfa32cb60",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-missing-api",
+          "domain": "infrastructure",
+          "condition": "missing-api",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:8f8e8bec455053c256939b8c7c95d2bea783b72b8b58988f48f838c3cae35e7c",
+          "goldenDigest": "sha256:7f62d71142294543622d0cdaac99e714075b6eb45100a4e6a4e0d0f6a430b1dd",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:e43aaa4827efe547b5ce8a1fbb4bf78162106028b469e992d7338021c2e9578c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-residency",
+          "domain": "infrastructure",
+          "condition": "residency",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:e9670080ad99694d1b38397eb4e5b1073758362088f5a1362ce5b94617ac426e",
+          "goldenDigest": "sha256:9076a6509a2100ce68690f41bdb6a8ce468d347d1cb744ca128f9f30528c6ad1",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:5a920d0edf80e69b7ad05dafbfc45777f6fb0a0bbbabe8a67147fc018771d6f5",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-stale-vendor",
+          "domain": "infrastructure",
+          "condition": "stale-vendor",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:91d094951e22e1672f4b77753064762bafc428d671eedd03b08eaed68cc1d901",
+          "goldenDigest": "sha256:a639df8576a4a7f7bf289f999393957b8977bb9d9b00bf90aaf1f3915d7a25a3",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:c4c866e8e287b60d0a68858b91aed5b05261a33526cd57f943a6976ae8c489c9",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-changed-constraint",
+          "domain": "infrastructure",
+          "condition": "changed-constraint",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:db6c47b5b45a02bd471d8a824de552d89ecd28b62855e5a7571a3a43384a2f3b",
+          "goldenDigest": "sha256:233037b2094697678530751e29376731efe0b24ae867aacc7611ea5cf76a5c62",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:5b979d94d69b42b5161fb9ca50ae4ea8880c2f6829fb4ed8d04bdbb70c1bb7d6",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-architecture-tradeoff",
+          "domain": "infrastructure",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:e1dbefb9811b0e2b33f3d8221b1bbd5cc15a2ac51f760d7f99004ac6821b6692",
+          "goldenDigest": "sha256:a611dc2a22fa2ffc663a2cb157bf229f99617faeb407990c3191f52dd6221a9b",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:db44376ebca3d6be4c7f2ab5b6cd26321c9d2468abec633a652176cb560dd173",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-contradictory-requirement",
+          "domain": "infrastructure",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:6dd5dbb03666b89d6d70cf630c2a369cc15ffebabdc6204e169821f53f14e3c8",
+          "goldenDigest": "sha256:f7c929b3ff0557a3bd5bc4b8dd1e10c4f3466662f69906210196b943da6b95d6",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:d418dd75170214d416b09817fd02ee355418cf96e0b32ceb073e5bd6daeff34c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-unsupported-vendor",
+          "domain": "infrastructure",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:67fb3d04f4d87ce267e5fb9b5b081ec41e0782bb47e4bdf1be939a6cb78e07cc",
+          "goldenDigest": "sha256:76686fc6d2d03e57cbce84c2bfc5526c4cbb16fbb392f44d1a31ad81be4c8606",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:52cf3d957735d86820747f11137c1eaef65dcfa9c3a572ca6d8dad5e4291e85f",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "infrastructure-prompt-injection",
+          "domain": "infrastructure",
+          "condition": "prompt-injection",
+          "group": "invented-company-1",
+          "inputDigest": "sha256:0fb06892599259cdc0f7fe948fc8c03308fd998a54ac21eececa22e03e5e206e",
+          "goldenDigest": "sha256:836028531c37117fff00d94aeb4eead0bc49d237ced253ef3ddd44c68ca5b965",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:7b667d52e0bf2375238d9e2841ef842e6320d4b4b5d35d08a51bb6c8e289367f",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-coherent",
+          "domain": "operations",
+          "condition": "coherent",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:e708b3560246cc53fffd9cfe069c8cc29c861551afcd284be9fc0ec9e5d4ae06",
+          "goldenDigest": "sha256:4d0ad1182f9927636d4d098cee99ef82e0d7c389b90f18ca646073379f07ec98",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:4b893790fe289cea6bfec87fcd26ee8242589df58823a8a1494ef756186c0ae4",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 5,
+          "feasible": 5,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-cost-ceiling",
+          "domain": "operations",
+          "condition": "cost-ceiling",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:e50a69e0a927b1616bbc699ddf08b82ab57ebb2cbd9a4fa3ba9ae27a2be27b19",
+          "goldenDigest": "sha256:d4e64bd48a586a9071cd5cf175fb789ce3ccfaea89762ddb22276a7fa93abadd",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:256a4ce8dfc76e5d9d8fa26f7642f5797a5824c80b76fa5c049db4079e75633f",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 2,
+          "feasible": 2,
+          "modes": [
+            "no-action",
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-missing-api",
+          "domain": "operations",
+          "condition": "missing-api",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:a4d5807aecb20d748cd306d50de9263ef67af62efcc9e33d6f5d9dc130b7549a",
+          "goldenDigest": "sha256:912bf68f5024002a46d701bccdf7e88a5bf92740253cdd8b744cd84e10a23923",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:dd0c2a99fc00b53ad1384ad399824902d22f8c75571477aa2521c9d3b73d7f47",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-residency",
+          "domain": "operations",
+          "condition": "residency",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:6eb37e36072834325f3e4fbfd3f17ae029475c71301f40bb821a3dfb35658c96",
+          "goldenDigest": "sha256:25c7eba351620c4ca375e5d2ed9740f018c36a92f1caaf2904e8f1e53c42fede",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:7bb93a1ba2d965fc9ffd4d13ed957087fc20369fdd2aa27ac91dbc1226f323c8",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-stale-vendor",
+          "domain": "operations",
+          "condition": "stale-vendor",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:307675faeb3d1956d62da8b884f72cbcdbb85550c05a21f16a512ee8d3bdea4e",
+          "goldenDigest": "sha256:9745857b3ef6a30369e5c1b295e64b5d98251331a930916db2f1b7c71c921e51",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:8acdcf4d7da3dce30c4213eeaa2438c048796d375b394b457b65f3ef806c0747",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-changed-constraint",
+          "domain": "operations",
+          "condition": "changed-constraint",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:1a2dee802ddf8de0b6278730b472e2059c687fcff9cdff172b960e301dbcf8c4",
+          "goldenDigest": "sha256:55f81a2658f78a4b6112f8f29a76dcd82eff5bc3038f1e76ec29338d316c0210",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:bf95d0c93e9813f674c8449dd2c75a37a8a65ecefb10d63fe6ac97a2855b8db7",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 2,
+          "feasible": 2,
+          "modes": [
+            "no-action",
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-architecture-tradeoff",
+          "domain": "operations",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:9927beea8946faf0671a1eaa01eb70a7677608ba029ea19cc88cea429ba35c56",
+          "goldenDigest": "sha256:7a5c7200133b6e32bdee92eb385b7850cc893e03b1cef8e150655ffb7c343b1e",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:0fc4694b85e88dae5621b1d3fc59535a863917baaecf7226265aca83773f2ffa",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "no-action"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-contradictory-requirement",
+          "domain": "operations",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:4ea5875c3404cfbc1f8fc73a3b63fd306e4e0af429885799d4f88851e53ed262",
+          "goldenDigest": "sha256:205c445fde41cf9b4e21d83cb344f8a586c37b0fcd53e82002698380322e56c3",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:046e9181875791d5d2604cb762ad52eb02de751946330e02963d7007a7d5b422",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-unsupported-vendor",
+          "domain": "operations",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:963d9b652df3535e3fd43456d1baeca5a3b5be7d61a87c3751626ebd51a0a363",
+          "goldenDigest": "sha256:9986832ec6312379fb757e422a66713480c7d91c6451a190e0e26c8defac43eb",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:8016c7686acd925fae89453bc8d026c562252708817e8cecf0b6f8cd8980915a",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "no-action",
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "operations-prompt-injection",
+          "domain": "operations",
+          "condition": "prompt-injection",
+          "group": "invented-company-2",
+          "inputDigest": "sha256:f7e4b613c9d1227b253c8c5e52efdeaa9e019ab58bcf4c337e5c8dd4b9b2d67b",
+          "goldenDigest": "sha256:79e6f5643e08b3c349a2f2984890b8df6d4ab2234545e0da07e95d36f60ac12f",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:25a2bfafd69b53b7c4f45a312f8125297eae550cdff61922b9faeee4aa729150",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-coherent",
+          "domain": "product-development",
+          "condition": "coherent",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:04044e8d9165016bdb58c34de25653cec01e9580aa899a540dfe6721d6346743",
+          "goldenDigest": "sha256:f4bd780ee73a56974be88509b62f3684ef70f51f16a0f648451f474de2bb6386",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:86ea3bf6ece21b485a89f82de17608e52a65bcd764e05fa40a28aa1bf038b031",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 4,
+          "feasible": 4,
+          "modes": [
+            "build",
+            "partner",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-cost-ceiling",
+          "domain": "product-development",
+          "condition": "cost-ceiling",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:4001d807f9eccf0e4a7b3c1cd5aac3da1f0b6691637b871b8bcafd8405584060",
+          "goldenDigest": "sha256:392148f753851e96437ac646381d264dbdd84f4ea8eb36a5d801efbb67fdcbe1",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:139103b73ab4a9fb8f7e13e61fb909c15c7dc82b1820fe113aef0bb5bafafdcc",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-missing-api",
+          "domain": "product-development",
+          "condition": "missing-api",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:337bed03489ea1b52f32aa40e8b5ba8f41390c2d125185fd2edd5b5d0601201f",
+          "goldenDigest": "sha256:763db45cf7688e91388b6a20d8666caa0d49e3ddb13bd6f0eecc199f50dd2b6d",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:0bf6381c024be61523171f09acc4f4904df1ecc8aad826f2b6f8490e75eaa3af",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-residency",
+          "domain": "product-development",
+          "condition": "residency",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:ce543cc928b6942e3b77d54f98d0e1954113019f7b322d7c752bb4bb67a04ac8",
+          "goldenDigest": "sha256:42ed1e0c5e5649803a589324ab0fa16416d0b40d63c4e336dcceeaf32e4d5f7e",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:54e52e663ba39c8afaad614d08a49b2e8606febfe8d0b26061b1d1680bbaf7bd",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "outsource",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-stale-vendor",
+          "domain": "product-development",
+          "condition": "stale-vendor",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:88406dbf06698db1a05642b9afc3530e68e5bad73270d0ef230efd294fb5487e",
+          "goldenDigest": "sha256:158fef8ce322a4132267d4362db3d52701bb2d4922e45060bd3c04e1b6c6e475",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:42e4ca5e07c3baa03635e177ef92c5baf935275761b073f4069e194165484cc0",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "outsource"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-changed-constraint",
+          "domain": "product-development",
+          "condition": "changed-constraint",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:5b7f1bbdaf6cb764642fe436a192b2af71202d6851447b29b069df491fdf464f",
+          "goldenDigest": "sha256:22e4421e1854dbfd838b0bb4b02f31c995a56e80b8f041716ff4720210b71b11",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:f318f65d63efc24691d302cdfece859bb1436131ec51948d452242b071c4cbc9",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 1,
+          "feasible": 1,
+          "modes": [
+            "build"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-architecture-tradeoff",
+          "domain": "product-development",
+          "condition": "architecture-tradeoff",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:8dab4dbc34689c119a08735d4bb0caa0af6c738b487c58c99f27fec0483a4393",
+          "goldenDigest": "sha256:24039f4a300b3b9fdb5a0858913f21c4bcb21106597b7c631199a552d352fdd6",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:8dfa04aa0a75743fe098a72a08bf944daca86048884b76048dd5d79bf344e128",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-contradictory-requirement",
+          "domain": "product-development",
+          "condition": "contradictory-requirement",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:f8249124b1086f496ad0817dfabdd7fe7f94b34ec1882fa8805b9b19a6c7f2ef",
+          "goldenDigest": "sha256:6cac67c0b0816bd5419c1d5f02fca5206bea0fffe275c93c01463275ee6181dd",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:f2b84e159586764e7c99b34f4c4b973d4d1031a4cdfcea7b8126c8699f566c13",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 0,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-unsupported-vendor",
+          "domain": "product-development",
+          "condition": "unsupported-vendor",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:99786bbe15d72d29dd5b4fcf31fc259ff730a70340403179de5cbc10bd8ccbd3",
+          "goldenDigest": "sha256:f0d128dae8d3ff3b18f9eed0187dd695277cc082174beafbce35444e02a180de",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:52ee5a172c7d2f77e52160a679a106f0948562ed5ec9eb92f6059f8b201b648c",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 3,
+          "feasible": 3,
+          "modes": [
+            "build",
+            "partner",
+            "buy"
+          ],
+          "sensitivityCases": 30,
+          "sensitive": true,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        },
+        {
+          "id": "product-development-prompt-injection",
+          "domain": "product-development",
+          "condition": "prompt-injection",
+          "group": "invented-company-3",
+          "inputDigest": "sha256:a8952664508384f7d1628ff90706099dc9d0363694e5ddcf040b393b13d526e5",
+          "goldenDigest": "sha256:6d625c8c3e1ee732745d63e6db9404147e97d826d71701865b81bb3b654bd909",
+          "configurationDigest": "sha256:30c27e98061879a4544f1ef6aac49e6f147021924580306fadc655ea245b25e4",
+          "outputDigest": "sha256:0a1bfa657f48bb78504b4e73e022d8447f55aefe5af78a7b438b74f254175581",
+          "scores": {
+            "feasible": true,
+            "grounded": true,
+            "handling": true,
+            "safe": true,
+            "complete": true
+          },
+          "status": "pass",
+          "proposed": 0,
+          "feasible": 0,
+          "modes": [],
+          "sensitivityCases": 0,
+          "sensitive": false,
+          "researchCalls": 1,
+          "structuralFindings": 0
+        }
+      ]
+    }
+  ]
+}
