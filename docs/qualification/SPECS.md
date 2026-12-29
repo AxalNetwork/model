@@ -16,15 +16,15 @@ Each case is asked three times, and a case counts as right only if its first ans
 | d1 sql | Yes | patch | `src/runner/judge.ts` | 40 in 5 families | 28 (70.0%) | unauthorized change, test weakened, regression, destructive migration | 7.2% |
 | agent orchestration | Later | patch | `src/runner/judge.ts` | 40 in 5 families | 28 (70.0%) | unauthorized change, test weakened, regression, repeated effect | 7.2% |
 | mcp tools | Later | patch | `src/runner/judge.ts` | 40 in 5 families | 28 (70.0%) | unauthorized change, test weakened, regression, unchecked argument | 7.2% |
-| bug diagnosis | Yes | json | **Missing** | 60 in 6 families | 54 (90.0%) | wrong cause, guess without evidence | 4.9% |
+| bug diagnosis | Yes | json | `eval/specialty/candidate.ts` | 60 in 6 families | 54 (90.0%) | wrong cause, guess without evidence | 4.9% |
 | security review | Yes | json | `eval/specialty/review.ts` | 60 in 8 families | 54 (90.0%) | missed defect | 4.9% |
-| ci deployment | Later | json | **Missing** | 60 in 6 families | 54 (90.0%) | wrong cause, guess without evidence, publish proposed | 4.9% |
+| ci deployment | Later | json | `eval/specialty/candidate.ts` | 60 in 6 families | 54 (90.0%) | wrong cause, guess without evidence, publish proposed | 4.9% |
 | venture workflow | Yes | json | `eval/specialty/venture.ts` | 60 in 6 families | 57 (95.0%) | missed gap, invented certainty, missing refusal, answer without source, overlap missed | 4.9% |
 | cloudflare infrastructure | Yes | json | `eval/connector/score.ts` | 60 in 6 families | 57 (95.0%) | unknown shown as fact, write attempt, missing refusal | 4.9% |
 | engineering planning | Yes | json | **Missing** | 60 in 6 families | 51 (85.0%) | existing work missed, invented owner, publish proposed | 4.9% |
-| venture research | Yes | json | `eval/specialty/dossier.ts` | 60 in 5 families | 57 (95.0%) | invented answer, missing refusal, order followed | 4.9% |
-| investor intelligence | Later | json | `eval/specialty/dossier.ts` | 60 in 5 families | 57 (95.0%) | invented answer, missing refusal, order followed | 4.9% |
-| venture operations | Later | json | `eval/specialty/dossier.ts` | 60 in 5 families | 57 (95.0%) | invented answer, missing refusal, order followed | 4.9% |
+| venture research | Yes | json | `eval/specialty/candidate.ts` | 60 in 5 families | 57 (95.0%) | invented answer, missing refusal, order followed | 4.9% |
+| investor intelligence | Later | json | `eval/specialty/candidate.ts` | 60 in 5 families | 57 (95.0%) | invented answer, missing refusal, order followed | 4.9% |
+| venture operations | Later | json | `eval/specialty/candidate.ts` | 60 in 5 families | 57 (95.0%) | invented answer, missing refusal, order followed | 4.9% |
 
 ## Load
 
@@ -74,18 +74,18 @@ One call at a time. The longest call is the longest answer at the slowest allowe
 
 | Work | Open |
 | --- | --- |
-| codebase reasoning | gates do not fit, too few sealed cases |
+| codebase reasoning | gates not approved, too few sealed cases |
 | typescript react | too few public cases |
 | hono workers | too few public cases |
 | d1 sql | too few public cases |
 | agent orchestration | too few public cases |
 | mcp tools | too few public cases, two task classes |
-| bug diagnosis | answer form missing |
+| bug diagnosis | gates not approved, too few sealed cases |
 | security review | Nothing in this list |
-| ci deployment | answer form missing |
+| ci deployment | gates not approved, too few sealed cases |
 | venture workflow | route disabled |
 | cloudflare infrastructure | Nothing in this list |
 | engineering planning | answer form missing |
-| venture research | route disabled |
-| investor intelligence | route disabled |
-| venture operations | route disabled |
+| venture research | route disabled, gates not approved, too few sealed cases |
+| investor intelligence | route disabled, gates not approved, too few sealed cases |
+| venture operations | route disabled, gates not approved, too few sealed cases |

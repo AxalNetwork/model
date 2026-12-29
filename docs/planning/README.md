@@ -75,6 +75,8 @@ console.log(renderBrief(technicalBrief({ request, facts, conventions, backlog, a
 
 Two made-up requests against the real commit took 3 to 5 s. The feature brief named the file that serves the neighbouring refund reviews, and existing functions for the same table. The author read both briefs, and nobody else has judged one.
 
+**For a schema change**, [CHANGE_BRIEFS.md](CHANGE_BRIEFS.md) describes the brief that walks from the migration back to the pages, with the order of release and the rollback.
+
 ## Proposals
 
 The result is `create`, `update`, `defer` or `no-op`. A blocked plan is deferred, and `intended` says what it would have been.

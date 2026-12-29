@@ -96,7 +96,9 @@ severity, state, confidence, resource, evidence, the time until which it holds, 
   the others, and says `soon` in the last 14 days.
 - Reports of two zones (`REPORTS_NOT_COMPARABLE`) or made with two baselines (`BASELINE_CHANGED`) are refused. Each report
   has a reference of the zone and the digest of its baseline. A report from before these fields is refused too.
-- `clean` needs a fresh report without any issue. A zone that was clean two hours ago is `unknown`.
+- When the acceptance is over and nobody could look since, the problem stays open as `unknown`, with its resource.
+- `clean` needs a fresh report without any issue. A zone that was clean two hours ago is `unknown`. `notAsked` lists the
+  controls that the baseline does not ask for, so a baseline that asks for less does not pass unnoticed.
 - `execution` is always `disabled`.
 
 Each issue lists in `action.reads` the read-only operations that answer it again. The next step is never a change.
@@ -117,6 +119,9 @@ Each issue lists in `action.reads` the read-only operations that answer it again
 | `asked_by_baseline` | The configuration is the same, and the new baseline asks for more | `plan` |
 | `hidden_by_baseline` | The configuration is the same, and the new baseline no longer asks | `ask_the_owner` |
 | `not_comparable` | The baseline and the configuration both changed, or a section is unread | `read_again` |
+
+`acceptances` says the same for each problem that was accepted before: `accepted`, `open`, `gone`, `not_answered` or
+`not_comparable`. An exception that ended is no proof that the problem is gone.
 
 A finding that is only a hint has `read_again` instead of `plan`. No change is called fixed here.
 

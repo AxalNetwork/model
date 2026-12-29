@@ -2,7 +2,7 @@ import { AxalError, digestOf, nowUtc, type Clock, type Sha256Digest } from '#sha
 import type { CandidateGrade, CandidateRun } from '../../eval/specialty/index.ts';
 import type { BenchReport } from '../models/harness.ts';
 import { writePrivate } from './files.ts';
-import { parseReadiness, resultFrom, type ReadinessInput, type ResultMeta, type ResultRef } from './readiness.ts';
+import { parseReadiness, resultFrom, type ReadinessInput, type ResultMeta, type ResultRef, type Verdict } from './readiness.ts';
 import { scorecard, type EvalPart, type Scorecard, type ScorecardInput } from './scorecard.ts';
 
 export type BundleInput = {
@@ -11,7 +11,7 @@ export type BundleInput = {
   meta: Pick<ResultMeta, 'resultId' | 'hardwareTier' | 'packDigest' | 'expiresAt' | 'producedBy' | 'controller'>;
 };
 /** The files that `import.ts` reads, made from one graded run. Nothing in them is typed by hand. */
-export type Bundle = { card: Scorecard; report: CandidateGrade['report']; trials: CandidateRun['trials']; meta: ResultMeta & { asOf: string }; result: ResultRef; digest: Sha256Digest };
+export type Bundle = { card: Scorecard; report: CandidateGrade['report']; trials: CandidateRun['trials']; meta: ResultMeta & { asOf: string }; /** Null when the general gates were used. */ verdict: Verdict | null; result: ResultRef; digest: Sha256Digest };
 
 export function bundle(o: BundleInput, clock: Clock): Bundle {
   const { run, grade } = o;
@@ -30,7 +30,11 @@ export function bundle(o: BundleInput, clock: Clock): Bundle {
   const card = scorecard({ modelId: run.model.entry.id, load: o.load, bench: o.bench, evaluation: { report: grade.report as EvalPart, origin: run.origin }, economics: { costPerAcceptedMicros, accepted: right, withheld } });
   const { decisionId, expiresAt } = run.model.entry.license;
   const meta: ResultMeta = { ...o.meta, specialty: run.specialty, runtime: { ...run.model.entry.runtime }, measuredAt: run.finishedAt, rights: decisionId === null ? null : { decisionId, expiresAt } };
-  const body = { card, report: grade.report, trials: run.trials, meta: { ...meta, asOf: nowUtc(clock) }, result: resultFrom(card, { report: grade.report, trials: run.trials }, meta) };
+  const verdict = grade.profile ? { result: grade.profile, startedAt: run.startedAt } : null;
+  // The run asks all questions once and then again. The report counts case by case, and its digest is over that order.
+  const order = new Map<string, number>(); for (const t of run.trials) if (!order.has(t.caseId)) order.set(t.caseId, order.size);
+  const trials = [...run.trials].sort((a, b) => order.get(a.caseId)! - order.get(b.caseId)! || a.repeat - b.repeat);
+  const body = { card, verdict, report: grade.report, trials, meta: { ...meta, asOf: nowUtc(clock) }, result: resultFrom(card, { report: grade.report, trials }, meta, verdict) };
   return { ...body, digest: digestOf(body) };
 }
 /** Adds the result to a snapshot. `test` is for scripted runs and `draft` for real ones; neither can be published. */
@@ -40,4 +44,5 @@ export function addToSnapshot(b: Bundle, before: ReadinessInput): ReadinessInput
 /** Writes the files into a folder that Git ignores or that lies outside the repository. Existing files stay. */
 export function writeBundle(b: Bundle, folder: string): void {
   for (const name of ['card', 'report', 'trials', 'meta'] as const) writePrivate(`${folder}/${name}.json`, b[name]);
+  if (b.verdict) writePrivate(`${folder}/verdict.json`, b.verdict);
 }

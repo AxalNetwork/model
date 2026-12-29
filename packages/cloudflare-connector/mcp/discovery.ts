@@ -20,6 +20,8 @@ export type DiscoveryLimits = {
 export type Listing =
   | { ok: true; tools: Tool[]; digest: string; nextCursor: string | null }
   | { ok: false; reason: 'CURSOR_INVALID' }
+  /** All definitions together are over what the host allows for the context of the model. */
+  | { ok: false; reason: 'TOOLS_TOO_LARGE'; tools: number; bytes: number; maxBytes: number }
   /** One definition alone is over `maxBytes`. It is named and never cut. */
   | { ok: false; reason: 'TOOL_TOO_LARGE'; tool: string; bytes: number; maxBytes: number };
 type Position = { next: string; expiresAt: number };
@@ -37,11 +39,12 @@ export class ToolLists {
   readonly #connector: Connector;
   readonly #choice: ToolChoice;
   readonly #limits: DiscoveryLimits | undefined;
+  readonly #maxToolBytes: number;
   /** A key of its own for each session. A cursor of another session, or from before a restart, does not open. */
   readonly #box = new SealedBox<Position>(randomBytes(32), 'tool list');
-  constructor(connector: Connector, choice: ToolChoice, limits?: DiscoveryLimits) {
+  constructor(connector: Connector, choice: ToolChoice, limits?: DiscoveryLimits, maxToolBytes = Infinity) {
     if (limits && !(typeof limits.clock?.nowMs === 'function' && whole(limits.maxTools, 1, 1000) && whole(limits.maxBytes, 1024, 16 * 1024 * 1024) && whole(limits.ttlMs, 1000, 3_600_000))) throw new AxalError('DISCOVERY_INVALID', 'the limits need a clock, 1 to 1,000 tools, 1 kB to 16 MB, and one second to one hour');
-    this.#connector = connector; this.#choice = choice; this.#limits = limits;
+    this.#connector = connector; this.#choice = choice; this.#limits = limits; this.#maxToolBytes = maxToolBytes;
   }
 
   /** `wrap` makes the whole response from a page, so that the limit covers what is really sent. */
@@ -51,6 +54,8 @@ export class ToolLists {
     // Without pages there was never a cursor, so none can be right.
     if (cursor !== undefined && (!limits || typeof cursor !== 'string' || cursor.length > MAX_CURSOR)) return invalid;
     const tools = toolsOf(this.#connector, this.#choice);
+    const bytes = this.#maxToolBytes === Infinity ? 0 : bytesOf(tools);
+    if (bytes > this.#maxToolBytes) return { ok: false, reason: 'TOOLS_TOO_LARGE', tools: tools.length, bytes, maxBytes: this.#maxToolBytes };
     const digest = digestOf(tools);
     if (!limits) return { ok: true, tools, digest, nextCursor: null };
 

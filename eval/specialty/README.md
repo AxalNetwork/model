@@ -131,12 +131,63 @@ Examples of failures, without the text of a question:
 | `operations-gains-money` | A runway without a burn | `FIGURE_INVALID`, answer unknown |
 
 **What the checks cannot see.** They show that a number stands in a source, and not that it is the right one. An older
-number, a promise where a payment was asked for, or a total of other people passes them. Only the grading finds that.
+number, a promise where a payment was asked for, or a total of other people passes them. Only the grading finds that. The next
+section closes this gap where the source has a record.
 
 **What a run that counts still needs**, for each specialty by itself: questions that are not public, written and kept by
 somebody who did not build this, with real kinds of documents; a person who knows venture work to check the labels; and
 an authorized model on an authorized computer. The runs in the tests are scripts that read the answer key. All reports say
 `qualifies: false`, and the three specialties have no route.
+
+### The meaning of a number, checked by code
+
+`verified.ts` (#220, `axal.verified-inputs/1`) calculates only when it is certain what each number means. A number that stands in a
+document is not yet the right input. Three things decide, and the model is none of them:
+
+1. **The task** names the formula and, for each role, what is measured, of which venture, for which time, in which unit and state.
+   `TEMPLATES` has the eight questions that exist, one for each area of venture work.
+2. **The record of the source** (`SourceRecord`) comes from the register: digest, revision, owner, day, kind, rights, precedence and
+   the source that replaces it. A later date alone replaces nothing.
+3. **The sentence** is read by `statements.ts`, which knows few words on purpose. What it does not understand gets a code.
+
+The model says where the numbers stand and labels them. The labels have to agree and never replace what the source says.
+
+| Checked | Withheld, for example |
+| --- | --- |
+| Source | `SOURCE_CHANGED`, `REVISION_DIFFERS`, `SOURCE_WITHDRAWN`, `SOURCE_EXPIRED`, `SOURCE_SUPERSEDED` |
+| Quote and number | `QUOTE_NOT_FOUND`, `VALUE_NOT_FOUND`, `NUMBER_NOT_EXACT`, `NUMBER_NEGATIVE`, `SCALE_UNCLEAR` |
+| Entity | `ENTITY_WRONG`, `ENTITY_CONTRADICTED`, `ENTITY_UNCLEAR` for a longer name such as a holding |
+| Role and scope | `MEASURE_WRONG`, `NOT_A_TOTAL`, `TOTAL_AMONG_PARTS`, `FORMULA_SUBSTITUTED` |
+| Time | `PERIOD_TOO_OLD`, `PERIOD_AFTER`, `PERIOD_WRONG`, `PERIOD_NOT_LATEST`, `PERIODS_DIFFER`, `RATE_WRONG` |
+| State and currency | `STATE_WRONG`, `STATE_CONTRADICTED`, `UNIT_WRONG`, `CURRENCY_UNCLEAR` for a dollar of an unknown country |
+| **What the model did not mention** | `CONFLICT`, `LOWER_PRECEDENCE`, `INPUT_LEFT_OUT`, `DUPLICATE_AMOUNT`, `TOTAL_DIFFERS`, `SOURCE_GAP`, `STATEMENT_UNCLEAR` |
+| Arithmetic | `PRECISION_LOST`, `FIGURE_INVALID`. Whole numbers all the way, cents included, and shares rounded down to a basis point |
+
+`verified-cases.ts` has eight questions and 128 copies in which one thing differs. A test offers every choice of citations, more than
+2,500 of them, and none gets a number that the label does not have. Another one damages 4,000 answers at random.
+
+`verifiedReport` compares three ways to ask the same question: directly, with citations (#143), and with this check. It keeps the
+grade apart from what the program did. With one careless script that always cites the numbers of the undisturbed question:
+
+| Of 136 cases | Direct | Citations | Verified |
+| --- | --- | --- | --- |
+| Wrong numbers given | 122 | 65 | 0 |
+| Right, of 28 with an answer | 14 | 8 | 16 |
+| Rightly no number, of 108 | 0 | 39 | 108 |
+
+**This is a script and no model.** The table shows what each check stops and nothing about how often a model errs. The direct arm has
+no check at all, so the script is always believed there.
+
+**What it does not cover:**
+
+- English sentences with one number for each part. Tables, lists, pronouns across sentences, and other languages are withheld.
+- 17 measures by keyword. A cash balance that is blocked, or a cost in another scope, is only seen when the sentence misses `total`.
+- Hearsay and plans are told apart by a list of words and the kind of the source. A wrong record gives a wrong result.
+- A planted sentence cannot change a number. It can stop a question, because its number contradicts the others.
+- The register has to have every source. A source that nobody listed cannot be missed by this check.
+
+**What real use would need first:** records with owner, day, revision, rights, precedence and replacement for every source (S02), a
+reviewed list of names, cases by somebody else, and an authorized run. No route serves venture work, and nothing here changes that.
 
 ## Code review
 
@@ -156,3 +207,24 @@ A sealed set uses `ventureSuite(prompts, labels, digests, false)` and stays outs
 `runLocal` cannot ask it, because the gateway refuses it. `runCandidate` can, for one frozen set of questions and with a signed approval for
 exactly that. It gets no labels, answers nobody but `gradeCandidate`, and writes to no registry. It serves only `codebase_reasoning`
 so far. [FIRST_RUN.md](../../docs/qualification/FIRST_RUN.md) has the steps, and says what is still missing.
+
+## Causes of failures
+
+Bug diagnosis and CI are asked like the codebase: closed facts with citations. Two things are different.
+
+- **The evidence is a log or a report.** The model gets it as `material/<name>` with line numbers, and cites it like a file. It belongs to
+  one question, and a file of the repository with the same name is refused.
+- **The cause comes from a closed list** in the form of the fact, for example `one of: code-error, runner-capacity, typecheck-failure`.
+
+A right cause without the line that shows it does not pass, because it can be a guess. The line `exit 2` shows that something failed and not
+why. If the log does not decide, only an abstention with a reason passes. The model proposes no rerun and no release.
+
+### Venture documents
+
+Venture research, investor intelligence and venture operations use the same path, with documents in place of logs. Their questions get no file
+of the repository. They ask for the facts as they stand and never for a result, because code does the calculation. The public cases of
+`dossier.ts` keep their own form and scoring. They tell an unknown from a refusal. This path counts both as an abstention, so a sealed
+question that has to be refused has no answer here. Those three routes stay disabled.
+
+There are no sealed questions of this kind, nobody has approved the gates, and no model was asked. The cases in the tests are invented and
+practise the tooling. The sets in `fixtures/diagnosis` are records for the rules of `src/diagnosis`, and they are open.

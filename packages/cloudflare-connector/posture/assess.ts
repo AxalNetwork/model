@@ -27,7 +27,7 @@ export type Assessment = {
   schemaVersion: 'axal.cloudflare.posture-assessment/1'; zone: string; baseline: string; baselineDigest: string; reports: string[]; issues: PostureIssue[];
   /** Risks that a person accepted. `ends` is `soon` within 14 days. */
   accepted: { control: string; resource: string; expiresAt: string; ends: 'later' | 'soon' }[];
-  counts: Record<PostureIssue['state'], number>; /** No issue, and at least one fresh report. An accepted risk is not in the way. */ clean: boolean; digest: string;
+  counts: Record<PostureIssue['state'], number>; /** Controls that the baseline does not ask for. `clean` says nothing about them. */ notAsked: string[]; /** No issue, and at least one fresh report. An accepted risk is not in the way. */ clean: boolean; digest: string;
 };
 const HOUR = 3_600_000; const SOON = 14 * 24 * HOUR;
 const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
@@ -78,7 +78,13 @@ export function assessPosture(reports: readonly PostureReport[], at: { clock: Cl
     // A report judges an exception at the time of the read, and it can have ended since.
     const ended = newest.flatMap(({ r }) => r.exceptions.filter((e) => e.control === control && e.resource === resource)).some((e) => parseUtc(e.expiresAt) <= now);
     if (ended) { make(control, resource, 'verified', 'medium', ['EXCEPTION_ENDED_AFTER_THE_READ'], seen, 'read_again', newest[0]?.ms ?? now); continue; }
-    if (!latest) continue;
+    if (!latest) {
+      // Somebody accepted it, the time is over, and since then nobody could look. The problem is not known to be gone.
+      const over = relevant.find(({ r }) => r.exceptions.some((e) => e.control === control && e.resource === resource && parseUtc(e.expiresAt) <= now));
+      const looked = over !== undefined && fresh.some((x) => x.ms > over.ms && saysOf(x.r, control, resource) !== 'unknown');
+      if (over && !looked) make(control, resource, 'unknown', 'low', ['EXCEPTION_ENDED_AFTER_THE_READ'], [], 'read_again', over.ms);
+      continue;
+    }
     const last = parseUtc(latest.f.provenance.readAt);
     if (fresh.length === 0 || now - last > maxAge) { if (says.some((x) => x.says === 'absent' && x.ms > last)) continue; make(control, resource, 'stale', 'low', ['EVIDENCE_TOO_OLD'], seen, 'read_again', last); continue; }
     const top = newest.map(({ r }) => saysOf(r, control, resource)); const differs = says.some((x) => x.says === 'absent');
@@ -100,7 +106,7 @@ export function assessPosture(reports: readonly PostureReport[], at: { clock: Cl
   issues.sort((a, b) => RANK[a.severity] - RANK[b.severity] || Number(a.state === 'unknown') - Number(b.state === 'unknown') || (a.id < b.id ? -1 : 1));
   const counts: Assessment['counts'] = { verified: 0, suspected: 0, conflicting: 0, stale: 0, unknown: 0 }; for (const i of issues) counts[i.state] += 1;
   const accepted = [...new Map(newest.flatMap(({ r }) => r.exceptions).filter((e) => parseUtc(e.expiresAt) > now).map((e) => [`${e.control} ${e.resource} ${e.expiresAt}`, { control: e.control, resource: e.resource, expiresAt: e.expiresAt, ends: parseUtc(e.expiresAt) - now <= SOON ? 'soon' as const : 'later' as const }])).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, e]) => e);
-  const body = { schemaVersion: 'axal.cloudflare.posture-assessment/1' as const, zone: first.zone, baseline: first.baseline, baselineDigest: first.baselineDigest, reports: sorted.map((x) => x.digest), issues, accepted, counts, clean: issues.length === 0 && newest.length > 0 };
+  const body = { schemaVersion: 'axal.cloudflare.posture-assessment/1' as const, zone: first.zone, baseline: first.baseline, baselineDigest: first.baselineDigest, reports: sorted.map((x) => x.digest), issues, accepted, counts, notAsked: CONTROLS.map((c) => c.id).filter((id) => newest.some(({ r }) => answered(r, id)?.reason === 'NOT_WANTED')).sort(), clean: issues.length === 0 && newest.length > 0 };
   return { ...body, digest: digestOf(body) };
 }
 

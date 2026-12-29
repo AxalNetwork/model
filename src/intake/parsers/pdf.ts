@@ -279,7 +279,7 @@ class Pdf {
     count();
     for (const x of list) {
       const n = nameOf(this.get(x));
-      if (n === 'FlateDecode' || n === 'Fl') d = inflateSync(d, { maxOutputLength: MAX_STREAM });
+      if (n === 'FlateDecode' || n === 'Fl') { try { d = inflateSync(d, { maxOutputLength: MAX_STREAM }); } catch (e) { throw new IntakeError((e as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? 'pdf: too large when expanded' : 'pdf: compressed data is damaged'); } }
       else if (n === 'ASCIIHexDecode' || n === 'AHx') d = Buffer.from(d.toString('latin1').replace(/>[\s\S]*$/, '').replace(/\s/g, ''), 'hex');
       else if (n === 'ASCII85Decode' || n === 'A85') d = ascii85(d);
       else throw new IntakeError('pdf: unsupported filter');

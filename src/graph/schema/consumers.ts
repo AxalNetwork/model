@@ -46,6 +46,21 @@ export function bindingOf(path: string, receiver: string | null, rule: DatabaseR
   return new Set(here.map((one) => one.rule)).size === 1 ? 'only' : 'unknown';
 }
 
+/**
+ * The text of a literal as the program has it: `\\'` is `'`. Every offset stays, so the other character becomes a space, on
+ * the outer side of a quote.
+ */
+export function unescape(text: string): string {
+  const quotes = new Map<string, number>();
+  return text.replace(/\\(\r\n|[\s\S])/g, (whole, one: string) => {
+    if (/[\r\n]/.test(one) || 'nrtvf0b'.includes(one)) return ' '.repeat(whole.length);
+    if (!'\'"`'.includes(one)) return one === '\\' ? ' \\' : whole;
+    const count = quotes.get(one) ?? 0;
+    quotes.set(one, count + 1);
+    return count % 2 === 0 ? ` ${one}` : `${one} `;
+  });
+}
+
 interface Piece { symbol: string; text: string; receiver: string | null; place(start: number, end: number): Span }
 /** Statements by path and blob. Most files are the same in both commits, and are read once. */
 export type Pieces = Map<string, Piece[]>;
@@ -59,7 +74,7 @@ export function consumersOf(sources: Sources, path: string, rule: DatabaseRule, 
   if (!pieces) {
     const found: (Omit<Piece, 'symbol'> & { by: number })[] = [];
     const facts = extractTypeScript(text, entry.language!, { sql: (piece) => found.push(piece) });
-    pieces = found.map(({ by, text: sql, receiver, place }) => ({ symbol: by < 0 ? path : `${path}#${facts.symbols[by]!.q}`, text: sql, receiver, place }));
+    pieces = found.map(({ by, text: sql, receiver, place }) => ({ symbol: by < 0 ? path : `${path}#${facts.symbols[by]!.q}`, text: unescape(sql), receiver, place }));
     known.set(id, pieces);
   }
   return pieces.flatMap((piece) => {
