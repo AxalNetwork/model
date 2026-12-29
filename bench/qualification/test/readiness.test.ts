@@ -146,6 +146,9 @@ test('a file with unknown fields, private values, bad times or repeated names is
     ['too many accepted', input(result({ accepted: 21 }))], ['too many results', input(r, { results: Array.from({ length: 201 }, (_, i) => result({ resultId: `r-${i}` })) })], ['nothing', null],
   ];
   for (const [name, value] of bad) assert.throws(() => parseReadiness(value), { code: 'READINESS_INVALID' }, name);
+  // As the runtimes name themselves. A refused name would keep every model of that runtime out.
+  for (const version of ['0.32.2+mlx-0.33.0', 'b1-05725e2', '0.40.26']) assert.equal(parseReadiness(input(result({ runtime: { name: 'mlx-lm', version } }))).results.length, 1, version);
+  for (const version of ['', '/opt/mlx', 'a b']) assert.throws(() => parseReadiness(input(result({ runtime: { name: 'mlx-lm', version } }))), { code: 'READINESS_INVALID' }, version);
 });
 
 const folder = mkdtempSync(join(tmpdir(), 'axal-readiness-'));

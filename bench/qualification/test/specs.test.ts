@@ -159,6 +159,9 @@ test('files that are not the pinned ones are refused, and without a decision the
   assert.deepEqual(await state({ ...good, weights: digestOf('other') }), ['files:FILES_DIFFER']);
   assert.deepEqual(await state({ ...good, weights: null }), ['files:FILES_DIFFER']);
   assert.deepEqual(await state({ ...good, template: digestOf('other') }), ['files:TEMPLATE_DIFFERS']);
+  // Nobody pinned the other files, so they do not stop a run. They go into what is signed.
+  const subject = async (config: typeof good['config']) => (await prepareMeasurement(request(), { catalogue, clock, host, files: () => Promise.resolve({ ...good, config: config! }) })).config!.subjects[0]!;
+  assert.deepEqual([(await subject(digestOf('tokenizer'))).configDigest, (await subject(null)).configDigest], [digestOf('tokenizer'), undefined]);
   let opened = 0;
   await prepareMeasurement(request({ approval: null }), { catalogue, clock, files: () => { opened++; return Promise.resolve(good); } });
   assert.equal(opened, 0);

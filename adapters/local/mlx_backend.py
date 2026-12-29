@@ -9,6 +9,14 @@ import os
 import time
 
 
+class Refused(Exception):
+    """The worker passes `code` on. The message never repeats the prompt."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.axal_code = code
+
+
 class Backend:
     def __init__(self):
         self.path = os.environ.get("AXAL_MLX_MODEL", "")
@@ -17,11 +25,14 @@ class Backend:
             raise FileNotFoundError("a local model directory is required")
         self.model = None
         self.tokenizer = None
+        self.control = ()
 
     def _load(self):
         if self.model is None:
             from mlx_lm import load
             self.model, self.tokenizer = load(self.path, trust_remote_code=False)
+            added = getattr(self.tokenizer, "added_tokens_decoder", {}).values()
+            self.control = tuple(t.content for t in added if t.special and t.content.strip())
 
     def describe(self):
         version = f"{importlib.metadata.version('mlx-lm')}+mlx-{importlib.metadata.version('mlx')}"
@@ -30,12 +41,16 @@ class Backend:
             "weightsDigest": None, "quantization": None, "locality": "local",
         }
 
-    def generate(self, params):
+    def generate(self, params, emit=None):
         import mlx.core as mx
         from mlx_lm import stream_generate
         from mlx_lm.sample_utils import make_sampler
 
         self._load()
+        # The tokenizer reads these as the frame of the conversation, wherever they stand. In a message they would
+        # let a document speak as the system.
+        if any(c in m["content"] for m in params["messages"] for c in self.control):
+            raise Refused("CONTROL_TOKEN", "a message holds a control token of this model")
         prompt = self.tokenizer.apply_chat_template(
             params["messages"], add_generation_prompt=True, tokenize=True,
             enable_thinking=bool(params.get("reasoning")),
@@ -46,7 +61,7 @@ class Backend:
         if params.get("countOnly"):
             return {**base, "usage": {"inputTokens": len(prompt), "outputTokens": 0, "measured": True}}
         if len(prompt) + limit > self.context:
-            raise ValueError("context exceeded")
+            raise Refused("CONTEXT_EXCEEDED", "the prompt and the answer do not fit")
 
         mx.random.seed(params["seed"])
         mx.reset_peak_memory()
@@ -56,6 +71,8 @@ class Backend:
             if first is None:
                 first = time.monotonic()
             parts.append(last.text)
+            if emit and last.text:
+                emit(last.text)
         if last is None or last.finish_reason not in ("stop", "length"):
             raise RuntimeError("generation ended early")
         return {

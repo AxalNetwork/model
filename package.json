@@ -28,6 +28,8 @@
     "ask": "node --disable-warning=ExperimentalWarning scripts/ask-studioos.ts",
     "ops": "node --disable-warning=ExperimentalWarning src/operations/cli.ts",
     "drills": "node --disable-warning=ExperimentalWarning drills/run.ts",
+    "first-run": "node --disable-warning=ExperimentalWarning src/operations/first-run/cli.ts",
+    "first-run:rehearse": "node --disable-warning=ExperimentalWarning test/integration/first-run-world.ts",
     "pack": "node scripts/pack.ts",
     "main-policy": "node --disable-warning=ExperimentalWarning scripts/check-main-policy.ts",
     "check": "npm run validate && npm run fixtures && npm run typecheck && npm test"

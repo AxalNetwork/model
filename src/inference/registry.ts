@@ -10,6 +10,8 @@ export type ModelEntry = {
   weightsDigest: Sha256Digest;
   quantization: string;
   templateDigest: Sha256Digest | null;
+  /** Tokenizer, architecture settings and every other file next to the weights. Needed when the runtime reports one. */
+  configDigest?: Sha256Digest;
   runtime: { name: RuntimeName; version: string };
   license: { spdx: string; evidenceDigest: Sha256Digest | null; commercialUse: 'permitted' | 'restricted' | 'unknown'; decisionId: string | null; expiresAt: string | null };
   capabilities: Capability[];
@@ -53,7 +55,7 @@ export const MODEL_ENTRY_SCHEMA = obj({
   capabilities: { type: 'array', minItems: 1, uniqueItems: true, items: { enum: [...CAPABILITIES] } },
   contextTokens: int(1), maxOutputTokens: int(0), parallel: int(1, 64), memory: obj({ peakBytes: int(0), basis: { enum: ['measured', 'projected'] } }), power: obj({ milliwatts: int(0), basis: { enum: ['measured', 'rated_maximum'] } }),
   embeddingDimensions: orNull(int(1)), rateCard: obj({ id: text, version: int(1) }),
-});
+}, { configDigest: digest });
 const entryIssues = compileSchema(MODEL_ENTRY_SCHEMA);
 const qualificationIssues = compileSchema(obj({
   id, modelId: id, modelDigest: digest, taskClass: { enum: [...TASK_CLASSES] }, hardwareProfile: id, origin: { enum: ['measured', 'synthetic'] }, verdict: { enum: ['qualified', 'rejected'] },
