@@ -1,16 +1,26 @@
+import type { Locator } from '../intake/index.ts';
 import { related, type Related } from './expand.ts';
 import { FORMS, wants } from './rank.ts';
 import { sentences, terms, type Sentence } from './text.ts';
 
+/** Part of the key of a cached answer. Raise it when a quote is chosen in another way. */
+export const QUOTES = 'quotes/2';
 export type Part = Sentence & { ok: boolean };
 export type Window = { from: number; to: number; focusFrom: number; focusTo: number };
 
 const isRow = (t: string) => t.includes(' | '), isRule = (t: string | undefined) => t !== undefined && /^\|[\s:|-]+$/.test(t);
-type Piece = { text: string; heading: readonly string[] };
-/** Whether two passages were cut from one table. The later ones carry its column names as their last heading, and the first one has them in its text. */
+type Piece = { text: string; heading: readonly string[]; locator?: Locator };
+/** Whether two passages were cut from one table. The later ones carry its column names as their last heading, and the first one has them in its text. A tab of a sheet is one table. */
 export function sameTable(a: Piece, b: Piece): boolean {
+  if (a.locator?.kind === 'range' && b.locator?.kind === 'range') return a.locator.tab === b.locator.tab;
   const [x, y] = [a, b].map((p) => { const h = p.heading.at(-1); return h !== undefined && isRow(h) ? h : null; });
   return x ? x === y || b.text.includes(x) : !!y && a.text.includes(y);
+}
+/** The column names of the table in this passage, as its other passages give them. Word files have no line under a header that would tell it from a row. */
+export function columnsOf(p: Piece, others: readonly Piece[]): string | null {
+  const own = p.heading.at(-1);
+  if (own !== undefined && isRow(own)) return null;
+  return others.map((o) => o.heading.at(-1)).find((h) => h !== undefined && isRow(h) && p.text.split('\n').includes(h)) ?? null;
 }
 /** The largest share of a question that a single table row of a passage holds. 0 without a table. */
 export function bestRow(question: string, text: string, weights: Map<string, number>): number {
@@ -23,12 +33,12 @@ export function bestRow(question: string, text: string, weights: Map<string, num
  * chosen on its own: the run of allowed sentences that covers most of the question, holds the form the question asks for,
  * and spends the fewest characters on it.
  */
-export function windowFor(question: string, parts: Part[], weights: Map<string, number>, max: number, anchor = -1, others: Related = related): Window | null {
+export function windowFor(question: string, parts: Part[], weights: Map<string, number>, max: number, anchor = -1, others: Related = related, columns: string | null = null): Window | null {
   const q = [...new Set(terms(question))], want = wants(question), total = q.reduce((s, t) => s + (weights.get(t) ?? 0), 0) || 1;
   const near = new Map(q.map((t) => [t, new Set(others(t))]));
   const bits: number[][] = parts.map((p) => { const have = new Set(terms(p.text)); return q.map((t) => (have.has(t) ? 1 : [...near.get(t)!].some((r) => have.has(r)) ? 0.5 : 0)); });
   // The column names belong to every row below them. They count a little less there, so that a quote takes the header in where it fits.
-  for (let i = 0; i < parts.length; i++) if (isRule(parts[i + 1]?.text)) for (let j = i + 2; j < parts.length && isRow(parts[j]!.text); j++) bits[j] = bits[j]!.map((v, k) => Math.max(v, 0.97 * bits[i]![k]!));
+  for (let i = 0; i < parts.length; i++) if (parts[i]!.text === columns || isRule(parts[i + 1]?.text)) for (let j = i + (isRule(parts[i + 1]?.text) ? 2 : 1); j < parts.length && isRow(parts[j]!.text); j++) bits[j] = bits[j]!.map((v, k) => Math.max(v, 0.97 * bits[i]![k]!));
   const formed = parts.map((p) => (want ? FORMS[want].test(p.text) : false));
   const gain = (cover: number[]) => q.reduce((s, t, i) => s + cover[i]! * (weights.get(t) ?? 0), 0) / total;
   let best: Window | null = null, top = -1;

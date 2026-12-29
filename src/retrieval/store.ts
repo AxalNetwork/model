@@ -2,6 +2,7 @@ import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledge
 import { RetrievalError } from './error.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
+import { QUOTES } from './quote.ts';
 import { roleOf, type Role } from './rank.ts';
 import { HEAD_CHARS, hasNotice, standingOf, type Standing } from './standing.ts';
 import { terms, tokens } from './text.ts';
@@ -502,7 +503,7 @@ export class EvidenceStore {
 
   cacheKey(question: string, f: Filter, extra: unknown): string {
     const { now: _now, ledger, ...rest } = f;
-    return digestOf({ question, ...rest, extra, head: ledgerHead(ledger), generation: this.generation });
+    return digestOf({ question, ...rest, extra, quotes: QUOTES, head: ledgerHead(ledger), generation: this.generation });
   }
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
   /** Kept answers in UTF-8 bytes. The file is larger, and keeps its size after answers are removed until `purge`. */
