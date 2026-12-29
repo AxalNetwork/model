@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { digestOf, type Issue } from '#shared';
 import type { CaseGold, CasePrompt, SplitManifest, Submission, TrialRecord } from './contract.ts';
-import { gradeTrial, spanDigest, type SourceReader } from './graders.ts';
+import { gradeTrial, sourcesOfCase, spanDigest, type SourceReader } from './graders.ts';
 import { gitReader } from './source.ts';
 import { packIssues, quotaIssues, type PrivatePack } from './pack.ts';
 import { splitIssues } from './split.ts';
@@ -35,7 +35,7 @@ export function soundnessIssues(pack: PrivatePack, read: SourceReader | null): I
     const add = (code: string, message: string): void => { issues.push({ code, message, path: `/${prompt.caseId}` }); };
     if (read) {
       for (const s of gold.facts.flatMap((f) => f.spans)) {
-        const text = read(s.path, base(prompt));
+        const text = sourcesOfCase(prompt, read)(s.path, base(prompt));
         if (text === null || spanDigest(text, s.startLine, s.endLine) !== s.digest) add('SPAN_MISMATCH', 'a gold span does not match the source');
       }
       for (const f of gold.findings) if (read(f.path, base(prompt)) === null) add('SPAN_MISMATCH', 'a finding names a file that the base lacks');

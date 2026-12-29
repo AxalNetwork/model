@@ -13,7 +13,7 @@ export function renderBrief(brief: TechnicalBrief): string {
     `# ${plan?.specification.title ?? 'No plan yet'}`,
     `Made from ${brief.from === 'incident' ? 'an incident' : 'a request'} at \`${brief.repository}@${brief.commit}\`. A person must review it. It starts nothing.`,
   ];
-  if (incident) out.push(part('Incident', [`**${incident.standing === 'verified' ? 'Verified' : 'Not verified'}.** ${[...incident.because, ...incident.missing.map((item) => `needed: ${item}`)].join('; ')}`, list(incident.evidence.map((item) => `${item.at}: ${item.what}`), 'No complete evidence.'), list(incident.causes.map((cause) => `**${cause.status}** ${cause.claim}${at(cause.refs[0] ?? null)}`), 'No cause is known.')].join('\n\n')));
+  if (incident) out.push(part('Incident', [`**${incident.standing === 'verified' ? 'Verified' : 'Not verified'}.** ${[...incident.because, ...incident.missing.map((item) => `needed: ${item}`)].join('; ')}`, list(incident.evidence.map((item) => `${item.at}: ${item.what}`), 'No complete evidence.'), list(incident.causes.map((cause) => `**${cause.status}** ${cause.claim}${at(cause.refs[0] ?? null)}`), 'No cause is known.'), ...(incident.weighed ? [list(incident.weighed.map((cause) => `Weighed, **${cause.evidence}**: ${cause.claim}${cause.against.length ? ` Against: ${cause.against.join(', ')}.` : ''}${cause.missing.length ? ` Needed: ${cause.missing.join(', ')}.` : ''}`), 'No other cause was weighed.')] : [])].join('\n\n')));
   if (plan) {
     if (plan.proposal.blockers.length) out.push(part('Blocked by', list(plan.proposal.blockers.map((item) => item.detail), '')));
     out.push(

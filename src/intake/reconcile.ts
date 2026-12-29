@@ -1,4 +1,4 @@
-import { byText, IntakeError } from './canonical.ts';
+import { byText, IntakeError, utcMs } from './canonical.ts';
 import { canonicalLocator } from './locator.ts';
 import { isVerified, pairKey, type PairRefusal, type VerifiedPairs } from './pair-review.ts';
 import type { RegisterRow } from './types.ts';
@@ -7,7 +7,10 @@ export type Disposition =
   | 'exact_match' | 'adjudicated_match' | 'candidate_only' | 'unmatched'
   | 'duplicate_row' | 'ambiguous_id' | 'superseded' | 'invalid_id';
 
-export type Link = { resource: RegisterRow; evidence: RegisterRow; basis: 'exact' | 'adjudicated'; /** The reviews that say so. */ reviews?: string[] };
+/** The first of these times, however each is written. */
+export const earliest = (times: readonly string[]): string => times.reduce((a, b) => (utcMs(b) < utcMs(a) ? b : a));
+
+export type Link = { resource: RegisterRow; evidence: RegisterRow; basis: 'exact' | 'adjudicated'; /** The reviews that say so. */ reviews?: string[]; /** When the first of them ends. */ until?: string };
 export type Candidate = {
   resource: RegisterRow; evidence: RegisterRow;
   /** For a reviewer to read. No combination of signals ever turns a candidate into a link. */
@@ -93,13 +96,13 @@ function join(resources: RegisterRow[], evidence: RegisterRow[], verified: Verif
   const usable = verified.pairs.filter((p) => byPair.has(pairKey(p.resourceRow, p.evidenceRow)));
   for (let i = usable.length; i < verified.pairs.length; i++) rejectedAdjudications.push({ index: -1, reason: 'no_such_candidate' });
   const refused = new Set(usable.filter((p) => p.verdict === 'reject').map((p) => pairKey(p.resourceRow, p.evidenceRow)));
-  const accepted = new Map<string, Map<string, string[]>>();
+  const accepted = new Map<string, Map<string, string[]>>(), ends = new Map(usable.map((p) => [p.review, p.until]));
   for (const p of usable) if (p.verdict === 'accept') { const m = accepted.get(p.evidenceRow) ?? new Map<string, string[]>(); m.set(p.resourceRow, [...(m.get(p.resourceRow) ?? []), p.review]); accepted.set(p.evidenceRow, m); }
   for (const [ev, res] of accepted) {
     // Reviewers disagree, on whether it is this resource or on which one it is. No link is made until one of them takes the review back.
     if (res.size !== 1 || refused.has(pairKey([...res.keys()][0]!, ev))) { rejectedAdjudications.push({ index: -1, reason: 'conflicting' }); for (const r of res.keys()) refused.delete(pairKey(r, ev)); continue; }
     const [[row, reviews]] = [...res] as [[string, string[]]], c = byPair.get(pairKey(row, ev))!;
-    links.push({ resource: c.resource, evidence: c.evidence, basis: 'adjudicated', reviews: [...reviews].sort(byText) });
+    links.push({ resource: c.resource, evidence: c.evidence, basis: 'adjudicated', reviews: [...reviews].sort(byText), until: earliest(reviews.map((r) => ends.get(r)!)) });
     state.set(c.resource, 'adjudicated_match'); state.set(c.evidence, 'adjudicated_match');
   }
 
