@@ -24,6 +24,7 @@ expects a test to fail. It takes several minutes. Name single guards to test onl
 | Paths, permissions and types match Cloudflare | `parts.test.ts`, against the recorded OpenAPI extract |
 | A client that is slow, stalls, leaves or sends thousands of messages stays inside the limits | `stdio.test.ts` |
 | What each way to offer tools costs a small model | `small-model.test.ts` |
+| Tasks, short schemas and time limits: nothing is offered beyond the grant, every result fits, and a late call sends nothing | `context.test.ts` |
 | Code, MCP and local models get equal answers | `mcp.test.ts`, for every operation |
 | A credential works only with manifest, verification and lease, and ends at once | `credentials.test.ts`, with fake tokens |
 | Eight processes share one limit exactly | `credentials.test.ts`, with real processes and one file |
@@ -35,7 +36,8 @@ expects a test to fail. It takes several minutes. Name single guards to test onl
 | Tool names, schemas and versions fit the documented limits of Claude Code, Codex and local runtimes; pins | `compatibility.test.ts` |
 | The package works in a clean consumer, offline | `package.test.ts` |
 | A second project with its own identity, accounts and rules can use it; recorded messages of three clients work; pins stop a changed upgrade | `second-project.test.ts` |
-| Several servers with one set of state files stay inside one limit, also when some are killed and start again | `shared-limits.test.ts` |
+| Several servers with one set of state files stay inside one limit, also when some are killed and start again, start at one moment, or have another policy | `shared-limits.test.ts` |
+| One rate policy for all processes: conflicts, changes, damaged, replaced and locked files, and files of version 3 | `rate-policy.test.ts` |
 | Slow, broken or refused checks of a credential stay inside the limits and never show a secret; an idle session gets its tools back | `host-state.test.ts` |
 | The programme for live reads works against the mock for all 56 operations; evidence has no real value; changed evidence is found | `programme.test.ts` |
 | The state of the live reads does not depend on the order of the records | `qualification.test.ts` |

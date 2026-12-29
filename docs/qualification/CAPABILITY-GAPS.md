@@ -33,3 +33,20 @@ nothing in this repository can start one.
 
 Run the benchmark in [docs/hardware](../hardware/README.md), then the development split of #5 with one model and
 two retrieval settings. That is the cheapest experiment that could change this memo.
+
+## What exists, and what is missing, for each option
+
+As of 28 December 2026. "Draft" means written and not reviewed. No row holds a measurement of a model.
+
+| Area | Exists | Missing |
+| --- | --- | --- |
+| Data and rights | Six separate uses in `src/intake`, check of a proposed set in `eval/dataset` (#255) | Any source with a decision for `training`. Venture data with rights (#3) |
+| Supervised fine-tuning | `adaptationBlockers`, `eval/dataset` | A measured gap that cheaper options leave, a cost, an approval |
+| Retrieval and reranking | Lexical search on main, reranking as a draft (#215) | A comparison on real everyday questions (#134) |
+| Learning to use tools | Form and check of tool examples (#255), measured tool choice (#64, #223) | Recorded, reviewed calls of real clients |
+| Distillation | Decision about the teacher model is checked (#255) | A teacher whose terms allow it, and that decision |
+| Quantization | Pinned in each comparison, losses case by case as a draft (#256) | A run of both copies on an approved machine (#214) |
+| Independent holdout | Tools for sealed sets as a draft (#5, #219) | A set written and accepted by independent people |
+| Regressions of a model | Losses across versions as a draft (#256) | A first accepted version to compare with |
+
+The missing parts are decisions, people and runs. Code cannot supply them.

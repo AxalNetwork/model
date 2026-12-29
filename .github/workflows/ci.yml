@@ -16,7 +16,8 @@ jobs:
   check:
     name: Check (Node ${{ matrix.node }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A normal run takes 9 to 13 minutes. On a slow machine all steps need about 16.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -41,10 +42,11 @@ jobs:
         # through the home folder to the checkout. This gives no right to list or read that folder.
         run: |
           chmod o+x "$HOME"
-          sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/**/*.test.ts"
+          sudo env "PATH=$PATH" AXAL_REQUIRE_SANDBOX=1 node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test "src/sandbox/**/*.test.ts" "src/github/handoff/**/*.test.ts" "src/runner/**/*.test.ts" "adapters/local/**/confine*.test.ts"
+      # Loopback is on, and nothing leads out of the computer.
       - name: Test again without a network interface
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: sudo unshare --net -- sudo -u "$USER" env "PATH=$PATH" AXAL_REQUIRE_PYTHON=1 npm test
+        run: sudo unshare --net -- sh -c 'python3 -I scripts/loopback.py && exec sudo -u "$1" env "PATH=$2" AXAL_REQUIRE_PYTHON=1 npm test' sh "$USER" "$PATH"
       - name: Rehearse recovery
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: npm run drills -- --operator ci

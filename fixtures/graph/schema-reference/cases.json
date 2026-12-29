@@ -1,0 +1,3534 @@
+[
+ {
+  "id": "fk-composite",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE p (a INTEGER, b TEXT, c TEXT, PRIMARY KEY (a, b));\nCREATE TABLE k (id INTEGER PRIMARY KEY, pa INTEGER, pb TEXT, FOREIGN KEY (pa, pb) REFERENCES p (a, b) ON DELETE SET NULL ON UPDATE CASCADE);"
+  },
+  "statements": [
+   "SELECT k.id FROM k JOIN p ON p.a = k.pa AND p.b = k.pb",
+   "INSERT INTO p (a, b) VALUES (?, ?) ON CONFLICT (b, a) DO NOTHING",
+   "INSERT INTO p (a, b) VALUES (?, ?) ON CONFLICT (a) DO NOTHING"
+  ]
+ },
+ {
+  "id": "fk-self",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE node (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES node(id) ON DELETE SET NULL, name TEXT);"
+  },
+  "statements": [
+   "WITH RECURSIVE up(id, parent_id) AS (SELECT id, parent_id FROM node WHERE id = ? UNION ALL SELECT n.id, n.parent_id FROM node n JOIN up ON n.id = up.parent_id) SELECT id FROM up",
+   "SELECT a.name, b.name FROM node a LEFT JOIN node b ON b.id = a.parent_id"
+  ]
+ },
+ {
+  "id": "fk-implicit-parent-key",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE p (code TEXT PRIMARY KEY);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p TEXT REFERENCES p ON UPDATE CASCADE);\nCREATE TABLE two (x TEXT, y TEXT, FOREIGN KEY (x) REFERENCES p);"
+  },
+  "statements": [
+   "SELECT p FROM k",
+   "SELECT code FROM k JOIN p ON p.code = k.p"
+  ]
+ },
+ {
+  "id": "fk-deferred",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER NOT NULL REFERENCES p(id) ON DELETE RESTRICT DEFERRABLE INITIALLY DEFERRED, q_id INTEGER REFERENCES p(id) NOT DEFERRABLE INITIALLY IMMEDIATE);"
+  },
+  "statements": [
+   "INSERT INTO k (id) VALUES (?)",
+   "INSERT INTO k (p_id) VALUES (?)"
+  ]
+ },
+ {
+  "id": "fk-two-to-one-parent",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE person (id INTEGER PRIMARY KEY);\nCREATE TABLE deal (id INTEGER PRIMARY KEY, buyer INTEGER REFERENCES person(id) ON DELETE SET NULL, seller INTEGER REFERENCES person(id) ON DELETE SET DEFAULT ON UPDATE RESTRICT);"
+  },
+  "statements": []
+ },
+ {
+  "id": "fk-two-on-one-column",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE a (id INTEGER PRIMARY KEY);\nCREATE TABLE b (id INTEGER PRIMARY KEY);\nCREATE TABLE k (x INTEGER REFERENCES a(id) REFERENCES b(id) ON DELETE CASCADE);"
+  },
+  "statements": []
+ },
+ {
+  "id": "fk-parent-later",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES later(id));\nCREATE TABLE later (id INTEGER PRIMARY KEY);"
+  },
+  "statements": [
+   "SELECT k.id FROM k JOIN later ON later.id = k.p_id"
+  ]
+ },
+ {
+  "id": "fk-named-constraint",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER CONSTRAINT to_p REFERENCES p(id) ON DELETE CASCADE, q INTEGER, CONSTRAINT q_to_p FOREIGN KEY (q) REFERENCES p(id));"
+  },
+  "statements": []
+ },
+ {
+  "id": "fk-match-clause",
+  "area": "foreign-key",
+  "files": {
+   "001_base.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE k (p_id INTEGER REFERENCES p(id) MATCH FULL ON DELETE CASCADE, q INTEGER NOT NULL);"
+  },
+  "statements": [
+   "INSERT INTO k (p_id) VALUES (1)"
+  ]
+ },
+ {
+  "id": "fk-add-column",
+  "area": "foreign-key",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN lead_id INTEGER REFERENCES team(id) ON DELETE SET NULL;"
+  },
+  "statements": [
+   "SELECT lead_id FROM item"
+  ]
+ },
+ {
+  "id": "fk-add-column-with-default",
+  "area": "foreign-key",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN lead_id INTEGER DEFAULT 1 REFERENCES team(id);"
+  },
+  "statements": [
+   "SELECT lead_id FROM item"
+  ]
+ },
+ {
+  "id": "fk-parent-dropped",
+  "area": "foreign-key",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "DROP TABLE team;"
+  },
+  "statements": [
+   "SELECT id FROM item",
+   "SELECT id FROM team",
+   "DELETE FROM item WHERE id = 1"
+  ]
+ },
+ {
+  "id": "if-not-exists-keeps-the-first",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, other TEXT);"
+  },
+  "statements": [
+   "SELECT at FROM log",
+   "SELECT other FROM log"
+  ]
+ },
+ {
+  "id": "if-not-exists-index",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE INDEX IF NOT EXISTS log_at ON log (at);\nCREATE INDEX IF NOT EXISTS log_at ON log (id);"
+  },
+  "statements": [
+   "SELECT id FROM log INDEXED BY log_at WHERE at = ?",
+   "SELECT id FROM log INDEXED BY log_by WHERE at = ?"
+  ]
+ },
+ {
+  "id": "if-not-exists-index-on-another-table",
+  "area": "conditional",
+  "files": {
+   "001_base.sql": "CREATE TABLE a (x TEXT);\nCREATE TABLE b (x TEXT);\nCREATE INDEX same ON a (x);\nCREATE INDEX IF NOT EXISTS same ON b (x);"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-if-exists",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "DROP TABLE IF EXISTS gone;\nDROP INDEX IF EXISTS gone;\nDROP VIEW IF EXISTS gone;\nDROP TRIGGER IF EXISTS gone;\nCREATE TABLE a (x TEXT);"
+  },
+  "statements": [
+   "SELECT x FROM a",
+   "SELECT x FROM gone"
+  ]
+ },
+ {
+  "id": "create-twice",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE TABLE log (id INTEGER);"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-twice",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE INDEX i ON log (at);\nCREATE INDEX i ON log (id);"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-named-as-a-table",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE INDEX log ON log (at);"
+  },
+  "statements": []
+ },
+ {
+  "id": "table-named-as-an-index",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE INDEX i ON log (at);\nCREATE TABLE i (x TEXT);"
+  },
+  "statements": []
+ },
+ {
+  "id": "view-over-an-existing-table",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE VIEW log AS SELECT 1 AS one;"
+  },
+  "statements": []
+ },
+ {
+  "id": "view-if-not-exists-over-a-table",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE VIEW IF NOT EXISTS log AS SELECT 1 AS one;"
+  },
+  "statements": [
+   "SELECT at FROM log",
+   "SELECT one FROM log"
+  ]
+ },
+ {
+  "id": "drop-table-that-is-a-view",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM log;",
+   "003_step.sql": "DROP TABLE v;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-view-that-is-a-table",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "DROP VIEW log;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-if-exists-of-another-kind",
+  "area": "conditional",
+  "files": {
+   "001_step.sql": "CREATE TABLE IF NOT EXISTS log (id INTEGER PRIMARY KEY, at TEXT NOT NULL);",
+   "002_step.sql": "DROP VIEW IF EXISTS log;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-column-everywhere",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN title TO label;"
+  },
+  "statements": [
+   "SELECT title FROM item",
+   "SELECT label FROM item",
+   "SELECT id, title FROM titles",
+   "SELECT label FROM titles",
+   "SELECT one, two FROM named_items",
+   "SELECT title FROM all_items",
+   "SELECT label FROM all_items",
+   "SELECT id FROM item INDEXED BY item_title WHERE title = ?",
+   "INSERT INTO item (team_id, title) VALUES (?, ?)",
+   "INSERT INTO item (team_id, label) VALUES (?, ?)",
+   "UPDATE item SET title = 'x' WHERE id = 1",
+   "UPDATE item SET label = 'x' WHERE id = 1",
+   "SELECT i.title FROM item i",
+   "SELECT i.label FROM item i",
+   "SELECT title FROM seen"
+  ]
+ },
+ {
+  "id": "rename-column-without-the-word-column",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE item RENAME title TO label;"
+  },
+  "statements": [
+   "SELECT title FROM item",
+   "SELECT label FROM item",
+   "SELECT id, title FROM titles",
+   "SELECT label FROM titles",
+   "SELECT one, two FROM named_items",
+   "SELECT title FROM all_items",
+   "SELECT label FROM all_items",
+   "SELECT id FROM item INDEXED BY item_title WHERE title = ?",
+   "INSERT INTO item (team_id, title) VALUES (?, ?)",
+   "INSERT INTO item (team_id, label) VALUES (?, ?)",
+   "UPDATE item SET title = 'x' WHERE id = 1",
+   "UPDATE item SET label = 'x' WHERE id = 1",
+   "SELECT i.title FROM item i",
+   "SELECT i.label FROM item i",
+   "SELECT title FROM seen"
+  ]
+ },
+ {
+  "id": "rename-column-in-a-partial-index",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN note TO remark;"
+  },
+  "statements": [
+   "SELECT remark FROM item",
+   "SELECT note FROM item"
+  ]
+ },
+ {
+  "id": "rename-key-column",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE team RENAME COLUMN id TO team_no;"
+  },
+  "statements": [
+   "SELECT team_no FROM team",
+   "SELECT id FROM team",
+   "SELECT i.id FROM item i JOIN team t ON t.team_no = i.team_id",
+   "SELECT i.id FROM item i JOIN team t ON t.id = i.team_id"
+  ]
+ },
+ {
+  "id": "rename-child-column",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN team_id TO group_id;"
+  },
+  "statements": [
+   "SELECT group_id FROM item",
+   "SELECT team_id FROM item",
+   "INSERT INTO item (team_id, title) VALUES (1, 2)"
+  ]
+ },
+ {
+  "id": "rename-table-everywhere",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE item RENAME TO entry;"
+  },
+  "statements": [
+   "SELECT title FROM entry",
+   "SELECT title FROM item",
+   "SELECT title FROM titles",
+   "SELECT title FROM all_items",
+   "SELECT i.title FROM entry i INDEXED BY item_title WHERE i.title = 1",
+   "SELECT title FROM seen JOIN entry ON entry.id = seen.item_id"
+  ]
+ },
+ {
+  "id": "rename-table-and-column",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE item RENAME TO entry;\nALTER TABLE entry RENAME COLUMN title TO label;"
+  },
+  "statements": [
+   "SELECT label FROM entry",
+   "SELECT title FROM entry",
+   "SELECT label FROM all_items",
+   "SELECT title FROM titles"
+  ]
+ },
+ {
+  "id": "rename-column-of-a-self-key",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE node (id INTEGER PRIMARY KEY, up INTEGER REFERENCES node(id));",
+   "002_step.sql": "ALTER TABLE node RENAME COLUMN id TO nid;"
+  },
+  "statements": [
+   "SELECT nid, up FROM node"
+  ]
+ },
+ {
+  "id": "rename-column-to-an-existing-one",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN title TO note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-column-in-another-case",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN title TO Title;"
+  },
+  "statements": [
+   "SELECT TITLE FROM item"
+  ]
+ },
+ {
+  "id": "rename-table-in-another-case",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME TO Item;"
+  },
+  "statements": [
+   "SELECT title FROM ITEM"
+  ]
+ },
+ {
+  "id": "rename-missing-column",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN lost TO found;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-to-an-existing-table",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME TO team;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-to-the-name-of-an-index",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE seen RENAME TO item_title;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-to-the-name-of-a-view",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE seen RENAME TO titles;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-with-a-broken-view",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT lost FROM item;",
+   "003_step.sql": "ALTER TABLE item RENAME COLUMN note TO remark;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-table-with-a-view-over-a-lost-table",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM team;",
+   "003_step.sql": "DROP TABLE team;",
+   "004_step.sql": "ALTER TABLE item RENAME TO entry;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-a-column-that-a-view-reads-through-a-query",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT x.title AS t FROM (SELECT id, title FROM item) x;",
+   "003_step.sql": "ALTER TABLE item RENAME COLUMN title TO label;"
+  },
+  "statements": [
+   "SELECT t FROM v"
+  ]
+ },
+ {
+  "id": "rename-under-aliases-and-joins",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT i.title AS t, item.note, team.name FROM item JOIN item i ON i.id = item.id JOIN team ON team.id = item.team_id WHERE i.title <> item.title AND item.id IN (SELECT id FROM item WHERE title IS NOT NULL) ORDER BY i.title;",
+   "003_step.sql": "ALTER TABLE item RENAME COLUMN title TO \"the label\";\nALTER TABLE item RENAME TO entry;"
+  },
+  "statements": [
+   "SELECT t, note, name FROM v",
+   "SELECT \"the label\" FROM entry"
+  ]
+ },
+ {
+  "id": "rename-in-a-trigger-for-one-column",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER UPDATE OF title ON item WHEN new.title IS NOT old.title BEGIN UPDATE team SET name = new.title WHERE id = new.team_id; DELETE FROM item WHERE title IS NULL; INSERT INTO item (team_id, title) SELECT id, name FROM team WHERE 0; END;",
+   "003_step.sql": "ALTER TABLE item RENAME COLUMN title TO label;\nALTER TABLE item RENAME TO entry;"
+  },
+  "statements": [
+   "UPDATE entry SET label = 'x'",
+   "UPDATE entry SET note = 'x'"
+  ]
+ },
+ {
+  "id": "rename-a-view",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX item_title ON item (title, team_id);\nCREATE INDEX item_big ON item (size) WHERE note IS NOT NULL;\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id), title TEXT);\nCREATE TRIGGER item_seen AFTER INSERT ON item BEGIN INSERT INTO seen (item_id, title) VALUES (new.id, new.title); END;\nCREATE VIEW titles AS SELECT id, title FROM item;\nCREATE VIEW all_items AS SELECT * FROM item;\nCREATE VIEW named_items (one, two) AS SELECT id, title FROM item;",
+   "002_step.sql": "ALTER TABLE titles RENAME TO names;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-column-in-composite-key",
+  "area": "rename",
+  "files": {
+   "001_step.sql": "CREATE TABLE m (a INTEGER, b INTEGER, c TEXT, PRIMARY KEY (a, b), UNIQUE (b, c));",
+   "002_step.sql": "ALTER TABLE m RENAME COLUMN b TO bb;"
+  },
+  "statements": [
+   "INSERT INTO m (a, bb) VALUES (1, 2) ON CONFLICT (a, bb) DO UPDATE SET c = excluded.c",
+   "INSERT INTO m (a, bb) VALUES (1, 2) ON CONFLICT (bb, c) DO NOTHING",
+   "INSERT INTO m (a, bb) VALUES (1, 2) ON CONFLICT (a, b) DO NOTHING"
+  ]
+ },
+ {
+  "id": "rebuild-with-a-new-check",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id), title TEXT NOT NULL CHECK (length(title) < 9), note TEXT, size TEXT);\nINSERT INTO item_new (id, team_id, title, note, size) SELECT id, team_id, title, note, size FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;"
+  },
+  "statements": [
+   "SELECT size FROM item",
+   "INSERT INTO item (team_id, title) VALUES (?, ?)"
+  ]
+ },
+ {
+  "id": "rebuild-without-a-column",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT);\nINSERT INTO item_new (id, team_id, title) SELECT id, team_id, title FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;"
+  },
+  "statements": [
+   "SELECT note FROM item",
+   "SELECT title FROM item",
+   "INSERT INTO item (id) VALUES (1)"
+  ]
+ },
+ {
+  "id": "rebuild-loses-indexes",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i1 ON item (title);",
+   "002_step.sql": "CREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT, note TEXT, size INTEGER);\nINSERT INTO item_new (id, team_id, title, note, size) SELECT id, team_id, title, note, size FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;"
+  },
+  "statements": [
+   "SELECT id FROM item INDEXED BY i1 WHERE title = 1"
+  ]
+ },
+ {
+  "id": "rebuild-with-keys-that-point-to-it",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id));",
+   "002_step.sql": "PRAGMA defer_foreign_keys = ON;\nCREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT, note TEXT, size INTEGER);\nINSERT INTO item_new (id, team_id, title, note, size) SELECT id, team_id, title, note, size FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;"
+  },
+  "statements": [
+   "SELECT s.id FROM seen s JOIN item i ON i.id = s.item_id"
+  ]
+ },
+ {
+  "id": "rebuild-old-name-first",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE seen (id INTEGER PRIMARY KEY, item_id INTEGER REFERENCES item(id));",
+   "002_step.sql": "ALTER TABLE item RENAME TO item_old;\nCREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT);\nINSERT INTO item (id, title) SELECT id, title FROM item_old;\nDROP TABLE item_old;"
+  },
+  "statements": [
+   "SELECT title FROM item",
+   "SELECT note FROM item"
+  ]
+ },
+ {
+  "id": "rebuild-under-a-view",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE VIEW titles AS SELECT id, title FROM item;",
+   "002_step.sql": "CREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT, note TEXT, size INTEGER);\nINSERT INTO item_new (id, team_id, title, note, size) SELECT id, team_id, title, note, size FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;"
+  },
+  "statements": [
+   "SELECT title FROM titles"
+  ]
+ },
+ {
+  "id": "rebuild-under-a-trigger",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TRIGGER t AFTER UPDATE ON team BEGIN UPDATE item SET note = new.name WHERE team_id = new.id; END;",
+   "002_step.sql": "CREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT, note TEXT, size INTEGER);\nINSERT INTO item_new (id, team_id, title, note, size) SELECT id, team_id, title, note, size FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rebuild-with-the-trigger-made-again",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TRIGGER t AFTER UPDATE ON team BEGIN UPDATE item SET note = new.name WHERE team_id = new.id; END;",
+   "002_step.sql": "DROP TRIGGER t;\nCREATE TABLE item_new (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT, note TEXT, size INTEGER);\nINSERT INTO item_new (id, team_id, title, note, size) SELECT id, team_id, title, note, size FROM item;\nDROP TABLE item;\nALTER TABLE item_new RENAME TO item;\nCREATE TRIGGER t AFTER UPDATE ON team BEGIN UPDATE item SET note = new.name WHERE team_id = new.id; END;"
+  },
+  "statements": [
+   "UPDATE team SET name = 'x'"
+  ]
+ },
+ {
+  "id": "create-table-as",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE copy AS SELECT id, title AS label FROM item;"
+  },
+  "statements": [
+   "SELECT label FROM copy",
+   "SELECT lost FROM copy"
+  ]
+ },
+ {
+  "id": "copy-that-names-a-lost-column",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE copy (id INTEGER, x TEXT);\nINSERT INTO copy (id, x) SELECT id, lost FROM item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "copy-into-a-lost-column",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE copy (id INTEGER, x TEXT);\nINSERT INTO copy (id, y) SELECT id, title FROM item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "update-that-names-a-lost-column",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "UPDATE item SET lost = 1;"
+  },
+  "statements": []
+ },
+ {
+  "id": "backfill",
+  "area": "rebuild",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN state TEXT NOT NULL DEFAULT 'open';\nUPDATE item SET state = 'done' WHERE size > 3;\nCREATE INDEX item_state ON item (state);"
+  },
+  "statements": [
+   "SELECT state FROM item"
+  ]
+ },
+ {
+  "id": "drop-plain",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": [
+   "SELECT note FROM item",
+   "SELECT title FROM item",
+   "SELECT * FROM item",
+   "INSERT INTO item (team_id, title, note) VALUES (1, 2, 3)",
+   "INSERT INTO item VALUES (1, 2, 3, 4)",
+   "INSERT INTO item VALUES (1, 2, 3, 4, 5)"
+  ]
+ },
+ {
+  "id": "drop-of-a-primary-key",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN id;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-unique-column",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE team DROP COLUMN slug;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-an-indexed-column",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i ON item (title);",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN title;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-in-a-partial-index",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i ON item (title) WHERE note IS NOT NULL;",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-in-an-expression-index",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i ON item (lower(note));",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-with-its-own-check",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE t (a INTEGER, b INTEGER CHECK (b > 0));",
+   "002_step.sql": "ALTER TABLE t DROP COLUMN b;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-in-a-table-check",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE t (a INTEGER, b INTEGER, CHECK (a > b));",
+   "002_step.sql": "ALTER TABLE t DROP COLUMN b;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-in-another-columns-check",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE t (a INTEGER CHECK (a > b), b INTEGER);",
+   "002_step.sql": "ALTER TABLE t DROP COLUMN b;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-of-its-own-foreign-key",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN team_id;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-of-a-table-foreign-key",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE k (a INTEGER, b INTEGER, FOREIGN KEY (b) REFERENCES p(id));",
+   "002_step.sql": "ALTER TABLE k DROP COLUMN b;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-parent-column",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY, code TEXT);\nCREATE TABLE k (c TEXT REFERENCES p(code));",
+   "002_step.sql": "ALTER TABLE p DROP COLUMN code;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-in-a-view",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE VIEW v AS SELECT id, note FROM item;",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-in-a-trigger",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TRIGGER t AFTER UPDATE ON item BEGIN UPDATE team SET name = new.note WHERE id = new.team_id; END;",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-column-under-a-star-view",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE VIEW v AS SELECT * FROM item;",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": [
+   "SELECT title FROM v",
+   "SELECT note FROM v"
+  ]
+ },
+ {
+  "id": "drop-of-a-column-of-a-generated-one",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE t (a INTEGER, b INTEGER, c INTEGER GENERATED ALWAYS AS (a + b) VIRTUAL);",
+   "002_step.sql": "ALTER TABLE t DROP COLUMN b;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-generated-column",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE t (a INTEGER, c INTEGER AS (a + 1));",
+   "002_step.sql": "ALTER TABLE t DROP COLUMN c;"
+  },
+  "statements": [
+   "SELECT c FROM t"
+  ]
+ },
+ {
+  "id": "drop-of-the-only-column",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE t (a INTEGER);",
+   "002_step.sql": "ALTER TABLE t DROP COLUMN a;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-of-a-missing-column",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN lost;"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-then-add-again",
+  "area": "drop-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item DROP COLUMN note;\nALTER TABLE item ADD COLUMN note INTEGER;"
+  },
+  "statements": [
+   "SELECT note FROM item"
+  ]
+ },
+ {
+  "id": "add-required-without-default",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x TEXT NOT NULL;"
+  },
+  "statements": []
+ },
+ {
+  "id": "add-twice",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN note TEXT;"
+  },
+  "statements": []
+ },
+ {
+  "id": "add-unique",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x TEXT UNIQUE;"
+  },
+  "statements": []
+ },
+ {
+  "id": "add-primary-key",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x INTEGER PRIMARY KEY;"
+  },
+  "statements": []
+ },
+ {
+  "id": "add-with-current-time",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x TEXT DEFAULT CURRENT_TIMESTAMP;"
+  },
+  "statements": [
+   "SELECT x FROM item"
+  ]
+ },
+ {
+  "id": "add-with-an-expression-default",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x TEXT DEFAULT (datetime('now'));"
+  },
+  "statements": [
+   "SELECT x FROM item"
+  ]
+ },
+ {
+  "id": "add-stored-generated",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x INTEGER GENERATED ALWAYS AS (size * 2) STORED;"
+  },
+  "statements": []
+ },
+ {
+  "id": "add-virtual-generated",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item ADD COLUMN x INTEGER GENERATED ALWAYS AS (size * 2) VIRTUAL;"
+  },
+  "statements": [
+   "SELECT x FROM item",
+   "INSERT INTO item (team_id, title, x) VALUES (1, 2, 3)",
+   "INSERT INTO item VALUES (1, 2, 3, 4, 5)",
+   "UPDATE item SET x = 1"
+  ]
+ },
+ {
+  "id": "add-makes-an-old-query-ambiguous",
+  "area": "add-column",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE team ADD COLUMN title TEXT;"
+  },
+  "statements": [
+   "SELECT title FROM item JOIN team ON team.id = item.team_id",
+   "SELECT item.title FROM item JOIN team ON team.id = item.team_id",
+   "SELECT team.name FROM item JOIN team ON team.id = item.team_id ORDER BY title"
+  ]
+ },
+ {
+  "id": "generated-forms",
+  "area": "generated",
+  "files": {
+   "001_base.sql": "CREATE TABLE g (id INTEGER PRIMARY KEY, a INTEGER NOT NULL, b INTEGER AS (a * 2), c TEXT GENERATED ALWAYS AS (a || 'x') STORED NOT NULL, d AS (a));"
+  },
+  "statements": [
+   "SELECT b, c, d FROM g",
+   "INSERT INTO g (a) VALUES (?)",
+   "INSERT INTO g VALUES (?, ?)",
+   "INSERT INTO g VALUES (?, ?, ?)",
+   "INSERT INTO g (a, b) VALUES (1, 2)",
+   "UPDATE g SET b = 3",
+   "INSERT INTO g (id) VALUES (1)"
+  ]
+ },
+ {
+  "id": "default-forms",
+  "area": "generated",
+  "files": {
+   "001_base.sql": "CREATE TABLE d (id TEXT PRIMARY KEY, a TEXT NOT NULL DEFAULT 'x', b INTEGER NOT NULL DEFAULT (1 + 1), c TEXT NOT NULL DEFAULT NULL, d REAL DEFAULT -1.5, e TEXT DEFAULT \"quoted\", f TEXT NOT NULL DEFAULT CURRENT_DATE);"
+  },
+  "statements": [
+   "INSERT INTO d (id) VALUES (1)",
+   "INSERT INTO d (id, c) VALUES (1, 2)",
+   "INSERT INTO d DEFAULT VALUES",
+   "INSERT INTO d (c) VALUES (?)"
+  ]
+ },
+ {
+  "id": "column-types",
+  "area": "generated",
+  "files": {
+   "001_base.sql": "CREATE TABLE ty (a VARCHAR(20), b DECIMAL(10, 2) NOT NULL, c UNSIGNED BIG INT, d, e 'odd type', f DOUBLE PRECISION NULL);"
+  },
+  "statements": [
+   "SELECT a, b, c, d, e, f FROM ty",
+   "INSERT INTO ty (a) VALUES (1)"
+  ]
+ },
+ {
+  "id": "rowid-forms",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE a (id INTEGER PRIMARY KEY, x TEXT);\nCREATE TABLE b (id INTEGER NOT NULL, x TEXT, PRIMARY KEY (id));\nCREATE TABLE c (id INT PRIMARY KEY NOT NULL, x TEXT);\nCREATE TABLE d (id INTEGER PRIMARY KEY AUTOINCREMENT, x TEXT);\nCREATE TABLE e (id INTEGER PRIMARY KEY DESC NOT NULL, x TEXT);"
+  },
+  "statements": [
+   "INSERT INTO a (x) VALUES (1)",
+   "INSERT INTO b (x) VALUES (1)",
+   "INSERT INTO c (x) VALUES (1)",
+   "INSERT INTO d (x) VALUES (1)",
+   "INSERT INTO e (x) VALUES (1)",
+   "SELECT rowid, oid, _rowid_ FROM a",
+   "SELECT a.rowid FROM a",
+   "SELECT rowid FROM (SELECT x FROM a)",
+   "UPDATE a SET rowid = 4",
+   "INSERT INTO a (rowid, x) VALUES (1, 2)",
+   "INSERT INTO a (x) VALUES (1) ON CONFLICT (rowid) DO NOTHING",
+   "INSERT INTO b (id) VALUES (1) ON CONFLICT (id) DO NOTHING",
+   "SELECT id FROM a WHERE rowid IN (SELECT rowid FROM b)"
+  ]
+ },
+ {
+  "id": "without-rowid",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE w (k TEXT PRIMARY KEY, v TEXT) WITHOUT ROWID;\nCREATE TABLE w2 (a INTEGER, b INTEGER, v TEXT, PRIMARY KEY (a, b)) WITHOUT ROWID;\nCREATE TABLE w3 (id INTEGER PRIMARY KEY, v TEXT) WITHOUT ROWID;"
+  },
+  "statements": [
+   "SELECT rowid FROM w",
+   "SELECT w.rowid FROM w",
+   "INSERT INTO w (v) VALUES (1)",
+   "INSERT INTO w2 (a) VALUES (1)",
+   "INSERT INTO w2 (a, b) VALUES (1, 2)",
+   "INSERT INTO w3 (v) VALUES (1)",
+   "DELETE FROM w WHERE rowid = 1"
+  ]
+ },
+ {
+  "id": "strict-table",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE s (id INTEGER PRIMARY KEY, a TEXT NOT NULL, b ANY) STRICT;"
+  },
+  "statements": [
+   "SELECT a FROM s",
+   "INSERT INTO s (b) VALUES (1)"
+  ]
+ },
+ {
+  "id": "strict-table-with-an-unknown-type",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE s (a VARCHAR(3)) STRICT;"
+  },
+  "statements": []
+ },
+ {
+  "id": "strict-table-with-a-text-key",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE s (k TEXT PRIMARY KEY, v TEXT) STRICT;\nCREATE TABLE s2 (a INT, b TEXT, PRIMARY KEY (a, b)) STRICT;"
+  },
+  "statements": [
+   "INSERT INTO s (v) VALUES (1)",
+   "INSERT INTO s2 (a) VALUES (1)",
+   "SELECT rowid FROM s"
+  ]
+ },
+ {
+  "id": "primary-key-is-not-required",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE t (id TEXT PRIMARY KEY, x TEXT);\nCREATE TABLE u (a TEXT, b TEXT, PRIMARY KEY (a, b));"
+  },
+  "statements": [
+   "INSERT INTO t (x) VALUES (1)",
+   "INSERT INTO u (a) VALUES (1)"
+  ]
+ },
+ {
+  "id": "view-has-no-rowid",
+  "area": "rowid",
+  "files": {
+   "001_base.sql": "CREATE TABLE t (x TEXT);\nCREATE VIEW v AS SELECT x FROM t;"
+  },
+  "statements": [
+   "SELECT rowid FROM v"
+  ]
+ },
+ {
+  "id": "index-forms",
+  "area": "index",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i1 ON item (lower(title), size DESC);\nCREATE UNIQUE INDEX i2 ON item (team_id, title) WHERE note IS NULL;\nCREATE UNIQUE INDEX i3 ON item (title COLLATE NOCASE);\nCREATE INDEX i4 ON item (\"size\");\nCREATE UNIQUE INDEX i5 ON item (coalesce(note, ''));"
+  },
+  "statements": [
+   "INSERT INTO item (team_id, title) VALUES (1, 2) ON CONFLICT (team_id, title) DO NOTHING",
+   "INSERT INTO item (team_id, title) VALUES (1, 2) ON CONFLICT (team_id, title) WHERE note IS NULL DO NOTHING",
+   "INSERT INTO item (team_id, title) VALUES (1, 2) ON CONFLICT (title) DO NOTHING",
+   "INSERT INTO item (team_id, title) VALUES (1, 2) ON CONFLICT (title COLLATE NOCASE) DO NOTHING",
+   "INSERT INTO item (team_id, title) VALUES (1, 2) ON CONFLICT (coalesce(note, '')) DO NOTHING",
+   "INSERT INTO item (team_id, title) VALUES (1, 2) ON CONFLICT (size) DO NOTHING",
+   "SELECT id FROM item NOT INDEXED WHERE title = 1"
+  ]
+ },
+ {
+  "id": "index-on-a-lost-column",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE INDEX i ON item (lost);"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-on-a-lost-table",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE INDEX i ON lost (id);"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-expression-on-a-lost-column",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE INDEX i ON item (lower(lost));"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-where-on-a-lost-column",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE INDEX i ON item (title) WHERE lost = 1;"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-on-a-view",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM item;",
+   "003_step.sql": "CREATE INDEX i ON v (id);"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-on-a-quoted-lost-column",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE INDEX i ON item (\"lost\");"
+  },
+  "statements": []
+ },
+ {
+  "id": "drop-index",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i ON item (title);",
+   "002_step.sql": "DROP INDEX i;"
+  },
+  "statements": [
+   "SELECT id FROM item INDEXED BY i WHERE title = 1"
+  ]
+ },
+ {
+  "id": "drop-lost-index",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "DROP INDEX i;"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-of-a-dropped-table",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i ON item (title);",
+   "002_step.sql": "DROP TABLE item;\nCREATE INDEX i ON team (name);"
+  },
+  "statements": []
+ },
+ {
+  "id": "view-columns",
+  "area": "view",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE VIEW v1 AS SELECT id, title AS label, size + 1, upper(note) up FROM item;\nCREATE VIEW v2 (a, b) AS SELECT id, title FROM item;\nCREATE VIEW v3 AS SELECT v1.label, t.* FROM v1 JOIN team t ON t.id = v1.id;\nCREATE VIEW v4 AS SELECT id FROM item UNION SELECT id FROM team;"
+  },
+  "statements": [
+   "SELECT label, up FROM v1",
+   "SELECT title FROM v1",
+   "SELECT a FROM v2",
+   "SELECT id FROM v2",
+   "SELECT label, name FROM v3",
+   "SELECT title FROM v3",
+   "SELECT id FROM v4",
+   "SELECT v.label FROM v1 v WHERE v.up = 1",
+   "SELECT \"size + 1\" FROM v1",
+   "INSERT INTO v1 (id) VALUES (1)",
+   "UPDATE v2 SET a = 1",
+   "DELETE FROM v2"
+  ]
+ },
+ {
+  "id": "view-over-a-lost-column",
+  "area": "view",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT lost FROM item;"
+  },
+  "statements": [
+   "SELECT * FROM v",
+   "SELECT 1 FROM v"
+  ]
+ },
+ {
+  "id": "view-over-a-lost-table",
+  "area": "view",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM lost;"
+  },
+  "statements": [
+   "SELECT id FROM v"
+  ]
+ },
+ {
+  "id": "view-with-a-with",
+  "area": "view",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE VIEW big AS WITH b AS (SELECT id, size AS s FROM item) SELECT id, s FROM b WHERE s > 3;"
+  },
+  "statements": [
+   "SELECT s FROM big",
+   "SELECT size FROM big"
+  ]
+ },
+ {
+  "id": "view-with-too-few-names",
+  "area": "view",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v (a) AS SELECT id, title FROM item;"
+  },
+  "statements": [
+   "SELECT a FROM v"
+  ]
+ },
+ {
+  "id": "view-dropped",
+  "area": "view",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM item;",
+   "003_step.sql": "DROP VIEW v;"
+  },
+  "statements": [
+   "SELECT id FROM v"
+  ]
+ },
+ {
+  "id": "trigger-forms",
+  "area": "trigger",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT, n INTEGER);\nCREATE TRIGGER a1 AFTER UPDATE OF title ON item FOR EACH ROW WHEN old.title <> new.title BEGIN INSERT INTO log (what, n) VALUES (CASE WHEN new.size > 1 THEN 'big' ELSE 'small' END, old.id); UPDATE item SET size = size + 1 WHERE id = new.id; END;\nCREATE TRIGGER a2 BEFORE DELETE ON item BEGIN SELECT RAISE(ABORT, 'no') WHERE old.size > 5; END;\nCREATE VIEW v AS SELECT id, title FROM item;\nCREATE TRIGGER a3 INSTEAD OF INSERT ON v BEGIN INSERT INTO item (team_id, title) VALUES (1, new.title); END;"
+  },
+  "statements": [
+   "UPDATE item SET title = 'x'",
+   "INSERT INTO v (title) VALUES (1)",
+   "INSERT INTO v (lost) VALUES (1)",
+   "DELETE FROM item WHERE id = 1",
+   "UPDATE v SET title = 1"
+  ]
+ },
+ {
+  "id": "trigger-on-a-lost-table",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON lost BEGIN SELECT 1; END;"
+  },
+  "statements": []
+ },
+ {
+  "id": "trigger-writes-to-a-lost-table",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON item BEGIN INSERT INTO lost (x) VALUES (new.id); END;"
+  },
+  "statements": [
+   "INSERT INTO item (team_id, title) VALUES (1, 2)",
+   "UPDATE item SET title = 'x'",
+   "DELETE FROM item"
+  ]
+ },
+ {
+  "id": "trigger-reads-a-lost-column",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON item BEGIN UPDATE team SET name = new.lost; END;"
+  },
+  "statements": [
+   "INSERT INTO item (team_id, title) VALUES (1, 2)",
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "trigger-table-dropped-under-it",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE log (n INTEGER);\nCREATE TRIGGER t AFTER INSERT ON item BEGIN INSERT INTO log (n) VALUES (new.id); END;",
+   "003_step.sql": "DROP TABLE log;"
+  },
+  "statements": [
+   "INSERT INTO item (team_id, title) VALUES (1, 2)",
+   "INSERT INTO team (name) VALUES (1)",
+   "UPDATE item SET title = 'x'"
+  ]
+ },
+ {
+  "id": "trigger-goes-with-its-table",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON item BEGIN SELECT 1; END;",
+   "003_step.sql": "DROP TABLE item;",
+   "004_step.sql": "CREATE TABLE item (id INTEGER);\nCREATE TRIGGER t AFTER INSERT ON item BEGIN SELECT 2; END;"
+  },
+  "statements": []
+ },
+ {
+  "id": "trigger-twice",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON item BEGIN SELECT 1; END;\nCREATE TRIGGER IF NOT EXISTS t AFTER INSERT ON team BEGIN SELECT 1; END;",
+   "003_step.sql": "CREATE TRIGGER t AFTER INSERT ON item BEGIN SELECT 1; END;"
+  },
+  "statements": []
+ },
+ {
+  "id": "rename-under-a-trigger-that-writes-a-lost-column",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON team BEGIN UPDATE item SET lost = 1 WHERE id = 2; END;",
+   "003_step.sql": "ALTER TABLE item RENAME TO entry;"
+  },
+  "statements": [
+   "INSERT INTO team (name) VALUES ('x')",
+   "SELECT title FROM entry"
+  ]
+ },
+ {
+  "id": "drop-of-a-column-that-a-trigger-writes",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON team BEGIN UPDATE item SET note = 1 WHERE id = 2; END;",
+   "003_step.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": [
+   "INSERT INTO team (name) VALUES ('x')"
+  ]
+ },
+ {
+  "id": "trigger-that-fires-a-broken-one",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER a AFTER UPDATE ON team BEGIN DELETE FROM item WHERE team_id = new.id; END;\nCREATE TRIGGER b AFTER DELETE ON item BEGIN DELETE FROM gone; END;"
+  },
+  "statements": [
+   "UPDATE team SET name = 'x'",
+   "DELETE FROM team WHERE id = 1"
+  ]
+ },
+ {
+  "id": "trigger-after-a-key-that-empties",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE p (id INTEGER PRIMARY KEY);\nCREATE TABLE k (id INTEGER PRIMARY KEY, p_id INTEGER REFERENCES p(id) ON DELETE SET NULL);\nCREATE TRIGGER t AFTER UPDATE OF p_id ON k BEGIN DELETE FROM gone; END;"
+  },
+  "statements": [
+   "DELETE FROM p WHERE id = 1",
+   "UPDATE k SET id = 2"
+  ]
+ },
+ {
+  "id": "trigger-that-fits-until-its-table-goes",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE log (n INTEGER);\nCREATE TRIGGER t AFTER UPDATE ON team BEGIN INSERT INTO log (n) VALUES (new.id); END;",
+   "003_step.sql": "UPDATE team SET name = 'x';",
+   "004_step.sql": "DROP TABLE log;"
+  },
+  "statements": [
+   "UPDATE team SET name = 'y'"
+  ]
+ },
+ {
+  "id": "trigger-that-writes-to-a-view",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id, title FROM item;\nCREATE TRIGGER t AFTER DELETE ON team BEGIN UPDATE v SET title = 1; END;"
+  },
+  "statements": [
+   "DELETE FROM team WHERE id = 1"
+  ]
+ },
+ {
+  "id": "after-trigger-on-a-view",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM item;",
+   "003_step.sql": "CREATE TRIGGER t AFTER INSERT ON v BEGIN SELECT 1; END;"
+  },
+  "statements": []
+ },
+ {
+  "id": "instead-of-trigger-on-a-table",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t INSTEAD OF INSERT ON item BEGIN SELECT 1; END;"
+  },
+  "statements": []
+ },
+ {
+  "id": "view-that-reads-itself",
+  "area": "view",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM v;\nCREATE VIEW a AS SELECT id FROM b;\nCREATE VIEW b AS SELECT id FROM a;"
+  },
+  "statements": [
+   "SELECT id FROM v",
+   "SELECT id FROM a",
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "rename-to-the-same-name-over-a-view-that-reads-itself",
+  "area": "view",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE VIEW v AS SELECT id FROM v;",
+   "003_step.sql": "ALTER TABLE item RENAME COLUMN note TO note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "index-if-not-exists-on-a-lost-table",
+  "area": "index",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE INDEX i ON item (title);",
+   "002_step.sql": "CREATE INDEX IF NOT EXISTS i ON lost (title);"
+  },
+  "statements": []
+ },
+ {
+  "id": "order-of-a-union-by-the-name-behind",
+  "area": "subquery",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);"
+  },
+  "statements": [
+   "SELECT title AS k FROM item UNION SELECT name FROM team ORDER BY title",
+   "SELECT title AS k FROM item UNION SELECT name FROM team ORDER BY slug"
+  ]
+ },
+ {
+  "id": "trigger-rename-under-it",
+  "area": "trigger",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TRIGGER t AFTER INSERT ON item BEGIN UPDATE team SET name = new.title WHERE id = new.team_id; END;",
+   "003_step.sql": "ALTER TABLE team RENAME TO crew;\nALTER TABLE item RENAME COLUMN title TO label;"
+  },
+  "statements": [
+   "INSERT INTO item (team_id, label) VALUES (1, 2)"
+  ]
+ },
+ {
+  "id": "with",
+  "area": "cte",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "WITH big AS (SELECT id, title AS t FROM item WHERE size > 3) SELECT t FROM big",
+   "WITH big AS (SELECT id, title AS t FROM item) SELECT title FROM big",
+   "WITH big(a, b) AS (SELECT id, title FROM item) SELECT a, b FROM big",
+   "WITH big(a, b) AS (SELECT id, title FROM item) SELECT id FROM big",
+   "WITH a AS (SELECT id FROM item), b AS (SELECT id AS x FROM a) SELECT x FROM b",
+   "WITH a AS (SELECT id FROM item), b AS (SELECT lost FROM a) SELECT 1 FROM b",
+   "WITH item AS (SELECT 1 AS only) SELECT only FROM item",
+   "WITH item AS (SELECT 1 AS only) SELECT title FROM item",
+   "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 9) SELECT i FROM n",
+   "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT j + 1 FROM n WHERE i < 9) SELECT i FROM n",
+   "WITH big AS (SELECT id FROM item) DELETE FROM tag WHERE item_id IN (SELECT id FROM big)",
+   "WITH big AS (SELECT id FROM item) UPDATE item SET size = 1 WHERE id IN (SELECT lost FROM big)",
+   "WITH v(x) AS (VALUES (1), (2)) SELECT x FROM v",
+   "WITH v AS (VALUES (1), (2)) SELECT column1 FROM v",
+   "WITH unused AS (SELECT lost FROM item) SELECT id FROM item",
+   "WITH unused AS (SELECT id FROM gone) SELECT id FROM item",
+   "WITH b AS (SELECT id FROM a), a AS (SELECT id FROM item) SELECT id FROM b",
+   "WITH big AS (SELECT id FROM item) INSERT INTO tag (item_id, word) SELECT id, 1 FROM big",
+   "WITH big(a) AS (SELECT id, title FROM item) SELECT a FROM big"
+  ]
+ },
+ {
+  "id": "scopes",
+  "area": "subquery",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT (SELECT name FROM team WHERE id = item.team_id) FROM item",
+   "SELECT (SELECT title FROM team) FROM item",
+   "SELECT id FROM team WHERE id IN (SELECT team_id FROM item)",
+   "SELECT id FROM team WHERE id IN (SELECT name FROM item)",
+   "SELECT id FROM team WHERE EXISTS (SELECT 1 FROM item WHERE item.team_id = team.id AND lost = 1)",
+   "SELECT x.id FROM (SELECT id FROM item) x",
+   "SELECT x.title FROM (SELECT id FROM item) x",
+   "SELECT id FROM (SELECT id FROM item) x WHERE title = 1",
+   "SELECT item.id FROM (SELECT id FROM item) x",
+   "SELECT t.id FROM team t JOIN (SELECT team_id, count(*) AS n FROM item GROUP BY team_id) c ON c.team_id = t.id WHERE c.n > 1",
+   "SELECT t.id FROM team t, (SELECT t.id AS k) c",
+   "SELECT id FROM (SELECT * FROM item) WHERE size > 1",
+   "SELECT id FROM (item)",
+   "SELECT * FROM (SELECT id FROM item UNION SELECT id FROM team) WHERE name = 1",
+   "SELECT id FROM item WHERE (team_id, title) IN (SELECT id, name FROM team)",
+   "SELECT id FROM item WHERE team_id IN team",
+   "SELECT id FROM item WHERE team_id IN gone",
+   "SELECT column1, column2 FROM (VALUES (1, 2))",
+   "SELECT column3 FROM (VALUES (1, 2))",
+   "SELECT x.column1 FROM (VALUES (1, 2)) x"
+  ]
+ },
+ {
+  "id": "aliases",
+  "area": "alias",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT i.title AS t FROM item AS i WHERE t = 1",
+   "SELECT i.title t FROM item i ORDER BY t",
+   "SELECT item.title FROM item i",
+   "SELECT i.lost FROM item i",
+   "SELECT z.id FROM item i",
+   "SELECT z.* FROM item i",
+   "SELECT i.* FROM item i",
+   "SELECT title 'text name' FROM item",
+   "SELECT count(*) AS n FROM item GROUP BY team_id HAVING n > 1",
+   "SELECT title AS label FROM item GROUP BY label",
+   "SELECT title AS a, a || 1 AS b FROM item",
+   "SELECT main.item.title FROM main.item",
+   "SELECT item.title FROM main.item",
+   "SELECT main.item.lost FROM main.item",
+   "SELECT other.item.title FROM main.item",
+   "SELECT id FROM other.item",
+   "SELECT main.lost.title FROM main.item",
+   "SELECT title AS label FROM item UNION SELECT name FROM team ORDER BY label",
+   "SELECT title FROM item UNION SELECT name FROM team ORDER BY name",
+   "SELECT title FROM item UNION SELECT name FROM team ORDER BY slug",
+   "SELECT title AS label FROM item LIMIT label",
+   "SELECT row_number() OVER (PARTITION BY team_id ORDER BY size) AS r FROM item",
+   "SELECT row_number() OVER (PARTITION BY lost) AS r FROM item",
+   "SELECT sum(size) OVER w FROM item WINDOW w AS (PARTITION BY team_id)",
+   "SELECT sum(size) OVER w FROM item WINDOW w AS (PARTITION BY lost)",
+   "SELECT count(*) FILTER (WHERE size > 1) FROM item",
+   "SELECT count(*) FILTER (WHERE lost > 1) FROM item",
+   "SELECT CAST(size AS TEXT) FROM item",
+   "SELECT CAST(lost AS TEXT) FROM item",
+   "SELECT CAST(size AS VARCHAR(9)) FROM item",
+   "SELECT title AS item FROM item ORDER BY item"
+  ]
+ },
+ {
+  "id": "names-in-two-tables",
+  "area": "ambiguous",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT id FROM item JOIN team ON team.id = item.team_id",
+   "SELECT item.id FROM item JOIN team ON team.id = team_id",
+   "SELECT item.id AS id FROM item JOIN team ON team.id = item.team_id ORDER BY id",
+   "SELECT item.id AS id FROM item JOIN team ON team.id = item.team_id ORDER BY abs(id)",
+   "SELECT item.id AS id FROM item JOIN team ON team.id = item.team_id GROUP BY id",
+   "SELECT item.id AS id FROM item JOIN team ON team.id = item.team_id WHERE id = 1",
+   "SELECT item.id FROM item JOIN team ON team.id = item.team_id ORDER BY id",
+   "SELECT id FROM item JOIN team USING (id)",
+   "SELECT id FROM item NATURAL JOIN team",
+   "SELECT 1 FROM item JOIN team USING (title)",
+   "SELECT 1 FROM item JOIN team USING (id, lost)",
+   "SELECT title FROM item a JOIN item b ON a.id = b.id",
+   "SELECT id FROM item WHERE team_id IN (SELECT id FROM team WHERE name = title)",
+   "SELECT (SELECT 1 FROM tag WHERE item_id = id) FROM item JOIN team ON team.id = item.team_id",
+   "SELECT id FROM (SELECT id FROM item) a JOIN (SELECT id FROM team) b",
+   "SELECT id FROM item, team",
+   "SELECT word FROM item JOIN tag ON item_id = id",
+   "SELECT id FROM item a LEFT JOIN team b USING (id) LEFT JOIN team c USING (id)",
+   "SELECT rowid FROM item JOIN tag",
+   "UPDATE item SET size = 1 FROM team WHERE id = 1",
+   "UPDATE item SET size = team.id FROM team WHERE item.team_id = team.id",
+   "SELECT id FROM item a JOIN team b USING (id) JOIN team c ON c.id = a.id"
+  ]
+ },
+ {
+  "id": "upserts",
+  "area": "upsert",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = excluded.name",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = excluded.lost",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET lost = 1",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (slug) DO UPDATE SET name = name || 1 WHERE team.slug IS NOT NULL",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (name) DO NOTHING",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT DO NOTHING",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO NOTHING ON CONFLICT (slug) DO UPDATE SET name = 3",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO NOTHING ON CONFLICT (name) DO UPDATE SET name = 3",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO NOTHING ON CONFLICT (slug) DO UPDATE SET lost = 3",
+   "INSERT INTO team AS t (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = t.name",
+   "INSERT INTO tag (item_id, word) SELECT id, title FROM item WHERE true ON CONFLICT (word, item_id) DO NOTHING",
+   "INSERT INTO tag (item_id, word) SELECT id, title FROM item WHERE true ON CONFLICT (word) DO NOTHING",
+   "INSERT INTO tag (item_id, word) SELECT item.id, title FROM item JOIN team ON team.id = item.team_id WHERE true ON CONFLICT (item_id, word) DO UPDATE SET word = excluded.word",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id, name) DO NOTHING",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET (name, slug) = (excluded.name, excluded.slug)"
+  ]
+ },
+ {
+  "id": "inserts",
+  "area": "insert",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "INSERT INTO item (title) VALUES (1)",
+   "INSERT OR IGNORE INTO item (title) VALUES (1)",
+   "INSERT OR REPLACE INTO item (title) VALUES (1)",
+   "REPLACE INTO item (title) VALUES (1)",
+   "INSERT INTO item (team_id, title) SELECT id, name FROM team",
+   "INSERT INTO item (title) SELECT name FROM team",
+   "INSERT INTO item (title) SELECT 1 WHERE 0",
+   "INSERT INTO item (title) SELECT 1",
+   "INSERT INTO tag VALUES (1, 2)",
+   "INSERT INTO tag VALUES (1, 2, 3)",
+   "INSERT INTO tag VALUES (1, 2), (3, 4)",
+   "INSERT INTO tag VALUES (1, 2), (3)",
+   "INSERT INTO tag (item_id, word) VALUES (1)",
+   "INSERT INTO tag (item_id, word) VALUES (1, 2, 3)",
+   "INSERT INTO tag SELECT id, title FROM item",
+   "INSERT INTO tag SELECT id FROM item",
+   "INSERT INTO tag SELECT * FROM team",
+   "INSERT INTO tag (item_id, word) SELECT * FROM team",
+   "INSERT INTO team DEFAULT VALUES",
+   "INSERT INTO tag DEFAULT VALUES",
+   "INSERT INTO tag (item_id, lost) VALUES (1, 2)",
+   "INSERT INTO gone (a) VALUES (1)",
+   "INSERT INTO tag (item_id, word) VALUES ((SELECT max(id) FROM item), 1)",
+   "INSERT INTO tag (item_id, word) VALUES ((SELECT max(lost) FROM item), 1)",
+   "INSERT INTO tag (item_id, word) VALUES (item_id, 1)"
+  ]
+ },
+ {
+  "id": "returning",
+  "area": "returning",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "INSERT INTO team (name) VALUES (1) RETURNING id, name",
+   "INSERT INTO team (name) VALUES (1) RETURNING lost",
+   "INSERT INTO team (name) VALUES (1) RETURNING *",
+   "UPDATE team SET name = 1 WHERE id = 2 RETURNING id AS k, name",
+   "UPDATE team SET name = 1 WHERE id = 2 RETURNING lost",
+   "DELETE FROM team WHERE id = 1 RETURNING slug",
+   "DELETE FROM team WHERE id = 1 RETURNING lost",
+   "DELETE FROM team RETURNING id",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = 3 RETURNING id",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = 3 RETURNING lost",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT DO NOTHING RETURNING lost",
+   "UPDATE item SET size = 1 FROM team WHERE team.id = item.team_id RETURNING team.name",
+   "INSERT INTO tag (item_id, word) SELECT id, title FROM item RETURNING title"
+  ]
+ },
+ {
+  "id": "updates-and-deletes",
+  "area": "write",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "UPDATE item SET size = size + 1, note = NULL WHERE id = ?",
+   "UPDATE item SET size = lost WHERE id = ?",
+   "UPDATE item AS i SET size = 1 WHERE i.id = 1",
+   "UPDATE item AS i SET size = 1 WHERE item.id = 1",
+   "UPDATE item SET item.size = 1",
+   "UPDATE OR IGNORE item SET size = 1",
+   "UPDATE item SET (size, note) = (SELECT 1, name FROM team)",
+   "UPDATE item SET (size, lost) = (SELECT 1, name FROM team)",
+   "DELETE FROM item AS i WHERE i.id = 1",
+   "DELETE FROM item WHERE id = 1 AND lost = 2",
+   "DELETE FROM item WHERE id IN (SELECT item_id FROM tag WHERE word = title)",
+   "UPDATE item SET size = (SELECT count(*) FROM tag WHERE tag.item_id = item.id)",
+   "UPDATE item INDEXED BY gone SET size = 1 WHERE title = 1",
+   "DELETE FROM main.item WHERE id = 1",
+   "UPDATE main.item SET size = 1",
+   "INSERT INTO main.tag VALUES (1, 2)"
+  ]
+ },
+ {
+  "id": "quoted-names",
+  "area": "quoted",
+  "files": {
+   "001_base.sql": "CREATE TABLE \"order\" (\"group\" TEXT, [select] INTEGER, `from` TEXT, \"a b\" TEXT, \"it\"\"s\" TEXT);\nCREATE INDEX \"by group\" ON \"order\" (\"group\");\nALTER TABLE \"order\" RENAME COLUMN \"a b\" TO \"c d\";"
+  },
+  "statements": [
+   "SELECT \"group\", [select], `from`, \"c d\" FROM \"order\"",
+   "SELECT \"a b\" FROM \"order\"",
+   "SELECT [a b] FROM \"order\"",
+   "SELECT `a b` FROM \"order\"",
+   "SELECT o.\"a b\" FROM \"order\" o",
+   "SELECT \"it\"\"s\" FROM \"order\"",
+   "SELECT id FROM \"lost\"",
+   "UPDATE \"order\" SET \"group\" = \"text\"",
+   "SELECT 'group' FROM \"order\"",
+   "INSERT INTO \"order\" (\"group\", \"lost\") VALUES (1, 2)",
+   "SELECT \"GROUP\" FROM \"ORDER\"",
+   "SELECT \"group\" FROM \"order\" WHERE \"group\" = \"a text\"",
+   "SELECT [group] FROM [order]",
+   "SELECT lost FROM \"order\"",
+   "SELECT o.'group' FROM 'order' o"
+  ]
+ },
+ {
+  "id": "keywords-as-names",
+  "area": "quoted",
+  "files": {
+   "001_base.sql": "CREATE TABLE event (id INTEGER PRIMARY KEY, key TEXT, \"desc\" TEXT, date TEXT, type TEXT, action TEXT, row INTEGER, \"range\" TEXT, current TEXT, first TEXT, last TEXT, text TEXT, filter TEXT, match TEXT, \"end\" TEXT);"
+  },
+  "statements": [
+   "SELECT key, date, type, action, row, current, first, last, text, filter FROM event",
+   "SELECT id AS key FROM event ORDER BY key",
+   "SELECT e.row, e.text FROM event e",
+   "SELECT row FROM event WHERE current = 1",
+   "SELECT id FROM event WHERE filter = 1 AND first = last",
+   "SELECT text FROM event",
+   "SELECT count(*) AS row FROM event",
+   "SELECT max(date) AS last FROM event",
+   "SELECT id last FROM event ORDER BY last"
+  ]
+ },
+ {
+  "id": "keywords-that-are-not-there",
+  "area": "quoted",
+  "files": {
+   "001_base.sql": "CREATE TABLE plain (id INTEGER PRIMARY KEY);"
+  },
+  "statements": [
+   "SELECT row FROM plain",
+   "SELECT text FROM plain",
+   "SELECT first FROM plain",
+   "SELECT current FROM plain",
+   "SELECT p.last FROM plain p",
+   "SELECT id FROM plain WHERE filter = 1",
+   "SELECT id FROM plain WHERE key = 1",
+   "SELECT true, false, null, current_date FROM plain",
+   "INSERT INTO plain (row) VALUES (1)",
+   "UPDATE plain SET text = 1"
+  ]
+ },
+ {
+  "id": "values",
+  "area": "parameters",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT id FROM item WHERE title NOT LIKE 'a%' AND note NOT GLOB 'b*' AND size NOT BETWEEN 1 AND 2 AND id NOT IN (3) OR note IS NOT DISTINCT FROM title",
+   "SELECT id FROM item WHERE title NOT LIKE lost",
+   "SELECT id FROM item WHERE id = ?1 AND size = ?2",
+   "SELECT id FROM item WHERE id = :id",
+   "SELECT id FROM item WHERE id = @id AND size = $size",
+   "SELECT id FROM item WHERE title LIKE '%' || ? || '%' ESCAPE '!'",
+   "SELECT id FROM item WHERE size BETWEEN ? AND ? AND note IS NOT NULL",
+   "SELECT x'00', 1e3, .5, 0x1F FROM item",
+   "SELECT id FROM item LIMIT ? OFFSET ?",
+   "SELECT CASE size WHEN 1 THEN title ELSE note END FROM item -- lost\n",
+   "SELECT /* lost */ id FROM item",
+   "SELECT id FROM item ORDER BY size DESC NULLS LAST, title COLLATE NOCASE"
+  ]
+ },
+ {
+  "id": "table-functions",
+  "area": "functions",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT value FROM json_each('[1]')",
+   "SELECT j.value FROM item, json_each(item.note) j",
+   "SELECT j.value FROM item, json_each(item.lost) j",
+   "SELECT id FROM item, json_each(note) WHERE key = 1",
+   "SELECT id, lost FROM item, json_each(note)",
+   "SELECT name FROM pragma_table_info('item')",
+   "SELECT name FROM sqlite_master",
+   "SELECT name FROM sqlite_schema WHERE type = 'table'",
+   "SELECT lower(title), json_extract(note, '$.a') FROM item",
+   "SELECT nofunction(title) FROM item",
+   "SELECT note ->> 'a' FROM item",
+   "SELECT lost FROM sqlite_schema"
+  ]
+ },
+ {
+  "id": "not-queries",
+  "area": "unsupported",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "PRAGMA table_info(item)",
+   "PRAGMA foreign_keys = ON",
+   "CREATE TABLE IF NOT EXISTS late (id INTEGER)",
+   "CREATE INDEX late ON item (lost)",
+   "DROP TABLE gone",
+   "ALTER TABLE item ADD COLUMN note TEXT",
+   "BEGIN",
+   "VACUUM",
+   "ANALYZE item",
+   "ATTACH DATABASE ':memory:' AS other",
+   "EXPLAIN QUERY PLAN SELECT id FROM item",
+   "EXPLAIN QUERY PLAN SELECT lost FROM item",
+   "EXPLAIN SELECT lost FROM item",
+   "REINDEX gone"
+  ]
+ },
+ {
+  "id": "not-sql",
+  "area": "unsupported",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT FROM item",
+   "SELECT id FROM",
+   "SELECT id item WHERE",
+   "SELEC id FROM item",
+   "SELECT id FROM item WHERE",
+   "SELECT id,, title FROM item",
+   "UPDATE item size = 1",
+   "SELECT id FROM item WHERE (size = 1",
+   "SELECT 'open FROM item",
+   "INSERT INTO tag (item_id, word) VALUES (1, 2",
+   "SELECT id FROM item GROUP size",
+   ""
+  ]
+ },
+ {
+  "id": "misused",
+  "area": "unsupported",
+  "files": {
+   "001_base.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY (item_id, word));"
+  },
+  "statements": [
+   "SELECT id FROM item WHERE count(*) > 1",
+   "SELECT id FROM item UNION SELECT id, name FROM team",
+   "SELECT id FROM item LIMIT size",
+   "SELECT id FROM item WHERE id = (SELECT id, name FROM team)",
+   "SELECT raise(abort, 1) FROM item"
+  ]
+ },
+ {
+  "id": "virtual-table",
+  "area": "unsupported",
+  "files": {
+   "001_base.sql": "CREATE TABLE doc (id INTEGER PRIMARY KEY, body TEXT);\nCREATE VIRTUAL TABLE doc_fts USING fts5(body, content = 'doc', content_rowid = 'id');"
+  },
+  "statements": [
+   "SELECT rowid FROM doc_fts WHERE doc_fts MATCH ?",
+   "SELECT body FROM doc_fts",
+   "SELECT lost FROM doc_fts",
+   "INSERT INTO doc_fts (doc_fts) VALUES ('rebuild')",
+   "SELECT d.id FROM doc_fts f JOIN doc d ON d.id = f.rowid"
+  ]
+ },
+ {
+  "id": "schema-commands",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "PRAGMA foreign_keys = OFF;\nANALYZE;\nREINDEX;\nSELECT 1;"
+  },
+  "statements": []
+ },
+ {
+  "id": "temporary-table",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TEMP TABLE t (x TEXT);\nINSERT INTO t (x) SELECT title FROM item;\nDROP TABLE t;"
+  },
+  "statements": [
+   "SELECT x FROM t"
+  ]
+ },
+ {
+  "id": "temporary-table-kept",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TEMP TABLE t (x TEXT);"
+  },
+  "statements": []
+ },
+ {
+  "id": "text-that-is-not-sql",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item MODIFY COLUMN note INTEGER;"
+  },
+  "statements": []
+ },
+ {
+  "id": "broken-create",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE half (id INTEGER, );"
+  },
+  "statements": []
+ },
+ {
+  "id": "reserved-word-as-a-column",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE r (id INTEGER, order INTEGER);"
+  },
+  "statements": []
+ },
+ {
+  "id": "same-column-twice",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE r (id INTEGER, x TEXT, X TEXT);"
+  },
+  "statements": []
+ },
+ {
+  "id": "two-primary-keys",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE r (a INTEGER PRIMARY KEY, b INTEGER, PRIMARY KEY (b));"
+  },
+  "statements": []
+ },
+ {
+  "id": "key-on-a-lost-column",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE r (a INTEGER, UNIQUE (b));"
+  },
+  "statements": []
+ },
+ {
+  "id": "foreign-key-on-a-lost-column",
+  "area": "unsupported",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "CREATE TABLE r (a INTEGER, FOREIGN KEY (b) REFERENCES team(id));"
+  },
+  "statements": []
+ },
+ {
+  "id": "numbers-then-minutes",
+  "area": "order",
+  "files": {
+   "202611110000_12_b.sql": "ALTER TABLE t RENAME COLUMN b TO c;",
+   "010_b.sql": "ALTER TABLE t ADD COLUMN b TEXT;",
+   "002_a.sql": "CREATE TABLE t (a TEXT);",
+   "202611110001_9_c.sql": "CREATE INDEX i ON t (c);"
+  },
+  "statements": [
+   "SELECT a, c FROM t",
+   "SELECT b FROM t"
+  ]
+ },
+ {
+  "id": "equal-numbers",
+  "area": "order",
+  "files": {
+   "003_b.sql": "ALTER TABLE t ADD COLUMN b TEXT;",
+   "003_a.sql": "CREATE TABLE t (a TEXT);",
+   "003_c.sql": "ALTER TABLE t DROP COLUMN a;"
+  },
+  "statements": [
+   "SELECT b FROM t",
+   "SELECT a FROM t"
+  ]
+ },
+ {
+  "id": "wrong-order",
+  "area": "order",
+  "files": {
+   "001_b.sql": "ALTER TABLE t ADD COLUMN b TEXT;",
+   "002_a.sql": "CREATE TABLE t (a TEXT);"
+  },
+  "statements": [
+   "SELECT a FROM t",
+   "SELECT b FROM t"
+  ]
+ },
+ {
+  "id": "no-number",
+  "area": "order",
+  "files": {
+   "last.sql": "ALTER TABLE t ADD COLUMN z TEXT;",
+   "001_a.sql": "CREATE TABLE t (a TEXT);"
+  },
+  "statements": [
+   "SELECT a, z FROM t"
+  ]
+ },
+ {
+  "id": "numbers-of-other-width",
+  "area": "order",
+  "files": {
+   "9_a.sql": "CREATE TABLE t (a TEXT);",
+   "0010_b.sql": "ALTER TABLE t ADD COLUMN b TEXT;"
+  },
+  "statements": [
+   "SELECT a, b FROM t"
+  ]
+ },
+ {
+  "id": "old-worker-old-schema",
+  "area": "compatibility",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);"
+  },
+  "statements": [
+   "SELECT id, title FROM item WHERE team_id = ?",
+   "INSERT INTO item (team_id, title, note) VALUES (?, ?, ?)",
+   "UPDATE item SET title = ? WHERE id = ?",
+   "SELECT name FROM team JOIN item ON item.team_id = team.id"
+  ]
+ },
+ {
+  "id": "old-worker-new-schema",
+  "area": "compatibility",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN title TO label;\nALTER TABLE item ADD COLUMN kind TEXT NOT NULL DEFAULT 'x';\nALTER TABLE item ADD COLUMN name TEXT;"
+  },
+  "statements": [
+   "SELECT id, title FROM item WHERE team_id = ?",
+   "INSERT INTO item (team_id, title, note) VALUES (?, ?, ?)",
+   "UPDATE item SET title = ? WHERE id = ?",
+   "SELECT name FROM team JOIN item ON item.team_id = team.id"
+  ]
+ },
+ {
+  "id": "new-worker-old-schema",
+  "area": "compatibility",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);"
+  },
+  "statements": [
+   "SELECT id, label FROM item WHERE team_id = ?",
+   "INSERT INTO item (team_id, label, note, kind) VALUES (?, ?, ?, ?)",
+   "UPDATE item SET label = ? WHERE id = ?",
+   "SELECT team.name FROM team JOIN item ON item.team_id = team.id"
+  ]
+ },
+ {
+  "id": "new-worker-new-schema",
+  "area": "compatibility",
+  "files": {
+   "001_step.sql": "CREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, slug TEXT UNIQUE);\nCREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER NOT NULL REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, size INTEGER NOT NULL DEFAULT 0);",
+   "002_step.sql": "ALTER TABLE item RENAME COLUMN title TO label;\nALTER TABLE item ADD COLUMN kind TEXT NOT NULL DEFAULT 'x';\nALTER TABLE item ADD COLUMN name TEXT;"
+  },
+  "statements": [
+   "SELECT id, label FROM item WHERE team_id = ?",
+   "INSERT INTO item (team_id, label, note, kind) VALUES (?, ?, ?, ?)",
+   "UPDATE item SET label = ? WHERE id = ?",
+   "SELECT team.name FROM team JOIN item ON item.team_id = team.id"
+  ]
+ },
+ {
+  "id": "reviewed-statements",
+  "area": "reviewed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER REFERENCES team(id) ON DELETE CASCADE, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, PRIMARY KEY(item_id, word));\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);\nCREATE TABLE soft (id INTEGER PRIMARY KEY, a TEXT NOT NULL ON CONFLICT IGNORE, b TEXT);\nCREATE VIEW v AS SELECT id, title FROM item;"
+  },
+  "statements": [
+   "SELECT CAST(note AS DOUBLE PRECISION) FROM item",
+   "SELECT CAST(note AS UNSIGNED BIG INT) FROM item",
+   "SELECT CAST(note AS VARCHAR(20)) FROM item",
+   "SELECT NULL extra, id FROM item",
+   "SELECT TRUE extra FROM item",
+   "SELECT CURRENT_TIMESTAMP now FROM item",
+   "SELECT ? extra FROM item",
+   "SELECT ?1 extra FROM item",
+   "SELECT :a extra FROM item",
+   "SELECT x'00' extra FROM item",
+   "SELECT note IS NULL extra FROM item",
+   "SELECT note ISNULL extra FROM item",
+   "SELECT note NOTNULL FROM item",
+   "SELECT id FROM item WHERE note NOTNULL",
+   "SELECT id FROM item WHERE note ISNULL AND title NOTNULL",
+   "SELECT 1.5 extra FROM item",
+   "SELECT 1e5 extra FROM item",
+   "SELECT 0x1F extra FROM item",
+   "SELECT id FROM item WHERE n > 1e3",
+   "SELECT id FROM item WHERE n > 1_000",
+   "SELECT id FROM item WHERE n = 0xFF",
+   "SELECT id FROM item WHERE note IS DISTINCT FROM title",
+   "SELECT id FROM item WHERE note IS NOT DISTINCT FROM title",
+   "SELECT item.id FROM item JOIN team USING (id) JOIN tag ON tag.item_id = id",
+   "SELECT id FROM item JOIN team USING (id), log",
+   "SELECT id FROM item NATURAL JOIN team, log",
+   "SELECT id FROM (item JOIN team USING (id))",
+   "SELECT id FROM (item JOIN team ON item.team_id = team.id)",
+   "SELECT i.id FROM (item i JOIN team t ON i.team_id = t.id) WHERE t.name = 1",
+   "SELECT x.id FROM (item i JOIN team t ON i.team_id = t.id) x",
+   "SELECT note FROM item JOIN (SELECT id AS tid FROM team) ON tid = team_id",
+   "SELECT rowid FROM v",
+   "SELECT rowid FROM (SELECT * FROM item)",
+   "WITH q AS (SELECT * FROM item) SELECT rowid FROM q",
+   "SELECT id FROM item WHERE (id, note) IN (SELECT id, note FROM team)",
+   "SELECT id FROM item WHERE (id, note) = (1, 2)",
+   "UPDATE item SET (title, note) = (SELECT name, note FROM team WHERE team.id = team_id)",
+   "UPDATE item SET note = name FROM team WHERE team.id = team_id",
+   "UPDATE item SET note = note FROM team WHERE team.id = team_id",
+   "UPDATE item AS i SET note = t.note FROM team t WHERE t.id = i.team_id RETURNING id",
+   "UPDATE item SET note = t.note FROM team t WHERE t.id = item.team_id RETURNING t.note",
+   "SELECT sum(n) OVER w FROM item WINDOW w AS (PARTITION BY team_id ORDER BY id)",
+   "SELECT sum(n) OVER (w ORDER BY id) FROM item WINDOW w AS (PARTITION BY team_id)",
+   "SELECT sum(n) OVER (ORDER BY id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW EXCLUDE CURRENT ROW) FROM item",
+   "SELECT count(*) FILTER (WHERE note IS NULL) extra FROM item",
+   "SELECT group_concat(title, ',' ORDER BY id) FROM item",
+   "SELECT string_agg(title, ',') FROM item",
+   "SELECT id FROM item ORDER BY note COLLATE NOCASE DESC NULLS LAST LIMIT 5 OFFSET 2",
+   "SELECT note -> '$.a' ->> 'b' extra FROM item",
+   "INSERT INTO soft (id) VALUES (1)",
+   "INSERT INTO soft DEFAULT VALUES",
+   "INSERT INTO item DEFAULT VALUES",
+   "INSERT OR REPLACE INTO item (id) VALUES (1)",
+   "INSERT INTO 'item' (title) VALUES (1)",
+   "INSERT INTO item ('title') VALUES (1)",
+   "SELECT 'item'.id FROM 'item'",
+   "SELECT \"item\".\"id\" FROM \"item\"",
+   "SELECT [id] FROM [item]",
+   "SELECT `id` FROM `item`",
+   "SELECT id FROM item AS 'i' WHERE i.id = 1",
+   "SELECT id 'extra' FROM item",
+   "SELECT id FROM item NOT INDEXED WHERE id = 1",
+   "SELECT name FROM sqlite_sequence",
+   "DELETE FROM sqlite_sequence WHERE name = 'item'",
+   "SELECT name FROM pragma_table_info('item')",
+   "SELECT key, value FROM item, json_each(item.note)",
+   "SELECT e.value FROM item i, json_each(i.note, '$.x') e WHERE e.key = 1",
+   "SELECT id FROM item, json_each(note)",
+   "SELECT value FROM json_each('[1]') WHERE value IN (SELECT id FROM item)",
+   "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 5) SELECT x FROM c",
+   "WITH RECURSIVE c AS (SELECT id, team_id FROM item UNION ALL SELECT item.id, item.team_id FROM item JOIN c ON c.id = item.team_id) SELECT id FROM c",
+   "WITH a AS (SELECT id FROM b), b AS (SELECT id FROM item) SELECT id FROM a",
+   "WITH item AS (SELECT id AS k FROM item) SELECT k FROM item",
+   "WITH item AS (SELECT id AS k FROM main.item) SELECT k FROM item",
+   "WITH q AS (SELECT id FROM item) UPDATE team SET note = 1 WHERE id IN q",
+   "WITH q AS (SELECT id FROM item) DELETE FROM team WHERE id IN (SELECT id FROM q)",
+   "INSERT INTO team (name) SELECT title FROM item WHERE true ON CONFLICT (id) DO NOTHING",
+   "INSERT INTO team (name) SELECT title FROM item JOIN tag ON item.id = tag.item_id WHERE true ON CONFLICT DO UPDATE SET name = excluded.name",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = excluded.name, note = team.note || note WHERE note <> excluded.note",
+   "INSERT INTO team AS t (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = t.name",
+   "INSERT INTO team AS t (id, name) VALUES (1, 2) ON CONFLICT (id) DO UPDATE SET name = team.name",
+   "INSERT INTO team (id, name) VALUES (1, 2) ON CONFLICT (rowid) DO NOTHING",
+   "INSERT INTO tag (item_id, word) VALUES (1, 2) ON CONFLICT (word, item_id) DO NOTHING",
+   "INSERT INTO tag (rowid, item_id, word) VALUES (1, 2, 3)",
+   "INSERT INTO team (id, id, name) VALUES (1, 2, 3)",
+   "SELECT id AS k FROM item GROUP BY k HAVING k > 1 ORDER BY k",
+   "SELECT id AS k FROM item WHERE k > 1",
+   "SELECT id AS k, k + 1 FROM item",
+   "SELECT (SELECT name FROM team WHERE id = team_id) FROM item",
+   "SELECT i.id, (SELECT count(*) FROM tag WHERE item_id = i.id AND word = title) c FROM item i ORDER BY c",
+   "SELECT id FROM item UNION SELECT id FROM team ORDER BY 1",
+   "SELECT id, note FROM item UNION SELECT id, name FROM team ORDER BY name",
+   "SELECT id FROM item UNION SELECT id FROM team ORDER BY id + 1",
+   "SELECT * FROM (SELECT id FROM item UNION ALL SELECT id FROM team) WHERE id > 1",
+   "SELECT t.id FROM item t JOIN team t ON 1",
+   "SELECT id FROM item JOIN item",
+   "SELECT item.id FROM item JOIN item",
+   "SELECT id FROM item a CROSS JOIN tag b LEFT OUTER JOIN log c ON c.ref = a.id",
+   "SELECT a.id FROM item a FULL OUTER JOIN log c ON c.ref = a.id",
+   "SELECT a.id FROM item a RIGHT JOIN log c ON c.ref = a.id",
+   "SELECT CASE id WHEN 1 THEN title ELSE note END label FROM item",
+   "SELECT EXISTS (SELECT 1 FROM tag WHERE item_id = item.id) has FROM item",
+   "SELECT iif(id, title, note) FROM item WHERE title LIKE '%a%' ESCAPE '\\'",
+   "SELECT id FROM item WHERE title GLOB 'a*' AND NOT (note IN ('a', 'b'))",
+   "SELECT count(DISTINCT team_id) FROM item",
+   "SELECT max(id, n) FROM item",
+   "SELECT date('now', '-' || n || ' days') FROM item",
+   "SELECT id FROM item WHERE id BETWEEN n AND n + 1",
+   "SELECT ALL id FROM item",
+   "SELECT DISTINCT note, id FROM item ORDER BY id;",
+   "VALUES (1, 2), (3, 4)",
+   "SELECT column1 FROM (VALUES (1, 2))",
+   "SELECT * FROM (VALUES (1, 2)) x WHERE x.column2 = 1",
+   "UPDATE v SET title = 1",
+   "DELETE FROM item ORDER BY id LIMIT 1",
+   "UPDATE item SET note = 1 ORDER BY id LIMIT 1",
+   "DELETE FROM item AS i WHERE i.id = 1",
+   "DELETE FROM item WHERE id = 1 RETURNING *",
+   "DELETE FROM item WHERE id = 1 RETURNING id AS gone, title",
+   "INSERT INTO team (name) VALUES (1) RETURNING id, name AS label",
+   "INSERT INTO team VALUES (1, 2, 3), (4, 5, 6)",
+   "INSERT INTO team SELECT * FROM team",
+   "INSERT INTO team SELECT id, title, note FROM item",
+   "REPLACE INTO team (id, name) VALUES (1, 2)",
+   "SELECT id /* note */ FROM item -- lost",
+   "SELECT unixepoch(), julianday('now'), timediff('now', 'now') FROM item",
+   "SELECT id FROM item WHERE id IN (1, 2, 3) AND title = $1",
+   "SELECT id FROM item WHERE title = @name",
+   "SELECT id FROM item i WHERE item.id = 1",
+   "UPDATE item i SET note = 1",
+   "UPDATE item SET item.note = 1",
+   "SELECT printf('%d', id) row FROM item",
+   "SELECT id end FROM item",
+   "SELECT id AS \"order\" FROM item ORDER BY \"order\"",
+   "SELECT id action, n key, title do FROM item",
+   "SELECT id FROM item LIMIT (SELECT count(*) FROM team)",
+   "SELECT id FROM item LIMIT id",
+   "SELECT x.id FROM item AS x WHERE EXISTS (SELECT 1 FROM team WHERE team.id = x.team_id AND name = x.title)",
+   "SELECT * FROM item, team WHERE item.team_id = team.id ORDER BY note",
+   "SELECT item.* FROM item, team WHERE item.team_id = team.id ORDER BY note",
+   "SELECT item.id, item.note FROM item, team ORDER BY note",
+   "SELECT item.note FROM item, team GROUP BY note",
+   "SELECT item.note FROM item, team WHERE item.team_id = team.id GROUP BY item.note HAVING note > 1",
+   "SELECT row_number() OVER (PARTITION BY rows ORDER BY id) FROM (SELECT id, n AS rows FROM item)",
+   "SELECT id FROM item WHERE note MATCH 'a'",
+   "SELECT id FROM item WHERE note REGEXP 'a'",
+   "SELECT \"id\" FROM item WHERE \"title\" = \"abc\"",
+   "SELECT count(*) AS total, sum(CASE WHEN note IS NULL THEN 1 ELSE 0 END) AS none FROM item"
+  ]
+ },
+ {
+  "id": "reviewed-legacy-alter",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT lost FROM gone;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; ALTER TABLE item RENAME TO thing;"
+  },
+  "statements": [
+   "SELECT id FROM thing"
+  ]
+ },
+ {
+  "id": "reviewed-legacy-rebuild",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT id FROM item;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; CREATE TABLE item2 (id INTEGER PRIMARY KEY, title TEXT); DROP TABLE item; ALTER TABLE item2 RENAME TO item; PRAGMA legacy_alter_table=OFF;"
+  },
+  "statements": [
+   "SELECT id FROM item",
+   "SELECT id FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-writable",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "PRAGMA writable_schema=ON; PRAGMA writable_schema=OFF;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-trig-notnull-update",
+  "area": "trigger",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE TRIGGER t AFTER UPDATE ON item BEGIN INSERT INTO log (ref) VALUES (new.id); END;"
+  },
+  "statements": [
+   "UPDATE item SET note = 1",
+   "UPDATE item SET note = 1 WHERE 0",
+   "DELETE FROM item"
+  ]
+ },
+ {
+  "id": "reviewed-trig-when",
+  "area": "trigger",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE TRIGGER t AFTER INSERT ON item WHEN new.n > 100 BEGIN INSERT INTO log (ref) VALUES (new.id); END;"
+  },
+  "statements": [
+   "INSERT INTO item (title, n) VALUES ('a', 1)",
+   "INSERT INTO item (title) SELECT title FROM item WHERE 0"
+  ]
+ },
+ {
+  "id": "reviewed-fn-in-data",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "UPDATE item SET title = made_up(title);"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-fn2",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "INSERT INTO item (title) SELECT regexp_replace(title) FROM item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-data-dq",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "UPDATE item SET title = \"abc\";"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-data-piece",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "SELECT i.id, i.title;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-data-piece2",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "UPDATE item SET title = ;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-bad-ddl",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE x (id INTEGER, CHECK (id > ));"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-fk-mismatch",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id INTEGER, item_id INTEGER REFERENCES item(title, note));"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-fk-mismatch2",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id INTEGER, a INTEGER, b INTEGER, FOREIGN KEY (a, b) REFERENCES item(id));"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-check-lost",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id INTEGER, CHECK (lost > 1));"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-gen-lost",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id INTEGER, a AS (lost + 1));"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-gen-only",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (a AS (1));"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-auto",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id TEXT PRIMARY KEY AUTOINCREMENT);"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-auto2",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id INTEGER PRIMARY KEY AUTOINCREMENT) WITHOUT ROWID;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-norowid-nopk",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE k (id INTEGER) WITHOUT ROWID;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-rename-case",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item RENAME TO ITEM;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-rename-case-col",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN note TO NOTE;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-rename-dq",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT \"note\" FROM item WHERE title = \"note\";",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN note TO memo;"
+  },
+  "statements": [
+   "SELECT memo FROM v",
+   "SELECT note FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-rename-viewcols",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT note, n FROM item; CREATE VIEW w AS SELECT note FROM v;",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN note TO memo;"
+  },
+  "statements": [
+   "SELECT memo FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-drop-viewstar",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT * FROM item; CREATE VIEW w AS SELECT note FROM v;",
+   "2_a.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-drop-in-trig",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE TRIGGER t AFTER INSERT ON log BEGIN UPDATE item SET note = 1; END;",
+   "2_a.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": [
+   "INSERT INTO log (what) VALUES (1)"
+  ]
+ },
+ {
+  "id": "reviewed-rename-in-trig",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE TRIGGER t AFTER INSERT ON log BEGIN UPDATE item SET note = 1 WHERE note = new.what; INSERT INTO item (title, note) VALUES (new.what, 2) ON CONFLICT(id) DO UPDATE SET note = excluded.note; END;",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN note TO memo;"
+  },
+  "statements": [
+   "INSERT INTO log (what) VALUES (1)"
+  ]
+ },
+ {
+  "id": "reviewed-rename-upd-of",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE TRIGGER t AFTER UPDATE OF note ON item WHEN old.note <> new.note BEGIN SELECT 1; END;",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN note TO memo;",
+   "3_a.sql": "ALTER TABLE item DROP COLUMN memo;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-index-expr",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE INDEX i ON item (lower(title), n DESC) WHERE note IS NOT NULL AND n IN (1,2);",
+   "3_a.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-index-dup-ifne",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE INDEX i ON item (n);",
+   "2_a.sql": "CREATE INDEX IF NOT EXISTS i ON item (lost);"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-index-ifne-missing",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE INDEX IF NOT EXISTS i ON gone (lost);"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-begin-rollback",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "BEGIN; CREATE TABLE z (id INTEGER); ROLLBACK;"
+  },
+  "statements": [
+   "SELECT id FROM z"
+  ]
+ },
+ {
+  "id": "reviewed-temp-shadow",
+  "area": "temporary",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TEMP TABLE item (x TEXT); INSERT INTO item (x) VALUES (1); DROP TABLE item;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "reviewed-main-prefix",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE main.z (id INTEGER); CREATE INDEX main.zi ON z (id); ALTER TABLE main.z ADD COLUMN q TEXT; DROP INDEX main.zi;"
+  },
+  "statements": [
+   "SELECT q FROM main.z"
+  ]
+ },
+ {
+  "id": "reviewed-add-check",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN c TEXT CHECK (c IN ('a','b'));",
+   "3_a.sql": "ALTER TABLE item DROP COLUMN c;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-add-null-default",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN c TEXT NOT NULL DEFAULT NULL;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-add-neg",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN c INTEGER NOT NULL DEFAULT -1;",
+   "3_a.sql": "ALTER TABLE item ADD COLUMN d TEXT DEFAULT (1);"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-add-named-constraint",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN c INTEGER CONSTRAINT nn NOT NULL DEFAULT 1 CONSTRAINT fk REFERENCES log(id);"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-alter-dropconstraint",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "ALTER TABLE item ALTER COLUMN note SET NOT NULL;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-viewdup",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE VIEW v (a, a) AS SELECT id, note FROM item;",
+   "3_a.sql": "ALTER TABLE item ADD COLUMN zz TEXT;",
+   "4_a.sql": "ALTER TABLE item RENAME COLUMN zz TO yy;"
+  },
+  "statements": [
+   "SELECT a FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-view-dup-names",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE VIEW v AS SELECT item.id, log.id FROM item JOIN log;"
+  },
+  "statements": [
+   "SELECT id FROM v",
+   "SELECT \"id:1\" FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-cast-view",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT CAST(note AS DOUBLE PRECISION) AS q FROM item;",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN n TO m;"
+  },
+  "statements": [
+   "SELECT q FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-null-view",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);CREATE VIEW v AS SELECT NULL extra, id FROM item;",
+   "2_a.sql": "ALTER TABLE item RENAME COLUMN n TO m;"
+  },
+  "statements": [
+   "SELECT extra FROM v"
+  ]
+ },
+ {
+  "id": "reviewed-num",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "INSERT INTO item VALUES (1,'a','b',1e3);",
+   "3_a.sql": "INSERT INTO item (id,title) VALUES (2, 'it''s; fine');"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-explain",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "EXPLAIN SELECT lost FROM item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-unique-dup",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "CREATE TABLE q (id INTEGER, a TEXT, UNIQUE (a), UNIQUE (a));",
+   "3_a.sql": "INSERT INTO q (id,a) VALUES (1,2) ON CONFLICT (a) DO NOTHING;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-data-null-required",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "INSERT INTO item (id) SELECT 1;"
+  },
+  "statements": []
+ },
+ {
+  "id": "reviewed-data-values-null",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL, ref INTEGER);",
+   "2_a.sql": "INSERT INTO item (id, title) VALUES (1, NULL);"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-statements",
+  "area": "reviewed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;"
+  },
+  "statements": [
+   "SELECT *, 1 AS one FROM item i JOIN team t ON i.team_id = t.id ORDER BY one, note, (name)",
+   "SELECT DISTINCT i.* FROM item i JOIN team t ON i.team_id = t.id ORDER BY note LIMIT 3",
+   "SELECT t.name, i.* FROM item i, team t ORDER BY lower(note)",
+   "SELECT t.name, i.id FROM item i, team t ORDER BY note",
+   "SELECT q.* FROM (SELECT * FROM item, team) q ORDER BY note",
+   "SELECT q.*, t.* FROM (SELECT id, note FROM item) q, team t ORDER BY note, id",
+   "SELECT * FROM item, team ORDER BY word",
+   "SELECT * FROM item, team ORDER BY item.note, team.note",
+   "SELECT * FROM item, json_each('[1]') ORDER BY id",
+   "SELECT * FROM item JOIN team USING (id) ORDER BY id, note",
+   "SELECT * FROM item NATURAL JOIN tag ORDER BY note",
+   "SELECT note FROM item NATURAL JOIN tag",
+   "SELECT note FROM item NATURAL JOIN tag JOIN team",
+   "SELECT id, note FROM item NATURAL JOIN team NATURAL JOIN tag",
+   "SELECT id FROM item NATURAL JOIN (SELECT id, 1 AS z FROM team) q, tag",
+   "SELECT id FROM item NATURAL JOIN (team JOIN tag)",
+   "SELECT x.word FROM item NATURAL JOIN (team JOIN tag) x",
+   "SELECT x.lost FROM (item i JOIN team t ON i.team_id = t.id) x",
+   "SELECT i.id FROM (item i JOIN team t ON i.team_id = t.id) x",
+   "SELECT x.id FROM (item i JOIN team t ON i.team_id = t.lost) x",
+   "SELECT x.id FROM tag JOIN (item i JOIN team t USING (id)) AS x ON x.id = tag.item_id",
+   "SELECT id FROM (item) x",
+   "SELECT x.id FROM ((item) x)",
+   "SELECT note FROM item LEFT JOIN (SELECT id AS k FROM team) ON k = id",
+   "SELECT CAST(CAST(n AS TEXT) AS DOUBLE PRECISION) q, CAST((SELECT id FROM team) AS INT) FROM item",
+   "SELECT CAST(lost AS DOUBLE PRECISION) FROM item",
+   "SELECT CAST(n AS DECIMAL(10, 2)) + lost FROM item",
+   "SELECT cast(n AS big int) FROM item WHERE cast(note AS character varying(3)) = 1",
+   "SELECT NULL lost2, NULL AS b, lost FROM item",
+   "SELECT ? a, ?2 b, :c c, NULL IS NULL d FROM item ORDER BY a, d",
+   "SELECT CURRENT_DATE FROM item ORDER BY current_date",
+   "SELECT note COLLATE NOCASE x FROM item ORDER BY x",
+   "SELECT NOT note x FROM item",
+   "SELECT -n x FROM item",
+   "SELECT CASE WHEN n THEN NULL END x FROM item",
+   "UPDATE item AS i SET note = 1 WHERE i.id = 1",
+   "DELETE FROM item WHERE id = 1 LIMIT 1",
+   "DELETE FROM item WHERE id IN (SELECT id FROM item ORDER BY id LIMIT 1)",
+   "UPDATE item SET note = (SELECT note FROM team ORDER BY id LIMIT 1)",
+   "UPDATE item SET note = 1 FROM item WHERE item.id = 1",
+   "UPDATE item SET note = 1 FROM item i WHERE item.id = i.id",
+   "SELECT a.id FROM item a, item b",
+   "SELECT item.id FROM item, item b",
+   "SELECT item.id FROM item JOIN main.item ON 1",
+   "SELECT id FROM item UNION SELECT id FROM team ORDER BY (id) DESC LIMIT 2",
+   "SELECT id, note FROM item UNION ALL SELECT id, note FROM team ORDER BY 2, id COLLATE NOCASE LIMIT 1 OFFSET 2",
+   "SELECT lower(note) FROM item UNION SELECT note FROM team ORDER BY lower(note) DESC",
+   "SELECT lower(note) AS q FROM item UNION SELECT note FROM team ORDER BY lower(note)",
+   "SELECT i.id FROM item i UNION SELECT id FROM team ORDER BY i.id",
+   "SELECT i.id FROM item i UNION SELECT id FROM team ORDER BY i.lost",
+   "SELECT id FROM item UNION SELECT id FROM team ORDER BY lost",
+   "SELECT id FROM item UNION SELECT id FROM team ORDER BY 3",
+   "SELECT id FROM item UNION SELECT id FROM team LIMIT 3",
+   "WITH v AS (SELECT 1 AS k) SELECT id FROM main.v",
+   "WITH v AS (SELECT 1 AS k) SELECT id FROM v",
+   "SELECT id FROM item WHERE id IN main.lost",
+   "SELECT count(*) FROM item HAVING count(*) > 1",
+   "SELECT n - 1, -n, (n) FROM item WHERE (n = -1) AND n->>'$.a' IS NULL",
+   "SELECT * FROM item WHERE n <> ?",
+   "SELECT title FROM item WHERE title NOT REGEXP 'x'",
+   "INSERT INTO item AS i (title) VALUES ('a') ON CONFLICT DO NOTHING RETURNING i.id",
+   "SELECT i.* FROM item i GROUP BY id HAVING note > 1 ORDER BY count(*)"
+  ]
+ },
+ {
+  "id": "probed-temp1",
+  "area": "temporary",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TEMP TABLE item (x TEXT); INSERT INTO main.item (title) VALUES (1); INSERT INTO item (x) VALUES (2); ALTER TABLE team RENAME TO crew;"
+  },
+  "statements": [
+   "SELECT id FROM item",
+   "SELECT x FROM item",
+   "SELECT id FROM crew"
+  ]
+ },
+ {
+  "id": "probed-temp2",
+  "area": "temporary",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TEMP TABLE t2 (x TEXT);",
+   "3_a.sql": "INSERT INTO t2 (x) VALUES (1);"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-temp3",
+  "area": "temporary",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE TRIGGER g AFTER INSERT ON tag BEGIN DELETE FROM item WHERE lost = 1; END;",
+   "2_a.sql": "CREATE TEMP TABLE tag (x TEXT); INSERT INTO tag (x) VALUES (2); DROP TABLE tag;"
+  },
+  "statements": [
+   "INSERT INTO tag (word) VALUES (1)"
+  ]
+ },
+ {
+  "id": "probed-leg-next",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON;",
+   "3_a.sql": "CREATE TABLE i2 (id INTEGER PRIMARY KEY, title TEXT); DROP TABLE item; ALTER TABLE i2 RENAME TO item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-leg-off",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; PRAGMA legacy_alter_table=OFF; CREATE TABLE i2 (id INTEGER PRIMARY KEY, title TEXT); DROP TABLE item; ALTER TABLE i2 RENAME TO item;"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-leg-fk",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE TABLE k (id INTEGER, t INTEGER REFERENCES team(id));",
+   "2_a.sql": "PRAGMA foreign_keys=OFF; PRAGMA legacy_alter_table=1; ALTER TABLE team RENAME TO crew;"
+  },
+  "statements": [
+   "INSERT INTO k (id) VALUES (1)"
+  ]
+ },
+ {
+  "id": "probed-leg-fk2",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE TABLE k (id INTEGER, t INTEGER REFERENCES team(id)); CREATE VIEW w AS SELECT id FROM team; CREATE INDEX ix ON team (name); CREATE TRIGGER g AFTER INSERT ON team BEGIN DELETE FROM team; END;",
+   "2_a.sql": "PRAGMA legacy_alter_table(true); ALTER TABLE team RENAME TO crew;"
+  },
+  "statements": [
+   "SELECT id FROM w",
+   "INSERT INTO crew (name) VALUES (1)",
+   "DELETE FROM crew"
+  ]
+ },
+ {
+  "id": "probed-leg-col",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE VIEW bad AS SELECT lost FROM gone;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-leg-col1",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE VIEW bad AS SELECT lost FROM team;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-leg-col3",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE VIEW bad AS SELECT lost FROM team;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; ALTER TABLE item RENAME COLUMN note TO memo;"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-leg-col2",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; ALTER TABLE item DROP COLUMN title;"
+  },
+  "statements": [
+   "SELECT id FROM v"
+  ]
+ },
+ {
+  "id": "probed-leg-ren",
+  "area": "legacy-alter",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE VIEW q AS SELECT z.note FROM (SELECT * FROM item) z;",
+   "2_a.sql": "PRAGMA legacy_alter_table=ON; ALTER TABLE item RENAME COLUMN note TO memo;"
+  },
+  "statements": [
+   "SELECT note FROM q",
+   "SELECT memo FROM q"
+  ]
+ },
+ {
+  "id": "probed-checks",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE a (id INTEGER, k TEXT CHECK (k IN ('a','b') AND k LIKE 'a%' ESCAPE '!' AND length(k) < 3 AND k GLOB 'x*' AND k IS NOT NULL AND CAST(id AS DOUBLE PRECISION) > 1), g TEXT GENERATED ALWAYS AS (lower(k) || CASE WHEN id THEN 'x' ELSE 'y' END) STORED, CHECK (a.id > 1 OR id BETWEEN 1 AND 2));"
+  },
+  "statements": [
+   "SELECT g FROM a"
+  ]
+ },
+ {
+  "id": "probed-definition-0",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, CHECK (\"lost\" = 1));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-1",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, CHECK ([lost] = 1));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-2",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, a TEXT CHECK (b > 1), b TEXT);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-3",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, CHECK (made_up(id)));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-4",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, CHECK (id IN (SELECT 1)));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-5",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, CHECK (rowid > 1));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-6",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER PRIMARY KEY DESC AUTOINCREMENT);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-7",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, PRIMARY KEY (id AUTOINCREMENT));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-8",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER PRIMARY KEY AUTOINCREMENT, a);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-9",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (autoincrement TEXT);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-10",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, a AS (id), CONSTRAINT q CHECK (a > 1));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-11",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, t INTEGER REFERENCES team (id, name));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-12",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE IF NOT EXISTS item (id INTEGER, CHECK (lost > 1));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-13",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN q INTEGER CHECK (q > n);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-14",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN q INTEGER CHECK (lost > 1);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-15",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN q INTEGER CHECK (made_up(q));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-16",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN q AS (n + 1);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-17",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN q AS (lost + 1);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-18",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ALTER TABLE item ADD COLUMN q INTEGER REFERENCES team (id, name);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-19",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER, CHECK (id > 0 AND));"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-20",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "BEGIN; DROP TABLE item; COMMIT;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-21",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "BEGIN; DROP TABLE item; ROLLBACK;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-22",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "ROLLBACK;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-23",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "SAVEPOINT s; DROP TABLE item; ROLLBACK TO s; RELEASE s;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-24",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "EXPLAIN QUERY PLAN SELECT id FROM item;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-25",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "EXPLAIN QUERY PLAN SELECT lost FROM item;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-26",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "UPDATE item SET n = json_set(n, 1, 2);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-27",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "INSERT OR IGNORE INTO item (id) VALUES (1);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-28",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "INSERT INTO item (id) SELECT id FROM item;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-29",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "DELETE FROM item ORDER BY id LIMIT 1;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-30",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "UPDATE item i SET n = 1;"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-31",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER NOT NULL ON CONFLICT IGNORE, b); INSERT INTO z (b) VALUES (1); INSERT OR ABORT INTO z (b) VALUES (1);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-definition-32",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;",
+   "2_a.sql": "CREATE TABLE z (id INTEGER NOT NULL ON CONFLICT REPLACE, b); INSERT INTO z (b) VALUES (1);"
+  },
+  "statements": [
+   "SELECT id FROM item"
+  ]
+ },
+ {
+  "id": "probed-viewchain",
+  "area": "view",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE VIEW a1 AS SELECT * FROM item; CREATE VIEW a2 AS SELECT * FROM a1; CREATE VIEW a3 AS SELECT note FROM a2;",
+   "2_a.sql": "ALTER TABLE item DROP COLUMN note;"
+  },
+  "statements": []
+ },
+ {
+  "id": "probed-trignest",
+  "area": "trigger",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;CREATE TABLE log (id INTEGER PRIMARY KEY, what TEXT NOT NULL); CREATE TRIGGER g1 AFTER INSERT ON item BEGIN UPDATE team SET note = 1; END; CREATE TRIGGER g2 AFTER UPDATE ON team BEGIN INSERT INTO log (id) VALUES (1); END; CREATE TRIGGER g3 AFTER DELETE ON team BEGIN SELECT made_up(1); END;"
+  },
+  "statements": [
+   "INSERT INTO item (title) VALUES ('a')",
+   "UPDATE team SET name = 1",
+   "DELETE FROM team"
+  ]
+ },
+ {
+  "id": "numbers-and-joins",
+  "area": "mixed",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, team_id INTEGER, title TEXT NOT NULL, note TEXT, n INTEGER);\nCREATE TABLE team (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT);\nCREATE TABLE tag (item_id INTEGER, word TEXT, note TEXT, PRIMARY KEY(item_id, word));\nCREATE VIEW v AS SELECT id, title FROM item;"
+  },
+  "statements": [
+   "SELECT * FROM item, team ORDER BY rowid",
+   "SELECT word FROM item NATURAL JOIN tag, tag t2",
+   "SELECT id FROM item GROUP BY 3",
+   "SELECT id FROM item GROUP BY 1 ORDER BY 1",
+   "SELECT id FROM item ORDER BY 0",
+   "SELECT id, note FROM item ORDER BY 2 DESC, 3",
+   "SELECT * FROM item, json_each('[1]') ORDER BY rowid"
+  ]
+ },
+ {
+  "id": "rollback-after-commit",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT);",
+   "2_a.sql": "BEGIN; CREATE TABLE a (id INTEGER); COMMIT; ROLLBACK;"
+  },
+  "statements": [
+   "SELECT id FROM a"
+  ]
+ },
+ {
+  "id": "rollback-after-release",
+  "area": "definition",
+  "files": {
+   "1_a.sql": "CREATE TABLE item (id INTEGER PRIMARY KEY, title TEXT);",
+   "2_a.sql": "SAVEPOINT s; CREATE TABLE a (id INTEGER); RELEASE s; ROLLBACK;"
+  },
+  "statements": [
+   "SELECT id FROM a"
+  ]
+ },
+ {
+  "id": "required-with-another-conflict-clause",
+  "area": "data-statement",
+  "files": {
+   "1_a.sql": "CREATE TABLE soft (id INTEGER PRIMARY KEY, a TEXT NOT NULL ON CONFLICT IGNORE);",
+   "2_a.sql": "INSERT INTO soft (id) VALUES (1);",
+   "3_a.sql": "INSERT OR ABORT INTO soft (id) VALUES (1);"
+  },
+  "statements": []
+ },
+ {
+  "id": "snapshot-star",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT id, parent_id FROM snap",
+   "INSERT INTO snap (cents) VALUES (?)",
+   "SELECT extra FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-alias",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT id, src.name AS label, raw bytes FROM src WHERE cents > 0 ORDER BY id LIMIT 3;"
+  },
+  "statements": [
+   "SELECT label, bytes FROM snap",
+   "SELECT name FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-temporary",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TEMP TABLE snap AS SELECT id, name FROM src;\nDROP TABLE src;\nCREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO src SELECT id, name FROM snap;"
+  },
+  "statements": [
+   "SELECT name FROM src",
+   "SELECT cents FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-rebuild",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE keep AS SELECT * FROM src;\nDROP TABLE src;\nCREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT);\nINSERT INTO src (id, name) SELECT id, name FROM keep;\nDROP TABLE keep;"
+  },
+  "statements": [
+   "SELECT name FROM src",
+   "SELECT id FROM keep"
+  ]
+ },
+ {
+  "id": "snapshot-lost-column",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT id, gone FROM src;"
+  },
+  "statements": [
+   "SELECT id FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-lost-in-where",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT id FROM src WHERE gone = 1;"
+  },
+  "statements": [
+   "SELECT id FROM snap",
+   "SELECT id FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-of-expression",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap AS SELECT count(*) AS n FROM src;"
+  },
+  "statements": [
+   "SELECT n FROM snap",
+   "SELECT name FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-name-taken",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE INDEX snap ON src (name);\nCREATE TABLE snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT name FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-if-not-exists",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE snap (a);\nCREATE TABLE IF NOT EXISTS snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT a FROM snap",
+   "SELECT id FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-under-broken-view",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE VIEW v AS SELECT name FROM snap;\nCREATE TABLE snap AS SELECT * FROM src;\nALTER TABLE src RENAME COLUMN cents TO amount;"
+  },
+  "statements": [
+   "SELECT name FROM v",
+   "SELECT cents FROM snap",
+   "SELECT cents FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-index-if-not-exists",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE INDEX snap ON src (name);\nCREATE TABLE IF NOT EXISTS snap AS SELECT * FROM src;"
+  },
+  "statements": [
+   "SELECT name FROM src"
+  ]
+ },
+ {
+  "id": "snapshot-of-temporary",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n",
+   "002_step.sql": "CREATE TABLE part (cents INTEGER);\nCREATE TEMP TABLE part AS SELECT id, name FROM src;\nCREATE TABLE snap AS SELECT * FROM part;"
+  },
+  "statements": [
+   "SELECT name FROM snap",
+   "SELECT cents FROM snap"
+  ]
+ },
+ {
+  "id": "snapshot-mends-a-view",
+  "area": "snapshot",
+  "files": {
+   "001_base.sql": "CREATE TABLE src (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT 'x', cents NUMERIC, raw BLOB, parent_id BIGINT REFERENCES src(id));\n\nCREATE TABLE other (a TEXT, b TEXT);",
+   "002_view.sql": "CREATE VIEW v AS SELECT name FROM snap;",
+   "003_stops.sql": "ALTER TABLE src RENAME COLUMN raw TO bytes;",
+   "004_mends.sql": "CREATE TABLE snap AS SELECT * FROM src;",
+   "005_runs.sql": "ALTER TABLE other RENAME COLUMN a TO z;"
+  },
+  "statements": [
+   "SELECT name FROM v",
+   "SELECT z FROM other",
+   "SELECT a FROM other"
+  ]
+ }
+]

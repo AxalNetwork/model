@@ -3,14 +3,18 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { digestOf } from '../contracts.ts';
+import { digestOf, toUtc } from '../contracts.ts';
 import { publishedReport, PLAN, TRUST } from '../tools/docs.ts';
-import { approvalDraft, batches, programmeDigest } from '../tools/programme.ts';
+import { MemoryRate } from '../security/rate.ts';
+import { CredentialHost } from '../security/credentials.ts';
+import { parseRatePolicy } from '../security/policy.ts';
+import { approvalDraft, batches, programmeDigest, setupDraft, TRIAL_RATE } from '../tools/programme.ts';
 import { currentCatalogue, project, QualificationError, type QualificationRecord } from '../tools/qualification.ts';
 import { fixtureLedger, plan, rehearseOne, type Rehearsed } from '../tools/rehearse.ts';
 import { bundleDigest, observe, operationOf, ReplayError, verify, type Bundle, type Claim } from '../tools/replay.ts';
 import { sampleInput } from './cases.ts';
-import { json } from './mock-cloudflare.ts';
+import { ownerKeys, signedManifest } from './credentials.ts';
+import { id32, json } from './mock-cloudflare.ts';
 import { ConnectorWorld } from './world.ts';
 
 const entries = plan();
@@ -64,6 +68,26 @@ test('a draft of an approval is refused until the owner has completed and signed
     assert.throws(() => project(ledger, JSON.parse(readFileSync(TRUST, 'utf8')), { mode: 'live' }), (e) => e instanceof QualificationError && e.issues.every((i) => i.startsWith('RECORD_INVALID')), id);
   }
   assert.throws(() => approvalDraft(entries, 'client-everything'));
+});
+
+test('the drafts for a host are refused with a gap, and completed they lend a token for exactly one permission', async () => {
+  for (const b of batches(entries)) {
+    const { manifest, ratePolicy } = setupDraft(entries, b.id), of = entries.filter((e) => e.batch === b.id);
+    assert.throws(() => parseRatePolicy(ratePolicy), { code: 'RATE_POLICY_INVALID' });
+    assert.deepEqual([manifest['permissionGroups'], manifest['zones'] === null], [[b.permission], of.some((e) => e.scope.level === 'zone' || e.operation === 'zones.list')], b.id);
+    // All callers of the operation with the most requests, and the check of its token, fit into one window.
+    const most = Math.max(...of.map((e) => e.budget.requests * e.callers.length));
+    assert.ok(most <= TRIAL_RATE.requestsPerOperation && most + 1 <= TRIAL_RATE.requestsPerWindow, `${b.id}: ${most}`);
+    if (of.some((e) => e.request.protocol === 'graphql')) assert.ok(most <= TRIAL_RATE.graphqlPerWindow, b.id);
+  }
+  const w = new ConnectorWorld(), { manifest, ratePolicy } = setupDraft(entries, 'client-account-settings-read'), now = w.clock.nowMs();
+  const host = new CredentialHost({ budget: { admit: () => ({ ok: true, id: 'x' }), settle: () => {} } as never, rate: new MemoryRate(w.clock, [{ ...ratePolicy, scopes: [{ accountId: w.alpha.id, environment: 'production' }] } as never]), store: { read: async () => 'synthetic-credential-alpha' }, rest: w.mock, owners: ownerKeys, clock: w.clock });
+  const complete = { ...manifest, project: 'project-a', environment: 'production', secretRef: 'trial-token', tokenId: id32('token', 'trial'), accountId: w.alpha.id, issuedAt: toUtc(now), expiresAt: toUtc(now + 60 * 60_000) };
+  w.mock.tokens.set('synthetic-credential-alpha', { id: id32('token', 'trial'), status: 'active' });
+  for (const field of ['project', 'environment', 'secretRef', 'tokenId', 'accountId', 'issuedAt', 'expiresAt']) await assert.rejects(host.install(signedManifest(w, 'trial-read', { ...complete, [field]: null } as never)), { code: 'MANIFEST_INVALID' }, field);
+  await host.install(signedManifest(w, 'trial-read', complete as never));
+  assert.deepEqual(host.describe('trial-read')?.permissionGroups, ['Account Settings Read']);
+  assert.throws(() => setupDraft(entries, 'client-everything'));
 });
 
 for (const audience of ['client', 'host'] as const) test(`rehearsal of all ${audience} operations: refusals cost nothing, the read stays in its limit, and the evidence replays`, async () => {
@@ -149,13 +173,13 @@ test('every field of every operation: the wrong type voids the answer, and a mis
 
 test('a failed read gives evidence too, and it does not verify as a pass', async () => {
   const w = new ConnectorWorld(), { op } = operationOf('d1.list');
-  const read = (fault: ConnectorWorld['mock']['fault']) => { w.mock.fault = fault; const { profile } = w.connect(); return observe(op.id, [{ input: sampleInput(op) as never, next: false }], { profile, transport: w.mock, open: (t) => w.connect({ host: { rest: t, graphql: t } }).connector }, { key: randomBytes(32), synthetic: true }); };
+  const read = (fault: ConnectorWorld['mock']['fault']) => { w.mock.fault = fault; const { profile } = w.connect(); return observe(op.id, [{ input: sampleInput(op) as never, next: false }], { profile, transport: w.mock, open: (t) => w.connect({ rate: {}, host: { rest: t, graphql: t } }).connector }, { key: randomBytes(32), synthetic: true }); };
   const faults: [string, NonNullable<ConnectorWorld['mock']['fault']>][] = [
     ['PROVIDER_AUTH', () => json({ success: false, errors: [{ code: 9109, message: 'Unauthorized for account api-prod-db' }] }, 403)], ['RATE_LIMITED', () => json({}, 429, { 'retry-after': '7' })], ['TRANSPORT_FAILED', () => { throw new Error('ECONNRESET api-prod-db'); }],
     ['RESPONSE_MALFORMED', () => ({ status: 200, headers: {}, body: Buffer.from('<html>api-prod-db</html>') })], ['RESPONSE_DRIFT', () => json({ success: true, errors: [], result: [{ uuid: 5, name: 'api-prod-db' }], result_info: { page: 1, total_count: 1 } })], ['PROVIDER_UNAVAILABLE', () => json({}, 503)],
   ];
   for (const [want, fault] of faults) {
-    // Each has a world of its own, because a pause holds for the next read too.
+    // Each has a count of its own, because a pause holds for the next read too.
     const b = await read(fault);
     assert.equal(b.seen[0]?.code, want);
     assert.ok(!JSON.stringify(b).includes('api-prod-db'), want);

@@ -95,13 +95,42 @@ Create one account token for each project and account, with read groups only.
 
 ## Rate
 
-`SharedState` counts in one SQLite file for all processes of a host. A request is taken from the limit of the
-token's group and from the limit of the operation in that account, or from neither. If the file cannot be
-used, nothing is sent. Cloudflare also counts the dashboard and other clients, which the file cannot see.
-Without `SharedState`, each process counts for itself.
+One **rate policy** says how many requests may go out for a group of tokens, and nothing else does. The owner approves it.
 
-Checks of a credential and reads of its policy take a place in the same limit as reads. A 429 or an empty allowance
-that a check gets also stops the reads of that group. A state file of a later version is refused.
+| Field | Meaning | Allowed |
+| --- | --- | --- |
+| `rateGroup` | the tokens that share a limit at Cloudflare. Every manifest for these accounts names the same group | a short name |
+| `revision` | grows with each change | from 1 |
+| `windowMs` | how long a request counts | 5 to 60 minutes, never less than at Cloudflare |
+| `requestsPerWindow` | reads, GraphQL queries, checks and policy reads together | up to 1,200 |
+| `graphqlPerWindow` | GraphQL queries among them. Cloudflare limits them separately | up to 300 |
+| `requestsPerOperation` | one operation in one account and environment | up to `requestsPerWindow` |
+| `scopes` | the accounts and environments | each one in one policy only |
+
+`RATE_DEFAULTS` is half of what Cloudflare [allows](https://developers.cloudflare.com/fundamentals/api/reference/limits/).
+Cloudflare also counts the dashboard and other clients, which the connector cannot see.
+
+**The file decides.** `SharedState` keeps the policy and the count in one SQLite file for all processes of a host. The
+first process writes the policy. A later one with other values does not start, whether they are higher or lower, and
+sends nothing. No method takes a limit from its caller. The connector and `CredentialHost` must use the same state, or
+the connector does not start. `MemoryRate` has the same rules for one process.
+
+**A request** takes its place in one transaction, after the budget said yes and directly before it is sent. A task without budget, a
+vault that fails or a full window therefore uses up nothing. A read also takes its place in the budget before its credential is
+checked, because that check is a request too: a task that has used up its budget cannot make a host check a credential again and
+again. Listing the tools can still renew a check. A 429 or an empty allowance stops the whole group. `Ratelimit` can name several limits, and one
+that is empty is enough. After a 5xx the group goes on, and a further attempt waits for as long as `Retry-After` says, or
+does not happen when that is longer than the host's `maxWaitMs`.
+
+**A change** needs an operator, the policy in force, a higher revision, and a window in which nothing was sent. See the
+[operator guide](operator-guide.md#change-the-rate-policy). A process that still runs with the old policy sends nothing more.
+
+**What is checked:** the version and structure of the file, the digest of the policy each time a process starts, the digest in force
+before each request, times in the future, and whether the file was replaced. If any of it is wrong, nothing is sent and the
+audit entry says why in `rateRefusal`. Each entry names the digest of the policy. No error names an account.
+
+**Limits of this design:** it holds for one host. Several hosts need policies that together stay below the total. Whoever
+can write the file can delete rows from it, and no check would see that. So the file is readable for its owner only.
 
 ## Request budget
 
@@ -118,13 +147,10 @@ budget that fails lets nothing through.
   asks for one, the engine refuses the read.
 - A caller sees `BUDGET_EXHAUSTED` and no number. The reason is in the audit entry.
 
-**Two settings for one window.** `limits.requestsPerWindow` of the connector and `requestsPerWindow` of `CredentialHost`
-count in the same rate, and each compares with its own number. Set both to the same value. Otherwise a check can go out
-when the reads have already filled the window.
-
 **Tested with whole servers.** `shared-limits.test.ts` starts several MCP servers as processes with one set of state files.
 They read pages, repeat failed reads, check the credential, are killed and start again. The mock provider counts what
-arrives: never more than the limit, and one place less for each request that a killed server had begun.
+arrives: never more than the limit, and one place less for each request that a killed server had begun. Servers with another
+policy send nothing, also when six start at one moment with two policies.
 
 **Limits of this design:** the quota is one file on one host. Hosts that share an account need separate limits that
 together stay below the total. Whoever can write the file can change it. A management source for `evidence` is counted

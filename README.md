@@ -18,19 +18,26 @@ npm ci
 ```
 
 ```bash
+npm run doctor
+```
+
+```bash
 npm run check
 ```
 
-`npm ci` downloads the locked packages. Everything after it runs offline.
+`npm run doctor` checks this machine, and works even when the installation is broken. `npm ci` downloads the locked packages. Everything after it runs offline.
 
 | Command | What it does |
 | --- | --- |
-| `npm run check` | Everything below, in order |
+| `npm run doctor` | Checks this machine. It also lists [what works now](docs/operations/capabilities.md), all commands, and what an error code means |
+| `npm run check` | `validate`, `fixtures`, `typecheck` and `test`, in order |
 | `npm run validate` | Compiles the schemas, checks the generated types, scans for credentials and private data |
 | `npm run fixtures` | Rebuilds the contract fixtures in memory and compares them with the committed ones |
 | `npm run typecheck` | Strict TypeScript, no output |
 | `npm test` | All tests, with network access blocked |
 | `npm run ops` | Operator commands: status, halt, backup, restore, revoke. See [docs/operations](docs/operations/README.md) |
+| `npm run ask` | Answers one question about a pinned commit, offline. See [docs/operations/questions.md](docs/operations/questions.md) |
+| `npm run main-policy` | Compares saved evidence about `main` with the rules that it should have |
 | `npm run drills` | Rehearses recovery on synthetic data |
 | `npm run generate` | Rewrites the generated types and fixtures after a schema change |
 | `npm run pack` | Compiles and packs the workspace packages into a folder. It publishes nothing |

@@ -1,11 +1,12 @@
 /** The graph database: one immutable SQLite file per generation. */
-import { AxalError, digestOf, openDatabase, type Clock, type Database } from '#shared';
+import { AxalError, digestOf, openDatabase, sha256, type Clock, type Database, type Params } from '#shared';
 import type { EdgeKind, GraphInfo } from './contract.ts';
 import type { FactSymbol, Span } from './facts.ts';
 import type { Composed, Endpoint } from './compose.ts';
 import type { Edge } from './link.ts';
 
 export const EDGE_KINDS: EdgeKind[] = ['imports', 'exports', 'calls', 'references', 'extends', 'mounts', 'handles', 'requests', 'binds', 'uses-binding', 'creates', 'alters', 'drops', 'reads', 'writes', 'registers', 'tests', 'decides', 'cites', 'supersedes', 'runs', 'needs', 'foreign-key', 'unique', 'requires', 'deploys'];
+const KIND_NUMBER = new Map(EDGE_KINDS.map((kind, i) => [kind, i]));
 const RESOLUTION = ['resolved', 'external', 'unresolved'] as const;
 
 /** `names` interns ids and texts; every integer reference in the other tables points into it. */
@@ -32,16 +33,49 @@ export const ownerPath = (id: string): string | null => {
 export interface FileRow { path: string; blob: string; status: string; role: string; language: string | null; exclusion: string | null; digest: string; dynamicCalls: number; problems: [string, number, string][] }
 export interface FileContent { symbols: FactSymbol[]; edges: Edge[] }
 
-export const contentDigest = (symbols: FactSymbol[], edges: Edge[], dynamicCalls: number): string => digestOf([symbols.map((symbol) => [symbol.q, symbol.kind, symbol.exported, ...symbol.span]), edges, dynamicCalls]);
+/**
+ * The digest of what one file adds to the graph, and its edges as JSON text.
+ * The text is written once, with the keys in canonical order, and serves the digest and the build cache.
+ * `JSON.stringify` differs from canonical JSON only where that refuses a value, so a doubtful value goes to `digestOf`.
+ */
+export function describeContent(symbols: FactSymbol[], edges: Edge[], dynamicCalls: number): { digest: string; edges: string } {
+  const text = JSON.stringify(edges.map(({ from, kind, label, reason, resolution, span, to }) => ({ from, kind, label, reason, resolution, span, to })));
+  const rows = symbols.map((symbol) => [symbol.q, symbol.kind, symbol.exported, ...symbol.span]);
+  const names = JSON.stringify(rows);
+  const plain = Number.isFinite(dynamicCalls) && symbols.every(({ q, kind, exported, span }) => typeof q === 'string' && typeof kind === 'string' && typeof exported === 'boolean' && finite(span))
+    && edges.every(({ from, kind, label, reason, resolution, span, to }) => typeof from === 'string' && typeof kind === 'string' && typeof label === 'string' && reason !== undefined && typeof resolution === 'string' && to !== undefined && finite(span));
+  // A lone surrogate is written as an escape. A backslash in the source can look the same, and `digestOf` tells them apart.
+  const digest = plain && !SURROGATE.test(names) && !SURROGATE.test(text) ? sha256(`[${names},${text},${dynamicCalls}]`) : digestOf([rows, edges, dynamicCalls]);
+  return { digest, edges: text };
+}
+const SURROGATE = /\\ud[89a-f]/;
+const finite = (span: Span): boolean => span.length === 4 && Number.isFinite(span[0]) && Number.isFinite(span[1]) && Number.isFinite(span[2]) && Number.isFinite(span[3]);
+
+/** Rows in one statement. SQLite takes at most 32,766 values, and a longer statement gains nothing. */
+const ROWS = 1000;
+/** Binds every value of many rows to one statement. Reading each value back out of JSON took twice the time. */
+export function insertRows(db: Pick<Database, 'run'>, into: string, columns: number, rows: readonly Params[], what: string): void {
+  const row = `(${Array(columns).fill('?').join(',')})`;
+  const full = rows.length >= ROWS ? `${into} VALUES ${Array(ROWS).fill(row).join(',')}` : '';
+  for (let at = 0; at < rows.length; at += ROWS) {
+    const part = rows.slice(at, at + ROWS);
+    const values = part.flat();
+    if (values.length !== part.length * columns) throw new AxalError('GRAPH_ROWS_LOST', `${what}: ${values.length} values for ${part.length} rows`);
+    const { changes } = db.run(part.length === ROWS ? full : `${into} VALUES ${Array(part.length).fill(row).join(',')}`, values);
+    if (changes !== part.length) throw new AxalError('GRAPH_ROWS_LOST', `${what}: ${changes} of ${part.length}`);
+  }
+}
 
 export class GraphWriter {
   private readonly db: Database;
   private readonly ids = new Map<string, number>();
   private next: number;
-  private fresh: [number, string][] = [];
+  private fresh: Params[] = [];
   private readonly batch: number;
-  private nodeRows: unknown[][] = [];
-  private edgeRows: unknown[][] = [];
+  private nodeRows: Params[] = [];
+  private edgeRows: Params[] = [];
+  /** The id of the file that owns an id, worked out once for each. */
+  private readonly owners = new Map<number, number | null>();
 
   /** Opens an empty file, or a copy of the previous graph to bring forward. */
   constructor(path: string, clock: Clock, options: { copied: boolean; batch?: number }) {
@@ -50,7 +84,8 @@ export class GraphWriter {
     // The generation is synced once, when it is published. Until then a crash discards the whole file.
     this.db.run('PRAGMA synchronous = OFF');
     if (!options.copied) for (const statement of SCHEMA.split(';').filter((text) => text.trim())) this.db.run(statement);
-    for (const row of this.db.all('SELECT id, text FROM names')) this.ids.set(row['text'] as string, Number(row['id']));
+    // A text column is read back only up to a NUL character, so a name that holds one is read as bytes.
+    for (const row of this.db.all("SELECT id, text, CASE WHEN instr(CAST(text AS BLOB), x'00') THEN CAST(text AS BLOB) END AS raw FROM names")) this.ids.set(row['raw'] ? Buffer.from(row['raw'] as Uint8Array).toString('utf8') : row['text'] as string, Number(row['id']));
     this.next = Number(this.db.get('SELECT coalesce(max(id), 0) AS m FROM names')!['m']) + 1;
   }
   private id(text: string): number {
@@ -58,11 +93,7 @@ export class GraphWriter {
     if (id === undefined) { id = this.next; this.next += 1; this.ids.set(text, id); this.fresh.push([id, text]); }
     return id;
   }
-  private insert(table: string, columns: number, rows: unknown[][]): void {
-    if (!rows.length) return;
-    const { changes } = this.db.run(`INSERT INTO ${table} SELECT ${Array.from({ length: columns }, (_, i) => `value ->> ${i}`).join(', ')} FROM json_each(?)`, [JSON.stringify(rows)]);
-    if (changes !== rows.length) throw new AxalError('GRAPH_ROWS_LOST', `${table}: ${changes} of ${rows.length}`);
-  }
+  private insert(table: string, columns: number, rows: Params[]): void { insertRows(this.db, `INSERT INTO ${table}`, columns, rows, table); }
   private flush(): void {
     this.insert('names', 2, this.fresh); this.fresh = [];
     this.insert('nodes', 10, this.nodeRows); this.nodeRows = [];
@@ -76,9 +107,13 @@ export class GraphWriter {
     this.db.run('DELETE FROM edges WHERE path = ?', [id]);
   }
   private edge(path: string, whole: 0 | 1, edge: Edge): void {
-    const target = edge.to === null ? null : ownerPath(edge.to);
-    const s: Span = edge.span;
-    this.edgeRows.push([this.id(path), whole, EDGE_KINDS.indexOf(edge.kind), this.id(edge.from), edge.to === null ? null : this.id(edge.to), target === null ? null : this.id(target), this.id(edge.label), RESOLUTION.indexOf(edge.resolution), edge.reason === null ? null : this.id(edge.reason), ...s]);
+    const [l1, l2, b1, b2] = edge.span;
+    const file = this.id(path);
+    const from = this.id(edge.from);
+    const to = edge.to === null ? null : this.id(edge.to);
+    let owner = to === null ? null : this.owners.get(to);
+    if (owner === undefined) { const target = ownerPath(edge.to!); this.owners.set(to!, owner = target === null ? null : this.id(target)); }
+    this.edgeRows.push([file, whole, KIND_NUMBER.get(edge.kind) ?? -1, from, to, owner, this.id(edge.label), RESOLUTION.indexOf(edge.resolution), edge.reason === null ? null : this.id(edge.reason), l1, l2, b1, b2]);
     if (this.edgeRows.length >= this.batch) this.flush();
   }
   /** `id` must never flush: a caller may be half way through building a row. */
@@ -92,7 +127,7 @@ export class GraphWriter {
     this.db.run('DELETE FROM files');
     const out = rows.map((row) => [this.id(row.path), row.blob, row.status, row.role, row.language, row.exclusion, row.digest, row.dynamicCalls, JSON.stringify(row.problems)]);
     this.flush();
-    for (let i = 0; i < out.length; i += 5000) this.insert('files', 9, out.slice(i, i + 5000));
+    this.insert('files', 9, out);
   }
   whole(composed: Composed): void {
     this.flush();
@@ -101,7 +136,7 @@ export class GraphWriter {
     for (const { path, ...edge } of composed.edges) this.edge(path, 1, edge);
     const rows = composed.endpoints.map((entry: Endpoint) => [this.id(entry.app), entry.seq, entry.method, entry.path, this.id(entry.route), JSON.stringify(entry.mounts), JSON.stringify(entry.middleware)]);
     this.flush();
-    for (let i = 0; i < rows.length; i += 5000) this.insert('endpoints', 7, rows.slice(i, i + 5000));
+    this.insert('endpoints', 7, rows);
   }
   /** Writes the header, builds the indexes, and leaves a single file with no journal. */
   finish(info: GraphInfo): void {

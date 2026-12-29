@@ -2,15 +2,15 @@ import { AxalError, digestOf, nowUtc, type Clock } from '../contracts.ts';
 import { credentialGap, profileGaps } from '../security/access.ts';
 import { CursorBox, type PageState } from '../security/cursor.ts';
 import { jurisdictionsOf, parseProfile, resolve, scopeOf, type Resolved } from '../security/profile.ts';
-import { exhaustedMs, MemoryRate, refusedMs } from '../security/rate.ts';
+import { adviceMs, exhaustedMs, refusedMs } from '../security/rate.ts';
 import { at, checkContent, isObject, itemsOf, parseBody, Refusal } from '../security/response.ts';
 import { assertAudience, inputSchemaOf, outputSchemaOf, validatorsOf, type Registry } from './define.ts';
 import { HostRecords, type HostAnswer, type HostReader } from './host-records.ts';
-import { ERRORS, type Admitted, type Answer, type AuditPort, type AuthorizationPort, type BudgetPort, type RequestOutcome, type Connector, type CredentialProvider, type Discovered, type ErrorCode, type GraphqlTransport, type Item, type Operation, type OperationData, type JsonTemplate, type ProviderResponse, type RateKey, type RatePort, type Rendering, type RestTransport, type Target, type TargetView, type TransportOptions } from './types.ts';
+import { ERRORS, type Admitted, type Answer, type AuditPort, type AuthorizationPort, type BudgetPort, type RequestOutcome, type Connector, type CredentialProvider, type Discovered, type ErrorCode, type GraphqlTransport, type Item, type Operation, type OperationData, type JsonTemplate, type ProjectProfile, type ProviderResponse, type RatePort, type RateScope, type Rendering, type RestTransport, type Target, type TargetView, type TransportOptions } from './types.ts';
 
-export type Limits = { timeoutMs: number; maxBytes: number; maxPages: number; maxConcurrent: number; cursorTtlMs: number; requestsPerWindow: number; /** Of one operation in one account. */ requestsPerOperation: number };
-/** Cloudflare allows 1,200 requests in five minutes for one user over all clients. The connector takes at most half. */
-export const DEFAULT_LIMITS: Limits = { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024, maxPages: 50, maxConcurrent: 4, cursorTtlMs: 15 * 60_000, requestsPerWindow: 600, requestsPerOperation: 300 };
+export type Limits = { timeoutMs: number; maxBytes: number; maxPages: number; maxConcurrent: number; cursorTtlMs: number };
+/** How many requests may go out is not here. That is in the rate policy of the host, which every part shares. */
+export const DEFAULT_LIMITS: Limits = { timeoutMs: 15_000, maxBytes: 4 * 1024 * 1024, maxPages: 50, maxConcurrent: 4, cursorTtlMs: 15 * 60_000 };
 /** Another attempt after a fault of the provider or the network. Every attempt counts, and authority is checked before each one. */
 export type Retry = { attempts: number; maxWaitMs: number; sleep: (ms: number, signal: AbortSignal) => Promise<void> };
 
@@ -26,15 +26,15 @@ export type ConnectorOptions = {
   audit?: AuditPort;
   /** Asked before every request. `RequestQuota` counts requests; `ledgerBudget` in `host/` also reserves money. */
   budget: BudgetPort;
-  /** Pass a shared one when several processes use the same credential. Absent counts in this process only. */
-  rate?: RatePort;
+  /** Counts requests under the rate policy of the host. The same state as the credentials use, and one file for all processes. */
+  rate: RatePort;
   /** Absent means one attempt. */
   retry?: Retry;
 };
 
-/** One admitted request. It is sent at most once, and settled in `end`. */
-type Ticket = { dispatch(): boolean; answered(): void; end(): void };
-type Used = { requests: number; unknown: number; unsettled: number; refusal: string | null };
+/** One admitted request. `dispatch` takes its place in the rate and may be called once. It is settled in `end`. */
+type Ticket = { dispatch(): void; answered(): void; end(): void };
+type Used = { requests: number; unknown: number; unsettled: number; refusal: string | null; /** Why the rate could not say yes or no. */ rate: string | null };
 
 const RETRYABLE: ReadonlySet<ErrorCode> = new Set(['RATE_LIMITED', 'BUSY', 'TIMEOUT', 'TRANSPORT_FAILED', 'PROVIDER_UNAVAILABLE']);
 const refuse = (code: ErrorCode, retryAfterMs: number | null = null, codes: number[] = []): never => { throw new Refusal(code, retryAfterMs, codes); };
@@ -67,6 +67,17 @@ export function createHostReader(options: ConnectorOptions): HostReader {
   });
 }
 
+const kindOf = (op: Operation): 'graphql' | 'rest' => (op.request.protocol === 'graphql' ? 'graphql' : 'rest');
+
+/** The rate policy of each target. Everything that could count somewhere else, or not at all, stops the start. */
+function rateScopes({ rate, credentials, limits }: ConnectorOptions, profile: ProjectProfile): ReadonlyMap<string, RateScope> {
+  // Checked at run time as well, for a host in plain JavaScript or one that was written for version 3.
+  if (typeof rate?.scope !== 'function' || typeof rate.identity !== 'string') throw new AxalError('RATE_POLICY_REQUIRED', 'a connector does not start without the rate policy of its host: see the upgrade to version 4');
+  if (limits && ['requestsPerWindow', 'requestsPerOperation'].some((k) => k in limits)) throw new AxalError('RATE_POLICY_REQUIRED', 'how many requests may go out is only in the rate policy, and no longer in the limits of a connector');
+  if (credentials.rateIdentity !== undefined && credentials.rateIdentity !== rate.identity) throw new AxalError('RATE_POLICY_CONFLICT', 'the connector and the checks of its credentials count in two places');
+  return new Map(profile.targets.map((t) => [t.alias, rate.scope(t.accountId, t.environment)]));
+}
+
 function createEngine(options: ConnectorOptions): Connector {
   const { registry, authorization, credentials, clock, budget } = options;
   // Checked at run time as well: a host in plain JavaScript could leave it out, and then nothing would be limited.
@@ -75,33 +86,47 @@ function createEngine(options: ConnectorOptions): Connector {
   if (authorization.project !== profile.project) throw new Error('the authorization belongs to another project');
   const limits: Limits = { ...DEFAULT_LIMITS, ...options.limits };
   const box = new CursorBox(options.cursorKey);
-  const rate = options.rate ?? new MemoryRate(clock);
   const audit = options.audit ?? authorization;
   const host = registry.audience === 'host';
   const targetsDigest = digestOf(profile);
   let running = 0;
 
-  const credentialProblem = (op: Operation, target: Target, params?: Resolved['params']): ErrorCode | null => credentialGap(op, target, profile.project, credentials.describe(target.credentialRef), clock.nowMs(), params)?.code ?? null;
+  const credentialProblem = (op: Operation, target: Target, params?: Resolved['params']): ErrorCode | null => {
+    const claims = credentials.describe(target.credentialRef), gap = credentialGap(op, target, profile.project, claims, clock.nowMs(), params);
+    // Requests under the name of another group would be counted where Cloudflare does not count them.
+    return gap?.code ?? (claims?.rateGroup !== undefined && claims.rateGroup !== scopes.get(target.alias)?.rateGroup ? 'CREDENTIAL_SCOPE' : null);
+  };
 
-  /** The keys that one request counts against: the credential, or its group, and the operation in the account. */
-  const rateKeys = (op: Operation, { target }: Resolved): [RateKey, RateKey] => {
-    const group = credentials.describe(target.credentialRef)?.rateGroup;
-    return [{ key: group === undefined ? `credential:${target.credentialRef}` : `group:${group}`, max: limits.requestsPerWindow }, { key: `operation:${target.accountId}/${op.id}`, max: limits.requestsPerOperation }];
+  const scopes = rateScopes(options, profile);
+  const scopeFor = (target: Target): RateScope => scopes.get(target.alias) ?? refuse('INTERNAL');
+  /** A rate that fails gives no permission. The fault is the host's own, so it is no reason for another attempt. */
+  const paced = (used: Used, ask: () => number): void => {
+    let wait: number;
+    try { wait = ask(); } catch (error) { used.rate = error instanceof AxalError ? error.code : 'RATE_UNAVAILABLE'; return refuse('INTERNAL'); }
+    if (wait > 0) refuse('RATE_LIMITED', wait);
   };
 
   /** Takes a place in the budget for one request. Only the budget itself can give one, and the caller learns no reason. */
-  function takeTicket({ target, use }: Resolved, receipt: string, page: number, attempt: number, used: Used): Ticket {
+  function takeTicket(op: Operation, { target, use }: Resolved, receipt: string, page: number, attempt: number, used: Used): Ticket {
     let place: Admitted;
     // A budget that fails gives no permission. The fault is the host's own, so it is no reason for another attempt.
     try { place = budget.admit({ kind: 'read', project: profile.project, accountId: target.accountId, environment: target.environment, binding: authorization.binding, target: target.alias, operationId: use.operationId, operationDigest: use.operationDigest, inputDigest: use.inputDigest, receipt, page, attempt }); } catch { used.refusal = 'BUDGET_UNAVAILABLE'; return refuse('INTERNAL'); }
     if (!place.ok) { used.refusal = place.code; return refuse('BUDGET_EXHAUSTED'); }
     const { id } = place;
     let outcome: RequestOutcome = 'not_sent';
-    let over = false;
+    let over = false, begun = false;
     return {
-      dispatch() { if (over || outcome !== 'not_sent') return false; outcome = 'unknown'; used.requests += 1; return true; },
+      dispatch() {
+        // One admission is one request, also when a provider of credentials asks twice or too late.
+        if (over || begun) refuse('INTERNAL');
+        begun = true;
+        // The rate comes last. A task without budget, or a read whose credential fails, takes no place that others need.
+        paced(used, () => scopeFor(target).reserve(kindOf(op), op.id));
+        outcome = 'unknown'; used.requests += 1;
+      },
       answered() { if (!over) outcome = 'answered'; },
       end() {
+        if (over) return;
         over = true;
         if (outcome === 'unknown') used.unknown += 1;
         // A request that cannot be settled stays counted, which is the safe side.
@@ -109,7 +134,7 @@ function createEngine(options: ConnectorOptions): Connector {
       },
     };
   }
-  const spent = ({ requests, unknown, unsettled, refusal }: Used) => ({ requests, requestsUnknown: unknown, requestsUnsettled: unsettled, budgetRefusal: refusal, money: budget.money });
+  const spent = ({ requests, unknown, unsettled, refusal, rate }: Used) => ({ requests, requestsUnknown: unknown, requestsUnsettled: unsettled, budgetRefusal: refusal, rateRefusal: rate, money: budget.money });
 
   /** One page, with another attempt where that is allowed. `check` ends the call when authority has ended. */
   async function send(op: Operation, r: Resolved, page: Record<string, string>, signal: AbortSignal | undefined, check: () => void, admit: (attempt: number) => Ticket): Promise<Record<string, unknown>> {
@@ -129,7 +154,6 @@ function createEngine(options: ConnectorOptions): Connector {
   /** Sends one request and returns the checked envelope. The credential exists only inside this function. */
   async function exchangeOnce(op: Operation, r: Resolved, page: Record<string, string>, signal: AbortSignal | undefined, admit: () => Ticket): Promise<Record<string, unknown>> {
     const { credentialRef } = r.target;
-    const keys = rateKeys(op, r);
     const fill = (text: string, encode: (v: string) => string = (v) => v): string => text.replace(/\{([a-z_]+)\}/g, (_, name: string) => encode(String(r.params[name] ?? refuse('INTERNAL'))));
     const each = (o: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fill(v)]));
     /** A body with its placeholders filled. A whole placeholder keeps the type of its value. */
@@ -153,16 +177,11 @@ function createEngine(options: ConnectorOptions): Connector {
     let ticket: Ticket | null = null;
     try {
       if (stop.signal.aborted) refuse('CANCELLED');
-      // The budget first. A task whose budget is used up would otherwise go on taking places in the rate of the account, and
-      // others there would have to wait. When the rate refuses, the budget gets its place back.
       const mine = ticket = admit();
-      const wait = rate.reserve(keys);
-      if (wait > 0) refuse('RATE_LIMITED', wait);
       const exchange = credentials.withCredential(credentialRef, async (credential) => {
         // The credential may have taken a while. Nothing is sent for a call that has ended.
         if (stop.signal.aborted) return refuse(why);
-        // One admission is one request, also when a provider of credentials calls this twice or too late.
-        if (!mine.dispatch()) return refuse('INTERNAL');
+        mine.dispatch();
         const how: TransportOptions = { credential, signal: stop.signal, maxBytes: limits.maxBytes };
         const answer = q.protocol === 'graphql' ? await (options.graphql ?? refuse('OPERATION_UNKNOWN')).query({ protocol: 'graphql', document: q.document, variables: each(q.variables) }, how)
           : await options.rest.send({ protocol: 'rest', method: q.method, path: fill(q.path, encodeURIComponent), query: { ...(q.method === 'GET' ? each(q.query ?? {}) : {}), ...r.query, ...page }, body: q.method === 'POST' ? fillBody(q.body) as Record<string, unknown> : null, ...(q.method === 'GET' && q.headers ? { headers: { 'cf-r2-jurisdiction': fill(q.headers['cf-r2-jurisdiction']) } } : {}) }, how);
@@ -180,22 +199,22 @@ function createEngine(options: ConnectorOptions): Connector {
       if (code === 'RESPONSE_TOO_LARGE') ticket?.answered();
       return refuse(code === 'RESPONSE_TOO_LARGE' || code === 'CREDENTIAL_UNAVAILABLE' ? code : 'TRANSPORT_FAILED');
     } finally { ticket?.end(); clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
-    return envelope(op, response, credentialRef, keys[0].key);
+    return envelope(op, response, credentialRef, scopeFor(r.target));
   }
 
-  function envelope(op: Operation, { status, headers, body }: ProviderResponse, credentialRef: string, rateKey: string): Record<string, unknown> {
+  function envelope(op: Operation, { status, headers, body }: ProviderResponse, credentialRef: string, scope: RateScope): Record<string, unknown> {
     if (body.byteLength > limits.maxBytes) refuse('RESPONSE_TOO_LARGE');
     const pause = exhaustedMs(headers);
-    if (pause > 0) rate.block(rateKey, pause);
+    if (pause > 0) scope.block(pause);
     const limited = (codes: number[]): never => {
       const ms = refusedMs(headers);
-      rate.block(rateKey, ms);
+      scope.block(ms);
       return refuse('RATE_LIMITED', ms, codes);
     };
     let answer: Record<string, unknown>;
     try { answer = parseBody(body); } catch (error) {
       if (status === 429) return limited([]);
-      if (status >= 500) return refuse('PROVIDER_UNAVAILABLE');
+      if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', adviceMs(headers) || null);
       throw error;
     }
     const errors = Array.isArray(answer['errors']) ? answer['errors'] : [];
@@ -204,7 +223,7 @@ function createEngine(options: ConnectorOptions): Connector {
     if (status === 401 || codes.includes(10000)) credentials.rejected?.(credentialRef);
     if (status === 401 || status === 403 || codes.includes(10000)) return refuse('PROVIDER_AUTH', null, codes);
     if (status === 404) return refuse('NOT_FOUND', null, codes);
-    if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', null, codes);
+    if (status >= 500) return refuse('PROVIDER_UNAVAILABLE', adviceMs(headers) || null, codes);
     if (status >= 400) return refuse('PROVIDER_REFUSED', null, codes);
     if (status !== 200) return refuse('RESPONSE_MALFORMED');
     if (op.request.protocol === 'graphql') {
@@ -254,7 +273,7 @@ function createEngine(options: ConnectorOptions): Connector {
     return next;
   }
 
-  async function run(op: Operation, r: Resolved, receipt: string, start: PageState, context: unknown, given: Record<string, unknown>, signal: AbortSignal | undefined, used: Used): Promise<{ data: OperationData; withheld: number }> {
+  async function run(op: Operation, r: Resolved, receipt: string, start: PageState, context: unknown, given: Record<string, unknown>, signal: AbortSignal | undefined, used: Used, first: Ticket): Promise<{ data: OperationData; withheld: number }> {
     // Time passes between requests. What was allowed before may not be now, so this runs before and after each one.
     const check = (): void => {
       if (authorization.recheck(receipt) !== null) refuse('AUTHORITY_ENDED');
@@ -274,7 +293,7 @@ function createEngine(options: ConnectorOptions): Connector {
     let state: PageState | null = start;
     do {
       const page = state.page;
-      const answer = await send(op, r, pageQuery(op, state, size), signal, check, (attempt) => takeTicket(r, receipt, page, attempt, used));
+      const answer = await send(op, r, pageQuery(op, state, size), signal, check, (attempt) => (page === start.page && attempt === 1 ? first : takeTicket(op, r, receipt, page, attempt, used)));
       check();
       const got = itemsOf(op, answer, r, own);
       items.push(...got.items); withheld += got.withheld;
@@ -295,7 +314,7 @@ function createEngine(options: ConnectorOptions): Connector {
     const op = registry.get(operationId);
     let entry: Record<string, unknown> = { event: host ? 'cloudflare.host-read' : 'cloudflare.read', project: profile.project, operation: op?.id ?? null, registryDigest: registry.digest };
     let held = false;
-    const used: Used = { requests: 0, unknown: 0, unsettled: 0, refusal: null };
+    const used: Used = { requests: 0, unknown: 0, unsettled: 0, refusal: null, rate: null };
     try {
       if (!op || (op.request.protocol === 'graphql' && !options.graphql)) return refuse('OPERATION_UNKNOWN');
       // A copy, so a caller cannot change the input after the check.
@@ -305,20 +324,25 @@ function createEngine(options: ConnectorOptions): Connector {
       if (op.window) { const span = Number(given[op.window.to]) - Number(given[op.window.from]); if (!(span > 0 && span <= op.window.maxMs)) refuse('INPUT_INVALID'); }
       const r = resolve(registry, profile, op, given);
       if (!r) return refuse('NOT_AVAILABLE');
-      entry = { ...entry, operationDigest: r.use.operationDigest, target: r.target.alias, environment: r.target.environment, inputDigest: r.use.inputDigest };
+      entry = { ...entry, operationDigest: r.use.operationDigest, target: r.target.alias, environment: r.target.environment, inputDigest: r.use.inputDigest, ratePolicy: scopeFor(r.target).policyDigest };
       if (signal?.aborted) refuse('CANCELLED');
       // The number changes with the content of a cursor, so an older one does not open.
       const context = { cursor: 2, binding: authorization.binding, targets: targetsDigest, operation: r.use.operationDigest, target: r.target.alias, params: r.params, input: r.use.inputDigest };
       const start = given['cursor'] === undefined ? { page: 1, provider: null, seen: 0, last: null, expiresAt: 0 } : box.open(String(given['cursor']), context, clock.nowMs()) ?? refuse('CURSOR_INVALID');
-      const wait = rate.waitMs(rateKeys(op, r));
-      if (wait > 0) refuse('RATE_LIMITED', wait);
+      paced(used, () => scopeFor(r.target).waitMs(kindOf(op), op.id));
       if (running >= limits.maxConcurrent) refuse('BUSY', 1000);
       const verdict = authorization.authorize(r.use);
       if (!verdict.allowed) return refuse(authorityCode(verdict.code));
       entry = { ...entry, authorization: verdict.receipt };
       running += 1; held = true;
-      await prepare(r.target.credentialRef, signal);
-      const { data, withheld } = await run(op, r, verdict.receipt, start, context, given, signal, used);
+      // Before the credential, whose check would take a place that others need for a task that may send nothing.
+      const first = takeTicket(op, r, verdict.receipt, start.page, 1, used);
+      let done: { data: OperationData; withheld: number };
+      try {
+        await prepare(r.target.credentialRef, signal);
+        done = await run(op, r, verdict.receipt, start, context, given, signal, used, first);
+      } finally { first.end(); }
+      const { data, withheld } = done;
       if (signal?.aborted) refuse('CANCELLED');
       // The number of withheld items stays in the audit log. It would tell the caller that they exist.
       const receipt = audit.record({ ...entry, outcome: 'OK', items: data.items.length, withheld, ...spent(used), answerDigest: digestOf(data) });

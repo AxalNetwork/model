@@ -1,5 +1,7 @@
 import { backup, DatabaseSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite';
-import { chmodSync, existsSync, renameSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, renameSync, rmSync, statSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { AxalError, nowUtc, sha256, type Clock } from '@axalnetwork/engineering-contracts';
 
 export type Row = Record<string, SQLOutputValue>;
@@ -22,19 +24,42 @@ export interface Database {
   close(): void;
 }
 export type Migration = { id: number; name: string; sql: string };
+/** What a file holds of one module, compared with this code. `changed`: a migration differs from the one that was applied. */
+export type SchemaState = 'missing' | 'pending' | 'newer' | 'changed' | 'current';
+
+/** SQLite says why it failed. A file that is in use or may not be read is not a damaged file. */
+function storageError(cause: unknown): AxalError {
+  const code = Number((cause as { errcode?: unknown } | null)?.errcode ?? 0) & 0xff;
+  if (code === 5 || code === 6) return new AxalError('STORAGE_BUSY', 'another process is using the database', { cause, retryable: true });
+  if (code === 3 || code === 8 || code === 10 || code === 14) return new AxalError('STORAGE_UNREADABLE', 'the database cannot be opened. Check the path and the permissions', { cause });
+  return new AxalError('STORAGE_CORRUPT', 'the file is not a readable SQLite database', { cause });
+}
+
+/** SQLite does not wait for `busy_timeout` when it changes to WAL, so of several programs that open a new file together some would fail. */
+function useWal(db: DatabaseSync): void {
+  for (let left = 500; ; left -= 1) {
+    try { db.exec('PRAGMA journal_mode = WAL'); return; } catch (cause) { if (left === 0 || storageError(cause).code !== 'STORAGE_BUSY') throw cause; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+}
 
 export function openDatabase(path: string, options: { clock: Clock; readOnly?: boolean }): Database {
-  const db = new DatabaseSync(path, { readOnly: options.readOnly ?? false, allowExtension: false, enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: false });
+  return open(path, path, options);
+}
+function open(path: string, location: string, options: { clock: Clock; readOnly?: boolean }): Database {
+  let db: DatabaseSync;
+  try { db = new DatabaseSync(location, { readOnly: options.readOnly ?? false, allowExtension: false, enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: false }); } catch (cause) { throw storageError(cause); }
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF;');
     if (!options.readOnly) {
       if (path !== ':memory:') chmodSync(path, 0o600);
-      db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
+      useWal(db);
+      db.exec('PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
     }
     db.prepare('SELECT count(*) FROM sqlite_schema').get();
   } catch (cause) {
     db.close();
-    throw new AxalError('STORAGE_CORRUPT', 'the file is not a readable SQLite database', { cause });
+    throw storageError(cause);
   }
 
   let depth = 0;
@@ -94,4 +119,42 @@ export function openDatabase(path: string, options: { clock: Clock; readOnly?: b
     close: () => db.close(),
   };
   return api;
+}
+
+/** Reads which migrations of a module a database has. Never creates, applies or repairs one. */
+export function schemaState(db: Database, module: string, migrations: readonly Migration[]): SchemaState {
+  if (!db.get("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'schema_migrations'")) return 'missing';
+  const applied = db.all('SELECT id, checksum FROM schema_migrations WHERE module = ? ORDER BY id', [module]);
+  if (!applied.length) return 'missing';
+  if (applied.slice(0, migrations.length).some((row, i) => row['id'] !== i + 1 || row['checksum'] !== sha256(migrations[i]!.sql))) return 'changed';
+  return applied.length > migrations.length ? 'newer' : applied.length < migrations.length ? 'pending' : 'current';
+}
+
+/**
+ * Reads an existing file at one moment and changes nothing in it. While nobody uses the file, no lock or log file appears
+ * beside it, and a read-only folder is enough. While somebody writes, SQLite's own log keeps the reader consistent.
+ * Waits at most five seconds for a lock.
+ */
+export function inspectDatabase<T>(path: string, options: { clock: Clock }, read: (db: Database) => T): T {
+  const mark = (): string | null => {
+    if (['-wal', '-journal'].some((suffix) => existsSync(path + suffix))) return null;
+    const s = statSync(path, { bigint: true });
+    return [s.ino, s.size, s.mtimeNs].join(' ');
+  };
+  const at = (location: string): T => {
+    const db = open(path, location, { ...options, readOnly: true });
+    try {
+      db.run('BEGIN');
+      db.get('SELECT count(*) FROM sqlite_schema'); // takes the lock now, so that a busy file is not mistaken for a damaged one
+      return read(db);
+    } catch (error) { throw (error as { code?: unknown }).code === 'ERR_SQLITE_ERROR' ? storageError(error) : error; } finally { db.close(); }
+  };
+  const before = mark();
+  if (before === null) return at(path);
+  // `immutable` skips every lock. That is right only if nobody wrote meanwhile, so an answer counts only for an unchanged file.
+  const alone = new URL(pathToFileURL(resolve(path)));
+  alone.searchParams.set('immutable', '1');
+  let answer: () => T;
+  try { const value = at(alone.href); answer = () => value; } catch (error) { answer = () => { throw error; }; }
+  return mark() === before ? answer() : at(path);
 }

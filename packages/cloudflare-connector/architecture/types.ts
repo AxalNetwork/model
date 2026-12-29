@@ -1,9 +1,9 @@
 /**
  * The connector's public interfaces. Nothing here names a project, a product or a client.
- * A field may be added in 3.x. Removing one, or changing what one means, needs version 4.
- * Operations and answers are the same as in version 2. The wiring of a host changed: see docs/architecture.md.
+ * A field may be added in 4.x. Removing one, or changing what one means, needs version 5.
+ * Operations and answers are the same as in version 2. The wiring of a host changed in 3 and 4: see docs/architecture.md.
  */
-export const INTERFACE_VERSION = '3.1.0';
+export const INTERFACE_VERSION = '4.0.0';
 
 export const RESOURCE_KINDS = ['zone', 'worker', 'd1', 'r2', 'kv', 'queue', 'durable_object', 'vectorize', 'ai_gateway', 'workflow', 'container'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
@@ -131,10 +131,12 @@ export type CredentialClaims = {
   project?: string; environment?: Environment;
   /** Zone ids and jurisdictions that the credential covers. Absent means that the host does not limit them. */
   zones?: string[]; jurisdictions?: string[];
-  /** Credentials with one rate group share Cloudflare's limit, such as all tokens of one user. Absent is the reference itself. */
+  /** Credentials with one rate group share Cloudflare's limit, such as all tokens of one user. It has to be the group of the rate policy that covers the account. */
   rateGroup?: string;
 };
 export interface CredentialProvider {
+  /** The state in which this provider counts what it sends to Cloudflare itself. Absent means that it sends nothing. */
+  readonly rateIdentity?: string;
   /** What the host knows about a credential. It never contains the credential. */
   describe(credentialRef: string): CredentialClaims | null;
   /** Verifies or renews the credential if that is due. Called for an allowed read, before the credential is described. */
@@ -173,13 +175,27 @@ export interface BudgetPort {
   /** Follows each admission. If it fails, or the process ends before it, the request stays counted. */
   settle(id: string, outcome: RequestOutcome): void;
 }
-export type RateKey = { key: string; /** Requests in five minutes. */ max: number };
-/** Counts requests. All processes that use one credential must share one implementation. */
+/** A check of a credential, a read, or a GraphQL query, which Cloudflare also limits separately. */
+export type RateKind = 'check' | 'rest' | 'graphql';
+/**
+ * The rate policy as it holds for one account and environment. No method takes a limit, so no caller can bring its own.
+ * Each one throws when the policy or its state is not certain, and then nothing is sent.
+ */
+export interface RateScope {
+  readonly rateGroup: string;
+  readonly policyDigest: string;
+  /** Takes the place of one request under every limit of the policy, or none. Returns 0, or how many milliseconds to wait. */
+  reserve(kind: RateKind, operationId: string): number;
+  waitMs(kind: RateKind, operationId: string): number;
+  /** Stops the whole group, because the provider asked for it. */
+  block(ms: number): void;
+}
+/** Counts requests under the policies of the host. The connector and whatever checks its credentials use one state. */
 export interface RatePort {
-  /** Takes one request from every key, or from none. Returns 0, or how many milliseconds to wait. */
-  reserve(keys: readonly RateKey[]): number;
-  waitMs(keys: readonly RateKey[]): number;
-  block(key: string, ms: number): void;
+  /** Names the state. Equal for every object that counts in the same place. */
+  readonly identity: string;
+  /** Throws where no policy covers the account and environment. */
+  scope(accountId: string, environment: Environment): RateScope;
 }
 /** How a host shows untrusted data to a model. The connector never decides this itself. */
 export interface Rendering {

@@ -10,6 +10,7 @@ import { AxalError, digestOf, type Clock } from '#shared';
 import { STUDIOOS_DATABASES, type DatabaseRule, type Graph, type GraphEdge, type RequestChain, type RouteView } from '../../graph/index.ts';
 import type { CommitSha, Digest, SourceRef } from '../../mirror/index.ts';
 import type { AuthorityBasis, Guard, Unknown, WorkflowTrace } from './contract.ts';
+import { assertedRequests, mountsIn, samePath, severalRouters, type Asserted } from './asserts.ts';
 import { firm, tableColumns } from './isolation.ts';
 import { Origins } from './origin.ts';
 import { rowTies, type RowTie } from './rows.ts';
@@ -17,7 +18,11 @@ import { loaderFor, traceWorkflow, type BlobReader, type ThrownErrors } from './
 
 export const CHAIN_SCHEMA = 'axal.evidence-chain/1' as const;
 export type ChainStep = 'page' | 'action' | 'client' | 'route' | 'middleware' | 'guard' | 'database' | 'statement' | 'isolation' | 'test';
+/** What a test does with a request. `nothing`: it only imports the route. `no-method`: it sends something to the path, and nobody can say that it is this request. */
+export type TestSends = 'refusal' | 'answer' | 'request' | 'no-method' | 'skipped' | 'nothing';
 export interface Hop {
+  /** Only on a test. The text says the same for a person, and nothing may be decided by its words. */
+  sends?: TestSends;
   id: string; step: ChainStep;
   /** The hop it follows from. Null for the start of the chain. */
   from: string | null;
@@ -33,7 +38,7 @@ export type ChainQuestion = 'action' | 'authorization' | 'database' | 'isolation
 export interface ChainAnswer { question: ChainQuestion; asks: string; state: 'shown' | 'partial' | 'not-shown'; says: string[]; hops: string[]; /** Why it is not `shown`. */ because: string[] }
 export interface NextEvidence { question: ChainQuestion | null; need: string; count: number; /** Places to read first. */ at: SourceRef[] }
 export interface ChainLimits { /** Calls followed from the handler. */ depth: number; /** Functions read. */ functions: number; /** Links of one kind out of one hop. */ fanOut: number; hops: number; /** Size of the answer as JSON. */ bytes: number; milliseconds: number }
-export const CHAIN_LIMITS: ChainLimits = { depth: 5, functions: 400, fanOut: 40, hops: 240, bytes: 131_072, milliseconds: 20_000 };
+export const CHAIN_LIMITS: ChainLimits = { depth: 7, functions: 400, fanOut: 40, hops: 240, bytes: 131_072, milliseconds: 20_000 };
 export type LimitName = keyof ChainLimits;
 export interface EvidenceChain {
   schemaVersion: typeof CHAIN_SCHEMA; repository: string; commit: CommitSha; manifestDigest: Digest; graphDigest: Digest; indexerVersion: string;
@@ -272,29 +277,59 @@ export async function evidenceChain(request: { method: string; path: string }, o
   const texts = new Map<string, string>();
   if (late()) reached.add('milliseconds');
   else await source.readBlobs([...new Set(trace.tests.map((test) => test.ref.blob))].sort(), (id, content) => { texts.set(id, content.toString('utf8')); });
-  const codes = access.filter((guard) => guard.kind === 'authorization' && guard.code).map((guard) => guard.code!);
-  let covers = 0;
-  // The ones that name the request first, so that a limit leaves out the ones that say least.
-  const speaks = (blob: string): number => Number(namesRequest(texts.get(blob) ?? '', entry.method, trace.route.path)) * 2 + Number(codes.some((code) => (texts.get(blob) ?? '').includes(code)));
-  for (const test of [...trace.tests].sort((a, b) => speaks(b.ref.blob) - speaks(a.ref.blob))) {
+  // The mounts are cut off one after the other: a test of the router alone sends the rest of the path.
+  const tails = [trace.route.path];
+  for (const mount of view.mounts) { const before = tails.at(-1)!; const prefix = mount.label.replace(/\/$/, ''); if (prefix && before.startsWith(`${prefix}/`)) tails.push(before.slice(prefix.length)); }
+  const refusals = access.filter((guard) => guard.kind === 'authorization');
+  // A route that everybody who is signed in may use refuses nobody else.
+  const expected = refusals.length ? refusals : access.filter((guard) => guard.kind === 'authentication');
+  /** Whether this route answers a path. The graph is asked only when another route could answer it as well. */
+  const others = graph.endpoints('/', 1_000_000).results.filter((one) => one.path !== trace.route.path && samePath(one.path.replace(/:[^/]+/g, '1'), trace.route.path) && (one.method === entry.method || one.method === 'ALL')).map((one) => one.path);
+  const told = new Map<string, boolean>();
+  const isAnswered = (path: string): boolean => {
+    if (!others.some((one) => samePath(path, one))) return true;
+    const known = told.get(path) ?? graph.route(entry.method, path.replaceAll('\u0001', '1')).results[0]?.route.id === trace.route.id;
+    told.set(path, known);
+    return known;
+  };
+  const read = trace.tests.map((test) => {
     const text = texts.get(test.ref.blob) ?? '';
-    const sends = namesRequest(text, entry.method, trace.route.path);
-    const refusals = codes.filter((code) => text.includes(code));
-    const says = [sends ? 'names this request' : '', refusals.length ? `names the refusal ${[...new Set(refusals)].join(', ')}` : ''].filter(Boolean);
-    if (sends && refusals.length) covers += 1;
-    if (add({ id: `test:${test.path}`, step: 'test', from: 'route', edge: 'tests', symbol: test.path, text: says.length ? `it ${says.join(' and ')}` : 'it only imports the file of the route', ambiguity: 0, ref: test.ref })) tests.hops.push(`test:${test.path}`);
+    // Each path under which this test can reach the route, and what stands before it in the whole product.
+    const ways = tails.flatMap((tail, i): { path: string; cut: string; put: string }[] => {
+      const put = trace.route.path.slice(0, trace.route.path.length - tail.length);
+      if (i === 0) return [{ path: tail, cut: '', put }];
+      if (test.relation !== 'direct') return [];
+      const alone = tail.split('/').some((part) => part && !part.startsWith(':')) || !severalRouters(text);
+      return [...(alone ? [{ path: tail, cut: '', put }] : []), ...mountsIn(text, trace.route.ref.path).map((mount) => ({ path: mount + tail, cut: mount, put }))];
+    });
+    /** `/deals/new` fits `/deals/:id` too, and is another route. */
+    const reaches = (path: string): boolean => ways.some((way) => samePath(path, way.path) && isAnswered(way.put + path.slice(way.cut.length)));
+    // A file that lacks a fixed word of the path sends nothing to it, and need not be parsed.
+    const words = (test.relation === 'direct' ? tails.at(-1)! : tails[0]!).split('/').filter((part) => part && !part.startsWith(':'));
+    const sent = (words.every((one) => text.includes(one)) ? assertedRequests(text, /x$/.test(test.path)) : []).filter((one) => (one.method === null || one.method === entry.method) && reaches(one.path));
+    /** The guard that an expected refusal can come from. A 404 is also what a missing record gives, so there the code has to be named. */
+    const guardOf = (one: Asserted): Guard | undefined => expected.find((guard) => guard.code !== null && one.texts.some((text) => text.includes(guard.code!)) && (!one.statuses.length || one.statuses.includes(guard.status!))) ?? expected.find((guard) => guard.status !== null && guard.status !== 404 && one.statuses.includes(guard.status));
+    const known = sent.filter((one) => one.method !== null && one.name !== null && !one.skipped);
+    const refused = known.flatMap((one) => { const guard = guardOf(one); return guard && one.compared ? [{ one, guard }] : []; });
+    const answered = known.filter((one) => one.compared);
+    return { test, sent, refused, answered, weight: refused.length ? 3 : answered.length ? 2 : sent.length ? 1 : 0 };
+  }).sort((a, b) => b.weight - a.weight || (a.test.path < b.test.path ? -1 : 1));
+  for (const { test, sent, refused, answered, weight } of read) {
+    // The most telling place: the comparison of the refusal, then of any answer, then the request, then the import.
+    const shown = refused[0]?.one ?? answered[0] ?? sent[0];
+    const place = shown ? { ...test.ref, ...(shown.compared ?? shown.sent) } : test.ref;
+    const live = sent.filter((one) => !one.skipped);
+    const sends: TestSends = weight === 3 ? 'refusal' : weight === 2 ? 'answer' : weight === 0 ? 'nothing' : !live.length ? 'skipped' : live.every((one) => one.method === null) ? 'no-method' : 'request';
+    const text = weight === 3 ? `"${refused[0]!.one.name}" sends this request and expects ${refused[0]!.guard.status}${refused[0]!.guard.code ? ` (${refused[0]!.guard.code})` : ''}${refused.length > 1 ? `, and ${refused.length - 1} more expect a refusal` : ''}`
+      : weight === 2 ? `"${answered[0]!.name}" sends this request and compares ${answered[0]!.statuses.length ? answered[0]!.statuses.join(', ') : 'its answer'}, which is not a refusal that was found`
+        : weight === 1 ? (sends === 'skipped' ? 'the case that sends this request is skipped' : sends === 'no-method' ? 'it sends something to this path, and the method is not written beside it' : 'it sends this request, and no comparison of its answer was found')
+          : 'it only imports the file of the route';
+    if (add({ id: `test:${test.path}`, step: 'test', from: 'route', edge: 'tests', symbol: test.path, sends, text, ambiguity: weight === 3 ? expected.filter((guard) => guard !== refused[0]!.guard && guard.status === refused[0]!.guard.status).length : weight === 1 ? 1 : 0, ref: place })) tests.hops.push(`test:${test.path}`);
   }
-  if (covers) tests.says.push(`${covers} test file(s) name this request and a refusal of it. Whether they pass was not looked at`);
-  else if (trace.tests.length) doubt('tests', trace.tests.some((test) => namesRequest(texts.get(test.ref.blob) ?? '', entry.method, trace.route.path)) ? 'no test names a refusal of this request' : 'no test names this request');
+  const covers = read.filter((one) => one.weight === 3).length;
+  if (covers) tests.says.push(`${covers} test file(s) send this request and expect a refusal of it. They were not run here, so whether they pass is not known. Where several refusals have that status, the test does not say which one it meets`);
+  else if (read.length) doubt('tests', !read.some((one) => one.weight > 0) ? 'no test that was read sends this request' : !expected.length ? 'no refusal of this request was found that a test could expect' : 'no test that was read expects a refusal of this request');
   return finish(trace.route.id, functions);
-}
-
-/** The path of the request with any value for each parameter, near its method or in a file that names the method. */
-function namesRequest(text: string, method: string, path: string): boolean {
-  const parts = path.split('/').filter(Boolean).map((part) => (part.startsWith(':') ? "(?:\\$\\{[^}]*\\}|[^/\\s'\"`?]+)" : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  // Tests of one router leave out the mount, which is at most the first two parts.
-  const from = parts.length > 2 ? `(?:/${parts[0]})?/${parts.slice(1).join('/')}` : `/${parts.join('/')}`;
-  return new RegExp(`['"\`][^'"\`\\s]*${from}(?=['"\`?])`).test(text) && (method === 'GET' || new RegExp(`\\b${method}\\b|\\.${method.toLowerCase()}\\(`, 'i').test(text));
 }
 
 interface PagePlace { path: string; symbol: string; ref: SourceRef }

@@ -12,14 +12,15 @@ import { id32, json } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, targetOf } from '../testing/world.ts';
 import { CredentialHost, type CredentialHostOptions, type PermissionEvidence } from './credentials.ts';
 import { credentialBinding, RequestQuota } from './quota.ts';
-import { MemoryRate, RATE_WINDOW_MS, SharedState } from './rate.ts';
+import type { RatePolicy } from './policy.ts';
+import { SharedState } from './rate.ts';
 
 const MIN = 60_000, HOUR = 60 * MIN;
 const ALPHA = 'synthetic-credential-alpha', BETA = 'synthetic-credential-beta';
 type World = ConnectorWorld;
 /** Two accounts with a token each, and hosts that share one state. */
-function setup(options: Partial<CredentialHostOptions> = {}, checks = 1000) {
-  const w = new ConnectorWorld(), state = new SharedState(':memory:', w.clock), quota = new RequestQuota(':memory:', w.clock);
+function setup(options: Partial<CredentialHostOptions> = {}, checks = 1000, rate: Partial<RatePolicy> = {}) {
+  const w = new ConnectorWorld(), state = new SharedState(':memory:', w.clock, w.policies(rate)), quota = new RequestQuota(':memory:', w.clock);
   const audit: unknown[] = [];
   let vaultReads = 0;
   w.mock.tokens.set(ALPHA, { id: id32('token', '1'), status: 'active' });
@@ -59,14 +60,15 @@ test('checks, policy reads and reads all take a place in one shared rate', async
   const s0 = setup(), { manifest: m } = s0.alpha;
   let policies = 0;
   const evidence = (w: World) => ({ read: async (): Promise<PermissionEvidence> => { policies += 1; return { tokenId: m.tokenId, status: 'active', permissionGroups: m.permissionGroups, accountId: m.accountId, zones: m.zones, observedAt: toUtc(w.clock.nowMs()) }; } });
-  const s = setup({ requestsPerWindow: 3 });
+  const full = (n: number) => ({ requestsPerWindow: n, graphqlPerWindow: n, requestsPerOperation: n });
+  const s = setup({}, 1000, full(3));
   const host = s.make({ evidence: evidence(s.w) });
   await host.install(s.alpha);
   assert.deepEqual([s.checksSent(), policies], [1, 1]);
-  const c = s.connect(host, { limits: { requestsPerWindow: 3 } });
+  const c = s.connect(host);
   assert.deepEqual([await read(c), await read(c)], ['OK', 'RATE_LIMITED'], 'one check, one policy and one read are three');
   // With room for the check only, the policy is not read, and without the policy there is no lease.
-  const t = setup({ requestsPerWindow: 1 });
+  const t = setup({}, 1000, full(1));
   await assert.rejects(t.make({ evidence: evidence(t.w) }).install(t.alpha), { code: 'CREDENTIAL_UNAVAILABLE' });
   assert.deepEqual([t.checksSent(), policies], [1, 1]);
   assert.deepEqual(t.quota.report().find((q) => q.accountId === t.w.alpha.id)?.answered, 1);
@@ -85,8 +87,12 @@ test('after a failed check the next one waits longer each time, whoever calls an
     s.w.mock.fault = (r) => (kind !== 'vault' && verifying(r) ? json({}, kind === 'provider' ? 503 : 401) : undefined);
     const start = s.w.clock.nowMs(), tries: number[] = [];
     let attempts = 0;
-    const counting = s.state.reserve.bind(s.state);
-    s.state.reserve = (keys) => { if (keys.length === 1) { attempts += 1; tries.push((s.w.clock.nowMs() - start) / 1000); } return counting(keys); };
+    // Every check asks the rate first, before it reads the vault.
+    const scopeOf = s.state.scope.bind(s.state);
+    s.state.scope = (accountId, environment) => {
+      const scope = scopeOf(accountId, environment);
+      return { ...scope, waitMs: (kind, id) => { if (kind === 'check') { attempts += 1; tries.push((s.w.clock.nowMs() - start) / 1000); } return scope.waitMs(kind, id); } };
+    };
     for (let i = 0; i < 400; i += 1) { assert.equal(await read(c), 'CREDENTIAL_UNAVAILABLE'); s.w.clock.advance(500); }
     assert.deepEqual(tries, [0, 1, 3, 7, 15, 31, 63, 123, 183], kind);
     assert.equal(attempts, 9, '400 calls, nine checks');
@@ -174,11 +180,11 @@ test('a session that was idle gets its tools back, with one check, and only whil
 });
 
 test('many sessions at once cause one check for each host and stay inside one limit', async () => {
-  const s = setup(), hosts = [s.make(), s.make()];
+  const s = setup({}, 1000, { requestsPerWindow: 12, graphqlPerWindow: 12, requestsPerOperation: 12 }), hosts = [s.make(), s.make()];
   for (const h of hosts) await h.install(s.alpha);
   s.w.clock.advance(20 * MIN);
   const before = s.checksSent(), sent = s.w.mock.sent.length;
-  const connectors = hosts.map((h) => s.connect(h, { limits: { requestsPerWindow: 12 } }));
+  const connectors = hosts.map((h) => s.connect(h));
   const sessions = Array.from({ length: 24 }, (_, i) => new McpSession(connectors[i % 2]!));
   const meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
   const got = await Promise.all(sessions.map(async (x, i) => { const a = (await x.handle({ jsonrpc: '2.0', id: i, method: 'tools/call', params: { name: 'cloudflare_workers_list', arguments: { target: 'main' }, _meta: meta } })) as { result: { isError?: boolean; content: { text: string }[] } }; return a.result.isError ? (JSON.parse(a.result.content[0]!.text) as { code: string }).code : 'OK'; }));
@@ -215,27 +221,18 @@ test('a shared state that fails lets no check and no read through', async () => 
 test('a file of a later version is not opened, and an earlier one keeps what it knows', () => {
   const dir = mkdtempSync(join(tmpdir(), 'connector-state-')), w = new ConnectorWorld();
   try {
-    for (const [name, open] of [['state.db', (p: string) => new SharedState(p, w.clock)], ['quota.db', (p: string) => new RequestQuota(p, w.clock)]] as const) {
+    for (const [name, open] of [['state.db', (p: string) => new SharedState(p, w.clock, w.policies())], ['quota.db', (p: string) => new RequestQuota(p, w.clock)]] as const) {
       const path = join(dir, name), first = open(path);
       if (first instanceof SharedState) { first.revoke('token'); first.close(); } else { first.open({ project: 'p', accountId: 'a', environment: 'staging', binding: 'b' }, 5); first.dispose(); }
       const set = (v: number) => { const db = new DatabaseSync(path); db.exec(`PRAGMA user_version = ${v}`); db.close(); };
-      set(2);
+      set(3);
       assert.throws(() => open(path), { code: 'STATE_UNAVAILABLE' }, name);
-      // Files of 3.0 have no version yet.
-      set(0);
+      // Files of 3.0 have no version yet, and the quota has the same form since then. For the state see rate-policy.test.ts.
+      set(name === 'quota.db' ? 0 : 2);
       const again = open(path);
       if (again instanceof SharedState) { assert.ok(again.isRevoked('token')); again.close(); } else { assert.equal(again.report()[0]?.maxRequests, 5); again.dispose(); }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
-});
-
-test('both rate states are apart for each account and pause only the group they were told about', () => {
-  const w = new ConnectorWorld();
-  for (const r of [new MemoryRate(w.clock), new SharedState(':memory:', w.clock)]) {
-    r.block('group:alpha-account', 1000);
-    for (let i = 0; i < 5; i += 1) assert.equal(r.reserve([{ key: 'group:beta-account', max: 5 }]), 0);
-    assert.deepEqual([r.waitMs([{ key: 'group:alpha-account', max: 5 }]), r.waitMs([{ key: 'group:beta-account', max: 5 }])], [1000, RATE_WINDOW_MS]);
-  }
 });
 
 test('no failure repeats a credential: not to the caller, the audit, the status, a session or a file', async () => {
@@ -245,7 +242,7 @@ test('no failure repeats a credential: not to the caller, the audit, the status,
     const seen: string[] = [];
     const note = (x: unknown): void => { seen.push(x instanceof Error ? `${x.message} ${x.stack} ${String((x as { code?: unknown }).code)} ${JSON.stringify(x)} ${String(x.cause)}` : JSON.stringify(x)); };
     for (const place of ['vault', 'check', 'policy', 'read', 'echo'] as const) for (const when of ['install', 'renewal'] as const) {
-      const w = new ConnectorWorld(), state = new SharedState(join(dir, `${place}-${when}.db`), w.clock), quota = new RequestQuota(join(dir, `${place}-${when}-quota.db`), w.clock);
+      const w = new ConnectorWorld(), state = new SharedState(join(dir, `${place}-${when}.db`), w.clock, w.policies()), quota = new RequestQuota(join(dir, `${place}-${when}-quota.db`), w.clock);
       const s = setup();
       let on = when === 'install';
       const { manifest: m } = s.alpha;
@@ -259,7 +256,7 @@ test('no failure repeats a credential: not to the caller, the audit, the status,
       await host.install(s.alpha).catch(note);
       on = true;
       s.w.clock.advance(16 * MIN);
-      const answer = await s.connect(host).invoke('workers.list', { target: 'main' });
+      const answer = await s.connect(host, { host: { rate: state } }).invoke('workers.list', { target: 'main' });
       assert.equal(answer.ok, false, `${place} ${when}`);
       note(answer); note(host.status()); note(s.audit); note(host); note(quota.report()); note(s.w.security.engine.audit.entries());
       await host.withCredential('alpha-read', async () => 'lent').then(note, note);

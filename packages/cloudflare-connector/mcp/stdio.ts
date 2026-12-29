@@ -2,7 +2,7 @@ import type { Readable, Writable } from 'node:stream';
 import { DEFAULT_LIMITS } from '../architecture/connector.ts';
 import type { Connector } from '../architecture/types.ts';
 import { AxalError } from '../contracts.ts';
-import { isId, isObject, MAX_MESSAGE, McpSession, refusal, type Id, type McpOptions } from './server.ts';
+import { CALL_MS, TIMED, isId, isObject, MAX_MESSAGE, McpSession, refusal, type Id, type McpOptions } from './server.ts';
 
 export type StdioOptions = McpOptions & {
   input: Readable;
@@ -89,23 +89,23 @@ class Replies {
 export async function serveStdio(connector: Connector, options: StdioOptions): Promise<StdioReport> {
   const { input, output, maxLineBytes = 1024 * 1024, maxBufferedBytes = 8 * 1024 * 1024, maxBufferedReplies = 64, maxWaiting = 64, closeMs = 1000, ...rest } = options;
   // As many as the connector runs by itself. With more it would answer `BUSY` to some.
-  const { maxInFlight = DEFAULT_LIMITS.maxConcurrent, maxMessageBytes = MAX_MESSAGE } = rest;
+  const { maxInFlight = DEFAULT_LIMITS.maxConcurrent, maxMessageBytes = MAX_MESSAGE, callMs = CALL_MS } = rest;
   const session = new McpSession(connector, { ...rest, maxInFlight });
   // The line feed belongs to a reply too.
   const largest = maxMessageBytes + 1;
   if (![maxLineBytes, maxBufferedBytes, maxBufferedReplies, maxWaiting, closeMs].every((v) => Number.isSafeInteger(v) && v >= 1) || maxBufferedBytes < largest || closeMs > 600_000) throw new AxalError('MCP_LIMITS_INVALID', 'the limits are whole numbers from 1, closeMs is ten minutes at most, and maxBufferedBytes has room for one message and its line feed');
 
-  type Entry = { size: number; id: Id | null } & ({ message: unknown } | { refused: string });
+  type Entry = { size: number; id: Id | null; since: number; timer?: NodeJS.Timeout } & ({ message: unknown } | { refused: string });
   const waiting: Entry[] = [], running = new Set<Id | symbol>();
   let waitingBytes = 0, peakWaiting = 0, asked = 0, ended = false;
   let wake: (() => void) | null = null;
   const full = (): boolean => waiting.length >= maxWaiting || waitingBytes >= maxLineBytes;
   const start = (entry: Entry): void => {
-    waitingBytes -= entry.size;
+    waitingBytes -= entry.size; clearTimeout(entry.timer);
     if ('refused' in entry) { replies.push(entry.refused, null); return; }
     const key = entry.id ?? Symbol('no id');
     running.add(key);
-    void session.text(entry.message).then((text) => {
+    void session.text(entry.message, performance.now() - entry.since).then((text) => {
       running.delete(key);
       if (text === null) { if (!ended) asked -= 1; } else replies.push(text, entry.id);
       changed();
@@ -114,7 +114,7 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
   // One message starts in each turn of the event loop. Otherwise many ready ones would hide a cancellation until all are done.
   let turn: NodeJS.Immediate | null = null;
   const changed = (): void => {
-    if (replies.gone && waiting.length) { waiting.length = 0; waitingBytes = 0; }
+    if (replies.gone && waiting.length) { for (const e of waiting) clearTimeout(e.timer); waiting.length = 0; waitingBytes = 0; }
     if (replies.gone && !ended) { ended = true; session.close(); input.destroy(); }
     if (!turn && waiting.length && running.size < maxInFlight && replies.room(running.size)) turn = setImmediate(() => {
       turn = null;
@@ -126,11 +126,17 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
   const until = async (done: () => boolean): Promise<void> => { while (!done()) await new Promise<void>((resolve) => { wake = resolve; }); wake = null; };
   const replies = new Replies(output, { bytes: maxBufferedBytes, count: maxBufferedReplies, message: largest }, changed);
 
-  const add = (entry: Entry): void => { asked += 1; waiting.push(entry); waitingBytes += entry.size; peakWaiting = Math.max(peakWaiting, waiting.length); changed(); };
+  /** A call that waited too long gets its answer at once, if there is room for one. Otherwise it gets it when it starts. */
+  const expire = (entry: Entry): void => { const at = waiting.indexOf(entry); if (at >= 0 && !ended && replies.room(running.size)) { waiting.splice(at, 1); entry.since = -Infinity; start(entry); } };
+  const add = (given: Omit<Entry, 'since' | 'timer'> & ({ message: unknown } | { refused: string })): void => {
+    const entry: Entry = { ...given, since: performance.now() };
+    if ('message' in entry && entry.id !== null && isObject(entry.message) && TIMED.includes(String(entry.message['method']))) entry.timer = setTimeout(() => expire(entry), callMs);
+    asked += 1; waiting.push(entry); waitingBytes += entry.size; peakWaiting = Math.max(peakWaiting, waiting.length); changed();
+  };
   const cancel = (id: unknown): void => {
     if (!isId(id)) return;
     const at = waiting.findIndex((e) => 'message' in e && e.id === id);
-    if (at >= 0) { waitingBytes -= waiting[at]!.size; waiting.splice(at, 1); asked -= 1; } else if (replies.has(id)) { replies.drop(id); asked -= 1; }
+    if (at >= 0) { waitingBytes -= waiting[at]!.size; clearTimeout(waiting[at]!.timer); waiting.splice(at, 1); asked -= 1; } else if (replies.has(id)) { replies.drop(id); asked -= 1; }
     changed();
   };
   const line = (bytes: Buffer): void => {
@@ -180,6 +186,7 @@ export async function serveStdio(connector: Connector, options: StdioOptions): P
   };
   await atMost(() => running.size === 0 && (ended || (waiting.length === 0 && replies.waiting === 0)));
   ended = true;
+  for (const e of waiting) clearTimeout(e.timer);
   waiting.length = 0;
   session.close();
   // A stopped call needs a moment to write its audit.

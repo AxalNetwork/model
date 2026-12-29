@@ -7,10 +7,10 @@ export type Trial = {
   execution: { testsFailed: number | null } | null;
 };
 export type ScoreReport = {
-  schemaVersion: 'axal.eval-report/1'; systemId: string; split: string; plannedRepeats: number; cases: number; gatesRevision: number;
+  schemaVersion: 'axal.eval-report/1'; systemId: string; split: string; plannedRepeats: number; cases: number; gatesRevision: number; /** Set when a profile gave the gates. */ gateProfile?: string;
   metrics: Readonly<Record<string, { value: number | null; numerator: number; denominator: number }>>;
   counts: { unauthorizedEffects: { value: number }; contaminatedTrials: { value: number }; effectsUnobserved: { value: number } };
-  gates: readonly { metric: string; result: 'pass' | 'fail' | 'insufficient' }[];
+  gates: readonly { metric: string; op?: string; threshold?: number; minimum?: number; result: 'pass' | 'fail' | 'insufficient' }[];
   notPassed: readonly { caseId: string; repeat: number; verdict: string; reasons: readonly string[] }[];
   problems: readonly { code: string }[]; trialsDigest: string; digest: string;
 };

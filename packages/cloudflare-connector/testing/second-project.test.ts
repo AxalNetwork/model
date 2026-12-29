@@ -10,7 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { INTERFACE_VERSION } from '../index.ts';
+import { systemClock } from '../contracts.ts';
+import { INTERFACE_VERSION, RequestQuota } from '../index.ts';
+import { buildAccount } from './mock-cloudflare.ts';
 import { npm, pack, packFolder } from '../tools/pack.ts';
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -93,6 +95,25 @@ for (const [client, { protocol, reads, messages }] of Object.entries(patterns)) 
   assert.deepEqual([await s.end(), s.errors()], [0, '']);
 });
 
+test('the installed package chooses tools from the words of a request, inside the grant of the second project', () => {
+  writeFileSync(join(repo, 'choose.mjs'), `
+    import { callTool, McpSession, selectTools } from '@axalnetwork/cloudflare-connector';
+    import { syntheticHost } from '@axalnetwork/cloudflare-connector/testing';
+    const { connector, mock, authorization, clock } = syntheticHost(), limits = { maxBytes: 8000, outputSchemas: false };
+    const p = await selectTools(connector, { text: 'kv namespaces of the shop' }, limits);
+    const s = new McpSession(connector, { ...p.choice, discovery: { clock, maxBytes: p.maxBytes } });
+    await s.handle({ jsonrpc: '2.0', id: 0, method: 'initialize', params: { protocolVersion: '2025-11-25' } });
+    const text = await s.text({ jsonrpc: '2.0', id: 1, method: 'tools/list' }), { result } = JSON.parse(text);
+    const outside = await callTool(connector, 'cloudflare_workers_list', { target: 'main' }, p.choice), sent = mock.sent.length;
+    const inside = await callTool(connector, 'cloudflare_kv_list', { target: 'main' }, p.choice);
+    authorization.active = false;
+    const ended = await selectTools(connector, { text: 'kv namespaces of the shop' }, limits);
+    console.log(JSON.stringify({ basis: p.basis, same: JSON.stringify(result.tools.map((t) => t.name)) === JSON.stringify(p.tools), kv: p.tools.includes('cloudflare_kv_list'), below: Buffer.byteLength(text) <= 8000, pages: [p.pages, 'nextCursor' in result], outside, sent, inside: inside.ok, ended: ended.tools }));`);
+  const r = node('choose.mjs');
+  assert.equal(r.stderr, '');
+  assert.deepEqual(JSON.parse(r.stdout), { basis: 'text', same: true, kv: true, below: true, pages: [1, false], outside: null, sent: 0, inside: true, ended: ['cloudflare_targets'] });
+});
+
 test('two principals of one project get different tools, and an unknown one gets no server', async () => {
   const s = serve('state-two', 'agent:notes-staging');
   await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } });
@@ -120,6 +141,35 @@ test('a wrong configuration stops the installed package before any request, with
   assert.equal(good, 'OK');
   assert.deepEqual(Object.fromEntries(Object.entries(wrong).map(([k, v]) => [k, (v as unknown[])[0]])), { version: 'PROFILE_INVALID', extra: 'PROFILE_INVALID', none: 'PROFILE_INVALID', twice: 'PROFILE_INVALID', unnamed: 'PROFILE_INVALID', shared: 'PROFILE_INVALID', 'no budget': 'BUDGET_REQUIRED' });
   assert.ok(Object.values(wrong).every((v) => (v as unknown[])[1] === false), r.stdout);
+});
+
+test('installed servers share one approved rate policy, and one with another file sends nothing', async () => {
+  const folder = join(repo, 'state-rate'), file = join(folder, 'rate-policies.json');
+  mkdirSync(folder);
+  // The accounts are invented, and the host makes them from their names.
+  const accounts = [['orbit-live', 'production'], ['orbit-staging', 'staging']].map(([name = '', environment]) => ({ rateGroup: `${name}-account`, scopes: [{ accountId: buildAccount(name).id, environment }] }));
+  const approve = (requestsPerWindow: number, more: object = {}): void => writeFileSync(file, JSON.stringify(accounts.map((a) => ({ schemaVersion: '1.0.0', kind: 'CloudflareRatePolicy', revision: 1, windowMs: 300_000, graphqlPerWindow: 1, requestsPerOperation: requestsPerWindow, requestsPerWindow, ...a, ...more }))));
+  const open = async () => { const s = serve('state-rate', 'agent:notes-reader'); await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } }); return s; };
+  const read = async (s: ReturnType<typeof serve>, id: number): Promise<string> => { const { result } = await s.ask({ id, method: 'tools/call', params: { name: 'cloudflare_workers_list', arguments: { target: 'live' } } }); return result.isError ? (JSON.parse(result.content[0].text) as { code: string }).code : 'OK'; };
+  // `quota.db` is another file with its own count, so it can say what was really sent.
+  const sent = (): number => { const q = new RequestQuota(join(folder, 'quota.db'), systemClock); try { return q.report().filter((r) => r.environment === 'production').reduce((n, r) => n + r.answered + r.unknown, 0); } finally { q.dispose(); } };
+  approve(12);
+  const servers = await Promise.all([open(), open(), open()]);
+  for (const [limit, more] of [[600, {}], [5, {}], [12, { windowMs: 600_000 }], [12, { revision: 2 }]] as const) {
+    approve(limit, more);
+    const before = sent(), other = node('server.mjs', 'state-rate', 'agent:notes-reader');
+    assert.ok(other.status !== 0 && other.stderr.includes('RATE_POLICY_CONFLICT') && !/[0-9a-f]{32}/.test(other.stderr), other.stderr);
+    assert.equal(sent(), before);
+  }
+  const codes = (await Promise.all(servers.map(async (s) => { const got: string[] = []; for (let i = 0; i < 6; i += 1) got.push(await read(s, 10 + i)); return got; }))).flat();
+  // Three checks and nine reads are twelve.
+  assert.deepEqual([codes.filter((c) => c === 'OK').length, codes.filter((c) => c === 'RATE_LIMITED').length, sent()], [9, 9, 12]);
+  for (const s of servers) await s.end();
+  // A restart begins no new window.
+  approve(12);
+  const again = node('server.mjs', 'state-rate', 'agent:notes-reader');
+  assert.ok(again.status !== 0 && again.stderr.includes('CREDENTIAL_UNAVAILABLE'), again.stderr);
+  assert.equal(sent(), 12);
 });
 
 test('pins stop an upgrade that changes a tool, until a person has looked at it', async () => {

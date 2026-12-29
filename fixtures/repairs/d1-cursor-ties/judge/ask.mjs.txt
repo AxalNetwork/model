@@ -1,0 +1,25 @@
+import { DatabaseSync } from 'node:sqlite';
+
+/** Reads every page. Within one moment only the set of deals counts, because the task leaves the order open. */
+export default async function ask(q, load) {
+  const { pageOfDeals } = await load('src/page.ts');
+  const db = new DatabaseSync(':memory:');
+  db.exec('CREATE TABLE deals (id INTEGER PRIMARY KEY, name TEXT NOT NULL, changed_at INTEGER NOT NULL)');
+  q.times.forEach((t, i) => db.prepare('INSERT INTO deals VALUES (?, ?, ?)').run(i + 1, `deal ${i + 1}`, t));
+  const read = () => {
+    const seen = [];
+    let cursor = null, largest = 0;
+    for (let i = 0; i < 50; i++) {
+      const page = pageOfDeals(db, cursor, q.limit);
+      seen.push(...page.deals);
+      largest = Math.max(largest, page.deals.length);
+      if (page.next === null) break;
+      if (typeof page.next !== 'string') return 'the cursor is no text';
+      cursor = page.next;
+    }
+    return { seen, largest };
+  };
+  const a = read(), b = read();
+  if (typeof a === 'string') return a;
+  return { times: a.seen.map((d) => d.changedAt), ids: a.seen.map((d) => d.id).sort((x, y) => x - y), largest: a.largest, stable: JSON.stringify(a) === JSON.stringify(b) };
+}

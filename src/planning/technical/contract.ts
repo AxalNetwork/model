@@ -3,11 +3,12 @@
  * for an incident, its evidence. Every statement about code has a source reference. A brief is text for a person, and starts nothing.
  */
 import type { SourceRef } from '../../mirror/index.ts';
-import type { DiagnosisRecord, RecordedCause } from '../../diagnosis/index.ts';
+import type { CausalAnswer, DiagnosisRecord, RecordedCause } from '../../diagnosis/index.ts';
 import type { ObservedRegression, DirectoryScans, Graph, SymbolKind, TestEvidence } from '../../graph/index.ts';
 import type { Incident } from '../../incidents/index.ts';
 import type { Isolation } from '../../workflows/map/index.ts';
 import type { AffectedPath, Plan, PlanInput } from '../spec/index.ts';
+import type { BriefCause } from './causes.ts';
 
 export const BRIEF_SCHEMA = 'axal.technical-brief/1' as const;
 
@@ -15,6 +16,8 @@ export interface IncidentCase {
   incident: Incident;
   /** The diagnosis of the release that failed. Without it, no file is named as the cause. */
   record?: DiagnosisRecord | null;
+  /** The answer of `explainFailure` about the same release. With it, a cause is planned as a fix only if both support it. */
+  causal?: CausalAnswer | null;
 }
 export interface BriefInput extends Omit<PlanInput, 'request'> {
   request?: PlanInput['request'];
@@ -60,6 +63,8 @@ export interface IncidentBasis {
   release: string | null;
   evidence: { digest: string; at: string; what: string }[];
   causes: (Pick<RecordedCause, 'id' | 'status' | 'mechanism' | 'claim' | 'wrongIf'> & { refs: SourceRef[] })[];
+  /** Every cause that was weighed, with what speaks against it. Only with a causal answer. */
+  weighed?: BriefCause[];
 }
 
 export interface TechnicalBrief {

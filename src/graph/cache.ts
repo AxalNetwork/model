@@ -9,10 +9,13 @@ import { EXTRACTOR_VERSION, type FactUse } from './facts.ts';
 import { extract, type Extractor } from './extract/index.ts';
 import { extractPython } from './extract/python.ts';
 import type { Answer, Edge, Head } from './link.ts';
+import { insertRows } from './store.ts';
 
 export type Row3 = [key: string, head: string, uses: string];
 export interface Input { key: string; kind: Extractor; text: string }
 export interface LinkEntry { path: string; key: string; deps: [string, Answer][]; edges: Edge[]; dynamicCalls: number; digest: string }
+/** An entry as it is stored: `text` is its edges as JSON. */
+export type SavedLink = Omit<LinkEntry, 'edges'> & { text: string };
 
 export const factsKey = (kind: Extractor, blob: string): string => `${EXTRACTOR_VERSION}:${kind}:${blob}`;
 const chunks = <T>(list: T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
@@ -30,29 +33,27 @@ export class BuildCache {
     for (const part of chunks(keys, 2000)) for (const row of this.db.all('SELECT key, head FROM facts WHERE key IN (SELECT value FROM json_each(?))', [JSON.stringify(part)])) out.set(row['key'] as string, JSON.parse(row['head'] as string) as Head);
     return out;
   }
-  uses(key: string): FactUse[] {
-    const row = this.db.get('SELECT uses FROM facts WHERE key = ?', [key]);
-    if (!row) throw new AxalError('GRAPH_CACHE_INCOMPLETE', key);
-    return JSON.parse(row['uses'] as string) as FactUse[];
+  /** What the files with these keys use, in one read. Each key must have facts. */
+  uses(keys: string[]): Map<string, FactUse[]> {
+    const wanted = [...new Set(keys)];
+    const out = new Map(this.db.all('SELECT key, uses FROM facts WHERE key IN (SELECT value FROM json_each(?))', [JSON.stringify(wanted)]).map((row) => [row['key'] as string, JSON.parse(row['uses'] as string) as FactUse[]]));
+    for (const key of wanted) if (!out.has(key)) throw new AxalError('GRAPH_CACHE_INCOMPLETE', key);
+    return out;
   }
-  save(rows: Row3[]): void {
-    for (const part of chunks(rows, 200)) this.db.run("INSERT OR REPLACE INTO facts SELECT value ->> 0, value ->> 1, value ->> 2 FROM json_each(?)", [JSON.stringify(part)]);
-  }
+  /** One transaction, so one wait for the disk however many rows there are. */
+  save(rows: Row3[]): void { if (rows.length) this.db.transaction(() => insertRows(this.db, 'INSERT OR REPLACE INTO facts', 3, rows, 'facts')); }
   links(): Map<string, Omit<LinkEntry, 'edges'>> {
     return new Map(this.db.all('SELECT path, key, digest, dynamic_calls, deps FROM links').map((row) => [row['path'] as string,
       { path: row['path'] as string, key: row['key'] as string, digest: row['digest'] as string, dynamicCalls: Number(row['dynamic_calls']), deps: JSON.parse(row['deps'] as string) as [string, Answer][] }]));
   }
   edges(path: string): Edge[] { return JSON.parse(this.db.get('SELECT edges FROM links WHERE path = ?', [path])!['edges'] as string) as Edge[]; }
-  saveLinks(entries: LinkEntry[]): void {
-    this.db.transaction(() => {
-      for (const part of chunks(entries, 200)) this.db.run('INSERT OR REPLACE INTO links SELECT value ->> 0, value ->> 1, value ->> 2, value ->> 3, value ->> 4, value ->> 5 FROM json_each(?)',
-        [JSON.stringify(part.map((entry) => [entry.path, entry.key, entry.digest, entry.dynamicCalls, JSON.stringify(entry.deps), JSON.stringify(entry.edges)]))]);
-    });
+  saveLinks(entries: SavedLink[]): void {
+    if (entries.length) this.db.transaction(() => insertRows(this.db, 'INSERT OR REPLACE INTO links', 6, entries.map((entry) => [entry.path, entry.key, entry.digest, entry.dynamicCalls, JSON.stringify(entry.deps), entry.text]), 'links'));
   }
   close(): void { this.db.close(); }
 }
 
-/** Parses files on every core. `emit` receives finished rows in any order. */
+/** Parses files on every core. `emit` receives finished rows in any order. It empties `inputs`, so that the text of a parsed file can be freed. */
 export async function extractAll(inputs: Input[], emit: (rows: Row3[]) => void, options: { workers?: number; python?: string } = {}): Promise<void> {
   const python = inputs.filter((input) => input.kind === 'python');
   extractPython(python.map((input) => input.text), options.python).forEach(({ uses, ...head }, i) => {
@@ -62,12 +63,14 @@ export async function extractAll(inputs: Input[], emit: (rows: Row3[]) => void, 
     emit([[python[i]!.key, JSON.stringify(head), JSON.stringify(uses)]]);
   });
   const rest = inputs.filter((input): input is Input & { kind: Exclude<Extractor, 'python'> } => input.kind !== 'python').sort((a, b) => b.text.length - a.text.length);
+  inputs.length = 0;
   const count = Math.min(options.workers ?? availableParallelism(), Math.ceil(rest.length / 64));
   if (count <= 1) {
     for (const { key, kind, text } of rest) { const { uses, ...head } = extract(kind, text); emit([[key, JSON.stringify(head), JSON.stringify(uses)]]); }
     return;
   }
   const queue = chunks(rest, 24);
+  rest.length = 0;
   await Promise.all(Array.from({ length: count }, () => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL('./extract/worker.ts', import.meta.url));
     const next = (): void => { const batch = queue.shift(); if (batch) worker.postMessage(batch); else void worker.terminate().then(() => resolve()); };

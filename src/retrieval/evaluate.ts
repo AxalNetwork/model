@@ -33,7 +33,7 @@ const FAULTS = new Set(['revocation_state_unavailable', 'evidence_withdrawn']);
 export type Spot = { sourceId: string; locator: Hit['locator'] };
 const plain = (t: string) => t.toLowerCase().split(/\s+/).join(' ');
 const inFile = (n: Need, at: Spot) => n.passages.some((p) => p.path === at.sourceId);
-const holds = (n: Need, at: Spot, text: string) => {
+export const holds = (n: Need, at: Spot, text: string) => {
   const l = at.locator;
   return n.passages.some((p) => p.path === at.sourceId && (l.kind !== 'lines' || (l.start <= p.end && l.end >= p.start))) && (!n.contains.length || n.contains.some((x) => plain(text).includes(plain(x))));
 };

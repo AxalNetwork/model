@@ -10,7 +10,9 @@ import { hostOperations } from '../architecture/host-operations.ts';
 import type { HostReader } from '../architecture/host-records.ts';
 import { coreOperations } from '../architecture/operations.ts';
 import { RESOURCE_KINDS, type AuthorizationPort, type Connector, type CredentialClaims, type CredentialProvider, type Environment, type Jurisdiction, type ProjectProfile, type Rendering, type ResourceKind, type ScopeEntry, type Target, type Use } from '../architecture/types.ts';
+import { RATE_DEFAULTS, type RatePolicy } from '../security/policy.ts';
 import { RequestQuota } from '../security/quota.ts';
+import { MemoryRate } from '../security/rate.ts';
 import { functionTools } from '../mcp/tools.ts';
 import { sampleInput } from './cases.ts';
 import { buildAccount, MockCloudflare, type Account } from './mock-cloudflare.ts';
@@ -36,6 +38,13 @@ export const profileOf = (project: string, targets: Target[]): ProjectProfile =>
 export function openQuota(quota: RequestQuota, profile: ProjectProfile, binding: string, maxRequests = 10_000): RequestQuota {
   for (const t of profile.targets) quota.open({ project: profile.project, accountId: t.accountId, environment: t.environment, binding }, maxRequests);
   return quota;
+}
+/** One policy for each account of some targets, with half of what Cloudflare allows. A real host picks the numbers itself. */
+export function policiesFor(targets: readonly Pick<Target, 'accountId' | 'environment'>[], change: Partial<RatePolicy> = {}, nameOf: (accountId: string) => string = (id) => `account-${id.slice(0, 12)}`): RatePolicy[] {
+  return [...new Set(targets.map((t) => t.accountId))].map((accountId) => ({
+    schemaVersion: '1.0.0', kind: 'CloudflareRatePolicy', rateGroup: nameOf(accountId), revision: 1, ...RATE_DEFAULTS, ...change,
+    scopes: [...new Set(targets.filter((t) => t.accountId === accountId).map((t) => t.environment))].map((environment) => ({ accountId, environment })),
+  }));
 }
 export const READ_GROUPS = [...new Set(coreOperations.flatMap((o) => o.permission.anyOf))].sort();
 /** Credentials for tests. The values are labels and open nothing. */
@@ -78,7 +87,7 @@ export const syntheticRendering: Rendering = {
 };
 
 const registries = { client: createRegistry(coreOperations), host: createHostRegistry(hostOperations) };
-export function syntheticHost(over: Partial<ConnectorOptions> = {}): { connector: Connector; reader: HostReader; mock: MockCloudflare; clock: ManualClock; authorization: SyntheticAuthorization; credentials: SyntheticCredentials; quota: RequestQuota; accounts: [Account, Account] } {
+export function syntheticHost(over: Partial<ConnectorOptions> = {}): { connector: Connector; reader: HostReader; mock: MockCloudflare; clock: ManualClock; authorization: SyntheticAuthorization; credentials: SyntheticCredentials; quota: RequestQuota; rate: MemoryRate; accounts: [Account, Account] } {
   const accounts: [Account, Account] = [buildAccount('alpha'), buildAccount('beta')];
   const [alpha, beta] = accounts;
   // The credential opens both accounts, so only the connector keeps them apart.
@@ -86,14 +95,15 @@ export function syntheticHost(over: Partial<ConnectorOptions> = {}): { connector
   const credentials = new SyntheticCredentials().add('alpha-read', 'synthetic-credential-alpha', { accountId: alpha.id }).add('alpha-posture', 'synthetic-credential-alpha', { accountId: alpha.id, permissionGroups: [...new Set(hostOperations.flatMap((o) => o.permission.anyOf))] });
   const clock = new ManualClock('2026-12-26T00:00:00.000Z');
   const authorization = new SyntheticAuthorization('project-a', ['cloudflare.read']);
-  const common = { credentials, rest: mock, graphql: mock, clock, cursorKey: Buffer.from(sha256('synthetic cursor key').slice(-64), 'hex'), rendering: syntheticRendering };
+  const rate = new MemoryRate(clock, policiesFor(accounts.map((a) => ({ accountId: a.id, environment: 'production' }))));
+  const common = { rate, credentials, rest: mock, graphql: mock, clock, cursorKey: Buffer.from(sha256('synthetic cursor key').slice(-64), 'hex'), rendering: syntheticRendering };
   const quota = new RequestQuota(':memory:', clock);
   const profile = profileOf('project-a', [targetOf(alpha, 'main', 'alpha-read', ['api', 'web'])]), posture = profileOf('project-a', [{ ...targetOf(alpha, 'main', 'alpha-posture', ['api', 'web']), accountWide: true }]);
   const trusted = new SyntheticAuthorization('project-a', ['cloudflare.posture.read']);
   return {
     connector: createConnector({ ...common, registry: registries.client, profile, authorization, budget: openQuota(quota, profile, authorization.binding), ...over }),
     reader: createHostReader({ ...common, registry: registries.host, profile: posture, authorization: trusted, budget: openQuota(quota, posture, trusted.binding) }),
-    mock, clock, authorization, credentials, quota, accounts,
+    mock, clock, authorization, credentials, quota, rate, accounts,
   };
 }
 

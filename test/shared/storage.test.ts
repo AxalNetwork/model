@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
-import { canonicalize, deriveId, ManualClock, openDatabase, RecordStore } from '#shared';
+import { canonicalize, deriveId, inspectDatabase, ManualClock, openDatabase, RecordStore, schemaState } from '#shared';
 import { PROJECT, sourceRef, task, TASK_ID, T0 } from '#test-support/records';
 
 const clock = new ManualClock(T0);
@@ -29,6 +31,20 @@ test('a store holds one project and refuses records of another', () => {
   assert.throws(() => new RecordStore(db, 'another-project').put(task()), { code: 'PROJECT_MISMATCH' });
   new RecordStore(db, PROJECT).put(task());
   assert.equal(new RecordStore(db, 'another-project').get('Task', TASK_ID), undefined);
+});
+
+test('a new file that another program is about to write is waited for, and not refused at once', async (t) => {
+  const path = join(temp(t), 'new.sqlite');
+  // SQLite itself does not wait here when the file changes to WAL.
+  const other = spawn(process.execPath, ['--no-warnings', '-e', `const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(process.argv[1]);
+    db.exec('CREATE TABLE theirs (a); BEGIN IMMEDIATE'); console.log('held'); setTimeout(() => { db.exec('INSERT INTO theirs VALUES (1); COMMIT'); db.close(); }, 300);`, path], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const ended = once(other, 'close'); await once(other.stdout, 'data');
+  const db = openDatabase(path, { clock });
+  try {
+    assert.equal(db.get('PRAGMA journal_mode')?.['journal_mode'], 'wal');
+    assert.equal(db.get('SELECT count(*) AS n FROM theirs')?.['n'], 1);
+  } finally { db.close(); }
+  assert.equal((await ended)[0], 0);
 });
 
 test('stored records cannot be updated, and an edited file reads as corrupt', () => {
@@ -103,4 +119,29 @@ test('a valid record stored in the row of another one reads as corrupt', () => {
   assert.throws(() => store.get('SourceRef', sourceRef().id), { code: 'STORAGE_CORRUPT' });
   assert.throws(() => store.listByTask('SourceRef', TASK_ID), { code: 'STORAGE_CORRUPT' });
   assert.deepEqual(store.get('SourceRef', other.id), other);
+});
+
+test('an inspection leaves nothing behind, and reads again when somebody wrote meanwhile', (t) => {
+  const dir = temp(t), path = join(dir, 'a.sqlite');
+  const write = (n: number): void => { const db = openDatabase(path, { clock }); db.migrate('demo', [{ id: 1, name: 'one', sql: 'CREATE TABLE t (a INTEGER) STRICT' }]); db.run('INSERT INTO t VALUES (?)', [n]); db.close(); };
+  write(1);
+  const seen: number[] = [];
+  const count = inspectDatabase(path, { clock }, (db) => {
+    seen.push(Number(db.get('SELECT count(*) AS n FROM t')?.['n']));
+    if (seen.length === 1) write(2);
+    return seen.at(-1);
+  });
+  assert.deepEqual([count, seen], [2, [1, 2]]);
+  rmSync(`${path}-wal`, { force: true }); rmSync(`${path}-shm`, { force: true });
+  assert.throws(() => inspectDatabase(path, { clock }, (db) => db.run('INSERT INTO t VALUES (3)')));
+  assert.throws(() => inspectDatabase(path, { clock }, () => { throw new RangeError('mine'); }), RangeError);
+  assert.deepEqual(readdirSync(dir), ['a.sqlite']);
+});
+
+test('the state of a schema is read and not repaired', () => {
+  const db = memory(), one = { id: 1, name: 'one', sql: 'CREATE TABLE t (a INTEGER) STRICT' }, two = { id: 2, name: 'two', sql: 'CREATE TABLE u (a INTEGER) STRICT' };
+  assert.equal(schemaState(db, 'demo', [one]), 'missing');
+  db.migrate('demo', [one]);
+  assert.deepEqual([schemaState(db, 'demo', [one]), schemaState(db, 'demo', [one, two]), schemaState(db, 'demo', []), schemaState(db, 'demo', [{ ...one, sql: two.sql }]), schemaState(db, 'other', [one])], ['current', 'pending', 'newer', 'changed', 'missing']);
+  assert.equal(db.get("SELECT 1 FROM sqlite_schema WHERE name = 'u'"), undefined);
 });
