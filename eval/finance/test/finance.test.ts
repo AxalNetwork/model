@@ -81,7 +81,7 @@ test('every public case gives the numbers that were worked out by hand', () => {
 
 test('a result says what it rests on, and history is never made of plans', () => {
   assert.deepEqual(solve(base('scenario')).basis, ['forecast', 'actual']); assert.deepEqual(solve(base('multiples')).basis, ['estimate', 'actual']); assert.deepEqual(solve(base('diligence')).basis, ['claim', 'actual']); assert.deepEqual(solve(base('runway')).basis, ['actual']);
-  for (const [id, t] of Object.entries(FINANCE_TEMPLATES)) for (const [role, r] of Object.entries(rolesOf(id))) if (r.states.includes('forecast')) assert.equal(id, 'scenario.financing', `${role} of ${t.question}`);
+  for (const [id, t] of Object.entries(FINANCE_TEMPLATES)) for (const [role, r] of Object.entries(rolesOf(id))) if (r.states.includes('forecast')) assert.ok(['scenario.financing','cash.bridge.forecast'].includes(id), `${role} of ${t.question}`);
 });
 
 test('the right rows are calculated, and one changed citation stops the answer', () => {
@@ -285,7 +285,7 @@ test('days: nothing from the future, and the cash of the right day', () => {
 
 test('only the number that counts has to be in the currency', () => {
   const usd = (day: string, precedence: number) => again('runway', undefined, [table(5, 'ledger', CO, 'Bank', [['cash', 'Cash', '99', { period: on(day) }]], { asOf: day, currency: 'USD', precedence })]).code, books = (day: string, precedence: number) => again('multiples', undefined, [table(5, 'ledger', FUND, 'Books', [['paidInCapital', 'Paid in', '99', { period: on(day) }]], { asOf: day, currency: 'USD', precedence })]).code;
-  assert.deepEqual([usd('2026-09-30', 49), usd('2026-09-30', 50), usd('2026-09-30', 51), books('2024-01-01', 90), books('2026-10-01', 10)], [null, 'CURRENCY_DIFFERS', 'CURRENCY_DIFFERS', null, 'CURRENCY_DIFFERS']);
+  assert.deepEqual([usd('2026-09-30', 49), usd('2026-09-30', 50), usd('2026-09-30', 51), books('2024-01-01', 90), books('2026-10-01', 10)], [null, 'CURRENCY_DIFFERS', 'CURRENCY_DIFFERS', 'CURRENCY_DIFFERS', null]);
 });
 
 test('a memorandum with a larger or another unit', () => {

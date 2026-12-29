@@ -1,3 +1,4 @@
+import {cashBridgeCases} from './fixtures/cash-cases.ts';
 import { digestOf } from '#shared';
 import labelUpdates from './settlement-labels.json' with { type: 'json' };
 /**
@@ -164,13 +165,13 @@ export const legacyFinanceCases = (): FinanceCase[] => BASES.flatMap((b) => [
 ]);
 
 /** The archived #251 labels remain available above. Whole-share labels have an explicit, reviewed-change ledger. */
-export const FINANCE_LABELS_VERSION='axal.finance-labels/2';
+export const FINANCE_LABELS_VERSION='axal.finance-labels/3';
 export function financeCases():FinanceCase[] {
   const updates=labelUpdates as Record<string,{previousValues:Record<string,string>;values:Record<string,string>}>;
-  return legacyFinanceCases().map(c=>{
+  return [...legacyFinanceCases().map(c=>{
     const update=updates[c.caseId];
     if(!update || c.gold.outcome!=='calculate') return c;
     if(digestOf(update.previousValues)!==digestOf(c.gold.values)) throw new Error('Archived finance labels changed');
     return {...c,gold:{...c.gold,values:{...update.values}}};
-  });
+  }),...cashBridgeCases()];
 }
