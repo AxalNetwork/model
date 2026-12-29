@@ -22,9 +22,10 @@
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { systemClock } from '#shared';
-import { answerQuestion, Graph, openSide, renderSchemaImpact, schemaImpact, STUDIOOS_DATABASES } from '../../graph/index.ts';
+import { answerQuestion, Graph, openSide, renderSchemaImpact, schemaImpact, STUDIOOS_DATABASES, type SchemaImpact } from '../../graph/index.ts';
 import { ReadOnlyGit } from '../../mirror/index.ts';
 import { coverRoutes, joinCoverage, platformSurface, renderCoverage, summarizeCoverage, type RouteCoverage } from './coverage.ts';
+import { buildCapabilities, compareCapabilities, type CapabilitySnapshot } from './capabilities.ts';
 import { analyseWorkflow, renderAnalysis } from './analyst.ts';
 import { boundaryReader } from './boundary.ts';
 import { checkClaims, readClaims, renderClaims, type CheckedClaim } from './claims.ts';
@@ -39,7 +40,7 @@ import { assertTrace, contractCases, diffTraces, routeChecks, validateTrace } fr
 
 /** Planning documents of StudioOS that name pages and requests. */
 const ROUTE_MAP = 'documentation/architecture/route-map/canvases/';
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { graph: { type: 'string' }, out: { type: 'string' }, 'git-dir': { type: 'string' }, app: { type: 'string', default: 'cloudflare-worker/src/index.ts#app' }, json: { type: 'boolean' }, lists: { type: 'boolean' } } });
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { graph: { type: 'string' }, out: { type: 'string' }, 'git-dir': { type: 'string' }, app: { type: 'string', default: 'cloudflare-worker/src/index.ts#app' }, json: { type: 'boolean' }, 'schema-report': { type: 'string' }, lists: { type: 'boolean' } } });
 const [command = '', first = '', second = ''] = positionals;
 const need = (name: 'graph' | 'git-dir' | 'out'): string => { const value = values[name]; if (!value) throw new Error(`--${name} is required`); return value; };
 const print = (value: unknown): void => { console.log(JSON.stringify(value, null, 2)); };
@@ -54,7 +55,17 @@ async function claimsIn(graph: Graph, git: ReadOnlyGit, folder: string): Promise
   return checkClaims(documents.flatMap((entry) => readClaims(entry.path, text.get(entry.id) ?? '')), graph, tree.map((entry) => entry.path));
 }
 
-if (command === 'diff') {
+if (command === 'capabilities') {
+  const graph = new Graph(need('graph'), systemClock);
+  try {
+    const source = new ReadOnlyGit({ gitDir: need('git-dir') });
+    print(await buildCapabilities(JSON.parse(readFileSync(first, 'utf8')), { graph, source, clock: systemClock }));
+  } finally { graph.close(); }
+} else if (command === 'capability-diff') {
+  const loadSnapshot = (path: string) => JSON.parse(readFileSync(path, 'utf8')) as CapabilitySnapshot;
+  const impact = values['schema-report'] ? JSON.parse(readFileSync(values['schema-report'], 'utf8')) as SchemaImpact : undefined;
+  print(compareCapabilities(loadSnapshot(first), loadSnapshot(second), impact));
+} else if (command === 'diff') {
   const diff = diffTraces(load(first), load(second));
   print(diff);
   if (diff.weakened.length || diff.review.length) process.exitCode = 3;
@@ -101,4 +112,4 @@ if (command === 'diff') {
       if (command === 'rows') print(await rowTies(trace, { graph, source })); else if (command === 'standing') { const isolation = isolationOf(trace, graph); print({ standing: standingOf(trace, isolation, await claimsIn(graph, source, ROUTE_MAP)), isolation }); } else if (command === 'analyse') { const analysis = analyseWorkflow(trace, { overlap: null }); print({ analysis, reading: renderAnalysis(analysis, trace, { overlap: null }) }); } else print(command === 'trace' ? trace : contractCases(trace));
     }
   } finally { graph.close(); }
-} else throw new Error('use trace, cases, rows, chain, chains, chained, sweep, swept, standing, analyse, ask, check, diff, schema, cover, coverage or claims');
+} else throw new Error('use capabilities, capability-diff, trace, cases, rows, chain, chains, chained, sweep, swept, standing, analyse, ask, check, diff, schema, cover, coverage or claims');

@@ -15,3 +15,7 @@ export { rowTies, type RowTie, type RowTies, type RowValue, type RowVerdict, typ
 export { joinSweeps, places, renderSweep, sweepRows, SWEEP_SCHEMA, type Sweep, type SweepRow } from './sweep.ts';
 export { assertChain, CHAIN_LIMITS, CHAIN_SCHEMA, evidenceChain, renderChain, requestChain, requestsOf, type ChainAnswer, type ChainLimits, type ChainOptions, type ChainQuestion, type ChainStep, type EvidenceChain, type Hop, type NextEvidence, type TestSends } from './chain.ts';
 export { assertChangeChains, CHANGE_CHAINS, CHANGE_LIMITS, CHANGE_STAGES, changeChains, type ChangeChains, type ChangeHop, type ChangeLimits, type ChangeOptions, type ChangeSide, type ChangeStage, type ChangeWalk, type ReasonCode, type RequestReading, type StageReading, type StageReason } from './changed.ts';
+export { buildCapabilities, compareCapabilities, CAPABILITY_SCHEMA, EVIDENCE_VERSION,
+  type Capability, type CapabilityCoverage, type CapabilitySelector, type CapabilitySnapshot, type GoalEvidence } from './capabilities.ts';
+export { readCapability, type CapabilityReader, type EvidenceQuery, type EvidenceRead,
+  type Observation, type SyntheticProductResponse } from './capability-adapter.ts';

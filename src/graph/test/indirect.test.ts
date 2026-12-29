@@ -42,3 +42,19 @@ test('what a route hands to a wrapper belongs to the route', () => {
 test('the default of a parameter is a reference, because a caller may pass something else', () => {
   assert.deepEqual(from('web/Panel.jsx#Panel').filter(([, to]) => to === 'thingsApi.save'), [['references', 'thingsApi.save', 'the default value of a parameter']]);
 });
+
+test('a cursor branch keeps the request edge only when both branches name the same path', async () => {
+  const { graph: paged } = await bench.build({
+    'worker/src/index.ts': "import { Hono } from 'hono'; export const app = new Hono(); app.get('/api/proposals', c => c.json({})); app.get('/api/negotiations', c => c.json({}));",
+    'web/api.js': [
+      "const request = (path, options) => fetch('/api' + path, options);",
+      "export const list = (cursor) => request(cursor ? `/proposals?cursor=${encodeURIComponent(cursor)}` : '/proposals');",
+      "export const mixed = (cursor) => request(cursor ? `/negotiations?cursor=${encodeURIComponent(cursor)}` : '/proposals');",
+      "export const external = (cursor) => request(cursor ? 'https://other.invalid/proposals?cursor=a' : '/proposals');",
+      "export const unknown = (cursor, path) => request(cursor ? `${path}?cursor=${cursor}` : '/proposals');",
+    ].join('\n'),
+  }, { conventions });
+  const proposals = paged.route('GET', '/api/proposals').results[0]!;
+  assert.deepEqual(proposals.callers.map(one => [one.from, one.resolution]), [['web/api.js#list', 'resolved']]);
+  assert.equal(paged.route('GET', '/api/negotiations').results[0]!.callers.length, 0);
+});
