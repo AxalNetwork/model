@@ -34,7 +34,7 @@ const EVERYWHERE = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn
 const LINKED = /\.(?:[cm]?[jt]sx?|py)$/i;
 /** Loaded by a test runner without an import. */
 const LOADED = /(?:^|\/)(?:conftest\.py|(?:global-?)?(?:setup|teardown)[^/]*\.[cm]?[jt]sx?)$|(?:^|\/)(?:tests?|__tests__|spec|e2e)\//i;
-const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.py$/i;
+export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.py$/i;
 
 export function recommendTests(graph: GraphQueries, changes: readonly Change[], options: { required?: readonly string[]; /** The graph before the change, for files it removed. */ before?: GraphQueries; maxDistance?: number } = {}): TestRecommendation {
   if (!changes.length) throw new AxalError('INVALID_INPUT', 'no changed path was given');

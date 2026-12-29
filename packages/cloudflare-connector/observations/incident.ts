@@ -1,4 +1,6 @@
 import { digestOf, type Sha256Digest } from '../contracts.ts';
+import { pairProblem } from './coverage.ts';
+import { requireCurrent } from './identity.ts';
 import type { Observation, UnknownReason } from './observation.ts';
 
 /**
@@ -24,14 +26,14 @@ export type ReleaseFacts = { repository: string; service: string; host: string; 
  * value stays unknown and names its gap. A reading about a mixed or unknown version is unknown as well.
  */
 export function toReading(o: Observation, facts: ReleaseFacts, threshold: number, requests?: Observation): OperationalReading | null {
-  const { environment } = o.resource;
+  requireCurrent(requests ? [o, requests] : [o]); const { environment } = o.resource;
   if (environment === 'development' || environment === 'shared') return null;
   const metric = o.signal === 'worker.invocations' && o.metric === 'errors' ? 'error-rate' : o.signal === 'queue.backlog' && o.metric === 'backlog_messages' ? 'queue-backlog' : o.signal === 'queue.backlog' && o.metric === 'oldest_message_age' ? 'oldest-message-age-ms' : null;
   if (metric === null) return null;
   let value: number | null = null; let gap: Gap | null = null; let samples = 1;
   if (o.value.state === 'unknown') gap = GAPS[o.value.reason];
   else if (metric !== 'error-rate') value = o.value.value;
-  else if (!requests || requests.metric !== 'requests' || requests.window.from !== o.window.from || requests.window.to !== o.window.to || requests.resource.alias !== o.resource.alias || Object.keys(requests.labels).length > 0) gap = 'result-unusable';
+  else if (!requests || requests.metric !== 'requests' || pairProblem(o, requests) !== null) gap = 'result-unusable';
   else if (requests.value.state === 'unknown') gap = GAPS[requests.value.reason];
   else if (requests.value.value === 0) gap = 'not-collected';
   else if (o.value.value > requests.value.value) gap = 'result-unusable'; // the two counters contradict each other

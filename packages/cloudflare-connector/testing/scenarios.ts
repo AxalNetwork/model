@@ -29,9 +29,9 @@ const build = (n: number | Measured): Observation[] => [point({ signal: 'worker.
 const backlog = { signal: 'queue.backlog', metric: 'backlog_messages', resource: 'jobs', unit: 'messages' as const }; const files = { signal: 'r2.storage', metric: 'payload_bytes', resource: 'files', unit: 'bytes' as const }; const size = { signal: 'd1.storage', metric: 'database_bytes', resource: 'main-db', unit: 'bytes' as const };
 const failed = (value: number | Measured): Observation[] => [point({ signal: 'workflow.events', metric: 'events', labels: { event: 'WORKFLOW_FAILURE' }, resource: 'orders', value, unit: 'events' })];
 const no = (reason: UnknownReason, lower: number | null = null): Measured => unknown(reason, lower);
-const release = (hoursAgo: number, to = 'b', from = 'a'): ReleaseHistory => ({ state: 'read', complete: true, deployments: [{ at: toUtc(NOW - hoursAgo * HOUR), versions: [{ ref: `ver_${to}`, percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: `ver_${from}`, percentage: 100 }] }] });
+const release = (hoursAgo: number, to = 'b', from = 'a'): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), deployments: [{ at: toUtc(NOW - hoursAgo * HOUR), versions: [{ ref: `ver_${to}`, percentage: 100 }] }, { at: toUtc(NOW - 90 * HOUR), versions: [{ ref: `ver_${from}`, percentage: 100 }] }] });
 const STEADY = release(80);
-const replaced: ReleaseHistory = { state: 'read', complete: true, deployments: [{ at: toUtc(NOW), versions: [{ ref: 'ver_c', percentage: 100 }] }, ...(release(1) as Extract<ReleaseHistory, { state: 'read' }>).deployments] };
+const replaced: ReleaseHistory = { state: 'read', complete: true, readAt: toUtc(NOW), deployments: [{ at: toUtc(NOW), versions: [{ ref: 'ver_c', percentage: 100 }] }, ...(release(1) as Extract<ReleaseHistory, { state: 'read' }>).deployments] };
 
 export type Scenario = { id: string; title: string; observations: Observation[]; releases?: Record<string, ReleaseHistory>; expect: IncidentClass[] };
 const s = (id: string, title: string, expect: IncidentClass[], observations: Observation[], history: ReleaseHistory = STEADY): Scenario => ({ id, title, expect, observations, releases: { 'dev-account/site-dev': history } });

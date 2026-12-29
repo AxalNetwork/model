@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { ManualClock } from '#shared';
-import { ToolchainStore, verifyIsolation } from './index.ts';
+import { limitsOf, ToolchainStore, verifyIsolation } from './index.ts';
 import { ControlGroups } from './control-groups.ts';
 import { processesOf } from './isolation.ts';
 import { FILES, fileDatabase, FIXED, measuredIsolation, SandboxWorld, sandboxSkip, snapshot, temporaryRoot } from './testing.ts';
@@ -105,4 +105,21 @@ test('a failed check, an old proof or a changed toolchain keeps execution off', 
   assert.ok(isolation && !existsSync(join(root, 'created')));
   mkdirSync(join(root, 'closed'), { mode: 0o700 });
   if (process.getuid?.() === 0) assert.equal((await verifyIsolation({ root: join(root, 'closed'), clock, toolchain: () => assert.fail('it must stop earlier') })).isolation, null);
+});
+
+test('a workspace that is stuck keeps its host user, so no other job can get it', { skip }, async () => {
+  const w = await SandboxWorld.isolated(), id = await w.opened(), groups = ControlGroups.open()!;
+  const user = 704_095, name = `user-${user}`, limits = limitsOf();
+  assert.ok(groups.create(name, limits));
+  // The state after a crash: the row names the user, and a process of that user is left outside the group.
+  w.world.db.run("UPDATE sandbox_workspaces SET state = 'running', host_id = ?, owner = 'gone:1:1' WHERE id = ?", [user, id]);
+  const left = spawn('sleep', ['60'], { uid: user, gid: user, stdio: 'ignore' }), gone = new Promise((r) => left.on('exit', r));
+  try {
+    assert.deepEqual((await w.executor.recover()).stuck, [id]);
+    assert.equal(groups.create(name, limits), null, 'the user is still reserved');
+    left.kill('SIGKILL');
+    await gone;
+    assert.deepEqual((await w.executor.recover()).closed, [id]);
+    assert.ok(groups.create(name, limits), 'now it is free');
+  } finally { left.kill('SIGKILL'); await groups.destroy(name); }
 });

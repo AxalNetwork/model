@@ -7,10 +7,11 @@ import { verifyManifest, type Manifest, type ManifestEntry } from './manifest.ts
 import type { LedgerEntry } from './revocations.ts';
 import { ledgerHead, verifyLedger } from './revocations.ts';
 import { evaluateRights } from './rights.ts';
+import type { HeldPage } from './parsers/types.ts';
 import type { RightsDecision } from './types.ts';
 
-export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[] };
-export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string };
+export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[]; /** The reader that made the passages, where it matters, and the pages it held back. For reviewers, never for the index text. */ parser?: string; held?: HeldPage[] };
+export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string; /** Set if no page at all could be used. */ held?: { revision: string; contentDigest: string; parser: string; pages: HeldPage[] } };
 
 class Barred extends Error {}
 
@@ -21,6 +22,7 @@ class Barred extends Error {}
  */
 export async function ingest(input: {
   manifest: Manifest; decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string;
+  /** Reviews that are out of force now. A source that one of them joined is refused, however new the manifest looks. */ withdrawnReviews?: () => ReadonlySet<string>;
   /** Reads these sources only. */ only?: ReadonlySet<string>;
 }): Promise<{ sources: IngestedSource[]; outcomes: IngestOutcome[] }> {
   verifyManifest(input.manifest);
@@ -32,6 +34,7 @@ export async function ingest(input: {
     // Length alone would let a ledger with another history pass. During the run it may only grow.
     if (ledger.length < known.seq || (known.seq > 0 && ledger[known.seq - 1]!.digest !== known.digest)) throw new IntakeError('revocation ledger is older than the manifest or belongs to another history');
     known = ledgerHead(ledger);
+    if (e.linkedBy?.length && input.withdrawnReviews) { const gone = input.withdrawnReviews(); if (e.linkedBy.some((d) => gone.has(d))) return { allowed: false, reason: 'link_withdrawn', decisionIds: [] }; }
     const ask = (use: 'indexing' | 'retrieval') => evaluateRights(typeof input.decisions === 'function' ? input.decisions() : input.decisions, ledger, { sourceKey: e.sourceKey, revision: e.revision, ...(digest ? { contentDigest: digest } : {}), use, purpose: input.manifest.purpose, now: input.now() });
     // Text that nobody may retrieve is not worth reading either.
     const v = ask('indexing');
@@ -50,10 +53,14 @@ export async function ingest(input: {
       const digest = contentDigest(c.body);
       if (entry.contentDigest !== null && digest !== entry.contentDigest) { end('quarantined', 'digest_mismatch'); continue; }
       const parsed = parseContent(c);
-      if (!parsed.blocks.length) { end('quarantined', 'no_text'); continue; }
+      if (!parsed.blocks.length) {
+        end('quarantined', parsed.held?.length ? 'no_verified_page' : 'no_text');
+        if (parsed.held?.length) outcomes.at(-1)!.held = { revision: entry.revision, contentDigest: digest, parser: parsed.parser!, pages: parsed.held };
+        continue;
+      }
       const after = mayIndex(entry, digest);
       if (!after.allowed) { end('refused', `rights_${after.reason}`); continue; }
-      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed) });
+      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed), ...(parsed.parser ? { parser: parsed.parser, held: parsed.held ?? [] } : {}) });
       end('ingested', parsed.warnings.length ? 'with_warnings' : 'clean');
     } catch (e) {
       if (e instanceof Barred) { end('refused', e.message); continue; }

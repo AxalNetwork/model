@@ -6,6 +6,12 @@ export interface Embedder { readonly local: true; readonly model: string; readon
 /** Sees authorized candidates only, and can only reorder them. */
 export interface Reranker { readonly local: true; readonly model: string; score(query: string, texts: string[]): Promise<number[]> }
 
+/**
+ * Says how likely each passage is to answer the question, between 0 and 1. This is what a local model that understands meaning would do, and none is
+ * approved today. It sees passages this reader may read, after the checks on names, drafts and age. It adds no text and lifts no refusal but `weak_evidence`.
+ */
+export interface Judge { readonly local: true; readonly model: string; /** The lowest value that may count as an answer. It comes from the measurement that qualified the model. */ readonly minSupport: number; support(question: string, passages: string[]): Promise<number[]> }
+
 /** Hashed character trigrams. Deterministic and offline: it catches spelling variants, not meaning. */
 export class TrigramEmbedder implements Embedder {
   readonly local = true; readonly dims = 512; readonly model = 'trigram-hash/1';

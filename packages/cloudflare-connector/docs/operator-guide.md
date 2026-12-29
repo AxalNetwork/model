@@ -1,6 +1,6 @@
 # Operator guide
 
-**Version 3.0.0.** For the person who runs the connector on a host. Proposed, not independently reviewed, and
+**Version 4.0.0.** For the person who runs the connector on a host. Proposed, not independently reviewed, and
 never used with a real account.
 
 The connector reads. It cannot create, change or delete anything at Cloudflare, and you do not need a token
@@ -16,7 +16,8 @@ that can.
 
 ## Set up a host
 
-1. Store the token in the vault under a new name. Put it nowhere else.
+1. Make an account token with read permissions only, one account and an end date. Store it in the vault under a new name, and
+   put it nowhere else.
 2. Have the owner sign the manifest: project, environment, account, zones, permission groups, token id, end date.
    One credential serves one project and one environment.
 3. Write the profile. Name each resource. Use `"*"` only where one project owns the account.
@@ -78,7 +79,8 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 | Stop a token | `revoke(ref)`, or `revokeToken(id)` on a host without its manifest. Then delete it at Cloudflare |
 | Approve a D1 schema read | `describeRead` gives the text and digest to sign. Issue a grant with `maxUses: 1`. Another grant is refused |
 | Give a client fewer tools | Grant fewer operations, or pass `pins` to the MCP server. See [MCP](mcp.md#pinned-tools) |
-| Upgrade | See [below](#upgrade-from-20) |
+| Change how many requests may go out | See [below](#change-the-rate-policy) |
+| Upgrade | See [below](#upgrade-from-31) |
 
 ## When something is refused
 
@@ -91,28 +93,121 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 | `RATE_MISSING`, `RATE_EXPIRED` | The price list lacks `cloud_units` or is out of date. Do not enter zero to get past it |
 | `BUDGET_UNAVAILABLE` | The quota file or the ledger failed. Nothing was sent. Repair it first |
 | `requestsUnsettled` above zero | The result could not be stored. The request stays counted |
-| `CREDENTIAL_UNAVAILABLE` | `status()` shows the lease. The limit for checks may be used up |
+| `RATE_POLICY_REQUIRED`, `RATE_POLICY_MISSING` | Give the host a policy for each account and environment, and remove old limits from its options |
+| `RATE_POLICY_CONFLICT` | This process has another policy than the state file, or the manifest names another group. Use the approved file everywhere |
+| `RATE_POLICY_OUTDATED`, `RATE_POLICY_CHANGED` | The policy was changed. Start this process again with the new one |
+| `RATE_POLICY_ACTIVE`, `STATE_IN_USE` | Stop the processes, wait for the seconds in the message, and try again |
+| `STATE_CORRUPT`, `STATE_REPLACED`, `STATE_UNAVAILABLE` | Send nothing. See [A damaged state file](#a-damaged-state-file) |
+| `CREDENTIAL_UNAVAILABLE` | `status()` shows the lease and why the last check failed. See [Credentials that fail or end](#credentials-that-fail-or-end) |
 
 The other codes are in [Security](security.md#refusals-and-recovery).
 
+## Credentials that fail or end
+
+`status()` of `CredentialHost` is for the operator, and never for a client. It has no secret. Look at it each day:
+
+| `attention` | Do |
+| --- | --- |
+| `TOKEN_ENDS_SOON` | Rotate the token. The warning comes 14 days before the end, or as early as `warnBeforeMs` says |
+| `TOKEN_HAS_NO_END` | Make a new token with an end date, and rotate |
+| `MANIFEST_ENDS_SOON` | Have the owner sign a manifest with a higher revision |
+| `LAST_CHECK_FAILED` | Look at `lastFailure`. The next check can start at `nextCheckAt`, when a read asks for it |
+
+If Cloudflare or the vault does not answer, a lease that still holds is used until its end. After a refusal it ends at once.
+The audit has an entry for each installed, renewed, rejected and revoked credential and for each failed check, with the reason:
+
+| `reason` | Means | Do |
+| --- | --- | --- |
+| `VAULT_FAILED` | The vault gave no answer or an error | Unlock or repair the vault. Look for the name in `secretRef` |
+| `VAULT_VALUE_INVALID` | The value does not look like a token | Store it again, without a line end or a second line |
+| `TOKEN_REFUSED` | Cloudflare does not know the token | It was deleted or rolled. Rotate |
+| `TOKEN_NOT_THE_ONE` | It is valid, but has another id than the manifest | Compare the vault with the manifest. The wrong token was stored |
+| `TOKEN_NOT_ACTIVE` | Somebody turned it off at Cloudflare | Ask why before you turn it on |
+| `TOKEN_NOT_YET_VALID` | Its start is in the future | Wait, or compare the clock of the host |
+| `TOKEN_EXPIRED` | Its end has passed | Rotate |
+| `MANIFEST_EXPIRED` | The end that the owner signed has passed | Get a new manifest |
+| `POLICY_DIFFERS` | The token has other permissions, zones or another account than the manifest, or the evidence is too old | Correct the one that is wrong. Do not sign what you find without asking the owner |
+| `POLICY_UNREADABLE` | The separate credential could not read the policy | Repair that credential |
+| `BUDGET_REFUSED` | The limit for checks, `maxChecks`, is used up | The owner opens a new one |
+| `RATE_REFUSED` | No room in the rate policy, or Cloudflare asked for a pause | Wait |
+| `RATE_STATE_FAILED` | The state file or its policy is not usable | See [A damaged state file](#a-damaged-state-file) |
+| `PROVIDER_UNAVAILABLE` | No connection, status 429 or 5xx | Wait. Then look at the network and at Cloudflare's status |
+| `ANSWER_UNREADABLE` | The answer has another form | Run `openapi.ts --check`, and open an issue |
+| `TIME_LIMIT` | The vault and the check took over 15 seconds | Look at the vault first |
+| `WITHDRAWN` | It was revoked or cancelled during the check | Nothing |
+| `UNKNOWN` | None of these | Open an issue with the audit entry |
+
 ## Qualify an operation
 
-**Do not start without the written approval of the owner for a named test account.** The
-[matrix](qualification-matrix.md) shows what each operation still needs.
+**Do not start without the written approval of the owner for a named test account.** Until then, only the
+[rehearsal](runbook.md#rehearse-first-without-an-account) is allowed. It needs no account.
 
-1. Use an isolated test account without customer data. Give the token only the permission from the matrix, and an
-   end date of one day.
-2. Open a host with one target, one named resource, one granted operation and a limit of 10 requests.
-3. Run `preflight`. Only the operation under test may be ready.
-4. Work through the points of the [checklist](checklist.md) for the operation.
-5. Read once from the second account and once an unnamed resource. Both must be refused, with no request in
-   `quota.report()`.
-6. Compare the number of requests with the audit log of the account.
-7. Revoke the grant, and see the next read refused. Delete the token.
-8. Give the redacted evidence to a second person. Then record both people by role in
-   `contracts/qualification.json`. One person alone is no pass.
+- What the owner decides, and in which batches: [Approval packet](approval-packet.md)
+- Request, permission and limit of each operation: [Programme](programme.md)
+- The steps for the operator and for the second person: [Runbook](runbook.md)
 
 Keep no answer, account id or token in Git.
+
+## Change the rate policy
+
+1. Let the owner approve the new policy. Its `revision` is higher than the one in force.
+2. Stop the processes of this host, and wait one window. If a request was sent in it, the change is refused and the message
+   says how long to wait.
+3. Run this once:
+
+   ```ts
+   changeRatePolicy(statePath, systemClock, approvedNow, approvedNext);
+   ```
+
+4. Start the processes with the new policy. One that has the old policy does not start.
+
+`report()` of `SharedState` shows the policy in force and what was sent in this window, without account ids. To move an account
+to another group, first change the group that has it. A group without `scopes` has retired.
+
+## A damaged state file
+
+The file says which tokens were revoked. An empty one would accept them again.
+
+1. Stop all processes, and keep the damaged file for the investigation.
+2. Restore the last good copy. Do not delete rows by hand, and do not start with an empty file to get past the error.
+3. Revoke every token again that was revoked after that copy was made: `revokeToken(id)`.
+4. Wait one window before the first start, because the copy does not know what was sent since.
+
+If the message says that a time is in the future, compare the clock of the host first.
+
+## Upgrade from 3.1
+
+Operations, tools, answers, profiles, manifests, grants, tool pins and the quota file stay valid. The host needs a rate
+policy, and the state file gets a new form.
+
+1. Write a policy for each group that the manifests name, with every account and environment of its tokens. If the connector and
+   `CredentialHost` had different limits, take the lower one. The fields are in [Security](security.md#rate).
+2. Pass the policies to `SharedState` or `MemoryRate`, and that state as `rate` to the connector and to
+   `CredentialHost`. Remove `requestsPerWindow` and `requestsPerOperation`. A host that still has them does not start.
+3. Stop all processes of the old version, and copy the state file. Wait one window.
+4. Start one process. It takes over the file with all revocations and revisions. If something was sent in the last window, or
+   Cloudflare asked for a pause, it stops with `STATE_IN_USE`, changes nothing and says how long to wait.
+5. Start the others.
+
+**Old and new processes cannot share the file.** Version 3 does not know the policy. After the takeover, one that still
+runs or starts again fails and sends nothing.
+
+**To go back,** stop everything, wait one window, install 3.1.0 and restore the copy from step 3. Revoke every token again
+that was revoked since. The quota file stays as it is.
+
+## Upgrade from 3.0
+
+First follow [Upgrade from 3.1](#upgrade-from-31). These things changed before it:
+
+- A failed check of a credential is not repeated at once: the wait grows from 1 to 60 seconds.
+- Checks and reads of a credential's policy count in the shared rate.
+- After a quiet time, a list or a call of a client may cause one check of the credential. `maxChecks` has to have room.
+- Bucket names with `_` are refused. R2 has none.
+- A task whose budget is used up takes no place in the shared rate any more.
+- The MCP server lets calls wait when the client reads slowly or sends many at once. Before, it refused everything over 8
+  requests. See [Slow clients](mcp.md#slow-clients).
+- `serveStdio` returns a report. If `undelivered` is above zero, end the process, as in the examples.
+- A live result of an earlier version does not count for a later one. There is none.
 
 ## Upgrade from 2.0
 

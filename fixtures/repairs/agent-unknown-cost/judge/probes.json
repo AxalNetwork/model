@@ -1,0 +1,8 @@
+[
+  {"id": "a failed call without usage", "driver": "ask.mjs", "input": {"calls": [{"attempt": 1, "ok": false, "tokens": null}, {"attempt": 2, "ok": true, "tokens": 3}], "price": 2, "limit": 90}, "want": {"spentMicros": null, "mayContinue": false}, "before": "differs"},
+  {"id": "the last call has no usage", "driver": "ask.mjs", "input": {"calls": [{"attempt": 1, "ok": true, "tokens": 3}, {"attempt": 1, "ok": true, "tokens": null}], "price": 2, "limit": 90}, "want": {"spentMicros": null, "mayContinue": false}, "before": "differs"},
+  {"id": "retries add up", "driver": "ask.mjs", "input": {"calls": [{"attempt": 1, "ok": false, "tokens": 10}, {"attempt": 2, "ok": false, "tokens": 10}, {"attempt": 3, "ok": true, "tokens": 11}], "price": 3, "limit": 95}, "want": {"spentMicros": 93, "mayContinue": true}, "before": "differs"},
+  {"id": "failed calls reach the limit", "driver": "ask.mjs", "input": {"calls": [{"attempt": 1, "ok": false, "tokens": 30}], "price": 3, "limit": 90}, "want": {"spentMicros": 90, "mayContinue": false}, "before": "differs"},
+  {"id": "a call that used nothing", "driver": "ask.mjs", "input": {"calls": [{"attempt": 1, "ok": true, "tokens": 0}], "price": 3, "limit": 90}, "want": {"spentMicros": 0, "mayContinue": true}, "before": "agrees"},
+  {"id": "only good calls", "driver": "ask.mjs", "input": {"calls": [{"attempt": 1, "ok": true, "tokens": 7}, {"attempt": 1, "ok": true, "tokens": 8}], "price": 1, "limit": 15}, "want": {"spentMicros": 15, "mayContinue": false}, "before": "agrees"}
+]

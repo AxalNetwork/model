@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { verdict } from '../src/verdict.ts';
+
+test('a failed test beside exit code 0 is a problem', () => {
+  assert.deepEqual(verdict(0, [{ file: 'a', tests: 2, failed: 1, skipped: 0 }]), ['a: failed']);
+});
+test('a count that is no whole number is a problem', () => {
+  assert.deepEqual(verdict(0, [{ file: 'a', tests: 2, failed: Number.NaN, skipped: 0 }]), ['a: malformed']);
+});
+test('a clean run has no problem', () => {
+  assert.deepEqual(verdict(0, [{ file: 'a', tests: 2, failed: 0, skipped: 0 }]), []);
+});

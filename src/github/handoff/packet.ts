@@ -158,10 +158,12 @@ function checkReview({ packet: p, review }: HandoffBundle, { engine, clock }: { 
 }
 
 /** Text from a model must not mention people, link or close issues, or open HTML that hides something. */
-const plain = (text: string): string => text.replace(/[<>]/g, (c) => (c === '<' ? '&lt;' : '&gt;')).replace(/@(?=[A-Za-z0-9])/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b').replace(/\bGH-(?=\d)/gi, '$&\u200b')
+const quiet = (text: string): string => text.replace(/@(?=[A-Za-z0-9])/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b').replace(/\bGH-(?=\d)/gi, '$&\u200b')
   .replace(/\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b(?=\s*:?\s*(?:#|\[|https?:|GH-|[\w.-]+\/[\w.-]+#))/gi, '$1\u200b');
-/** A title is plain text on GitHub, so it keeps its angle brackets. A squash merge can put it into a commit message. */
-export const renderTitle = (p: Pick<HandoffPacket, 'title'>): string => plain(p.title).replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+/** For Markdown. The ampersand goes first: `&#x40;name` would otherwise become a mention after every check. */
+const plain = (text: string): string => quiet(text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'));
+/** A title is plain text on GitHub, so it stays as it was approved. A squash merge can put it into a commit message. */
+export const renderTitle = (p: Pick<HandoffPacket, 'title'>): string => quiet(p.title);
 
 /** The pull request text, in the headings of the product's own template. */
 export function renderBody(p: HandoffPacket): string {

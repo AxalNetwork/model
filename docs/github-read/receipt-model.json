@@ -1,13 +1,13 @@
 {
   "schemaVersion": "axal.github-read-receipt/1",
   "repository": "AxalNetwork/model",
-  "head": "7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+  "head": "bea6f997f59b5dd97d510b073c003bf77826521f",
   "branch": "main",
-  "observedAt": "2026-12-27T11:18:11.578Z",
+  "observedAt": "2026-12-27T19:39:34.251Z",
   "methods": [
     "GET"
   ],
-  "requests": 18,
+  "requests": 17,
   "answers": {
     "actions/runs": {
       "200": 1
@@ -16,7 +16,7 @@
       "200": 1
     },
     "commits": {
-      "200": 5
+      "200": 4
     },
     "commits/{sha}": {
       "200": 1
@@ -49,9 +49,9 @@
       "complete": true,
       "gaps": [],
       "records": {
-        "new": 60,
+        "new": 79,
         "changed": 0,
-        "same": 0,
+        "same": 1,
         "older": 0
       }
     },
@@ -60,14 +60,14 @@
       "complete": true,
       "gaps": [],
       "records": {
-        "new": 52,
+        "new": 98,
         "changed": 0,
         "same": 0,
         "older": 0
       }
     },
     {
-      "resource": "pull:88",
+      "resource": "pull:166",
       "complete": true,
       "gaps": [],
       "records": {
@@ -78,7 +78,7 @@
       }
     },
     {
-      "resource": "commit:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "resource": "commit:bea6f997f59b5dd97d510b073c003bf77826521f",
       "complete": true,
       "gaps": [],
       "records": {
@@ -89,11 +89,11 @@
       }
     },
     {
-      "resource": "history:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "resource": "history:bea6f997f59b5dd97d510b073c003bf77826521f",
       "complete": true,
       "gaps": [],
       "records": {
-        "new": 437,
+        "new": 399,
         "changed": 0,
         "same": 1,
         "older": 0
@@ -111,7 +111,7 @@
       }
     },
     {
-      "resource": "checks:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "resource": "checks:bea6f997f59b5dd97d510b073c003bf77826521f",
       "complete": true,
       "gaps": [],
       "records": {
@@ -122,7 +122,7 @@
       }
     },
     {
-      "resource": "runs:7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+      "resource": "runs:bea6f997f59b5dd97d510b073c003bf77826521f",
       "complete": true,
       "gaps": [],
       "records": {
@@ -140,7 +140,7 @@
     "records": {
       "new": 0,
       "changed": 0,
-      "same": 1,
+      "same": 0,
       "older": 0
     }
   },
@@ -149,10 +149,19 @@
     "states": []
   },
   "window": {
-    "from": "131e46f3c0bd2fcfae8a3c1461ab1268e6fe8576",
-    "commits": 168,
+    "from": "7cb4aa7cc8a9d5e67a666ac535a516c6b479a085",
+    "commits": 86,
     "complete": true,
     "gaps": []
+  },
+  "contradictions": [],
+  "pull": {
+    "verdict": "not-ready",
+    "upToDate": "unknown",
+    "reasons": [
+      "the pull request is a draft",
+      "the checks of the head are not known in full"
+    ]
   },
   "notExercised": [
     "one issue",
