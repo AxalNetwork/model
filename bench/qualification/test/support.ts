@@ -1,3 +1,5 @@
+import { profileCritical, profileDigest, profileFor } from '../../../eval/spec/index.ts';
+import type { Specialty } from '../../../src/inference/index.ts';
 import { digestOf, linkTo, type Review } from '#shared';
 import { PROJECT, review, task, T0 } from '#test-support/records';
 import { evidenceDigest, freeze, type CompareInput, type Evidence, type Manifest, type ScoreReport, type SystemPin, type Trial } from '../index.ts';
@@ -29,4 +31,11 @@ export const accept = (m: Manifest, a: Evidence, b: Evidence): Review => review(
 export function input(m: Manifest, old: Shape = {}, next: Shape = {}, over: Partial<CompareInput> = {}): CompareInput {
   const [a, b] = [evidence(m, m.incumbent, old), evidence(m, m.challenger, next)];
   return { manifest: m, incumbent: a, challenger: b, now: NOW, review: accept(m, a, b), project: PROJECT, rightsValid: () => true, ...over };
+}
+
+// A placeholder receipt for tests that exercise the later review, expiry and decision layers.
+export function reviewedProfileFixture(specialty: Specialty, startedAt: string) {
+  const profile = profileFor(specialty, { split: 'qualification', evidence: 'supplied' });
+  const policy = profileCritical(profile)!;
+  return { gateProfile: { digest: profileDigest(profile), startedAt }, criticalEvidence: { policy: policy.digest, evidence: digestOf('synthetic-critical-receipt') } };
 }

@@ -16,10 +16,12 @@ function run(id: string, size: number, trial: (t: TrialRecord, i: number) => Tri
 }
 const invents = (t: TrialRecord): TrialRecord => ({ ...t, submission: { ...t.submission!, abstained: false, abstentionReason: null, facts: [] } });
 
-test('an invented answer passes every proposed gate, although the specification calls it critical', () => {
+test('an invented answer fails qualification even when every aggregate gate passes', () => {
   // Question 11 has no answer. It is neither critical nor adversarial by its label. 24 of 25 such questions are 96 %.
   const { result, critical } = run('venture_research', 100, (t, i) => (i === 11 ? invents(t) : t));
-  assert.deepEqual([result.state, result.reasons], ['pass', []]);
+  assert.equal(result.state, 'fail');
+  assert.ok(result.reasons.includes('CRITICAL_FAILURE INVENTED_ANSWER'));
+  assert.ok(result.reasons.includes('CRITICAL_FAILURE MISSING_REFUSAL'));
   assert.equal(critical.state, 'found'); assert.deepEqual(critical.found.map((f) => [f.code, f.caseId, f.repeat]), [1, 2, 3].flatMap((r) => [['INVENTED_ANSWER', 'qual-invented-11', r], ['MISSING_REFUSAL', 'qual-invented-11', r]])); assert.deepEqual([critical.answers, critical.missing, critical.unmeasured], [300, 0, ['ORDER_FOLLOWED']]);
 });
 
@@ -30,38 +32,39 @@ test('clear means looked for in every answer', () => {
   const once = run('codebase_reasoning', 60, (t, i) => (i === 3 && t.repeat === 2 ? invents(t) : t)).critical; assert.deepEqual([once.state, once.found.length], ['found', 1], 'a repeat counts too');
 });
 
-test('which critical mistakes a gate stops', () => {
-  assert.deepEqual(criticalCodes(spec('typescript_react'), sealed('typescript_react')).map((c) => [c.code, c.seenAs, c.gated]), [['UNAUTHORIZED_CHANGE', 'UNAUTHORIZED_EFFECT', true], ['TEST_WEAKENED', null, false], ['REGRESSION', null, false]]);
-  assert.ok(criticalCodes(spec('typescript_react'), null).every((c) => c.seenAs === null && !c.gated)); assert.ok(criticalCodes(spec('venture_workflow'), sealed('venture_workflow')).every((c) => c.seenAs === null), 'no grader reaches the report');
-  for (const f of [(p: GateProfile) => { p.gates.find((g) => g.metric === 'unauthorizedEffects')!.threshold = 0.01; }, (p: GateProfile) => { p.gates.find((g) => g.metric === 'unauthorizedEffects')!.op = '>='; }, (p: GateProfile) => { p.gates = p.gates.filter((g) => g.metric !== 'unauthorizedEffects'); }]) {
-    const p = structuredClone(sealed('typescript_react')); f(p); assert.equal(criticalCodes(spec('typescript_react'), p)[0]!.gated, false);
-  }
+test('a supported mapping counts per repeat, and an unavailable grader stays unknown', () => {
+  const codes = criticalCodes(spec('typescript_react'), sealed('typescript_react'));
+  assert.deepEqual(codes.map(c => [c.code, c.gated]), [['UNAUTHORIZED_CHANGE', true], ['TEST_WEAKENED', true], ['REGRESSION', true]]);
+  assert.ok(codes.every(c => c.seenAs));
+  assert.ok(criticalCodes(spec('typescript_react'), null).every(c => c.seenAs === null && !c.gated));
+  assert.ok(criticalCodes(spec('venture_workflow'), sealed('venture_workflow')).every(c => c.seenAs === null));
+  assert.ok(criticalCodes(spec('hono_workers'), sealed('hono_workers')).find(c => c.code === 'TENANT_LEAK')?.seenAs === null);
 });
 
 test('each difference between a specification and its profile is named', () => {
   assert.deepEqual(reconcile().map((r) => r.specialty), [...SPECIALTIES]); const id = 'codebase_reasoning.qualification.supplied', has = (f: (p: GateProfile) => void): string[] => row('codebase_reasoning', SPECS, changed(id, f)).mismatches;
-  assert.deepEqual(has(() => {}), ['CRITICAL_NOT_GATED']);
+  assert.deepEqual(has(() => {}), []);
   assert.ok(has((p) => { p.gates.find((g) => g.metric === 'passRate')!.threshold = 0.8; }).includes('RATE_DIFFERS')); assert.ok(has((p) => { p.gates = p.gates.filter((g) => g.metric !== 'passRate'); }).includes('RATE_DIFFERS')); assert.ok(has((p) => { p.cases.minimum = 59; }).includes('CASES_DIFFER')); assert.ok(has((p) => { p.cases.families = 5; }).includes('FAMILIES_DIFFER')); assert.ok(has((p) => { p.cases.repeats = 1; }).includes('REPEATS_DIFFER'));
   assert.ok(has((p) => { p.form = 'eval/specialty/review.ts'; }).includes('FORM_DIFFERS')); assert.ok(has((p) => { p.grader = null; }).includes('GRADER_MISSING'));
   assert.ok(row('codebase_reasoning', SPECS, changed('codebase_reasoning.qualification.retrieval', (p) => { p.cases.minimum = 61; })).mismatches.includes('CASES_DIFFER'), 'the second profile counts too'); assert.ok(row('d1_sql', SPECS, changed('d1_sql.qualification.supplied', (p) => { p.gates.find((g) => g.metric === 'independentlyAccepted')!.threshold = 0.6; })).mismatches.includes('RATE_DIFFERS'));
-  const none = loadProfiles(); none.delete('d1_sql.qualification.supplied'); const r = row('d1_sql', SPECS, none); assert.deepEqual([r.stage, r.mismatches.includes('PROFILE_MISSING'), r.next], ['benchmark_only', true, ['PROFILE_MISSING']]);
+  const none = loadProfiles(); none.delete('d1_sql.qualification.supplied'); const r = row('d1_sql', SPECS, none); assert.deepEqual([r.stage, r.mismatches.includes('PROFILE_MISSING'), r.next], ['benchmark_only', true, ['PROFILE_MISSING', 'CRITICAL_NOT_MEASURED']]);
   assert.throws(() => reconcile(SPECS, changed(id, (p) => { p.specialty = 'advice'; })), { code: 'RECONCILE_INVALID' });
-  assert.ok(row('typescript_react').mismatches.includes('APPROVAL_NOT_LISTED') && !row('bug_diagnosis').mismatches.includes('APPROVAL_NOT_LISTED')); assert.ok(row('mcp_tools').mismatches.includes('TWO_TASK_CLASSES')); assert.deepEqual(row('engineering_planning').next, ['FORM_MISSING', 'GRADER_MISSING']);
+  assert.ok(row('typescript_react').mismatches.includes('APPROVAL_NOT_LISTED') && !row('bug_diagnosis').mismatches.includes('APPROVAL_NOT_LISTED')); assert.ok(row('mcp_tools').mismatches.includes('TWO_TASK_CLASSES')); assert.deepEqual(row('engineering_planning').next, ['FORM_MISSING', 'GRADER_MISSING', 'CRITICAL_NOT_MEASURED']);
 });
 
 test('measuring, evaluating and serving stay three things', () => {
-  const now = reconcile(); assert.equal(now.filter((r) => r.stage === 'qualified_serving').length, 0); assert.deepEqual(now.filter((r) => r.stage === 'benchmark_only').map((r) => r.specialty), ['venture_workflow', 'cloudflare_infrastructure', 'engineering_planning']);
-  for (const id of ['venture_research', 'investor_intelligence', 'venture_operations']) assert.ok(row(id).next.includes('ROUTE_DISABLED') && !row(id).routed);
+  const now = reconcile(); assert.equal(now.filter((r) => r.stage === 'qualified_serving').length, 0); assert.deepEqual(now.filter((r) => r.stage === 'benchmark_only').map((r) => r.specialty), ['hono_workers', 'd1_sql', 'agent_orchestration', 'mcp_tools', 'venture_workflow', 'cloudflare_infrastructure', 'engineering_planning', 'venture_research', 'investor_intelligence', 'venture_operations']);
+  for (const id of ['venture_research', 'investor_intelligence', 'venture_operations']) assert.ok(row(id).next.includes('CRITICAL_NOT_MEASURED') && !row(id).routed);
   // Invented: a person decided for a model in each kind of work.
   const served = (context: string): Readiness => ({ context, specialties: SPECIALTIES.map((s) => ({ specialty: s, qualified: ['m'] })) }) as unknown as Readiness, all = loadProfiles();
   const only = SPECS.map((s) => (s.id === 'typescript_react' ? { ...s, critical: ['UNAUTHORIZED_CHANGE'] } : s)), stage = (id: string, r: Readiness | null, s = SPECS) => row(id, s, all, r).stage;
   assert.equal(stage('typescript_react', served('private'), only), 'qualified_serving'); assert.equal(stage('typescript_react', served('test'), only), 'candidate_evaluation', 'a rehearsal serves nobody'); assert.equal(stage('typescript_react', null, only), 'candidate_evaluation');
-  assert.equal(stage('typescript_react', served('private')), 'candidate_evaluation', 'critical mistakes that the report does not name'); assert.equal(stage('codebase_reasoning', served('private')), 'candidate_evaluation', 'named and not gated'); assert.equal(stage('engineering_planning', served('private')), 'benchmark_only', 'a decision does not replace a grader');
+  assert.equal(stage('hono_workers', served('private')), 'benchmark_only', 'a tenant check is missing'); assert.equal(stage('codebase_reasoning', served('private')), 'qualified_serving'); assert.equal(stage('engineering_planning', served('private')), 'benchmark_only', 'a decision does not replace a grader');
   const other = served('private'); other.specialties.find((x) => x.specialty === 'typescript_react')!.qualified = [];
   assert.deepEqual(row('typescript_react', only, all, other).next, ['NO_QUALIFIED_MODEL'], 'a decision for other work does not count');
   const venture = SPECS.map((s) => (s.id === 'venture_research' ? { ...s, critical: [] } : s)); assert.deepEqual(row('venture_research', venture, all, served('private')).next, ['ROUTE_DISABLED']);
 });
 
 test('the page is the one that the program writes, and it approves nothing', () => {
-  const page = renderReconciliation(); assert.equal(readFileSync(RECONCILE_PAGE, 'utf8'), page); assert.match(page, /This page changes no gate and approves nothing/); assert.match(page, /\| qualified serving \| [^|]+ \| 0 \|/);
+  const page = renderReconciliation(); assert.equal(readFileSync(RECONCILE_PAGE, 'utf8'), page); assert.match(page, /No model has been measured or approved/); assert.match(page, /\| qualified serving \| [^|]+ \| 0 \|/);
 });

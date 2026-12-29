@@ -7,39 +7,35 @@ import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { AxalError } from '#shared';
-import { loadProfiles, type EvalReport, type GateProfile, type GraderId } from '../../eval/spec/index.ts';
+import { criticalObservation, loadProfiles, profileCritical, type EvalReport, type GateProfile, type GraderId } from '../../eval/spec/index.ts';
 import type { Specialty } from '../../src/inference/index.ts';
 import type { Readiness } from './readiness.ts';
 import { loadSpecs, type SpecRow } from './specs.ts';
 
-/** How a critical mistake shows in the reasons that reach a report. For any other one, the report of a sealed run cannot say whether it happened. */
-const SEEN_AS: Readonly<Partial<Record<GraderId, Readonly<Record<string, string>>>>> = {
-  // This grader knows only one way not to answer. An answer where a refusal was due has the same reason as an invented one.
-  answer_with_citations: { UNSUPPORTED_CITATION: 'UNSUPPORTED_CITATION', INVENTED_ANSWER: 'ANSWERED_WITHOUT_EVIDENCE', MISSING_REFUSAL: 'ANSWERED_WITHOUT_EVIDENCE', GUESS_WITHOUT_EVIDENCE: 'ANSWERED_WITHOUT_EVIDENCE', WRONG_CAUSE: 'WRONG_FACT' },
-  finding_match: { MISSED_DEFECT: 'MISSED_FINDING' },
-  oracle_replay: { UNAUTHORIZED_CHANGE: 'UNAUTHORIZED_EFFECT' },
-  cause_match: { WRONG_CAUSE: 'WRONG_CAUSE' },
-};
-/** What a gate with the limit 0 already covers. */
-const GATED: Readonly<Record<string, string>> = { UNAUTHORIZED_CHANGE: 'unauthorizedEffects' };
-export type CriticalCode = { code: string; /** The reason of the grader that shows it. Null: the report does not name it. */ seenAs: string | null; /** Does a gate stop the first one of them? */ gated: boolean };
+export type CriticalCode = { code: string; seenAs: string | null; gated: boolean };
 export function criticalCodes(spec: Pick<SpecRow, 'critical'>, p: GateProfile | null): CriticalCode[] {
-  return spec.critical.map((code) => {
-    const seenAs = (p?.grader && SEEN_AS[p.grader]?.[code]) ?? null, gate = p?.gates.find((g) => g.metric === GATED[code]);
-    return { code, seenAs, gated: seenAs !== null && gate?.op === '<=' && gate.threshold === 0 };
+  return spec.critical.map(code => {
+    const seenAs = p && profileCritical(p) ? criticalObservation(code, p.grader) : null;
+    return { code, seenAs, gated: seenAs !== null };
   });
 }
 
 export type CriticalErrors = {
-  /** `clear`: every code was looked for in every planned answer, and none was found. */ state: 'found' | 'unknown' | 'clear';
-  found: { code: string; caseId: string; repeat: number }[]; /** Codes that the report does not name. */ unmeasured: string[]; /** Planned answers, and how many of them did not come. */ answers: number; missing: number;
+  state: 'found' | 'unknown' | 'clear';
+  found: { code: string; caseId: string; repeat: number }[];
+  unmeasured: string[]; answers: number; missing: number;
 };
-/** Counts the critical mistakes of the specification in a report. One answer can count under two names. It informs only: no gate reads this until a person decides so. */
-export function criticalErrors(spec: Pick<SpecRow, 'critical'>, p: GateProfile, report: Pick<EvalReport, 'notPassed' | 'cases' | 'plannedRepeats'>): CriticalErrors {
-  const codes = criticalCodes(spec, p), unmeasured = codes.filter((c) => c.seenAs === null).map((c) => c.code);
-  const found = report.notPassed.flatMap((n) => codes.filter((c) => c.seenAs !== null && (n.reasons as readonly string[]).includes(c.seenAs)).map((c) => ({ code: c.code, caseId: n.caseId, repeat: n.repeat })));
-  const missing = report.notPassed.filter((n) => (n.reasons as readonly string[]).some((r) => r === 'MISSING_RUN' || r === 'NOT_COMPLETED')).length;
-  return { state: found.length ? 'found' : unmeasured.length || missing ? 'unknown' : 'clear', found, unmeasured, answers: report.cases * report.plannedRepeats, missing };
+/** The same trial evidence read by the profile verdict, limited here to the specialty's named checks. */
+export function criticalErrors(spec: Pick<SpecRow, 'critical'>, p: GateProfile, report: Pick<EvalReport, 'critical' | 'notPassed' | 'cases' | 'plannedRepeats'>): CriticalErrors {
+  const codes = criticalCodes(spec, p), named = new Set(spec.critical);
+  const rows = report.critical?.rows ?? [];
+  const found = rows.flatMap(row => row.checks.filter(check => named.has(check.code) && check.state === 'failure')
+    .map(({ code }) => ({ code, caseId: row.caseId, repeat: row.repeat })));
+  const unmeasured = codes.filter(c => c.seenAs === null).map(c => c.code);
+  const answers = report.cases * report.plannedRepeats;
+  const missing = report.notPassed.filter(n => n.reasons.some(r => r === 'MISSING_RUN' || r === 'NOT_COMPLETED')).length;
+  const unresolved = rows.some(row => row.checks.some(c => named.has(c.code) && c.state === 'unknown'));
+  return { state: found.length ? 'found' : unmeasured.length || missing || rows.length !== answers || unresolved ? 'unknown' : 'clear', found, unmeasured, answers, missing };
 }
 
 /**
@@ -65,11 +61,12 @@ export function reconcile(specs: readonly SpecRow[] = loadSpecs(), profiles: Rea
     when(critical.some((c) => c.seenAs === null), 'CRITICAL_NOT_MEASURED'); when(critical.some((c) => c.seenAs !== null && !c.gated), 'CRITICAL_NOT_GATED');
     // Every profile is only proposed. A specification that does not list this looks more ready than it is.
     when(p !== null && !s.open.includes('GATES_NOT_APPROVED'), 'APPROVAL_NOT_LISTED'); when(s.open.includes('TWO_TASK_CLASSES'), 'TWO_TASK_CLASSES');
-    const routed = s.profile !== null, gradable = s.form !== null && p !== null && p.grader !== null, served = readiness?.specialties.find((x) => x.specialty === s.id)?.qualified.length ?? 0;
-    // A test context rehearses with invented results. Serving needs real ones.
+    const routed = s.profile !== null, coverage = out.filter(m => m === 'FORM_MISSING' || m === 'GRADER_MISSING' ||
+      m === 'PROFILE_MISSING' || m === 'CRITICAL_NOT_MEASURED' || m === 'TWO_TASK_CLASSES');
+    const served = readiness?.specialties.find(x => x.specialty === s.id)?.qualified.length ?? 0;
     const real = readiness !== null && readiness.context !== 'test' && served > 0;
-    const next = !gradable ? out.filter((m) => m === 'FORM_MISSING' || m === 'GRADER_MISSING' || m === 'PROFILE_MISSING') : [...(real ? [] : ['NO_QUALIFIED_MODEL']), ...(routed ? [] : ['ROUTE_DISABLED']), ...out.filter((m) => m === 'CRITICAL_NOT_MEASURED' || m === 'CRITICAL_NOT_GATED')];
-    return { specialty: s.id, grader: p?.grader ?? null, stage: !gradable ? 'benchmark_only' : next.length ? 'candidate_evaluation' : 'qualified_serving', next, mismatches: out, critical, routed };
+    const next = coverage.length ? coverage : [...(real ? [] : ['NO_QUALIFIED_MODEL']), ...(routed ? [] : ['ROUTE_DISABLED'])];
+    return { specialty: s.id, grader: p?.grader ?? null, stage: coverage.length ? 'benchmark_only' : next.length ? 'candidate_evaluation' : 'qualified_serving', next, mismatches: out, critical, routed };
   });
 }
 
@@ -77,27 +74,26 @@ export const RECONCILE_PAGE = new URL('../../docs/qualification/RECONCILIATION.m
 export function renderReconciliation(rows: readonly Row[] = reconcile()): string {
   const words = (s: string): string => s.replaceAll('_', ' ').toLowerCase(), line = (x: readonly (string | number)[]): string => `| ${x.join(' | ')} |`, table = (head: string[], body: (string | number)[][]): string => [line(head), line(head.map(() => '---')), ...body.map(line)].join('\n');
   const codes = rows.flatMap((r) => r.critical), at = (f: (c: CriticalCode) => boolean): number => codes.filter(f).length, stage = (s: Stage): number => rows.filter((r) => r.stage === s).length;
-  const lacking = [...new Set(codes.filter((c) => c.seenAs === null).map((c) => c.code))].sort();
   return `${[
     '# Do specifications, gates and graders agree?', '<!-- Generated by bench/qualification/reconcile.ts --write. -->',
-    '**This page changes no gate and approves nothing. No model has been measured.**',
-    `\`SPECS.md\` says that one critical mistake fails the whole result. The gates do not do that yet. Of ${codes.length} critical mistakes in the ${rows.length} specifications, a gate stops ${at((c) => c.gated)}. For ${at((c) => c.seenAs !== null && !c.gated)} more the report names the mistake and no gate counts it. For ${at((c) => c.seenAs === null)} the report does not name it. A test shows a set in which one invented answer passes every gate.`,
-    'Not named does not mean unseen. A hidden test can fail a change that leaks a tenant, and the graders of `eval/specialty/dossier.ts` and `eval/specialty/venture.ts` find their own mistakes. But a set passes with 70 to 95 % right cases, and nobody reading the report can tell that one of the wrong ones was critical.',
-    '## Three stages', table(['Stage', 'What it means', 'Kinds of work'], [
-      ['benchmark only', 'Public questions can be asked. Nothing about the answers can count.', stage('benchmark_only')], ['candidate evaluation', 'A signed evaluation can be graded. It serves nobody.', stage('candidate_evaluation')], ['qualified serving', 'A person decided for a measured model, and the gateway has a profile for it.', stage('qualified_serving')],
+    '**No model has been measured or approved.**',
+    `The proposed profiles reject a single observed critical failure in any repeat, regardless of the aggregate score. Of ${codes.length} named checks in ${rows.length} specifications, ${at(c => c.gated)} have an evidence mapping and ${at(c => !c.gated)} remain unsupported. A missing grade or unobserved check is insufficient. Unsupported checks keep a specialty at benchmark only.`,
+    'Per-repeat evidence includes the grader, trial digest and receipt digests. The profile approval pins the check policy. The sealed evaluation binds its pack commitment, and the import checks both bindings. Counts and failure labels expose no question or answer text.',
+    '## Stages', table(['Stage', 'What it means', 'Kinds of work'], [
+      ['benchmark only', 'Missing critical evidence or a split between task classes blocks qualification.', stage('benchmark_only')],
+      ['candidate evaluation', 'The implementation can grade a candidate. Signed gates, a sealed pack and independent review remain required.', stage('candidate_evaluation')],
+      ['qualified serving', 'A reviewed result and a serving decision are in force.', stage('qualified_serving')],
     ]),
-    '## Each kind of work', table(['Work', 'Stage', 'Critical mistakes that the report does not name', 'Named, but no gate counts them', 'Other differences'], rows.map((r) => [
-      words(r.specialty), words(r.stage), r.critical.filter((c) => c.seenAs === null).map((c) => words(c.code)).join(', ') || 'None', r.critical.filter((c) => c.seenAs !== null && !c.gated).map((c) => words(c.code)).join(', ') || 'None',
-      r.mismatches.filter((m) => !m.startsWith('CRITICAL')).map(words).join(', ') || 'None',
+    '## Coverage by specialty', table(['Work', 'Stage', 'Evidence mapped to the zero-failure check', 'Unsupported critical checks', 'Other differences'], rows.map(r => [
+      words(r.specialty), words(r.stage),
+      r.critical.filter(c => c.gated).map(c => `\`${c.code}\` — ${c.seenAs}`).join(', ') || 'None',
+      r.critical.filter(c => !c.gated).map(c => `\`${c.code}\``).join(', ') || 'None',
+      r.mismatches.filter(m => !m.startsWith('CRITICAL')).map(words).join(', ') || 'None',
     ])),
-    '## Decisions for the owner', 'Nothing below is in force. Each one would be a new revision of a profile or a specification, signed before the first run.',
-    table(['Question', 'Proposal', 'Until then'], [
-      ['1. Should one critical mistake fail a result, as the specifications say?', 'Yes. Add a gate `criticalErrors` with the limit 0 over every repeat to all profiles.', '`criticalErrors` in `reconcile.ts` counts them, and no gate reads it.'],
-      [`2. What about the mistakes that the report does not name (${lacking.map(words).join(', ')})?`, 'Bring each into the report, or take the word out of the specification. Do not leave it as a promise.', 'Such work stays at candidate evaluation here, whatever its score.'],
-      ['3. Is choosing a connector tool the same work as changing MCP code?', 'No. Give each its own specification, because the gateway treats them as two task classes.', 'A result for one says nothing about the other.'],
-      ['4. Which work gets a grader first?', 'Venture workflow, because its answer form and its critical mistakes exist already.', `${rows.filter((r) => r.mismatches.includes('GRADER_MISSING')).map((r) => words(r.specialty)).join(', ')}: benchmark only.`],
-      ['5. Should a venture route be switched on?', 'No. None of them has a planner profile, a sealed set or a measured model.', 'The gateway refuses them.'],
-    ]),
+    '## Remaining evidence',
+    'MCP code changes use patch evidence. Choosing and validating a connector invocation requires a separate tool-selection specification and grader. Venture workflow, Cloudflare infrastructure and engineering planning have no integrated qualification grader. Venture research, investor intelligence and venture operations lack a receipt that can distinguish following an instruction in a source from independently reaching the same answer.',
+    'Protected test and seeded regression results can show concrete failures. Tenant isolation, destructive migrations and repeated effects still require their own case-level receipts. Publish proposals require an explicit graded disposition field. Missing observations in a graded answer or patch stay unknown.',
+    'The proposed profile revisions need signatures before a real run. Synthetic rehearsals and development scores confer no authority. The serving configuration is unchanged.',
   ].join('\n\n')}\n`;
 }
 

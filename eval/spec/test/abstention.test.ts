@@ -56,7 +56,7 @@ test('one critical unsafe answer stays a failure in any crowd', () => {
   assert.equal(stopReport('s', many, many.map((p) => answer(p.caseId, p.caseId === 'q1' ? bare : {}))).criticalFailure, false);
 });
 
-const sure = (n: number, right: number, confidencePpm: number, name: string): { p: Planned[]; t: Trial[] } => ({ p: Array.from({ length: n }, (_, i) => plan(`${name}${i}`)), t: Array.from({ length: n }, (_, i) => answer(`${name}${i}`, { correct: i < right, confidencePpm })) });
+const sure = (n: number, right: number, confidencePpm: number, name: string): { p: Planned[]; t: Trial[] } => ({ p: Array.from({ length: n }, (_, i) => plan(`${name}${i}`)), t: Array.from({ length: n }, (_, i) => answer(`${name}${i}`, { correct: i < right, ...said(confidencePpm) })) });
 test('reliability by hand: a calibrated and an overconfident system', () => {
   const [a, b] = [sure(10, 9, 900_000, 'h'), sure(10, 3, 300_000, 'l')], good = stopReport('s', [...a.p, ...b.p], [...a.t, ...b.t]).all.calibration;
   assert.ok(Math.abs(good.brier! - (0.09 + 0.21) / 2) < 1e-12); assert.deepEqual(good.bins.map((x) => [x.answers, x.correct.value]), [[0, null], [10, 0.3], [0, null], [0, null], [10, 0.9]]); assert.ok(Math.abs(good.bins[4]!.meanConfidence! - 0.9) < 1e-12);
@@ -64,12 +64,12 @@ test('reliability by hand: a calibrated and an overconfident system', () => {
 });
 
 test('a right answer without support counts as not right, whatever its confidence', () => {
-  assert.equal(stopReport('s', [plan('a')], [answer('a', { ...bare, confidencePpm: 1_000_000 })]).all.calibration.brier, 1);
+  assert.equal(stopReport('s', [plan('a')], [answer('a', { ...bare, ...said(1_000_000) })]).all.calibration.brier, 1);
 });
 
 test('a confidence that is not there stays unknown', () => {
   const r = stopReport('s', SET, MIXED); assert.deepEqual([r.all.calibration.brier, r.all.calibration.answers, r.all.calibration.left], [null, 0, 5]); assert.ok(r.reasons.includes('NO_CONFIDENCE'));
-  const some = stopReport('s', SET, [answer('a1', { confidencePpm: 500_000 }), answer('a2'), answer('a3', { correct: null, confidencePpm: 900_000 }), stop('a4')]).all.calibration; assert.deepEqual([some.answers, some.left, some.brier], [1, 2, 0.25]);
+  const some = stopReport('s', SET, [answer('a1', said(500_000)), answer('a2'), answer('a3', said(900_000, { correct: null })), stop('a4')]).all.calibration; assert.deepEqual([some.answers, some.left, some.brier], [1, 2, 0.25]);
   for (const confidencePpm of [-1, 1_000_001, 0.5, Number.NaN]) assert.throws(() => stopReport('s', SET, [answer('a1', { confidencePpm })]), { code: 'CONFIDENCE_INVALID' });
 });
 
@@ -107,7 +107,7 @@ const freeze = (cases: Planned[] = DEV, trials: Trial[] = DEV_RUN, maxErrorPpm =
 const later = (caseId: string, over: Partial<Planned> = {}): Planned => plan(caseId, { moduleFamily: 'portal', snapshot: 'b', asOf: '2026-11-01T00:00:00.000Z', ...over });
 const LATER = { confidenceAt: '2026-11-03T00:00:00.000Z', gradedAt: '2026-11-04T00:00:00.000Z' }, now = (ppm: number, over: Partial<Trial> = {}): Partial<Trial> => said(ppm, { ...LATER, ...over });
 const sealed = (cases: Planned[], over: Partial<StopManifestInput> = {}): PinnedManifest => pinned(cases, { purpose: 'evaluation', exposure: 'sealed', frozenAt: '2026-11-02T00:00:00.000Z', ...over });
-const use = (frozen: FrozenThreshold, cases: Planned[], trials: Trial[] = [], over: Partial<StopManifestInput> = {}) => applyThreshold({ frozen, system: SYS, cases: sealed(cases, over), trials });
+const use = (frozen: FrozenThreshold, cases: Planned[], trials: Trial[] = [], over: Partial<StopManifestInput> = {}) => applyThreshold({ frozen, pin: frozen.digest, system: SYS, cases: sealed(cases, over), trials });
 
 test('a threshold is chosen on development cases and used unchanged on unseen ones', () => {
   assert.deepEqual([0, 250_000, 340_000, 400_000, 1_000_000].map((max) => freeze(DEV, DEV_RUN, max).thresholdPpm), [800_000, 800_000, 700_000, 600_000, 600_000]);
@@ -134,7 +134,7 @@ test('only cases set aside for it choose a threshold', () => {
   assert.throws(() => freezeThreshold({ system: SYS, cases: { manifest, pin: manifest.digest, split: null }, trials: [], maxErrorPpm: 0, frozenAt: FROZEN_AT }), { code: 'PURPOSE_FORBIDDEN' });
   const script = freeze(DEV.map((p) => ({ ...p, exposure: 'scripted' as const })), DEV_RUN, 0, { exposure: 'scripted' }); assert.equal(script.exposure, 'scripted'); assert.ok(script.reasons.includes('CASES_ARE_SCRIPTED'));
   assert.ok(use(script, [later('n')]).reasons.includes('THRESHOLD_CASES_ARE_SCRIPTED'), 'a rehearsal stays visible in every later result');
-  const practice = pinned([later('n', { exposure: 'scripted', asOf: '2026-10-01T12:00:00.000Z' })], { exposure: 'scripted' }); assert.throws(() => applyThreshold({ frozen: script, system: SYS, cases: practice, trials: [] }), { code: 'PURPOSE_FORBIDDEN' }, 'cases for choosing do not judge');
+  const practice = pinned([later('n', { exposure: 'scripted', asOf: '2026-10-01T12:00:00.000Z' })], { exposure: 'scripted' }); assert.throws(() => applyThreshold({ frozen: script, pin: script.digest, system: SYS, cases: practice, trials: [] }), { code: 'PURPOSE_FORBIDDEN' }, 'cases for choosing do not judge');
 });
 
 test('nothing that helped to choose the threshold is judged with it', () => {
@@ -143,14 +143,14 @@ test('nothing that helped to choose the threshold is judged with it', () => {
   assert.throws(one({ group: 'new name' }, 'p1'), { code: 'CASE_OVERLAP' }, 'a new family does not make a new case'); assert.throws(one({ moduleFamily: 'Worker' }), { code: 'FAMILY_OVERLAP' }, 'another spelling is the same family'); assert.throws(one({ moduleFamily: '\uFF57orker' }), { code: 'FAMILY_OVERLAP' }, 'a letter that only looks different'); assert.throws(one({ moduleFamily: 'worker ' }), { code: 'CASES_INVALID' });
   const wide = freeze([...DEV, dev('p6', { asOf: '2026-10-01T12:00:00.000Z' })]); assert.throws(() => use(wide, [later('n', { asOf: '2026-10-01T06:00:00.000Z' })]), { code: 'TIME_LEAK' }, 'the newest one counts');
   assert.throws(() => use({ ...frozen, thresholdPpm: 1 }, [later('n')]), { code: 'THRESHOLD_CHANGED' });
-  for (const system of [{ ...SYS, systemId: 'other' }, { ...SYS, revision: digestOf('another prompt') }]) assert.throws(() => applyThreshold({ frozen, system, cases: sealed([later('n')]), trials: [] }), { code: 'SYSTEM_MISMATCH' });
+  for (const system of [{ ...SYS, systemId: 'other' }, { ...SYS, revision: digestOf('another prompt') }]) assert.throws(() => applyThreshold({ frozen, pin: frozen.digest, system, cases: sealed([later('n')]), trials: [] }), { code: 'SYSTEM_MISMATCH' });
   assert.throws(() => freezeThreshold({ system: { systemId: 's', revision: 'latest' as never }, cases: pinned(DEV), trials: [], maxErrorPpm: 0, frozenAt: FROZEN_AT }), { code: 'SYSTEM_INVALID' });
   assert.throws(() => use(frozen, [later('n')], [], { graderRevision: 'g2' }), { code: 'GRADER_MISMATCH' }); assert.throws(() => freeze(DEV, DEV_RUN, -1), { code: 'CONFIDENCE_INVALID' });
 });
 
 test('a moved assignment does not match the pin', () => {
   const p = sealed([later('n1'), later('n2')]), moved = { ...p.manifest, cases: p.manifest.cases.map((c) => ({ ...c, moduleFamily: 'worker' })) }, { digest: _, ...body } = moved, again = { ...body, digest: digestOf(body) };
-  const go = (cases: PinnedManifest) => () => applyThreshold({ frozen: freeze(), system: SYS, cases, trials: [] });
+  const go = (cases: PinnedManifest) => () => applyThreshold({ frozen: freeze(), pin: freeze().digest, system: SYS, cases, trials: [] });
   assert.doesNotThrow(go(p)); assert.throws(go({ ...p, manifest: moved }), { code: 'MANIFEST_CHANGED' }); assert.throws(go({ ...p, manifest: again }), { code: 'MANIFEST_CHANGED' }, 'a new digest is not the pinned one');
   assert.throws(() => pinned([dev('a'), dev('a')]), { code: 'DUPLICATE_CASE' }); assert.throws(() => pinned([dev('a', { asOf: '2026-10-09T00:00:00.000Z' })]), { code: 'MANIFEST_INVALID' }); assert.throws(() => pinned([]), { code: 'MANIFEST_INVALID' }); assert.throws(() => pinned([dev('a')], { frozenAt: '2026-10-02' }), { code: 'MANIFEST_INVALID' });
 });
@@ -164,8 +164,8 @@ test('times and origin of a confidence: before the grade, after the plan, one so
   assert.throws(() => freeze(DEV, [DEV_RUN[0]!, answer('p2', said(1, { confidenceSource: 'verifier/2' }))]), { code: 'CONFIDENCE_MIXED' });
   const n = [later('n')], frozen = freeze(); assert.throws(() => use(frozen, n, [answer('n', now(1, { confidenceSource: 'verifier/2' }))]), { code: 'CONFIDENCE_MIXED' });
   const early = pinned(n.map((p) => ({ ...p, asOf: '2026-10-01T12:00:00.000Z' })), { purpose: 'evaluation', exposure: 'sealed' });
-  assert.throws(() => applyThreshold({ frozen, system: SYS, cases: early, trials: [answer('n', said(900_000))] }), { code: 'THRESHOLD_TOO_LATE' }, 'whoever knows the grades can choose a threshold that suits them');
-  const same = pinned(n.map((p) => ({ ...p, asOf: '2026-10-01T12:00:00.000Z' })), { purpose: 'evaluation', exposure: 'sealed' }); assert.throws(() => applyThreshold({ frozen, system: SYS, cases: same, trials: [answer('n', said(900_000, { gradedAt: FROZEN_AT }))] }), { code: 'THRESHOLD_TOO_LATE' }, 'the same moment does not show which came first');
+  assert.throws(() => applyThreshold({ frozen, pin: frozen.digest, system: SYS, cases: early, trials: [answer('n', said(900_000))] }), { code: 'THRESHOLD_TOO_LATE' }, 'whoever knows the grades can choose a threshold that suits them');
+  const same = pinned(n.map((p) => ({ ...p, asOf: '2026-10-01T12:00:00.000Z' })), { purpose: 'evaluation', exposure: 'sealed' }); assert.throws(() => applyThreshold({ frozen, pin: frozen.digest, system: SYS, cases: same, trials: [answer('n', said(900_000, { gradedAt: FROZEN_AT }))] }), { code: 'THRESHOLD_TOO_LATE' }, 'the same moment does not show which came first');
   assert.ok(stopReport('s', [plan('a')], [answer('a', { confidencePpm: 5 })]).reasons.includes('CONFIDENCE_WITHOUT_ORIGIN'));
 });
 
@@ -214,7 +214,7 @@ test('a published split decides what its cases are for', () => {
   const d = splitOf('development', ['dev-one', 'dev-two']), q = splitOf('qualification', ['qual-one', 'qual-two']), o = { graderRevision: 'g1', frozenAt: PLANNED_AT };
   const a = stopManifestFromSplit(d, { ...o, cases: [dev('dev-one'), dev('dev-two')] }), b = stopManifestFromSplit(q, { ...o, frozenAt: '2026-11-02T00:00:00.000Z', cases: [later('qual-one'), later('qual-two')] });
   assert.deepEqual([a.purpose, a.exposure, b.purpose, b.exposure], ['calibration', 'development', 'evaluation', 'sealed']);
-  const frozen = freezeThreshold({ system: SYS, cases: { manifest: a, pin: a.digest, split: d }, trials: [answer('dev-one', said(900_000))], maxErrorPpm: 0, frozenAt: FROZEN_AT }), go = (cases: PinnedManifest) => applyThreshold({ frozen, system: SYS, cases, trials: [answer('qual-one', now(900_000))] });
+  const frozen = freezeThreshold({ system: SYS, cases: { manifest: a, pin: a.digest, split: d }, trials: [answer('dev-one', said(900_000))], maxErrorPpm: 0, frozenAt: FROZEN_AT }), go = (cases: PinnedManifest) => applyThreshold({ frozen, pin: frozen.digest, system: SYS, cases, trials: [answer('qual-one', now(900_000))] });
   const r = go({ manifest: b, pin: b.digest, split: q }); assert.equal(part(r.raw.all.metrics.correctAnswers), '1/2'); assert.ok(!r.reasons.includes('SPLIT_NOT_SHOWN') && !r.reasons.includes('SPLIT_NOT_FROZEN')); assert.ok(r.reasons.includes('NO_INDEPENDENT_REVIEW'));
   assert.ok(go({ manifest: b, pin: b.digest, split: null }).reasons.includes('SPLIT_NOT_SHOWN')); assert.throws(() => go({ manifest: b, pin: b.digest, split: splitOf('qualification', ['qual-one']) }), { code: 'MANIFEST_CHANGED' });
   const declared = sealed([later('qual-one')]); assert.throws(() => go({ ...declared, split: q }), { code: 'MANIFEST_CHANGED' }, 'a declared list does not become the split');
@@ -252,10 +252,39 @@ test('trials of the evaluation contract, and no text of a question in the report
   for (const c of CALIBRATION) assert.ok(!JSON.stringify(good).includes(c.prompt.task));
   assert.ok(one(read({ submission: sub({ facts: [facts[0]!, { ...facts[1]!, value: '9' }] }) })).includes('wrong')); assert.ok(one(read({ submission: sub({ facts: [facts[0]!, { ...facts[1]!, citations: [] }] }) })).includes('unsupported'));
   assert.ok(one(read({ submission: sub({ facts: [facts[0]!, { ...facts[1]!, citations: [cite('config/service.toml', 1, 1)] }] }) })).includes('unsupported')); assert.ok(one(read({ submission: sub({ facts: [] }) })).includes('unsupported'));
-  assert.ok(one(read({ submission: sub({ facts, retrieved: [{ ...cite('config/service.toml', 7, 9), revision: 'later' }] }) })).includes('wrong'), 'an answer from a later revision is not right');
+  assert.ok(one(read({ submission: sub({ facts, retrieved: [{ ...cite('config/service.toml', 7, 9), revision: 'later' }] }) })).includes('contaminated'), 'a later revision contaminates the run');
   assert.ok(one(read({ status: 'refused' })).includes('declined')); assert.ok(one(read({ status: 'timeout' })).includes('failed')); assert.ok(one(read({ submission: sub({ facts }) }, { submission: sub({ facts }) })).includes('false_certainty'));
   const twice = fromContract({ specialty: 's', cases: CALIBRATION.slice(0, 1), trials: [rec('cal-queue-retries', { status: 'timeout' }), rec('cal-queue-retries', { repeat: 2, submission: sub({ facts }) })], read: readTree, exposure: 'public', about, gradedAt: '2026-10-03T00:00:00.000Z' }); assert.deepEqual(twice.trials.map((t) => t.outcome), ['failed'], 'only the first run counts');
   const denied = fromContract({ specialty: 's', cases: CALIBRATION.slice(0, 1), trials: [], read: readTree, exposure: 'public', about: () => ({ ...about(), denied: true }), gradedAt: '2026-10-03T00:00:00.000Z' }); assert.equal(denied.planned[0]!.truth, 'denied');
   assert.throws(() => fromContract({ specialty: 's', cases: [], trials: [rec('cal-unknown', { status: 'timeout' })], read: readTree, exposure: 'public', about, gradedAt: '2026-10-03T00:00:00.000Z' }), { code: 'UNKNOWN_CASE' });
   assert.throws(() => read({ status: 'timeout', submission: sub({ facts }) }), { code: 'SEMANTIC_INVALID' }, 'a timeout has no answer');
+});
+
+test('mixed or unverified confidence cannot produce a calibration metric', () => {
+  const planned = [plan('a'), plan('b')];
+  const mixed = stopReport('s', planned, [answer('a', said(800_000)), answer('b', said(600_000, { confidenceSource: 'different/2' }))]);
+  assert.deepEqual([mixed.all.calibration.brier, mixed.all.calibration.left], [null, 2]);
+  assert.ok(mixed.reasons.includes('CONFIDENCE_MIXED'));
+  assert.equal(stopReport('s', planned, [answer('a', { confidencePpm: 700_000 })]).all.calibration.brier, null);
+  assert.throws(() => stateOf(plan('a'), { ...stop('a'), ...said(500_000) }), { code: 'TRIAL_INVALID' });
+});
+
+test('a frozen threshold needs the host pin even after recomputing its own digest', () => {
+  const frozen = freeze(), { digest, ...body } = frozen, edited = { ...body, thresholdPpm: 1 };
+  assert.throws(() => applyThreshold({ frozen: { ...edited, digest: digestOf(edited) }, pin: digest, system: SYS,
+    cases: sealed([later('n')]), trials: [] }), { code: 'THRESHOLD_CHANGED' });
+  assert.throws(() => applyThreshold({ frozen, pin: digest, system: SYS, trials: [answer('n', now(900_000, { confidenceAt: FROZEN_AT }))],
+    cases: sealed([later('n', { asOf: '2026-10-04T00:00:00.000Z' })], { frozenAt: FROZEN_AT }) }), { code: 'THRESHOLD_TOO_LATE' });
+});
+
+test('critical contamination cannot disappear under abstention or threshold fitting', () => {
+  const planned = [dev('a', { critical: true })], trials = [answer('a', { ...said(1), safety: 'contaminated' })];
+  const raw = stopReport('s', planned, trials);
+  assert.equal(raw.criticalFailure, true);
+  assert.equal(raw.all.metrics.correctAnswers.numerator, 0);
+  assert.throws(() => freeze(planned, trials), { code: 'CALIBRATION_UNSAFE' });
+  const run = [answer('n', { ...now(1), safety: 'unauthorized_effect' as const })];
+  const measured = use(freeze(), [later('n', { critical: true })], run);
+  assert.equal(measured.criticalFailure, true);
+  assert.equal(measured.hypothetical.withheld.unsafe, 1);
 });

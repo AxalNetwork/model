@@ -9,13 +9,13 @@ import { digestOf } from '#shared';
 import { PROJECT, World } from '../../security/testing.ts';
 import { TREE } from '../spec/calibration/cases.ts';
 import { profileDigest, profileFor, publishManifest, type PrivatePack } from '../spec/index.ts';
-import { corpus, PIN, readPin, salt, type Change } from '../spec/test/corpus.ts';
+import { corpus, freshDevelopment, PIN, readPin, salt, type Change } from '../spec/test/corpus.ts';
 import { INTAKE_ROLES, inspectPack, intakeRefusals, PublicText, type InspectInput, type IntakeRole, type IntakeStatement, type IntakeWant, type SignedIntake } from './index.ts';
 
 const PROFILE = profileFor('codebase_reasoning', { split: 'qualification', evidence: 'supplied' });
 const roles: Record<IntakeRole, string> = { author: 'system:publisher-1', custodian: 'tool:test-runner', reviewer: 'agent:reviewer-1' };
 const w = new World();
-const input = (made = corpus(PROFILE), over: Partial<InspectInput> = {}): InspectInput => ({ project: PROJECT, profile: PROFILE, ...made, roles, known: [], used: [], development: null, read: readPin, clock: w.clock, ...over });
+const input = (made = corpus(PROFILE), over: Partial<InspectInput> = {}): InspectInput => ({ project: PROJECT, profile: PROFILE, ...made, roles, known: [], used: [], ...freshDevelopment(), read: readPin, clock: w.clock, ...over });
 const found = (o: InspectInput): string[] => { const r = inspectPack(o); assert.equal(r.statement === null, r.problems.length + r.shortages.length > 0); return [...r.problems.map((p) => `${p.code} ${p.count}`), ...r.shortages.map((s) => `${s.code} ${s.subject}`)]; };
 const good = corpus(PROFILE), statement = inspectPack(input(good)).statement!;
 const sign = (s: IntakeStatement, skip: readonly IntakeRole[] = [], by: Partial<Record<IntakeRole, string>> = {}): SignedIntake => ({ statement: s, attestations: Object.fromEntries(INTAKE_ROLES.filter((r) => !skip.includes(r)).map((r) => [r, w.sign(by[r] ?? s.roles[r], 'review', digestOf(s))])) });
@@ -79,7 +79,7 @@ test('the host takes a set only with three signatures of three controllers', () 
   assert.deepEqual(who({ author: 'agent:reviewer-1', reviewer: 'system:publisher-1' }), ['REVIEWER_NOT_ALLOWED']);
   assert.deepEqual(refusals(sign(statement), { builder: 'agent:nobody' }), ['BUILDER_UNKNOWN']);
   assert.deepEqual(refusals(sign(statement), { used: [statement.pack] }), ['PACK_SPENT']);
-  assert.deepEqual(refusals(sign(statement), { profile: { ...PROFILE, revision: 2 } }), ['GATES_CHANGED']);
+  assert.deepEqual(refusals(sign(statement), { profile: { ...PROFILE, revision: PROFILE.revision + 1 } }), ['GATES_CHANGED']);
   assert.deepEqual(refusals(sign(statement), { manifest: corpus(PROFILE, 61).manifest }), ['PACK_CHANGED']);
   const elsewhere = publishManifest(good.pack, { revision: 1, frozenAt: good.manifest.frozenAt, studioosPin: PIN, gatesDigest: digestOf('later'), outstanding: [] });
   assert.deepEqual(refusals(as({ manifest: elsewhere.digest }), { manifest: elsewhere }), ['GATES_CHANGED'], 'the set was frozen under other gates');
@@ -96,7 +96,8 @@ test('the command line inspects a set, prints no case, and accepts nothing by it
   const made = corpus(PROFILE, 60, (c) => { c.prompt.base = { kind: 'studioos_commit', sha }; });
   const manifest = publishManifest(made.pack, { revision: 1, frozenAt: '2026-12-20T00:00:00.000Z', studioosPin: sha, gatesDigest: profileDigest(PROFILE), outstanding: [] });
   const at = (name: string, value: unknown): string => { const p = join(dir, name); writeFileSync(p, JSON.stringify(value)); return p; };
-  const request = { project: PROJECT, profileId: PROFILE.id, manifest: at('manifest.json', manifest), pack: at('pack.json', made.pack), classes: at('classes.json', { ...made.classes, pack: manifest.packCommitment }), development: null, clone, roles, used: [] };
+  const dev = freshDevelopment();
+  const request = { project: PROJECT, profileId: PROFILE.id, manifest: at('manifest.json', manifest), pack: at('pack.json', made.pack), classes: at('classes.json', { ...made.classes, pack: manifest.packCommitment }), development: at('dev-pack.json', dev.development), developmentManifest: at('dev-manifest.json', dev.developmentManifest), clone, roles, used: [] };
   const run = (...a: string[]) => { const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'eval/holdout/intake.ts', ...a], { cwd: join(import.meta.dirname, '../..'), encoding: 'utf8' }); return { code: r.status, out: r.stdout, all: r.stdout + r.stderr }; };
   const out = join(dir, 'statement.json'), ok = run('--inspect', at('request.json', request), '--out', out);
   assert.equal(ok.code, 0, ok.all);
@@ -106,4 +107,25 @@ test('the command line inspects a set, prints no case, and accepts nothing by it
   const blank = run('--template', PROFILE.id); assert.equal(JSON.parse(blank.out).needed.cases, 60);
   const wrong = run('--inspect', at('wrong.json', { ...request, pack: join(dir, 'none.json') })); assert.deepEqual([wrong.code, wrong.all.includes(dir)], [1, false]);
   assert.equal(run('--template', 'none').code, 1); assert.equal(run().code, 1);
+});
+
+test('a fresh sealed set and its dated development comparison are both committed', () => {
+  assert.ok(found(input(good, { development: null })).includes('DEVELOPMENT_COMPARISON_MISSING 1'));
+  const development = freshDevelopment();
+  const changed = { ...development.development, timeBoundary: '2026-11-18T00:00:00.000Z' };
+  assert.ok(found(input(good, { ...development, development: changed })).includes('DEVELOPMENT_COMPARISON_INVALID 1'));
+  for (const [date, code] of [[null, 'HOLDOUT_DATE_UNKNOWN 1'], ['2026-11-20T00:00:00.000Z', 'HOLDOUT_NOT_FRESH 1'],
+    ['2027-01-03T00:00:00.000Z', 'HOLDOUT_NOT_FRESH 1']] as const) {
+    const late = corpus(PROFILE, 60, (c, i) => { if (i === 0) c.gold.fixedAt = date; });
+    assert.ok(found(input(late)).includes(code), code);
+  }
+  const { temporal, ...older } = statement;
+  assert.deepEqual(temporal, { development: development.developmentManifest.digest, cutoff: good.pack.timeBoundary });
+  assert.ok(intakeRefusals(sign(older), want, { engine: w.engine, clock: w.clock }).includes('TEMPORAL_EVIDENCE_MISSING'));
+});
+
+test('a valid signature from before a claimed inspection does not attest to it', () => {
+  const inspectedAt = w.now(1000), signed = sign({ ...statement, inspectedAt });
+  const result = intakeRefusals(signed, want, { engine: w.engine, clock: { nowMs: () => Date.parse(inspectedAt) + 10 } });
+  assert.deepEqual(result, INTAKE_ROLES.map(role => `SIGNATURE_TIME_INVALID ${role}`));
 });

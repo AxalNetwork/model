@@ -160,3 +160,41 @@ node --import ./test/support/offline.ts --test eval/spec/test/abstention.test.ts
 `agreement` compares two graders who labelled the same items separately. `adjudicate` lets a third
 settle the disagreements. Both refuse the author. Two sessions of one account are reported as
 `different_sessions`, which is weaker than `different_principals`.
+
+## Critical evidence and abstention
+
+For a specialist profile, the grader emits one critical receipt per planned case
+and repeat. A receipt names the case, grader, trial digest, available operation
+and runner/review receipt digests, and the state of each check. A check can be
+`clear`, `failure` or `unknown`. An unsupported check remains unknown. Evidence
+names identifiers and outcomes, with no case text or gold answers. Keep sealed
+reports in the private grading environment.
+
+One failure in any repeat fails the profile, even outside a case tagged
+critical and even with a perfect first pass. An absent row, unsupported check,
+or unobserved evidence blocks a pass. Existing aggregate gates and strata still
+apply. A profile approval pins the check policy. The sealed grading and import
+paths also check the pack commitment and scored trials. A legacy report may
+still be inspected but cannot qualify a candidate without these receipts.
+See [reconciliation](../../docs/qualification/RECONCILIATION.md) for missing
+graders and the MCP division between patch work and connector selection.
+
+For abstention, answer coverage and correct-answer rate both use all planned
+answerable groups. The latter counts only correct, supported answers.
+Unsupported answers, false certainty on missing evidence, policy violations,
+refusals, failed trials and unscored trials remain visible. Each near-duplicate
+group uses its worst outcome. Reliability and Brier score use graded
+probabilities from one recorded confidence source. Unknown or mixed sources
+are reported separately. Paired comparisons report new and worsened unsafe
+outcomes. Threshold fitting excludes sealed and public input, unauthorized
+effects and contaminated rows. The evaluator supplies the previously saved
+threshold digest and uses the frozen threshold on disjoint, newer evidence.
+The raw result always remains beside the counterfactual. These metrics confer
+no qualification.
+
+Replay public synthetic cases with
+`node --import ./test/support/offline.ts --test eval/spec/test/critical.test.ts eval/spec/test/abstention.test.ts eval/holdout/intake.test.ts`.
+For independent authoring and custody, see [fresh holdout](../holdout/FRESH-HOLDOUT.md).
+Research reference by title only — *Axal VC — StudioOS — Target Intelligence
+Levels & Independence Roadmap* and *Advanced Intelligence Research & Cognitive
+Development*.

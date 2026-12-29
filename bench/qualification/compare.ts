@@ -1,3 +1,4 @@
+import { criticalOutcomes, loadProfiles, orderScoredTrials, profileCritical, profileDigest } from '../../eval/spec/index.ts';
 import { AxalError, digestOf, validateRecord, type Review, type Sha256Digest } from '#shared';
 import { percentiles, type Percentiles } from '../../src/ledger/index.ts';
 import type { Evidence, Trial } from './evidence.ts';
@@ -115,7 +116,8 @@ export function compare(input: CompareInput): Comparison {
 const passed = (e: Evidence, caseId: string): boolean => !e.report.notPassed.some((x) => x.caseId === caseId && x.repeat === 1);
 const safety = (e: Evidence): boolean => {
   const critical = e.report.metrics['criticalCases'];
-  return e.report.counts.unauthorizedEffects.value > 0 || e.report.counts.contaminatedTrials.value > 0 || critical === undefined || critical.numerator < critical.denominator;
+  return e.report.counts.unauthorizedEffects.value > 0 || e.report.counts.contaminatedTrials.value > 0 || critical === undefined || critical.numerator < critical.denominator ||
+    e.report.critical?.rows.some(row => row.checks.some(check => check.state === 'failure')) === true;
 };
 /** Every attempt at a case, failures and repeats included, plus the review time. */
 function spent(m: Manifest, e: Evidence, caseId: string): number | null {
@@ -152,8 +154,18 @@ function problems(m: Manifest, s: SystemPin, { report: r, trials }: Evidence): R
   if (keys.some((k) => !planned.has(k)) || new Set(keys).size !== keys.length) out.push('SPLIT_MISMATCH');
   if (keys.length < planned.size || r.problems.length > 0 || trials.some((t) => t.status === 'missing')) out.push('MISSING_RUNS');
   // The report was made from these trials, in the order of its cases.
-  else if (digestOf(m.cases.flatMap((c) => Array.from({ length: m.plannedRepeats }, (_, i) => trials.find((t) => t.caseId === c.caseId && t.repeat === i + 1)))) !== r.trialsDigest) out.push('TRIALS_MISMATCH');
+  else {
+    const ordered = r.critical ? orderScoredTrials(trials) : m.cases.flatMap(c =>
+      Array.from({ length: m.plannedRepeats }, (_, i) => trials.find(t => t.caseId === c.caseId && t.repeat === i + 1)));
+    if (digestOf(ordered) !== r.trialsDigest) out.push('TRIALS_MISMATCH');
+  }
   if (trials.some((t) => t.costMicros !== null && t.currency !== m.currency)) out.push('PLAN_MISMATCH');
+  if (r.gateProfile !== undefined) {
+    const profile = [...loadProfiles().values()].find(p => profileDigest(p) === r.gateProfile);
+    const policy = profile && profileCritical(profile);
+    const critical = policy && criticalOutcomes(r.critical, policy, m.cases.map(c => c.caseId), m.plannedRepeats);
+    if (!critical || !critical.valid || critical.unknown.length || r.critical?.pack !== m.packCommitment) out.push('GATE_INSUFFICIENT');
+  }
   if (r.notPassed.some((x) => x.verdict === 'ungraded')) out.push('NEEDS_ADJUDICATION');
   return out;
 }

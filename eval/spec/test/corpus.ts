@@ -1,7 +1,7 @@
 /** A generated set in the form that a profile asks for. Every text is invented words, so it measures nothing and is no sealed set. */
 import { digestOf, sha256 } from '#shared';
 import { TREE } from '../calibration/cases.ts';
-import { publishManifest, profileDigest, spanDigest, type CaseClasses, type CountedCase, type GateProfile, type PrivatePack, type SealedCase, type SourceReader, type SplitManifest, type Stratum } from '../index.ts';
+import { publishManifest, profileDigest, profileFor, spanDigest, type CaseClasses, type CountedCase, type GateProfile, type PrivatePack, type SealedCase, type SourceReader, type SplitManifest, type Stratum } from '../index.ts';
 import { perfectTrial } from '../verify-pack.ts';
 
 export const PIN = 'b2'.repeat(20);
@@ -24,7 +24,7 @@ export function corpus(profile: GateProfile, size = 60, change: Change = () => {
       },
       gold: {
         schemaVersion: 'axal.eval/1', caseId, answerable, facts: answerable ? LINES.map(([a, b, value], k) => ({ key: `f${k}`, accept: [value], spans: [{ path: FILE, startLine: a, endLine: b, digest: spanDigest(TREE[FILE]!, a, b)! }] })) : [],
-        findings: [], causes: [], oracle: null, negativeCases: [], leaks: [], family: `family-${i % 10}`, fixedAt: null,
+        findings: [], causes: [], oracle: null, negativeCases: [], leaks: [], family: `family-${i % 10}`, fixedAt: profile.mode.split === 'development' ? '2026-11-18T00:00:00.000Z' : '2026-11-25T00:00:00.000Z',
       },
     };
     change(c, i); return c;
@@ -36,3 +36,12 @@ export function corpus(profile: GateProfile, size = 60, change: Change = () => {
 export const counted = ({ pack, classes }: Pick<ReturnType<typeof corpus>, 'pack' | 'classes'>): CountedCase[] => pack.cases.map(({ prompt, gold }) => ({ caseId: prompt.caseId, stratum: prompt.stratum, severity: prompt.severity, grader: prompt.grader, answerable: gold.answerable, adversarial: classes.adversarial.includes(prompt.caseId), family: gold.family, facts: gold.facts.length }));
 /** The trial of a system that knows all answers. */
 export const knowsAll = (c: SealedCase, repeat: number, systemId = 'invented-system') => ({ ...perfectTrial(c.prompt, c.gold), trialId: `trial-${digestOf([c.prompt.caseId, repeat]).slice(7, 31)}`, repeat, systemId, execution: null, costMicros: 5, elapsedMs: 10 });
+
+/** A disjoint, dated development receipt used by synthetic sealed intake tests. */
+export function freshDevelopment(): { development: PrivatePack; developmentManifest: SplitManifest } {
+  const profile = profileFor('codebase_reasoning', { split: 'development', evidence: 'supplied' });
+  const { pack } = corpus(profile, 20, (c, i) => { c.prompt.task = words(i + 1000, 24); c.gold.family = `dev-family-${i}`; });
+  pack.packSalt = salt(9002);
+  return { development: pack, developmentManifest: publishManifest(pack, { revision: 1, frozenAt: '2026-11-19T00:00:00.000Z',
+    studioosPin: PIN, gatesDigest: profileDigest(profile), outstanding: [] }) };
+}

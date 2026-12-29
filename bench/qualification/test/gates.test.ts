@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { digestOf } from '#shared';
 import { HOUR, PROJECT, World } from '../../../security/testing.ts';
 import { inspectPack, intakeRefusals, INTAKE_ROLES } from '../../../eval/holdout/index.ts';
-import { loadGates, profileDigest, profileFor, publishManifest, type GateProfile, type SealedCase } from '../../../eval/spec/index.ts';
-import { corpus, readPin } from '../../../eval/spec/test/corpus.ts';
+import { buildCriticalEvidence, loadGates, profileCritical, profileDigest, profileFor, publishManifest, type GateProfile, type SealedCase } from '../../../eval/spec/index.ts';
+import { corpus, freshDevelopment, readPin } from '../../../eval/spec/test/corpus.ts';
 import { perfectTrial } from '../../../eval/spec/verify-pack.ts';
 import { candidateScope, gradeCandidate, questionsOf, runCandidate, type CandidateBinding, type CandidatePlan, type CandidateRun, type Labelled } from '../../../eval/specialty/index.ts';
 import { FILES, LIMITS, setup } from '../../../eval/specialty/test/candidate.support.ts';
@@ -31,7 +31,7 @@ test('gates count only with the signature of a person, given before the run', ()
   assert.equal(at(signed, { startedAt: w.now(HOUR) }), null);
   const table: [string, ReturnType<typeof at>, string][] = [
     ['nothing', at(null), 'GATES_NOT_APPROVED'], ['after the run began', at(signed, { startedAt: early }), 'GATES_APPROVED_TOO_LATE'], ['dated back', at(approve(w, { at: w.now(-HOUR) }), { startedAt: early }), 'GATES_DATED_WRONG'],
-    ['dated back a little', at(approve(w, { at: w.now(-60_000) }), { startedAt: early }), 'GATES_APPROVED_TOO_LATE'], ['dated after the start', at(approve(w, { at: w.now(60_000) }), { startedAt: w.now() }), 'GATES_APPROVED_TOO_LATE'], ['ended', at(signed, { startedAt: w.now(48 * HOUR) }), 'GATES_APPROVAL_EXPIRED'], ['other gates', at(signed, {}, { ...PROFILE, revision: 2 }), 'GATES_CHANGED'], ['other base', at(approve(w, { base: digestOf('x') })), 'GATES_CHANGED'],
+    ['dated back a little', at(approve(w, { at: w.now(-60_000) }), { startedAt: early }), 'GATES_APPROVED_TOO_LATE'], ['dated after the start', at(approve(w, { at: w.now(60_000) }), { startedAt: w.now() }), 'GATES_APPROVED_TOO_LATE'], ['ended', at(signed, { startedAt: w.now(48 * HOUR) }), 'GATES_APPROVAL_EXPIRED'], ['other gates', at(signed, {}, { ...PROFILE, revision: PROFILE.revision + 1 }), 'GATES_CHANGED'], ['other base', at(approve(w, { base: digestOf('x') })), 'GATES_CHANGED'],
     ['changed after signing', at({ ...signed, approval: { ...signed.approval, expiresAt: w.now(49 * HOUR) } }), 'GATES_NOT_SIGNED'], ['signed for a review', at({ ...signed, attestation: w.sign('human:approver-1', 'review', digestOf(signed.approval)) }), 'GATES_NOT_SIGNED'], ['a person who may only read', at(approve(w, {}, 'human:observer-1')), 'GATES_APPROVER_NOT_ALLOWED'],
     ['an agent', at(approve(w, {}, 'agent:reviewer-1')), 'GATES_NOT_APPROVED'], ['another project', at(approve(w, { project: 'other' })), 'GATES_NOT_APPROVED'], ['an unknown field', at(approve(w, { note: 'x' } as never)), 'GATES_NOT_APPROVED'], ['an unknown builder', at(signed, { builder: 'agent:nobody' }), 'GATES_APPROVER_NOT_INDEPENDENT'], ['his own work', at(signed, { builder: 'human:approver-1' }), 'GATES_APPROVER_NOT_INDEPENDENT'],
     ['gates that break the rules', at(signed, {}, { ...PROFILE, gates: [] }), 'GATES_INVALID'],
@@ -58,7 +58,7 @@ test('sixty invented cases go from intake to a result that still qualifies nothi
   const x = await world(), { h, made, run, host, by } = x;
   // Intake, with test keys of three controllers.
   const roles = { author: 'system:publisher-1', custodian: 'tool:test-runner', reviewer: 'agent:reviewer-1' };
-  const s = inspectPack({ project: PROJECT, profile: PROFILE, ...made, roles, known: [], used: [], development: null, read: readPin, clock: h.w.clock }).statement!;
+  const s = inspectPack({ project: PROJECT, profile: PROFILE, ...made, roles, known: [], used: [], ...freshDevelopment(), read: readPin, clock: h.w.clock }).statement!;
   const intake = { statement: s, attestations: Object.fromEntries(INTAKE_ROLES.map((r) => [r, h.w.sign(roles[r], 'review', digestOf(s))])) };
   assert.deepEqual(intakeRefusals(intake, { profile: PROFILE, manifest: made.manifest, used: [], builder }, h.w), []);
   const grade = gradeCandidate(run, x.pack, readPin, host, by);
@@ -80,6 +80,17 @@ test('sixty invented cases go from intake to a result that still qualifies nothi
   // The verdict and the report belong together, and neither can be left out.
   const parts = [b.card, { report: b.report, trials: b.trials }, (({ asOf: _a, ...m }) => m)(b.meta)] as const;
   assert.throws(() => resultFrom(...parts), { code: 'READINESS_INVALID' });
+  assert.equal(resultFrom(b.card, parts[1], { ...parts[2], packDigest: digestOf('a different pack') }, b.verdict).gatesPassed, false);
+  const proof = b.report.critical!, policy = profileCritical(PROFILE)!;
+  const receipts = proof.rows.map((r, i) => i === 0 ? { ...r, receipts: [digestOf('unrelated receipt')] } : r);
+  const critical = buildCriticalEvidence(policy, proof.pack, receipts);
+  const { digest: _report, ...reportBody } = b.report, edited = { ...reportBody, critical }, report = { ...edited, digest: digestOf(edited) };
+  const { digest: _card, ...cardBody } = b.card, c = { ...cardBody, evaluationDigest: report.digest };
+  const { digest: _verdict, ...verdictBody } = b.verdict!.result;
+  const result = { ...verdictBody, reportDigest: report.digest, critical: critical.digest };
+  assert.equal(resultFrom({ ...c, digest: digestOf(c) }, { report, trials: b.trials }, parts[2],
+    { startedAt: run.startedAt, result: { ...result, digest: digestOf(result) } }).gatesPassed, false);
+
   for (const result of [{ ...b.verdict!.result, state: 'pass', reasons: ['x'] }, { ...b.verdict!.result, profile: digestOf('x') }]) assert.throws(() => resultFrom(...parts, { result: result as never, startedAt: run.startedAt }), { code: 'READINESS_INVALID' });
 });
 
@@ -94,7 +105,7 @@ test('24 perfect answers stay insufficient, and one bad critical answer fails th
 test('gates, set, choice of files and classes cannot change after the run', async () => {
   const x = await world(24), { run, pack, host, by } = x;
   const grade = (over: Partial<typeof by> | null, r: CandidateRun = run) => gradeCandidate(r, pack, readPin, host, over === null ? undefined : { ...by, ...over });
-  const other = structuredClone(PROFILE); other.revision = 2;
+  const other = structuredClone(PROFILE); other.revision += 1;
   for (const binding of [{ ...x.binding, profile: other }, { ...x.binding, pack: digestOf('x') }, { ...x.binding, selection: digestOf('x') }, { ...x.binding, classes: digestOf('x') }]) assert.throws(() => grade({ binding }), { code: 'GATES_CHANGED' });
   assert.throws(() => grade(null), { code: 'GATES_CHANGED' }, 'the general gates cannot come back either');
   assert.throws(() => grade({ classes: { ...by.classes, adversarial: [] } }), { code: 'CASES_CHANGED' });

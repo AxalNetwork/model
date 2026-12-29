@@ -11,3 +11,4 @@ export * from './adjudicate.ts';
 export * from './stop-manifest.ts';
 export * from './abstention.ts';
 export * from './source.ts';
+export * from './critical.ts';

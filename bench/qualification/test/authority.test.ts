@@ -1,3 +1,4 @@
+import { reviewedProfileFixture } from './support.ts';
 /** Signatures, roles and controllers behind a readiness report (#103). All identities and results are synthetic. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ import { authorityRefusal, readiness, resultDigest, signedAuthority, statementDi
 const D = (x: string) => digestOf(x), RUN = '2026-12-24T10:00:00.000Z', AT = '2026-12-24T12:00:00.000Z', LATER = '2027-03-01T00:00:00.000Z';
 const result = (over: Partial<ResultRef> = {}): ResultRef => ({
   resultId: 'run-1', modelId: 'small', modelDigest: D('model'), runtime: { name: 'mlx', version: '1.0.0' }, hardwareTier: 'm5-pro-64', specialty: 'security_review', split: 'qualification', packDigest: D('pack'), gatesRevision: 1,
+  ...reviewedProfileFixture(over.specialty ?? 'security_review', RUN),
   cardDigest: D('card'), reportDigest: D('report'), trialsDigest: D('trials'), origin: 'measured', cases: 20, accepted: 18, gatesPassed: true, contaminatedTrials: 0, costPerAcceptedMicros: 1, measuredAt: RUN, expiresAt: LATER, producedBy: 'agent:writer-1', controller: 'org:engineering', rights: { decisionId: 'dec_rights', expiresAt: null }, ...over,
 });
 type Made = { r: ResultRef; review: ResultReview; decision: QualificationDecision; input: ReadinessInput; signatures: Map<string, Attestation>; w: World };
@@ -23,17 +25,17 @@ function made(over: { result?: Partial<ResultRef>; review?: Partial<ResultReview
   return { r, review, decision, input, signatures, w };
 }
 const refusals = (m: Made) => [authorityRefusal('review', m.review, m.input, m.signatures, m.w.engine), authorityRefusal('decision', m.decision, m.input, m.signatures, m.w.engine)];
-const state = (m: Made) => { const x = readiness(m.input, { isAuthentic: signedAuthority(m.input, m.signatures, m.w.engine) }).results[0]!; return [x.state, x.reasons]; };
+const state = (m: Made) => { const x = readiness(m.input, { gatesApproved: () => true, isAuthentic: signedAuthority(m.input, m.signatures, m.w.engine) }).results[0]!; return [x.state, x.reasons]; };
 
 test('a signed review and a signed decision by the right people count, and only for the signed text', () => {
   const m = made();
   assert.deepEqual([refusals(m), state(m)], [[null, null], ['qualified', []]]);
   for (const change of [(x: ReadinessInput) => { x.reviews[0]!.at = '2026-12-24T12:00:01.000Z'; }, (x: ReadinessInput) => { x.reviews[0]!.reviewId = 'rev_2'; }]) {
     const input = structuredClone(m.input); change(input);
-    assert.equal(readiness(input, { isAuthentic: signedAuthority(input, m.signatures, m.w.engine) }).results[0]!.state, 'measured');
+    assert.equal(readiness(input, { gatesApproved: () => true, isAuthentic: signedAuthority(input, m.signatures, m.w.engine) }).results[0]!.state, 'measured');
   }
   const longer = structuredClone(m.input); longer.decisions[0]!.expiresAt = '2027-04-01T00:00:00.000Z';
-  assert.deepEqual(readiness(longer, { isAuthentic: signedAuthority(longer, m.signatures, m.w.engine) }).results[0]!.reasons, ['NOT_VERIFIED']);
+  assert.deepEqual(readiness(longer, { gatesApproved: () => true, isAuthentic: signedAuthority(longer, m.signatures, m.w.engine) }).results[0]!.reasons, ['NOT_VERIFIED']);
 });
 
 test('a signature of another purpose, person or project, and none at all, are refused', () => {
@@ -84,7 +86,7 @@ test('a rejection wins over any number of signed acceptances and a signed decisi
 });
 
 test('a report that says qualified changes neither the registry nor what the gateway would allow', () => {
-  const m = made(), report = readiness(m.input, { isAuthentic: signedAuthority(m.input, m.signatures, m.w.engine) });
+  const m = made(), report = readiness(m.input, { gatesApproved: () => true, isAuthentic: signedAuthority(m.input, m.signatures, m.w.engine) });
   assert.deepEqual([report.coverage.qualified, report.grants], [1, 'nothing']);
   const registry = new ModelRegistry();
   const asked = { specialty: 'security_review' as const, project: 'model', commit: 'a'.repeat(40), profile: null, taskType: 'review', mapping: null, policy: null, policyRevision: 'p', sources: [], model: { id: 'small', digest: D('model') }, registry, hardwareProfile: 'm5-pro-64' as const };

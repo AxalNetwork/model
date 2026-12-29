@@ -56,3 +56,14 @@ wording does not make it fresh. Record each disclosure in `disclosedTo`. Do not 
 
 The tools check signatures, order, commitments and copied text. They cannot see a conversation. Whether the people are really
 independent, whether the labels are right and whether 100 cases are enough for a claim are decisions of the owner and the reviewer.
+
+For profiles that pin critical evidence, the custodian supplies the frozen
+development manifest and its matching private pack during inspection. Use the
+same predeclared cutoff in both packs. Development evidence must already exist
+when its manifest freezes, before or at the cutoff. Every sealed observation
+must have a date after the cutoff and at or before the sealed manifest freezes.
+A missing date, moved manifest, shared family, reused case, or absent comparison
+blocks intake. The three independent controllers sign the statement containing
+the development manifest digest and cutoff alongside the sealed commitments.
+The host checks signatures made after inspection and still current when used.
+The statement contains neither pack's case text or labels.

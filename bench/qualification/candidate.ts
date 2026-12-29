@@ -1,3 +1,4 @@
+import { orderScoredTrials } from '../../eval/spec/index.ts';
 import { AxalError, digestOf, nowUtc, type Clock, type Sha256Digest } from '#shared';
 import type { CandidateGrade, CandidateRun } from '../../eval/specialty/index.ts';
 import type { BenchReport } from '../models/harness.ts';
@@ -33,7 +34,7 @@ export function bundle(o: BundleInput, clock: Clock): Bundle {
   const verdict = grade.profile ? { result: grade.profile, startedAt: run.startedAt } : null;
   // The run asks all questions once and then again. The report counts case by case, and its digest is over that order.
   const order = new Map<string, number>(); for (const t of run.trials) if (!order.has(t.caseId)) order.set(t.caseId, order.size);
-  const trials = [...run.trials].sort((a, b) => order.get(a.caseId)! - order.get(b.caseId)! || a.repeat - b.repeat);
+  const trials = [...orderScoredTrials([...run.trials].sort((a, b) => order.get(a.caseId)! - order.get(b.caseId)! || a.repeat - b.repeat), grade.report.critical !== undefined)];
   const body = { card, verdict, report: grade.report, trials, meta: { ...meta, asOf: nowUtc(clock) }, result: resultFrom(card, { report: grade.report, trials }, meta, verdict) };
   return { ...body, digest: digestOf(body) };
 }

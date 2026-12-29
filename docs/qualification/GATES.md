@@ -16,7 +16,7 @@ A person signs `axal.gate-approval/1` with the digest of one profile, before the
 
 ### codebase_reasoning.qualification.supplied
 
-Digest `sha256:8f4775955a6aa65cb088dcb8e70e804b248d371341df9aeec8546be02f7b5b66`. 60 cases or more, each asked 3 times, from 6 families or more. No family holds more than 25 %. All labels together cite 100 facts or more.
+Digest `sha256:06d72bc87c9ae3cea8db5c533d31f3f3dc0bf7d11b8e85d3ab8a53736036f57f`. 60 cases or more, each asked 3 times, from 6 families or more. No family holds more than 25 %. All labels together cite 100 facts or more.
 
 | Gate | Asks for |
 | --- | --- |
@@ -43,7 +43,7 @@ Not measured: `retrievalRecallAt5` (files are supplied).
 
 ### codebase_reasoning.qualification.retrieval
 
-Digest `sha256:dcd14ed702a29734e79f150b0ae90b6c2394af5cbded6af8dbb659a17030bcee`. 60 cases or more, each asked 3 times, from 6 families or more. No family holds more than 25 %. All labels together cite 100 facts or more.
+Digest `sha256:855809668b2184022ad1da5e58d73421786b166555ca8e4cfde5b9c2f4b6b98c`. 60 cases or more, each asked 3 times, from 6 families or more. No family holds more than 25 %. All labels together cite 100 facts or more.
 
 | Gate | Asks for |
 | --- | --- |
@@ -71,7 +71,7 @@ Every gate in force applies.
 
 ### codebase_reasoning.development.supplied
 
-Digest `sha256:b0d8a6b6ffc4e8efdd7ad244c45194f886fcb8dd309660d81b1ee552d0473f8f`. 20 cases or more, each asked 3 times, from 4 families or more. No family holds more than 50 %. All labels together cite 10 facts or more.
+Digest `sha256:dbf94f0065bfde9dccb003086265a07e7e10ae83dc49f69291d6fc1a00440070`. 20 cases or more, each asked 3 times, from 4 families or more. No family holds more than 50 %. All labels together cite 10 facts or more.
 
 | Gate | Asks for |
 | --- | --- |

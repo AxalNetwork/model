@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { AxalError, compileSchema, digestOf, type Sha256Digest } from '#shared';
+import { namedCritical } from '../../eval/spec/index.ts';
 import { SPECIALTIES, SPECIALTY_RULES, type Specialty, type SpecialtyRule } from '../../src/inference/index.ts';
 import { decodeCeiling, fit, peakBytes, type Fit, type Tiers } from '../hardware/plan.ts';
 import { blockers, bytesOf, modelOf, runtimeOf, type Catalogue } from '../models/catalogue.ts';
@@ -45,6 +46,7 @@ export function specRows(value: unknown): SpecRow[] {
   if (f.specs.length !== SPECIALTIES.length || SPECIALTIES.some((s, i) => f.specs[i]!.id !== s)) bad('each kind of work needs exactly one row, in the order of the gateway');
   return f.specs.map((s) => {
     const rule = SPECIALTY_RULES[s.id];
+    if (digestOf(s.critical) !== digestOf(namedCritical(s.id))) bad(`${s.id}: critical evidence does not match the specification`);
     if ((rule.capability === 'generate') !== (s.answer === 'patch')) bad(`${s.id}: the answer does not fit what the gateway asks for`);
     if (s.form !== null && !existsSync(new URL(`../../${s.form}`, import.meta.url))) bad(`${s.id}: ${s.form} does not exist`);
     if ((s.form === null) !== s.open.includes('ANSWER_FORM_MISSING')) bad(`${s.id}: a missing form has to be listed as open`);

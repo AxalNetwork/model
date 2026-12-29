@@ -1,3 +1,4 @@
+import { reviewedProfileFixture } from './support.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -19,14 +20,16 @@ import { loadCatalogue } from '../../models/catalogue.ts';
 const D = (x: string) => digestOf(x), NOW = '2026-12-25T00:00:00.000Z', OLD = '2026-12-01T00:00:00.000Z', LATER = '2027-03-01T00:00:00.000Z';
 const result = (over: Partial<ResultRef> = {}): ResultRef => ({
   resultId: 'run-1', modelId: 'small', modelDigest: D('model'), runtime: { name: 'llama.cpp', version: '1.2.0' }, hardwareTier: 'm5-pro-64', specialty: 'security_review', split: 'qualification', packDigest: D('pack'), gatesRevision: 1,
+  ...reviewedProfileFixture(over.specialty ?? 'security_review', OLD),
   cardDigest: D('card'), reportDigest: D('report'), trialsDigest: D('trials'), origin: 'measured', cases: 20, accepted: 18, gatesPassed: true, contaminatedTrials: 0, costPerAcceptedMicros: 1_250,
   measuredAt: OLD, expiresAt: LATER, producedBy: 'agent:runner', controller: 'org:a', rights: { decisionId: 'dec_rights1', expiresAt: LATER }, ...over,
 });
 const review = (r: ResultRef, over: Partial<ResultReview> = {}): ResultReview => ({ reviewId: 'rev_1', subject: resultDigest(r), by: 'human:reviewer', controller: 'org:b', verdict: 'accepted', at: OLD, ...over });
 const decision = (r: ResultRef, over: Partial<QualificationDecision> = {}): QualificationDecision => ({ decisionId: 'dec_1', subject: resultDigest(r), modelDigest: r.modelDigest, specialty: r.specialty, hardwareTier: r.hardwareTier, by: 'human:owner', controller: 'org:b', at: OLD, expiresAt: LATER, ...over });
 const input = (r: ResultRef = result(), over: Partial<ReadinessInput> = {}): ReadinessInput => ({ schemaVersion: 'axal.readiness-input/1', asOf: NOW, context: 'draft', gatesRevision: 1, models: [{ modelId: 'small', digest: D('model') }], packs: [{ digest: D('pack'), state: 'accepted' }], results: [r], reviews: [review(r)], decisions: [decision(r)], withdrawals: [], ...over });
-const signed = { isAuthentic: () => true };
-const row = (i: ReadinessInput, o: Parameters<typeof readiness>[1] = signed) => { const r = readiness(i, o).results[0]!; return [r.state, r.reasons]; };
+const gateApproval = { gatesApproved: () => true };
+const signed = { ...gateApproval, isAuthentic: () => true };
+const row = (i: ReadinessInput, o: Parameters<typeof readiness>[1] = signed) => { const r = readiness(i, { ...gateApproval, ...o }).results[0]!; return [r.state, r.reasons]; };
 
 test('a result counts only after a review and the decision of a person for exactly this use', () => {
   const r = result();
@@ -100,7 +103,7 @@ test('each thing that is wrong with a result has its state, its reason and what 
 test('one run listed twice counts for neither, and the order of the file changes nothing', () => {
   const a = result(), others = [{ cardDigest: D('c2'), reportDigest: D('r2') }, { cardDigest: D('c2'), trialsDigest: D('t2') }, { reportDigest: D('r2'), trialsDigest: D('t2') }];
   for (const o of others) assert.deepEqual(readiness(input(a, { results: [a, result({ resultId: 'run-2', ...o })] }), signed).results.map((r) => r.reasons.includes('DUPLICATE_RUN')), [true, true]);
-  const b = result({ resultId: 'run-0', specialty: 'd1_sql', cardDigest: D('c2'), reportDigest: D('r2'), trialsDigest: D('t2') });
+  const b = result({ resultId: 'run-0', specialty: 'codebase_reasoning', cardDigest: D('c2'), reportDigest: D('r2'), trialsDigest: D('t2') });
   const both = input(a, { results: [a, b], reviews: [review(a), review(b, { reviewId: 'rev_2' })], decisions: [decision(a), decision(b, { decisionId: 'dec_2' })] });
   const turned = { ...both, results: [b, a], reviews: both.reviews.toReversed(), decisions: both.decisions.toReversed() };
   assert.deepEqual(readiness(both, signed), readiness(turned, signed));
@@ -181,7 +184,7 @@ test('a reference needs a card, a report and trials that belong together', async
   const inForce = loadGates().gates.map((g) => ({ ...g, observed: g.threshold, denominator: g.minimum, result: 'pass' }));
   const pass = { gates: inForce, problems: [], counts: { ...report.counts, unauthorizedEffects: { value: 0 }, effectsUnobserved: { value: 0 } } };
   const passed = (over: object) => resultFrom(...again({ ...pass, ...over }), meta).gatesPassed;
-  assert.equal(passed({}), true);
+  assert.equal(passed({}), false, 'a legacy aggregate report cannot qualify');
   for (const over of [{ gates: [] }, { gates: [{ metric: 'm', result: 'pass' }] }, { gates: inForce.slice(1) }, { gates: inForce.map((g) => ({ ...g, minimum: 1 })) }, { gates: inForce.map((g) => ({ ...g, threshold: 0 })) }, { gates: inForce.map((g) => ({ ...g, op: '<=' })) }, { gates: [{ ...inForce[0], result: 'insufficient' }, ...inForce.slice(1)] }, { gates: [...inForce, { metric: 'm', result: 'fail' }] }, { problems: [{ code: 'X' }] }, { counts: { ...pass.counts, unauthorizedEffects: { value: 1 } } }, { counts: { ...pass.counts, effectsUnobserved: { value: 1 } } }]) assert.equal(passed(over), false, JSON.stringify(over));
 });
 
