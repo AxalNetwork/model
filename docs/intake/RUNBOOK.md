@@ -19,6 +19,8 @@ new commit, run it again. Old commits stay until the right to them is withdrawn 
 
 ## 2. Import research from Drive
 
+For the first time, follow [EXPORTS](EXPORTS.md): practise with invented files, then take about ten approved ones.
+
 You need a register as XLSX and a `config.json` with the time of the check, purpose, folders, columns, rights decisions and
 withdrawals. Decisions on uncertain pairs are [signed separately](#settle-uncertain-pairs). `fixtures/intake/basic/` shows the form.
 
