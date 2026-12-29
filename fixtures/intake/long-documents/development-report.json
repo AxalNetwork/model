@@ -1,0 +1,1299 @@
+{
+  "schemaVersion": "document-development-report/1",
+  "inputDigest": "sha256:5ca84bf3a5ac39a728b33503428d643a9ce38bfd581a3e4936681a115f4eb277",
+  "measuredAt": "2026-12-29T23:52:25.388Z",
+  "runtime": {
+    "node": "v22.24.0",
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "evaluator": "deterministic lexical/span/cell replay v1",
+  "config": {
+    "ranking": "STRATEGIES.words",
+    "repeats": 3,
+    "replayClock": "2026-01-20T00:00:00Z",
+    "topK": [
+      5,
+      20
+    ],
+    "contextChars": 24000,
+    "contextMaxTokens": 24000,
+    "tokenAccounting": "utf8_byte_upper_bound",
+    "contextCandidates": 5
+  },
+  "documents": 8,
+  "queries": 39,
+  "positiveQueries": 33,
+  "noAnswerQueries": 6,
+  "goldSpans": 34,
+  "inputBytes": 173209,
+  "structuredArtifactBytes": 1204781,
+  "arms": [
+    {
+      "mode": "fixed",
+      "chunks": 727,
+      "indexBytes": 790528,
+      "indexingMs": 17.08737500000001,
+      "retrievalP95Ms": 1.7606660000000147,
+      "retrievalSamples": 117,
+      "contextP95Ms": null,
+      "contextSamples": 0,
+      "recall5": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "recall20": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "precision5": {
+        "numerator": 34,
+        "denominator": 178,
+        "value": 0.19101123595505617
+      },
+      "ndcg20": {
+        "numerator": 31.392789260714373,
+        "denominator": 33,
+        "value": 0.9512966442640719
+      },
+      "cellExtraction": {
+        "status": "not_run",
+        "reason": "baseline has no structured cell extraction contract"
+      },
+      "cases": [
+        {
+          "id": "md-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-9",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-20",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-39",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-40",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-41",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-59",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-80",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-81",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-99",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-119",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-120",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-13",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-27",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-42",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-58",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-77",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-91",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-100",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "conflicting-revisions",
+          "goldSpans": 2,
+          "recall5": 2,
+          "recall20": 2,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-0",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-1",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-2",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-3",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-4",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-5",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        }
+      ]
+    },
+    {
+      "mode": "current",
+      "chunks": 275,
+      "indexBytes": 679936,
+      "indexingMs": 17.029916999999955,
+      "retrievalP95Ms": 1.8654579999999896,
+      "retrievalSamples": 117,
+      "contextP95Ms": null,
+      "contextSamples": 0,
+      "recall5": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "recall20": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "precision5": {
+        "numerator": 34,
+        "denominator": 178,
+        "value": 0.19101123595505617
+      },
+      "ndcg20": {
+        "numerator": 33,
+        "denominator": 33,
+        "value": 1
+      },
+      "cellExtraction": {
+        "status": "not_run",
+        "reason": "baseline has no structured cell extraction contract"
+      },
+      "cases": [
+        {
+          "id": "md-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-9",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-20",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-39",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-40",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-41",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-59",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-80",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-81",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-99",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-119",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "md-120",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-13",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-27",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-42",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-58",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-77",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-91",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "csv-100",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "conflicting-revisions",
+          "goldSpans": 2,
+          "recall5": 2,
+          "recall20": 2,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-0",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-1",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-2",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-3",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-4",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        },
+        {
+          "id": "no-answer-5",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "not_run"
+        }
+      ]
+    },
+    {
+      "mode": "rows",
+      "chunks": 840,
+      "indexBytes": 970752,
+      "indexingMs": 26.722875000000045,
+      "retrievalP95Ms": 2.0175420000000486,
+      "retrievalSamples": 117,
+      "contextP95Ms": 24.825458000000026,
+      "contextSamples": 117,
+      "recall5": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "recall20": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "precision5": {
+        "numerator": 34,
+        "denominator": 178,
+        "value": 0.19101123595505617
+      },
+      "ndcg20": {
+        "numerator": 33,
+        "denominator": 33,
+        "value": 1
+      },
+      "cellExtraction": {
+        "status": "measured",
+        "accuracy": {
+          "numerator": 27,
+          "denominator": 27,
+          "value": 1
+        },
+        "exactSpan": {
+          "numerator": 178,
+          "denominator": 178,
+          "value": 1
+        },
+        "falseCriticalSupport": 0,
+        "missingDeclaredContradictions": 0,
+        "contextWithheld": 0
+      },
+      "cases": [
+        {
+          "id": "md-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-9",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-20",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-39",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-40",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-41",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-59",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-80",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-81",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-99",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-119",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-120",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-13",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-27",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-42",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-58",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-77",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-91",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-100",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "memo-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "conflicting-revisions",
+          "goldSpans": 2,
+          "recall5": 2,
+          "recall20": 2,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-0",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-1",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-2",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-3",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-4",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-5",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        }
+      ]
+    },
+    {
+      "mode": "parents",
+      "chunks": 840,
+      "indexBytes": 970752,
+      "indexingMs": 26.69470799999999,
+      "retrievalP95Ms": 1.9743330000001151,
+      "retrievalSamples": 117,
+      "contextP95Ms": 24.057290999999623,
+      "contextSamples": 117,
+      "recall5": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "recall20": {
+        "numerator": 34,
+        "denominator": 34,
+        "value": 1
+      },
+      "precision5": {
+        "numerator": 34,
+        "denominator": 178,
+        "value": 0.19101123595505617
+      },
+      "ndcg20": {
+        "numerator": 33,
+        "denominator": 33,
+        "value": 1
+      },
+      "cellExtraction": {
+        "status": "measured",
+        "accuracy": {
+          "numerator": 27,
+          "denominator": 27,
+          "value": 1
+        },
+        "exactSpan": {
+          "numerator": 178,
+          "denominator": 178,
+          "value": 1
+        },
+        "falseCriticalSupport": 0,
+        "missingDeclaredContradictions": 0,
+        "contextWithheld": 0
+      },
+      "cases": [
+        {
+          "id": "md-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-9",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-20",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-39",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-40",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-41",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-59",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-80",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-81",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-99",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-119",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "md-120",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-13",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-27",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-42",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-58",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-77",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-91",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "csv-100",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "correct"
+        },
+        {
+          "id": "memo-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "memo-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "deck-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "contract-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-0",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-1",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "transcript-2",
+          "goldSpans": 1,
+          "recall5": 1,
+          "recall20": 1,
+          "extraction": "not_run"
+        },
+        {
+          "id": "conflicting-revisions",
+          "goldSpans": 2,
+          "recall5": 2,
+          "recall20": 2,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-0",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-1",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-2",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-3",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-4",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        },
+        {
+          "id": "no-answer-5",
+          "goldSpans": 0,
+          "recall5": 0,
+          "recall20": 0,
+          "extraction": "correct"
+        }
+      ]
+    }
+  ],
+  "modelCalls": 0,
+  "semanticRerank": "not_run_no_approved_model",
+  "independentReview": "not_run",
+  "realDocumentMeasurements": "not_run",
+  "qualifies": false,
+  "defaultChanged": false
+}

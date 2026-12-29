@@ -21,5 +21,6 @@ export { ingest, type IngestedSource, type IngestOutcome } from './ingest.ts';
 export { parseMarkdown } from './parsers/markdown.ts';
 export { PDF_PARSER } from './parsers/pdf.ts';
 export { describeLocator, type Block, type HeldPage, type Locator } from './parsers/types.ts';
+export { assertDocument, documentChunks, segmentDocument, verifyDocumentCell, DOCUMENT_FORMAT, type CellReference, type DocumentCell, type DocumentIdentity, type DocumentParent, type DocumentSpan, type StructuredDocument } from './document.ts';
 export { rightsFromDecision, RIGHTS_ACTIONS } from './records.ts';
 export { USES, type Observation, type Revocation, type RightsDecision, type Use } from './types.ts';

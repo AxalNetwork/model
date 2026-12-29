@@ -5,6 +5,10 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
 
 **It does not meet the issue's 98% thresholds yet.** See [Results](#results).
 
+## Structured document development replay
+
+The opt-in #326/#96 path binds structured rows and cell spans to the existing intake readers and index. Its frozen long-pack comparison records lexical retrieval, extraction, context budgets and storage cost. Current chunking remains the default. Review its source-format limits, unavailable states and measured results before using the experimental API. [Document intelligence](DOCUMENT_INTELLIGENCE.md)
+
 ## Path of a source
 
 1. `ingest` checks the right to index, then reads. It checks the revision, type and digest of what it got,

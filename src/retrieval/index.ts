@@ -19,3 +19,4 @@ export { ANSWER_BUDGET, EvidenceStore, type AnswerBudget, type Filter, type Hit,
 export { syncResearch, type SyncReceipt } from './sync.ts';
 export { RULES, write, type Draft, type Evidence, type WriteOptions, type WriteRequest, type Writer, type Written } from './write.ts';
 export { looksLikeInstruction, terms } from './text.ts';
+export { assembleDocumentContext, extractContextCells, type CellSelection, type ContextFragment, type ContextTokenizer, type ContextTokenBudget, type DocumentContext, type DocumentContextRequest, type SpanKey } from './document-context.ts';
