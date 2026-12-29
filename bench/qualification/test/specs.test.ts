@@ -7,14 +7,15 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { digestOf, ManualClock, sha256 } from '#shared';
-import { loadGates } from '../../../eval/spec/index.ts';
+import { INTAKE_ROLES, type IntakeStatement } from '../../../eval/holdout/index.ts';
+import { loadGates, profileFor } from '../../../eval/spec/index.ts';
 import { gradeCandidate } from '../../../eval/specialty/candidate.ts';
 import { SPECIALTIES, SPECIALTY_RULES } from '../../../src/inference/index.ts';
 import { loadTiers } from '../../hardware/plan.ts';
 import { loadCatalogue, type Artifact, type Catalogue } from '../../models/catalogue.ts';
 import { parseConfig } from '../../models/run.ts';
 import { compatibility, loadSpecs, specRows, zeroUpperPpm, type SpecFile } from '../index.ts';
-import { checkFiles, parseRequest, prepareMeasurement, renderSpecs, SPECS_PAGE, type PrepareRequest, type Preparation } from '../prepare.ts';
+import { checkFiles, parseRequest, prepareMeasurement, renderSpecs, SPECS_PAGE, type PrepareOptions, type PrepareRequest, type Preparation } from '../prepare.ts';
 
 const file = (): SpecFile => JSON.parse(readFileSync(new URL('../specs.json', import.meta.url), 'utf8')) as SpecFile;
 const changed = (change: (f: SpecFile) => void): SpecFile => { const f = file(); change(f); return f; };
@@ -55,7 +56,8 @@ test('the first work has a form and a grader, and its gates are open as long as 
   const answers = sealed.cases.filter((c) => c.grader === 'answer_with_citations').length;
   assert.equal(s.form, 'eval/specialty/candidate.ts'); assert.equal(typeof gradeCandidate, 'function');
   assert.equal(s.open.includes('TOO_FEW_SEALED_CASES'), answers < s.sealedCases, `${answers} sealed questions`);
-  assert.equal(s.open.includes('GATES_DO_NOT_FIT'), gates.gates.some((g) => g.metric === 'retrievalRecallAt5' || (g.metric === 'completeRuns' && g.minimum > answers)));
+  assert.ok(gates.gates.some((g) => g.metric === 'completeRuns' && g.minimum > answers), 'the general gates still cannot be passed, so the work has a profile of its own');
+  assert.deepEqual([s.open.includes('GATES_NOT_APPROVED'), profileFor('codebase_reasoning', { split: 'qualification', evidence: 'supplied' }).cases.minimum], [true, s.sealedCases]);
 });
 
 test('compatibility is calculated per kind of work, and nothing may run without rights', () => {
@@ -92,7 +94,10 @@ const request = (over: Partial<PrepareRequest> = {}): PrepareRequest => ({
   specialty: 'security_review', artifactId: MLX, hostId: 'm5-pro-64', seed: 'first', local: { runtime: 'mlx-lm', modelDirectory: folder },
   approval: { approver: 'human:owner', rightsDecisionId: 'dec_synthetic1', expiresAt: '2026-12-28T00:00:00.000Z', maxCostMicros: 1000 }, sealed: { pack: digestOf('pack'), protocol: digestOf('protocol') }, ...over,
 });
-const run = (over: Partial<PrepareRequest> = {}) => prepareMeasurement(request(over), { catalogue, clock });
+/** What a host program would say when people had signed everything. The numbers are invented, and no such set exists. */
+const intake = { pack: digestOf('pack'), roles: Object.fromEntries(INTAKE_ROLES.map((r) => [r, r])), counts: { cases: 200, facts: 1000, families: 20, largestFamily: 10, otherGrader: 0, groups: Object.fromEntries(['critical', 'adversarial', 'abstain', 'answerable', 'area:architecture', 'area:agent_mcp', 'area:cross_module', 'area:debugging'].map((g) => [g, 50])) } } as unknown as IntakeStatement;
+const host: NonNullable<PrepareOptions['host']> = { gates: () => null, intake: { statement: intake, refusals: [] }, runner: true };
+const run = (over: Partial<PrepareRequest> = {}) => prepareMeasurement(request(over), { catalogue, clock, host });
 const codes = (p: Preparation): string[] => p.steps.filter((s) => !s.ready).map((s) => `${s.step}:${s.code}`);
 
 test('with everything there, it writes settings that the benchmark accepts, and still permits nothing', async () => {
@@ -110,8 +115,8 @@ test('with everything there, it writes settings that the benchmark accepts, and 
 test('each missing step is named, and the settings exist only when speed and memory may be measured', async () => {
   const cases: [Partial<PrepareRequest>, string[], Preparation['state']][] = [
     [{ sealed: null }, ['sealed_set:SEALED_SET_MISSING'], 'benchmark_only'],
-    [{ specialty: 'codebase_reasoning' }, ['gates:GATES_DO_NOT_FIT'], 'benchmark_only'],
-    [{ specialty: 'venture_research' }, ['route:ROUTE_DISABLED'], 'benchmark_only'],
+    [{ sealed: { pack: digestOf('another'), protocol: digestOf('protocol') } }, ['sealed_set:PACK_CHANGED'], 'benchmark_only'],
+    [{ specialty: 'venture_research' }, ['grader:GRADER_MISSING', 'route:ROUTE_DISABLED'], 'benchmark_only'],
     [{ approval: null }, ['rights:RIGHTS_MISSING', 'files:FILES_NOT_CHECKED'], 'blocked'],
     [{ approval: { ...request().approval!, expiresAt: '2026-12-27T00:00:00.000Z' } }, ['rights:RIGHTS_EXPIRED', 'files:FILES_NOT_CHECKED'], 'blocked'],
     [{ local: null }, ['files:FILES_MISSING'], 'blocked'],
@@ -121,7 +126,7 @@ test('each missing step is named, and the settings exist only when speed and mem
     [{ hostId: 'existing-mac' }, ['memory:MEMORY_UNKNOWN'], 'blocked'],
     [{ hostId: 'no-such-host' }, ['candidate:NOT_FOR_THIS_WORK', 'memory:MEMORY_UNKNOWN'], 'blocked'],
     [{ artifactId: 'somebodys-model' }, ['candidate:NOT_PINNED', 'memory:MEMORY_UNKNOWN', 'files:NOT_PINNED'], 'blocked'],
-    [{ specialty: 'bug_diagnosis' }, ['form:ANSWER_FORM_MISSING', 'candidate:NOT_FOR_THIS_WORK', 'memory:MEMORY_UNKNOWN'], 'blocked'],
+    [{ specialty: 'bug_diagnosis' }, ['form:ANSWER_FORM_MISSING', 'grader:GRADER_MISSING', 'candidate:NOT_FOR_THIS_WORK', 'memory:MEMORY_UNKNOWN'], 'blocked'],
   ];
   for (const [over, expected, state] of cases) {
     const { report, config } = await run(over);
@@ -132,9 +137,22 @@ test('each missing step is named, and the settings exist only when speed and mem
   assert.ok(codes(slow.report).includes('speed:TOO_SLOW'));
 });
 
+test('without a host program the four steps that need one stay open, and it says how many cases are missing', async () => {
+  const at = async (h?: Partial<typeof host>) => (await prepareMeasurement(request({ specialty: 'codebase_reasoning' }), { catalogue, clock, ...(h ? { host: { ...host, ...h } } : {}) })).report;
+  assert.deepEqual([codes(await at({})), (await at({})).state], [[], 'ready']);
+  const alone = await at();
+  assert.deepEqual([codes(alone), alone.state, alone.gates.profile], [['gates:GATES_NOT_APPROVED', 'sealed_set:INTAKE_NOT_CHECKED', 'cases:TOO_FEW_CASES', 'runner:RUNNER_MISSING'], 'benchmark_only', 'codebase_reasoning.qualification.supplied']);
+  assert.deepEqual(alone.gates.missingCases.find((x) => x.subject === 'cases'), { code: 'TOO_FEW_CASES', subject: 'cases', have: 0, need: 60 });
+  assert.deepEqual(alone.gates.missingCases.map((x) => x.subject), ['cases', 'families', 'facts', 'critical', 'adversarial', 'abstain', 'answerable', 'area:architecture', 'area:agent_mcp', 'area:cross_module', 'area:debugging']);
+  assert.deepEqual(codes(await at({ gates: () => 'GATES_APPROVED_TOO_LATE', runner: false, intake: { statement: intake, refusals: ['NOT_SIGNED author'] } })), ['gates:GATES_APPROVED_TOO_LATE', 'sealed_set:INTAKE_REFUSED', 'runner:RUNNER_MISSING']);
+  // Enough cases in total, and too few of one kind.
+  const few = { ...intake, counts: { ...intake.counts, groups: { ...intake.counts.groups, critical: 9 } } };
+  assert.deepEqual((await at({ intake: { statement: few, refusals: [] } })).gates.missingCases, [{ code: 'GROUP_TOO_SMALL', subject: 'critical', have: 9, need: 10 }]);
+});
+
 test('files that are not the pinned ones are refused, and without a decision they are not opened', async () => {
   const good = await checkFiles(request().local!, new AbortController().signal);
-  const state = async (found: typeof good) => codes((await prepareMeasurement(request(), { catalogue, clock, files: () => Promise.resolve(found) })).report);
+  const state = async (found: typeof good) => codes((await prepareMeasurement(request(), { catalogue, clock, host, files: () => Promise.resolve(found) })).report);
   assert.deepEqual(await state(good), []);
   assert.deepEqual(await state({ ...good, weights: digestOf('other') }), ['files:FILES_DIFFER']);
   assert.deepEqual(await state({ ...good, weights: null }), ['files:FILES_DIFFER']);

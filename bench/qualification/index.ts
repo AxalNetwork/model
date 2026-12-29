@@ -12,3 +12,4 @@ export * from './levels.ts';
 export * from './readiness.ts';
 export * from './candidate.ts';
 export * from './authority.ts';
+export * from './gate-approval.ts';
