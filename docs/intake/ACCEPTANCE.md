@@ -37,6 +37,8 @@ npm run check
 |---|---|---|
 | Contradiction, irrelevant citation, injection, empty rights, concurrent revocation, offline restart, two sources | Met on synthetic data | `src/retrieval/test/end-to-end.test.ts`, `guards.test.ts`, `check.test.ts`, `withdrawal.test.ts` |
 | Index only in a private folder; rights checked before the index is made | Met on synthetic data | `src/retrieval/test/cli.test.ts` |
+| Kept answers have a limit in number and in bytes (**new**) | Met on synthetic data | `src/retrieval/test/answer-budget.test.ts`, [SCALE](SCALE.md) |
+| Search with bounded memory returns what the exact search returned (**new**) | Met on synthetic data | `src/retrieval/test/scale.test.ts`, [SCALE](SCALE.md) |
 | Models only from a list pinned by the host, and only while their approval lasts | Met on synthetic data | `cli.test.ts`. With the real `LocalModels` in [PR 87](https://github.com/AxalNetwork/model/pull/87) |
 | Coverage over all questions beside support over given citations | Met | `citationCoverage` in `src/retrieval/evaluate.ts` |
 | 98% recall in 5 | **Not met**: 108/128 (84%) | Frozen set of 25 December, now spent |
