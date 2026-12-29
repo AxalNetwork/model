@@ -13,6 +13,8 @@ new EvidenceStore(path, { answers: { entries: 2_000, bytes: 16 * 1024 * 1024, la
 - The answer written longest ago goes first. A new answer to an old question counts as new. Reading does not change the order, so reading never writes.
 - With `entries` or `bytes` at 0 nothing is kept. A smaller limit takes effect when the file is next opened.
 - If another process is writing, the answer is given and not kept.
+- An answer is asked again once any approval in the index has begun or ended since. Before 28 December 2026 an approval that began by the clock alone was not noticed, and a
+  kept answer could hide the source that contradicts it. An index with many end dates therefore uses kept answers less often.
 - Rights, reader and index version are checked as before. An answer leaves together with its links to rights, or neither does.
 
 Totals are kept by two triggers, so a write reads two totals and does not count the table.
@@ -94,3 +96,61 @@ A stored vector of another length, or one that is not made of numbers, stops the
 rebuilt when the index changes.
 
 To go back, revert the change. The file is the same.
+
+## Among thousands of near copies
+
+The corpus above has invented words and 50 rights keys, so it hid two things. `crowd.ts` puts a published set of venture documents among copies of the
+other sets, with other names and amounts in each copy, and every document has its own approvals as real ones do.
+
+```bash
+node src/retrieval/test/crowd.ts 10000 d     # passages, set a to d, and optionally linked, stated, spread or reranked
+```
+
+**Time.** The approvals of a source were found by reading all approvals, once for each source. An index on `decision(rights_key)` ends that. It is added
+when a file is opened for writing; a read-only store works without it, slowly. 10,190 passages, 19 questions of set d, one process: `ask` took p50 1,780 ms
+and p95 2,148 ms before, and 232 and 529 ms after, with the same outcome for every question. To go back: `DROP INDEX decision_key`.
+At 101,648 passages one question still takes p50 2,164 ms and p95 3,025 ms, nearly all of it reading the approvals of about 35,000 documents for every search. The table
+above, with its 50 rights keys, does not show that. The process held 985 MB at its peak, which includes making the invented documents.
+Since then the two statements that are asked for each source are prepared once: at about 30,000 passages p50 goes from 610 and 660 ms to 489 and 490 ms in two pairs of runs.
+100,000 was not timed again.
+
+**Quality.** Default order, sets A to D, 270 questions with an answer and 150 without:
+
+| | Alone (41 to 269 passages) | Among about 10,000 |
+|---|---|---|
+| Right passage first | 153 of 270 | 140 |
+| In the first 5 | 221 | 175 |
+| In the first 20 | 251 | 176 |
+| Right answers | 98 | 80 |
+| Answers that are wrong | 16 | 26 |
+| Right refusals, of 150 | 136 | 130 |
+
+Set D among 101,648 passages: right answers 22 of 70 (alone 28), wrong 10 (alone 4), first 35 (alone 40), in the first 20 41 (alone 65).
+
+The two optional orders answer more among 10,000, and are wrong more often. This is why they stay off:
+
+| Among about 10,000 | default | `stated` | `reranked` |
+|---|---|---|---|
+| Right answers, alone → crowd | 98 → 80 | 122 → 103 | 113 → 103 |
+| Wrong answers, alone → crowd | 16 → 26 | 13 → 37 | 17 → 33 |
+| Right refusals, alone → crowd | 136 → 130 | 139 → 128 | 137 → 131 |
+
+So the figures measured on small archives are too good for a large one, and an answer from a crowded archive is wrong more often. The passage is mostly lost
+before ranking can help: 75 of 270 are no longer in the first 20, where up to 200 copies of one sentence take the places. A real archive has recurring reports, though hardly this
+many copies of each, so this is a hard case and not a forecast. The questions are published, and the rules were made while looking at them.
+
+### A few of each form
+
+In the crowd the first 600 passages of a lost question came from about 25 documents, each with up to 50 copies, and only 150 are ranked. `STRATEGIES.spread` is `stated`
+with one step before the ranking: it reads 1,500 passages and keeps the best three of those that differ in names, amounts and dates only
+([copies.ts](../../src/retrieval/copies.ts)). It works among documents, not among code. A report that the question names fits best and stays.
+
+| Sets A to D | default | `stated` | `spread` |
+|---|---|---|---|
+| Alone: right, wrong, right refusals | 98, 16, 136 | 122, 13, 139 | 122, 13, 139 |
+| Among about 10,000: right, wrong, right refusals | 80, 26, 130 | 103, 37, 128 | 100, 21, 131 |
+| Among about 10,000: in the first 20, of 270 | 176 | 181 | 216 |
+
+It is the only order that is better than the default in both. **It is still off.** The rule was made after looking at this crowd, whose copies differ in exactly what the rule
+ignores, and the questions are spent. On E and F it equals `stated`. It should be measured once on unseen questions among real recurring reports before it becomes the default.
+The step alone, without `stated`, finds the passage as often and gives no more right answers (77). It takes about 1.4 times as long as `stated`.

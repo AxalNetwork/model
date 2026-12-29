@@ -77,9 +77,12 @@ For the questions of #93 and the rehearsal of #141. Everything is exported by `s
 |---|---|---|
 | `new EvidenceStore(path, { readOnly: true })` | Open an index that exists | Writes nothing |
 | `ask(question, options)` | Quotes without a model, or a `reason` for a refusal | Rights are read before the search and again before the answer leaves |
+| `askParts(question, options)` | Asks each part of a question on its own. `answered`, `partial` or `abstained`, and `open` names each part without an answer | Every part has all checks of `ask`, and all are read again at the end. Off unless a host calls it |
 | `write(question, { ...options, writer })` | Lets a local model write claims, and checks each | Everything shown is read again under current rights at the end |
 | `checkAnswer(question, claims, options)` | Checks claims from elsewhere: `verified`, `partial` or `refused`, with a reason for each claim that is dropped | Keep only `kept`. `dropped[].text` is the refused claim, so do not repeat it |
-| `judge(claim, quote, question)` | One claim against one quotation, without rights | Not enough for an answer |
+| `judge(claim, quote, question)` | One claim against one quotation, without rights | Not enough for an answer. Reasons a caller may meet: `only_in_a_name`, `only_in_a_message` and `only_in_disabled_code` say that the words stand in code but state nothing |
+| `conflictBetween(question, a, b)` | Whether two passages say different things about what is asked, amount by amount | Rules, no model. It shows both sides and never picks one. 10 of 23 real disagreements of the published sets are shown, and 4 pairs that agree |
+| `askedTwin(question, a, b)` | Which of two alike passages about different subjects the question names, or none | Not a verdict on either |
 
 - `now` and `ledger` in the options are functions. They are called again at every check, so pass live ones and not stored values.
 - Refusals: `needs_live_observation`, `conflicting_evidence`, `weak_evidence`, `insufficient_authorized_evidence`, `outdated_evidence`,

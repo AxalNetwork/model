@@ -26,6 +26,7 @@ npm run check
 | Change report between two imports: new, edited, renamed, moved, deleted, withdrawn, released (**new**) | Met on synthetic data | `src/intake/test/changes.test.ts`, `sync.test.ts` |
 | A claim that swaps, widens or half-quotes its source is refused (**new**) | Met on synthetic data: 0 of 104 unseen false claims pass. True claims reworded freely are refused too | `src/retrieval/test/relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
 | A kept answer is used again only with the same code graph; a wrong, unreadable or replaced graph is refused, cold and warm (**new**) | Met on synthetic data | `src/retrieval/test/graph-cache.test.ts`, [#149](https://github.com/AxalNetwork/model/issues/149) |
+| Replaced documents and drafts are not quoted, however their notice is worded (**new**) | **Partly met**: no draft and fewer replaced documents are quoted on the spent sets. On an unseen list of 75 notices 28 are recognized (9 before), with 1 false alarm in 65 | `src/retrieval/test/standing.test.ts`, [RETRIEVAL](RETRIEVAL.md#replaced-documents-and-drafts), [#9](https://github.com/AxalNetwork/model/issues/9) |
 | No retrieval across projects, not even as a place to look (**new**) | Met on synthetic data | `src/retrieval/test/venture.test.ts` |
 | Live register read by this code | **Unavailable** | No access to Drive here. The 500, 500, 400 and 100 come from an earlier inspection |
 | The 100 unmatched pairs, and rights for each document | **Open** | Needs reviewers |
@@ -53,6 +54,20 @@ npm run check
 | Every failed question is explained by stage, and a comparison whose rights changed midway does not count (**new**) | Met on synthetic data. No real model was measured | `src/retrieval/test/stages.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
 | A fresh independent set | **Open** | Needs other authors and a reviewer |
 | Embedding, reranking and judging models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
+
+### Claims and contradictions, 28 December 2026
+
+All on synthetic, published sets that the rules were made with. No model was run, and nobody else has reviewed it.
+
+| Criterion | State | Evidence |
+|---|---|---|
+| A comment, a message or disabled code is not taken for what the program does; an actor is not swapped for another | Met on synthetic data | `source-text.test.ts`, `relation.test.ts`, [#132](https://github.com/AxalNetwork/model/issues/132) |
+| Amounts are compared by kind, unit, period, stage and what they are of; order changes nothing; work is bounded | Met on synthetic data. Pairs shown without reason fall from 21 to 4 on sets A to F | `quantity.test.ts`, `twins.test.ts`, [#221](https://github.com/AxalNetwork/model/issues/221) |
+| More real contradictions are shown | **Not met**: still 10 of 23, and still 4 of 9 in research | [RETRIEVAL](RETRIEVAL.md#which-amounts-contradict-each-other), [#221](https://github.com/AxalNetwork/model/issues/221) |
+| Questions in everyday words are answered | **Not met**: 10 of 117 on sets A to D. The order `stated` answers more, and stays off | [#215](https://github.com/AxalNetwork/model/issues/215) |
+| Each part of a question is answered or named as open | Met on joined questions only. Off unless called | `parts.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
+| An approval that begins, ends or is withdrawn is noticed by a kept answer | Met on synthetic data | `retrieval.test.ts`, [#152](https://github.com/AxalNetwork/model/issues/152) |
+| Quality holds in a large archive | **Not met**: 98 right answers fall to 80 among 10,000 near copies, and 16 wrong ones rise to 26 | [SCALE](SCALE.md#among-thousands-of-near-copies) |
 
 ## [#21](https://github.com/AxalNetwork/model/issues/21): memory
 

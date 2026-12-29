@@ -1,3 +1,4 @@
+import { COPIES, withoutCopies, type Copies } from './copies.ts';
 import type { Embedder, Reranker } from './embed.ts';
 import { evidenceFor, evidencePoints, type Evidence } from './evidence.ts';
 import { amongDocuments, relatedFor } from './expand.ts';
@@ -7,7 +8,7 @@ import { boundsOf, fitting, ModelRefused, RERANK, rerank, scoreWithin, type Mode
 import type { EvidenceStore, Filter, Hit } from './store.ts';
 
 /** The parts of a search that can be switched, so that each can be measured by leaving it out. */
-export type Strategy = { name: string; related: boolean; file: number; rank: boolean; follow: boolean; /** Judges a document by its best statement: meaning, kind of answer and names. For documents that are searched without code. */ statements?: boolean; /** Looks at the first documents a second time, with these limits and weights. See `rerank.ts`. */ rerank?: RerankConfig };
+export type Strategy = { name: string; related: boolean; file: number; /** Keeps a few passages of each form, so that reports from one template do not fill the list. */ copies?: Copies; rank: boolean; follow: boolean; /** Judges a document by its best statement: meaning, kind of answer and names. For documents that are searched without code. */ statements?: boolean; /** Looks at the first documents a second time, with these limits and weights. See `rerank.ts`. */ rerank?: RerankConfig };
 export const STRATEGIES = {
   words: { name: 'words', related: false, file: 0, rank: false, follow: false },
   expanded: { name: 'expanded', related: true, file: 0, rank: false, follow: false },
@@ -15,6 +16,7 @@ export const STRATEGIES = {
   ranked: { name: 'ranked', related: true, file: 0.5, rank: true, follow: false },
   linked: { name: 'linked', related: true, file: 0.5, rank: true, follow: true },
   stated: { name: 'stated', related: true, file: 0.5, rank: true, follow: true, statements: true },
+  spread: { name: 'spread', related: true, file: 0.5, rank: true, follow: true, statements: true, copies: COPIES },
   reranked: { name: 'reranked', related: true, file: 0.5, rank: true, follow: true, rerank: RERANK },
 } as const satisfies Record<string, Strategy>;
 export const DEFAULT_STRATEGY: Strategy = STRATEGIES.linked;
@@ -34,11 +36,11 @@ export async function find(question: string, f: Filter, o: FindOptions, limit = 
   const vector = o.embedder ? { model: o.embedder.model, query: (await o.embedder.embed([question]))[0]! } : undefined;
   // Embedding takes time, and a withdrawal may have come in.
   if (vector && o.fresh) f = o.fresh();
-  const related = relatedFor(f);
-  const found = o.store.search(question, f, s.rank ? POOL : limit, vector, { ...(s.related ? { related } : {}), file: s.file, ...(s.rank ? { deep: 6 } : {}) });
+  const related = relatedFor(f), few = s.rank && amongDocuments(f) ? s.copies : undefined;
+  const found = o.store.search(question, f, few ? few.depth : s.rank ? POOL : limit, vector, { ...(s.related ? { related } : {}), file: s.file, ...(s.rank ? { deep: 6 } : {}) });
   const defined = new Map<string, number>();
   const at = (places: Place[]) => places.flatMap((p) => o.store.chunksAt(p.path, p.startLine, p.endLine, f));
-  let hits: Hit[] = found.hits;
+  let hits: Hit[] = few ? withoutCopies(found.hits, POOL, few.most) : found.hits;
   /** Where a named route or table starts, and the rest of it. */
   const pinned = new Map<string, number>();
   if (o.graph) {

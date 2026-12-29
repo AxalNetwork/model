@@ -191,6 +191,24 @@ Tried on development questions and left out, because cross-validation showed no 
 Single failures that were looked at: `a35` quotes a document that names the right module, and its label lists other places. In `a38` the quotation reaches its
 length limit three lines before the answer. `a39` finds the place and is not sure enough. `dq13` quotes the table row next to the right one.
 
+## A question with several parts
+
+`ask` looks for one passage that answers the question. Of "What did A raise, and how long is the notice period?" it answers one half and does not say which.
+`askParts` in `parts.ts` splits such a question by fixed rules into at most four and sends each through `ask`. All parts are read again under the rights of the last moment.
+The status is `partial` if a part is missing, and `open` names that part with its reason. It concludes nothing from the parts together: "which is larger" stays for the reader.
+
+Measured on 170 questions made by joining two published ones of the sets A to D with "and", so the form is the one the rules expect:
+
+| | `ask` | `askParts` | Each question alone |
+|---|---|---|---|
+| Right facts, of 205 | 13 | 80 | 79 |
+| Quotations that answer neither part | 5 | 15 | not counted |
+| Answers that miss a part and do not say so | 18 | 7 | |
+| Time for all, s | 11.3 | 17.2 | |
+
+It makes no part better than the question alone, and wrong quotations rise with the number of answers. So nothing calls it unless a host does, and `ask` is unchanged.
+Names are only separated if they are compared or have one form, such as Fund I and Fund II. "The Netherlands and Flanders" stays one market.
+
 ## Is a file missing
 
 - **Is there code that this reader may see?** `hasCode` goes through the files of the commit one by one and stops at the first that is allowed. Up to
@@ -256,6 +274,33 @@ The questions in everyday words (`paraphrase` in A and B, `everyday` in C and D)
   nothing answers are answered already.
 - `stated` moves set A from 7 to 16 of 30, and B, C and D together from 3 to 3 of 87. It stays off.
 
+### Which amounts contradict each other
+
+`quantity.ts` reads each amount with what it counts, its rate, period, stage and the words near it. Each amount is compared with the most similar one on the
+other side. So a year, an id or another figure that both hold hides nothing (#221), and the order of the two sources does not matter.
+
+- Values are whole millionths. "1.5 million" is 1,500,000, and 0.1 % is not 0.100001 %.
+- Compatible units meet: 2 hours are 120 minutes. A month is 28 to 31 days. Nothing else is converted: no currency, and no percent into percentage points.
+- A forecast does not contradict a result, nor money that was promised money that arrived. A year does not contradict one of its quarters.
+- Fund I, version 2 and "notice period" are not Fund II, version 3 and "trial period".
+- Passages are compared statement by statement, at most 12 statements of a passage and 16 amounts of a statement.
+- Two reports of one kind, such as those of spring and autumn, are no rivals if the question says which one it means (`twins.ts`). The other report still counts
+  against the certainty.
+
+Measured on the six invented sets, all published and spent. Sets E and F were not looked at while the rules were made:
+
+| | Before | After |
+|---|---|---|
+| Questions without a disagreement for which one was shown | 21 | 4 |
+| Of these, refused for it | 5 | 1 |
+| Questions with a disagreement for which it was shown | 10 of 23 | 10 of 23 |
+| Right answers, default search, A to F | 164 of 462 | 166 of 462 |
+| Right refusals, default search, A to F | 187 of 210 | 187 of 210 |
+| Research bench: disagreements shown, wrongly shown | 4 of 9, 1 | 4 of 9, 0 |
+
+So it says "the sources disagree" far less often without reason, and it does **not** find more of the real disagreements. A third check, for the amounts of the kind
+that was asked for, found two more and cost two right answers, so it was left out.
+
 ### Contradictions that are not shown
 
 17 questions of the four sets are about something on which two documents disagree. Seven are refused as a disagreement and one as a question about now,
@@ -315,6 +360,28 @@ before the call and after it. `compare` never counts a failed model as measured:
 cache, because its approval can end. The key of a kept answer holds the limits and weights of the second look, and adapters from the host's list carry the digest of their weights in
 their name, so other weights meet neither old vectors nor old answers. Vectors stored under a name without a digest are made again once.
 
+### Replaced documents and drafts
+
+`ask` never quotes a document that calls itself replaced, withdrawn, expired or a draft. `standing.ts` reads the title and the first 700 characters for such a notice. It must speak of the
+document itself: "Version 1 is withdrawn", "replaces the 2023 text" and a table row `Cancelled | 12%` are no notices.
+
+The rules were widened after sets E and F showed two drafts and four replaced documents that were quoted as current. Two lists of invented notices were then written by models that had not seen the rules:
+
+| List | Rules | Outdated recognized | Drafts recognized | Current taken for something else |
+|---|---|---|---|---|
+| `notices-a`, unseen | before | 5/35 | 2/30 | 0/55 |
+| | first widening | 18/35 | 9/30 | 0/55 |
+| `notices-b`, unseen | before | 6/40 | 3/35 | 0/65 |
+| | now | **13/40** | **15/35** | 1/65 |
+
+- **Most freely worded notices are still missed**: 47 of 75 on the unseen list. Wording has no end, so the safe way is to say it in the register or in a plain line such as `Status: replaced by …`.
+- List A was read to widen the rules a second time, so its present 34/35 and 27/30 show only that. List B was measured once on fixed rules (`a14cab1`). Afterwards the rules were narrowed once, because a
+  table row in set D was taken for a notice. The figures of both lists stayed the same. The one false alarm is a glossary that explains the word "superseded".
+- Both lists are now published in `fixtures/intake/` and spent. They come from models run by the author's account, so they were unseen but not independent.
+- On the six spent sets the default now refuses 20 of 20 questions that only a draft answers (18 before), puts the current document first in 33 of 37 (26 before), and gives 164 right answers of 462 (158 before)
+  with 187 of 210 right refusals (185 before). The rules were written after seeing these sets, so this is no evidence. The tables above keep the figures measured then.
+  The weights of the second look are unchanged, and `fit.ts` names the three documents whose notice was not recognized when they were set.
+
 ### Comparing searches fairly
 
 `compare` runs each arm over the same questions, index, rights, graph, filters and number of passages. It now also gives:
@@ -371,8 +438,21 @@ shown is dropped, with one of these reasons:
 | `subject_not_in_quote` | The row of the table is about something else |
 | `claim_is_another_kind_of_answer` | It gives no person for "who", no amount of money for "how much", and so on |
 
-What the question names already may be left out, except a condition or a limit. Lines of code have no grammar to go by, so there the words, names,
-numbers and units have to agree, as before. In documents, whether a quotation is about the question is now counted with words of the same meaning.
+What the question names already may be left out, except a condition or a limit. In documents, whether a quotation is about the question is now counted with words of the same meaning.
+
+Source text is split first, in `source-text.ts`. The split is only for the comparison: the stored quotation and its place stay as they are.
+
+| Part | How it is compared |
+|---|---|
+| Prose, and comments of every form, with or without a semicolon | Like a document, with `entails` |
+| A line that runs | Words, names, numbers and units have to agree, because it has no grammar to go by. A switch such as `exporterEnabled: false` has a direction |
+| A value with a comment beside it | Together, if the comment holds every word of the claim, in its order and with its limits |
+| A message in quotation marks | It proves nothing about what the program does: `only_in_a_message` |
+| Code that was commented out | The same: `only_in_disabled_code` |
+| The name of a function | The same, unless the claim gives a value: `only_in_a_name` |
+
+A claim that repeats a sentence of the quotation word for word always holds. Before this, any line that ended in `;` or began with `//` was compared by words
+only, so "Only an investor may read it" passed against `// Only a sponsor may read it.` (#132).
 
 ### How it was measured
 
@@ -456,12 +536,14 @@ page with text added later, which a person could release by exporting a clean fi
 - A code line of more than 2,400 characters is kept in pieces. Each piece cites the whole line.
 - It often finds the right file and quotes the wrong part of it. Longer questions in everyday words are worst.
 - A question about something close to what the sources describe can be answered with the neighbour.
-- A document is only known to be replaced or a draft if it says so near its top, in one of the usual ways, or if the register says so.
+- A document is only known to be replaced or a draft if it says so near its top, in one of the usual ways, or if the register says so. Many free wordings are missed: 47 of 75 on an unseen list.
 - Whether a passage names the right company or year is read from the words. A nickname or a translated name causes a refusal.
 - Two documents that both answer can be taken for a disagreement if they measure slightly different things. The refusal shows both.
 - When a question asks who, any two words in a row count as a full name, because the rule in `kind.ts` ignores capitals. Repaired, it changes 1 of 210 refusals and no answer of the
   default, and the weights of the second look would have to be set and measured again. So it is left for the next version of those weights.
 - Claim checking compares words, numbers, names and polarity. It rejects some true paraphrases.
+- In source text it knows comments by their marks and prose by its small words. A comment of three words, or in another language than English, can be taken for code.
+- More than half of the real disagreements are still not shown, mostly because the two sources use different words.
 - Instruction-like text is found by pattern, so rewording can evade it. Quoting only, and random markers around
   text for a model, are the real protection.
 - The PDF reader has no OCR and does not draw the page. It holds a page if it is in doubt, also some pages that a person would accept.

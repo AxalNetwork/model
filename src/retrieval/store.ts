@@ -1,6 +1,6 @@
 import { canonicalJson, digestOf, sha256, utcMs, type Chunk, type Locator, ledgerHead, verifyLedger, type LedgerEntry, evaluateRights, isRevoked, type RightsDecision, PDF_PARSER, type HeldPage } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { dot, unit, type Embedder } from './embed.ts';
 import { QUOTES } from './quote.ts';
 import { roleOf, type Role } from './rank.ts';
@@ -78,6 +78,7 @@ export class EvidenceStore {
       CREATE TABLE IF NOT EXISTS source(id INTEGER PRIMARY KEY, rights_key TEXT NOT NULL, source_id TEXT NOT NULL, lane TEXT NOT NULL, scope TEXT NOT NULL, revision TEXT NOT NULL,
         digest TEXT NOT NULL, title TEXT NOT NULL, reliability INTEGER NOT NULL, observed_at TEXT NOT NULL, UNIQUE(source_id, revision)) STRICT;
       CREATE TABLE IF NOT EXISTS decision(id TEXT NOT NULL, rights_key TEXT NOT NULL, json TEXT NOT NULL, PRIMARY KEY(id, rights_key)) STRICT;
+      CREATE INDEX IF NOT EXISTS decision_key ON decision(rights_key, id);
       CREATE TABLE IF NOT EXISTS chunk(id INTEGER PRIMARY KEY, source INTEGER NOT NULL REFERENCES source(id) ON DELETE CASCADE, chunk_id TEXT NOT NULL UNIQUE,
         text TEXT NOT NULL, digest TEXT NOT NULL, heading TEXT NOT NULL, locator TEXT NOT NULL, length INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS chunk_source ON chunk(source);
@@ -104,7 +105,9 @@ export class EvidenceStore {
     if (this.#over(0, 0)) this.#tx(() => this.#trim(0, 0));
   }
   close() { this.#db.close(); }
-  #meta(key: string) { return this.#db.prepare('SELECT value FROM meta WHERE key=?').get(key)?.value as string | undefined; }
+  /** These two are asked for every source of every search, so they are prepared once. They keep no result. */
+  #metaOf: StatementSync | null = null; #decisionsOf: StatementSync | null = null;
+  #meta(key: string) { return (this.#metaOf ??= this.#db.prepare('SELECT value FROM meta WHERE key=?')).get(key)?.value as string | undefined; }
   #set(key: string, value: string) { this.#db.prepare('INSERT INTO meta VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, value); }
   #tx<T>(f: () => T): T { this.#db.exec('BEGIN IMMEDIATE'); try { const r = f(); this.#db.exec('COMMIT'); return r; } catch (e) { this.#db.exec('ROLLBACK'); throw e; } }
   /** Size of the index on disk, or in memory for a store without a file. */
@@ -141,7 +144,7 @@ export class EvidenceStore {
     for (const d of decisions) this.#db.prepare('INSERT INTO decision VALUES(?,?,?) ON CONFLICT(id, rights_key) DO NOTHING').run(d.id, d.sourceKey, canonicalJson(d));
     this.#bump();
   }
-  #decisions(key: string): RightsDecision[] { return this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id').all(key).map((r) => JSON.parse(r.json as string)); }
+  #decisions(key: string): RightsDecision[] { return (this.#decisionsOf ??= this.#db.prepare('SELECT json FROM decision WHERE rights_key=? ORDER BY id')).all(key).map((r) => JSON.parse(r.json as string)); }
 
   /**
    * Keeps these sources and serves none of them, because nobody can tell at the moment whether they are still approved.
@@ -502,8 +505,24 @@ export class EvidenceStore {
   }
 
   cacheKey(question: string, f: Filter, extra: unknown): string {
-    const { now: _now, ledger, ...rest } = f;
-    return digestOf({ question, ...rest, extra, quotes: QUOTES, head: ledgerHead(ledger), generation: this.generation });
+    const { now, ledger, ...rest } = f;
+    return digestOf({ question, ...rest, extra, quotes: QUOTES, head: ledgerHead(ledger), generation: this.generation, rights: this.#turns(utcMs(now)) });
+  }
+  #turning: { generation: number; at: number[] } | null = null;
+  /**
+   * How many approvals had begun or ended by this moment. A right can begin by the clock alone, and an answer kept from before would then hide what the new
+   * source says against it. The moments are read once for each state of the index.
+   */
+  #turns(now: number): number {
+    const generation = this.generation;
+    if (this.#turning?.generation !== generation) {
+      const at = this.#db.prepare("SELECT json_extract(json,'$.decidedAt') a, json_extract(json,'$.expiresAt') b FROM decision").all().flatMap((r) => [r.a, r.b]).flatMap((t) => { try { return [utcMs(t as string)]; } catch { return []; } });
+      this.#turning = { generation, at: at.sort((x, y) => x - y) };
+    }
+    const { at } = this.#turning;
+    let low = 0, high = at.length;
+    while (low < high) { const mid = (low + high) >> 1; if (at[mid]! <= now) low = mid + 1; else high = mid; }
+    return low;
   }
   get cachedAnswers(): number { return this.#db.prepare('SELECT count(*) n FROM answer').get()!.n as number; }
   /** Kept answers in UTF-8 bytes. The file is larger, and keeps its size after answers are removed until `purge`. */

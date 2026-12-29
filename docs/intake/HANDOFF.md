@@ -39,6 +39,12 @@ reader of the answer cannot see such a file, so it can be wrong if the file is i
 
 ## Next steps
 
+Since 28 December 2026, on `claude/keen-davinci-3w40s3-claims` and `-copies`, which rests on [PR 235](https://github.com/AxalNetwork/model/pull/235):
+
+- **For Session 02's callers:** `ask` is the entry for one question and `askParts` for several. `judge`, `conflictBetween` and `askedTwin` are the rules inside. See [INTERFACE](INTERFACE.md). Pin the commit, and expect `POLICY` to be `ask/9`.
+- **Most useful next:** find the right passage among many like it. In a crowd it is lost before ranking. `spread` finds more of them and is off until it is measured on unseen questions ([SCALE](SCALE.md#a-few-of-each-form)).
+- **Then:** questions in everyday words, still 10 of 117. Rules have not moved this. An approved local model could be measured against the same sets with `compare`.
+
 1. Connect Drive or export the register, then work through section 7 of the [RUNBOOK](RUNBOOK.md#7-before-real-use-checks-that-still-need-the-real-thing).
 2. Approve weights for one reranking model, then follow the list under
    [Comparing searches fairly](RETRIEVAL.md#comparing-searches-fairly). In everyday words the right passage is found and then not put first,

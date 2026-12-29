@@ -1,6 +1,8 @@
 import type { Locator } from '../intake/index.ts';
-import { amounts, identifiers, looksLikeInstruction, negated, numbers, sentences, terms } from './text.ts';
-import { entails, isCode } from './relation.ts';
+import { amounts, identifiers, looksLikeInstruction, negated, numbers, terms } from './text.ts';
+import { entails, verbatim } from './relation.ts';
+import { compareStatements, readStatement, statementsOf, type Statement } from './quantity.ts';
+import { sourceText, type SourceText } from './source-text.ts';
 import type { Hit } from './store.ts';
 
 export type Citation = { chunkId: string; sourceId: string; lane: Hit['lane']; revision: string; locator: Locator; quote: string; chunkDigest: string; rightsKey: string; fileDigest: string };
@@ -26,17 +28,53 @@ const unitWords = (t: string) => new Set(amounts(t.replace(/([a-z])([A-Z])/g, '$
 
 /**
  * Deterministic and strict. A sentence has to say what the claim says, with the same one doing it to the same thing under the same
- * condition: see `entails`. A line of code has no such grammar, so there the words, names, numbers and units have to agree.
- * A true paraphrase can be rejected.
+ * condition: see `entails`. That holds for documents and for comments. A line that runs has no such grammar, so there the words, names,
+ * numbers and units have to agree. A message or a name is not what a program does. A true paraphrase can be rejected.
  */
 export function judge(claim: string, quote: string, question = ''): Support {
-  const r = entails(claim, quote, question);
+  if (verbatim(claim, quote)) return { verdict: 'supported', reason: 'quote_entails_claim' };
+  const text = sourceText(quote), r = entails(claim, text.statements, question);
   if (r.holds) return { verdict: 'supported', reason: r.reason };
-  const lines = [...new Set(sentences(quote).map((s) => s.text).filter(isCode))], code = lines.length ? byWords(claim, lines.join('\n')) : null;
-  if (code?.verdict === 'supported') return code;
+  const code = inCode(claim, text);
+  if (code) return code;
+  if (text.messages.some((m) => entails(claim, m, question).holds)) return { verdict: 'unsupported', reason: 'only_in_a_message' };
+  if (text.disabled.length && byWords(claim, text.disabled.join('\n')).verdict === 'supported') return { verdict: 'unsupported', reason: 'only_in_disabled_code' };
   const why = byWords(claim, quote);
   if (why.verdict !== 'supported') return why;
   return { verdict: r.contradicts ? 'contradicted' : 'unsupported', reason: r.reason };
+}
+const SWITCH = /(?:^|[\s{(,.])["']?([A-Za-z_$][\w$]*)["']?\s*[:=]\s*(true|false)\b/g, STATE = /^(?:enabl|disabl|on|off|activ|inactiv|is|has|use|should|allow|not|no)$/;
+const DECLARED = /\b(?:function|class|def|interface|type)\s+([\w$]+)|\b(?:const|let|var)\s+([\w$]+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>/g;
+const UNIT_WORD = /^(?:m?s|sec|second|minut|hour|day|week|month|quarter|year|byte|percent)$/;
+const LIMIT = /\b(?:only|unless|except|if|until|when|once|not|never|no|at most|at least|up to|before|after)\b/gi;
+/** What the lines that run show about the claim, or `null` if they do not settle it. */
+function inCode(claim: string, { code }: SourceText): Support | null {
+  if (!code.length) return null;
+  const text = code.map((l) => l.text).join('\n'), words = [...new Set(terms(claim))];
+  // `exporterEnabled: false` holds the words of "the exporter is enabled" and says the opposite.
+  const matter = words.filter((w) => !STATE.test(w));
+  for (const [, name, value] of text.matchAll(SWITCH)) {
+    const parts = new Set(terms(name!));
+    if (!matter.length || !matter.every((w) => parts.has(w)) || matter.length === words.length && !negated(claim)) continue;
+    const off = (value === 'false') !== /^(?:disable|no|not|without|skip)(?=[A-Z_])|(?:Disabled|_disabled|_DISABLED)$/.test(name!);
+    return off === negated(claim) ? { verdict: 'supported', reason: 'quote_entails_claim' } : { verdict: 'contradicted', reason: 'opposite_polarity' };
+  }
+  const plain = byWords(claim, text);
+  if (plain.verdict === 'supported') {
+    const names = [...text.matchAll(DECLARED)].map((m) => (m[1] ?? m[2])!).filter((n) => !identifiers(claim).includes(n.toLowerCase()) && !new RegExp(`\\b${n.replace(/\$/g, '\\$')}\\b`).test(claim));
+    // What a function is called is a promise. A claim with a value has more than the name to stand on.
+    if (names.length && !numbers(claim).length && byWords(claim, names.reduce((t, n) => t.replaceAll(n, ' '), text)).verdict !== 'supported') return { verdict: 'unsupported', reason: 'only_in_a_name' };
+    return plain;
+  }
+  // "`KEEP = 30; // days that logs are kept`": the comment says what the value is. Every word of the claim has to be there, in that order, with every limit.
+  for (const l of code) {
+    if (!l.note || !(numbers(claim).some((n) => numbers(l.text).includes(n)) || identifiers(claim).some((i) => l.text.toLowerCase().includes(i)))) continue;
+    const both = `${l.text} ${l.note}`, have = new Set(terms(both)), note = terms(l.note), own = new Set(terms(l.text)), said = words.filter((w) => note.includes(w) && !own.has(w) && !UNIT_WORD.test(w));
+    if (!words.every((w) => have.has(w)) || said.some((w, i) => i > 0 && note.indexOf(w) < note.indexOf(said[i - 1]!))) continue;
+    if ((l.note.match(LIMIT) ?? []).some((w) => !claim.toLowerCase().includes(w.toLowerCase()))) return { verdict: 'unsupported', reason: 'condition_or_qualifier_dropped' };
+    if (byWords(claim, both).verdict === 'supported') return { verdict: 'supported', reason: 'quote_entails_claim' };
+  }
+  return null;
 }
 /** Whether the words, names, numbers, units and polarity agree. That is enough for code, and for prose it only names what is wrong. */
 function byWords(claim: string, quote: string): Support {
@@ -96,18 +134,33 @@ function within(c: Citation, h: Hit): boolean {
 }
 
 export type Conflict = { kind: 'number' | 'polarity'; a: Citation; b: Citation; resolution: 'code_over_research' | 'live_over_config' | 'unresolved' };
-/** Two passages about the same thing that cannot both hold. Agreement between passages is never treated as proof. */
+type Read = { terms: Set<string>; environments: string[]; statement: Statement; parts: Read[] };
+const READ = new WeakMap<Citation, Read>();
+const strip = (t: string) => new Set(terms(t).filter((w) => !/^\d/.test(w) && !/^(?:enabl|disabl|allow|deny|deni|forbid|requir|optional|not|off|activ|inactiv)/.test(w)));
+function read(c: Citation): Read {
+  const one = (t: string): Read => ({ terms: strip(t), environments: environments(t), statement: readStatement(t), parts: [] });
+  let r = READ.get(c);
+  if (!r) { r = one(c.quote); const parts = statementsOf(c.quote); if (parts.length > 1) r.parts = parts.map(one); READ.set(c, r); }
+  return r;
+}
+/** One word of the question in both statements can be chance. */
+const ON_THE_MATTER = 2;
+/** Nearly the same statement, in two places. Sentences that merely share a topic are not a disagreement. */
+function alike(a: Read, b: Read, asked: readonly string[]): boolean {
+  if (a.environments.length && b.environments.length && !a.environments.some((e) => b.environments.includes(e))) return false;
+  const shared = [...a.terms].filter((w) => b.terms.has(w));
+  return shared.length >= 3 && shared.length / Math.min(a.terms.size, b.terms.size) >= 0.75 && asked.filter((q) => a.terms.has(q) && b.terms.has(q)).length >= Math.min(ON_THE_MATTER, asked.length);
+}
+/**
+ * Two passages about the same thing that cannot both hold. Agreement between passages is never treated as proof. Amounts are compared one by one
+ * with what they measure, so a year or a figure that both sides share does not hide a difference. The order of the two makes no difference.
+ */
 export function conflictBetween(a: Citation, b: Citation, query: string): Conflict | null {
-  const ea = environments(a.quote), eb = environments(b.quote);
-  if (ea.length && eb.length && !ea.some((e) => eb.includes(e))) return null;
-  const strip = (t: string) => new Set(terms(t).filter((w) => !/^\d/.test(w) && !/^(?:enabl|disabl|allow|deny|deni|forbid|requir|optional|not|off|activ|inactiv)/.test(w)));
-  const sa = strip(a.quote), sb = strip(b.quote), shared = [...sa].filter((w) => sb.has(w));
-  const small = Math.min(sa.size, sb.size);
-  // Nearly the same statement, in two places. Sentences that merely share a topic are not a disagreement.
-  const sameFile = a.sourceId === b.sourceId && a.lane === 'code' && a.revision === b.revision;
-  if (sameFile || a.chunkId === b.chunkId || shared.length < 3 || shared.length / small < 0.75 || !terms(query).some((q) => sa.has(q) && sb.has(q))) return null;
-  const na = numbers(a.quote), nb = numbers(b.quote);
-  const kind = opposed(a.quote, b.quote) ? 'polarity' : na.length && nb.length && !na.some((x) => nb.includes(x)) ? 'number' : null;
+  if (a.chunkId === b.chunkId || (a.sourceId === b.sourceId && a.lane === 'code' && a.revision === b.revision)) return null;
+  const x = read(a), y = read(b), asked = [...new Set(terms(query))], whole = alike(x, y, asked);
+  const differ = (p: Read, q: Read) => compareStatements(p.statement, q.statement) === 'differ';
+  const kind = whole && opposed(a.quote, b.quote) ? 'polarity'
+    : (x.parts.length ? x.parts : [x]).some((p) => (y.parts.length ? y.parts : [y]).some((q) => alike(p, q, asked) && differ(p, q))) ? 'number' : null;
   if (!kind) return null;
   const lanes = new Set([a.lane, b.lane]);
   return { kind, a, b, resolution: lanes.size < 2 ? 'unresolved' : lanes.has('live') ? 'live_over_config' : 'code_over_research' };

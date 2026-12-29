@@ -327,7 +327,7 @@ function cite(h: Hit, quote: string): Citation | null {
 export const OUTSTANDING = [
   { issue: 93, what: 'the question command is not in main; this uses pull request 155' },
   { issue: 131, what: 'dropping an answer whose permission ended is not in main; this uses pull requests 157 and 210' },
-  { issue: 132, what: 'the check of claims is not in main, and still accepts another person when the quotation starts with // or ends with a semicolon; this uses pull request 194' },
+  { issue: 132, what: 'the check of claims is not finished, and its repair for a quotation that starts with // or ends with a semicolon is not in main; this uses pull requests 194 and 264' },
 ] as const;
 
 export function render(r: Receipt): string {

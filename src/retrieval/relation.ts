@@ -184,9 +184,6 @@ function inTable(claim: string, lines: string[]): Relation {
 }
 
 const flat = (t: string) => t.replace(/[\s*_`]+/g, ' ').replace(/[\s.;,:]+$/, '').trim().toLowerCase();
-/** Lines of code and settings have no grammar to go by, so this module does not judge them. */
-export const isCode = (t: string): boolean => /[{};]\s*$|^\s*(?:const|let|var|export|import|return|if ?\(|#|\/\/)|\w\s*(?:=|:=|=>)\s*\S|^\s*["']?[\w.-]*[a-z][A-Z_][\w.-]*["']?\s*:\s*\S|\w\(/m.test(t);
-
 function one(claim: string, quote: string, question: string): Relation {
   const asked = new Set(words(row(question)).map((x) => x.t));
   const said = flat(claim), parts = sentences(quote).map((s) => s.text), lines = quote.split('\n');
@@ -215,6 +212,13 @@ function one(claim: string, quote: string, question: string): Relation {
     }
   }
   return { holds: false, reason: contradicts ? 'opposite_polarity' : reason, contradicts };
+}
+/** Whether every sentence of the claim stands in the quotation as it is. */
+export function verbatim(claim: string, quote: string): boolean {
+  if (!flat(claim)) return false;
+  if (flat(claim) === flat(quote)) return true;
+  const parts = new Set(sentences(quote).map((s) => flat(s.text)));
+  return sentences(claim).every((s) => parts.has(flat(s.text)));
 }
 /** Every sentence of the claim has to hold on its own. A claim is read as an answer, so what the question names is taken as said. */
 export function entails(claim: string, quote: string, question = ''): Relation {
