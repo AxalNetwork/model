@@ -16,6 +16,7 @@ import argparse
 import importlib.util
 import json
 import os
+import select
 import sys
 import threading
 import time
@@ -92,7 +93,10 @@ def handle(backend, line, send=lambda message: None):
 
 def end_with(parent):
     """Ends this process when its parent is gone. Otherwise a model would keep working, and keep its memory, for nobody."""
-    while os.getppid() == parent:
+    # Inside a confinement the parent has no number. There, a closed input tells that it is gone. Data is not read here.
+    ended = select.poll()
+    ended.register(0, 0)
+    while os.getppid() == parent and (parent != 0 or not ended.poll(0)):
         time.sleep(0.5)
     os._exit(4)
 

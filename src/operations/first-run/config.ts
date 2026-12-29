@@ -13,23 +13,25 @@ export type HostSettings = {
   /** Who runs it, from principals.json. A grader and a reviewer need another controller. */ operator: string;
   /** What `bench/qualification/prepare.ts` takes: the model, its files, the rights decision, the highest cost and the end. */ request: PrepareRequest;
   runtimeVersion: string; notBefore: string;
+  /** MLX-LM reaches no network and only its own files. */ confined?: boolean;
   /** The only folders that model files and the socket of a runtime may lie in. */ modelFolders: string[];
   /** A clone that holds the files the questions are about. */ source: string;
   plan: { repeats: number; limits: { maxOutputTokens: number; callTimeoutMs: number; loadTimeoutMs: number; seed: number; maxEvidenceBytes: number } };
 };
-const closed = (properties: Record<string, object>): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const closed = (properties: Record<string, object>, optional: Record<string, object> = {}): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties: { ...properties, ...optional } });
 const text = { type: 'string', minLength: 1, maxLength: 1000 }, int = (maximum: number): object => ({ type: 'integer', minimum: 1, maximum });
 const settingsIssues = compileSchema(closed({
   schemaVersion: { const: 'axal.first-run-host/1' }, hostId: { type: 'string', pattern: '^[a-z0-9][a-z0-9._-]{0,119}$' }, request: { type: 'object' }, operator: { type: 'string', pattern: '^(?:human|agent):[a-z0-9-]{1,60}$' }, runtimeVersion: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$' }, notBefore: text,
   modelFolders: { type: 'array', minItems: 1, maxItems: 10, items: text }, source: text,
   plan: closed({ repeats: int(10), limits: closed({ maxOutputTokens: int(100_000), callTimeoutMs: int(3_600_000), loadTimeoutMs: int(3_600_000), seed: int(2 ** 31), maxEvidenceBytes: int(50_000_000) }) }),
-}));
+}, { confined: { type: 'boolean' } }));
 export function readSettings(home: PrivateFolder): { settings: HostSettings; digest: Sha256Digest } {
   const value = home.json('host.json', 200_000), issues = settingsIssues(value);
   // The field, never its value.
   if (issues.length) throw new AxalError('CONFIG_INVALID', `host.json does not have the expected form at ${issues[0]!.path || '/'}`);
   const s = { ...(value as HostSettings), request: parseRequest((value as HostSettings).request) };
   if (!isUtc(s.notBefore)) throw new AxalError('CONFIG_INVALID', 'host.json: notBefore is no UTC time with milliseconds');
+  if (s.confined && s.request.local?.runtime !== 'mlx-lm') throw new AxalError('CONFIG_INVALID', 'host.json: only MLX-LM is started here. Start the server of llama.cpp with adapters/local/confine.ts');
   const folders = s.modelFolders.map(plainPath), l = s.request.local;
   // A folder that nobody has filled in yet is a missing step. One that lies elsewhere is a mistake.
   const places = !l || l.runtime === 'ollama' ? [] : l.runtime === 'mlx-lm' ? [l.modelDirectory] : [l.weightFile, l.socketPath];

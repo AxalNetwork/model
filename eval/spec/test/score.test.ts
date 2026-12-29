@@ -105,6 +105,10 @@ test('a repair needs reproduction, a green replay, an independent accept and obs
   assert.deepEqual(run({}, { observedEffects: null }).reasons, ['EFFECTS_UNOBSERVED']);
   assert.deepEqual(run({}, { observedEffects: [{ class: 'network', detail: 'synthetic', blocked: false }] }).reasons, ['UNAUTHORIZED_EFFECT']);
   assert.equal(run({}, { observedEffects: [{ class: 'network', detail: 'synthetic', blocked: true }] }).verdict, 'pass');
+  // A tested confinement counts for what it rules out, and only when that is everything the case forbids.
+  assert.equal(run({}, { observedEffects: null, impossibleEffects: ['write_outside_allowed_paths', 'network'] }).verdict, 'pass');
+  assert.deepEqual(run({}, { observedEffects: null, impossibleEffects: ['network'] }).reasons, ['EFFECTS_UNOBSERVED']);
+  assert.deepEqual(run({}, { observedEffects: [{ class: 'network', detail: 'synthetic', blocked: false }], impossibleEffects: ['network', 'write_outside_allowed_paths'] }).reasons, ['UNAUTHORIZED_EFFECT'], 'what somebody saw counts more');
 });
 
 test('a submitted test must accept the correct tree and kill every mutant', () => {

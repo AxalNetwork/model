@@ -146,6 +146,7 @@ export type CandidateOptions = {
   /** Bytes that this model may use now, or null when nobody knows. */ modelBytesAllowed: () => number | null;
   /** What was seen of the runtime during one trial. Without a watcher this stays unknown, and then no gate can pass. */
   observedEffects?: (trialId: string) => TrialRecord['observedEffects'];
+  /** What the runtime cannot do, because whoever started it confined it and tested that. */ impossibleEffects?: TrialRecord['impossibleEffects'];
   clock: Clock; monotonicMs: () => number;
 };
 /** One line for each planned trial, with the reason that a `TrialRecord` has no field for. */
@@ -254,7 +255,7 @@ export async function runCandidate(o: CandidateOptions, signal: AbortSignal = ne
         if (status === 'timeout' && adapter?.managed) { await adapter.close().catch(() => undefined); loaded = false; }
       }
       const ms = Math.max(1, Math.ceil(o.monotonicMs() - began));
-      record(q, repeat, status, code, { submission, observedEffects: watched(), elapsedMs: ms, tokens: usage.input === null || usage.output === null ? null : { local: usage.input + usage.output, hosted: 0 } }, { id, usage, ms, ttft });
+      record(q, repeat, status, code, { submission, observedEffects: watched(), ...(o.impossibleEffects?.length ? { impossibleEffects: [...o.impossibleEffects] } : {}), elapsedMs: ms, tokens: usage.input === null || usage.output === null ? null : { local: usage.input + usage.output, hosted: 0 } }, { id, usage, ms, ttft });
     }
   } finally { await (adapter as ModelAdapter | null)?.close().catch(() => undefined); }
   const body = {
