@@ -167,6 +167,29 @@ It is only written to a folder that Git ignores or outside the repository, never
 2. Run `node bench/qualification/dashboard.ts --write`. CI fails while page and file differ.
 3. To take a result back, add its id, or the digest of its model, to `withdrawals`. Leave the result in the file, so the history stays.
 
+### After a result counts
+
+`lifecycle.ts` plans and permits nothing. It asks the rules above again, with a later date or with one thing taken away, so it cannot disagree with them.
+
+| Changed | Asked for again, besides a sealed run, a review and a decision |
+| --- | --- |
+| Weights, or where the model runs | Rights, speed and memory |
+| Source or licence | Rights |
+| Quantization, chat template, runtime, context, parallel requests, memory, power, class of machine | Speed and memory |
+| Instructions, answer form or sealed set | A new sealed set |
+| Grader or gates | A new sealed set, and gates that a person approved |
+
+- `planChange` compares two setups. The old one keeps what it has, and the new one has nothing until every step is done.
+- `calendar` lists what runs out until a date, and which work then has no model on that class of machine.
+- `consequences` shows what a withdrawal, a known sealed set or new gates take away, before somebody does it.
+
+```bash
+node bench/qualification/lifecycle.ts --input .axal/readiness/draft.json --days 60
+```
+
+The command cannot check signatures, so it shows no qualification and no work that loses one. A host that can check them calls the functions.
+A change of the instructions, form or grader does not show in a result reference. The host has to compare the setups.
+
 ## Prepare a measurement
 
 [FIRST_RUN.md](FIRST_RUN.md) is the package for the first evaluation of a real candidate.
