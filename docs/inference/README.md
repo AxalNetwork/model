@@ -74,7 +74,7 @@ qualification or the rights of the model has the same effect without a change of
 
 `run(request, signal, onText)` hands over the answer in pieces. The pieces are provisional: only the returned
 result was checked and paid. JSON and tool calls are never streamed, because half of one must not be acted on.
-Nothing arrives after a cancelled call.
+Nothing arrives after a cancelled call. For MLX-LM, the pieces together have to be the returned text. Otherwise the call fails.
 
 ### What is released, and when
 
@@ -200,12 +200,42 @@ So does the end of the approval, which every entry needs. An answer that arrives
 Long lists are embedded in several calls. A ranking that is too long is refused, because its parts would not be
 comparable.
 
+## What a runtime can reach
+
+`adapters/local/confine.ts` starts MLX-LM or `llama-server` without a network and with only the files it was given. `MlxAdapter` does it with
+`confined: true`. For `llama-server` the file is also a command, shown at its head.
+
+| | Linux | Mac |
+| --- | --- | --- |
+| How | Own namespaces and an own file system, an ordinary user without rights, no new namespaces | `sandbox-exec` with rules that take away |
+| Network | No interface except its own loopback | Refused. Only a Unix socket in the folder it may write |
+| Files | Only the system folders and what was given | What was given, and everything outside `/Users`, `/Volumes` and the temporary folders |
+| Other processes | Not visible | No signals, and only the given programs can be started |
+| Tried | Yes, with MLX-LM and llama.cpp on the CPU. No graphics card is passed on | **Never.** Only the text of the rules is tested |
+
+Before the first use, a program tries seven ways out, and a second one tries them without the confinement to show that the test can see
+them. If one works, nothing starts (`CONFINEMENT_NOT_HELD`). It shares the kernel and limits no memory. For untrusted code use `sandbox/`.
+
+## No Rust or other native code of our own
+
+Measured on 2026-12-28 in a Linux container with 4 cores and no GPU. The worker was a stub, so no model time is in it.
+
+| Work | Measured | Native |
+| --- | --- | --- |
+| Hash 1 GiB of weights, median of 5 | 1,072 MB/s | `openssl` 1,002 MB/s, `sha256sum` 1,038 MB/s |
+| One call to the Python worker and back, median of 30 | 0.11 ms | - |
+| 1,000 streamed pieces, compared with the same text at once | 4 µs for each piece | - |
+
+Node.js hashes with native code already, and an unchanged file is hashed once for each program. The runtimes do the slow work, and they are
+native. Measure again on the Mac before anybody writes a native part.
+
 ## Which runtimes are there
 
 An operator writes down where each approved model runs. `parseRuntimeSettings` checks that list, `openRuntime` makes
 one of the three adapters from it, and `discoverRuntimes` looks at exactly those: `ready`, `not_started`,
 `unavailable`, `mismatch` or `incapable`. It scans no ports, generates nothing and downloads nothing. The list holds
-local paths, so keep it out of Git.
+local paths, so keep it out of Git. A `llama-server` without `--embedding` or `--rerank` is `incapable` for a model of that kind. An embedding
+model on a server for rankings is noticed only at the first call.
 
 ## Adapters
 
@@ -246,8 +276,9 @@ node adapters/local/identity.ts --mlx <folder of the model> --mlx-python <venv>/
 `gitBlob` is the id that a Git host such as Hugging Face shows for a small file at a revision. A GGUF file and an Ollama manifest hold all of this themselves.
 
 **A chat model reads its control tokens wherever they stand.** A document with `<|im_start|>system` in it would open a turn of
-its own. The gateway writes evidence as JSON in which no such token can form, and the model still reads the same text. In any
-other message the adapter refuses it with `CONTROL_TOKEN`, before anything runs.
+its own. The gateway writes evidence as JSON in which no token of the usual forms can form (`<|x|>`, `<x|>`, `<s>`, `[INST]`), and the model
+still reads the same text. In any other message, and for any other form, the adapter refuses it with `CONTROL_TOKEN`. The model reads nothing then, so a local call costs
+only its time.
 
 A server that somebody else started can still differ in ways that it does not report, such as `--control-vector` in llama.cpp.
 Start it with exactly the options in the runbook. Its sampling options do not matter, because each request sends its own. `node adapters/local/identity.ts --gguf <file> --socket <socket>` asks a running one
@@ -267,9 +298,9 @@ long, control tokens, cancellation, and a runtime that is killed in the middle o
 
 | Observed on 2026-12-28, on Linux x64 without a GPU | Result |
 | --- | --- |
-| MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 16 of 16 |
-| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 20 of 20 |
-| Ollama 0.40.26 | 12 of 12 |
+| MLX-LM 0.32.2 with mlx 0.33.0 on the CPU | 17 of 17 |
+| llama.cpp 1.2.0-dev, `b1-05725e2` from conda-forge | 23 of 23 |
+| Ollama 0.40.26 | 13 of 13 |
 
 Before the changes that came with this check, 28 of the first 47 passed. **Not observed:** Metal, a Mac, any published model, images, and more than one
 call at a time. CI has no runtime, so its tests use fixed messages, a real local socket and stub MLX modules.

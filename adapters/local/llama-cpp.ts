@@ -14,7 +14,7 @@ export type LlamaCppOptions = {
 
 /** The defaults of llama.cpp, sent with each request. Otherwise the flags of whoever started the server would change the answers unseen. */
 const SAMPLER = { top_k: 40, top_p: 0.95, min_p: 0.05, typical_p: 1, top_n_sigma: -1, xtc_probability: 0, dynatemp_range: 0, mirostat: 0, repeat_penalty: 1, presence_penalty: 0, frequency_penalty: 0, dry_multiplier: 0, samplers: ['penalties', 'dry', 'top_n_sigma', 'top_k', 'typ_p', 'top_p', 'min_p', 'xtc', 'temperature'] };
-const tokensIn = (r: any): number => { if (!Array.isArray(r?.tokens)) throw new AxalError('ADAPTER_PROTOCOL', 'invalid token list'); return r.tokens.length; };
+const tokensIn = (r: any): unknown[] => { if (!Array.isArray(r?.tokens)) throw new AxalError('ADAPTER_PROTOCOL', 'invalid token list'); return r.tokens; };
 
 /** For a `llama-server` that somebody else started, for example with `--offline --host /run/axal/coder.sock`. */
 export class LlamaCppAdapter implements ModelAdapter {
@@ -47,10 +47,20 @@ export class LlamaCppAdapter implements ModelAdapter {
     };
   }
 
-  /** The server reports only what it can read. The rest stays unknown. */
+  /**
+   * The server reports only what it can read. An empty request computes nothing, and a server that was started without this
+   * function says so. Any other answer is no proof that it works, so the rest stays unknown.
+   */
   async discover(signal: AbortSignal): Promise<Discovered> {
     const p = await json(this.#o.transport, { method: 'GET', path: '/props', signal });
-    return typeof p?.modalities?.vision === 'boolean' ? { image_input: p.modalities.vision } : {};
+    const found: Discovered = typeof p?.modalities?.vision === 'boolean' ? { image_input: p.modalities.vision } : {};
+    if (this.#o.mode === 'chat') return found;
+    const [path, capability] = this.#o.mode === 'embedding' ? ['/v1/embeddings', 'embed'] as const : ['/v1/rerank', 'rerank'] as const;
+    try { await json(this.#o.transport, { method: 'POST', path, body: {}, signal }); } catch (e) {
+      const code = e instanceof AxalError ? e.code : null;
+      if (code === 'UNSUPPORTED_CAPABILITY') found[capability] = false; else if (code !== 'ADAPTER_PROTOCOL') throw e;
+    }
+    return found;
   }
   /** The server answers 503 while it loads. */
   async ping(signal: AbortSignal): Promise<void> {
@@ -60,16 +70,17 @@ export class LlamaCppAdapter implements ModelAdapter {
 
   /**
    * The server reads control tokens of the model wherever they stand, so a document that contains one could speak as the
-   * system. Only the server knows the tokens: a text that has another length without them contains one.
+   * system. Only the server knows the tokens: a text that it reads differently without them contains one.
+   * Counting is not enough. ` <s>` and a line break can be three tokens in both readings.
    */
   async #refuseControl(messages: readonly Message[], signal: AbortSignal): Promise<void> {
-    const size = async (content: string, parse_special: boolean): Promise<number> => tokensIn(await json(this.#o.transport, { method: 'POST', path: '/tokenize', body: { content, add_special: false, parse_special }, signal }));
-    for (const { content } of messages) if (content && await size(content, true) !== await size(content, false)) throw new AxalError('CONTROL_TOKEN', 'a message holds a control token of this model');
+    const read = async (content: string, parse_special: boolean): Promise<string> => tokensIn(await json(this.#o.transport, { method: 'POST', path: '/tokenize', body: { content, add_special: false, parse_special }, signal })).join();
+    for (const { content } of messages) if (content && await read(content, true) !== await read(content, false)) throw new AxalError('CONTROL_TOKEN', 'a message holds a control token of this model');
   }
   countTokens? = async (messages: readonly Message[], signal: AbortSignal): Promise<number> => {
     await this.#refuseControl(messages, signal);
     const { prompt } = await json(this.#o.transport, { method: 'POST', path: '/apply-template', body: { messages }, signal });
-    return tokensIn(await json(this.#o.transport, { method: 'POST', path: '/tokenize', body: { content: prompt, add_special: true, parse_special: true }, signal }));
+    return tokensIn(await json(this.#o.transport, { method: 'POST', path: '/tokenize', body: { content: prompt, add_special: true, parse_special: true }, signal })).length;
   };
 
   chat? = async (r: ChatRequest, signal: AbortSignal, onText?: OnText): Promise<ChatResult> => {

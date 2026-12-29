@@ -7,7 +7,7 @@ import { loadCatalogue, type Catalogue } from '../../../bench/models/catalogue.t
 import type { BenchOptions, HostSample } from '../../../bench/models/harness.ts';
 import { draftScope, listModels, openRun, type Machine as Runtimes, type RunConfig } from '../../../bench/models/run.ts';
 import { prepareMeasurement, type Preparation, type PrepareOptions, type PrepareRequest } from '../../../bench/qualification/prepare.ts';
-import { LlamaCppAdapter, localTransport, MlxAdapter } from '../../../adapters/local/index.ts';
+import { assertConfinement, LlamaCppAdapter, localTransport, MlxAdapter, type ConfinementProbe } from '../../../adapters/local/index.ts';
 import type { TrialRecord } from '../../../eval/spec/index.ts';
 import type { RateCard } from '../../ledger/index.ts';
 import type { Machine, ModelAdapter, ModelEntry } from '../../inference/index.ts';
@@ -17,11 +17,12 @@ export type HostRuntime = {
   origin: 'synthetic' | 'measured';
   /** Checks files, memory and rights with the program of #129. It loads no model. */ check(request: PrepareRequest, signal: AbortSignal, host?: PrepareOptions['host']): Promise<{ report: Preparation; config: RunConfig | null }>;
   model(c: RunConfig, clock: Clock): { entry: ModelEntry; rateCard: RateCard };
-  /** Makes the object that can start the runtime. Making it starts nothing. */ adapter(c: RunConfig): ModelAdapter;
+  /** Makes the object that can start the runtime. Making it starts nothing. */ adapter(c: RunConfig, how?: { confined: boolean }): ModelAdapter;
   sample(): HostSample; modelBytesAllowed(totalBytes: number): number | null;
   benchScope(c: RunConfig, at: { totalBytes: number; sourceSha: string; clock: Clock }): BenchScope;
   openBench(c: RunConfig, o: { authority: Omit<AuthorityOptions, 'clock'>; db: Database; clock: Clock; adapter: ModelAdapter; sample: () => HostSample }, signal: AbortSignal): Promise<BenchOptions>;
-  /** What an observer outside the runtime saw in one trial. Null while nobody watches: then no gate can pass. */ effects: ((trialId: string) => TrialRecord['observedEffects']) | null;
+  /** What an observer outside the runtime saw in one trial. Null while nobody watches. */ effects: ((trialId: string) => TrialRecord['observedEffects']) | null;
+  /** Tries to break out of the confinement of this computer, and throws when something got out. */ confinement(): Promise<ConfinementProbe>;
   /** Only for tests. */ processes?: Machine; every?: (work: () => void) => () => void;
 };
 
@@ -30,12 +31,12 @@ export function localRuntime(o: { /** For the check with random numbers. The com
   const catalogue = o.catalogue ?? loadCatalogue(), tiers = loadTiers(), sample = hostSampler(process.platform, systemExec, systemRead, null);
   const subject = (c: RunConfig): RunConfig['subjects'][number] => { const s = c.subjects[0]; if (!s || c.subjects.length !== 1) throw new AxalError('CONFIG_INVALID', 'one model at a time'); return s; };
   return {
-    origin: 'measured', sample, effects: null,
+    origin: 'measured', sample, effects: null, confinement: assertConfinement,
     check: (request, signal, host) => prepareMeasurement(request, { signal, catalogue, ...(host ? { host } : {}) }),
     model: (c, clock) => { subject(c); const { rateCard, listed } = listModels(c, catalogue, tiers, clock); return { entry: listed[0]!.entry, rateCard }; },
-    adapter: (c) => {
+    adapter: (c, how) => {
       const s = subject(c);
-      if (s.mlx) return new MlxAdapter({ ...s.mlx, contextTokens: s.contextTokens });
+      if (s.mlx) return new MlxAdapter({ ...s.mlx, contextTokens: s.contextTokens, confined: how?.confined === true });
       if (s.llamaCpp) return new LlamaCppAdapter({ transport: localTransport({ socketPath: s.llamaCpp.socketPath }), weightFiles: [s.llamaCpp.weightFile], mode: 'chat' });
       throw new AxalError('RUNTIME_UNSUPPORTED', 'only MLX-LM and llama.cpp have an approved adapter');
     },

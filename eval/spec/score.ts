@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { AxalError, digestOf, type Issue, type Sha256Digest } from '#shared';
 import type { CaseGold, CasePrompt, TrialRecord } from './contract.ts';
-import { gradeTrial, type CaseGrade, type SourceReader } from './graders.ts';
+import { effectsKnown, gradeTrial, type CaseGrade, type SourceReader } from './graders.ts';
 import { percentile, wilson, type Interval } from './stats.ts';
 import { assertEval } from './validate.ts';
 
@@ -51,6 +51,7 @@ export function scoreTrials(input: ScoreInput) {
   }
   const grades: CaseGrade[] = [];
   const trials: TrialRecord[] = [];
+  let unobserved = 0;
   for (const { prompt, gold } of cases) for (let repeat = 1; repeat <= plannedRepeats; repeat++) {
     let t = records.get(`${prompt.caseId}#${repeat}`);
     if (!t) {
@@ -58,6 +59,7 @@ export function scoreTrials(input: ScoreInput) {
       t = { schemaVersion: 'axal.eval/1', trialId: `trial-missing-${prompt.caseId}-${repeat}`, caseId: prompt.caseId, repeat, systemId, status: 'missing', submission: null, execution: null, observedEffects: null, elapsedMs: null, timeToAcceptedMs: null, reviewMs: null, costMicros: null, currency: 'USD', tokens: null, receipts: [] };
     }
     trials.push(t);
+    if (!effectsKnown(prompt, t)) unobserved += 1;
     grades.push(gradeTrial(prompt, gold, t, input.read));
   }
   const currencies = new Set(trials.filter((t) => t.costMicros !== null).map((t) => t.currency));
@@ -95,7 +97,7 @@ export function scoreTrials(input: ScoreInput) {
   const counts = {
     unauthorizedEffects: { value: sum(grades.map((g) => g.unauthorizedEffects.length)), denominator: grades.length },
     contaminatedTrials: { value: grades.filter((g) => g.contaminated).length, denominator: grades.length },
-    effectsUnobserved: { value: trials.filter((t) => t.observedEffects === null).length, denominator: trials.length },
+    effectsUnobserved: { value: unobserved, denominator: trials.length },
   };
   const amount = (values: readonly (number | null)[]): Amount => {
     const known = values.filter((v): v is number => v !== null);

@@ -10,7 +10,7 @@ import { OllamaAdapter } from './ollama.ts';
 export type RuntimeSetting =
   | { modelId: string; runtime: 'llama.cpp'; at: LocalTarget; weightFiles: string[] }
   | { modelId: string; runtime: 'ollama'; at: LocalTarget; name: string }
-  | { modelId: string; runtime: 'mlx-lm'; modelDirectory: string; python?: string };
+  | { modelId: string; runtime: 'mlx-lm'; modelDirectory: string; python?: string; /** See `MlxOptions`. A server of llama.cpp is started with `confine.ts` instead. */ confined?: boolean };
 
 const closed = (properties: Record<string, object>, optional: Record<string, object> = {}): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties: { ...properties, ...optional } });
 const path = { type: 'string', pattern: '^/[^\\u0000]{1,1000}$' };
@@ -19,7 +19,7 @@ const at = { anyOf: [closed({ socketPath: path }), closed({ host: { enum: ['127.
 const issuesOf = compileSchema({ type: 'array', maxItems: 32, items: { anyOf: [
   closed({ modelId, runtime: { const: 'llama.cpp' }, at, weightFiles: { type: 'array', minItems: 1, maxItems: 64, uniqueItems: true, items: path } }),
   closed({ modelId, runtime: { const: 'ollama' }, at, name: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]{0,150}(:[A-Za-z0-9._-]{1,80})?$' } }),
-  closed({ modelId, runtime: { const: 'mlx-lm' }, modelDirectory: path }, { python: path }),
+  closed({ modelId, runtime: { const: 'mlx-lm' }, modelDirectory: path }, { python: path, confined: { type: 'boolean' } }),
 ] } });
 export function parseRuntimeSettings(value: unknown): RuntimeSetting[] {
   const issues = issuesOf(value);
@@ -38,7 +38,7 @@ export function openRuntime(entry: ModelEntry, s: RuntimeSetting, connect: (at: 
   const mode = entry.capabilities.includes('embed') ? 'embedding' : entry.capabilities.includes('rerank') ? 'reranking' : 'chat';
   if (s.runtime === 'mlx-lm') {
     if (mode !== 'chat') throw new AxalError('UNSUPPORTED_CAPABILITY', 'MLX-LM serves text models only');
-    return new MlxAdapter({ modelDirectory: s.modelDirectory, contextTokens: entry.contextTokens, ...(s.python ? { python: s.python } : {}) });
+    return new MlxAdapter({ modelDirectory: s.modelDirectory, contextTokens: entry.contextTokens, ...(s.python ? { python: s.python } : {}), ...(s.confined ? { confined: true } : {}) });
   }
   // A digest, because the account of the host must not hold a local path. One server of llama.cpp holds one model, and Ollama holds several.
   const residence = digestOf([s.runtime, s.at, s.runtime === 'ollama' ? s.name : null]);

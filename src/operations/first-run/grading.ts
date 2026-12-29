@@ -13,7 +13,7 @@ import { gradeCandidate, questionsOf, type CandidateGrade, type CandidateRun, ty
 import { BudgetLedger } from '../../ledger/index.ts';
 import { checkingEngine, isPractice, PURPOSE, readDirectory, readSigned, rightsSubject, type Purpose } from './config.ts';
 import { PrivateFolder } from './folder.ts';
-import { openReceipt, type RunReceipt } from './receipt.ts';
+import { openReceipt, RULED_OUT, type RunReceipt } from './receipt.ts';
 
 export type GraderSettings = { schemaVersion: 'axal.first-run-grader/1'; /** Who grades, from principals.json. It needs another controller than the one who ran the model. */ grader: string; resultId: string; expiresAt: string; /** What the reviews of all answers cost, or null while nobody measured it. */ reviewMicros: number | null; split: 'development' | 'qualification'; /** The gates for this kind of work, by their id. Null: the general gates, for practice only. */ profileId: string | null; source: string; packDigest: Sha256Digest };
 const issuesOf = compileSchema({ type: 'object', additionalProperties: false, required: ['schemaVersion', 'grader', 'resultId', 'expiresAt', 'reviewMicros', 'split', 'profileId', 'source', 'packDigest'], properties: {
@@ -55,7 +55,7 @@ export class FirstRunGrader {
       if (db.integrityProblems().length) throw new AxalError('STORAGE_CORRUPT', 'the state is damaged');
       // An engine of its own. What the other program admitted does not count here, but what was withdrawn there does.
       const engine = checkingEngine(this.#directory, trusted, clock);
-      for (const r of db.all('SELECT body FROM security_revocations ORDER BY sequence')) { const v = JSON.parse(String(r['body'])) as { revocation: unknown; attestation: unknown }; engine.revoke(v.revocation, v.attestation); }
+      for (const row of db.all('SELECT body FROM security_revocations ORDER BY sequence')) { const v = JSON.parse(String(row['body'])) as { revocation: unknown; attestation: unknown }; const r = engine.revoke(v.revocation, v.attestation); if (!r.ok) throw new AxalError(r.code, 'a withdrawal of the host cannot be checked with the keys of this folder'); }
       if (f.has('revocations')) for (const name of new PrivateFolder(f.at('revocations'), '/nonexistent-repository').names()) { const v = f.json(`revocations/${name}`, 100_000) as { revocation: unknown; attestation: unknown }, r = engine.revoke(v.revocation, v.attestation); if (!r.ok) throw new AxalError(r.code, 'a withdrawal was refused'); }
       const receipt = openReceipt(f.json(`${at}/receipt.json`), this.#directory, clock.nowMs(), (type, id) => engine.isRevoked(type, id));
       const { attestation, ...approval } = readSigned(f, `${at}/approval.json`, 'approval'), admitted = engine.admitDecision(approval.decision, attestation);
@@ -78,6 +78,8 @@ export class FirstRunGrader {
 
   grade(cases: readonly Labelled[], read: SourceReader, by?: GradingInput): Graded {
     return this.#open<CandidateRun, Graded>('candidate', ({ receipt, result, host }) => {
+      // Only the signed receipt can show that the runtime was confined, and only for these effects.
+      if (result.trials.some((t) => t.impossibleEffects && (receipt.effects === 'not_observed' || !receipt.confinement || t.impossibleEffects.some((e) => !RULED_OUT.includes(e))))) throw new AxalError('CONFINEMENT_NOT_HELD', 'the run claims a confinement that its receipt does not show');
       const grade = gradeCandidate(result, cases, read, host, by);
       // Signed before the run, by somebody else than the one who ran it.
       const wrong = by ? gateRefusal(by.binding.profile, this.#folder.has('in/candidate/gates.json') ? this.#folder.json('in/candidate/gates.json', 100_000) as SignedGates : null, { builder: receipt.producedBy, startedAt: result.startedAt }, { engine: host.verifier, clock: this.#clock }) : null;

@@ -23,6 +23,8 @@ test('the real runtime names the pinned model, and describing it starts nothing'
   assert.equal(scope.models[0]!.weightsDigest, entry.weightsDigest, 'the benchmark and the candidate are the same model'); assert.ok(rateCard);
   assert.ok(r.adapter(c) instanceof MlxAdapter);
   const [s] = c.subjects, { mlx: _, ...rest } = s!;
+  // Without the path of the interpreter nobody knows what to open, so this shows that the wish arrives.
+  assert.throws(() => r.adapter(c, { confined: true }), code('CONFINEMENT_INVALID')); assert.ok(r.adapter({ ...c, subjects: [{ ...s!, mlx: { ...s!.mlx!, python: '/usr/bin/python3' } }] }, { confined: true }) instanceof MlxAdapter);
   assert.ok(r.adapter({ ...c, subjects: [{ ...rest, llamaCpp: { socketPath: join(f.models, 'x.sock'), weightFile: join(f.models, 'w') } }] }) instanceof LlamaCppAdapter);
   assert.throws(() => r.adapter({ ...c, subjects: [rest] }), code('RUNTIME_UNSUPPORTED')); assert.throws(() => r.adapter({ ...c, subjects: [s!, s!] }), code('CONFIG_INVALID'));
   assert.equal(r.modelBytesAllowed(1 * GiB)! < r.modelBytesAllowed(64 * GiB)!, true);

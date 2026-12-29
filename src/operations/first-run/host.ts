@@ -22,7 +22,7 @@ import { BudgetLedger, rateCardDigest, type RateCard } from '../../ledger/index.
 import { hostEngine, isPractice, PURPOSE, PURPOSES, readSettings, readSigned, rightsRefusal, rightsSubject, type HostSettings, type Purpose, type SignedApproval } from './config.ts';
 import { PrivateFolder } from './folder.ts';
 import { RunJournal, type RunRow } from './journal.ts';
-import { sealReceipt, type Counts, type RunReceipt, type SignedReceipt } from './receipt.ts';
+import { RULED_OUT, sealReceipt, type Counts, type RunReceipt, type SignedReceipt } from './receipt.ts';
 import type { HostRuntime } from './runtime.ts';
 
 export type HostOptions = { home: string; repository: string; clock: Clock; runtime: HostRuntime; revision: () => Revision; /** For tests. */ read?: SourceReader };
@@ -137,7 +137,7 @@ export class FirstRunHost {
     const rights = l !== null && say('rights_decision', 'rights.json: a signed decision about exactly these files on this computer', () => this.#rights(l));
     const room = l !== null && say('free_memory', 'Close other programs, or choose a smaller model', () => this.#room(l));
     const account = l !== null && say('memory_account', 'No other model may be loaded. After a crash, a person confirms its end with `runtime-ended`', () => { const m = this.#memory(l); try { return m.memory.usedBytes() > 0 ? 'MODEL_BUSY' : null; } finally { m.close(); } });
-    say('observer', 'A program that watches the network and the files of the runtime. Without it no gate can pass', () => (this.#o.runtime.effects ? null : 'EFFECTS_NOT_OBSERVED'));
+    await look('observer', 'Confine the runtime with "confined": true in host.json, on a computer that passes `confine.ts --check`. Without that, or a program that watches it, no gate can pass', async () => { if (this.#o.runtime.effects) return; if (settings?.confined !== true) throw new AxalError('EFFECTS_NOT_OBSERVED', 'nobody watches the runtime'); await this.#o.runtime.confinement(); });
     const runnable: Purpose[] = [];
     for (const purpose of PURPOSES) {
       const plan = l && source && await look(`${purpose}_plan`, purpose === 'candidate' ? 'questions.json from the grader, and the clone with their files' : 'The settings above', () => this.#plan(purpose, l, source.sha));
@@ -178,7 +178,8 @@ export class FirstRunHost {
     stop(this.#room(l), 'the model does not fit into the memory that is free now');
     const authority = this.#approve(purpose, approval, plan.scope); stop(authority.refusal(), 'the approval does not hold');
     if (signal.aborted) throw new AxalError('CANCELLED', 'stopped before it began');
-    const m = this.#memory(l), adapter = runtime.adapter(l.config), taskId = approval.task.id, startedAt = nowUtc(clock);
+    const confinement = l.settings.confined === true ? await runtime.confinement() : null;
+    const m = this.#memory(l), adapter = runtime.adapter(l.config, { confined: l.settings.confined === true }), taskId = approval.task.id, startedAt = nowUtc(clock);
     // Also while the model works, a withdrawal ends the run at once and not after the next answer.
     const own = new AbortController(), either = AbortSignal.any([signal, own.signal]); let stoppedBy: string | null = null;
     const still = (): string | null => { try { return authority.refusal() ?? this.#rights(l) ?? this.#sealed(plan.candidate, l, { taskId, startedAt }); } catch (e) { return codeOf(e); } };
@@ -186,9 +187,10 @@ export class FirstRunHost {
     let done: { counts: Counts; known: number; unknown: number; result: { digest: Sha256Digest } } | null = null, broken: string | null = null, began = false, unwatch = (): void => undefined;
     try {
       await onWholeMachine(m.memory, `first-run-${purpose}`, [adapter], async () => {
-        this.#journal.begin(taskId, purpose, this.#remember(l, plan, authority.reference)); began = true;
+        this.#journal.begin(taskId, purpose, this.#remember(l, plan, authority.reference, confinement)); began = true;
+        this.#keep(taskId, l, approval, plan.candidate?.binding ? profileDigest(plan.candidate.binding.profile) : null);
         unwatch = every(() => { const why = still(); if (why && !stoppedBy) { stoppedBy = why; own.abort(); } });
-        done = purpose === 'candidate' ? await this.#ask(l, plan, authority, adapter, either) : await this.#measure(l, approval, adapter, either);
+        done = purpose === 'candidate' ? await this.#ask(l, plan, authority, adapter, confinement, either) : await this.#measure(l, approval, adapter, either);
         // Written while the computer is still reserved, so that nothing else can push the result out of memory first.
         this.#home.write(`runs/${taskId}/result.json`, done.result);
       });
@@ -199,19 +201,26 @@ export class FirstRunHost {
     const found = d && !broken ? { counts: d.counts, cost: { currency: 'USD' as const, knownMicros: d.known, unknown: d.unknown, maxMicros: plan.scope.maxCostMicros }, resultDigest: d.result.digest } : { ...this.#fromLedger(taskId, plan.planned, plan.scope.maxCostMicros), resultDigest: null };
     // A run counts as finished only when its files were looked at again and are the same.
     const code = broken ?? (filesAfter === 'changed' ? 'FILES_CHANGED' : ended ?? (filesAfter === 'same' ? null : 'FILES_NOT_CHECKED'));
-    return this.#finish(taskId, { ...this.#facts(purpose, l, plan, authority.reference), ...found, state: broken || filesAfter === 'changed' ? 'broken' : ended ? 'stopped' : filesAfter === 'same' ? 'finished' : 'broken', code, filesAfter, startedAt, finishedAt: nowUtc(clock) });
+    return this.#finish(taskId, { ...this.#facts(purpose, l, plan, authority.reference, confinement), ...found, state: broken || filesAfter === 'changed' ? 'broken' : ended ? 'stopped' : filesAfter === 'same' ? 'finished' : 'broken', code, codes: d && !broken ? codesOf(d.result) : {}, filesAfter, startedAt, finishedAt: nowUtc(clock) });
   }
-  #facts(purpose: Purpose, l: Loaded, plan: Planned, verification: Verification) {
-    const { entry } = l;
+  #facts(purpose: Purpose, l: Loaded, plan: Planned, verification: Verification, confinement: RunReceipt['confinement']) {
+    const { entry } = l, effects: RunReceipt['effects'] = this.#o.runtime.effects ? 'observed' : confinement ? 'confined' : 'not_observed';
     return {
       schemaVersion: 'axal.first-run-receipt/1' as const, purpose, origin: this.#o.runtime.origin, producedBy: l.settings.operator, controller: l.controller, verification, settingsDigest: l.settingsDigest, hardwareProfile: plan.scope.hardware.profile, totalBytes: l.totalBytes,
-      model: { id: entry.id, digest: digestOf(entry), weightsDigest: entry.weightsDigest, runtime: { ...entry.runtime } }, rightsDecisionId: entry.license.decisionId!, gates: plan.candidate?.binding ? profileDigest(plan.candidate.binding.profile) : null, effects: this.#o.runtime.effects ? 'observed' as const : 'not_observed' as const,
-      open: [...l.preparation.steps.flatMap((s) => (s.code ? [s.code] : [])), ...(this.#o.runtime.effects ? [] : ['EFFECTS_NOT_OBSERVED']), 'INDEPENDENT_REVIEW_MISSING'],
+      model: { id: entry.id, digest: digestOf(entry), weightsDigest: entry.weightsDigest, runtime: { ...entry.runtime } }, rightsDecisionId: entry.license.decisionId!, gates: plan.candidate?.binding ? profileDigest(plan.candidate.binding.profile) : null, effects, confinement,
+      open: [...l.preparation.steps.flatMap((s) => (s.code ? [s.code] : [])), ...(effects === 'not_observed' ? ['EFFECTS_NOT_OBSERVED'] : []), 'INDEPENDENT_REVIEW_MISSING'],
     };
   }
   /** Enough to write a receipt for a run whose program died. It names no question and no path. */
-  #remember(l: Loaded, plan: Planned, verification: Verification) {
-    return { facts: this.#facts(plan.candidate ? 'candidate' : 'benchmark', l, plan, verification), planned: plan.planned, maxMicros: plan.scope.maxCostMicros, pack: plan.candidate?.binding?.pack ?? null, systemId: plan.candidate ? systemIdOf(l.entry, candidatePlanDigest(plan.candidate, this.#read(l))) : null };
+  #remember(l: Loaded, plan: Planned, verification: Verification, confinement: RunReceipt['confinement']) {
+    return { facts: this.#facts(plan.candidate ? 'candidate' : 'benchmark', l, plan, verification, confinement), planned: plan.planned, maxMicros: plan.scope.maxCostMicros, pack: plan.candidate?.binding?.pack ?? null, systemId: plan.candidate ? systemIdOf(l.entry, candidatePlanDigest(plan.candidate, this.#read(l))) : null };
+  }
+  /** The signed files of this run stay with it. The ones in the folder above can be replaced by those of a later run. */
+  #keep(taskId: string, l: Loaded, approval: SignedApproval, gates: Sha256Digest | null): void {
+    const rights = readSigned(this.#home, 'rights.json', 'rights');
+    if (rights.decision.id !== l.entry.license.decisionId) throw new AxalError('RIGHTS_CHANGED', 'another rights decision was put there while the run began');
+    this.#home.write(`runs/${taskId}/approval.json`, approval); this.#home.write(`runs/${taskId}/rights.json`, rights);
+    if (gates) this.#home.write(`runs/${taskId}/gates.json`, this.#home.json('gates.json', 100_000));
   }
   #finish(taskId: string, body: Parameters<typeof sealReceipt>[0]): SignedReceipt {
     const signed = sealReceipt(body, this.#signer, this.#engine.project, this.#o.clock);
@@ -222,11 +231,11 @@ export class FirstRunHost {
     return signed;
   }
 
-  async #ask(l: Loaded, plan: Planned, authority: BenchAuthority, adapter: ModelAdapter, signal: AbortSignal) {
+  async #ask(l: Loaded, plan: Planned, authority: BenchAuthority, adapter: ModelAdapter, confinement: RunReceipt['confinement'], signal: AbortSignal) {
     const { clock, runtime } = this.#o, ledger = this.#ledger(); ledger.addRateCard(l.rateCard);
     const run = await runCandidate({
       plan: plan.candidate!, read: this.#read(l), entry: l.entry, start: () => adapter, authority, ledger, machine: { profile: plan.scope.hardware.profile, origin: runtime.origin }, sample: () => ({ totalBytes: runtime.sample().totalBytes }),
-      modelBytesAllowed: () => runtime.modelBytesAllowed(l.totalBytes), ...(runtime.effects ? { observedEffects: runtime.effects } : {}), clock, monotonicMs: () => performance.now(),
+      modelBytesAllowed: () => runtime.modelBytesAllowed(l.totalBytes), ...(runtime.effects ? { observedEffects: runtime.effects } : {}), ...(confinement ? { impossibleEffects: RULED_OUT.slice() } : {}), clock, monotonicMs: () => performance.now(),
     }, signal);
     const n = (...s: string[]): number => run.rows.filter((r) => s.includes(r.status) && (r.evidence !== null || r.status !== 'interrupted')).length;
     const counts: Counts = { planned: plan.planned, completed: n('completed'), refused: n('refused'), failed: n('error'), timedOut: n('timeout'), stopped: n('interrupted'), notRun: run.rows.filter((r) => r.status === 'interrupted' && r.evidence === null).length, lost: 0 };
@@ -263,8 +272,8 @@ export class FirstRunHost {
     if (open.owner !== 'gone') throw new AxalError('RUN_ACTIVE', 'the program of this run has not ended');
     const file = `runs/${open.taskId}/receipt.json`;
     if (this.#home.has(file)) { const signed = this.#home.json(file) as SignedReceipt; this.#journal.end(open.taskId, signed.receipt.digest); return signed; }
-    const p = open.plan as { facts: Omit<RunReceipt, 'counts' | 'cost' | 'state' | 'code' | 'filesAfter' | 'startedAt' | 'finishedAt' | 'resultDigest' | 'grants' | 'digest'>; planned: number; maxMicros: number };
-    return this.#finish(open.taskId, { ...p.facts, ...this.#fromLedger(open.taskId, p.planned, p.maxMicros), state: 'broken', code: 'RUN_INTERRUPTED', filesAfter: 'not_checked', resultDigest: null, startedAt: open.startedAt, finishedAt: nowUtc(this.#o.clock) });
+    const p = open.plan as { facts: Omit<RunReceipt, 'counts' | 'cost' | 'state' | 'code' | 'codes' | 'filesAfter' | 'startedAt' | 'finishedAt' | 'resultDigest' | 'grants' | 'digest'>; planned: number; maxMicros: number };
+    return this.#finish(open.taskId, { ...p.facts, ...this.#fromLedger(open.taskId, p.planned, p.maxMicros), state: 'broken', code: 'RUN_INTERRUPTED', codes: {}, filesAfter: 'not_checked', resultDigest: null, startedAt: open.startedAt, finishedAt: nowUtc(this.#o.clock) });
   }
   /** Models that this computer still counts as loaded. */
   async loaded(signal: AbortSignal = new AbortController().signal): Promise<HostResident[]> { const m = this.#memory(await this.#load(signal)); try { return m.memory.residents(); } finally { m.close(); } }
@@ -282,20 +291,29 @@ export class FirstRunHost {
 
   /** Puts everything that a grader needs into one folder. It holds the questions and answers, so it stays private. */
   async handover(taskId: string): Promise<string> {
-    const row = this.#journal.get(taskId), folder = `handover/${taskId}`;
+    const row = this.#journal.get(taskId), folder = `handover/${taskId}`, partial = `handover/partial-${taskId}`, from = (name: string): string => `runs/${taskId}/${name}.json`;
     if (row?.state !== 'ended') throw new AxalError('RUN_UNKNOWN', 'there is no finished run with this id');
     if (this.#home.has(folder)) throw new AxalError('FILE_EXISTS', 'this run was handed over already');
-    const signed = this.#home.json(`runs/${taskId}/receipt.json`) as SignedReceipt, approval = readSigned(this.#home, `approvals/${row.purpose}.json`, 'approval');
+    const signed = this.#home.json(from('receipt')) as SignedReceipt, approval = readSigned(this.#home, from('approval'), 'approval'), rights = readSigned(this.#home, from('rights'), 'rights');
     if (signed.receipt.digest !== row.receipt) throw new AxalError('RECEIPT_CHANGED', 'the receipt is not the one that was written down');
-    if (approval.task.id !== taskId) throw new AxalError('APPROVAL_MISSING', 'approvals/ holds the approval of another run now');
-    this.#home.folder(folder);
-    if (this.#home.has(`runs/${taskId}/result.json`)) this.#home.write(`${folder}/result.json`, this.#home.json(`runs/${taskId}/result.json`, 2 ** 30));
-    this.#home.write(`${folder}/approval.json`, approval); this.#home.write(`${folder}/rights.json`, readSigned(this.#home, 'rights.json', 'rights'));
-    if (signed.receipt.gates) this.#home.write(`${folder}/gates.json`, this.#home.json('gates.json', 100_000));
-    await this.#db.backupTo(this.#home.at(`${folder}/state.db`));
-    this.#home.write(`${folder}/receipt.json`, signed);
+    if (approval.task.id !== taskId) throw new AxalError('APPROVAL_MISSING', 'this is the approval of another run');
+    if (rights.decision.id !== signed.receipt.rightsDecisionId) throw new AxalError('RIGHTS_CHANGED', 'this is the rights decision of another run');
+    // Built under another name, so a folder with the right name is always whole. What an interrupted attempt left is made again.
+    this.#home.removeFolder(partial); this.#home.folder(partial);
+    if (this.#home.has(from('result'))) this.#home.write(`${partial}/result.json`, this.#home.json(from('result'), 2 ** 30));
+    this.#home.write(`${partial}/approval.json`, approval); this.#home.write(`${partial}/rights.json`, rights);
+    if (signed.receipt.gates) this.#home.write(`${partial}/gates.json`, this.#home.json(from('gates'), 100_000));
+    await this.#db.backupTo(this.#home.at(`${partial}/state.db`));
+    this.#home.write(`${partial}/receipt.json`, signed);
+    this.#home.rename(partial, folder);
     return folder;
   }
+}
+/** How often each code appears in a result: the answers of a candidate, or the calls and cells of a benchmark. */
+function codesOf(result: unknown): Record<string, number> {
+  const r = result as { rows?: { code: string | null }[]; observations?: { code: string | null }[]; cells?: { reason: string | null }[] }, out = new Map<string, number>();
+  for (const c of [...(r.rows ?? []), ...(r.observations ?? [])].map((x) => x.code).concat((r.cells ?? []).map((x) => x.reason))) if (c !== null) { const name = /^[A-Z][A-Z0-9_]{0,59}$/.test(c) ? c : 'OTHER'; out.set(name, (out.get(name) ?? 0) + 1); }
+  return Object.fromEntries([...out].sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 const ledgerUnknown = (ledger: BudgetLedger, taskId: string, any: number): number => (any ? ledger.attempts([taskId]).filter((r) => r.state === 'unresolved').length : 0);
 export const minutesLeft = (expiresAt: string, clock: Clock): number => Math.floor((parseUtc(expiresAt) - clock.nowMs()) / 60_000);

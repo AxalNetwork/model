@@ -1,4 +1,4 @@
-import { closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, renameSync, rmSync, unlinkSync, writeSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, isAbsolute, join, normalize, relative } from 'node:path';
 import { AxalError, sha256, type Sha256Digest } from '#shared';
@@ -60,6 +60,18 @@ export class PrivateFolder {
   digest(name: string): Sha256Digest { return sha256(this.bytes(name, 2 ** 31)); }
 
   folder(name: string): void { mkdirSync(this.at(name), { recursive: true, mode: 0o700 }); }
+  /** Only for a folder that this program made and that nobody uses yet. A link is refused and not followed. */
+  removeFolder(name: string): void {
+    const path = this.at(name), s = lstatSync(path, { throwIfNoEntry: false }); if (!s) return;
+    this.#parents(`${name}/x`); rmSync(path, { recursive: true });
+  }
+  /** Gives a finished folder its name. Fails when something with that name exists. */
+  rename(from: string, to: string): void {
+    this.#parents(`${from}/x`);
+    if (existsSync(this.at(to))) refuse('FILE_EXISTS', 'a folder exists already');
+    renameSync(this.at(from), this.at(to));
+    const dir = openSync(dirname(this.at(to)), constants.O_RDONLY); try { fsyncSync(dir); } finally { closeSync(dir); }
+  }
   /** Whole or not at all, also when the power fails. An existing file is never replaced. */
   write(name: string, value: unknown): Sha256Digest {
     const path = this.at(name), text = Buffer.from(`${JSON.stringify(value, null, 2)}\n`), partial = join(dirname(path), `.partial-${randomUUID()}`);
