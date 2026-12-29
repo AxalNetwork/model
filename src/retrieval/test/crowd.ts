@@ -9,7 +9,7 @@ import { archive, questions, type VentureName } from './venture.ts';
 /**
  * Whether the right passage is still found, and nothing false is said, when an archive stands among thousands of near copies.
  *
- *   node src/retrieval/test/crowd.ts <passages> [a|b|c|d] [linked|stated|reranked]
+ *   node src/retrieval/test/crowd.ts <passages> [a|b|c|d] [linked|stated|spread|reranked]
  *
  * The crowd is made of the documents of the other sets, again and again, with other names and other amounts in each copy. So the sentences are the ones
  * that business documents have, and none of them answers a question of the set. The questions are published ones: this shows a trend and proves nothing.

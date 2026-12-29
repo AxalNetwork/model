@@ -243,16 +243,15 @@ test('text leaves the gateway only when it is released, once, and a replay calls
   }
 });
 
-test('the same words in another form of comment: the right person is always kept', async () => {
+test('the same words in another form of comment: the right person is always kept, and the wrong one never', async () => {
   const wrong = 'Only an investor of the deal may read its status', seen: Record<string, boolean> = {};
   for (const [form, line, quote] of [['block', `/** ${ONLY}. */`, `/** ${ONLY}. */`], ['line, only the words', `// ${ONLY}.`, `${ONLY}.`], ['line', `// ${ONLY}.`, `// ${ONLY}.`], ['semicolon', `// ${ONLY};`, `${ONLY};`]] as const) {
     const files = { [DEALS]: FILES[DEALS]!.replace(`/** ${ONLY}. */`, line) }; assert.ok(files[DEALS]!.includes(line));
     const right = await (await host({ files, script: says([{ text: ONLY, quote }]) })).ask(QUESTIONS.answered); assert.deepEqual(said(right), [ONLY], form); assert.equal(right.claims[0]!.quote, quote, 'the quotation is shown as it is in the file');
     seen[form] = said(await (await host({ files, script: says([{ text: wrong, quote }]) })).ask(QUESTIONS.answered)).includes(wrong);
   }
-  // A known fault of the check (#132, S02) and no wish: in the last two forms the wrong person gets into the answer. When it is repaired
-  // this fails. Then expect `false` everywhere, and change OUTSTANDING and docs/integration/REHEARSAL.md.
-  assert.deepEqual(seen, { block: false, 'line, only the words': false, line: true, semicolon: true });
+  // The last two forms let the wrong person into the answer until pull request 264 (#132, S02).
+  assert.deepEqual(seen, { block: false, 'line, only the words': false, line: false, semicolon: false });
 });
 
 test('a quotation about a sponsor carries no claim about an investor', async () => {
