@@ -49,7 +49,7 @@ test('nothing unsigned joins a pair, whatever names it carries', () => {
   const nobody = runIntake(tabsOf(RES, EV), cfg({ adjudications: [sign(draft())] }));
   assert.deepEqual([settled(nobody), reasons(nobody)], [[], { unsigned: 1 }], 'the config is no place for reviews');
   const t = tabsOf(RES, EV), c = config();
-  assert.throws(() => reconcile(readTab(t, c.resource).rows, readTab(t, c.evidence).rows, { pairs: [{ ...say(PAIR), review: 'x' }], refused: [] }), /verified first/);
+  assert.throws(() => reconcile(readTab(t, c.resource).rows, readTab(t, c.evidence).rows, { pairs: [{ ...say(PAIR), until: '2026-06-01T00:00:00Z', review: 'x' }], refused: [] }), /verified first/);
 });
 
 test('every fault of a review has its own reason, and none joins anything', () => {
@@ -189,7 +189,7 @@ test('from the packet to the manifest on the command line, with nothing private 
   // The private key stays with the reviewer. The program only ever sees the signature.
   const review = JSON.parse(readFileSync(at('out/review.json'), 'utf8')) as PairReview;
   put('reviews.json', [{ review, proof: attest(signerOf(REVIEWER), toSign, clockAt(iso(now - 30_000))) }]);
-  assert.deepEqual(JSON.parse(cli('verify', { ...base, reviews: at('reviews.json') }).stdout), { settledPairs: 1, openPairs: 0, refused: {} });
+  assert.deepEqual(JSON.parse(cli('verify', { ...base, reviews: at('reviews.json') }).stdout), { settledPairs: 1, openPairs: 0, refused: {}, withdrawnReviews: '0:genesis' });
   assert.match(cli('verify', { ...base, reviews: at('reviews.json') }, sha256('x')).stderr, /not the one that the host approved/);
   assert.equal(cli('reconcile', { ...base, reviews: at('reviews.json'), 'private-out': at('out') }).status, 0);
   const before = readFileSync(at('out/manifest.json'), 'utf8');

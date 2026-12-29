@@ -26,7 +26,7 @@ export type PairRefusal =
   | 'unsigned' | 'nobody_to_verify' | 'malformed' | 'digest_differs' | 'other_project' | 'other_purpose' | 'other_policy' | 'other_scope' | 'other_register'
   | 'reviewer_unknown' | 'preparer_unknown' | 'controller_differs' | 'reviewer_not_independent' | 'not_a_reviewer' | 'signature_refused' | 'withdrawn' | 'not_yet_effective' | 'expired'
   | 'no_such_candidate' | 'conflicting';
-export type VerifiedPairs = { pairs: { resourceRow: string; evidenceRow: string; verdict: 'accept' | 'reject'; review: string }[]; refused: { index: number; reason: PairRefusal }[] };
+export type VerifiedPairs = { pairs: { resourceRow: string; evidenceRow: string; verdict: 'accept' | 'reject'; review: string; /** When that review ends. */ until: string }[]; refused: { index: number; reason: PairRefusal }[] };
 
 /** In no order, so that moving rows changes nothing. A repeated row does. */
 export const registerDigest = (resources: readonly RegisterRow[], evidence: readonly RegisterRow[]): string => digestOf({ resource: resources.map((r) => r.rowDigest).sort(byText), evidence: evidence.map((r) => r.rowDigest).sort(byText) });
@@ -59,12 +59,20 @@ export function verifyPairReviews(signed: readonly unknown[], trust: PairTrust |
     const { review } = x as SignedPairReview;
     if (seen.has(review.digest)) return; // The same review twice says nothing new.
     seen.add(review.digest);
-    for (const { evidence: _e, ...p } of review.pairs) out.pairs.push({ ...p, review: review.digest });
+    for (const { evidence: _e, ...p } of review.pairs) out.pairs.push({ ...p, review: review.digest, until: review.expiresAt });
   });
   Object.freeze(out.pairs); Object.freeze(out.refused);
   VERIFIED.add(Object.freeze(out));
   return out;
 }
+
+const tookBack = (r: PairReview, withdrawal: unknown, t: PairTrust): boolean => !!withdrawal && t.signatureRefusal(withdrawal, { purpose: 'revocation', digest: pairWithdrawalOf(r), principalId: r.reviewer }) === null;
+/** Digests of the reviews in this list that their own reviewer took back, whatever else may be wrong with them. */
+export const withdrawnIn = (signed: readonly unknown[], t: PairTrust): string[] => signed.flatMap((x) => {
+  if (shape(x).length) return [];
+  const { review: r, withdrawal } = x as SignedPairReview, { digest, ...body } = r;
+  try { return digestOf(body) === digest && tookBack(r, withdrawal, t) ? [digest] : []; } catch { return []; }
+});
 
 function refusal(x: unknown, t: PairTrust | null, at: PairContext): PairRefusal | null {
   // The older form, a line in the config with two names, proves nothing.
@@ -87,7 +95,7 @@ function refusal(x: unknown, t: PairTrust | null, at: PairContext): PairRefusal 
   try {
     if (t.signatureRefusal(proof, { purpose: 'review', digest, principalId: r.reviewer }) !== null) return 'signature_refused';
     // Anyone may put a line into the file, so a withdrawal that the reviewer did not sign has no effect.
-    if (t.withdrawn?.has(digest) || (withdrawal && t.signatureRefusal(withdrawal, { purpose: 'revocation', digest: pairWithdrawalOf(r), principalId: r.reviewer }) === null)) return 'withdrawn';
+    if (t.withdrawn?.has(digest) || tookBack(r, withdrawal, t)) return 'withdrawn';
   } catch { return 'signature_refused'; }
   try {
     // Both the time of the check and the real time, so that an old `asOf` brings back nothing that has ended.
