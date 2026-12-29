@@ -143,3 +143,15 @@ prices, tiny/multiple SAFEs, zero allocation and pool boundaries. Confirm exact
 conservation and distinguish signed terms from cash receipts. Review all 12
 label changes and the memo framing requirement. Keep #270/#143/#220 open until
 their independent conventions and labels are accepted.
+
+### Recorded #270 validation
+
+Node 22.24.0 with existing locked `npm ci` dependencies. Finance plus extraction
+and semantic-validation suites passed 62/62 with zero skips. Type checking and
+validation passed. The full `npm run check` recorded 3,695 tests, 3,641 passed,
+two failed, 52 skipped and zero cancelled, exiting 1. Both failures reproduce
+on unchanged main: intake private-place and mirror artifact-sync checks. Mirror
+requires Linux `/proc`; this run used macOS. Four isolated-copy defects were
+caught by targeted assertions: lost investor residual, ideal interest presented
+as issued ownership, fractional runway periods, and absent memo framing.
+The implementation worktree stayed intact during those defect controls.
