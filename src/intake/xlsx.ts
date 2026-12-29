@@ -1,10 +1,12 @@
 import { IntakeError } from './canonical.ts';
+import { asShown, looksOf } from './cell-format.ts';
 import type { Tab } from './register.ts';
 import { kid, kids, parseXml, textOf, walk, type XmlNode } from './xml.ts';
 import { readZip } from './zip.ts';
 
-const MAX_ROWS = 200_000, MAX_COLS = 16_384;
-const runs = (n: XmlNode): string => kids(n).map((c) => (c.name === 't' ? textOf(c) : c.name === 'r' ? runs(c) : '')).join('');
+const MAX_ROWS = 200_000, MAX_COLS = 16_384, MAX_CELLS = 5_000_000;
+const struck = (r: XmlNode): boolean => { const s = kid(kid(r, 'rPr') ?? r, 'strike'); return !!s && !['0', 'false'].includes(s.attrs.val ?? ''); };
+const runs = (n: XmlNode, skip: (r: XmlNode) => boolean = () => false): string => kids(n).map((c) => (c.name === 't' ? textOf(c) : c.name === 'r' && !skip(c) ? runs(c) : '')).join('');
 
 /** Cell text as stored. Formulas give their cached value, and a formula without one is refused rather than guessed. */
 export const readXlsx = (bytes: Uint8Array): Tab[] => readBook(bytes, 'keep').tabs;
@@ -12,16 +14,20 @@ const isHidden = (n: XmlNode) => n.attrs.hidden === '1' || n.attrs.hidden === 't
 
 /**
  * A register keeps hidden rows, because a filter left on must not change its counts. Content meant for an index
- * drops them. A dropped row or column stays as a gap, so cell addresses hold.
+ * drops them. A dropped row or column stays as a gap, so cell addresses hold. Content also takes a number as the sheet shows it, as a date for
+ * example. A register keeps the stored number, because its reviews are signed over the rows as they are.
  */
-export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Tab[]; dropped: boolean } {
-  let dropped = false;
+export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Tab[]; dropped: boolean; /** What else a reader should know about the content. */ notes: string[] } {
+  let dropped = false, total = 0;
+  const content = hidden === 'drop', notes = new Set<string>();
+  const old = (r: XmlNode) => content && struck(r) && !!notes.add('struck_out_text_dropped');
   const drop = () => { dropped = true; return true; };
-  const z = readZip(bytes, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(n));
+  const z = readZip(bytes, (n) => /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|styles\.xml|worksheets\/[^/]+\.xml)$/.test(n));
   const part = (n: string) => { const f = z.get(n); if (!f) throw new IntakeError('xlsx: missing part'); return parseXml(f.toString('utf8').replace(/^\uFEFF/, '')); };
-  const strings = z.has('xl/sharedStrings.xml') ? kids(part('xl/sharedStrings.xml'), 'si').map(runs) : [];
+  const strings = z.has('xl/sharedStrings.xml') ? kids(part('xl/sharedStrings.xml'), 'si').map((x) => { const seen = runs(x, (r) => content && struck(r)); return { seen, cut: content && seen !== runs(x) }; }) : [];
+  const looks = content && z.has('xl/styles.xml') ? looksOf(part('xl/styles.xml')) : [];
   const rels = new Map(kids(part('xl/_rels/workbook.xml.rels'), 'Relationship').map((r) => [r.attrs.Id, r.attrs.Target ?? '']));
-  const sheets = kid(part('xl/workbook.xml'), 'sheets');
+  const book = part('xl/workbook.xml'), sheets = kid(book, 'sheets'), from1904 = ['1', 'true'].includes(kid(book, 'workbookPr')?.attrs.date1904 ?? '');
   const shown = (sheets ? kids(sheets, 'sheet') : []).filter((s) => !(hidden === 'drop' && (s.attrs.state ?? 'visible') !== 'visible' && drop()));
   const tabs = shown.map((s) => {
     const target = (rels.get(s.attrs['r:id'] ?? '') ?? '').replace(/^\/?(?:xl\/)?/, 'xl/');
@@ -39,19 +45,25 @@ export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Ta
         const letters = /^([A-Z]+)\d+$/.exec(c.attrs.r ?? '')?.[1];
         const col = letters ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : cells.length;
         if (col < cells.length || col >= MAX_COLS) throw new IntakeError('xlsx: bad cell reference');
+        // A row can name its last column alone, so a small file could ask for billions of empty cells.
+        if ((total += col - cells.length + 1) > MAX_CELLS) throw new IntakeError('xlsx: too many cells');
         while (cells.length < col) cells.push('');
         if (cols.some(([a, b]) => col >= a && col <= b)) { if (kids(c).length) drop(); cells.push(''); continue; }
-        const v = kid(c, 'v');
+        const v = kid(c, 'v'), look = looks[Number(c.attrs.s ?? 0)];
+        if (look?.struck && kids(c).length) { notes.add('struck_out_text_dropped'); cells.push(''); continue; }
         if (c.attrs.t === 'e') throw new IntakeError('xlsx: cell holds an error value');
-        if (c.attrs.t === 's') { const x = strings[Number(v && textOf(v))]; if (x === undefined) throw new IntakeError('xlsx: bad shared string'); cells.push(x); }
-        else if (c.attrs.t === 'inlineStr') cells.push(kid(c, 'is') ? runs(kid(c, 'is')!) : '');
+        if (c.attrs.t === 's') { const x = strings[Number(v && textOf(v))]; if (x === undefined) throw new IntakeError('xlsx: bad shared string'); if (x.cut) notes.add('struck_out_text_dropped'); cells.push(x.seen); }
+        else if (c.attrs.t === 'inlineStr') cells.push(kid(c, 'is') ? runs(kid(c, 'is')!, old) : '');
         else if (!v && kid(c, 'f')) throw new IntakeError('xlsx: formula without a cached value');
-        else cells.push(v ? textOf(v) : '');
+        else if (!content || !v) cells.push(v ? textOf(v) : '');
+        else if (c.attrs.t === 'b') cells.push(textOf(v) === '1' ? 'TRUE' : 'FALSE');
+        else if ((c.attrs.t ?? 'n') !== 'n') cells.push(textOf(v));
+        else { const s = asShown(textOf(v), look, from1904); if (s.hidden) drop(); if (s.unclear) notes.add('number_format_unclear'); cells.push(s.text); }
       }
       rows.push(cells);
       next = at + 1;
     }
     return { name: s.attrs.name ?? '', rows };
   });
-  return { tabs, dropped };
+  return { tabs, dropped, notes: [...notes].sort() };
 }

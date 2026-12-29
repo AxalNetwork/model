@@ -4,7 +4,7 @@ import { after, test } from 'node:test';
 import { digestOf, ManualClock, parseUtc, toUtc } from '#shared';
 import { APP, DEV } from '../../../diagnosis/test/dev-plants.ts';
 import { applied, recordOf, runTools } from '../../../diagnosis/test/bench.ts';
-import type { DiagnosisRecord } from '../../../diagnosis/index.ts';
+import { explainFailure, type DiagnosisRecord, type Observation } from '../../../diagnosis/index.ts';
 import { manifestOf, Workbench, type Tree } from '../../../graph/test/helpers.ts';
 import { IncidentEngine, observe, observeResource, type Incident, type OperationalObservation, type ResourceObservation, type ResourceSubject } from '../../../incidents/index.ts';
 import { graphFacts, readConventions } from '../../spec/index.ts';
@@ -97,6 +97,26 @@ test('without a supported cause no file is named, and the first step is to find 
   assert.deepEqual(guess.sources.filter((item) => item.role === 'write'), []);
   assert.ok(guess.sequence.every((item) => item.fixes.length === 0), 'a possible cause gives no fix to plan');
   assert.ok(guess.unknowns.some((item) => /supports no cause/.test(item)));
+});
+
+test('with a causal answer, a file is named only when both the record and that answer support the cause', async () => {
+  const seen = (id: string, fact: object, commit: string, run: number): Observation => ({ id, at: at(6), commit, run: { id: run, attempt: 1 }, ...fact }) as Observation;
+  const explain = (commit: string, observations: Observation[]) => explainFailure({ failed: { repository: REPOSITORY, commit, base: 'b'.repeat(40), runId: 70, attempt: 1, failedAt: at(5) }, asOf: at(10), observations });
+  const first = [seen('job', { kind: 'job', state: 'ran' }, RELEASE, 70), seen('disk', { kind: 'checkout', sha: RELEASE }, RELEASE, 70), seen('line', { kind: 'symptom', code: 'ts-error', subject: 'x' }, RELEASE, 70)];
+  const more = [seen('base', { kind: 'same-check', on: 'base', result: 'passed' }, 'b'.repeat(40), 60), seen('tree', { kind: 'compared', part: 'source', result: 'changed' }, RELEASE, 70), seen('lock', { kind: 'compared', part: 'dependencies', result: 'same' }, RELEASE, 70)];
+  const written = (brief: TechnicalBrief): string[] => brief.sources.filter((item) => item.role === 'write').map((item) => item.path);
+  const both = await briefOf({ incident: FAILED, record, causal: explain(RELEASE, [...first, ...more]) });
+  assert.ok(written(both).length > 0 && both.incident!.weighed!.some((item) => item.cause === 'source-defect' && item.evidence === 'shown'));
+  const open = await briefOf({ incident: FAILED, record, causal: explain(RELEASE, first) });
+  assert.deepEqual([written(open), open.sequence[0]!.id, open.incident!.causes.some((item) => item.status === 'supported')], [[], 'locate', false]);
+  assert.ok(open.incident!.weighed!.every((item) => item.evidence !== 'shown') && open.sequence.every((item) => item.fixes.length === 0));
+  assert.ok(open.unknowns.some((text) => /the causal answer does not, so it stays possible\. Read /.test(text)));
+  assert.match(renderBrief(open), /Weighed, \*\*possible\*\*/);
+  // Another cause is shown, so the file of the record is not the one to repair.
+  const elsewhere = await briefOf({ incident: FAILED, record, causal: explain(RELEASE, [seen('disk', { kind: 'checkout', sha: 'c'.repeat(40) }, RELEASE, 70)]) });
+  assert.deepEqual([written(elsewhere), elsewhere.incident!.weighed!.filter((item) => item.evidence === 'shown').map((item) => item.cause)], [[], ['stale-checkout']]);
+  await assert.rejects(briefOf({ incident: FAILED, causal: explain('d'.repeat(40), []) }), code('BRIEF_COMMIT_MISMATCH'));
+  assert.equal((await briefOf({ incident: FAILED, record })).incident!.weighed, undefined);
 });
 
 test('a signal that was lost is not an incident to repair', async () => {
