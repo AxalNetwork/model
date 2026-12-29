@@ -1,0 +1,77 @@
+{
+ "selector": "axal-cloudflare-tools/1",
+ "rules": "sha256:94f69b740b2b78fb42b0fce55dbc61894e4102b6ac1c38964556f13aee543578",
+ "tasks": {
+  "overview": [
+   "account.get",
+   "d1.list",
+   "kv.list",
+   "queues.list",
+   "r2.list",
+   "workers.list",
+   "zones.list"
+  ],
+  "workers": [
+   "workers.deployments.list",
+   "workers.domains.list",
+   "workers.list",
+   "workers.routes.list",
+   "workers.schedules.list",
+   "workers.settings.get",
+   "workers.subdomain.get",
+   "workers.versions.get",
+   "workers.versions.list"
+  ],
+  "releases": [
+   "builds.list",
+   "builds.triggers.list",
+   "workers.deployments.list",
+   "workers.list",
+   "workers.versions.get",
+   "workers.versions.list"
+  ],
+  "compute": [
+   "containers.get",
+   "containers.list",
+   "durable_objects.list",
+   "queues.consumers.list",
+   "queues.list",
+   "workflows.get",
+   "workflows.list",
+   "workflows.versions.list"
+  ],
+  "storage": [
+   "d1.columns.list",
+   "d1.get",
+   "d1.indexes.list",
+   "d1.list",
+   "d1.tables.list",
+   "kv.get",
+   "kv.list",
+   "r2.get",
+   "r2.list"
+  ],
+  "ai": [
+   "ai_gateway.get",
+   "ai_gateway.list",
+   "vectorize.info.get",
+   "vectorize.list",
+   "workers_ai.models.list"
+  ],
+  "network": [
+   "dns.records.list",
+   "workers.domains.list",
+   "workers.list",
+   "workers.routes.list",
+   "zones.get",
+   "zones.list"
+  ],
+  "observability": [
+   "analytics.limits.get",
+   "telemetry.errors.count",
+   "telemetry.events.count",
+   "telemetry.traces.count",
+   "workers.list"
+  ]
+ }
+}

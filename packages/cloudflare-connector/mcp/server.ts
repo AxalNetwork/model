@@ -1,8 +1,8 @@
 import type { Connector } from '../architecture/types.ts';
-import { INTERFACE_VERSION } from '../architecture/types.ts';
+import { ERRORS, INTERFACE_VERSION } from '../architecture/types.ts';
 import { AxalError } from '../contracts.ts';
 import { ToolLists, type DiscoveryLimits } from './discovery.ts';
-import { callTool, changedTools, INSTRUCTIONS, TOO_LARGE, type ToolChoice } from './tools.ts';
+import { assertChoice, callTool, changedTools, INSTRUCTIONS, TOO_LARGE, type ToolChoice } from './tools.ts';
 
 /** Versions with a request-level protocol, and older ones that start with `initialize`. */
 export const MODERN_VERSIONS = ['2026-07-28'] as const;
@@ -10,6 +10,10 @@ export const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18'] as const;
 const META = 'io.modelcontextprotocol/';
 const MAX_ID = 1024;
 export const MAX_MESSAGE = 1024 * 1024;
+/** Below the 60 seconds of the official clients, with room for the way there and back. */
+export const CALL_MS = 55_000;
+/** What asks for more than an answer from memory. */
+export const TIMED: readonly string[] = ['tools/call', 'tools/list'];
 /** Room for the longest id and any error of this server. */
 export const LEAST_MESSAGE = 4096;
 const SERVER = { name: 'axal-cloudflare-connector', title: 'Cloudflare (read-only)', version: INTERFACE_VERSION };
@@ -23,6 +27,13 @@ export type McpOptions = ToolChoice & {
   maxResultBytes?: number;
   /** Most bytes of one whole response as JSON: envelope, `structuredContent`, the same as text, and errors. A larger one becomes an error. */
   maxMessageBytes?: number;
+  /**
+   * How long a call or a tool list may take, with the time that it waited. Then it is stopped and answered with `TIMEOUT`. The
+   * default is below the 60 seconds after which the official clients give up, so the caller learns what happened.
+   */
+  callMs?: number;
+  /** Most bytes of all tool definitions together, which is what the model has to hold. A larger list is an error and is never cut. */
+  maxToolBytes?: number;
   /** Splits `tools/list` into pages. */ discovery?: DiscoveryLimits;
 };
 export const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -44,26 +55,30 @@ const failure = (id: Id | null, error: RpcError): Json => ({ jsonrpc: '2.0', ...
  */
 export class McpSession {
   readonly #connector: Connector;
-  readonly #o: { maxInFlight: number; maxResultBytes: number; maxMessageBytes: number };
+  readonly #o: { maxInFlight: number; maxResultBytes: number; maxMessageBytes: number; callMs: number };
   readonly #choice: ToolChoice;
   readonly #lists: ToolLists;
   readonly #running = new Map<Id, AbortController>();
   #initialized = false;
   constructor(connector: Connector, options: McpOptions = {}) {
-    const { maxInFlight = 8, maxResultBytes = 200_000, maxMessageBytes = MAX_MESSAGE, discovery, ...choice } = options;
-    if (![[maxInFlight, 1, 1000], [maxResultBytes, 1, 1 << 28], [maxMessageBytes, LEAST_MESSAGE, 1 << 28]].every(([v, least, most]) => Number.isSafeInteger(v) && v! >= least! && v! <= most!)) throw new AxalError('MCP_LIMITS_INVALID', `the limits are whole numbers, and maxMessageBytes is at least ${LEAST_MESSAGE}`);
-    this.#connector = connector; this.#o = { maxInFlight, maxResultBytes, maxMessageBytes }; this.#choice = choice;
-    this.#lists = new ToolLists(connector, choice, discovery);
+    const { maxInFlight = 8, maxResultBytes = 200_000, maxMessageBytes = MAX_MESSAGE, callMs = CALL_MS, maxToolBytes, discovery, ...choice } = options;
+    if (![[maxInFlight, 1, 1000], [maxResultBytes, 1, 1 << 28], [maxMessageBytes, LEAST_MESSAGE, 1 << 28], [callMs, 1, 3_600_000], [maxToolBytes ?? 1, 1, 1 << 28]].every(([v, least, most]) => Number.isSafeInteger(v) && v! >= least! && v! <= most!)) throw new AxalError('MCP_LIMITS_INVALID', `the limits are whole numbers, and maxMessageBytes is at least ${LEAST_MESSAGE}`);
+    this.#connector = connector; assertChoice(choice);
+    this.#o = { maxInFlight, maxResultBytes, maxMessageBytes, callMs }; this.#choice = choice;
+    this.#lists = new ToolLists(connector, choice, discovery, maxToolBytes);
     const changed = options.pins ? changedTools(connector, options.pins) : [];
     if (changed.length) throw new AxalError('TOOLS_CHANGED', `these tools differ from their pins: ${changed.join(', ')}`);
+    // Found at the start by the person who set the limit, and not later by a client. A grant can still bring more.
+    const list = maxToolBytes === undefined ? null : this.#lists.page(undefined, (p) => p);
+    if (list && !list.ok && list.reason === 'TOOLS_TOO_LARGE') throw new AxalError(list.reason, `${list.tools} tools take ${list.bytes} bytes and the limit is ${list.maxBytes}: choose fewer tasks or shorter output schemas`);
   }
 
   /** The response to one message, or null when none may be sent. It never throws. */
   async handle(message: unknown): Promise<Json | null> { return (await this.#answer(message))?.[0] ?? null; }
-  /** The same as JSON text, which is at most `maxMessageBytes` long. */
-  async text(message: unknown): Promise<string | null> { return (await this.#answer(message))?.[1] ?? null; }
-  async #answer(message: unknown): Promise<[Json, string] | null> {
-    const answer = await this.#respond(message);
+  /** The same as JSON text, which is at most `maxMessageBytes` long. The time that a message waited before counts for `callMs`. */
+  async text(message: unknown, waitedMs = 0): Promise<string | null> { return (await this.#answer(message, waitedMs))?.[1] ?? null; }
+  async #answer(message: unknown, waitedMs = 0): Promise<[Json, string] | null> {
+    const answer = await this.#respond(message, waitedMs);
     if (!answer) return null;
     const text = JSON.stringify(answer), bytes = Buffer.byteLength(text), maxBytes = this.#o.maxMessageBytes;
     if (bytes <= maxBytes) return [answer, text];
@@ -74,7 +89,13 @@ export class McpSession {
       : failure(isId(answer['id']) ? answer['id'] : null, new RpcError(-32603, 'The response is larger than one message may be. The host has to raise the limit, offer fewer tools or use pages', { code: 'RESPONSE_TOO_LARGE', bytes, maxBytes }));
     return [small, JSON.stringify(small)];
   }
-  async #respond(message: unknown): Promise<Json | null> {
+  /** The answer to a call or a list that took too long. The caller may repeat a read, and what was sent stays counted. */
+  #late(id: Id, method: string, params: Json): Json {
+    if (method !== 'tools/call') return failure(id, new RpcError(-32603, 'The server did not finish in time', { code: 'TIMEOUT' }));
+    const error = { code: 'TIMEOUT', message: ERRORS.TIMEOUT, retryable: true, retryAfterMs: null }, meta = params['_meta'], modern = isObject(meta) && `${META}protocolVersion` in meta;
+    return response(id, { ...(modern ? { resultType: 'complete', _meta: { [`${META}serverInfo`]: SERVER } } : {}), content: [{ type: 'text', text: JSON.stringify(error) }], isError: true });
+  }
+  async #respond(message: unknown, waitedMs: number): Promise<Json | null> {
     if (!isObject(message) || message['jsonrpc'] !== '2.0' || typeof message['method'] !== 'string') {
       // This server sends no requests, so a response from the client has nothing to answer.
       if (isObject(message) && message['method'] === undefined && ('result' in message || 'error' in message)) return null;
@@ -87,16 +108,30 @@ export class McpSession {
     if (!isId(id)) return failure(null, new RpcError(-32600, 'Invalid request id'));
     if (this.#running.has(id)) return failure(id, new RpcError(-32600, 'This request id is in use'));
     if (!isObject(params)) return failure(id, new RpcError(-32602, 'Invalid params'));
+    const timed = TIMED.includes(method), leftMs = this.#o.callMs - waitedMs;
+    // After its wait it could hardly finish in time, so nothing is sent for it. A request costs a place also when nobody gets the answer.
+    if (timed && waitedMs > 0 && leftMs <= Math.min(1000, this.#o.callMs / 5)) return this.#late(id, method, params);
     if (this.#running.size >= this.#o.maxInFlight) return failure(id, new RpcError(-32603, 'Too many requests are running'));
     const stop = new AbortController();
     this.#running.set(id, stop);
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<null>((resolve) => { if (timed) timer = setTimeout(() => resolve(null), leftMs); });
     try {
-      const result = await this.#dispatch(id, method, params, stop.signal);
+      const work = this.#dispatch(id, method, params, stop.signal);
+      work.catch(() => {});
+      const result = await Promise.race([work, late]);
+      if (result === null) {
+        if (stop.signal.aborted) return null;
+        stop.abort();
+        // The stopped call writes its audit entry first. It does not get much time for that.
+        await Promise.race([work.catch(() => {}), new Promise((resolve) => { timer = setTimeout(resolve, 200); })]);
+        return this.#late(id, method, params);
+      }
       return stop.signal.aborted ? null : response(id, result);
     } catch (error) {
       if (stop.signal.aborted) return null;
       return failure(id, error instanceof RpcError ? error : new RpcError(-32603, 'Internal error'));
-    } finally { this.#running.delete(id); }
+    } finally { clearTimeout(timer); this.#running.delete(id); }
   }
   /** Ends all running calls. Their responses are not sent. */
   close(): void { for (const stop of this.#running.values()) stop.abort(); }
@@ -143,6 +178,7 @@ export class McpSession {
     const page = this.#lists.page(params['cursor'], (p) => response(id, result(p)));
     if (page.ok) return result(page);
     if (page.reason === 'CURSOR_INVALID') throw new RpcError(-32602, 'The cursor is not valid, or the list has changed. Start the list again without a cursor', { code: page.reason });
+    if (page.reason === 'TOOLS_TOO_LARGE') throw new RpcError(-32603, 'The tools together are larger than the host allows. The host has to offer fewer tools or raise the limit', { code: page.reason, tools: page.tools, bytes: page.bytes, maxBytes: page.maxBytes });
     throw new RpcError(-32603, 'A tool definition is larger than one page may be. The host has to raise the limit or offer fewer tools', { code: page.reason, tool: page.tool, bytes: page.bytes, maxBytes: page.maxBytes });
   }
   async #call(params: Json, signal: AbortSignal): Promise<Json> {

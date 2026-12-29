@@ -116,7 +116,11 @@ sends nothing. No method takes a limit from its caller. The connector and `Crede
 the connector does not start. `MemoryRate` has the same rules for one process.
 
 **A request** takes its place in one transaction, after the budget said yes and directly before it is sent. A task without budget, a
-vault that fails or a full window therefore uses up nothing. A 429 or an empty allowance stops the whole group.
+vault that fails or a full window therefore uses up nothing. A read also takes its place in the budget before its credential is
+checked, because that check is a request too: a task that has used up its budget cannot make a host check a credential again and
+again. Listing the tools can still renew a check. A 429 or an empty allowance stops the whole group. `Ratelimit` can name several limits, and one
+that is empty is enough. After a 5xx the group goes on, and a further attempt waits for as long as `Retry-After` says, or
+does not happen when that is longer than the host's `maxWaitMs`.
 
 **A change** needs an operator, the policy in force, a higher revision, and a window in which nothing was sent. See the
 [operator guide](operator-guide.md#change-the-rate-policy). A process that still runs with the old policy sends nothing more.

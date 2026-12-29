@@ -23,7 +23,7 @@ export const store = (value: number | Measured, status = 'internalError'): Obser
 
 export const version = (name: string, hoursAgo: number) => ({ at: h(hoursAgo), versions: [{ ref: `ver_${name}`, percentage: 100 }] });
 export const live = (...deployments: ReturnType<typeof version>[]): ReleaseHistory => ({ state: 'read', complete: true, readAt: toUtc(NOW), deployments: [...deployments, version('a', 90)] });
-export const change = (resource: string, from: number, to: number, what: InfrastructureChange['what'] = 'changed', account = ACCOUNT): InfrastructureChange => ({ account, resource, what, notBefore: h(from), notAfter: h(to), evidence: `sha256:${'1'.repeat(64)}` });
+export const change = (resource: string, from: number, to: number, what: InfrastructureChange['what'] = 'changed', account = ACCOUNT): InfrastructureChange => ({ account, resource, environment: 'development', what, notBefore: h(from), notAfter: h(to), evidence: `sha256:${'1'.repeat(64)}` });
 type Infrastructure = { from: string; to: string; changes: InfrastructureChange[] } | null;
 export type Reasoned = {
   id: string; title: string; origin: 'authored-synthetic'; observations: Observation[]; context: Observation[]; history: ReleaseHistory; infrastructure: Infrastructure;
@@ -37,7 +37,7 @@ export const story = (id: string, title: string, observations: Observation[], mo
 export const REASONED: readonly Reasoned[] = [
   story('why-1', 'errors begin with a deployment, and nothing else changed', [...calm(), ...worker(900)], { history: live(version('b', 1)) }, [['supported_correlation', 'NORMAL_BEFORE_BAD_AFTER', 'site-dev']], 1, ['verified_recovery']),
   story('why-2', 'the KV namespace was hardly read while the Worker failed, and no rule judges that', [...calm(), ...worker(900)], { context: [cache(40)] }, [['observed', 'OVER_THE_LIMIT', 'site-dev'], ['observed', 'READING_WITHOUT_A_RULE', 'cache']]),
-  story('why-3', 'the KV namespace changed between two quiet hours and the bad one', [...calm(3), ...worker(900)], { changes: [change('cache', 2, 1)] }, [['supported_correlation', 'NORMAL_BEFORE_BAD_AFTER', 'cache']], 1, ['verified_recovery']),
+  story('why-3', 'the KV namespace changed in a quiet hour just before the bad one', [...calm(), ...worker(900)], { changes: [change('cache', 2, 1)] }, [['supported_correlation', 'NORMAL_BEFORE_BAD_AFTER', 'cache']], 1, ['verified_recovery']),
   story('why-4', 'a deployment and a KV change fit equally well', [...calm(3), ...worker(900)], { history: live(version('b', 1)), changes: [change('cache', 2, 1)] }, [['possible_explanation', 'CLOSE_IN_TIME', 'cache', 'ANOTHER_CHANGE_FITS_TOO'], ['possible_explanation', 'CLOSE_IN_TIME', 'site-dev', 'ANOTHER_CHANGE_FITS_TOO']]),
   story('why-5', 'a deployment fits, and nobody read the infrastructure', [...calm(), ...worker(900)], { history: live(version('b', 1)), changes: null }, [['possible_explanation', 'CLOSE_IN_TIME', 'site-dev', 'NOT_EVERYTHING_WAS_READ'], ['missing_evidence', 'NOT_READ', null]]),
   story('why-6', 'the Worker already had the errors before the deployment', [...calm(3), ...worker(800, 2), ...worker(900)], { history: live(version('b', 1)) }, [['possible_explanation', 'SPEAKS_AGAINST_IT', 'site-dev', 'ALREADY_BAD_BEFORE']]),
@@ -53,5 +53,6 @@ export const REASONED: readonly Reasoned[] = [
   story('why-16', 'two deployments at one instant', [...calm(), ...worker(900)], { history: live(version('b', 1), version('c', 1)) }, [['missing_evidence', 'NO_VERSION', 'site-dev'], ['missing_evidence', 'NOT_READ', null]]),
   story('why-17', 'dead letters reached the limit in a read with gaps', [...calm(), ...worker(5), dead(unknown('gaps', 12))], {}, [['observed', 'OVER_THE_LIMIT', 'jobs'], ['observed', 'WITHIN_THE_LIMIT', 'site-dev']]),
   story('why-18', 'the settings of the Workflow changed between a good hour and the failures', [failed(0, 3), failed(0, 2), failed(9)], { changes: [change('orders', 1, 1)] }, [['supported_correlation', 'NORMAL_BEFORE_BAD_AFTER', 'orders']], 1, ['verified_recovery']),
+  story('why-20', 'the KV namespace changed in an hour that nobody read', [...calm(3), ...worker(900)], { changes: [change('cache', 2, 1)] }, [['possible_explanation', 'CLOSE_IN_TIME', 'cache', 'NOT_SHOWN_NORMAL_BEFORE']]),
   story('why-19', 'every service is quiet', [...calm(), ...worker(5), ...slow(11), failed(0), dead(0)], { context: [cache(900), store(0)] }, [], 0),
 ];

@@ -44,11 +44,15 @@ export function verifyRemediation(at: { result: OperationResult; finishedAt: str
 
 /**
  * Turns a posture report into one check. An exception accepts the problem and fixes nothing, and a
- * control that the owner does not ask for says nothing.
+ * control that the owner does not ask for says nothing. `before` is the report that showed the problem: with another baseline
+ * or another zone, a finding can be missing although nothing was repaired.
  */
-export function postureCheck(report: PostureReport, control: string, resource: string): AfterCheck {
+export function postureCheck(before: PostureReport, report: PostureReport, control: string, resource: string): AfterCheck {
   const r = report.results.find((x) => x.control === control); const here = report.findings.some((f) => f.control === control && f.resource === resource);
   // With a violation elsewhere the report does not say whether the whole section was read, so this resource stays open.
-  const state = here || r?.state === 'excepted' ? 'bad' : r?.state === 'passed' && r.reason !== 'NOT_WANTED' ? 'good' : 'unknown';
+  const same = before.zone === report.zone && before.baselineDigest === report.baselineDigest && before.schemaVersion === report.schemaVersion && before.findings.some((f) => f.control === control && f.resource === resource);
+  // `excepted` means that everything was read and each problem that is left was accepted. Only an exception for this resource is about it.
+  const accepted = report.exceptions.some((e) => e.control === control && e.resource === resource);
+  const state = here || accepted ? 'bad' : same && (r?.state === 'passed' || r?.state === 'excepted') && r.reason === null ? 'good' : 'unknown';
   return { name: `posture:${control}`, state, from: report.readAt, evidenceDigest: report.captureDigest };
 }

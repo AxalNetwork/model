@@ -84,6 +84,11 @@ export function buildManifest(input: {
     // Two IDs claiming one file is a register conflict for a person to settle.
     if (linkedKeys.get(key)! > 1) reasons.push('locator_shared_by_ids');
     const o = checks[0]!.observation;
+    // A file that nobody may store was rightly never opened, so it has no digest. The right that is missing is the reason, and not the digest.
+    if (o && reasons.length === evidence.length && reasons.every((r) => r === 'content_digest_missing')) {
+      const v = evaluateRights(decisions, revocations, { sourceKey: key, revision: o.revision, purpose, now: asOf, use: 'storage' });
+      if (!v.allowed) { hold(key, refs, [`rights_${v.reason}`]); continue; }
+    }
     if (reasons.length || !o) { hold(key, refs, reasons.length ? reasons : ['origin_not_observed']); continue; }
     const q = { sourceKey: key, revision: o.revision, ...(o.contentDigest ? { contentDigest: o.contentDigest } : {}), purpose, now: asOf };
     const grants = Object.fromEntries(USES.map((use) => [use, evaluateRights(decisions, revocations, { ...q, use })])) as Record<Use, RightsVerdict>;

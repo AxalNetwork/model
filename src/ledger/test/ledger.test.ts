@@ -199,6 +199,26 @@ test('a changed event or a removed event is detected', () => {
   assert.throws(() => ledger.account(t.id), { code: 'LEDGER_TAMPERED' });
 });
 
+test('a row that was read before is found again when any column of it changes', () => {
+  const { ledger, db } = newLedger(), t = opened(ledger); ledger.settle(running(ledger, requestOf(t)).id, settlement()); const right = ledger.account(t.id);
+  db.run('DROP TRIGGER ledger_events_no_update');
+  const row = db.get("SELECT * FROM ledger_events WHERE type = 'started'")!, seq = Number(row['seq']);
+  const others = { seq: 99, reservation_id: 'rsv_other', type: 'released', at: '2026-12-01T00:00:00.000Z', body: '{"x":1}', previous: digestOf('x'), digest: digestOf('y') };
+  for (const [column, value] of Object.entries(others)) {
+    db.run(`UPDATE ledger_events SET ${column} = ? WHERE seq = ?`, [value, seq]); assert.throws(() => ledger.account(t.id), { code: 'LEDGER_TAMPERED' }, column);
+    assert.throws(() => ledger.reserve(requestOf(t, { idempotencyKey: 'op:later:0001' })), { code: 'LEDGER_TAMPERED' }, column);
+    db.run(`UPDATE ledger_events SET ${column} = ? WHERE seq = ?`, [row[column]!, column === 'seq' ? 99 : seq]); assert.deepEqual(ledger.account(t.id), right, column);
+  }
+});
+
+test('what a transaction took back is not remembered', () => {
+  const { ledger, db } = newLedger(), t = opened(ledger); const before = ledger.account(t.id);
+  assert.throws(() => db.transaction(() => { running(ledger, requestOf(t)); throw new Error('taken back'); }), /taken back/); assert.deepEqual(ledger.account(t.id), before);
+  // The next events get the same numbers as the ones that are gone.
+  const r = running(ledger, requestOf(t, { idempotencyKey: 'op:other:0001' })); ledger.settle(r.id, settlement());
+  assert.deepEqual([ledger.attempts([t.id]).map((x) => x.idempotencyKey), ledger.account(t.id).used.costMicros, ledger.verify().events], [['op:other:0001'], 595, 4]);
+});
+
 test('recovery releases what never started and never repeats what did', () => {
   const { ledger, clock } = newLedger();
   const t = opened(ledger);

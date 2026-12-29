@@ -60,12 +60,14 @@ export function diffSchemas(from: Schema, to: Schema): SchemaDifference[] {
   }
   for (const [name, table] of to.tables) if (!taken.has(name) || (!from.tables.has(name) && ![...nowNamed.values()].includes(name))) add('table-added', name, null, `${name} is new`, table.origin);
   const same = (a: Attached, b: Attached): boolean => a.body === b.body && a.columns.join() === b.columns.join() && a.table === b.table && a.unique === b.unique && a.partial === b.partial;
+  /** The same text, into which a rename was written. */
+  const followed = (a: Attached, b: Attached): boolean => b.renamed.length > a.renamed.length && b.origin.path === a.origin.path && b.origin.at.start === a.origin.at.start;
   for (const [key, item] of from.attached) {
     if (item.kind === 'index' && item.unique) continue;
     const now = to.attached.get(key);
     const table = item.table ?? item.name;
     if (!now) add(`${item.kind}-dropped`, table, item.name, `${item.kind} ${item.name} is gone`, to.dropped.get(key) ?? (item.table ? to.dropped.get(item.table) : undefined) ?? to.tables.get(table)?.origin ?? item.origin, item.origin);
-    else if (item.kind !== 'index' && !same(item, now) && !now.renamed.length) add(`${item.kind}-changed`, table, item.name, `${item.kind} ${item.name} does something else`, now.origin, item.origin);
+    else if (item.kind !== 'index' && !same(item, now) && !followed(item, now)) add(`${item.kind}-changed`, table, item.name, `${item.kind} ${item.name} does something else`, now.origin, item.origin);
   }
   for (const [key, item] of to.attached) if (!from.attached.has(key) && !(item.kind === 'index' && item.unique)) add(`${item.kind}-added`, item.table ?? item.name, item.name, `${item.kind} ${item.name} is new`, item.origin);
   return out.sort((a, b) => (a.table < b.table ? -1 : a.table > b.table ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : (a.name ?? '') < (b.name ?? '') ? -1 : 1));

@@ -89,9 +89,9 @@ test('the DNS records of a zone that left the profile are hidden with it', async
 });
 
 test('incident consumers get times and digests, and no name that they do not know', async () => {
-  const { w, list } = await reads([{}, { act: remove }, {}]); const [a, b, c] = list as [Inventory, Inventory, Inventory]; const r = assessChanges(a, b, { clock: w.clock, second: c }); const alias = (n: string) => (n === LONELY ? { account: 'dev', resource: 'cache' } : null);
-  const out = changeRecords(r, alias); assert.deepEqual([out.from, out.to, out.unnamed, out.changes.map((x) => [x.account, x.resource, x.what, x.notBefore, x.notAfter])], [a.finishedAt, b.startedAt, 0, [['dev', 'cache', 'missing', a.startedAt, b.finishedAt]]]);
-  assert.deepEqual(Object.keys(out.changes[0]!).sort(), ['account', 'evidence', 'notAfter', 'notBefore', 'resource', 'what'], 'no name of a node');
+  const { w, list } = await reads([{}, { act: remove }, {}]); const [a, b, c] = list as [Inventory, Inventory, Inventory]; const r = assessChanges(a, b, { clock: w.clock, second: c }); const alias = (n: string) => (n === LONELY ? { account: 'dev', resource: 'cache', environment: 'development' as const, node: n } : null);
+  const out = changeRecords(r, alias); assert.deepEqual([out.from, out.to, out.unnamed, out.changes.map((x) => [x.account, x.resource, x.environment, x.what, x.notBefore, x.notAfter])], [a.finishedAt, b.startedAt, 0, [['dev', 'cache', 'development', 'missing', a.startedAt, b.finishedAt]]]);
+  assert.deepEqual(Object.keys(out.changes[0]!).sort(), ['account', 'environment', 'evidence', 'notAfter', 'notBefore', 'resource', 'what'], 'no name of a node');
   // A read takes time. The pair sees changes from the end of the first one, and one change can be as old as its start.
   const slow = { ...a, startedAt: new Date(Date.parse(a.startedAt) - 5_000).toISOString() }; const own = changeRecords(assessChanges(slow, b, { clock: w.clock, second: c }), alias); assert.deepEqual([own.from, own.changes[0]?.notBefore], [a.finishedAt, slow.startedAt]);
   assert.equal(changeRecords(assessChanges(a, b, { clock: w.clock }), alias).changes[0]?.what, 'unproven'); assert.deepEqual([changeRecords(r, () => null).changes, changeRecords(r, () => null).unnamed], [[], 1]); assert.throws(() => changeRecords({ ...r, after: { ...r.after, finishedAt: c.finishedAt } }, alias), { code: 'REPORT_INVALID' });

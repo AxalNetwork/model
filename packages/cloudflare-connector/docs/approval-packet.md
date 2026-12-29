@@ -4,13 +4,14 @@
 
 For the owner of the account. **Nothing is approved, and nothing here asks a tool to start.** No operation has been run against a real account: 0 of 56 are live-qualified.
 
-It is about version 4.0.0 and the plan with the digest `sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c676d5a46d68a91e`. Another digest needs another approval.
+It is about version 4.0.0 and the plan with the digest `sha256:67a666d39473c0d735dade5ba1e38f8ddd3edcb70e33c0c840a053370378ef66`. Another digest needs another approval.
 
 ## What you decide
 
 - [ ] An isolated test account without customer data or production traffic, and a second one that the token cannot open.
 - [ ] Who operates, and who checks the evidence. They are two people, and neither is a model.
 - [ ] The keys of owner, operator and validator in `contracts/qualification-trust.json`, in a reviewed commit.
+- [ ] The rate policy of the test host. Proposed: 60 requests in 5 minutes, 10 GraphQL queries among them, and 20 for one operation. Checks of the token count too.
 - [ ] Which batches, on which day. Each approval lasts 24 hours at most and is signed separately.
 - [ ] Whether requests may cost something on the plan of the test account. The connector counts requests and does not know prices.
 - [ ] Whether text in the test account may be shown to a hosted model. Reads through Claude Code or Codex send it there. Without a yes, use only `code` and `local-model`.
@@ -69,8 +70,9 @@ Each D1 read in an `exact` batch also needs its own signed decision for each cal
 node packages/cloudflare-connector/tools/programme.ts approval client-account-settings-read
 ```
 
-2. Fill it in, and sign it with your own key and `signRecord` of `tools/qualification.ts`. Never give the key to an agent.
-3. Put the record into the ledger through a reviewed pull request, before the time that it names.
+2. Do the same with `setup` instead of `approval` for the manifest of the token and the rate policy. Look up the token id at Cloudflare, and never enter the token itself. Sign the manifest with `signManifest`.
+3. Fill in the approval, and sign it with your own key and `signRecord` of `tools/qualification.ts`. Never give the key to an agent.
+4. Put the record into the ledger through a reviewed pull request, before the time that it names.
 
 ## When to stop
 
@@ -93,7 +95,7 @@ The first read of each of these confirms or corrects it:
 | ai_gateway.list | permission: whether "AI Gateway Metadata Read" alone is enough; paging: no total, so the end is an empty page |
 | analytics.limits.get | permission: the API document does not name it for this path; answer: GraphQL is not in the document |
 | containers.get | plan: Needs the Workers Paid plan. |
-| containers.list | permission: the API document does not name it for this path; plan: Needs the Workers Paid plan. |
+| containers.list | plan: Needs the Workers Paid plan. |
 | d1.columns.list | answer: no type in the document for result.0.results.0.name, result.0.results.0.notnull, result.0.results.0.pk, result.0.results.0.type |
 | d1.get | permission: whether "D1 Metadata Read" alone is enough |
 | d1.indexes.list | answer: no type in the document for result.0.results.0.name, result.0.results.0.partial, result.0.results.0.unique |
