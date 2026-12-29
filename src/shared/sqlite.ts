@@ -35,6 +35,14 @@ function storageError(cause: unknown): AxalError {
   return new AxalError('STORAGE_CORRUPT', 'the file is not a readable SQLite database', { cause });
 }
 
+/** SQLite does not wait for `busy_timeout` when it changes to WAL, so of several programs that open a new file together some would fail. */
+function useWal(db: DatabaseSync): void {
+  for (let left = 500; ; left -= 1) {
+    try { db.exec('PRAGMA journal_mode = WAL'); return; } catch (cause) { if (left === 0 || storageError(cause).code !== 'STORAGE_BUSY') throw cause; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+  }
+}
+
 export function openDatabase(path: string, options: { clock: Clock; readOnly?: boolean }): Database {
   return open(path, path, options);
 }
@@ -45,7 +53,8 @@ function open(path: string, location: string, options: { clock: Clock; readOnly?
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF;');
     if (!options.readOnly) {
       if (path !== ':memory:') chmodSync(path, 0o600);
-      db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
+      useWal(db);
+      db.exec('PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
     }
     db.prepare('SELECT count(*) FROM sqlite_schema').get();
   } catch (cause) {
