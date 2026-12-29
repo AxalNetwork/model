@@ -102,14 +102,14 @@ The development profile is for practice. It never passes, whatever the result.
 | d1 sql | 40 | 5 | 5 | 8 | 0 | 70 % | None | Yes |
 | agent orchestration | 40 | 5 | 5 | 8 | 0 | 70 % | None | Yes |
 | mcp tools | 40 | 5 | 5 | 8 | 0 | 70 % | None | Yes |
-| bug diagnosis | 60 | 6 | 10 | 10 | 15 | 90 % | 98 % | **No** |
+| bug diagnosis | 60 | 6 | 10 | 10 | 15 | 90 % | 98 % | Yes |
 | security review | 60 | 8 | 15 | 10 | 15 | 90 % | None | Yes |
-| ci deployment | 60 | 6 | 10 | 10 | 15 | 90 % | 98 % | **No** |
+| ci deployment | 60 | 6 | 10 | 10 | 15 | 90 % | 98 % | Yes |
 | venture workflow | 60 | 6 | 10 | 10 | 15 | 95 % | 98 % | **No** |
 | cloudflare infrastructure | 60 | 6 | 10 | 10 | 15 | 95 % | 98 % | **No** |
 | engineering planning | 60 | 6 | 10 | 10 | 15 | 85 % | 98 % | **No** |
-| venture research | 60 | 5 | 10 | 10 | 15 | 95 % | 98 % | **No** |
-| investor intelligence | 60 | 5 | 10 | 10 | 15 | 95 % | 98 % | **No** |
-| venture operations | 60 | 5 | 10 | 10 | 15 | 95 % | 98 % | **No** |
+| venture research | 60 | 5 | 10 | 10 | 15 | 95 % | 98 % | Yes |
+| investor intelligence | 60 | 5 | 10 | 10 | 15 | 95 % | 98 % | Yes |
+| venture operations | 60 | 5 | 10 | 10 | 15 | 95 % | 98 % | Yes |
 
 Without a grader that reaches the report, no result of that work can pass. That is the next thing to build for it, and it needs no model.
