@@ -76,6 +76,8 @@ for p99.
 ## Limits
 
 - `Pacer` smooths load. It forgets its state on restart and is not a spending limit.
+- Every call reads the whole history of its task from the file. A digest is calculated again only for a row that differs from
+  the one that was checked before, so an edit is found at the next call, also in a program that has been running for long.
 - The hash chain finds edits and gaps. It cannot show that the end was cut off, or that somebody rebuilt
   the whole file. Store the `head` from `verify()` elsewhere.
 - A provider can charge more than an estimate. The ledger then stops the task, but cannot undo the charge.

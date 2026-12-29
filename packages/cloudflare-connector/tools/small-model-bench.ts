@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import type { Connector } from '../architecture/types.ts';
 import { McpSession, type McpOptions } from '../mcp/server.ts';
-import { functionTools, toolName, toolsOf, type ToolChoice } from '../mcp/tools.ts';
+import { functionTools, TASKS, toolName, toolsOf, type Task, type ToolChoice } from '../mcp/tools.ts';
 import { ConnectorWorld, registry } from '../testing/world.ts';
 
 type Label = { kind: string; family: string; want: { tool: string }[] };
@@ -22,15 +22,16 @@ export const questionsOf = (labels: readonly Label[]): { standing: Question[]; e
   return { standing: all.filter((q) => !EXACT.has(q.tool)), exact: all.filter((q) => EXACT.has(q.tool)).length };
 };
 const META = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28', 'io.modelcontextprotocol/clientCapabilities': {} };
-type Setting = { name: string; maxBytes?: number; choice?: ToolChoice; /** A profile holds the tools that the questions of one family need. */ profile?: true; way?: 'functions' };
+type Setting = { name: string; maxBytes?: number; choice?: ToolChoice; /** Made from the labels: the tools that the questions of one family need. No host can know them, so this is a bound and not a way to offer tools. */ profile?: true; way?: 'functions' };
 const SETTINGS: readonly Setting[] = [
   { name: 'whole list' },
   { name: 'pages of 16 kB', maxBytes: 16_000 },
   { name: 'pages of 8 kB', maxBytes: 8000 },
+  { name: 'short output schemas', choice: { outputSchemas: 'compact' } },
   { name: 'no output schemas', choice: { outputSchemas: false } },
   { name: 'no output schemas, pages of 8 kB', choice: { outputSchemas: false }, maxBytes: 8000 },
-  { name: 'task profile, no output schemas', choice: { outputSchemas: false }, profile: true },
-  { name: 'task profile, function tools', profile: true, way: 'functions' },
+  { name: 'upper bound: only the right tools, no output schemas', choice: { outputSchemas: false }, profile: true },
+  { name: 'upper bound: only the right tools, function tools', profile: true, way: 'functions' },
 ];
 export type Cost = {
   name: string;
@@ -51,7 +52,7 @@ export type Cost = {
 type Page = { names: string[]; bytes: number; ms: number };
 type Rpc = { result?: { tools: { name: string }[]; nextCursor?: string }; error?: unknown };
 
-async function pagesOf(connector: Connector, options: McpOptions, change?: () => void): Promise<{ pages: Page[]; requests: number }> {
+export async function pagesOf(connector: Connector, options: McpOptions, change?: () => void): Promise<{ pages: Page[]; requests: number }> {
   const session = new McpSession(connector, options);
   let pages: Page[] = [], requests = 0, cursor: string | undefined;
   const start = performance.now();
@@ -99,6 +100,12 @@ export async function costs(labels: readonly Label[]): Promise<Cost[]> {
   }
   return out;
 }
+/** What each task takes, in the three forms of its tools. */
+export function taskTable(): string {
+  const { connector } = new ConnectorWorld().connect(), size = (choice: ToolChoice): number => Buffer.byteLength(JSON.stringify(toolsOf(connector, choice)));
+  const row = (name: string, choice: ToolChoice): string => `| ${name} | ${toolsOf(connector, choice).length} | ${([true, 'compact', false] as const).map((outputSchemas) => n(size({ ...choice, outputSchemas }))).join(' | ')} |`;
+  return ['| Task | Tools | Bytes with output schemas | With short ones | Without |', '| --- | --- | --- | --- | --- |', ...(Object.keys(TASKS) as Task[]).map((t) => row(`\`${t}\``, { tasks: [t] })), row('all', {})].join('\n');
+}
 const n = (v: number, digits = 0): string => v.toLocaleString('en-US', { maximumFractionDigits: digits }), share = (v: number): string => `${Math.round(v * 100)}%`;
 /** JSON schemas take roughly three to four bytes for one token. That is a guess, and each model has its own tokenizer. */
 const tokens = (bytes: number): string => `${n(Math.round(bytes / 400) * 100)} to ${n(Math.round(bytes / 300) * 100)}`;
@@ -111,6 +118,6 @@ export const readLabels = (): Label[] => JSON.parse(readFileSync(new URL('../../
 
 if (import.meta.main) {
   const labels = readLabels(), { standing, exact } = questionsOf(labels), rows = await costs(labels);
-  console.log(`${standing.length} questions. ${exact} more need an approval for one exact read and are left out.\n\n${costTable(rows)}\n\nTime until the right tool, on Node ${process.versions.node}:`);
+  console.log(`${standing.length} questions. ${exact} more need an approval for one exact read and are left out.\n\n${costTable(rows)}\n\n${taskTable()}\n\nTime until the right tool, on Node ${process.versions.node}:`);
   for (const r of rows) console.log(`${r.name}: ${r.msMean.toFixed(0)} ms`);
 }

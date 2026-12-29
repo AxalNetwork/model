@@ -16,11 +16,15 @@ const norm = (t: string) => { const s = stem(t); return s.length > 4 && s.endsWi
 /** Compared with normalised words, so it holds the normalised form too: "does" becomes "doe", "where" becomes "wher". */
 const STOP = new Set(STOP_WORDS.flatMap((w) => [w, norm(w)]));
 
+/** A word that has parts: `snake_case`, `camelCase`, `D1Database`, `HTTPServer`. */
+const PARTS = /_|[\p{Ll}\p{N}]\p{Lu}|\p{Lu}\p{Lu}\p{Ll}/u;
 /** Every word, and for an identifier the whole of it plus its parts. */
 export function tokens(text: string): string[] {
   const out: string[] = [];
   for (const m of text.normalize('NFKC').matchAll(/[\p{L}\p{N}]+(?:_[\p{L}\p{N}]+)*/gu)) {
     const word = m[0];
+    // Most words are one part. Asking first saves two replacements for each of them.
+    if (!PARTS.test(word)) { out.push(norm(word.toLowerCase())); continue; }
     const parts = word.split('_').flatMap((p) => p.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, '$1 $2').replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2').split(' '));
     if (parts.length > 1) out.push(word.replace(/_/g, '').toLowerCase());
     for (const p of parts) out.push(norm(p.toLowerCase()));

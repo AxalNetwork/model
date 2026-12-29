@@ -11,11 +11,22 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    parses it, and checks the right again before handing anything on.
 2. Markdown is cited by line, DOCX and Google Docs by heading and paragraph, PDF by page, and sheets by
    range. A file that cannot be read with certainty is quarantined: encryption, undecided tracked changes,
-   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning.
+   fonts without a character map, or any damage. Hidden, clipped, tiny and off-page text is dropped with a warning,
+   and so is struck out text in DOCX and Google Docs. There, a formula or a sign without a text leaves a `�` in its place. Pictures, headers, footers and
+   footnotes are not indexed. The import counts each of these under `warnings`.
    A PDF page whose visible text is in doubt is held back, see [Held pages](#held-pages).
+   Rows of a table in DOCX and Google Docs also carry the number of the table and the row, such as `Fees ¶2-7 (table 1 rows 1-6)`.
+   A long table is cut into passages. One that begins inside the table has the column names in its heading, if the file marks the header row.
+   The passage and the quote are chosen by the row that holds most of the question, not by words spread over several rows. A tab of a sheet, or a CSV file, counts as one table.
 3. Code is cut along its structure: a route, function, table, job or React element with its comment is one passage and carries its name.
    Elements are named by their label, path or heading, workflow files by their workflow, and TOML sections by their queue or binding.
 4. `EvidenceStore` keeps chunks, an SQLite FTS5 index, optional vectors and cached answers in one local file.
+   An answer that used a code graph is kept for that very graph: repository, commit, manifest, indexer version and digest. If the graph does not give all of them, nothing is kept.
+   A graph for another commit, one that cannot be read, and one that is replaced while a question runs are refused, with or without a kept answer.
+
+5. Excel content is read as the sheet shows it: a date as `2025-06-04`, a share as `7.25%`, an amount with its currency or unit, `TRUE` or `FALSE`. A number keeps all
+   its digits. Struck out cells and formats that show nothing are dropped with a warning. `number_format_unclear` counts formats whose currency or date the file does
+   not name, or that choose by a rule of their own. The register is read with its stored numbers instead, because reviews are signed over its rows.
 
 ## Path of a question
 
@@ -33,8 +44,8 @@ cannot answer. This implements [issue #9](https://github.com/AxalNetwork/model/i
    words of the question that no source uses. Documents have a certainty and a floor (0.6) of their own. A question for an amount is not answered by a passage without one.
 6. Conflicting documents cause a refusal that shows both. That includes two that give different amounts for what was asked. Code at the pinned commit outranks a document. Only a
    fresh observation can say what is running.
-7. An answer carries a note if a cited document was last checked more than 180 days ago, or names a code file that is not in the
-   pinned commit.
+7. An answer carries a note if a cited document was last checked more than 180 days ago.
+   Another note tells if it names a code file that is not in the pinned commit, or that could not be checked (see [below](#is-a-file-missing)).
 8. Just before release, every quoted passage is read again under the rights of that moment.
 
 A refusal is worded the same whether evidence is hidden or absent. Withdrawals block reads at once;
@@ -180,6 +191,22 @@ Tried on development questions and left out, because cross-validation showed no 
 Single failures that were looked at: `a35` quotes a document that names the right module, and its label lists other places. In `a38` the quotation reaches its
 length limit three lines before the answer. `a39` finds the place and is not sure enough. `dq13` quotes the table row next to the right one.
 
+## Is a file missing
+
+- **Is there code that this reader may see?** `hasCode` goes through the files of the commit one by one and stops at the first that is allowed. Up to
+  27 December 2026 it looked at 50 files only, so a reader could be told that there is none although a later file was open to them.
+- **Is this path missing?** `codePath` says `present`, `missing` or `unknown`. `missing` needs three things: the index holds the full list of files of
+  that commit, no filter applies, and this reader may see every indexed file of it. `index-code` stores the list, also the names that
+  `--match` leaves out. An index built before has none, so index the commit again.
+- **Everyone else gets `unknown`.** A hidden file and one that does not exist look the same, and neither note names a file.
+- The list goes when the repository is withdrawn, and when a file is removed from that commit. The note is worked out again for every answer, from the cache too.
+
+The time grows with the number of files, and memory does not: 10,001 files take well under a second. Test it with:
+
+```bash
+node --disable-warning=ExperimentalWarning --test src/retrieval/test/visibility.test.ts
+```
+
 ## Compare searches
 
 ```bash
@@ -196,6 +223,64 @@ every call, so a model stops when it ends. `gatewayDriver` runs an entry through
 through its `LocalModels`. The command itself has no real driver yet, because no model is approved. `synthetic`
 uses two stand-ins that know no meaning. A model that is not local is refused before it sees a passage. **No real model was
 measured**: no weights are approved.
+
+## Where a question goes wrong
+
+`node src/retrieval/cli.ts diagnose --db … --access … --commit … --cases cases.json` names, for every failed question, the first stage that lost
+the right passage. Its output holds ids, ranks, reasons and counts, and no question, source or quotation. For the invented studios:
+`node src/retrieval/test/venture.ts --stages [stated] [--cases]`.
+
+| Stage | What happened |
+|---|---|
+| `query` | The passage shares no word with the question, not even a related one |
+| `search` | It matched, and was not among the 150 that are ranked |
+| `ranking` | It was ranked, and another passage came first |
+| `support` | It came first, and the part that was quoted does not hold the fact |
+| `refusal` | It came first, and the question was refused |
+| `answered_anyway` | Nothing answers the question, and something was quoted |
+
+The questions in everyday words (`paraphrase` in A and B, `everyday` in C and D), with the default search:
+
+| Set | Right | query | search | ranking | support | refusal |
+|---|---|---|---|---|---|---|
+| A | 7/30 | 0 | 0 | 9 | 0 | 14 |
+| B | 0/25 | 3 | 0 | 17 | 0 | 5 |
+| C | 0/30 | 7 | 0 | 14 | 0 | 9 |
+| D | 3/32 | 2 | 0 | 21 | 0 | 6 |
+| All | 10/117 | 12 | 0 | 61 | 0 | 34 |
+
+- **Finding is not the problem.** In 95 of 107 failures the right passage was found and ranked. More synonyms can win back 12 at most.
+- **Order is.** In 61 cases a passage that shares more words stood first. Telling them apart needs meaning, which is what a local reranker is for.
+  In 29 of them the right passage is among the first five, and in 54 among the first twenty, which is what a reranker reads.
+- **Doubt is next.** In 34 cases the right passage stood first and was refused. Lowering the limit would also let wrong ones through: 14 questions that
+  nothing answers are answered already.
+- `stated` moves set A from 7 to 16 of 30, and B, C and D together from 3 to 3 of 87. It stays off.
+
+### Contradictions that are not shown
+
+17 questions of the four sets are about something on which two documents disagree. Seven are refused as a disagreement and one as a question about now,
+eight are refused as `weak_evidence`, and one is answered from one side. In six of those eight refusals both documents are among the first five passages. So the
+search finds them, and the word rules cannot tell that both statements are about the same thing. Comparing every pair of the first five passages would show one
+more, and would call five questions disputed that are not. It was left out. More readers do not help either, because they use the same rule.
+
+### Comparing searches fairly
+
+`compare` runs each arm over the same questions, index, rights, graph, filters and number of passages. It now also gives:
+
+- `expanded`: search by words with related words and nothing else, so what the fixed list of synonyms adds can be seen alone.
+- Gains and losses case by case against the default, wrong things said that the default did not say, and calls to a local model.
+- Every cell that was not measured, with the reason: `no_approved_driver`, `no_graph`, `driver_failed`, `conditions_changed`, `rights_unreadable`.
+
+A right can end by the clock alone, while the ledger stays as it was. So the sources a reader may see, the ledger, the index and the graph are
+compared before and after every arm. If anything has changed, that arm's row is thrown away, the rest is not run, the result says `comparable: false`
+and the command ends with code 3. A passage whose right ends while it is embedded leaves no vector.
+
+**Before a real local model is compared:** (1) the owner approves its licence, digest and use; (2) the host lists it in the adapter file and pins that file's digest;
+(3) the program that starts `main` passes the driver, `gatewayDriver` or `localModelsDriver`; (4) an unseen set with an independent author and reviewer
+is frozen; (5) the hardware and its memory are written down; (6) `compare` runs once, and a gain counts only with no newly unsupported answer. Until then
+`--models synthetic` shows that the path works, and nothing about quality. Trials of candidate weights are coordinated with Session 06.
+
+**To go back**, revert the change. It stores nothing new.
 
 ## Check an answer that a model wrote
 

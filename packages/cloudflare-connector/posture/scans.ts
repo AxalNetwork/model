@@ -20,7 +20,8 @@ export type Tracked = { finding: string; control: string; severity: Severity; re
 export type ScanComparison = {
   schemaVersion: 'axal.cloudflare.posture-scans/1'; zone: string; before: { report: string; readAt: string; baselineDigest: string }; after: { report: string; readAt: string; baselineDigest: string };
   sameBaseline: boolean; /** Sections with another content. A section that one scan did not read completely is in `unread`. */ changed: SectionName[]; unread: SectionName[];
-  findings: Tracked[]; counts: Partial<Record<ScanChange, number>>; digest: string;
+  findings: Tracked[];
+  /** Problems that were accepted before. An acceptance that ends says nothing about the problem, so `not_answered` stays open. */ acceptances: { control: string; resource: string; now: 'accepted' | 'open' | 'gone' | 'not_answered' | 'not_comparable' }[]; counts: Partial<Record<ScanChange, number>>; digest: string;
 };
 const RANK: Record<Severity, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 type Seen = { control: string; resource: string };
@@ -45,8 +46,11 @@ export function compareScans(before: PostureReport, after: PostureReport): ScanC
     const next: Tracked['next'] = change === 'gone' ? 'prove_the_fix' : change === 'not_answered' || change === 'not_comparable' ? 'read_again' : change === 'hidden_by_baseline' ? 'ask_the_owner' : change === 'risk_accepted' ? 'none' : f.standing === 'verified' ? 'plan' : 'read_again';
     return { finding: f.id, control: f.control, severity: f.severity, resource: f.resource, change, next, reads: readsOf(f.control) };
   }).sort((a, b) => RANK[a.severity] - RANK[b.severity] || (a.finding < b.finding ? -1 : 1));
+  const acceptances = [...new Map(before.exceptions.map((e) => [`${e.control} ${e.resource}`, e])).entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, { control, resource }]): ScanComparison['acceptances'][number] => ({
+    control, resource, now: after.findings.some((f) => f.control === control && f.resource === resource) ? 'open' : accepted(after, { control, resource }) ? 'accepted' : !looked(after, control) ? 'not_answered' : sameBaseline ? 'gone' : 'not_comparable',
+  }));
   const counts: ScanComparison['counts'] = {}; for (const f of findings) counts[f.change] = (counts[f.change] ?? 0) + 1;
   const side = (r: PostureReport) => ({ report: digestOf(r), readAt: r.readAt, baselineDigest: r.baselineDigest });
-  const body = { schemaVersion: 'axal.cloudflare.posture-scans/1' as const, zone: before.zone, before: side(before), after: side(after), sameBaseline, changed, unread, findings, counts };
+  const body = { schemaVersion: 'axal.cloudflare.posture-scans/1' as const, zone: before.zone, before: side(before), after: side(after), sameBaseline, changed, unread, findings, acceptances, counts };
   return { ...body, digest: digestOf(body) };
 }

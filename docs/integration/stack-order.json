@@ -1,0 +1,27 @@
+{
+  "schemaVersion": "axal.integration-order/1",
+  "batches": [
+    { "id": "foundation", "title": "1. Admission, model memory and this tool", "pulls": [240, 146, 197, 187] },
+    { "id": "candidate", "title": "2. The way to a first measured model", "pulls": [227, 238, 248, 249, 263, 245, 250] },
+    { "id": "answers", "title": "3. Questions with cited answers", "pulls": [195, 258] },
+    { "id": "evaluation", "title": "4. Evaluation and training data", "pulls": [160, 204, 207, 230, 233, 234, 243, 251, 254, 261, 262, 265] },
+    { "id": "research", "title": "5. Research, search and memory", "pulls": [156, 180, 188, 198, 200, 202, 229, 235, 264, 267] },
+    { "id": "code", "title": "6. Code graph and workflows", "pulls": [203, 206, 241, 242, 266, 286, 287, 288, 289] },
+    { "id": "connector", "title": "7. Cloudflare connector", "pulls": [236, 237, 244, 246] },
+    { "id": "observations", "title": "8. Cloudflare inventory, posture and operations", "pulls": [247, 253, 257, 259, 260] }
+  ],
+  "keepBoth": [
+    { "path": "docs/operations/README.md", "owner": "S01", "stated": "The status comment on #1: 148, 155 and 187 each add a row" },
+    { "path": "eval/spec/index.ts", "owner": "S06", "stated": "The packet of S06 on #1, 28 December 2026: both sides only add lines, and both are kept" }
+  ],
+  "heldOut": [
+    { "pull": 286, "head": "c1c4492194c4fecb662bfbcf6e4ae15531b8d1c6", "why": "One test of schema-reference.test.ts fails on Node 24.24.0: four functions of its SQLite are not known" }
+  ],
+  "requiredTests": [
+    "security/engine.test.ts", "security/threats.test.ts", "security/vectors.test.ts",
+    "src/sandbox/judges-agree.test.ts", "src/sandbox/isolation.test.ts", "src/operations/status.test.ts",
+    "test/integration/answer-rehearsal.test.ts", "test/integration/crash.test.ts", "test/integration/handoff-claim.test.ts", "test/integration/knowledge.test.ts",
+    "test/integration/model-admission.test.ts", "test/integration/packages.test.ts", "test/integration/planner-crash.test.ts", "test/integration/restore.test.ts",
+    "test/integration/review.test.ts", "test/integration/seams.test.ts", "test/integration/stop.test.ts", "packages/cloudflare-connector/testing/boundary.test.ts"
+  ]
+}

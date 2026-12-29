@@ -27,7 +27,8 @@ that paging stays unproven. Add entries to the test account or say so in the rec
 
 - [ ] The approval is in the ledger, and its digest of the plan is the one in [Programme](programme.md).
 - [ ] `docs.ts --check` and `openapi.ts --check` pass at the commit that the receipts will name.
-- [ ] The host is set up with one token for one batch, a limit from the table, and no retry.
+- [ ] The host is set up with one token for one batch, a limit from the table, the approved rate policy, and no retry.
+- [ ] `credentials.status()` shows an active token with an end date, and `lastFailure` is `null`.
 - [ ] `preflight` shows only the operations of the batch as ready.
 - [ ] Private storage for the evidence exists. It is not this repository.
 - [ ] A random key of 32 bytes for the stand-ins exists. Destroy it after the validation.
@@ -70,7 +71,7 @@ Nothing may be found, and the receipt says `denied` with 0 requests.
 | You see | Look at | Do |
 | --- | --- | --- |
 | `NOT_AVAILABLE` | `preflight` | It names the missing grant, permission or resource. Nothing was sent |
-| `CREDENTIAL_UNAVAILABLE` | `credentials.status()` | The lease is missing. After a failed check, wait up to a minute |
+| `CREDENTIAL_UNAVAILABLE` | `lastFailure` in `credentials.status()` | Do what the [table of reasons](operator-guide.md#credentials-that-fail-or-end) says. After a failed check, wait until `nextCheckAt` |
 | `PROVIDER_AUTH` | the permission in the programme | Record a failure. Do not add a permission without the owner |
 | `NOT_ENTITLED` | the plan of the test account | Record a failure. The plan is a decision of the owner |
 | `RATE_LIMITED` | `retryAfterMs` | Wait. Other clients of the account count too. The repetition has to fit into the limit |

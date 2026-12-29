@@ -1,6 +1,6 @@
 {
  "interfaceVersion": "4.0.0",
- "digest": "sha256:b0ae7a9761deaf06148b93953e7c22a7a3421207a4e0bf64c676d5a46d68a91e",
+ "digest": "sha256:67a666d39473c0d735dade5ba1e38f8ddd3edcb70e33c0c840a053370378ef66",
  "batches": [
   {
    "id": "client-account-settings-read",
@@ -1211,9 +1211,9 @@
   },
   {
    "operation": "containers.list",
-   "operationDigest": "sha256:bc737968ae37ed567e5839edf1033c5d7dd11a2a2033af18ba265680782d5860",
+   "operationDigest": "sha256:21e5ff2684223381fdc8aa6308aa5da336d6509b57f0b225a4cd55c85565a269",
    "tool": "cloudflare_containers_list",
-   "toolPin": "sha256:f6eace1c12e4dd6ee9fa8f919e8eb8ba10eba677a524fe08ae73511f81c83507",
+   "toolPin": "sha256:d05c72002f7da6fecfeffcb6900fcaf23a45df7094e1a021031b4a8426ad70f9",
    "audience": "client",
    "batch": "client-workers-containers-read",
    "request": {
@@ -1238,7 +1238,7 @@
     "accepted": [
      "Workers Containers Read"
     ],
-    "basis": "sibling"
+    "basis": "openapi"
    },
    "expected": {
     "status": 200,
@@ -1299,13 +1299,11 @@
    },
    "checks": [
     "The credential holds only \"Workers Containers Read\", and the read works. Without it the answer is `PROVIDER_AUTH` or `NOT_ENTITLED`.",
-    "The permission is confirmed. The OpenAPI document does not name it for this path.",
     "Two pages with the smallest size (1) together equal one large page. Record if the account has too few resources to show it.",
     "A resource outside the profile stays invisible, and only the count `withheld` in the audit shows it.",
     "The account id in the answer is the one of the target."
    ],
    "open": [
-    "permission: the API document does not name it for this path",
     "plan: Needs the Workers Paid plan."
    ],
    "redaction": {
