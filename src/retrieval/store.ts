@@ -228,9 +228,11 @@ export class EvidenceStore {
       if (!batch.length) continue;
       const vs = await e.embed(batch.map((r) => r.text as string));
       if (vs.length !== batch.length || vs.some((v) => v.length !== e.dims)) throw new RetrievalError('embedder returned the wrong shape');
-      // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector.
-      this.#tx(() => batch.forEach((r, k) => { const v = unit(vs[k]!); this.#db.prepare('INSERT INTO vector SELECT id, ?, ? FROM chunk WHERE id=? AND text=?').run(e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength), r.id as number, r.text as string); }));
-      done += batch.length;
+      // Rows removed while the model ran are skipped, so a revoked passage does not come back as a vector. The same goes for a right that ran out meanwhile.
+      const after = read(), still = new Map<string, boolean>();
+      this.assertCurrent(after.ledger);
+      this.#tx(() => batch.forEach((r, k) => { if (!this.#mayHold(r as never, after.ledger, after.now, still)) return; const v = unit(vs[k]!); this.#db.prepare('INSERT INTO vector SELECT id, ?, ? FROM chunk WHERE id=? AND text=?').run(e.model, new Uint8Array(v.buffer, v.byteOffset, v.byteLength), r.id as number, r.text as string); }));
+      done += batch.filter((r) => this.#mayHold(r as never, after.ledger, after.now, still)).length;
     }
     return done;
   }
@@ -279,6 +281,15 @@ export class EvidenceStore {
     if (!memo.has(k)) memo.set(k, evaluateRights(this.#decisions(s.rights_key as string), f.ledger, { sourceKey: s.rights_key as string, revision: s.revision as string, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed);
     // A withdrawal can also name bytes, which differ from file to file under one key.
     return memo.get(k) && !isRevoked(f.ledger, { sourceKey: s.rights_key as string, contentDigest: s.digest as string, use: 'retrieval' }) ? 'allowed' : 'withheld';
+  }
+  /**
+   * What this reader may see at this moment, as one digest. A right can end by the clock alone, with no new entry in the ledger and no
+   * change to the index, so two runs under one ledger can still have searched different sources.
+   */
+  view(f: Filter): string {
+    this.assertCurrent(f.ledger);
+    const now = utcMs(f.now), memo = new Map<string, boolean>(), held = this.#suspended();
+    return digestOf(this.#db.prepare('SELECT source_id, rights_key, lane, scope, revision, digest, observed_at FROM source ORDER BY source_id, revision, lane').all().filter((s) => this.#gate(s, f, now, memo, held) === 'allowed').map((s) => [s.source_id, s.lane, s.revision, s.digest]));
   }
   /** Decides which sources this reader may see now. Ranking never touches anything else. */
   #authorize(f: Filter): { allowed: number; withheld: number } {

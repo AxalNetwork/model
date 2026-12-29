@@ -44,6 +44,7 @@ npm run check
 | A better method for documents than the default (**new**) | **Not shown**: 29/70 against 27/70 on set D, 9 questions better and 8 worse | The same section. The default stays |
 | Interface for a local model that compares meaning, with the word rules as fallback (**new**) | Met on synthetic data. **No model approved** | `meaning.test.ts`, `cli.test.ts` |
 | Code questions, development set (**new**) | **Not met**: 61/97 citations (63%), 54/166 answered, 38/44 refused | Unchanged from before. Not a qualification |
+| Every failed question is explained by stage, and a comparison whose rights changed midway does not count (**new**) | Met on synthetic data. No real model was measured | `src/retrieval/test/stages.test.ts`, [#134](https://github.com/AxalNetwork/model/issues/134) |
 | A fresh independent set | **Open** | Needs other authors and a reviewer |
 | Embedding, reranking and judging models compared | **Unavailable** | No approved weights. Interfaces and stand-ins only |
 
