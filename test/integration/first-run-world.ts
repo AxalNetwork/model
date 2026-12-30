@@ -16,7 +16,7 @@ import { ANSWERS } from '../../bench/models/synthetic.ts';
 import { prepareMeasurement } from '../../bench/qualification/prepare.ts';
 import { candidate, CARD, FILES, PACK, SHA, THREE } from '../../eval/specialty/test/candidate.support.ts';
 import { readTree } from '../../eval/spec/calibration/cases.ts';
-import { corpus, readPin } from '../../eval/spec/test/corpus.ts';
+import { corpus, freshDevelopment, readPin } from '../../eval/spec/test/corpus.ts';
 import { perfectTrial } from '../../eval/spec/verify-pack.ts';
 import { loadGates, profileDigest, profileFor, type SourceReader } from '../../eval/spec/index.ts';
 import { inspectPack, INTAKE_ROLES } from '../../eval/holdout/index.ts';
@@ -65,7 +65,7 @@ export class FirstRunWorld {
     this.settings = { ...this.settings, plan: { ...(this.settings['plan'] as object), repeats: 3 }, request: { ...(this.settings['request'] as object), sealed: { pack: made.manifest.packCommitment, protocol: digestOf('protocol') } } }; this.put('host', 'host.json', this.settings);
     this.put('grader', 'grader.json', { ...JSON.parse(readText(join(this.graderHome, 'grader.json'))) as object, split: 'qualification', profileId: profile.id });
     this.signGates();
-    const roles = { author: 'system:publisher-1', custodian: 'tool:test-runner', reviewer: 'agent:reviewer-1' } as const, seen = inspectPack({ project: 'studioos-engineering', profile, manifest: made.manifest, pack: made.pack, classes: made.classes, roles, known: [], used: [], development: null, read: readPin, readable: [], clock: w.clock });
+    const roles = { author: 'system:publisher-1', custodian: 'tool:test-runner', reviewer: 'agent:reviewer-1' } as const, seen = inspectPack({ project: 'studioos-engineering', profile, manifest: made.manifest, pack: made.pack, classes: made.classes, roles, known: [], used: [], ...freshDevelopment(), read: readPin, readable: [], clock: w.clock });
     if (!seen.statement) throw new Error(JSON.stringify(seen));
     this.put('host', 'manifest.json', made.manifest);
     this.put('host', 'intake.json', { statement: seen.statement, attestations: Object.fromEntries(INTAKE_ROLES.map((r) => [r, w.sign(roles[r], 'review', digestOf(seen.statement))])) });

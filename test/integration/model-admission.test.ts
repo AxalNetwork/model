@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { deriveId, digestOf, linkTo, ManualClock, openDatabase, RecordStore, type Sha256Digest } from '#shared';
+import { reviewedProfileFixture } from '../../bench/qualification/test/support.ts';
 import { statementDigest, type QualificationDecision, type ReadinessInput, type ResultRef, type ResultReview } from '../../bench/qualification/index.ts';
 import { withdrawnAuthority } from '../../security/index.ts';
 import { directoryDocument, POLICY, PROJECT, World } from '../../security/testing.ts';
@@ -14,7 +15,7 @@ import { InferenceGateway, SyntheticModel, type GatewayRequest, type ModelRegist
 import { card } from '../../src/inference/test/support.ts';
 import { BudgetLedger } from '../../src/ledger/index.ts';
 import { createSnapshot, ModelAdmission, restoreSnapshot, STATE_FILE, type ModelEvidence } from '../../src/operations/index.ts';
-import { AdmissionWorld, localEntry, PACK, TIER } from './admission-world.ts';
+import { AdmissionWorld, GATE_ID, localEntry, PACK, TIER } from './admission-world.ts';
 
 const evidenceOf = (a: AdmissionWorld): ModelEvidence => ({ readiness: structuredClone(a.evidence), signatures: a.signatures });
 const eligible = (r: ModelRegistry, a: AdmissionWorld): boolean => r.latest(a.entry.id, 'planning', TIER, 'codebase_reasoning')?.verdict === 'qualified' && r.get(a.entry.id) !== undefined;
@@ -78,6 +79,9 @@ test('hardware, runtime, rights, gates and the sealed set are facts of the host,
     ['another class of machine', { admission: { hardwareTier: 'small-24' } }, 'OTHER_HARDWARE'],
     ['another runtime', { result: { runtime: { name: 'mlx-lm', version: '0.9.0' } } }, 'OTHER_RUNTIME'],
     ['another right to use it', { result: { rights: { decisionId: 'dec_other', expiresAt: null } } }, 'OTHER_RIGHTS'],
+    ['no signed gates', { admission: { signedGates: [] } }, 'GATES_NOT_APPROVED'],
+    ['changed critical policy', { result: { criticalEvidence: { policy: digestOf('other policy'), evidence: digestOf('fixture') } } }, 'CRITICAL_EVIDENCE_MISSING'],
+    ['a run begun before the gate signature', { result: { gateProfile: reviewedProfileFixture('codebase_reasoning', '2026-12-22T00:00:00.000Z').gateProfile } }, 'GATES_NOT_APPROVED'],
     ['newer gates', { admission: { gatesRevision: 2 }, edit: (x) => { x.gatesRevision = 1; } }, 'GATES_CHANGED'],
     ['a sealed set that only the file accepts', { admission: { acceptedPacks: [] }, edit: (x) => { x.packs = [{ digest: PACK, state: 'accepted' }]; } }, 'PACK_NOT_ACCEPTED'],
     ['a sealed set that was used up', { edit: (x) => { x.packs = [{ digest: PACK, state: 'spent' }]; } }, 'PACK_SPENT'],
@@ -119,6 +123,7 @@ test('each withdrawal counts at the next read, in this view and in one that was 
     ['the decision', ({ m }) => { m.withdraw('dec_use1'); }],
     ['the model', ({ a, m }) => { m.withdraw(digestOf(a.entry)); }],
     ['the decision, by the engine', ({ a }) => { assert.ok(a.w.revoke({ type: 'decision', id: 'dec_use1' }).ok); }],
+    ['the gate approval', ({ a }) => { assert.ok(a.w.revoke({ type: 'decision', id: GATE_ID }).ok); }],
     ['the reviewer', ({ a }) => { assert.ok(a.w.revoke({ type: 'principal', id: 'agent:reviewer-1' }).ok); }],
     ['who pinned it', ({ a }) => { assert.ok(a.w.revoke({ type: 'principal', id: 'human:approver-1' }).ok); }],
     ['a stop of the project', ({ a }) => { assert.ok(a.w.revoke({ type: 'project', id: PROJECT }, 'agent:reader-1').ok); }],

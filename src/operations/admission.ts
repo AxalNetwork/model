@@ -1,8 +1,9 @@
 import { AxalError, digestOf, nowUtc, type Clock, type Database, type Sha256Digest } from '#shared';
 import {
-  authorityRefusal, parseReadiness, readiness, resultDigest, statementDigest,
-  type QualificationDecision, type ReadinessInput, type ResultRef, type ResultReview, type SignedStatements,
+  authorityRefusal, gateRefusal, parseReadiness, readiness, resultDigest, statementDigest,
+  type QualificationDecision, type ReadinessInput, type ResultRef, type ResultReview, type SignedStatements, type SignedGates,
 } from '../../bench/qualification/index.ts';
+import { loadProfiles, profileDigest } from '../../eval/spec/index.ts';
 import type { PolicyEngine } from '../../security/index.ts';
 import { assertModelEntry, ModelRegistry, SPECIALTY_RULES, type ModelEntry, type Qualification, type Specialty, type TaskClass } from '../inference/index.ts';
 import type { ModelPins } from './models.ts';
@@ -18,6 +19,8 @@ export type AdmissionOptions = {
   /** A class from `bench/hardware/tiers.json`. It is also the `hardwareProfile` of the gateway. */
   hardwareTier: string;
   gatesRevision: number;
+  /** Signed profile approvals supplied by the host; the result cannot approve its own gates. */
+  signedGates?: readonly SignedGates[];
   /** Digests of the sealed sets that somebody independent accepted. */
   acceptedPacks: readonly Sha256Digest[];
   /** Without `true` nothing is admitted, whatever the evidence says. */
@@ -58,7 +61,7 @@ export class ModelAdmission {
   constructor(db: Database, options: AdmissionOptions) {
     const entry = structuredClone(assertModelEntry(options.entry));
     if (entry.locality !== 'local') throw new AxalError('MODEL_NOT_LOCAL', 'only a local model can be admitted');
-    this.#o = { ...options, acceptedPacks: [...options.acceptedPacks] };
+    this.#o = { ...options, acceptedPacks: [...options.acceptedPacks], signedGates: structuredClone(options.signedGates ?? []) };
     this.#entry = { entry, digest: digestOf(entry) };
     this.#ledger = new RefusalLedger(db);
     this.registry = new AdmittedModels(this.#entry, () => this.#modelRefusal() === null, (specialty) => this.#assess(specialty).qualifications);
@@ -112,7 +115,15 @@ export class ModelAdmission {
     const isSigned = (kind: 'review' | 'decision', x: ResultReview | QualificationDecision): boolean => { const r = results.get(x.subject); return r !== undefined && wanted(r) && authorityRefusal(kind, x, { ...input, results: [r] }, signatures, engine) === null; };
     const holds = (kind: 'review' | 'decision', x: ResultReview | QualificationDecision): boolean =>
       isSigned(kind, x) && !gone(kind === 'review' ? (x as ResultReview).reviewId : (x as QualificationDecision).decisionId) && (kind === 'review' || !tooOld(x as QualificationDecision));
-    const report = readiness(input, { isAuthentic: holds });
+    const profiles = loadProfiles();
+    const gatesApproved = (r: ResultRef): boolean => {
+      if (!r.gateProfile) return false;
+      const profile = [...profiles.values()].find((p) => p.specialty === r.specialty &&
+        p.mode.split === 'qualification' && profileDigest(p) === r.gateProfile!.digest);
+      return profile !== undefined && (this.#o.signedGates ?? []).some((signed) =>
+        gateRefusal(profile, signed, { builder: r.producedBy, startedAt: r.gateProfile!.startedAt }, { engine, clock }) === null);
+    };
+    const report = readiness(input, { isAuthentic: holds, gatesApproved });
 
     const qualifications: Qualification[] = [];
     const byId = new Map([...results].map(([subject, r]) => [r.resultId, { subject, r }]));
