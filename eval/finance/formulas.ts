@@ -5,7 +5,7 @@
 import { add, compare, div, exact, floor, invalid, mul, ONE, sub, ZERO, type Exact } from './exact.ts';
 
 /** Changes when a formula, a convention or the rounding does. */
-export const FINANCE_FORMULAS = 'axal.finance-figures/3';
+export const FINANCE_FORMULAS = 'axal.finance-figures/4';
 const needs = (ok: boolean, why: string): void => { if (!ok) invalid(why); };
 const positive = (x: Exact): boolean => compare(x, ZERO) > 0, notNegative = (...x: Exact[]): boolean => x.every((v) => compare(v, ZERO) >= 0), whole = (x: Exact): boolean => x.d === 1n;
 const share = (part: Exact, all: Exact): Exact => { needs(positive(all), 'a share needs a total above zero'); return div(part, all); };
@@ -26,6 +26,7 @@ export function capitalAccount(o: { committed: Exact; paidIn: Exact; deployed: r
  * It is refused when the flows change their sign more than once, because then more than one rate may fit, and nothing here decides which.
  */
 export function yearlyReturnBp(flows: readonly Exact[], stepsPerYear: 1 | 4): bigint {
+  needs(stepsPerYear===1||stepsPerYear===4,'yearly return supports years or quarters');
   const signs = flows.map((f) => compare(f, ZERO)).filter((s) => s !== 0), changes = signs.filter((s, i) => i > 0 && s !== signs[i - 1]).length;
   needs(signs[0] === -1 && changes === 1, 'a return needs payments first, and one change of direction');
   const unit = lcm(flows.map((f) => f.d)), cents = flows.map((f) => (f.n * unit) / f.d), last = cents.length - 1;

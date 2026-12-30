@@ -45,7 +45,7 @@ No model has been run. Nothing here is advice about an investment.
 | `claim` | said and not shown | statement |
 
 Committed, paid-in and invested capital, realized proceeds and unrealized value are different measures. One never stands in for
-another. Only `scenario.financing` accepts a forecast. Each result lists in `basis` what it rests on.
+another. Forecast inputs are accepted by `scenario.financing` and `cash.bridge.forecast`. Each result lists in `basis` what it rests on.
 
 ## What stops a calculation
 
@@ -155,3 +155,32 @@ requires Linux `/proc`; this run used macOS. Four isolated-copy defects were
 caught by targeted assertions: lost investor residual, ideal interest presented
 as issued ownership, fractional runway periods, and absent memo framing.
 The implementation worktree stayed intact during those defect controls.
+
+
+## Monthly cash and financial scenarios (#322, #220)
+
+Formula version 4 adds `cash.bridge.actual` and `cash.bridge.forecast`, explicit
+`fundingInflow` rows and monthly steps. Actual bridges require booked opening
+cash, complete monthly income/cost/funding rows and a matching closing balance.
+Forecast bridges combine actual opening cash with explicitly forecast flows.
+Every month requires each flow role, including an explicit zero when none is
+recorded. Signed terms cannot fill a received-funding role. Period-specific
+category totals reconcile separately, with gaps and contradictions withheld.
+Years/quarters remain the only supported IRR annualization steps.
+
+Source selection now applies owner-registered authority before observation
+recency within the admissible entity/period/state group. A weaker newer number
+cannot override a stronger source. An authoritative source in another currency
+stops the calculation. The two existing cross-date currency controls now assert
+that policy explicitly. Equal-authority contradictions and explicit source
+supersession retain their checks. Real authority/currentness metadata still
+requires the approved source adapter and independent review.
+
+The 199-case archive remains immutable. Current label version 3 adds two small
+hand-calculated bridge controls, for 201 finance cases. Budget and bridge
+arithmetic live in `scenario-math.ts`; the new venture module reuses the register,
+resolver and checked-answer path. Budget allocation uses explicit weights and
+the proposed largest-remainder minor-unit convention, with a stable id tie-break.
+Exact allocation plus residual equals the owner budget. The settlement receipt
+also discloses the residual between rounded ownership percentages and 100.
+See `eval/venture/scenario/README.md` for scenario semantics and review gates.
