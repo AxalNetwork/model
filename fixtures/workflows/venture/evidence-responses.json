@@ -1,0 +1,6 @@
+[
+  {"persona":"founder","kind":"goal-snapshot","state":"present","observations":[{"id":"syn-signal-count","revision":"syn-revision","value":0}]},
+  {"persona":"investor","kind":"decision-packet","state":"present","observations":[{"id":"syn-diligence-marker","revision":"syn-revision","value":"recorded"}]},
+  {"persona":"advisor","kind":"goal-snapshot","state":"absent"},
+  {"persona":"operating-partner","kind":"decision-packet","state":"unknown"}
+]

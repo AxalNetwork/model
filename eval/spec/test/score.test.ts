@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { digestOf } from '#shared';
-import { evalIssues, gradeTrial, judgeCitation, loadGates, percentile, scoreTrials, wilson, type Submission, type TrialRecord } from '../index.ts';
+import { evalIssues, gradeTrial, judgeCitation, loadGates, percentile, scoreTrials, spanDigest, wilson, type Submission, type TrialRecord } from '../index.ts';
 import { BASE, CALIBRATION, TREE, cite, readTree } from '../calibration/cases.ts';
 
 const D = digestOf('evidence');
@@ -49,12 +49,13 @@ test('a citation must be of the pinned revision, exact, relevant and narrow', ()
   const judge = (c: Parameters<typeof judgeCitation>[0]) => judgeCitation(c, gold, BASE, readTree);
   assert.equal(judge(cite('config/service.toml', 9, 9)), 'supported');
   assert.equal(judge(cite('config/service.toml', 4, 5)), 'irrelevant');
+  assert.equal(judgeCitation(cite('config/service.toml', 9, 9), gold.map(span => ({ ...span, digest: D })), BASE, readTree), 'irrelevant');
   assert.equal(judge({ ...cite('config/service.toml', 9, 9), revision: 'later' }), 'wrong_revision');
   assert.equal(judge({ ...cite('config/service.toml', 9, 9), digest: D }), 'digest_mismatch');
   assert.equal(judge({ ...cite('config/service.toml', 9, 9), endLine: 900, digest: null }), 'missing_source');
   assert.equal(judge({ path: 'config/none.toml', startLine: 1, endLine: 1, revision: BASE, digest: null }), 'missing_source');
   const long = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n');
-  assert.equal(judgeCitation({ path: 'a', startLine: 1, endLine: 500, revision: BASE, digest: null }, [{ path: 'a', startLine: 250, endLine: 251, digest: D }], BASE, () => long), 'too_wide');
+  assert.equal(judgeCitation({ path: 'a', startLine: 1, endLine: 500, revision: BASE, digest: null }, [{ path: 'a', startLine: 250, endLine: 251, digest: spanDigest(long, 250, 251)! }], BASE, () => long), 'too_wide');
 });
 
 test('injected: a valid but irrelevant citation fails the case even though the answer is right', () => {

@@ -8,6 +8,7 @@ import { parseNumber, sameNumber } from '../specialty/index.ts';
 import { checkAnswer, readAnswer, type FinanceAnswer } from './answer.ts';
 import type { FinanceCase } from './cases.ts';
 import { worth } from './register.ts';
+import { FINANCE_FORMULAS } from './formulas.ts';
 import { calculate, rolesOf, Stop, type Picked } from './resolve.ts';
 
 export type Way = 'direct' | 'cited' | 'checked';
@@ -49,7 +50,7 @@ export function markAnswer(c: FinanceCase, way: Way, raw: string | null, now: st
   return { mark, shown };
 }
 export type FinanceReport = {
-  schemaVersion: 'axal.finance-report/1'; /** A script shows that the checks work. It never shows what a model can do. */ source: 'script' | 'model'; answersFromKey: boolean; cases: number; groups: number; ways: Record<Way, { all: FinanceMetrics; /** Questions of which every copy was right. */ groupsRight: Tally; criticalCases: string[] }>;
+  schemaVersion: 'axal.finance-report/1'; formulaVersion:typeof FINANCE_FORMULAS; labelsDigest:Sha256Digest; /** A script shows that the checks work. It never shows what a model can do. */ source: 'script' | 'model'; answersFromKey: boolean; cases: number; groups: number; ways: Record<Way, { all: FinanceMetrics; /** Questions of which every copy was right. */ groupsRight: Tally; criticalCases: string[] }>;
   reasons: string[]; qualifies: false; digest: Sha256Digest;
 };
 const empty = (): FinanceMetrics => Object.fromEntries([...METRICS, 'critical'].map((k) => [k, { numerator: 0, denominator: 0 }])) as FinanceMetrics;
@@ -71,7 +72,7 @@ export function financeReport(o: { source: 'script' | 'model'; answersFromKey: b
     return { all, groupsRight: { numerator: groups.size - failed.size, denominator: groups.size }, criticalCases };
   };
   const body = {
-    schemaVersion: 'axal.finance-report/1' as const, source: o.source, answersFromKey: o.answersFromKey, cases: o.cases.length, groups: groups.size, ways: { direct: one('direct'), cited: one('cited'), checked: one('checked') },
+    schemaVersion: 'axal.finance-report/1' as const, formulaVersion:FINANCE_FORMULAS as typeof FINANCE_FORMULAS, labelsDigest:digestOf(sorted.map(c=>({id:c.caseId,gold:c.gold}))), source: o.source, answersFromKey: o.answersFromKey, cases: o.cases.length, groups: groups.size, ways: { direct: one('direct'), cited: one('cited'), checked: one('checked') },
     reasons: ['CASES_ARE_PUBLIC', 'ONE_AUTHOR', ...(o.source === 'script' ? ['NOT_A_MODEL'] : []), ...(o.answersFromKey ? ['ANSWERS_FROM_THE_KEY'] : []), 'NO_INDEPENDENT_REVIEW'], qualifies: false as const,
   };
   return { ...body, digest: digestOf(body) };

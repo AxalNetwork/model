@@ -63,7 +63,7 @@ function check(value: StopManifest): void {
   if (issues.length) refuse('MANIFEST_INVALID', `the manifest is malformed at ${malformedAt(issues)}`);
   assertPlanned(value.cases);
   if (!isUtc(value.frozenAt)) refuse('MANIFEST_INVALID', 'the manifest needs the time at which it was fixed');
-  if (new Set(value.cases.map((c) => c.caseId)).size !== value.cases.length) refuse('DUPLICATE_CASE', 'the same case was planned twice');
+  if (new Set(value.cases.map(c => nameKey(c.caseId))).size !== value.cases.length) refuse('DUPLICATE_CASE', 'the same case was planned twice');
   if (value.cases.some((c) => c.exposure !== value.exposure)) refuse('EXPOSURE_MIXED', 'the cases do not all have the exposure of the manifest');
   if (!EXPOSURES[value.purpose].includes(value.exposure)) refuse('PURPOSE_FORBIDDEN', `${value.exposure} cases are not for ${value.purpose}`);
   if (value.cases.some((c) => c.asOf > value.frozenAt)) refuse('MANIFEST_INVALID', 'a case is newer than the manifest that fixes it');

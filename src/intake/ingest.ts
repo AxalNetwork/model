@@ -2,6 +2,7 @@ import { IntakeError } from './canonical.ts';
 import { chunkBlocks, type Chunk } from './chunk.ts';
 import { contentDigest, parseContent, type ContentReader } from './content.ts';
 import { DriveAccessError } from './drive.ts';
+import { documentChunks, segmentDocument, type DocumentIdentity, type StructuredDocument } from './document.ts';
 import { linksOf } from './links.ts';
 import { verifyManifest, type Manifest, type ManifestEntry } from './manifest.ts';
 import type { LedgerEntry } from './revocations.ts';
@@ -10,7 +11,7 @@ import { evaluateRights } from './rights.ts';
 import type { HeldPage } from './parsers/types.ts';
 import type { RightsDecision } from './types.ts';
 
-export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[]; /** The reader that made the passages, where it matters, and the pages it held back. For reviewers, never for the index text. */ parser?: string; held?: HeldPage[] };
+export type IngestedSource = { entry: ManifestEntry; contentDigest: string; chunks: Chunk[]; warnings: string[]; /** Other sources it points at. Private, like the entry. */ links: string[]; /** The reader that made the passages, where it matters, and the pages it held back. For reviewers, never for the index text. */ parser?: string; held?: HeldPage[]; /** Optional private replay artifact, carrying no additional rights. */ document?: StructuredDocument };
 export type IngestOutcome = { sourceKey: string; status: 'ingested' | 'refused' | 'quarantined'; reason: string; /** Set if no page at all could be used. */ held?: { revision: string; contentDigest: string; parser: string; pages: HeldPage[] } };
 
 class Barred extends Error {}
@@ -24,6 +25,8 @@ export async function ingest(input: {
   manifest: Manifest; decisions: RightsDecision[] | (() => RightsDecision[]); revocations: () => LedgerEntry[]; reader: ContentReader; now: () => string;
   /** Reviews that are out of force now. A source that one of them joined is refused, however new the manifest looks. */ withdrawnReviews?: () => ReadonlySet<string>;
   /** Reads these sources only. */ only?: ReadonlySet<string>;
+  /** Opt-in structured segmentation for offline evaluation. Default parsing/chunking is unchanged. */
+  experimentalDocument?: (entry: ManifestEntry) => Omit<DocumentIdentity, 'sourceKey' | 'revision'>;
 }): Promise<{ sources: IngestedSource[]; outcomes: IngestOutcome[] }> {
   verifyManifest(input.manifest);
   const sources: IngestedSource[] = [], outcomes: IngestOutcome[] = [];
@@ -52,15 +55,16 @@ export async function ingest(input: {
       if (c.mimeType !== entry.mimeType) { end('quarantined', 'type_changed'); continue; }
       const digest = contentDigest(c.body);
       if (entry.contentDigest !== null && digest !== entry.contentDigest) { end('quarantined', 'digest_mismatch'); continue; }
-      const parsed = parseContent(c);
+      const document = input.experimentalDocument ? segmentDocument(c, { ...input.experimentalDocument(entry), sourceKey: entry.sourceKey, revision: entry.revision }) : undefined;
+      const parsed = document ? { blocks: document.spans.map((s) => ({ text: s.text, heading: s.heading, locator: s.locator })), warnings: document.warnings, ...(document.parser ? { parser: document.parser, held: document.heldPages } : {}) } : parseContent(c);
       if (!parsed.blocks.length) {
-        end('quarantined', parsed.held?.length ? 'no_verified_page' : 'no_text');
+        end('quarantined', parsed.held?.length ? 'no_verified_page' : document ? 'no_verified_span' : 'no_text');
         if (parsed.held?.length) outcomes.at(-1)!.held = { revision: entry.revision, contentDigest: digest, parser: parsed.parser!, pages: parsed.held };
         continue;
       }
       const after = mayIndex(entry, digest);
       if (!after.allowed) { end('refused', `rights_${after.reason}`); continue; }
-      sources.push({ entry, contentDigest: digest, chunks: chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed), ...(parsed.parser ? { parser: parsed.parser, held: parsed.held ?? [] } : {}) });
+      sources.push({ entry, contentDigest: digest, chunks: document ? documentChunks(document, 'rows') : chunkBlocks(parsed.blocks, { sourceKey: entry.sourceKey, revision: entry.revision }), warnings: parsed.warnings, links: linksOf(c, parsed), ...(parsed.parser ? { parser: parsed.parser, held: parsed.held ?? [] } : {}), ...(document ? { document } : {}) });
       end('ingested', parsed.warnings.length ? 'with_warnings' : 'clean');
     } catch (e) {
       if (e instanceof Barred) { end('refused', e.message); continue; }

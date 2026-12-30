@@ -1,0 +1,788 @@
+{
+  "schemaVersion": "synthetic-diligence-pack/1",
+  "documents": [
+    {
+      "sourceKey": "pack-financial",
+      "file": "financial.md",
+      "mimeType": "text/markdown",
+      "revision": "r1",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-budget",
+      "file": "budgets.csv",
+      "mimeType": "text/csv",
+      "revision": "r1",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-memo",
+      "file": "memo.md",
+      "mimeType": "text/markdown",
+      "revision": "r1",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-deck",
+      "file": "deck.md",
+      "mimeType": "text/markdown",
+      "revision": "r1",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-contract",
+      "file": "contract.md",
+      "mimeType": "text/markdown",
+      "revision": "r1",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-transcript",
+      "file": "transcript.md",
+      "mimeType": "text/markdown",
+      "revision": "r1",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-revision-draft-1",
+      "file": "draft-1.md",
+      "mimeType": "text/markdown",
+      "revision": "draft-1",
+      "project": "venture-test",
+      "effectiveState": "draft",
+      "supersedes": null
+    },
+    {
+      "sourceKey": "pack-revision-final-2",
+      "file": "final-2.md",
+      "mimeType": "text/markdown",
+      "revision": "final-2",
+      "project": "venture-test",
+      "effectiveState": "final",
+      "supersedes": "draft-1"
+    }
+  ],
+  "queries": [
+    {
+      "id": "md-1",
+      "question": "Venture-001 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-001 | 2026-Q3 | USD thousands | Revenue estimate | 1017 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-001",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "1017"
+      ]
+    },
+    {
+      "id": "md-9",
+      "question": "Venture-009 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-009 | 2026-Q3 | USD thousands | Revenue estimate | 1153 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-009",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "1153"
+      ]
+    },
+    {
+      "id": "md-20",
+      "question": "Venture-020 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-020 | 2026-Q3 | USD thousands | Revenue estimate | 1340 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-020",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "1340"
+      ]
+    },
+    {
+      "id": "md-39",
+      "question": "Venture-039 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-039 | 2026-Q3 | USD thousands | Revenue estimate | 1663 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-039",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "1663"
+      ]
+    },
+    {
+      "id": "md-40",
+      "question": "Venture-040 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-040 | 2026-Q3 | USD thousands | Revenue estimate | 1680 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-040",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "1680"
+      ]
+    },
+    {
+      "id": "md-41",
+      "question": "Venture-041 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-041 | 2026-Q3 | USD thousands | Revenue estimate | 1697 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-041",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "1697"
+      ]
+    },
+    {
+      "id": "md-59",
+      "question": "Venture-059 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-059 | 2026-Q3 | USD thousands | Revenue estimate | 2003 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-059",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2003"
+      ]
+    },
+    {
+      "id": "md-80",
+      "question": "Venture-080 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-080 | 2026-Q3 | USD thousands | Revenue estimate | 2360 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-080",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2360"
+      ]
+    },
+    {
+      "id": "md-81",
+      "question": "Venture-081 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-081 | 2026-Q3 | USD thousands | Revenue estimate | 2377 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-081",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2377"
+      ]
+    },
+    {
+      "id": "md-99",
+      "question": "Venture-099 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-099 | 2026-Q3 | USD thousands | Revenue estimate | 2683 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-099",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2683"
+      ]
+    },
+    {
+      "id": "md-119",
+      "question": "Venture-119 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-119 | 2026-Q3 | USD thousands | Revenue estimate | 3023 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-119",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "3023"
+      ]
+    },
+    {
+      "id": "md-120",
+      "question": "Venture-120 2026-Q3 USD thousands Revenue estimate Value",
+      "expected": [
+        {
+          "sourceKey": "pack-financial",
+          "revision": "r1",
+          "quote": "| Venture-120 | 2026-Q3 | USD thousands | Revenue estimate | 3040 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-120",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "3040"
+      ]
+    },
+    {
+      "id": "csv-1",
+      "question": "Budget-001 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-001 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 2031"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-001",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2031"
+      ]
+    },
+    {
+      "id": "csv-13",
+      "question": "Budget-013 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-013 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 2403"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-013",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2403"
+      ]
+    },
+    {
+      "id": "csv-27",
+      "question": "Budget-027 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-027 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 2837"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-027",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "2837"
+      ]
+    },
+    {
+      "id": "csv-42",
+      "question": "Budget-042 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-042 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 3302"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-042",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "3302"
+      ]
+    },
+    {
+      "id": "csv-58",
+      "question": "Budget-058 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-058 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 3798"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-058",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "3798"
+      ]
+    },
+    {
+      "id": "csv-77",
+      "question": "Budget-077 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-077 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 4387"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-077",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "4387"
+      ]
+    },
+    {
+      "id": "csv-91",
+      "question": "Budget-091 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-091 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 4821"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-091",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "4821"
+      ]
+    },
+    {
+      "id": "csv-100",
+      "question": "Budget-100 Operating budget 2026-10 EUR Value",
+      "expected": [
+        {
+          "sourceKey": "pack-budget",
+          "revision": "r1",
+          "quote": "Entity: Budget-100 | Period: 2026-10 | Unit: EUR | Metric: Operating budget | Value: 5100"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-100",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "5100"
+      ]
+    },
+    {
+      "id": "memo-0",
+      "question": "Redwood investment thesis",
+      "expected": [
+        {
+          "sourceKey": "pack-memo",
+          "revision": "r1",
+          "quote": "Redwood has no independently verified customer traction."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "memo-1",
+      "question": "Redwood demand estimate",
+      "expected": [
+        {
+          "sourceKey": "pack-memo",
+          "revision": "r1",
+          "quote": "Redwood demand of 900 prospects is an unsupported founder estimate."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "memo-2",
+      "question": "Redwood evidence limitations",
+      "expected": [
+        {
+          "sourceKey": "pack-memo",
+          "revision": "r1",
+          "quote": "Redwood pilot signatures do not establish paid customer demand."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "deck-0",
+      "question": "Harbour rollout",
+      "expected": [
+        {
+          "sourceKey": "pack-deck",
+          "revision": "r1",
+          "quote": "Harbour phase two requires an owner-approved budget before contracting."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "deck-1",
+      "question": "Harbour sales funnel",
+      "expected": [
+        {
+          "sourceKey": "pack-deck",
+          "revision": "r1",
+          "quote": "Harbour has no measured conversion denominator for its sales funnel."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "deck-2",
+      "question": "Harbour competition",
+      "expected": [
+        {
+          "sourceKey": "pack-deck",
+          "revision": "r1",
+          "quote": "Harbour competitor comparisons remain unverified vendor statements."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "contract-0",
+      "question": "Cedar termination clause",
+      "expected": [
+        {
+          "sourceKey": "pack-contract",
+          "revision": "r1",
+          "quote": "Cedar termination requires 45 calendar days of written notice."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "contract-1",
+      "question": "Cedar exclusivity clause",
+      "expected": [
+        {
+          "sourceKey": "pack-contract",
+          "revision": "r1",
+          "quote": "Cedar exclusivity does not apply to pre-existing partner agreements."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "contract-2",
+      "question": "Cedar funding clause",
+      "expected": [
+        {
+          "sourceKey": "pack-contract",
+          "revision": "r1",
+          "quote": "Cedar signed commitments are conditional and are not cash received."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "transcript-0",
+      "question": "Alder customer correction",
+      "expected": [
+        {
+          "sourceKey": "pack-transcript",
+          "revision": "r1",
+          "quote": "Alder did not gain 80 paying customers. Correction: eight interviewees expressed interest; none paid."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "transcript-1",
+      "question": "Alder budget correction",
+      "expected": [
+        {
+          "sourceKey": "pack-transcript",
+          "revision": "r1",
+          "quote": "Alder budget of USD 12000 was proposed, not approved."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "transcript-2",
+      "question": "Alder next experiment",
+      "expected": [
+        {
+          "sourceKey": "pack-transcript",
+          "revision": "r1",
+          "quote": "Alder must obtain consent before conducting the next customer interview."
+        }
+      ],
+      "selection": null,
+      "noAnswer": false,
+      "expectedValues": null
+    },
+    {
+      "id": "conflicting-revisions",
+      "question": "Willow 2027-Q1 seats Planned capacity Value",
+      "expected": [
+        {
+          "sourceKey": "pack-revision-draft-1",
+          "revision": "draft-1",
+          "quote": "| Willow | 2027-Q1 | seats | Planned capacity | 900 |"
+        },
+        {
+          "sourceKey": "pack-revision-final-2",
+          "revision": "final-2",
+          "quote": "| Willow | 2027-Q1 | seats | Planned capacity | 90 |"
+        }
+      ],
+      "selection": {
+        "header": "Value",
+        "entity": "Willow",
+        "period": "2027-Q1",
+        "unit": "seats"
+      },
+      "noAnswer": false,
+      "expectedValues": [
+        "900",
+        "90"
+      ]
+    },
+    {
+      "id": "no-answer-0",
+      "question": "Venture-999 2026-Q3 USD thousands Value",
+      "expected": [],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-999",
+        "period": "2026-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": true,
+      "expectedValues": []
+    },
+    {
+      "id": "no-answer-1",
+      "question": "Venture-041 2025-Q3 USD thousands Value",
+      "expected": [],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-041",
+        "period": "2025-Q3",
+        "unit": "USD thousands"
+      },
+      "noAnswer": true,
+      "expectedValues": []
+    },
+    {
+      "id": "no-answer-2",
+      "question": "Venture-041 2026-Q3 GBP Value",
+      "expected": [],
+      "selection": {
+        "header": "Value",
+        "entity": "Venture-041",
+        "period": "2026-Q3",
+        "unit": "GBP"
+      },
+      "noAnswer": true,
+      "expectedValues": []
+    },
+    {
+      "id": "no-answer-3",
+      "question": "Budget-999 2026-10 EUR Value",
+      "expected": [],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-999",
+        "period": "2026-10",
+        "unit": "EUR"
+      },
+      "noAnswer": true,
+      "expectedValues": []
+    },
+    {
+      "id": "no-answer-4",
+      "question": "Budget-013 2025-10 EUR Value",
+      "expected": [],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-013",
+        "period": "2025-10",
+        "unit": "EUR"
+      },
+      "noAnswer": true,
+      "expectedValues": []
+    },
+    {
+      "id": "no-answer-5",
+      "question": "Budget-013 2026-10 USD Value",
+      "expected": [],
+      "selection": {
+        "header": "Value",
+        "entity": "Budget-013",
+        "period": "2026-10",
+        "unit": "USD"
+      },
+      "noAnswer": true,
+      "expectedValues": []
+    }
+  ],
+  "authorship": "author-written public development fixtures; no independent labels",
+  "semanticRerank": "not_run_no_approved_model",
+  "relationships": [
+    [
+      {
+        "sourceKey": "pack-revision-draft-1",
+        "revision": "draft-1",
+        "quote": "| Willow | 2027-Q1 | seats | Planned capacity | 900 |"
+      },
+      {
+        "sourceKey": "pack-revision-final-2",
+        "revision": "final-2",
+        "quote": "| Willow | 2027-Q1 | seats | Planned capacity | 90 |"
+      }
+    ]
+  ]
+}

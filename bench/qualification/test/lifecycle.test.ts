@@ -1,3 +1,4 @@
+import { reviewedProfileFixture } from './support.ts';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,6 +14,7 @@ const D = (x: string) => digestOf(x), OLD = '2026-12-01T00:00:00.000Z', NOW = '2
 const setup: Setup = { specialty: 'codebase_reasoning', model: { ...candidate, source: { repository: 'a/b', revision: '1', baseRepository: 'a/c', baseRevision: '2' } }, hardwareTier: 'm5-pro-64', instructions: D('i'), answerForm: D('f'), grader: D('g'), gates: D('p'), pack: D('s') };
 const run = (id: string, over: Partial<ResultRef> = {}): ResultRef => ({
   resultId: id, modelId: 'small', modelDigest: D('small'), runtime: { name: 'llama.cpp', version: '1' }, hardwareTier: 'm5-pro-64', specialty: 'codebase_reasoning', split: 'qualification', packDigest: D('pack'), gatesRevision: 1, cardDigest: D(`c${id}`), reportDigest: D(`r${id}`), trialsDigest: D(`t${id}`),
+  ...reviewedProfileFixture(over.specialty ?? 'codebase_reasoning', OLD),
   origin: 'measured', cases: 60, accepted: 58, gatesPassed: true, contaminatedTrials: 0, costPerAcceptedMicros: 10, measuredAt: OLD, expiresAt: END, producedBy: 'agent:runner', controller: 'org:a', rights: { decisionId: 'dec_r', expiresAt: null }, ...over,
 });
 const file = (results: ResultRef[], ends: Record<string, string> = {}, over: Partial<ReadinessInput> = {}): ReadinessInput => ({
@@ -20,7 +22,7 @@ const file = (results: ResultRef[], ends: Record<string, string> = {}, over: Par
   reviews: results.map((r): ResultReview => ({ reviewId: `rev_${r.resultId}`, subject: resultDigest(r), by: 'human:reviewer', controller: 'org:b', verdict: 'accepted', at: OLD })),
   decisions: results.map((r): QualificationDecision => ({ decisionId: `dec_${r.resultId}`, subject: resultDigest(r), modelDigest: r.modelDigest, specialty: r.specialty, hardwareTier: r.hardwareTier, by: 'human:owner', controller: 'org:b', at: OLD, expiresAt: ends[r.resultId] ?? END })), withdrawals: [], ...over,
 });
-const signed = { isAuthentic: () => true }, invalid = { code: 'LIFECYCLE_INVALID' }, big = { modelId: 'large', modelDigest: D('large') };
+const signed = { isAuthentic: () => true, gatesApproved: () => true }, invalid = { code: 'LIFECYCLE_INVALID' }, big = { modelId: 'large', modelDigest: D('large') };
 const HERE = { specialty: 'codebase_reasoning', hardwareTier: 'm5-pro-64' };
 
 test('every change needs a run, a review and a decision, and some need more', () => {
@@ -79,6 +81,6 @@ test('the command shows no qualification, because it cannot check a signature', 
   const path = join(dir, 'x.json'); writeFileSync(path, JSON.stringify(file([run('a')], { a: JAN })));
   const call = (...args: string[]) => { const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', fileURLToPath(new URL('../lifecycle.ts', import.meta.url)), ...args], { encoding: 'utf8' }); return { code: r.status, out: r.stdout, err: r.stderr.trim() }; };
   const good = call('--input', path, '--days', '20', '--withdraw', 'a'), x = JSON.parse(good.out) as { until: string; states: Record<string, number>; consequences: { falls: unknown[]; uncovered: unknown[] }; upcoming: unknown[] };
-  assert.deepEqual([good.code, x.until, x.states['measured'], x.states['qualified'], x.consequences.falls.length, x.consequences.uncovered, x.upcoming.length], [0, '2027-01-14T00:00:00.000Z', 1, 0, 1, [], 1]);
+  assert.deepEqual([good.code, x.until, x.states['insufficient'], x.states['qualified'], x.consequences.falls.length, x.consequences.uncovered, x.upcoming.length], [0, '2027-01-14T00:00:00.000Z', 1, 0, 1, [], 1]);
   for (const args of [[], ['--input', path, '--days', '0'], ['--input', join(dir, 'secret-name.json')], ['--input', path, '--withdraw', 'typo']]) { const r = call(...args); assert.deepEqual([r.code, r.out, r.err.includes('secret-name')], [1, '', false]); }
 });

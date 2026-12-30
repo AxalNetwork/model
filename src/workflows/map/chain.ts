@@ -79,6 +79,17 @@ const HANDLES = /\.(?:[jt]sx)#/;
 class TimeUp extends Error {}
 
 export async function evidenceChain(request: { method: string; path: string }, options: ChainOptions): Promise<EvidenceChain> {
+  return readChain(request, options);
+}
+
+/** One traversal can feed both the trace and the chain to a projection. */
+export async function workflowEvidence(request: { method: string; path: string }, options: ChainOptions): Promise<{ chain: EvidenceChain; trace: WorkflowTrace | null }> {
+  let trace: WorkflowTrace | null = null;
+  const chain = await readChain(request, options, found => { trace = found; });
+  return { chain, trace };
+}
+
+async function readChain(request: { method: string; path: string }, options: ChainOptions, onTrace?: (trace: WorkflowTrace) => void): Promise<EvidenceChain> {
   const { graph, source, clock } = options;
   const limits: ChainLimits = { ...CHAIN_LIMITS, ...options.limits };
   for (const [name, value] of Object.entries(limits)) if (!Number.isSafeInteger(value) || value < 1 || value > CHAIN_LIMITS[name as LimitName] * 4) throw new AxalError('CHAIN_LIMIT', `${name} must be a whole number from 1 to ${CHAIN_LIMITS[name as LimitName] * 4}`);
@@ -149,6 +160,7 @@ export async function evidenceChain(request: { method: string; path: string }, o
     if (missing) { uncertain.push({ what: 'the source of a file is missing', count: 1, examples: [view.route.ref] }); for (const question of QUESTIONS) doubt(question, 'the source of a file is missing'); }
     return finish(view.route.id, 0);
   }
+  onTrace?.(trace);
   const view = found.results.find((one) => one.route.id === trace.route.id)!;
   uncertain.push(...trace.unknowns);
   const access = trace.guards.filter((guard) => ['authentication', 'authorization', 'plan'].includes(guard.kind) && guard.reaches !== 'assumed');
@@ -219,6 +231,7 @@ export async function evidenceChain(request: { method: string; path: string }, o
     const where = target.names.length === 1 ? `${effect.target ?? 'a table that is chosen at run time'} of ${target.names[0]}` : `${effect.target ?? 'a table that is chosen at run time'}, in ${target.names.length ? `one of ${target.names.join(', ')}` : 'a database that is not known'}`;
     const kept = add({ id, step: 'statement', from, edge: effect.op === 'select' ? 'reads' : 'writes', symbol: effect.in, text: `${effect.op} ${where}${effect.conditional ? ', in some cases' : ''}`, ambiguity: Math.max(0, target.names.length - 1), ref: effect.ref });
     if (target.names.length !== 1) doubt('database', target.names.length ? 'a statement can go to one of several databases, and the binding is not named' : 'the database of a statement is not known');
+    if (target.names.length === 1 && !target.hop) doubt('database', 'no cited configuration binding for this statement');
     if (!kept) continue;
     if (target.hop && !database.hops.includes(target.hop)) database.hops.push(target.hop);
     database.hops.push(id);

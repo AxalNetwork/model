@@ -9,7 +9,7 @@ import { assertRegister, unusable, type FinanceMeasure, type FinanceState, type 
 
 /** Plain words for each number, for the question. */
 const WORDS: Record<FinanceMeasure, string> = {
-  committedCapital: 'capital that the investors promised', paidInCapital: 'capital that was called and paid in so far', distributedCapital: 'money that went back to the investors so far', netAssetValue: 'value of what the fund still holds', capitalCall: 'capital called in one step', distribution: 'money paid back in one step',
+  fundingInflow: 'cash funding received or explicitly planned, according to the required state', committedCapital: 'capital that the investors promised', paidInCapital: 'capital that was called and paid in so far', distributedCapital: 'money that went back to the investors so far', netAssetValue: 'value of what the fund still holds', capitalCall: 'capital called in one step', distribution: 'money paid back in one step',
   deployedCapital: 'money invested in companies so far', realizedProceeds: 'money that came back from the investment', unrealizedValue: 'present value of the holding, not sold', holdingLimit: 'largest share that one company may have', cash: 'cash at the bank', operatingCosts: 'costs that were paid', operatingIncome: 'money that came in from the business',
   revenue: 'revenue', costOfRevenue: 'cost of the revenue', acquisitionCosts: 'costs of sales and marketing', newCustomers: 'new customers', revenuePerCustomer: 'revenue of one customer in one month', grossMargin: 'gross margin', monthlyChurn: 'share of customers lost in one month',
   shares: 'shares held now', optionPool: 'shares in the option pool now', poolTarget: 'share of the pool after the round', preMoney: 'valuation before the round', investment: 'new money in the round', safeAmount: 'amount of a SAFE', safeCap: 'post-money cap of a SAFE', smallestTicket: 'smallest amount that the fund may invest', largestTicket: 'largest amount that the fund may invest', smallestShare: 'smallest share that the fund wants',
@@ -54,14 +54,15 @@ export function financePrompt(task: FinanceTask, tables: readonly FinanceTable[]
 
 export type AnswerCode = ResolveCode | Unusable | 'FORM_INVALID' | 'INPUTS_WRONG' | 'SOURCE_UNKNOWN' | 'ROW_UNKNOWN' | 'REVISION_DIFFERS' | 'VALUE_DIFFERS' | 'LABEL_DIFFERS' | 'MEASURE_WRONG' | 'ENTITY_WRONG' | 'TOTAL_AMONG_PARTS' | 'PART_NOT_WHOLE' | 'DUPLICATE_INPUT' | 'NOT_THE_VALID_ONE' | 'INPUT_LEFT_OUT';
 export type Checked = {
-  schemaVersion: 'axal.finance-answer/1'; state: 'calculated' | 'withheld' | 'not_answered'; /** Why code gave no number. */ code: AnswerCode | null; /** What the candidate said when it stopped. */ said: FinanceAnswer['outcome'] | null;
+  schemaVersion: 'axal.finance-answer/2'; state: 'calculated' | 'withheld' | 'not_answered'; /** Why code gave no number. */ code: AnswerCode | null; /** What the candidate said when it stopped. */ said: FinanceAnswer['outcome'] | null;
+  settlement: FinanceResult['settlement'];
   values: FinanceResult['values']; basis: FinanceState[]; inputs: FinanceResult['inputs']; result: Sha256Digest | null; answerDigest: Sha256Digest; grants: 'nothing'; digest: Sha256Digest;
 };
 /** Releases a calculation only when the candidate named exactly the rows that the question needs. */
 export function checkAnswer(task: FinanceTask, tables: readonly FinanceTable[], raw: string | null, now: string): Checked {
   assertRegister(task, tables, now);
   const a = readAnswer(raw), end = (x: Pick<Checked, 'state' | 'code' | 'said'>, r: FinanceResult | null = null): Checked => {
-    const body = { schemaVersion: 'axal.finance-answer/1' as const, ...x, values: r?.values ?? {}, basis: r?.basis ?? [], inputs: r?.inputs ?? [], result: r?.digest ?? null, answerDigest: digestOf(a), grants: 'nothing' as const };
+    const body = { schemaVersion: 'axal.finance-answer/2' as const, ...x, settlement: r?.settlement ?? null, values: r?.values ?? {}, basis: r?.basis ?? [], inputs: r?.inputs ?? [], result: r?.digest ?? null, answerDigest: digestOf(a), grants: 'nothing' as const };
     return { ...body, digest: digestOf(body) };
   };
   const withheld = (code: AnswerCode): Checked => end({ state: 'withheld', code, said: null });

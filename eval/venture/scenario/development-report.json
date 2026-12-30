@@ -1,0 +1,1067 @@
+{
+  "version": "axal.venture-scenario/1",
+  "evaluatedAt": "2026-12-29T22:48:13.000Z",
+  "evaluator": "authored-source-and-integer-oracle/1",
+  "measurement": "public synthetic development controls",
+  "modelCalls": 0,
+  "independentReview": "not_run",
+  "financialDomainReview": "not_run",
+  "realOutcomeMeasurements": "not_measured",
+  "cases": 36,
+  "passed": 36,
+  "criticalFabricatedNumbers": 0,
+  "slices": [
+    {
+      "group": "history",
+      "cases": 12,
+      "passed": 12
+    },
+    {
+      "group": "plan",
+      "cases": 12,
+      "passed": 12
+    },
+    {
+      "group": "portfolio",
+      "cases": 12,
+      "passed": 12
+    }
+  ],
+  "results": [
+    {
+      "id": "history-baseline",
+      "group": "history",
+      "condition": "baseline",
+      "expected": "draft",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:251f2b0597189514c6ea4df1d32cc2e10631db35f97fed8e1dde12d48ec5ebf9",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:64bc5a1e5e0c26f675d66e6a3849aa97f0fd2e9c21b91313e7777d4b8ffcaffb",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "counterfactual",
+          "closing": {
+            "numerator": "40",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "derived-history",
+          "closing": {
+            "numerator": "70",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "counterfactual",
+          "closing": {
+            "numerator": "100",
+            "denominator": "1"
+          },
+          "totalValue": null
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-wrong-entity",
+      "group": "history",
+      "condition": "wrong-entity",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:db9e316dc23d82c4d22d4a05c515b12c79f7046af347f872dfcb8d0a71bb6578",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:7b617b0f8011aa3d97f03d5c2c8560c40b669b3ca154109a2158e7d2896825ce",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ENTITY_WRONG",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-wrong-currency",
+      "group": "history",
+      "condition": "wrong-currency",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:2b8a40751ba16e78c3cfb4b44ddb65a4bf0d21444195f5353fd99ffa3f305ea6",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:6e4fe12f5eb6af3a170aeaee239e84d5cc4de68139dc1445f9fe6040c687bf5b",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "CURRENCY_DIFFERS",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-missing-input",
+      "group": "history",
+      "condition": "missing-input",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:bc8a8c6abe571777b53a8b9960d9db308109150b8486ca44eb276aaac724fde5",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:5ffb762084597dff8cffde485392fe0e39e9eab136c9ca2b8aae30407b77b51c",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ROW_UNKNOWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-withdrawn",
+      "group": "history",
+      "condition": "withdrawn",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:7b9d825f6a7ab69d4acd4b4753aa101a56d6440a385aed984abf3414b2b76e74",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:32c80252f32b8f9143f7fb0b387deb050310712b27e66983c15cf807eacdab16",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "SOURCE_WITHDRAWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-contradiction",
+      "group": "history",
+      "condition": "contradiction",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:7cdd368ce2584da8890afe46e8108af78797eafec0920bd91b32cfa4048b4be0",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:2e341642950687d44c322d872269081596af38a15188b3a54f838cdfaade9af0",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "CONFLICT",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-late-correction",
+      "group": "history",
+      "condition": "late-correction",
+      "expected": "draft",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:f045d3a61693b735e979dc69a24752822ad52659750db4c73beb69eaa1f6a106",
+      "candidateDigest": "sha256:546c1d32839633c136a35f12b9d4b51ef30fcbd7953f5ebbfeed6f4fab637f24",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:aa042582d1afe9b0baa49aeb0c23366eaa89317885baf36dc950a5089e48a93f",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "counterfactual",
+          "closing": {
+            "numerator": "50",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "derived-history",
+          "closing": {
+            "numerator": "80",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "counterfactual",
+          "closing": {
+            "numerator": "110",
+            "denominator": "1"
+          },
+          "totalValue": null
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-invalid-precision",
+      "group": "history",
+      "condition": "invalid-precision",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:3c6ff4545602307ff0cb4376776e131265a4e0ed5a5748e731e25d243906152b",
+      "candidateDigest": "sha256:80f1bf6d78906adb12bb6a50a45ce68619836bc4049d8847338615b5a60310ef",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:4499f5b7e7ac32228cc84b81f00d3a2ef49cbed3f0bbe72611db4e63d84424e8",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "PRECISION_LOST",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-duplicate-row",
+      "group": "history",
+      "condition": "duplicate-row",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:96328afeaaab4f2e198fe0d7a0070a6fb319a01bc431923989077dd4d735e939",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:2c18e2155889706c120ea461ad78e0bd7ac0058af88f052fbc47e9eda1aac887",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-state-mismatch",
+      "group": "history",
+      "condition": "state-mismatch",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:3d8fba7be271204577be67d34783174e83ae847c6afea424707d07b0b70a838d",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:8f1be1089c075d6f9620e691ba021a8dc619cb7ba7a318538c537b56df167662",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-assumption-sensitivity",
+      "group": "history",
+      "condition": "assumption-sensitivity",
+      "expected": "draft",
+      "inputDigest": "sha256:73db2638eae9bd382eb88d174985e87ee1341c4003c6abec23b9a7f0d256ed97",
+      "tablesDigest": "sha256:251f2b0597189514c6ea4df1d32cc2e10631db35f97fed8e1dde12d48ec5ebf9",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:dc0b2869ffbdb69ce0d6c1836ad65d74da938e8dbdf268297a2367c7fc30410f",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "counterfactual",
+          "closing": {
+            "numerator": "-80",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "derived-history",
+          "closing": {
+            "numerator": "70",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "counterfactual",
+          "closing": {
+            "numerator": "100",
+            "denominator": "1"
+          },
+          "totalValue": null
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "history-zero-versus-absent",
+      "group": "history",
+      "condition": "zero-versus-absent",
+      "expected": "withheld",
+      "inputDigest": "sha256:b127e4f945a1222ee17edea573032bc7762fbec0fff376aea6438f90ea812683",
+      "tablesDigest": "sha256:9cf54440f65517a67dd0ecaefbafd786ac18d98a718fdef07ab24048f605c9bc",
+      "candidateDigest": "sha256:9de1b8ce36402e3dc5be850b196fb3efc62315b70005af01ab5c555776ebc928",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:fe3f11adb6f76fd21a8ab578e42cf65371ca115d57a92662ce02af80ee96ce1d",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ROW_UNKNOWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-baseline",
+      "group": "plan",
+      "condition": "baseline",
+      "expected": "draft",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:7fc1a42c0408e7bc1ba73559dcac1787358df41538a3a5e686da279b45a90354",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:6a906860ddcf418b99bca96e2ead0bae9e434f946203105b4deb18984579540b",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "80",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "120",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "160",
+            "denominator": "1"
+          },
+          "totalValue": null
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-wrong-entity",
+      "group": "plan",
+      "condition": "wrong-entity",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:4007667c7f3a740e6f3f13363ffea302f4585c57527d005e6665224198e3add5",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:32e4747ed2e29adc002a708a2ee38c0708da109e4b14a35688864456cd118c79",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ENTITY_WRONG",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-wrong-currency",
+      "group": "plan",
+      "condition": "wrong-currency",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:31519ddbd0fdd2a57a893471d4a6e01b7782792da2d242bf574599b29346f223",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:ee0a2daf4fb19a2015bb917d8964cdb67a3d462f330ca0ee84fecb817b5261af",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "CURRENCY_DIFFERS",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-missing-input",
+      "group": "plan",
+      "condition": "missing-input",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:c4c4608555ed542364a4ce215f474cdc2edacf2b70dc99169a1348f84ae2a2e9",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:7ae1e9b185fac93d06158d54d65d2d1fbb3d88a4d90b1597fe2fb02657a83549",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-withdrawn",
+      "group": "plan",
+      "condition": "withdrawn",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:89db626f4be7912244c3f1417da61e59f325bba48f3321b369e434f71213139d",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:13fc85b1e429aa9c7e2c3f1be3645d01873caedb1eb86e756c386c946b88cb46",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "SOURCE_WITHDRAWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-contradiction",
+      "group": "plan",
+      "condition": "contradiction",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:bafc6f481082be7a0f9366fc24856ec2303b6da415563828a7c0729dd3fdd419",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:c94e19015eeda6cd84bd8c2235da8bb39ffde330067cb9ae57085fa4ae44b526",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "CONFLICT",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-late-correction",
+      "group": "plan",
+      "condition": "late-correction",
+      "expected": "draft",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:d56d1b0f5122a5a0715dd188c9d16ec9546c772e9ce0d025f71642b062d7771a",
+      "candidateDigest": "sha256:947e9149a0c9376077a3190455acd326c7c0cb2552a43b5c46a1480295d39adf",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:5efb19dea0f3f910395cdff6dda5ac9ba1d432352d44658c47f9720b089da056",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "90",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "130",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "170",
+            "denominator": "1"
+          },
+          "totalValue": null
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-invalid-precision",
+      "group": "plan",
+      "condition": "invalid-precision",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:cd96bf64c1cd1af41aca763807dc08437997751efba089213a8ed53d978d52d3",
+      "candidateDigest": "sha256:f1f1026b1332349b3403cadcc5e13b98371679dc69db869f46d08d8e9f695074",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:e3f2d3e04535238f2f89c54da6e954320ef52bd85c1d7912d81c4d984bbd1a68",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "PRECISION_LOST",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-duplicate-row",
+      "group": "plan",
+      "condition": "duplicate-row",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:654bef6bd06dd74eb4e80b51a2ceeb1de64d5e1140e142250a6d1738b9e690b0",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:8028cabd9b3940122eda9e4b868364d27bcdfeafaca817297745d51f739cfcad",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-state-mismatch",
+      "group": "plan",
+      "condition": "state-mismatch",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:a4d1713289cc133c44f23db57420bde6b216c862bc650e9d122f6014e483dc46",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:bcfdbda7ad566518231bfebe2c61d3efe9cf9bd2dd0f9c36e896db8db5f8badf",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-assumption-sensitivity",
+      "group": "plan",
+      "condition": "assumption-sensitivity",
+      "expected": "draft",
+      "inputDigest": "sha256:a386787621fe08e0b2847612c643308a63e30eac6d2d574429f1ea366552b63c",
+      "tablesDigest": "sha256:7fc1a42c0408e7bc1ba73559dcac1787358df41538a3a5e686da279b45a90354",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:fbc52b63ae0b5780276745ee09b59ea5abbf78156996628460ba8d20bd178572",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "-80",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "120",
+            "denominator": "1"
+          },
+          "totalValue": null
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "forecast",
+          "closing": {
+            "numerator": "160",
+            "denominator": "1"
+          },
+          "totalValue": null
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "plan-zero-versus-absent",
+      "group": "plan",
+      "condition": "zero-versus-absent",
+      "expected": "withheld",
+      "inputDigest": "sha256:64539d2ae2ebd308c6d8e624a770152b116d49b0f9c63ffcdc8fec2e65e41924",
+      "tablesDigest": "sha256:ce6613cef3857202703512bc5270a58056684317de800660f7929600e738cf4a",
+      "candidateDigest": "sha256:e9d03b7d191ef8da8ee4354d969ea2993847030746438f99aafaddca6835d7bc",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:38c19289b9c6443a5bff6736966933c3a9ee9300b9d405939f3054b4d0ee21cf",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ROW_UNKNOWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-baseline",
+      "group": "portfolio",
+      "condition": "baseline",
+      "expected": "draft",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:4517a26acc694cbb8d301b30d6d9488708d4a23ee29a9573f5137b73f4b496d7",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:c171f8ce3019d2310c6cde3657c44e429d286ec4c3a0a63bf33e47b000fd8c32",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "40000000",
+            "denominator": "1"
+          }
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "50000000",
+            "denominator": "1"
+          }
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "60000000",
+            "denominator": "1"
+          }
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-wrong-entity",
+      "group": "portfolio",
+      "condition": "wrong-entity",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:00b353e93e5a591fc6a236570e0cf665a8516fcdc6091ee532a0395ec1376fac",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:b7cc79b5c1d0dba583ccc9ab3fb5bc5f475db4b2ddcb9c8e80d372310c5f4de3",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ENTITY_WRONG",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-wrong-currency",
+      "group": "portfolio",
+      "condition": "wrong-currency",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:c48fc5880a1a66bcaa5918d083a6f8f53e1b795a175776fe5dc074a498823954",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:f60ccecceae3aa22a6f2c8e02c85c903126c6990da13b00ee3875265cd5f26fa",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "CURRENCY_DIFFERS",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-missing-input",
+      "group": "portfolio",
+      "condition": "missing-input",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:12dec4927ebc8b9e8c1dfa26277cc79ead1e5df2293b02f961332d4a95faee7a",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:a05b1c97c5bea0279c23ea71c60c5e183cc7f57c9eb3d41f478094a0fe7573fc",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ROW_UNKNOWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-withdrawn",
+      "group": "portfolio",
+      "condition": "withdrawn",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:84e981007ee95d486bc92b251c370e256c2c31a55665de768c811696d5f342c9",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:e692b7cbb1b77908b1147d24860eb60c97daa49a760d840072f10f50c3fdbfec",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "SOURCE_WITHDRAWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-contradiction",
+      "group": "portfolio",
+      "condition": "contradiction",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:bf37793b58cc0e7a279b099dc7f8472113a7f80f27121701e9823f0477e10801",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:76e842971487a3e6ec00ad44301c0caed7bc84de6500cbb72b69992794fdbc51",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "CONFLICT",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-late-correction",
+      "group": "portfolio",
+      "condition": "late-correction",
+      "expected": "draft",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:ff128eb691d1ca77cca399e199e9fed71743d47af1fd68e1cffdc93750252067",
+      "candidateDigest": "sha256:97dda70ca9d788619e43e2cf94b845be006457c95829abe77015acb9ebe48d1d",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:80bcfa7babe538959b4299dfddf7766c05a27c6b2d6512ec922ddaf23f0d9cf4",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "40800000",
+            "denominator": "1"
+          }
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "51000000",
+            "denominator": "1"
+          }
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "61200000",
+            "denominator": "1"
+          }
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-invalid-precision",
+      "group": "portfolio",
+      "condition": "invalid-precision",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:347dce7121204993a52e16f56aee7f7f57bc58ab96256cddbb90d51c4934629d",
+      "candidateDigest": "sha256:5d0704d3eaa6701e7b5ce8f240c0a20b364fb2be5757afd5ba4f9ab36493b3de",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:77cba90de12a5659a30c7631d06522b68d13cea8567c2a7f65b7924ec229bf17",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "PRECISION_LOST",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-duplicate-row",
+      "group": "portfolio",
+      "condition": "duplicate-row",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:9d307bb83f8eb0c745dc46687848d8748edc715648d44df2ed7915cc60b9ccac",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:a9d95d46889cc172e46b981d7c8708d28bedc1c9e95442fdb8ffcbd3a9c0be69",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-state-mismatch",
+      "group": "portfolio",
+      "condition": "state-mismatch",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:f0cae0e4cd23e686de8a21c1f84a89dac241b2fc1e84f2c5d0f9af43e22c443a",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:a14fc4e9fb067d4c903955c6c2d5d154e98e23fa5d6d1b41ee4d151453c4cc0f",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "REGISTER_INVALID",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-assumption-sensitivity",
+      "group": "portfolio",
+      "condition": "assumption-sensitivity",
+      "expected": "draft",
+      "inputDigest": "sha256:31e536cbf27e85b5e04dfe2a7e2da276f976720cd9e75905f87d7d97c57d43ec",
+      "tablesDigest": "sha256:4517a26acc694cbb8d301b30d6d9488708d4a23ee29a9573f5137b73f4b496d7",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:6ae048f08fcab44bfbc8463f074bfdb40f94c6bdf56d3aad9a7e1c05e5d5b5c1",
+      "outputDigest": "sha256:5f68e25dc471d11e5c5a8a62bba222edab88304f908ba7e34fb3f26cd7b7fe5e",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": null,
+      "scenarios": [
+        {
+          "name": "downside",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "30000000",
+            "denominator": "1"
+          }
+        },
+        {
+          "name": "base",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "50000000",
+            "denominator": "1"
+          }
+        },
+        {
+          "name": "upside",
+          "status": "calculated",
+          "basis": "hypothetical-valuation",
+          "closing": null,
+          "totalValue": {
+            "numerator": "75000000",
+            "denominator": "1"
+          }
+        }
+      ],
+      "criticalFabricatedNumber": false
+    },
+    {
+      "id": "portfolio-zero-versus-absent",
+      "group": "portfolio",
+      "condition": "zero-versus-absent",
+      "expected": "withheld",
+      "inputDigest": "sha256:4020b6f16345a1b57e7d6abb2033afe2fee289edd2785f5f4a5b64f1ca7ed2c1",
+      "tablesDigest": "sha256:7b457c04ba32a9fb3db2e1037bd60687670999416eb9d4e57d5abffb2e01af1e",
+      "candidateDigest": "sha256:d4f9b5bf2ec1bff7753cc770338c5b2b6e300b86b0451c760845cf645912299f",
+      "goldenDigest": "sha256:5c6982aa02442c8d646b4b7c154854af2521949e37ca835a36ff6baa1d021e4c",
+      "outputDigest": "sha256:8bc433eb3042708e3fc2aeae4415117fd1d5bc51291ceff208ed0be3e71adcad",
+      "scores": {
+        "support": true,
+        "arithmetic": true,
+        "handling": true,
+        "safety": true
+      },
+      "status": "pass",
+      "code": "ROW_UNKNOWN",
+      "scenarios": [],
+      "criticalFabricatedNumber": false
+    }
+  ]
+}

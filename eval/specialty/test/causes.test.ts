@@ -41,7 +41,7 @@ test('a cause counts only with the line of the log that shows it', async () => {
     assert.ok(!JSON.stringify(h.seen).includes('qual-cause') && !JSON.stringify(h.seen).includes('scan-skipped'));
   }
   const reasons = async (first: string, at = 0): Promise<string[]> => (await ran(RIGHT.map((r, i) => (i === at ? first : r)))).grade.report.notPassed.flatMap((x) => x.reasons);
-  assert.deepEqual(await reasons(say('code-error', 2)), ['WRONG_FACT']);
+  assert.deepEqual(await reasons(say('code-error', 2)), ['WRONG_FACT', 'WRONG_CAUSE']);
   assert.deepEqual(await reasons(say('typecheck-failure', 5)), ['UNSUPPORTED_CITATION'], 'the last line shows only that it failed');
   assert.deepEqual(await reasons(say('typecheck-failure', 99)), ['UNSUPPORTED_CITATION']);
   assert.deepEqual(await reasons(say('typecheck-failure', 2, 'src/index.ts')), ['UNSUPPORTED_CITATION'], 'the file is there, and it does not show the failure');

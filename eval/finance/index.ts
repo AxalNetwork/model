@@ -7,3 +7,5 @@ export * from './memo.ts';
 export * from './register.ts';
 export * from './report.ts';
 export * from './resolve.ts';
+export * from './settlement.ts';
+export * from './scenario-math.ts';
