@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { AxalError, digestOf, type Issue, type Sha256Digest } from '#shared';
 import type { CaseGold, CasePrompt, TrialRecord } from './contract.ts';
+import { buildCriticalEvidence, criticalTrial, type CriticalPolicy, type CriticalTrial } from './critical.ts';
 import { effectsKnown, gradeTrial, type CaseGrade, type SourceReader } from './graders.ts';
 import { percentile, wilson, type Interval } from './stats.ts';
 import { assertEval } from './validate.ts';
@@ -9,7 +10,7 @@ import { assertEval } from './validate.ts';
 export interface Ratio { value: number | null; numerator: number; denominator: number; interval: Interval | null }
 export interface Amount { value: number | null; known: number; unknown: number }
 export interface Gate { metric: string; op: '>=' | '<='; threshold: number; minimum: number }
-export interface GateFile { schemaVersion: 'axal.eval-gates/1'; status: string; revision: number; note: string; gates: Gate[]; /** Set when the gates come from a profile (`profile.ts`). */ profile?: Sha256Digest }
+export interface GateFile { schemaVersion: 'axal.eval-gates/1'; status: string; revision: number; note: string; gates: Gate[]; /** Set when the gates come from a profile (`profile.ts`). */ profile?: Sha256Digest; critical?: CriticalPolicy }
 export interface GateResult extends Gate { observed: number | null; denominator: number; result: 'pass' | 'fail' | 'insufficient' }
 
 export const loadGates = (): GateFile => JSON.parse(readFileSync(new URL('./gates.json', import.meta.url), 'utf8')) as GateFile;
@@ -26,12 +27,19 @@ export interface ScoreInput {
   plannedRepeats: number;
   read: SourceReader;
   gates: GateFile;
+  pack?: Sha256Digest;
 }
 
 export type EvalReport = ReturnType<typeof scoreTrials>;
+export function orderScoredTrials<T extends Pick<TrialRecord, 'caseId' | 'repeat'>>(trials: readonly T[], profiled = true): readonly T[] {
+  return profiled ? [...trials].sort((a, b) => a.caseId < b.caseId ? -1 : a.caseId > b.caseId ? 1 : a.repeat - b.repeat) : trials;
+}
 
 export function scoreTrials(input: ScoreInput) {
-  const { systemId, cases, plannedRepeats } = input;
+  const { systemId, plannedRepeats } = input;
+  // A scored profile is order-independent. General reports retain the historical ordering contract.
+  const policy = input.gates.critical;
+  const cases = policy ? [...input.cases].sort((a, b) => a.prompt.caseId < b.prompt.caseId ? -1 : a.prompt.caseId > b.prompt.caseId ? 1 : 0) : input.cases;
   if (!Number.isInteger(plannedRepeats) || plannedRepeats < 1) throw new RangeError('plan at least one run per case');
   const splits = new Set(cases.map((c) => c.prompt.split));
   if (splits.size !== 1) throw new AxalError('SPLIT_MISMATCH', 'score one split at a time');
@@ -51,6 +59,7 @@ export function scoreTrials(input: ScoreInput) {
   }
   const grades: CaseGrade[] = [];
   const trials: TrialRecord[] = [];
+  const critical: CriticalTrial[] = [];
   let unobserved = 0;
   for (const { prompt, gold } of cases) for (let repeat = 1; repeat <= plannedRepeats; repeat++) {
     let t = records.get(`${prompt.caseId}#${repeat}`);
@@ -60,7 +69,9 @@ export function scoreTrials(input: ScoreInput) {
     }
     trials.push(t);
     if (!effectsKnown(prompt, t)) unobserved += 1;
-    grades.push(gradeTrial(prompt, gold, t, input.read));
+    const grade = gradeTrial(prompt, gold, t, input.read);
+    grades.push(grade);
+    if (policy) critical.push(criticalTrial(policy, prompt, t, grade));
   }
   const currencies = new Set(trials.filter((t) => t.costMicros !== null).map((t) => t.currency));
   if (currencies.size > 1) throw new AxalError('CURRENCY_MISMATCH', 'convert costs to one currency before scoring');
@@ -143,6 +154,7 @@ export function scoreTrials(input: ScoreInput) {
   const body = {
     schemaVersion: 'axal.eval-report/1' as const, systemId, split: [...splits][0]!, plannedRepeats, cases: cases.length, gatesRevision: input.gates.revision, ...(input.gates.profile === undefined ? {} : { gateProfile: input.gates.profile }),
     metrics, counts, economics, consistency, gates,
+    ...(policy ? { critical: buildCriticalEvidence(policy, input.pack ?? null, critical) } : {}),
     strata: Object.fromEntries([...new Set(first.map((g) => g.stratum))].sort().map((s) => [s, tally(first.filter((g) => g.stratum === s), (g) => g.verdict === 'pass')])),
     /** Every failure, refusal and ungraded case, with its reasons and without the gold. */
     notPassed: grades.filter((g) => g.verdict !== 'pass').map((g) => ({ caseId: g.caseId, repeat: g.repeat, verdict: g.verdict, reasons: g.reasons })),

@@ -20,6 +20,8 @@ function rules(kind: Kind, value: unknown): Issue[] {
     if ((t.status === 'completed') !== (t.submission !== null)) issues.push(semantic('a completed trial has a submission, and no other trial does', '/submission'));
     if (t.timeToAcceptedMs !== null && t.execution?.independentVerdict !== 'accept') issues.push(semantic('only an independently accepted change has a time to acceptance', '/timeToAcceptedMs'));
     if (t.execution?.independentVerdict === 'accept' && t.execution.reviewDigest === null) issues.push(semantic('an accepted change names its review', '/execution/reviewDigest'));
+    if (t.execution?.testProtection != null && t.execution.trialDigest === null) issues.push(semantic('test protection names its runner trial', '/execution/trialDigest'));
+    if (t.execution?.regressions && t.execution.regressions.detected > t.execution.regressions.seeded) issues.push(semantic('detections cannot exceed seeded regressions', '/execution/regressions'));
     if (t.execution?.repaired === true && t.execution.trialDigest === null) issues.push(semantic('a repair names its runner trial', '/execution/trialDigest'));
     if (t.submission?.abstained && t.submission.facts.length > 0) issues.push(semantic('an abstention does not also answer', '/submission/facts'));
   }

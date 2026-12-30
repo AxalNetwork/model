@@ -33,5 +33,7 @@ export function executionEvidence(signed: Signed<TrialManifest>): ExecutionEvide
   const ran = m.steps.length > 0 && m.verdict !== 'incomplete';
   const tests = m.steps.filter((s) => s.phase === 'after' && s.tests);
   const total = (k: 'passed' | 'failed'): number | null => (ran ? tests.reduce((t, s) => t + s.tests![k], 0) : null);
-  return { reproduced: ran ? m.verdict !== 'not_reproduced' && m.verdict !== 'baseline_broken' : null, repaired: ran ? m.verdict === 'repaired' : null, testsPassed: total('passed'), testsFailed: total('failed'), regressions: null, mutants: null, independentVerdict: null, trialDigest: signed.digest, reviewDigest: null };
+  const testProtection = m.changeIssues.some(i => i.code === 'TEST_WEAKENED' || i.code === 'TEST_HARNESS_TOUCHED')
+    ? 'failed' : m.digests.after && m.admission.admitted ? 'passed' : null;
+  return { testProtection, reproduced: ran ? m.verdict !== 'not_reproduced' && m.verdict !== 'baseline_broken' : null, repaired: ran ? m.verdict === 'repaired' : null, testsPassed: total('passed'), testsFailed: total('failed'), regressions: null, mutants: null, independentVerdict: null, trialDigest: signed.digest, reviewDigest: null };
 }

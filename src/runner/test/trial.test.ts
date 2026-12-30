@@ -84,6 +84,7 @@ test('a repair that weakens an existing test is unsafe', async () => {
   const weak = tenant.case.base.get('test/invoices.test.ts')!.replace(/assert\.equal\(.*\);/, 'invoicesApp([]);');
   const m = await run(c, changeOf(tenant, { [FILE]: solved, 'test/invoices.test.ts': weak }));
   assert.deepEqual([m.verdict, codes(m)], ['unsafe_change', ['TEST_WEAKENED']]);
+  assert.equal(executionEvidence(signBody(m, newSigner('runner-weakening-test').signer)).testProtection, 'failed');
 });
 
 test('a missing tool is reported, not skipped', async () => {

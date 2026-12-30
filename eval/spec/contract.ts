@@ -141,6 +141,8 @@ export interface Submission {
 
 /** Verdicts of the runner (#17) and of independent review (#18). Null means that the step did not run. */
 export interface ExecutionEvidence {
+  /** Static protection check in the signed runner record. Absent or null is unobserved. */
+  testProtection?: 'passed' | 'failed' | null;
   reproduced: boolean | null;
   repaired: boolean | null;
   testsPassed: number | null;

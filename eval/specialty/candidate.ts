@@ -299,7 +299,7 @@ export function gradeCandidate(run: CandidateRun, pack: readonly Labelled[], rea
   // The whole plan is computed again from what the grader holds. What the run says about itself decides nothing.
   if (candidatePlanDigest({ specialty: run.specialty, questions, repeats: run.repeats, limits: run.limits, ...(by ? { binding: by.binding } : {}) }, read) !== run.planDigest) unconfirmed.push('PLAN_CHANGED');
   // It refuses a trial that is listed twice.
-  const report = scoreTrials({ systemId: run.systemId, cases: pack, trials: run.trials, plannedRepeats: run.repeats, read, gates: gatesOf(by?.binding) });
+  const report = scoreTrials({ systemId: run.systemId, cases: pack, trials: run.trials, plannedRepeats: run.repeats, read, gates: gatesOf(by?.binding), ...(by ? { pack: by.binding.pack } : {}) });
   const profile = by ? applyProfile(by.binding.profile, report, pack.map(({ prompt, gold }) => ({ caseId: prompt.caseId, stratum: prompt.stratum, severity: prompt.severity, grader: prompt.grader, answerable: gold.answerable, adversarial: by.classes.adversarial.includes(prompt.caseId), family: gold.family, facts: gold.facts.length }))) : null;
   const answerable = pack.filter((c) => c.gold.answerable);
   const visible = (c: Labelled): boolean => c.gold.facts.every((f) => f.spans.some((s) => c.files.includes(s.path) && spanDigest(read(s.path, baseOf(c.prompt)) ?? '', s.startLine, s.endLine) === s.digest));

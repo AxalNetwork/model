@@ -117,7 +117,7 @@ test('each missing step is named, and the settings exist only when speed and mem
     [{ sealed: null }, ['sealed_set:SEALED_SET_MISSING'], 'benchmark_only'],
     [{ sealed: { pack: digestOf('another'), protocol: digestOf('protocol') } }, ['sealed_set:PACK_CHANGED'], 'benchmark_only'],
     [{ specialty: 'venture_workflow' }, ['grader:GRADER_MISSING', 'route:ROUTE_DISABLED'], 'benchmark_only'],
-    [{ specialty: 'venture_research' }, ['route:ROUTE_DISABLED'], 'benchmark_only'],
+    [{ specialty: 'venture_research' }, ['grader:CRITICAL_EVIDENCE_UNSUPPORTED', 'route:ROUTE_DISABLED'], 'benchmark_only'],
     [{ approval: null }, ['rights:RIGHTS_MISSING', 'files:FILES_NOT_CHECKED'], 'blocked'],
     [{ approval: { ...request().approval!, expiresAt: '2026-12-27T00:00:00.000Z' } }, ['rights:RIGHTS_EXPIRED', 'files:FILES_NOT_CHECKED'], 'blocked'],
     [{ local: null }, ['files:FILES_MISSING'], 'blocked'],

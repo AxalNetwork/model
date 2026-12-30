@@ -13,6 +13,7 @@ real evidence (#139). It is off unless the host passes `enabled: true`. No progr
 | Was the result reviewed? | A signed review by somebody with another controller than the producer | `authorityRefusal` of `bench/qualification`, with the directory of the operator |
 | May the model do this work here? | A signed decision of a person, for this result, kind of work and class of machine | the same |
 | Which machine, gates, sealed sets and time count? | The host itself | `ModelAdmission`. What the evidence file claims about them is ignored |
+| Were the critical gates approved before the run? | An independent human, via a signed profile approval supplied in `AdmissionOptions.signedGates` | `gateRefusal` on every admission assessment, including signature, timing, profile and revocation |
 | Does anything speak against it? | Anybody | The refusals table. It only grows |
 
 A model is admitted only while all of this holds for the same digests. `reviewId` in a `Qualification` is a name and proves nothing.

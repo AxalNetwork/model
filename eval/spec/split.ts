@@ -62,9 +62,10 @@ export function splitIssues(packs: readonly PrivatePack[], options: { maxSimilar
     if (seenId.has(id)) add('DUPLICATE_CASE', 'the same case id appears twice', `/${id}`);
     seenId.add(id);
     if (c.prompt.split !== split) add('SPLIT_MISMATCH', `the prompt says ${c.prompt.split}`, `/${id}/split`);
-    const other = seenFamily.get(c.gold.family);
+    const family = c.gold.family.normalize('NFKC').trim().toLowerCase();
+    const other = seenFamily.get(family);
     if (other && other !== split) add('FAMILY_OVERLAP', 'a related fix is in the other split', `/${id}/family`);
-    seenFamily.set(c.gold.family, split);
+    seenFamily.set(family, split);
     for (const f of c.gold.oracle?.files ?? []) {
       const before = seenOracle.get(f.digest);
       if (before && before.split !== split) add('SOLUTION_OVERLAP', `shares an oracle file with ${before.id}`, `/${id}/oracle`);

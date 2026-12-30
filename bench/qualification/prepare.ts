@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { AxalError, compileSchema, digestOf, isUtc, nowUtc, systemClock, type Clock, type Sha256Digest } from '#shared';
 import { configDigestIn, hashWeights, safetensorsIn, templateDigestIn } from '../../adapters/local/index.ts';
 import type { IntakeStatement } from '../../eval/holdout/index.ts';
-import { loadProfiles, profileDigest, profileFor, shortages, type GateProfile, type Shortage } from '../../eval/spec/index.ts';
+import { criticalObservation, loadProfiles, profileCritical, profileDigest, profileFor, shortages, type GateProfile, type Shortage } from '../../eval/spec/index.ts';
 import { SPECIALTIES, type Specialty } from '../../src/inference/index.ts';
 import { loadTiers, type Tiers } from '../hardware/plan.ts';
 import { digestOfArtifact, loadCatalogue, runtimeOf, type Catalogue } from '../models/catalogue.ts';
@@ -87,7 +87,10 @@ export async function prepareMeasurement(value: unknown, o: PrepareOptions = {})
   add('form', spec.form ? null : 'ANSWER_FORM_MISSING', 'A closed form of the answer and a grader for it');
   const profile = profileFor(r.specialty, { split: 'qualification', evidence: 'supplied' }, o.profiles ?? loadProfiles()), intake = o.host?.intake ?? null;
   const missingCases = shortages(profile, intake?.statement.counts ?? { cases: 0, facts: 0, families: 0, largestFamily: 0, groups: {}, otherGrader: 0 });
-  add('grader', profile.grader ? null : 'GRADER_MISSING', 'A grader whose verdicts reach the report that the gates read');
+  const unsupported = spec.critical.filter(code => criticalObservation(code, profile.grader) === null);
+  const graderCode = !profile.grader ? 'GRADER_MISSING' : !profileCritical(profile) || unsupported.length ? 'CRITICAL_EVIDENCE_UNSUPPORTED' :
+    spec.open.includes('TWO_TASK_CLASSES') ? 'TASK_CLASS_NOT_SEPARATED' : null;
+  add('grader', graderCode, unsupported.length ? `Grader evidence for ${unsupported.join(', ')}` : 'A grader whose verdicts cover this task class');
   add('gates', o.host ? o.host.gates(profile) : 'GATES_NOT_APPROVED', `The signature of a person under the gates ${profile.id}, before the first run (docs/qualification/GATES.md)`);
   const stop = !artifact ? 'NOT_PINNED' : !row ? 'NOT_FOR_THIS_WORK' : row.stops.find((s) => ['RUNTIME_UNSUPPORTED', 'LICENSE_NOT_REVIEWED', 'TEMPLATE_NOT_PINNED', 'MODEL_UNAVAILABLE', 'CONTEXT_EXCEEDED'].includes(s)) ?? null;
   add('candidate', stop, 'Files that are pinned in bench/models/candidates.json, for this work and a supported runtime');

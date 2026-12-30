@@ -1,6 +1,6 @@
 import { compileSchema, digestOf, isUtc, parseUtc, type Clock, type Sha256Digest } from '#shared';
 import type { Attestation, Directory, PolicyEngine } from '../../security/index.ts';
-import { loadGates, profileDigest, profileIssues, type GateFile, type GateProfile } from '../../eval/spec/index.ts';
+import { loadGates, profileCritical, profileDigest, profileIssues, type GateFile, type GateProfile } from '../../eval/spec/index.ts';
 import { MAX_DATE_GAP_MS } from './authority.ts';
 
 /** What a person signs before the first run, with the purpose `decision`. It names exactly one revision of one profile. */
@@ -20,6 +20,8 @@ export type GateHost = { engine: Pick<PolicyEngine, 'project' | 'signatureRefusa
 export function gateRefusal(profile: GateProfile, signed: SignedGates | null, want: { builder: string; startedAt: string | null }, host: GateHost, base: GateFile = loadGates()): GateRefusal | null {
   if (!signed) return 'GATES_NOT_APPROVED';
   if (profileIssues(profile, base).length) return 'GATES_INVALID';
+  const critical = profileCritical(profile);
+  if (profile.mode.split === 'qualification' && (!critical || critical.checks.some(c => c.observation === null))) return 'GATES_INVALID';
   const { approval: a, attestation } = signed, { engine } = host;
   if (issues(a).length || a.project !== engine.project || ![a.at, a.expiresAt].every(isUtc) || (want.startedAt !== null && !isUtc(want.startedAt))) return 'GATES_NOT_APPROVED';
   if (a.profile !== profileDigest(profile) || a.base !== digestOf(base)) return 'GATES_CHANGED';

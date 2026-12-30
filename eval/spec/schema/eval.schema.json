@@ -765,6 +765,13 @@
   "ExecutionEvidence": {
    "type": "object",
    "properties": {
+    "testProtection": {
+     "enum": [
+      "passed",
+      "failed",
+      null
+     ]
+    },
     "reproduced": {
      "anyOf": [
       {

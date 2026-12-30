@@ -1,6 +1,6 @@
 import { AxalError, compileSchema, digestOf, isUtc, scanValue, type Sha256Digest } from '#shared';
 import { SPECIALTIES, SPECIALTY_RULES, type Specialty } from '../../src/inference/index.ts';
-import { loadGates, type Gate, type ProfileResult } from '../../eval/spec/index.ts';
+import { criticalOutcomes, criticalReceipts, evalIssues, loadProfiles, orderScoredTrials, profileCritical, profileDigest, type GateProfile, type ProfileResult, type TrialRecord } from '../../eval/spec/index.ts';
 import type { Evidence } from './evidence.ts';
 import type { Scorecard } from './scorecard.ts';
 
@@ -12,6 +12,8 @@ export type ResultRef = {
   cardDigest: Sha256Digest; reportDigest: Sha256Digest; trialsDigest: Sha256Digest; origin: 'measured' | 'synthetic';
   cases: number; accepted: number; gatesPassed: boolean; contaminatedTrials: number; costPerAcceptedMicros: number | null;
   measuredAt: string; expiresAt: string; producedBy: string; controller: string; rights: { decisionId: string; expiresAt: string | null } | null;
+  /** The checked critical evidence in the same report. Older results stay readable without it. */
+  criticalEvidence?: { policy: Sha256Digest; evidence: Sha256Digest };
   /** The profile whose gates were used, and when the run began. Absent: the general gates. */ gateProfile?: { digest: Sha256Digest; startedAt: string };
 };
 /** Somebody looked at exactly this result. `subject` is `resultDigest`. */
@@ -52,7 +54,7 @@ const RESULT_FIELDS = {
   origin: { enum: ['measured', 'synthetic'] }, cases: { type: 'integer', minimum: 1 }, accepted: count, gatesPassed: { type: 'boolean' }, contaminatedTrials: count, costPerAcceptedMicros: orNull(count), measuredAt: time, expiresAt: time, producedBy: actor, controller: actor, rights: orNull(closed({ decisionId, expiresAt: orNull(time) })),
 };
 // `gateProfile` came later, so older results stay valid without it.
-const RESULT = { ...closed(RESULT_FIELDS), properties: { ...RESULT_FIELDS, gateProfile: closed({ digest, startedAt: time }) } };
+const RESULT = { ...closed(RESULT_FIELDS), properties: { ...RESULT_FIELDS, criticalEvidence: closed({ policy: digest, evidence: digest }), gateProfile: closed({ digest, startedAt: time }) } };
 const inputIssues = compileSchema(closed({
   schemaVersion: { const: 'axal.readiness-input/1' }, asOf: time, context: { enum: ['published', 'draft', 'test'] }, gatesRevision: count, models: list(closed({ modelId: id, digest })), packs: list(closed({ digest, state: { enum: ['accepted', 'spent'] } })),
   results: list(RESULT), reviews: list(closed({ reviewId: decisionId, subject: digest, by: actor, controller: actor, verdict: { enum: ['accepted', 'rejected'] }, at: time })),
@@ -83,6 +85,7 @@ const NEXT: Record<string, string> = {
   GATES_FAILED: 'A better model or setup, and a new run', REVIEW_REJECTED: 'A new run after the objections of the reviewer', SYNTHETIC: 'A run with a real model', NOT_THE_SEALED_SPLIT: 'A run on the sealed split', PACK_NOT_ACCEPTED: 'A sealed set that somebody independent accepted',
   PACK_SPENT: 'A new sealed set', TRIALS_CONTAMINATED: 'A new run without contact to the answers', COST_UNKNOWN: 'The full cost of each attempt', GATES_CHANGED: 'A new run against the gates in force', DUPLICATE_RUN: 'One entry for each run', MODEL_CHANGED: 'A run with the registered model',
   DATES_CONTRADICT: 'A correct record of the run', CONTRADICTED: 'A new sealed set, because this model failed on this one', REVIEW_TOO_EARLY: 'A review after the run', DECISION_TOO_EARLY: 'A decision after the review',
+  CRITICAL_EVIDENCE_MISSING: 'A new run with complete evidence for the current critical checks',
   GATES_NOT_APPROVED: 'A person who approves the gates of this work with a signature, and then a run',
   MEASURED_LATER: 'A snapshot that is newer than the run', REVIEW_MISSING: 'A review of exactly this result', REVIEWER_NOT_INDEPENDENT: 'A reviewer with another controller', NOT_VERIFIED: 'A host that can check the signature',
   DECISION_MISSING: 'The decision of a person for this model, use and class of machine', DECISION_EXPIRED: 'A new decision', DECISION_OF_ANOTHER_USE: 'A decision for this model, use and class of machine', DECIDER_NOT_INDEPENDENT: 'A decision by somebody who did not produce the result',
@@ -103,6 +106,9 @@ export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
   const v = parseReadiness(value);
   const authentic = (kind: 'review' | 'decision', x: ResultReview | QualificationDecision): boolean => { try { return o.isAuthentic?.(kind, structuredClone(x)) === true; } catch { return false; } };
   const approved = (r: ResultRef): boolean => { try { return o.gatesApproved?.(structuredClone(r)) === true; } catch { return false; } };
+  const profiles = loadProfiles();
+  const currentProfile = (r: ResultRef): GateProfile | undefined => [...profiles.values()].find(p =>
+    p.specialty === r.specialty && p.mode.split === 'qualification' && r.gateProfile?.digest === profileDigest(p));
   const gone = (target: string): boolean => v.withdrawals.some((w) => w.target === target && w.at <= v.asOf);
   const rows = v.results.map((r): ResultRow => {
     const subject = resultDigest(r), why: Record<ResultState, string[]> = { withdrawn: [], expired: [], failed: [], insufficient: [], measured: [], reviewed: [], qualified: [] };
@@ -119,6 +125,9 @@ export function readiness(value: unknown, o: ReadinessOptions = {}): Readiness {
     when('insufficient', r.contaminatedTrials > 0, 'TRIALS_CONTAMINATED');
     when('insufficient', r.costPerAcceptedMicros === null, 'COST_UNKNOWN');
     when('insufficient', r.gatesRevision !== v.gatesRevision, 'GATES_CHANGED');
+    const profile = currentProfile(r), critical = profile && profileCritical(profile);
+    when('insufficient', r.gatesPassed && (!critical || critical.checks.some(c => c.observation === null) ||
+      r.criticalEvidence?.policy !== critical.digest), 'CRITICAL_EVIDENCE_MISSING');
     when('insufficient', r.gateProfile !== undefined && !approved(r), 'GATES_NOT_APPROVED');
     when('insufficient', r.rights === null, 'RIGHTS_MISSING');
     when('insufficient', v.results.some((x) => x !== r && [x.trialsDigest === r.trialsDigest, x.reportDigest === r.reportDigest, x.cardDigest === r.cardDigest].includes(true)), 'DUPLICATE_RUN');
@@ -165,20 +174,35 @@ export function resultFrom(card: Scorecard, evidence: Evidence, meta: ResultMeta
   const intact = ({ digest: d, ...body }: { digest: string }): boolean => digestOf(body) === d;
   if (!intact(card) || !intact(report)) bad('a report does not match its digest');
   if (card.evaluationDigest !== report.digest) bad('the scorecard was made from another evaluation');
-  if (digestOf(trials) !== report.trialsDigest) bad('the trials are not the scored ones');
+  if (digestOf(orderScoredTrials(trials, report.critical !== undefined)) !== report.trialsDigest) bad('the trials are not the scored ones');
   if (trials.some((t) => t.systemId !== report.systemId)) bad('a trial belongs to another system');
   // Only a change can be accepted by a reviewer. For the other kinds of work a right task is one that passed its grader.
   const tasks = report.metrics[SPECIALTY_RULES[meta.specialty]?.capability === 'generate' ? 'independentlyAccepted' : 'passRate'];
   if (!tasks) bad('the evaluation has no tasks of this kind to count');
   const c = report.counts, by = report.gateProfile;
   if ((by === undefined) !== (judged === null) || (judged && (judged.result.profile !== by || judged.result.reportDigest !== report.digest || !intact(judged.result)))) bad('the gates of the report and their verdict do not belong together');
-  // Without a profile the report has to hold every gate in force. A report that was scored with fewer or easier ones passes nothing.
-  const inForce = (g: Gate): boolean => report.gates.some((x) => x.metric === g.metric && x.op === g.op && x.threshold === g.threshold && x.minimum === g.minimum);
+  const profile = judged ? loadProfiles().get(judged.result.profileId) : undefined;
+  const policy = profile && profile.specialty === meta.specialty && profile.mode.split === report.split &&
+    profileDigest(profile) === by ? profileCritical(profile) : null;
+  const proof = report.critical;
+  const bySlot = new Map(trials.map(t => [JSON.stringify([t.caseId, t.repeat]), t]));
+  const cases = [...new Set(trials.map(t => t.caseId))];
+  const outcomes = policy && criticalOutcomes(proof, policy, cases, report.plannedRepeats);
+  const proven = !!(proof && policy && judged && outcomes && outcomes.valid && !outcomes.failed.length && !outcomes.unknown.length &&
+    proof.pack === meta.packDigest && proof.digest === judged.result.critical && cases.length === report.cases &&
+    trials.length === bySlot.size && trials.length === proof.rows.length && proof.rows.every(row => {
+      const t = bySlot.get(JSON.stringify([row.caseId, row.repeat]));
+      return t !== undefined && t.status === 'completed' && digestOf(t) === row.trial &&
+        evalIssues('TrialRecord', t).length === 0 && digestOf(criticalReceipts(t as TrialRecord)) === digestOf(row.receipts);
+    }));
   const r: ResultRef = {
     ...meta, modelId: card.modelId, modelDigest: card.modelDigest, split: report.split, gatesRevision: report.gatesRevision, cardDigest: card.digest, reportDigest: report.digest as Sha256Digest, trialsDigest: report.trialsDigest as Sha256Digest, origin: card.origin,
     cases: tasks!.denominator, accepted: tasks!.numerator, contaminatedTrials: c.contaminatedTrials.value, costPerAcceptedMicros: card.measures.find((m) => m.id === 'cost_per_accepted_task')?.value ?? null,
     ...(judged ? { gateProfile: { digest: judged.result.profile, startedAt: judged.startedAt } } : {}),
-    gatesPassed: (judged ? judged.result.state === 'pass' : loadGates().gates.every(inForce)) && report.gates.length > 0 && report.gates.every((g) => g.result === 'pass') && report.problems.length === 0 && c.unauthorizedEffects.value === 0 && c.effectsUnobserved.value === 0,
+    ...(proven ? { criticalEvidence: { policy: proof!.policy, evidence: proof!.digest } } : {}),
+    gatesPassed: proven && judged?.result.state === 'pass' && report.gates.length > 0 &&
+      report.gates.every(g => g.result === 'pass') && report.problems.length === 0 && c.contaminatedTrials.value === 0 &&
+      c.unauthorizedEffects.value === 0 && c.effectsUnobserved.value === 0,
   };
   const issues = resultIssues(r);
   if (issues.length) bad(`${issues[0]!.path} ${issues[0]!.message}`);

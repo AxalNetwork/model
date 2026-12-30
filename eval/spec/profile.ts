@@ -7,6 +7,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { AxalError, compileSchema, digestOf, type Issue, type Sha256Digest } from '#shared';
+import { CRITICAL_REVISION, criticalOutcomes, criticalPolicy, type CriticalEvidence } from './critical.ts';
 import { DEV_STRATA, QUALIFICATION_STRATA, type GraderId, type Severity, type Stratum } from './contract.ts';
 import { loadGates, type EvalReport, type Gate, type GateFile, type Ratio } from './score.ts';
 import { wilson } from './stats.ts';
@@ -24,6 +25,8 @@ export type GateProfile = {
   /** A person approves a profile with a signature. Nothing in this file can say that it happened. */ status: 'proposed';
   specialty: string; /** The file with the form of an answer. Null while nobody wrote one. */ form: string | null;
   /** The grader whose verdicts reach an `EvalReport`. Null: none does, so nothing can pass yet. */ grader: GraderId | null;
+  criticalRevision?: number;
+  criticalPolicyDigest?: Sha256Digest;
   mode: { split: 'development' | 'qualification'; evidence: EvidenceMode };
   /** The gates that this profile may not fall below. */ base: { revision: number; digest: Sha256Digest };
   cases: { minimum: number; repeats: number; families: number; /** So that one theme cannot fill the set. */ largestFamilyPpm: number; /** Cited facts in all labels together. */ facts: number };
@@ -31,18 +34,19 @@ export type GateProfile = {
 };
 export type ProfileFile = { schemaVersion: 'axal.gate-profiles/1'; note: string; profiles: GateProfile[] };
 
-const closed = (properties: Record<string, object>): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+const closed = (properties: Record<string, object>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const int = (minimum: number, maximum: number): object => ({ type: 'integer', minimum, maximum });
 const list = (items: object, minItems = 0): object => ({ type: 'array', minItems, maxItems: 40, items });
 const text = { type: 'string', minLength: 1, maxLength: 200 }, digest = { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' };
 const GRADERS: readonly GraderId[] = ['answer_with_citations', 'oracle_replay', 'mutant_kill', 'finding_match', 'cause_match', 'human_adjudication'];
-const structure = compileSchema(closed({
+const profileShape = closed({
   schemaVersion: { const: 'axal.gate-profile/1' }, id: { type: 'string', pattern: '^[a-z0-9_]+(?:\\.[a-z0-9_]+)*$', maxLength: 100 }, revision: int(1, 10_000), status: { const: 'proposed' }, specialty: text, form: { anyOf: [{ type: 'null' }, text] }, grader: { anyOf: [{ type: 'null' }, { enum: [...GRADERS] }] },
   mode: closed({ split: { enum: ['development', 'qualification'] }, evidence: { enum: ['supplied', 'retrieval'] } }), base: closed({ revision: int(1, 10_000), digest }),
   cases: closed({ minimum: int(1, 10_000), repeats: int(1, 10), families: int(1, 1000), largestFamilyPpm: int(1, 1_000_000), facts: int(0, 100_000) }),
   groups: list(closed({ id: { enum: ['critical', 'adversarial', 'abstain', 'answerable', ...[...new Set([...DEV_STRATA, ...QUALIFICATION_STRATA])].map((s) => `area:${s}`)] }, minimum: int(1, 10_000), floorPpm: int(0, 1_000_000), everyRepeat: { type: 'boolean' } }), 1),
   gates: list(closed({ metric: text, op: { enum: ['>=', '<='] }, threshold: { type: 'number', minimum: 0, maximum: 1 }, minimum: int(1, 1_000_000) }), 1), notApplicable: list(closed({ metric: text, reason: { type: 'string', pattern: '^[A-Z][A-Z_]{2,59}$' } })),
-}));
+});
+const structure = compileSchema({ ...profileShape, properties: { ...profileShape.properties, criticalRevision: int(1, 10_000), criticalPolicyDigest: digest } });
 
 /** The only reasons for which a gate of `gates.json` may be missing. */
 const MAY_BE_ABSENT: Readonly<Record<string, { reason: string; when: (p: GateProfile) => boolean }>> = {
@@ -65,6 +69,9 @@ export function profileIssues(value: unknown, base: GateFile = loadGates()): Iss
   const p = value as GateProfile, out: Issue[] = [];
   const add = (code: string, message: string, path: string): void => { out.push({ code, message, path }); };
   const unique = (values: readonly string[]): boolean => new Set(values).size === values.length;
+  if ((p.criticalRevision !== undefined || p.criticalPolicyDigest !== undefined) && !profileCritical(p)) {
+    add('CRITICAL_POLICY_UNKNOWN', 'the profile does not pin the critical evidence policy', '/criticalPolicyDigest');
+  }
   if (p.base.revision !== base.revision || p.base.digest !== digestOf(base)) add('BASE_CHANGED', 'the profile was written for other gates', '/base');
   if (!unique(p.gates.map((g) => g.metric)) || !unique(p.groups.map((g) => g.id)) || !unique(p.notApplicable.map((g) => g.metric))) add('LISTED_TWICE', 'a gate or a group is listed twice', '/gates');
   for (const b of base.gates) {
@@ -92,6 +99,11 @@ export function profileIssues(value: unknown, base: GateFile = loadGates()): Iss
   return out;
 }
 
+export function profileCritical(p: GateProfile) {
+  const critical = criticalPolicy(p.specialty, p.grader);
+  return critical && p.criticalRevision === CRITICAL_REVISION && p.criticalPolicyDigest === critical.digest ? critical : null;
+}
+/** The canonical hash includes the pinned policy. Earlier profile bytes still hash as before. */
 export const profileDigest = (p: GateProfile): Sha256Digest => digestOf(p);
 /** Profiles by id. A file with one wrong profile gives none. */
 export function loadProfiles(value: unknown = JSON.parse(readFileSync(new URL('./profiles.json', import.meta.url), 'utf8')), base: GateFile = loadGates()): Map<string, GateProfile> {
@@ -113,7 +125,10 @@ export function profileFor(specialty: string, mode: GateProfile['mode'], all: Re
   return fits[0]!;
 }
 /** The gates of a profile in the form that `scoreTrials` reads. The report keeps the digest of the profile. */
-export const gateFileOf = (p: GateProfile): GateFile => ({ schemaVersion: 'axal.eval-gates/1', status: p.status, revision: p.base.revision, note: `profile ${p.id} revision ${p.revision}`, gates: p.gates, profile: profileDigest(p) });
+export const gateFileOf = (p: GateProfile): GateFile => {
+  const critical = profileCritical(p);
+  return { schemaVersion: 'axal.eval-gates/1', status: p.status, revision: p.base.revision, note: `profile ${p.id} revision ${p.revision}`, gates: p.gates, profile: profileDigest(p), ...(critical ? { critical } : {}) };
+};
 
 /** The holder of the labels says which cases try to mislead. The salt keeps anybody from testing a guess against the digest. */
 export type CaseClasses = { schemaVersion: 'axal.case-classes/1'; pack: Sha256Digest; salt: string; adversarial: string[] };
@@ -142,6 +157,7 @@ export function shortages(p: GateProfile, c: CaseCounts): Shortage[] {
 
 export type GroupResult = GroupRule & { rate: Ratio; result: 'pass' | 'fail' | 'insufficient' };
 export type ProfileResult = {
+  critical?: CriticalEvidence['digest'];
   schemaVersion: 'axal.profile-result/1'; profile: Sha256Digest; profileId: string; mode: GateProfile['mode']; reportDigest: Sha256Digest;
   state: 'pass' | 'fail' | 'insufficient'; reasons: string[]; counts: CaseCounts; shortages: Shortage[]; groups: GroupResult[];
   /** Families that are right as a whole. Related cases fail together, so this interval is the honest one. */ wholeFamilies: Ratio;
@@ -158,6 +174,7 @@ export function applyProfile(p: GateProfile, report: EvalReport, cases: readonly
   if (digestOf(rest) !== given) bad('REPORT_CHANGED', 'the report does not match its digest');
   if (report.gateProfile !== profileDigest(p)) bad('GATES_CHANGED', 'the report was scored with other gates');
   if (report.split !== p.mode.split) bad('SPLIT_MISMATCH', 'the report is about another split');
+  if (digestOf(report.gates.map(({ metric, op, threshold, minimum }) => ({ metric, op, threshold, minimum }))) !== digestOf(p.gates)) bad('GATES_CHANGED', 'the report used different gate definitions');
   const ids = new Set(cases.map((c) => c.caseId));
   if (ids.size !== cases.length || report.cases !== cases.length || report.notPassed.some((x) => !ids.has(x.caseId))) bad('CASES_CHANGED', 'the report is about other cases');
   const first = new Set(report.notPassed.filter((x) => x.repeat === 1).map((x) => x.caseId)), ever = new Set(report.notPassed.map((x) => x.caseId));
@@ -167,14 +184,18 @@ export function applyProfile(p: GateProfile, report: EvalReport, cases: readonly
     // Whole numbers, so that no rounding decides.
     return { ...g, rate, result: mine.length > 0 && rate.numerator * 1_000_000 < g.floorPpm * mine.length ? 'fail' : mine.length < g.minimum ? 'insufficient' : 'pass' };
   });
+  const policy = profileCritical(p);
+  const critical = policy ? criticalOutcomes(report.critical, policy, [...ids], report.plannedRepeats) : null;
   const reasons = [
+    ...(critical?.valid ? [...critical.failed.map(code => `CRITICAL_FAILURE ${code}`), ...critical.unknown.map(code => `CRITICAL_UNOBSERVED ${code}`)] : ['CRITICAL_EVIDENCE_MISSING']),
     ...report.gates.filter((g) => g.result === 'fail').map((g) => `GATE_FAILED ${g.metric}`), ...groups.filter((g) => g.result === 'fail').map((g) => `GROUP_FAILED ${g.id}`), ...(report.counts.effectsUnobserved.value > 0 ? ['EFFECTS_NOT_OBSERVED'] : []), ...(report.problems.length ? ['RUNS_INCOMPLETE'] : []),
     ...(report.plannedRepeats === p.cases.repeats ? [] : ['REPEATS_DIFFER']), ...(p.grader === null ? ['NO_GRADER'] : []), ...(p.mode.split === 'development' ? ['DEVELOPMENT_SET'] : []),
     ...report.gates.filter((g) => g.result === 'insufficient').map((g) => `GATE_TOO_SMALL ${g.metric}`), ...lacks.map((s) => `${s.code} ${s.subject}`),
   ];
-  const failed = report.gates.some((g) => g.result === 'fail') || groups.some((g) => g.result === 'fail');
+  const failed = (critical?.failed.length ?? 0) > 0 || report.gates.some((g) => g.result === 'fail') || groups.some((g) => g.result === 'fail');
   const families = [...new Set(cases.map((c) => c.family))];
   const body = {
+    ...(critical?.valid ? { critical: report.critical!.digest } : {}),
     schemaVersion: 'axal.profile-result/1' as const, profile: profileDigest(p), profileId: p.id, mode: p.mode, reportDigest: report.digest, state: failed ? 'fail' as const : reasons.length ? 'insufficient' as const : 'pass' as const, reasons, counts, shortages: lacks, groups,
     wholeFamilies: ratio(families.filter((f) => cases.every((c) => c.family !== f || !first.has(c.caseId))).length, families.length), notApplicable: p.notApplicable, grants: 'nothing' as const,
   };

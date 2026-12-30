@@ -1,3 +1,4 @@
+import { orderScoredTrials } from '../../eval/spec/index.ts';
 import { AxalError, compileSchema, digestOf, type Sha256Digest } from '#shared';
 import type { Evidence } from './evidence.ts';
 import type { SystemPin } from './manifest.ts';
@@ -31,7 +32,7 @@ type Outcome = 'right' | 'wrong' | 'unknown';
 
 function outcomes(p: LossPlan, v: Version): Map<string, Outcome> {
   const { report, trials } = v.evidence, { digest: d, ...body } = report, id = v.pin.systemId;
-  if (digestOf(body) !== d || digestOf(trials) !== report.trialsDigest) refuse('EVIDENCE_CHANGED', `${id}: the report does not belong to these trials`);
+  if (digestOf(body) !== d || digestOf(orderScoredTrials(trials, report.critical !== undefined)) !== report.trialsDigest) refuse('EVIDENCE_CHANGED', `${id}: the report does not belong to these trials`);
   if (report.systemId !== id || trials.some((t) => t.systemId !== id)) refuse('SYSTEM_MISMATCH', `${id}: the evidence belongs to another system`);
   if (v.packCommitment !== p.packCommitment || v.graderDigest !== p.graderDigest || report.gatesRevision !== p.gatesRevision || report.plannedRepeats !== p.plannedRepeats || report.split !== p.split || report.cases !== p.cases.length) refuse('PLAN_MISMATCH', `${id}: it was measured with another plan`);
   const known = new Set(p.cases.map((c) => c.caseId));
