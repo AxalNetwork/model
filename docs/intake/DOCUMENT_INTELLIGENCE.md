@@ -57,10 +57,10 @@ All arms use the same authorized SQLite index and lexical ranking. Fixed cuts ea
 
 | Arm | Recall@5/20 | Precision@5 | nDCG@20 | Logical SQLite bytes | Retrieval p95 ms | Context p95 ms |
 | --- | --- | --- | --- | --- | --- | --- |
-| Fixed | 34/34 | 34/178 | 0.9513 | 790,528 | 1.76 | not_run |
-| Current | 34/34 | 34/178 | 1.0000 | 679,936 | 1.87 | not_run |
-| Rows | 34/34 | 34/178 | 1.0000 | 970,752 | 2.02 | 24.83 |
-| Parents | 34/34 | 34/178 | 1.0000 | 970,752 | 1.97 | 24.06 |
+| Fixed | 34/34 | 34/178 | 0.9513 | 790,528 | 1.80 | not_run |
+| Current | 34/34 | 34/178 | 1.0000 | 679,936 | 2.00 | not_run |
+| Rows | 34/34 | 34/178 | 1.0000 | 970,752 | 2.05 | 25.56 |
+| Parents | 34/34 | 34/178 | 1.0000 | 970,752 | 1.95 | 25.34 |
 
 These wall-clock p95 measurements use 117 samples per arm, three repeats of 39 queries in one process on macOS arm64, Node 22.24.0. They include no model or network time. Logical SQLite page bytes measure the in-memory store. Resident memory and physical disk compression were not measured. The 173,209 source bytes produce 1,204,781 serialized structured-artifact bytes. Row indexes add 290,816 logical bytes, 42.77%, over current chunking. Stored artifacts are optional private replay material with their own additional cost.
 
@@ -76,8 +76,10 @@ Use the existing private `pdf-cli.ts` review path described in RUNBOOK.md. Bind 
 
 On Node 22.24.0, `npm ci --offline` installed the existing nine locked packages. The lockfile SHA-256 is `11babffdd98c8f3050ae3454116f78b3658b35079c408b0ca3cd186bd59460ab`. No dependency file changed.
 
-The eight-file targeted command in the PR passed 56/56 tests, with zero skipped. Ten isolated-copy mutations were detected, 10/10, covering header/input limits, header whitespace, adjacent quotes, wrong entities, incomplete text, project scope, budget, artifact snapshot and correction closure. These are author regression measurements.
+The eight-file targeted command in the PR passed 57/57 tests, with zero skipped. Eleven isolated-copy mutations were detected, 11/11, covering Unicode boundary preservation, header/input limits, header whitespace, adjacent quotes, wrong entities, incomplete text, project scope, budget, artifact snapshot and correction closure. These are author regression measurements.
 
-`TMPDIR=/private/tmp npm run check` compiled 15 schemas, checked the generated files and 53 contract fixtures, scanned 1,704 files with zero problems, and passed typecheck. Full tests returned 3,710 total, 3,657 passed, one failed, 52 skipped and zero cancelled. The failure is the existing mirror M4 artifact-sync assertion requiring Linux `/proc/self/fd`. It reproduces on unchanged main. The selected main control returned five passes and that one failure. Linux CI supplies the platform verification.
+`TMPDIR=/private/tmp npm run check` compiled 15 schemas, checked the generated files and 53 contract fixtures, scanned 1,704 files with zero problems, and passed typecheck. Full tests returned 3,711 total, 3,658 passed, one failed, 52 skipped and zero cancelled. The failure is the existing mirror M4 artifact-sync assertion requiring Linux `/proc/self/fd`. It reproduces on unchanged main. The selected main control returned five passes and that one failure. Linux CI supplies the platform verification.
 
 An earlier run using macOS's symlinked default temporary directory returned 3,695 tests, 3,592 passed, 64 failed and 39 skipped. Canonicalizing the temporary directory resolved the runner/private-output path mismatches. Assertions and platform skip rules retain their existing behavior.
+
+The existing chunker now preserves complete Unicode surrogate pairs at oversized line boundaries. The new regression fails before the correction and passes afterward, checking valid canonical text, exact offsets and complete coverage in both current chunks and structured children.

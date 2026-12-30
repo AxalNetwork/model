@@ -138,3 +138,16 @@ test('structured heading and table metadata have explicit independent work limit
   assert.throws(() => read('h'.repeat(401) + '\nvalue\n', 'text/csv'), /table header exceeds structure limit/);
   assert.throws(() => read(Array.from({ length: 65 }, (_, i) => `h${i}`).join(',') + '\n' + Array(65).fill('x').join(','), 'text/csv'), /table header exceeds structure limit/);
 });
+
+test('long-line child boundaries preserve complete Unicode and exact source coverage', () => {
+  const text = 'a'.repeat(1199) + '🚀' + 'b'.repeat(1198) + '🪴' + 'c'.repeat(1000);
+  const d = read(text);
+  assert.ok(d.spans.length > 1);
+  assert.ok(d.spans.every((s) => s.text.isWellFormed()));
+  assert.equal(d.spans.map((s) => s.text).join(''), text);
+  assert.equal(d.current.map((c) => c.text).join(''), text);
+  for (const [i, span] of d.spans.entries()) {
+    assert.equal(d.parents[0]!.text.slice(span.start, span.end), span.text);
+    if (i) assert.equal(span.start, d.spans[i - 1]!.end);
+  }
+});

@@ -38,7 +38,18 @@ function split(b: Block): Block[] {
     if (cur && cur.length + p.length > TARGET_CHARS) push();
     // One very long line or sentence is cut by length; every piece keeps the locator of the whole.
     // Its own heading array keeps a piece from being merged with a neighbour, which would hide the cut.
-    if (p.length > MAX_CHARS) { line += byLine ? 1 : 0; for (let i = 0; i < p.length; i += TARGET_CHARS) { cur = p.slice(i, i + TARGET_CHARS); out.push({ text: cur.replace(/\n$/, ''), heading: [...b.heading], locator: byLine ? { kind: 'lines', start: line - 1, end: line - 1 } : b.locator }); } cur = ''; from = line; continue; }
+    if (p.length > MAX_CHARS) {
+      line += byLine ? 1 : 0;
+      for (let start = 0; start < p.length;) {
+        let end = Math.min(start + TARGET_CHARS, p.length);
+        // A cut between a surrogate pair would turn valid source text into invalid canonical input.
+        if (end < p.length && /[\uD800-\uDBFF]/.test(p[end - 1]!) && /[\uDC00-\uDFFF]/.test(p[end]!)) end--;
+        cur = p.slice(start, end);
+        out.push({ text: cur.replace(/\n$/, ''), heading: [...b.heading], locator: byLine ? { kind: 'lines', start: line - 1, end: line - 1 } : b.locator });
+        start = end;
+      }
+      cur = ''; from = line; continue;
+    }
     cur += p; line += byLine ? 1 : 0;
   }
   push();
