@@ -639,6 +639,15 @@ export function extractTypeScript(text: string, language: string, listener: List
     }) ?? null;
   }
 
+  /** A conditional that changes only the query cannot change the matching Hono pathname. */
+  function queryChoice(condition: ts.Expression | undefined): string | null {
+    if (!condition || !ts.isConditionalExpression(condition)) return null;
+    const yes = evaluate(condition.whenTrue)?.split('?', 1)[0];
+    const no = evaluate(condition.whenFalse)?.split('?', 1)[0];
+    // Relative URLs that begin with //, other origins and paths with holes stay unresolved.
+    return yes && yes === no && /^\/(?!\/)[\w~.-]+(?:\/[\w~.-]+)*\/?$/.test(yes) ? yes : null;
+  }
+
   function urlCall(callee: FactTarget | 'fetch', argument: ts.Expression, options: ts.Expression | undefined, node: ts.Node, fixed: string | null = null): void {
     const by = enclosing(node);
     const method = fixed ?? methodOf(options);
@@ -648,7 +657,7 @@ export function extractTypeScript(text: string, language: string, listener: List
     const tail = inner && ts.isTemplateExpression(inner) && inner.templateSpans.at(-1)!.literal.text === '' ? unwrap(inner.templateSpans.at(-1)!.expression) : inner && ts.isBinaryExpression(inner) ? unwrap(inner.right) : inner;
     const parameter = tail && ts.isIdentifier(tail) ? checker.getSymbolAtLocation(tail)?.declarations?.[0] : undefined;
     const own = parameter ? wrapperParams.get(parameter) : undefined;
-    const url = evaluate(argument);
+    const url = evaluate(argument) ?? queryChoice(inner);
     if (own) {
       const prefix = url === null ? '' : url.endsWith(HOLE) ? url.slice(0, -1) : url;
       if (!prefix.includes('?')) facts.wrappers.push({ symbol: own.symbol, via: callee, prefix, param: own.index, method: fixed ?? wrapperMethod(options, own.symbol), ...rest });
