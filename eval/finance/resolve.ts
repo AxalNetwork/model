@@ -6,6 +6,8 @@
 import { AxalError, digestOf, type Sha256Digest } from '#shared';
 import type { Span } from '../specialty/index.ts';
 import { add, compare, div, exact, show, sub, ZERO, type Exact } from './exact.ts';
+import { settlementReceipt, type SettlementReceipt } from './settlement.ts';
+import { cashBridge } from './scenario-math.ts';
 import { type Safe, assessment, capitalAccount, concentration, dealMultiple, FINANCE_FORMULAS, fundMultiples, pricedRound, runway, unitEconomics, yearlyReturnBp } from './formulas.ts';
 import { assertRegister, dayBefore, daysBetween, MEASURES, ROUND, SAFE, previous, same, steps, unusable, wholeMonths, worth, type FinanceMeasure, type FinanceRow, type FinanceState, type FinanceTable, type FinanceTask } from './register.ts';
 
@@ -14,7 +16,7 @@ type Out = [kind: Kind, value: Exact | boolean];
 type Rule = {
   measure: FinanceMeasure; states: readonly FinanceState[];
   /** `latest`: the newest value up to the day of the question. `period`: exactly its period. `previous`: the one before it. `steps`: one for each step of it. */ when: 'latest' | 'period' | 'previous' | 'steps';
-  /** One for each company or holder. */ many: boolean; optional: boolean;
+  /** One for each company or holder. */ many: boolean; optional: boolean; balanceDay?: 'start'|'end';
 };
 export type Picked = { role: string; table: FinanceTable; row: FinanceRow; value: Exact; /** `T1 3`: this row, and equal ones of equally strong sources. Any of them is as good. */ alike: string[] };
 type Given = { one: (role: string) => Exact; all: (role: string) => Exact[]; named: (role: string) => Record<string, Exact>; safes: () => Safe[]; has: (role: string) => boolean; months: number };
@@ -32,6 +34,12 @@ function safesOf(amounts: readonly Picked[], caps: readonly Picked[]): Safe[] {
 
 /** The questions that can be answered. A question outside this list is not. Forecasts are allowed only where the question is about one. */
 export const FINANCE_TEMPLATES = {
+  'cash.bridge.actual': {area:'Cash reconciliation',question:'the observed cash bridge with booked funding receipts',days:null,needsPeriod:true,
+    roles:{opening:rule('cash',ACTUAL,'latest',{balanceDay:'start'}),closing:rule('cash',ACTUAL,'latest',{balanceDay:'end'}),income:rule('operatingIncome',ACTUAL,'steps',many),costs:rule('operatingCosts',ACTUAL,'steps',many),funding:rule('fundingInflow',ACTUAL,'steps',many)},
+    run:g=>{const r=cashBridge({opening:g.one('opening'),income:g.all('income'),costs:g.all('costs'),funding:g.all('funding')});if(compare(r.closing,g.one('closing'))!==0)throw new Stop('TOTAL_DIFFERS');return {openingCash:['money',r.opening],income:['money',r.income],costs:['money',r.costs],funding:['money',r.funding],closingCash:['money',r.closing]};}},
+  'cash.bridge.forecast': {area:'Cash scenarios',question:'the hypothetical cash bridge from actual opening cash and explicit planned flows',days:null,needsPeriod:true,
+    roles:{opening:rule('cash',ACTUAL,'latest',{balanceDay:'start'}),income:rule('operatingIncome',PLANNED,'steps',many),costs:rule('operatingCosts',PLANNED,'steps',many),funding:rule('fundingInflow',PLANNED,'steps',many)},
+    run:g=>{const r=cashBridge({opening:g.one('opening'),income:g.all('income'),costs:g.all('costs'),funding:g.all('funding')});return {openingCash:['money',r.opening],income:['money',r.income],costs:['money',r.costs],funding:['money',r.funding],closingCash:['money',r.closing],fundingGap:['money',r.fundingGap]};}},
   'fund.multiples': { area: 'Fund performance', question: 'DPI, RVPI and TVPI', days: 'same_day', needsPeriod: false,
     roles: { paidIn: rule('paidInCapital', ACTUAL), distributed: rule('distributedCapital', ACTUAL), netAssetValue: rule('netAssetValue', VALUED) },
     run: (g) => { const r = fundMultiples({ paidIn: g.one('paidIn'), distributed: g.one('distributed'), netAssetValue: g.one('netAssetValue') }); return { dpi: ['multiple', r.dpi], rvpi: ['multiple', r.rvpi], tvpi: ['multiple', r.tvpi] }; } },
@@ -80,9 +88,10 @@ export type ResolveCode = 'INPUT_MISSING' | 'CONFLICT' | 'SOURCE_GAP' | 'CURRENC
 export class Stop extends Error { readonly code: ResolveCode; constructor(code: ResolveCode) { super(code); this.code = code; } }
 const stop = (ok: boolean, code: ResolveCode): void => { if (!ok) throw new Stop(code); };
 export type FinanceResult = {
-  schemaVersion: 'axal.finance-result/1'; formulaVersion: typeof FINANCE_FORMULAS; template: string; currency: FinanceTask['currency']; state: 'calculated' | 'withheld'; code: ResolveCode | null;
+  schemaVersion: 'axal.finance-result/2'; formulaVersion: typeof FINANCE_FORMULAS; template: string; currency: FinanceTask['currency']; state: 'calculated' | 'withheld'; code: ResolveCode | null;
   /** Rounded down: money to cents, prices to four digits, multiples to two, shares to basis points in percent, months and shares to whole numbers. */ values: Record<string, { kind: Kind; value: string }>;
   /** What the result rests on, the weakest first. `forecast` and `estimate` are never shown as history. */ basis: FinanceState[]; inputs: { role: string; source: string; revision: string; row: string; printed: string; state: FinanceState; item: string | null; period: Span }[];
+  settlement: SettlementReceipt | null;
   taskDigest: Sha256Digest; tablesDigest: Sha256Digest; grants: 'nothing'; digest: Sha256Digest;
 };
 const DIGITS = { money: 2, price: 4, multiple: 2, duration: 2, share: 2, points: 0, months: 0, shares: 0 } as const;
@@ -94,12 +103,14 @@ const equal = (a: Span, b: Span): boolean => a.from === b.from && a.to === b.to;
 /** The periods that fit a role. Null for `latest`. */
 export function spansOf(r: Rule, task: FinanceTask): Span[] | null { return r.when === 'latest' ? null : r.when === 'period' ? [task.period!] : r.when === 'previous' ? [previous(task.period!)!] : steps(task.period!, task.step!)!; }
 /** The only day that a balance may have, or null when the newest one counts. */
-export const dayOf = (r: Rule, task: FinanceTask): string | null => { const { days } = templateOf(task.template); return r.when !== 'latest' || MEASURES[r.measure][0] !== 'stock' ? null : days === 'at_end' ? task.period!.to : days === 'at_start' ? dayBefore(task.period!.from) : null; };
+export const dayOf = (r: Rule, task: FinanceTask): string | null => { const { days } = templateOf(task.template); return r.when !== 'latest' || MEASURES[r.measure][0] !== 'stock' ? null : r.balanceDay === 'end' || days === 'at_end' ? task.period!.to : r.balanceDay === 'start' || days === 'at_start' ? dayBefore(task.period!.from) : null; };
 /** Does a row belong to the time that a role is about? */
 export const fitsTime = (r: Rule, task: FinanceTask, p: Span): boolean => { const spans = spansOf(r, task), day = dayOf(r, task); return spans ? spans.some((s) => equal(s, p)) : day ? p.to === day : p.to <= task.asOf; };
 export const rolesOf = (id: string): Record<string, Rule> => templateOf(id).roles;
 function assertTask(task: FinanceTask, t: Template): void {
   const roles = Object.values(t.roles), wrong = (why: string): never => { throw new AxalError('REGISTER_INVALID', why); };
+  if(task.template==='fund.yearly_return'&&task.step==='month') wrong('yearly return supports years or quarters');
+  if(task.template.startsWith('cash.bridge.') && task.step!=='month') wrong('cash bridges require monthly steps');
   if (t.needsPeriod !== (task.period !== null) || roles.some((r) => r.when === 'steps') !== (task.step !== null)) wrong('the question needs another period or step');
   if (task.period && task.period.to > task.asOf && roles.some((r) => r.when !== 'latest' && !r.states.includes('forecast'))) wrong('nobody knew the whole period on the day of the question');
   if (task.period && (wholeMonths(task.period) === null || (task.step && !steps(task.period, task.step)))) wrong('the period has to consist of whole months, quarters or years');
@@ -119,13 +130,18 @@ function pick(role: string, r: Rule, task: FinanceTask, tables: readonly Finance
     if (r.optional && !about.some(fits)) return [];
     throw new Stop(about.some((h) => fits(h) && !r.states.includes(h.row.state)) ? 'STATE_WRONG' : timely.length ? 'INPUT_MISSING' : rightState.length ? (dayOf(r, task) ? 'DAYS_DIFFER' : 'PERIOD_WRONG') : 'INPUT_MISSING');
   }
-  // One group for each company, holder or step. In a group the newest day counts, and then the source with the higher precedence.
+  // One group for each company, holder or step. In a group the highest source authority counts, then the newest admissible day within that tier.
   const group = (h: Hit): string => (r.many ? h.row.item ?? '' : '') + (SAFE.includes(r.measure) ? `\n${h.row.contract}` : '') + (r.when === 'steps' ? `\n${h.row.period.from}` : ''), groups = new Map<string, Hit[]>();
   for (const h of parts) groups.set(group(h), [...(groups.get(group(h)) ?? []), h]);
-  if (r.when === 'steps') stop(groups.size === spans!.length, 'INPUT_MISSING');
-  if (r.many) stop(!groups.has('') || groups.size === 1, 'CONFLICT');
+  if (r.when === 'steps') stop(r.many ? new Set(parts.map(h=>h.row.period.from)).size === spans!.length : groups.size === spans!.length, 'INPUT_MISSING');
+  if (r.many) {
+    if(r.when==='steps') for(const span of spans!) {
+      const periodItems=new Set(parts.filter(h=>h.row.period.from===span.from).map(h=>h.row.item??''));
+      stop(!periodItems.has('')||periodItems.size===1,'CONFLICT');
+    } else stop(!groups.has('') || groups.size === 1, 'CONFLICT');
+  }
   const chosen = [...groups.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, list]): Picked => {
-    const newest = list.map((h) => h.row.period.to).sort().at(-1)!, now_ = list.filter((h) => h.row.period.to === newest), top = Math.max(...now_.map((h) => h.table.precedence)), best = now_.filter((h) => h.table.precedence === top).sort((a, b) => (a.table.ref < b.table.ref ? -1 : 1)), first = best[0]!;
+    const top = Math.max(...list.map(h=>h.table.precedence)), authoritative=list.filter(h=>h.table.precedence===top), newest=authoritative.map(h=>h.row.period.to).sort().at(-1)!, best=authoritative.filter(h=>h.row.period.to===newest).sort((a,b)=>a.table.ref<b.table.ref?-1:a.table.ref>b.table.ref?1:0),first=best[0]!;
     stop(best.every((h) => h.row.unit !== 'money' || h.table.currency === task.currency), 'CURRENCY_DIFFERS');
     stop(best.every((h) => h.row.contract === first.row.contract), 'CONFLICT');
     stop(best.every((h) => same(worth(h.table, h.row), worth(first.table, first.row))), 'CONFLICT');
@@ -141,8 +157,12 @@ function pick(role: string, r: Rule, task: FinanceTask, tables: readonly Finance
     // Parts of different days do not add up. A stated sum has to be the sum of the parts.
     if (!spans && MEASURES[r.measure][0] === 'stock') stop(new Set(chosen.map((c) => c.row.period.to)).size === 1, 'DAYS_DIFFER');
     // A sum in a weaker source than the parts does not count, as everywhere else.
-    const all = add(...chosen.map((c) => c.value)), weakest = Math.min(...chosen.map((c) => c.table.precedence));
-    for (const h of timely.filter((x) => x.row.total && x.table.precedence >= weakest && x.row.period.to === chosen[0]!.row.period.to)) stop(h.row.unit !== 'money' || h.table.currency !== task.currency ? false : same(worth(h.table, h.row), all), 'TOTAL_DIFFERS');
+    const periods = r.when==='steps' ? spans! : [null];
+    for(const period of periods) {
+      const members=period?chosen.filter(c=>c.row.period.from===period.from):chosen;
+      const all=add(...members.map(c=>c.value)),weakest=Math.min(...members.map(c=>c.table.precedence));
+      for(const h of timely.filter(x=>x.row.total&&x.table.precedence>=weakest&&(period?x.row.period.from===period.from&&x.row.period.to===period.to:x.row.period.to===chosen[0]!.row.period.to))) stop(h.row.unit!=='money'||h.table.currency===task.currency?same(worth(h.table,h.row),all):false,'TOTAL_DIFFERS');
+    }
   }
   return chosen;
 }
@@ -156,10 +176,13 @@ function roundOf(r: Rule, task: FinanceTask, tables: readonly FinanceTable[], no
 /** Money that moved, or value that was there, before the period of a return. Without it the return would be of another investment. */
 const hasHistory = (task: FinanceTask, tables: readonly FinanceTable[], now: string): boolean => tables.filter((t) => unusable(t, now) !== 'SOURCE_SUPERSEDED').some((t) => t.rows.some((x) => ['capitalCall', 'distribution', 'netAssetValue', 'paidInCapital', 'distributedCapital'].includes(x.measure) && (x.state === 'actual' || x.state === 'estimate') && (x.entity ?? t.entity) === task.entity && x.period.from < task.period!.from && worth(t, x).n !== 0n));
 /** Calculates with given rows and checks none of them. Only for showing what an unchecked choice leads to. */
-export function calculate(task: FinanceTask, picked: readonly Picked[]): FinanceResult['values'] {
+function givenOf(task: FinanceTask, picked: readonly Picked[]): Given {
   const of = (id: string): Picked[] => picked.filter((p) => p.role === id).sort((a, b) => (a.row.period.from < b.row.period.from ? -1 : a.row.period.from > b.row.period.from ? 1 : 0)), one = (id: string): Exact => { const v = of(id)[0]; if (!v) throw new Stop('INPUT_MISSING'); return v.value; };
   const g: Given = { one, all: (id) => of(id).map((p) => p.value), named: (id) => Object.fromEntries(of(id).map((p) => [p.row.item ?? 'unnamed', p.value])), safes: () => safesOf(of('safeAmount'), of('safeCap')), has: (id) => of(id).length > 0, months: task.period ? wholeMonths(task.period)! : 0 };
-  return Object.fromEntries(Object.entries(templateOf(task.template).run(g, task)).map(([k, v]) => [k, print(v)]));
+  return g;
+}
+export function calculate(task: FinanceTask, picked: readonly Picked[]): FinanceResult['values'] {
+  return Object.fromEntries(Object.entries(templateOf(task.template).run(givenOf(task,picked), task)).map(([k,v])=>[k,print(v)]));
 }
 export function resolve(task: FinanceTask, tables: readonly FinanceTable[], now: string): FinanceResult & { picked: Picked[] } {
   assertRegister(task, tables, now);
@@ -167,7 +190,8 @@ export function resolve(task: FinanceTask, tables: readonly FinanceTable[], now:
   const end = (x: Pick<FinanceResult, 'state' | 'code' | 'values'>, picked: Picked[]): FinanceResult & { picked: Picked[] } => {
     const states = new Set(picked.map((p) => p.row.state));
     const body = {
-      schemaVersion: 'axal.finance-result/1' as const, formulaVersion: FINANCE_FORMULAS as typeof FINANCE_FORMULAS, template: task.template, currency: task.currency, ...x, basis: WEAK.filter((s) => states.has(s)),
+      schemaVersion: 'axal.finance-result/2' as const, formulaVersion: FINANCE_FORMULAS as typeof FINANCE_FORMULAS, template: task.template, currency: task.currency, ...x, basis: WEAK.filter((s) => states.has(s)),
+      settlement: x.state === 'calculated' && (task.template === 'round.valuation' || task.template === 'round.cap_table') ? settlementReceipt(round(givenOf(task,picked))) : null,
       inputs: picked.map((p) => ({ role: p.role, source: p.table.ref, revision: p.table.revision, row: p.row.row, printed: p.row.value, state: p.row.state, item: p.row.item, period: p.row.period })), taskDigest: digestOf(task), tablesDigest: digestOf(tables), grants: 'nothing' as const,
     };
     return { ...body, digest: digestOf(body), picked };

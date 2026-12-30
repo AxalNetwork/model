@@ -10,14 +10,14 @@ import type { FinanceResult, Kind } from './resolve.ts';
 
 export const MEMO_SECTIONS = ['company', 'market', 'financials', 'unit_economics', 'valuation', 'cap_table', 'scenarios', 'fund_fit', 'risks'] as const;
 export type MemoSection = (typeof MEMO_SECTIONS)[number];
-export type MemoStatement = { section: MemoSection; text: string; /** One for each number of the text, in its order. */ figures: { result: Sha256Digest; key: string }[] };
-export type MemoCode = 'NUMBER_WITHOUT_EVIDENCE' | 'NUMBER_DIFFERS' | 'FIGURE_NOT_USED' | 'RESULT_UNKNOWN' | 'RESULT_STALE' | 'RESULT_CHANGED' | 'RESULT_WITHHELD' | 'UNIT_NOT_SHOWN';
+export type MemoStatement = { framing?: 'hypothetical'; section: MemoSection; text: string; /** One for each number of the text, in its order. */ figures: { result: Sha256Digest; key: string }[] };
+export type MemoCode = 'SETTLEMENT_NOT_APPROVED' | 'NUMBER_WITHOUT_EVIDENCE' | 'NUMBER_DIFFERS' | 'FIGURE_NOT_USED' | 'RESULT_UNKNOWN' | 'RESULT_STALE' | 'RESULT_CHANGED' | 'RESULT_WITHHELD' | 'UNIT_NOT_SHOWN';
 export type MemoCheck = {
   schemaVersion: 'axal.memo-check/1'; statements: { section: MemoSection; code: MemoCode | null; /** What the numbers rest on, the weakest first. */ basis: FinanceState[]; /** `T1 r1 row 3`. */ sources: string[] }[];
   /** Sections without any statement. */ open: MemoSection[]; numbersSupported: boolean; /** People decide. */ decision: null; grants: 'nothing'; digest: Sha256Digest;
 };
 const line = { type: 'string', minLength: 1, maxLength: 600 };
-const memoIssues = compileSchema({ type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['section', 'text', 'figures'], properties: { section: { enum: [...MEMO_SECTIONS] }, text: line, figures: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['result', 'key'], properties: { result: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, key: line } } } } } });
+const memoIssues = compileSchema({ type: 'array', minItems: 1, maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['section', 'text', 'figures'], properties: { framing: { enum: ['hypothetical'] }, section: { enum: [...MEMO_SECTIONS] }, text: line, figures: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['result', 'key'], properties: { result: { type: 'string', pattern: '^sha256:[0-9a-f]{64}$' }, key: line } } } } } });
 const WEAK: readonly FinanceState[] = ['claim', 'forecast', 'estimate', 'committed', 'actual'];
 const CURRENCIES = ['EUR', 'USD', 'GBP', 'CHF', '€', '$', '£', '¥'], LARGER = /^(?:[A-Za-z]*[-\s]?(?:hundred|thousand|million|billion|trillion)|\s?-?(?:k|m|mm|mn|mio|bn|b|tn|tsd)\b)/i;
 /** The unit has to stand beside the number, or a multiple could be read as money. */
@@ -48,6 +48,7 @@ export function checkMemo(memo: readonly MemoStatement[], results: readonly Fina
       const u = used[i], n = numbers[i]!; if (!u) return end('RESULT_UNKNOWN');
       const { digest, picked: _, ...body } = u as FinanceResult & { picked?: unknown };
       if (digestOf(body) !== digest) return end('RESULT_CHANGED'); if (body.tablesDigest !== now) return end('RESULT_STALE'); if (body.state !== 'calculated') return end('RESULT_WITHHELD');
+      if ((body.template === 'round.valuation' || body.template === 'round.cap_table') && (!body.settlement || s.framing !== 'hypothetical')) return end('SETTLEMENT_NOT_APPROVED');
       const v = Object.hasOwn(body.values, f.key) ? body.values[f.key]! : null; if (!v) return end('RESULT_UNKNOWN');
       const before = s.text.slice(0, n.index), said = parseNumber(n[0]), minus = v.value.startsWith('-'), right = parseNumber(v.value.replace('-', ''));
       if (!said || !right || !sameNumber(said, right) || /[-\u2212]$/.test(before) !== minus) return end('NUMBER_DIFFERS');

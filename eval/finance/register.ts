@@ -10,7 +10,7 @@ import { compare, exact, mul, readExact, ZERO, type Exact } from './exact.ts';
 export const MEASURES = {
   committedCapital: ['term', 'money'], paidInCapital: ['stock', 'money'], distributedCapital: ['stock', 'money'], netAssetValue: ['stock', 'money'], capitalCall: ['flow', 'money'], distribution: ['flow', 'money'],
   deployedCapital: ['stock', 'money'], realizedProceeds: ['stock', 'money'], unrealizedValue: ['stock', 'money'], holdingLimit: ['term', 'share'],
-  cash: ['stock', 'money'], operatingCosts: ['flow', 'money'], operatingIncome: ['flow', 'money'], revenue: ['flow', 'money'], costOfRevenue: ['flow', 'money'], acquisitionCosts: ['flow', 'money'], newCustomers: ['flow', 'count'],
+  fundingInflow: ['flow','money'], cash: ['stock', 'money'], operatingCosts: ['flow', 'money'], operatingIncome: ['flow', 'money'], revenue: ['flow', 'money'], costOfRevenue: ['flow', 'money'], acquisitionCosts: ['flow', 'money'], newCustomers: ['flow', 'count'],
   revenuePerCustomer: ['flow', 'money'], grossMargin: ['flow', 'share'], monthlyChurn: ['flow', 'share'],
   shares: ['stock', 'count'], optionPool: ['stock', 'count'], poolTarget: ['term', 'share'], preMoney: ['term', 'money'], investment: ['term', 'money'], safeAmount: ['term', 'money'], safeCap: ['term', 'money'],
   smallestTicket: ['term', 'money'], largestTicket: ['term', 'money'], smallestShare: ['term', 'share'],
@@ -32,7 +32,7 @@ export type FinanceTable = {
   rights: { state: 'current' | 'withdrawn'; expiresAt: string }; rows: FinanceRow[]; digest: Sha256Digest;
 };
 /** Written by whoever asks, before a model sees anything. It has no answer in it. */
-export type FinanceTask<T extends string = string> = { template: T; entity: string; asOf: string; period: Span | null; step: 'quarter' | 'year' | null; currency: Money; /** How old a value may be. */ maxAgeDays: number };
+export type FinanceTask<T extends string = string> = { template: T; entity: string; asOf: string; period: Span | null; step: 'month' | 'quarter' | 'year' | null; currency: Money; /** How old a value may be. */ maxAgeDays: number };
 
 const closed = (properties: Record<string, object>): object => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties }), orNull = (s: object): object => ({ anyOf: [{ type: 'null' }, s] });
 const line = { type: 'string', minLength: 1, maxLength: 120, pattern: '^\\S(?:[^\\r\\n]*\\S)?$' }, day = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, span = closed({ from: day, to: day }), currency = { enum: ['EUR', 'USD', 'GBP', 'CHF'] };
@@ -44,7 +44,7 @@ const tableIssues = compileSchema({ type: 'array', minItems: 1, maxItems: 40, it
     entity: orNull(line), item: orNull(line), contract: orNull(line), period: span, total: { type: 'boolean' },
   }) },
 }) });
-const taskIssues = compileSchema(closed({ template: line, entity: line, asOf: day, period: orNull(span), step: { enum: [null, 'quarter', 'year'] }, currency, maxAgeDays: { type: 'integer', minimum: 0, maximum: 3660 } }));
+const taskIssues = compileSchema(closed({ template: line, entity: line, asOf: day, period: orNull(span), step: { enum: [null, 'month', 'quarter', 'year'] }, currency, maxAgeDays: { type: 'integer', minimum: 0, maximum: 3660 } }));
 
 export const tableDigest = ({ digest: _, ...rest }: Omit<FinanceTable, 'digest'> & { digest?: unknown }): Sha256Digest => digestOf(rest);
 const isDay = (d: string): boolean => isUtc(`${d}T00:00:00.000Z`) && new Date(`${d}T00:00:00.000Z`).toISOString().startsWith(d);
@@ -63,8 +63,8 @@ export const dayBefore = (d: string): string => new Date(Date.parse(d) - 86_400_
 /** The period of the same length just before. */
 export const previous = (s: Span): Span | null => { const m = wholeMonths(s); return m === null ? null : { from: shift(s.from, -m), to: dayBefore(s.from) }; };
 /** The quarters or years of a period. Null when it does not consist of whole ones. */
-export function steps(s: Span, step: 'quarter' | 'year'): Span[] | null {
-  const size = step === 'quarter' ? 3 : 12, m = wholeMonths(s);
+export function steps(s: Span, step: 'month' | 'quarter' | 'year'): Span[] | null {
+  const size = step === 'month' ? 1 : step === 'quarter' ? 3 : 12, m = wholeMonths(s);
   if (m === null || m % size !== 0 || (Number(s.from.slice(5, 7)) - 1) % size !== 0) return null;
   return Array.from({ length: m / size }, (_, i) => ({ from: shift(s.from, i * size), to: dayBefore(shift(s.from, (i + 1) * size)) }));
 }
