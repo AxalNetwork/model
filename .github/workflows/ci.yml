@@ -16,8 +16,9 @@ jobs:
   check:
     name: Check (Node ${{ matrix.node }})
     runs-on: ubuntu-24.04
-    # A normal run takes 9 to 13 minutes. On a slow machine all steps need about 16.
-    timeout-minutes: 30
+    # Full matrix jobs include a second offline test run. Recent successful jobs took 17–19 minutes;
+    # four jobs reached the previous 30-minute cap. Allow bounded headroom for slow runners.
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
