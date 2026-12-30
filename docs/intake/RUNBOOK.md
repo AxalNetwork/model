@@ -202,6 +202,10 @@ citations point at the right passage, so a person should open the citation befor
 - `benchmark` in `src/research` for one reader against two or three. Keep one until it returns `enable_several` with a real model.
 - Tune on development questions only. Freeze new questions by digest first, measure once, and never commit them.
 
+### Public synthetic long-document replay
+
+Run `node --import ./test/support/offline.ts src/retrieval/test/document-benchmark.ts` for the committed public development pack. It uses existing lexical retrieval and makes zero model calls. The report binds exact input digests and records measured, unavailable and unrun fields. Private research and independent keeper cases follow the existing private-output rules. The opt-in source-span/context API requires current rights and preserves required correction groups within its complete-fragment budget. [Contract, limitations and measurements](DOCUMENT_INTELLIGENCE.md)
+
 ## 7. Before real use: checks that still need the real thing
 
 These could not be done here, because there was no access to Drive and no approved model.
