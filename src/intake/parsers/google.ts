@@ -1,6 +1,7 @@
 import { IntakeError } from '../canonical.ts';
 import type { Tab } from '../register.ts';
-import { GAP, HeadingTrail, type Block, type Parsed, type TableRow } from './types.ts';
+import { projectDocumentRow, type TableHeader } from './document-table.ts';
+import { GAP, HeadingTrail, MAX_COLUMN_COUNT, MAX_COLUMN_HEADER, type Block, type Parsed, type TableColumns, type TableRow } from './types.ts';
 
 /** Elements without a text of their own. */
 const SILENT = ['footnoteReference', 'inlineObjectElement', 'autoText', 'columnBreak', 'pageBreak', 'horizontalRule'];
@@ -10,7 +11,7 @@ const list = (v: any): any[] => (v === undefined ? [] : Array.isArray(v) && v.ev
 const words = (v: any): string => (v === undefined || typeof v === 'string' ? v ?? '' : unknown());
 
 /** A `documents.get` response, read with suggestions hidden. */
-export function parseGoogleDoc(doc: any): Parsed {
+export function parseGoogleDoc(doc: any, captureColumns = false): Parsed {
   const blocks: Block[] = [], warnings = new Set<string>();
   const missing = (what: string): string => { warnings.add(`${what}_not_indexed`); return GAP; };
   const settled = (x: any) => { if (x?.suggestedInsertionIds?.length || x?.suggestedDeletionIds?.length) throw new IntakeError('google doc: unresolved suggestions'); };
@@ -25,7 +26,7 @@ export function parseGoogleDoc(doc: any): Parsed {
     if (e.dropdown) return words(e.dropdown.dropdownProperties?.displayValue) || missing('dropdown');
     if (e.equation) return missing('equation');
     if (e.footnoteReference) warnings.add('footnotes_not_indexed');
-    if (e.inlineObjectElement) warnings.add('image_not_indexed');
+    if (e.inlineObjectElement) { if (captureColumns) return missing('image'); warnings.add('image_not_indexed'); }
     // A kind of element that Google added later.
     if (!SILENT.some((k) => k in e)) return missing('unknown_element');
     return '';
@@ -39,7 +40,13 @@ export function parseGoogleDoc(doc: any): Parsed {
     if (tab) trail.enter(1, tab);
     const shift = tab ? 1 : 0;
     let para = 0;
-    const add = (t: string, at?: TableRow, columns?: string) => { para++; if (t.trim()) blocks.push({ text: t.trim(), heading: trail.path, locator: { kind: 'section', heading: trail.path.at(-1) ?? '', start: para, end: para, ...(at ? { rows: { from: at, to: at } } : {}) }, ...(columns ? { columns } : {}) }); };
+    const add = (t: string, at?: TableRow, columns?: string): Block | undefined => {
+      para++;
+      if (!t.trim()) return;
+      const block: Block = { text: t.trim(), heading: trail.path, locator: { kind: 'section', heading: trail.path.at(-1) ?? '', start: para, end: para, ...(at ? { rows: { from: at, to: at } } : {}) }, ...(columns ? { columns } : {}) };
+      blocks.push(block);
+      return block;
+    };
     for (const c of content) {
       if (c.paragraph) {
         const t = paragraph(c.paragraph), style = c.paragraph.paragraphStyle?.namedStyleType ?? '';
@@ -48,11 +55,21 @@ export function parseGoogleDoc(doc: any): Parsed {
       } else if (c.table) {
         table++;
         let row = 0, columns = '';
-        for (const r of list(c.table.tableRows)) {
+        let header: TableHeader | undefined;
+        const rows = list(c.table.tableRows);
+        const rectangular = !captureColumns || rows.every((r) => list(r.tableCells).every((column) => {
+          const x = column.tableCellStyle;
+          return (x?.columnSpan ?? 1) === 1 && (x?.rowSpan ?? 1) === 1 && list(column.content).every((piece) => !!piece.paragraph);
+        }));
+        for (const r of rows) {
           settled(r);
-          const t = list(r.tableCells).map(cell).join(' | ');
-          add(t, { table, row: ++row }, columns);
-          if (row === 1 && r.tableRowStyle?.tableHeader === true) columns = t;
+          const values = list(r.tableCells).map(cell), t = values.join(' | '), at = { table, row: ++row };
+          const block = add(t, at, columns), isHeader = row === 1 && r.tableRowStyle?.tableHeader === true;
+          if (isHeader) columns = t;
+          if (captureColumns && block) {
+            if (isHeader) { header = { values, locator: block.locator }; block.tableColumns = { kind: 'header' }; }
+            else { const projected = projectDocumentRow(header, values, at, block.locator, rectangular); if (projected) block.tableColumns = projected; }
+          }
         }
       } else if (!c.sectionBreak && !c.tableOfContents) unknown();
     }
@@ -68,14 +85,35 @@ export function parseGoogleDoc(doc: any): Parsed {
 const column = (n: number): string => (n < 26 ? '' : column(Math.floor(n / 26) - 1)) + String.fromCharCode(65 + (n % 26));
 
 /** One block per row, each value next to its column name, addressed by its A1 range. The first row is the header. */
-export function parseSheet(tabs: Tab[], hiddenDropped = false): Parsed {
+export function parseSheet(tabs: Tab[], hiddenDropped = false, captureColumns = false): Parsed {
   const blocks: Block[] = [];
-  for (const t of tabs) {
-    const header = t.rows[0] ?? [], heading = [t.name];
+  const errors = /^(?:#REF!|#DIV\/0!|#N\/A|#VALUE!|#NAME\?|#NUM!|#NULL!|#ERROR!|#SPILL!|#CALC!)$/;
+  for (const [table, t] of tabs.entries()) {
+    const header = (t.rows[0] ?? []).map((value) => value.trim()), heading = [t.name];
+    if (captureColumns && (header.length > MAX_COLUMN_COUNT || header.join(' | ').length > MAX_COLUMN_HEADER)) throw new IntakeError('document table header exceeds structure limit');
+    const named = header.filter(Boolean).map((value) => value.toLowerCase());
+    const ambiguous = t.ambiguousColumns || named.length !== new Set(named).size || header.some((value) => value.includes(GAP) || errors.test(value));
     for (let i = 1; i < t.rows.length; i++) {
       const cells = t.rows[i]!;
-      const text = cells.flatMap((v, c) => (v.trim() ? [`${header[c]?.trim() || column(c)}: ${v.trim()}`] : [])).join(' | ');
-      if (text) blocks.push({ text, heading, locator: { kind: 'range', tab: t.name, range: `A${i + 1}:${column(cells.length - 1)}${i + 1}` } });
+      const parts: string[] = [], columns: Extract<TableColumns, { kind: 'cells' }>['cells'] = [];
+      const range = (c: number, row: number) => ({ kind: 'range' as const, tab: t.name, range: `${column(c)}${row}:${column(c)}${row}` });
+      let offset = 0, unavailable = ambiguous || cells.length > header.length;
+      for (const [c, raw] of cells.entries()) {
+        const value = raw.trim();
+        if (!value) continue;
+        const name = header[c] || column(c);
+        if (captureColumns && c < MAX_COLUMN_COUNT) {
+          const start = offset + name.length + 2;
+          columns.push({ column: c + 1, header: name, headerLocator: range(c, 1), locator: range(c, i + 1), start, end: start + value.length });
+          if (!header[c] || errors.test(value)) unavailable = true;
+        }
+        const part = `${name}: ${value}`;
+        parts.push(part); offset += part.length + 3;
+      }
+      if (!parts.length) continue;
+      const tableColumns: TableColumns = unavailable ? { kind: 'unavailable' } : header.length === cells.length && cells.every((value, c) => value.trim() === header[c])
+        ? { kind: 'header' } : { kind: 'cells', table: table + 1, row: i + 1, cells: columns };
+      blocks.push({ text: parts.join(' | '), heading, locator: { kind: 'range', tab: t.name, range: `A${i + 1}:${column(cells.length - 1)}${i + 1}` }, ...(captureColumns ? { tableColumns } : {}) });
     }
   }
   return { blocks, warnings: hiddenDropped ? ['hidden_cells_dropped'] : [] };

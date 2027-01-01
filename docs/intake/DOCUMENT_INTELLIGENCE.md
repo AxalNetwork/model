@@ -18,13 +18,13 @@ Each parent is a verified parser block. Each child records its parent, half-open
 | --- | --- |
 | Markdown | Explicit pipe table with a delimiter row and unique nonempty column names. Physical line, table, row and column coordinates. Repeated headers provide context and never become observations. |
 | CSV/TSV | Existing bounded reader supplies rows. Exact reconstructed row, A1 row locator and source header-cell locator preserve commas, newlines and pipes inside quoted values. |
-| DOCX/Google Docs | Existing heading, paragraph and table-row locators remain available. Flattened table cells have `cell_coordinates_unavailable`. |
-| XLSX/Google Sheets | Existing visible row and tab/range output remains available. Precise column extraction from flattened output has `cell_coordinates_unavailable`. |
+| DOCX/Google Docs | An explicitly marked header and rectangular native rows supply column, paragraph and table-row coordinates. Unmarked tables retain prose row locators. Merged, nested and irregular tables cannot establish cell citations. |
+| XLSX/Google Sheets | The visible sheet grid supplies row numbers, single-cell A1 citations and the exact header cell. Hidden coordinates stay absent. Repeated headers are skipped. The structured arm holds a merged sheet or a row with an unverified cell. |
 | PDF | Existing visibility-aware parser and exact page locators. PDF table columns remain unavailable. Image-only and uncertain pages remain held. |
 
 Explicit same-row headers `Entity`, `Period` and `Unit` supply strings to cell metadata. An absent header gives null. This layer performs no currency conversion, period inference or arithmetic. Extracted values preserve source wording, including estimates and commitment qualifications. Markdown empty cells carry `missing`; a written zero stays `0`. Empty CSV cells stay absent. `verifyDocumentCell` requires the exact document, span, column, quote, entity, period and unit. A neighboring row's quote fails verification even when its number is plausible.
 
-Malformed/ambiguous tables, incomplete visible text containing the parser's replacement marker and rows exceeding 2,400 characters yield explicit unavailable reasons in the structured arm. The source readers retain their existing caps. Structured output has a 50,000-span limit. Heading trails and table headers are limited to 400 characters, with at most 64 columns. Context input is capped at 32 documents, 20,000 spans and 2,000,000 parent-text characters before artifact copying. Unknown figures and unavailable text supply no fabricated replacement. No OCR adapter is implemented.
+Malformed/ambiguous tables, incomplete visible text containing the parser's replacement marker and rows exceeding 2,400 characters yield explicit unavailable reasons in the structured arm. The source readers retain their existing caps. Structured output has a 50,000-span limit. Heading trails and table headers are limited to 400 characters, with at most 64 columns. Context input is capped at 32 documents, 20,000 spans and 2,000,000 parent-text characters before artifact copying. Unknown figures and unavailable text supply no fabricated replacement. Scans and unverifiable PDF pages remain held for local review. A saved XLSX formula result, error value or unsupported numeric display format does not supply structured evidence. Sheets replies provide displayed values only. These adapters do not calculate formulas or infer the current value behind a saved display.
 
 ## Authorized ingestion and context
 
@@ -83,3 +83,15 @@ The eight-file targeted command in the PR passed 57/57 tests, with zero skipped.
 An earlier run using macOS's symlinked default temporary directory returned 3,695 tests, 3,592 passed, 64 failed and 39 skipped. Canonicalizing the temporary directory resolved the runner/private-output path mismatches. Assertions and platform skip rules retain their existing behavior.
 
 The existing chunker now preserves complete Unicode surrogate pairs at oversized line boundaries. The new regression fails before the correction and passes afterward, checking valid canonical text, exact offsets and complete coverage in both current chunks and structured children.
+
+## Mixed-format extraction replay
+
+The eight generated fixtures add native XLSX, DOCX and simulated Google Docs/Sheets alongside CSV, PDF and a Markdown transcript. They label 752 expected passages, 600 exact cell citations and two no-answer cases. The negative cases are a covered PDF passage and an unverified cached spreadsheet formula. The fixtures are synthetic and deliberately use unique source wording. They measure extraction and source binding, while the frozen long-document replay above measures retrieval.
+
+```sh
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts src/intake/test/mixed-format-benchmark.ts
+```
+
+Each arm runs in a fresh process. Precision divides recovered expected passages by all matching passages, including no-answer cases. Completeness divides recovered passages by the expected total. Citation accuracy requires one matching passage with the exact native locator and uses all 752 positive cases as its denominator. Typed checks additionally require the precise cell, text, entity, period and unit. The current reader has no typed cell contract. Peak RSS includes runtime startup, fixtures and extraction through serialization, before citation grading. Processing times cover the eight extraction calls. With eight samples, p95 is their maximum. Record the platform and runtime beside the measurements.
+
+The structured arm is opt-in. It keeps parser-supported page and paragraph citations and adds typed cell coordinates. The receipt preserves document revision and content digest, and the existing context path returns conflicting authorized values together. The replay provides no independent evidence about real document accuracy, the time/space budget of a deployment, or a semantic model.

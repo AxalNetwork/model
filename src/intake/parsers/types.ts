@@ -7,8 +7,15 @@ export type Locator =
   | { kind: 'page'; page: number }
   | { kind: 'range'; tab: string; range: string };
 
+/** A parser can tie a displayed cell to its exact text offsets without asking a caller to split a flattened row. */
+export type TableColumns = { kind: 'header' | 'unavailable' } | {
+  kind: 'cells'; table: number; row: number;
+  cells: { column: number; header: string; headerLocator: Locator; locator: Locator; start: number; end: number }[];
+};
+export const MAX_COLUMN_COUNT = 64, MAX_COLUMN_HEADER = 400;
+
 /** Blocks under the same heading share one `heading` array, so two sections with equal names stay apart. */
-export type Block = { text: string; heading: string[]; locator: Locator; /** For a row below the header of a table: that header, for a passage that begins here. */ columns?: string };
+export type Block = { text: string; heading: string[]; locator: Locator; /** For a row below the header of a table: that header, for a passage that begins here. */ columns?: string; tableColumns?: TableColumns };
 export type Disposition = 'uncertain_visibility' | 'unsupported_structure' | 'image_only';
 /** A page whose text is no evidence, because nobody can tell from the file what a reader sees there. */
 export type HeldPage = { page: number; disposition: Disposition; reasons: string[]; /** Only for a review on this machine. */ text?: string };

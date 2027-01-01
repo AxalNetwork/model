@@ -34,6 +34,24 @@ test('Google Sheets drops the same things', async () => {
   assert.deepEqual([r.blocks.map((b) => b.text), r.warnings], [['Name: relay | Limit: 5'], ['hidden_cells_dropped']]);
 });
 
+test('Sheets admission is rechecked after metadata and merges never supply exact columns', async () => {
+  let allowed = true, valueReads = 0, incomplete = false;
+  const fetcher = new GoogleReader(() => 't', async (url) => {
+    let response: object = { id: 'SYNTHETIC-sheet', mimeType: GSHEET, version: '1', modifiedTime: 't' };
+    if (url.includes('values:batchGet')) { valueReads++; response = { valueRanges: incomplete ? [] : [{ values: [['Entity', 'Value'], ['A', '20']] }] }; }
+    else if (url.includes('sheets.googleapis')) { allowed = false; response = { sheets: [{ properties: { title: 'Budget', sheetType: 'GRID' }, merges: [{ startRowIndex: 1, endRowIndex: 2, startColumnIndex: 0, endColumnIndex: 2 }] }] }; }
+    return { ok: true, status: 200, text: async () => JSON.stringify(response), arrayBuffer: async () => new ArrayBuffer(0) };
+  });
+  const reader = new GoogleContentReader(fetcher), entry = { locator: 'drive:SYNTHETIC-sheet', revision: 'v1@t' } as never;
+  await assert.rejects(reader.read(entry, () => { if (!allowed) throw new Error('test withdrawal'); }), /test withdrawal/);
+  assert.equal(valueReads, 0);
+  const read = await reader.read(entry, () => {});
+  assert.equal(valueReads, 1);
+  assert.equal(parseContent(read, true).blocks[0]!.tableColumns?.kind, 'unavailable');
+  incomplete = true;
+  await assert.rejects(reader.read(entry, () => {}), /incomplete values response/);
+});
+
 test('DOCX text hidden by a style is dropped, unless the run or a nearer style shows it', () => {
   const run = (t: string, pr = '') => `<w:r><w:rPr>${pr}</w:rPr><w:t>${t}</w:t></w:r>`, p = (style: string, body: string) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${body}</w:p>`;
   const style = (id: string, type: string, inner: string) => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${inner}</w:style>`, hide = '<w:rPr><w:vanish/></w:rPr>', show = '<w:rPr><w:vanish w:val="0"/></w:rPr>';

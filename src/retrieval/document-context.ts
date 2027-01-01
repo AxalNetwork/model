@@ -1,5 +1,5 @@
 import { compileSchema } from '#shared';
-import { assertDocument, canonicalJson, digestOf, documentChunks, type DocumentSpan, type StructuredDocument } from '../intake/index.ts';
+import { assertDocument, canonicalJson, digestOf, documentChunks, type DocumentSpan, type Locator, type StructuredDocument } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { find, STRATEGIES } from './find.ts';
 import { looksLikeInstruction } from './text.ts';
@@ -106,14 +106,14 @@ export async function assembleDocumentContext(request: DocumentContextRequest, o
 }
 
 /** An explicit extraction contract, independent of natural-language wording. Every matching revision remains visible. This does no arithmetic. */
-export function extractContextCells(context: DocumentContext, selection: CellSelection): { status: 'matched' | 'conflict' | 'unavailable'; values: { text: string; sourceKey: string; revision: string; documentState: ContextFragment['documentState']; reference: SpanKey & { column: number; start: number; end: number } }[] } {
+export function extractContextCells(context: DocumentContext, selection: CellSelection): { status: 'matched' | 'conflict' | 'unavailable'; values: { text: string; sourceKey: string; revision: string; documentState: ContextFragment['documentState']; reference: SpanKey & { column: number; start: number; end: number; locator?: Locator } }[] } {
   const { digest, ...body } = context;
   if (selectionShape(selection).length || digestOf(body) !== digest || context.schemaVersion !== 'document-context/1') throw new RetrievalError('document extraction request is invalid');
   if (context.status !== 'ready') return { status: 'unavailable', values: [] };
   const values = context.fragments.flatMap((f) => f.evidence.cells.flatMap((c) => {
     if (c.missing || !c.text || c.header !== selection.header || c.entity !== selection.entity || c.period !== selection.period || c.unit !== selection.unit) return [];
     if (f.evidence.text.slice(c.start - f.evidence.start, c.end - f.evidence.start) !== c.text) throw new RetrievalError('document cell span changed');
-    return [{ text: c.text, sourceKey: f.sourceKey, revision: f.revision, documentState: f.documentState, reference: { ...f.key, column: c.column, start: c.start, end: c.end } }];
+    return [{ text: c.text, sourceKey: f.sourceKey, revision: f.revision, documentState: f.documentState, reference: { ...f.key, column: c.column, start: c.start, end: c.end, ...(c.locator ? { locator: c.locator } : {}) } }];
   }));
   return { status: !values.length ? 'unavailable' : new Set(values.map((v) => v.text)).size > 1 ? 'conflict' : 'matched', values };
 }
