@@ -1,3 +1,4 @@
+import { AxalError, parseUtc } from '../contracts.ts';
 import type { Bill, Charge } from './rest-read.ts';
 
 /** An owner's decision to give a resource a share of a shared product. Without one the cost stays shared. */
@@ -36,7 +37,7 @@ export function attribute(bill: Bill, rules: readonly AttributionRule[] = []): C
 }
 
 export type CostAnomaly = { service: string; day: string; costMicros: number; expectedMicros: number; ratio: number | null };
-export type CostCheck = { state: 'checked'; anomalies: CostAnomaly[]; skipped: { service: string; reason: 'TOO_FEW_DAYS' }[] } | { state: 'unknown'; reason: string };
+export type CostCheck = { state: 'checked'; anomalies: CostAnomaly[]; skipped: { service: string; reason: 'TOO_FEW_DAYS' | 'DAY_GAP' | 'ATTRIBUTION_CHANGED' | 'CREDITS_PRESENT' }[] } | { state: 'unknown'; reason: string };
 
 /**
  * Compares each product's last day with the median of the days before. A day without a row is not a
@@ -45,17 +46,37 @@ export type CostCheck = { state: 'checked'; anomalies: CostAnomaly[]; skipped: {
 export function costAnomalies(bill: Bill, limits: { minDays: number; ratio: number; minIncreaseMicros: number } = { minDays: 7, ratio: 2, minIncreaseMicros: 1_000_000 }): CostCheck {
   if (bill.state === 'unknown') return { state: 'unknown', reason: bill.reason };
   if (!bill.complete) return { state: 'unknown', reason: 'incomplete_bill' };
-  const last = bill.charges.map((c) => c.day).sort().at(-1);
-  const anomalies: CostAnomaly[] = []; const skipped: { service: string; reason: 'TOO_FEW_DAYS' }[] = [];
-  for (const service of [...new Set(bill.charges.map((c) => c.service))].sort()) {
-    const days = new Map<string, number>();
-    for (const c of bill.charges) if (c.service === service) days.set(c.day, (days.get(c.day) ?? 0) + c.costMicros);
-    const cost = days.get(last ?? '');
-    const before = [...days].filter(([day]) => day !== last).map(([, n]) => n).sort((a, b) => a - b);
-    if (cost === undefined || before.length < limits.minDays) { skipped.push({ service, reason: 'TOO_FEW_DAYS' }); continue; }
-    const middle = before.length / 2;
-    const expected = Number.isInteger(middle) ? ((before[middle - 1] ?? 0) + (before[middle] ?? 0)) / 2 : before[Math.floor(middle)] ?? 0;
-    if (cost - expected >= limits.minIncreaseMicros && cost >= expected * limits.ratio) anomalies.push({ service, day: last ?? '', costMicros: cost, expectedMicros: expected, ratio: expected > 0 ? cost / expected : null });
+  if (!Number.isSafeInteger(limits.minDays) || limits.minDays < 1 || !Number.isFinite(limits.ratio) || limits.ratio <= 1 || !Number.isSafeInteger(limits.minIncreaseMicros) || limits.minIncreaseMicros < 1) throw new AxalError('LIMIT_INVALID', 'an anomaly needs positive day and increase limits and a ratio above one');
+  const byService = new Map<string, Map<string, { cost: bigint; scope: Set<string>; credit: boolean }>>();
+  let last = '';
+  for (const c of bill.charges) {
+    if (c.currency !== 'USD') return { state: 'unknown', reason: 'cost_not_available' };
+    try { parseUtc(`${c.day}T00:00:00.000Z`); } catch { return { state: 'unknown', reason: 'malformed' }; }
+    if (!Number.isSafeInteger(c.costMicros) || (c.outside && c.zone !== null)) return { state: 'unknown', reason: 'malformed' };
+    if (last < c.day) last = c.day;
+    const days = byService.get(c.service) ?? new Map(); byService.set(c.service, days);
+    const day = days.get(c.day) ?? { cost: 0n, scope: new Set<string>(), credit: false }; days.set(c.day, day);
+    day.cost += BigInt(c.costMicros); day.credit ||= c.costMicros < 0;
+    day.scope.add(c.outside ? 'outside' : c.zone === null ? 'shared' : `zone:${c.zone}`);
+  }
+  if (last === '') return { state: 'unknown', reason: 'no_rows' };
+  const anomalies: CostAnomaly[] = []; const skipped: Extract<CostCheck, { state: 'checked' }>['skipped'] = [];
+  for (const service of [...byService.keys()].sort()) {
+    const days = byService.get(service)!;
+    const latest = days.get(last);
+    if (!latest || days.size <= limits.minDays) { skipped.push({ service, reason: 'TOO_FEW_DAYS' }); continue; }
+    const ordered = [...days].sort(([a], [b]) => a < b ? -1 : 1);
+    const dayMs = (day: string): number => parseUtc(`${day}T00:00:00.000Z`);
+    if (dayMs(last) - dayMs(ordered[0]![0]) !== 86_400_000 * (ordered.length - 1)) { skipped.push({ service, reason: 'DAY_GAP' }); continue; }
+    if (ordered.some(([, x]) => x.scope.size !== latest.scope.size || [...x.scope].some((scope) => !latest.scope.has(scope)))) { skipped.push({ service, reason: 'ATTRIBUTION_CHANGED' }); continue; }
+    if (ordered.some(([, x]) => x.credit)) { skipped.push({ service, reason: 'CREDITS_PRESENT' }); continue; }
+    if (ordered.some(([, x]) => !Number.isSafeInteger(Number(x.cost)))) return { state: 'unknown', reason: 'malformed' };
+    const before = ordered.slice(0, -1).map(([, day]) => Number(day.cost)).sort((a, b) => a - b);
+    const middle = Math.floor(before.length / 2);
+    const high = before[middle]!;
+    const expected = before.length % 2 === 0 ? high - (high - before[middle - 1]!) / 2 : high;
+    const cost = Number(latest.cost);
+    if (cost - expected >= limits.minIncreaseMicros && cost >= expected * limits.ratio) anomalies.push({ service, day: last, costMicros: cost, expectedMicros: expected, ratio: expected > 0 ? cost / expected : null });
   }
   return { state: 'checked', anomalies, skipped };
 }

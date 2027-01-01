@@ -3,7 +3,7 @@ import type { TimeWindow } from './observation.ts';
 import type { ResourceRef } from './scope.ts';
 
 /** One deployment. Version ids become references, because the ids name private resources. */
-export type Deployment = { at: string; versions: readonly { ref: string; percentage: number }[] };
+export type Deployment = { at: string; /** Redacted provider occurrence when collected through REST. */ occurrence?: string; versions: readonly { ref: string; percentage: number }[] };
 /**
  * Newest first. `complete` means the list reaches back before the window and did not change while it was read.
  * `readAt` is when the read began: the list says nothing about deployments after it.
@@ -40,10 +40,12 @@ export const wholeTraffic = (shares: readonly number[]): boolean => shares.every
 export function historyProblem(deployments: readonly Deployment[]): HistoryProblem | null {
   if (!Array.isArray(deployments)) return 'history_malformed';
   let newer = Infinity;
+  const occurrences = new Set<string>();
   for (const d of deployments as readonly Deployment[]) {
     const at = time(d?.at);
     if (at === null || !Array.isArray(d.versions) || d.versions.length === 0 || d.versions.some((v) => typeof v?.ref !== 'string' || v.ref === '')) return 'history_malformed';
-    if (at === newer) return 'history_conflicting';
+    if (at === newer || (d.occurrence !== undefined && occurrences.has(d.occurrence))) return 'history_conflicting';
+    if (d.occurrence !== undefined) occurrences.add(d.occurrence);
     if (at > newer) return 'history_unsorted';
     if (!wholeTraffic(d.versions.map((v) => v.percentage))) return 'traffic_invalid';
     if (new Set(d.versions.map((v) => v.ref)).size !== d.versions.length) return 'version_repeated';
@@ -71,6 +73,7 @@ export function bindVersion(window: TimeWindow, history: ReleaseHistory): Versio
   // Without the time of the read, nobody knows whether a deployment in the window could be missing from the list.
   if (history.readAt === undefined) return no('history_undated');
   const read = time(history.readAt); if (read === null) return no('history_malformed'); if (read < to) return no('history_outdated');
+  if (history.deployments[0] && parseUtc(history.deployments[0].at) > read) return no('history_malformed');
   const active = history.deployments.find((d) => parseUtc(d.at) <= from);
   if (!active) return no('history_unknown');
   if (history.deployments.some((d) => parseUtc(d.at) > from && parseUtc(d.at) < to)) return no('mixed_versions');

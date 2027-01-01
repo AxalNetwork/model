@@ -86,3 +86,24 @@ test('controls that the baseline does not ask for are named', () => {
   assert.deepEqual(look([report(0)]).notAsked.includes('dns.dnssec_off'), false); const less = look([report(0, (c, b) => { b.dnssec = false; c.dns.value.dnssec = 'disabled'; })]);
   assert.deepEqual([less.clean, less.notAsked.includes('dns.dnssec_off')], [true, true]);
 });
+
+test('a report of the same domain in a different connector scope cannot prove a fix', () => {
+  const scoped = (c: Capture, scope: string): void => { Object.assign(c, { scope }); };
+  const a = report(0, (c) => { expose(c); scoped(c, `sha256:${'a'.repeat(64)}`); });
+  const b = report(10, (c) => scoped(c, `sha256:${'b'.repeat(64)}`));
+  assert.equal(a.zone, b.zone);
+  assert.throws(() => look([a, b]), { code: 'REPORTS_NOT_COMPARABLE' });
+  assert.deepEqual(proof([b], 30, a), ['unproven', ['OTHER_ZONE']]);
+  assert.deepEqual(proof([report(10)], 30, a), ['unproven', ['OTHER_ZONE']]);
+});
+
+test('an expired false-positive exception does not turn a hint into verified exposure', () => {
+  const control = 'worker.secret_in_plain_text';
+  const sample = report(0, hint).findings.find((f) => f.control === control)!;
+  const redacted = report(0, (c, b) => {
+    hint(c);
+    b.exceptions = [{ control, resource: c.workers.value[0].script, reason: 'synthetic review', approvedBy: 'human:owner-1', expiresAt: time(20), evidence: sample.evidence.digest, field: sample.evidence.field, verdict: 'false_positive' }];
+  });
+  assert.equal(redacted.exceptions[0]?.verdict, 'false_positive');
+  assert.deepEqual(brief(look([redacted], 20), control), [['unknown', 'low', ['EXCEPTION_ENDED_AFTER_THE_READ'], 'read_again']]);
+});

@@ -78,3 +78,15 @@ test('the synthetic incident goes through the real record and engine, and an unr
   assert.deepEqual(r.steps.map((s) => s.health), ['degraded', 'unknown', 'healthy', 'healthy']); assert.equal(r.steps[0]?.engine, 'open'); assert.notEqual(r.steps[1]?.engine, 'recovered'); assert.equal(r.steps.at(-1)?.engine, 'recovered');
   assert.equal(r.evidence, 'synthetic'); assert.deepEqual(r.pending, ['external-incident', 'independent-reviewer']); assert.deepEqual(scanValue(r), []);
 });
+
+test('health and incident handoff keep resource kinds and disputed evidence separate', () => {
+  const observed = share(errors(0));
+  const other: Verdict = { ...observed, resourceKind: 'hostname', state: 'anomaly', reason: 'OVER_LIMIT' };
+  const required = { rule: observed.rule, account: observed.account, resource: observed.resource, environment: observed.environment };
+  assert.equal(healthOf([required], [observed, other]).state, 'unknown');
+  assert.equal(healthOf([{ ...required, resourceKind: 'worker' }], [observed, other]).state, 'healthy');
+  assert.deepEqual(healthOf([required], [other, observed]), healthOf([required], [observed, other]));
+  const contested: Verdict = { ...observed, contested: ['READS_DIFFER'] };
+  const out = toResourceObservation(contested, 'p', { releases: {}, commits: {} });
+  assert.deepEqual([out?.status, out?.gap, out?.value], ['unknown', 'result-unusable', null]);
+});

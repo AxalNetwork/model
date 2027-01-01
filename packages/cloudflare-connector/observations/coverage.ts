@@ -2,9 +2,9 @@ import { AxalError, canonicalize, parseUtc, type Clock } from '../contracts.ts';
 import { GRAPH_TEMPLATES } from './catalog.ts';
 import { examineReadings } from './conflicts.ts';
 import { requireCurrent } from './identity.ts';
-import { isStale, type Observation } from './observation.ts';
+import type { Observation } from './observation.ts';
 import type { ResourceKind } from './port.ts';
-import { bindVersion, historyProblem, sameResource, validatesCurrent, type ReleaseHistory } from './releases.ts';
+import { historyProblem, sameResource, type ReleaseHistory } from './releases.ts';
 import type { ResourceRef } from './scope.ts';
 
 /** One number that somebody relies on. All four parts of the resource matter: accounts, environments and kinds can share an alias. */
@@ -35,7 +35,9 @@ const distinct = (list: readonly Observation[]): Observation[] => (list.length <
 /** Identifiers of readings that take part in a contradiction. A hint can have a harmless reason. */
 function contradicted(observations: readonly Observation[]): Map<string, string> {
   const codes = new Map<string, string>(); // conflicts come sorted, so each identifier keeps the same first code
-  for (const c of examineReadings(observations).conflicts) if (c.certainty === 'contradiction') for (const id of c.observations) if (!codes.has(id)) codes.set(id, c.code);
+  const examined = examineReadings(observations);
+  for (const c of examined.conflicts) if (c.certainty === 'contradiction') for (const id of c.observations) if (!codes.has(id)) codes.set(id, c.code);
+  for (const item of examined.setAside) if (item.reason === 'UNITS_MIXED') for (const id of item.observations) if (!codes.has(id)) codes.set(id, item.reason);
   return codes;
 }
 /** Why a request does not name one number, or null. Older callers named no environment, and none is chosen for them. */
@@ -50,10 +52,13 @@ function requestProblem(w: Partial<Record<keyof Wanted, unknown>>): string | nul
 /** Why the newest reading cannot be used as a number now, whatever it says. */
 function unusable(o: Observation, now: number): string | null {
   const [from, to, readAt, staleAt] = [o.window.from, o.window.to, o.freshness.readAt, o.freshness.staleAt].map(instant) as [number | null, number | null, number | null, number | null];
-  if (from === null || to === null || readAt === null || staleAt === null || from > to) return 'READING_INVALID';
+  if (from === null || to === null || readAt === null || staleAt === null || from >= to) return 'READING_INVALID';
   if (to > now || readAt > now) return 'READING_FROM_THE_FUTURE';
   if (o.value.state === 'unknown') return o.value.reason.toUpperCase();
-  return !Number.isFinite(o.value.value) ? 'READING_INVALID' : o.completeness.state !== 'complete' ? 'READING_INCOMPLETE' : null;
+  if (!Number.isFinite(o.value.value) || o.freshness.windowEnd !== o.window.to || staleAt < readAt) return 'READING_INVALID';
+  if (o.completeness.state !== 'complete') return 'READING_INCOMPLETE';
+  if (o.sampling.state === 'unknown' || (o.sampling.state === 'sampled' && !Number.isFinite(o.sampling.interval))) return 'SAMPLING_UNKNOWN';
+  return o.sampling.state === 'sampled' && o.sampling.interval < 1 ? 'READING_INVALID' : null;
 }
 
 /**
@@ -85,12 +90,18 @@ export function coverageOf(wanted: readonly Wanted[], observations: readonly Obs
       // One instant has no newer reading, so two contents of it leave the number open, even if one of them says "unknown".
       if (newest.length > 1) return say('conflicting', 'READS_DIFFER', newest);
       const why = unusable(one, now); if (why) return say('unknown', why, newest);
-      return isStale(one, clock) ? say('stale', 'READ_TOO_LONG_AGO', newest) : at < last ? say('unknown', 'READ_BEFORE_WINDOW_ENDED', newest) : now - last > w.maxLagMs ? say('stale', 'WINDOW_TOO_OLD', newest) : say('current', null, newest);
+      return now >= parseUtc(one.freshness.staleAt) ? say('stale', 'READ_TOO_LONG_AGO', newest) : at < last ? say('unknown', 'READ_BEFORE_WINDOW_ENDED', newest) : now - last > w.maxLagMs ? say('stale', 'WINDOW_TOO_OLD', newest) : say('current', null, newest);
     });
     for (const state of ['conflicting', 'unknown', 'stale'] as const) { const worst = each.find((e) => e.state === state); if (worst) return worst; }
     return { state: 'current', reason: null, observation: each.length === 1 ? each[0]?.observation ?? null : null, evidence: [...new Set(each.flatMap((e) => e.evidence))].sort(compare) };
   };
-  const items = wanted.map((w) => { const item = { wanted: w, ...answer(w) }; counts[item.state] += 1; return item; });
+  const answers = new Map<string, Omit<CoverageItem, 'wanted'>>();
+  const items = wanted.map((w) => {
+    const key = requestProblem(w) ?? JSON.stringify([seriesOf(w.account, w.resource, w.environment, w.kind, w.signal, w.metric, w.labels ?? {}), w.windowMs, w.maxLagMs]);
+    const selected = answers.get(key) ?? answer(w);
+    answers.set(key, selected); counts[selected.state] += 1;
+    return { wanted: w, ...selected, evidence: [...selected.evidence] };
+  });
   return { items, counts, complete: wanted.length > 0 && counts.current === wanted.length };
 }
 
@@ -130,9 +141,12 @@ export function compareRelease(observations: readonly Observation[], history: Re
   const no = (reason: NotCompared): ReleaseComparison => ({ state: 'unknown', reason, skipped });
   if (history.state !== 'read' || !history.complete) return no('HISTORY_UNKNOWN');
   if (historyProblem(history.deployments)) return no('HISTORY_INVALID');
+  const historyRead = history.readAt === undefined ? null : instant(history.readAt);
+  if (historyRead === null) return no('HISTORY_UNKNOWN');
   const [live, previous] = history.deployments;
-  if (!live || live.versions.length !== 1) return no('HISTORY_UNKNOWN');
-  if (!previous || previous.versions.length !== 1) return no('NO_EARLIER_VERSION');
+  if (!live || live.versions.length !== 1 || live.versions[0]?.percentage !== 100) return no('HISTORY_UNKNOWN');
+  if (parseUtc(live.at) > historyRead) return no('HISTORY_INVALID');
+  if (!previous || previous.versions.length !== 1 || previous.versions[0]?.percentage !== 100) return no('NO_EARLIER_VERSION');
   const [now, old] = [live.versions[0]?.ref ?? '', previous.versions[0]?.ref ?? ''];
   if (now === old) return no('SAME_VERSION');
   const [first] = observations; const lengthOf = (x: Observation): number => (instant(x.window.to) ?? NaN) - (instant(x.window.from) ?? NaN); const length = first ? lengthOf(first) : NaN;
@@ -145,19 +159,29 @@ export function compareRelease(observations: readonly Observation[], history: Re
   const totals = new Map<string, Observation[]>(); const key = (x: Observation): string => `${x.window.from} ${x.window.to} ${x.freshness.readAt}`;
   for (const t of o.of ?? []) { const list = totals.get(key(t)); if (list) list.push(t); else totals.set(key(t), [t]); }
   const conflicts = contradicted([...observations, ...(o.of ?? [])]);
+  const times = history.deployments.map((deployment) => parseUtc(deployment.at));
+  let active = times.length - 1;
   const sides = { before: [] as [number, number][], after: [] as [number, number][] }; let end = -Infinity;
+  const sampling = (r: Observation): string => r.sampling.state === 'sampled' ? `sampled:${r.sampling.interval}` : r.sampling.state;
+  let samples: string | null = null;
   for (const [from, list] of [...windows].sort(([a], [b]) => a - b)) {
     if (from < end) return no('NOT_COMPARABLE'); // two windows share some time, which would count twice
     end = from + length;
     const at = list.reduce((n, x) => Math.max(n, parseUtc(x.freshness.readAt)), -Infinity); const newest = distinct(list.filter((x) => parseUtc(x.freshness.readAt) === at)); const [x] = newest as [Observation];
-    const bound = bindVersion(x.window, history);
-    const side = validatesCurrent(x.window, history) ? 'after' : bound.state === 'bound' && bound.ref === old && bound.since === previous.at ? 'before' : null;
-    if (side === null) { if (bound.state === 'unbound') skipped.mixed += 1; continue; }
+    // Walk the history once, oldest to newest, alongside the sorted [from,to) windows.
+    while (active > 0 && times[active - 1]! <= from) active -= 1;
+    const versions = history.deployments[active]!.versions;
+    if (end > historyRead || times[active]! > from || (active > 0 && times[active - 1]! < end) || versions.length !== 1 || versions[0]?.percentage !== 100) { skipped.mixed += 1; continue; }
+    if (active > 1) continue;
+    const side = active === 0 ? 'after' : 'before';
     const whole = distinct(totals.get(key(x)) ?? []); const [total] = whole;
     if (newest.length > 1 || whole.length > 1 || [...list, ...whole].some((r) => conflicts.has(r.id))) return no('EVIDENCE_CONFLICTS');
-    const known = (r: Observation | undefined): number | null => (r?.value.state === 'observed' && Number.isFinite(r.value.value) && r.completeness.state === 'complete' && at >= end ? r.value.value : null);
+    const known = (r: Observation | undefined): number | null => (r?.value.state === 'observed' && Number.isFinite(r.value.value) && unusable(r, at) === null && at >= end ? r.value.value : null);
     const value = known(x); const all = o.of ? known(total) : 1;
     if (value === null || all === null || (o.of && (all === 0 || all < value))) { skipped.unknown += 1; continue; }
+    const measured = sampling(x);
+    if ((samples !== null && samples !== measured) || (total && sampling(total) !== measured)) return no('NOT_COMPARABLE');
+    samples = measured;
     sides[side].push([value, all]);
   }
   if (sides.before.length < min || sides.after.length < min) return no('TOO_FEW_WINDOWS');

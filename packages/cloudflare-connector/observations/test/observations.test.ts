@@ -336,3 +336,19 @@ test('a list that never ends is unknown and not a count', async () => {
   const { port, rest } = open(); port.rest.set(`GET /client/v4/accounts/${A}/workers/scripts/api/deployments`, (r) => { const n = Number(r.query['page']); return { deployments: [deployment(n, END - n * 60_000, [[`v${n}`, 100]])] }; });
   const d = await rest.deployments('alpha-api', span(3)); assert.deepEqual(d.observations[0]?.value, { state: 'unknown', reason: 'gaps', lowerBound: 20 }); assert.equal(d.history.state, 'unknown');
 });
+
+test('distinct deployment occurrences with identical traffic at one instant remain ambiguous', async () => {
+  const { port, rest } = open();
+  const first = deployment(31, END - 4 * HOUR, [['a', 100]]);
+  const sameTraffic = deployment(32, END - 4 * HOUR, [['a', 100]]);
+  const path = `GET /client/v4/accounts/${A}/workers/scripts/api/deployments`;
+  for (const list of [[first, sameTraffic], [sameTraffic, first]]) {
+    port.rest.set(path, () => ({ deployments: list }));
+    const { history } = await rest.deployments('alpha-api', span(2));
+    assert.deepEqual(history, { state: 'unknown', reason: 'inconsistent' });
+  }
+  port.rest.set(path, () => ({ deployments: [first, first] }));
+  const { history } = await rest.deployments('alpha-api', span(2));
+  assert.ok(history.state === 'read' && history.deployments.length === 1);
+  assert.ok(!JSON.stringify(history).includes(String(first['id'])));
+});

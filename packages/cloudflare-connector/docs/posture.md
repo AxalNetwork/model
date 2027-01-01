@@ -204,3 +204,11 @@ An independent grade needs new cases from other people: see [posture-qualificati
 - A CNAME that points to a deleted service. That needs a lookup outside the snapshot.
 - An Access group is trusted, because its members are not read.
 - A name such as `PAYMENT_SECRET` is only a hint, so that finding says `likely`.
+
+### Scope and replay
+
+Host-collected reports carry a digest of the connector project, account, zone and environment. `compareScans`,
+`assessPosture` and `remediationProof` require matching scopes. Standalone synthetic captures can be compared with
+other standalone synthetic captures. Repeating a report or proof input preserves the evidence digest. Expired
+false-positive exceptions go back to an unknown issue for a fresh read. All findings and follow-up steps remain
+redacted and read-only.

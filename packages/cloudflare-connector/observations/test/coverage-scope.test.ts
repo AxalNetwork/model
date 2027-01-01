@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digestOf, ManualClock, toUtc } from '#shared';
-import { compareRelease, coverageOf, freshness, observed, pairProblem, seal, toReading, unknown, type Coverage, type Measured, type Observation, type ReleaseHistory, type ResourceRef, type Wanted } from '../index.ts';
+import { compareRelease, coverageOf, environmentObservationId, freshness, observed, pairProblem, seal, toReading, unknown, type Coverage, type Measured, type Observation, type ReleaseHistory, type ResourceRef, type Wanted } from '../index.ts';
 import { eachCovered, shuffled } from '../../testing/many-readings.ts';
 
 const HOUR = 3_600_000; const NOW = Date.parse('2026-12-20T12:00:00.000Z'); const clock = new ManualClock(NOW);
@@ -130,7 +130,7 @@ test('ten times as many readings cost ten times as much, for one busy resource a
   for (const shape of ['busy', 'sparse'] as const) {
     const per: number[] = [];
     for (const size of [1_000, 10_000]) {
-      const { observations, wanted, now } = eachCovered(shape, size); const at_ = new ManualClock(now); const { list, reads } = counted(observations); const c: Coverage = coverageOf(wanted, list, at_); per.push(reads() / size);
+      const { observations: current, wanted, now } = eachCovered(shape, size); const observations = current.map((o) => ({ ...o, id: environmentObservationId(o) })); const at_ = new ManualClock(now); const { list, reads } = counted(observations); const c: Coverage = coverageOf(wanted, list, at_); per.push(reads() / size);
       const digest = digestOf(c); for (const seed of [3, 11]) assert.equal(digestOf(coverageOf(wanted, shuffled([...observations, ...observations.slice(0, 50)], seed), at_)), digest);
       assert.equal(digest, DIGESTS[`${shape} ${size}`]);
       if (shape === 'sparse') for (const s of ['current', 'stale', 'unknown', 'conflicting', 'missing'] as const) assert.ok(c.counts[s] > 0, s);

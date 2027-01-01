@@ -36,6 +36,8 @@ export type EventCount = { action: string; source: string; count: number; sample
 export type Capture = {
   readAt: string;
   zone: string;
+  /** Redacted connector binding. Offline fixture captures can omit it. */
+  scope?: string;
   plan: Section<'free' | 'pro' | 'business' | 'enterprise'>;
   dns: Section<{ records: DnsRecord[]; dnssec: 'active' | 'disabled' | 'pending'; enforceDnsOnly: boolean }>;
   settings: Section<{ ssl: string; min_tls_version: string; always_use_https: 'on' | 'off'; hsts: { enabled: boolean; max_age: number; include_subdomains: boolean } }>;
@@ -46,7 +48,7 @@ export type Capture = {
   tokens: Section<TokenInfo[]>;
   events: Section<EventCount[]>;
 };
-export type SectionName = Exclude<keyof Capture, 'readAt' | 'zone'>;
+export type SectionName = Exclude<keyof Capture, 'readAt' | 'zone' | 'scope'>;
 
 /**
  * A person takes one finding out of the count until a date. Without `field` it covers every place of the

@@ -1,4 +1,4 @@
-import { nowUtc, toUtc } from '../contracts.ts';
+import { digestOf, nowUtc, toUtc } from '../contracts.ts';
 import { asList, asNumber, asRecord, asTime, Call, type Json, type ReadContext, type UnknownReason } from '../observations/index.ts';
 import type { AccessApp, AccessPolicy, Capture, DnsRecord, EventCount, Rule, Ruleset, Section, Selector, TokenInfo, WorkerBinding, WorkerConfig } from './contract.ts';
 
@@ -116,7 +116,7 @@ export async function collect(at: ReadContext, target: { zone: string; workers: 
   const known = ['free', 'pro', 'business', 'enterprise'] as const;
   const planValue = known.find((p) => p === plan);
   return {
-    readAt: nowUtc(at.clock), zone: name,
+    readAt: nowUtc(at.clock), zone: name, scope: digestOf({ project: at.scope.project, account: account.tag, zone: zone.tag, environment: zone.environment }),
     plan: planValue ? { state: 'read', complete: true, value: planValue } : info.ok ? MALFORMED : failed(info.reason),
     dns: await dns(), settings: await settings(), rulesets: await rulesets(),
     access: map<AccessApp>(await pages(`${accountPath}/access/apps`), appOf),

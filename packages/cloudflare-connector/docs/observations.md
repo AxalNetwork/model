@@ -71,18 +71,20 @@ Otherwise the window is `unbound`, with one of these reasons. Nothing is sorted,
 | `history_outdated` | The list was read before the window ended (`readAt`) |
 | `history_undated` | The list does not say when it was read, so a deployment in the window could be missing from it |
 | `window_invalid` | The window has no valid time or no length |
-| `history_malformed` | A time, a version or the list itself is broken |
+| `history_malformed` | A time, a version or the list itself is broken, or a deployment is dated after the history was read |
 | `history_unsorted` | Not newest first, so the first entry may not be the live one |
-| `history_conflicting` | Two deployments at one instant |
+| `history_conflicting` | Two deployments at one instant, or a repeated occurrence reference |
 | `traffic_invalid` | A share is not from 0 to 100, or they do not add up to 100 |
 | `version_repeated` | One version twice in one deployment |
 
-`rest.deployments` answers `inconsistent` for two different deployments at one instant, and `malformed` for the other
-broken lists.
+`rest.deployments` keeps a redacted occurrence reference. Repeated copies of one occurrence count once. Distinct
+occurrences at one instant or conflicting records for one occurrence yield `inconsistent`.
 
 **Cost.** A bill names a product and sometimes a zone, never a Worker. That cost stays `shared` until an owner approves
 an attribution rule. The report lists every rule it did not use. The cost of a zone outside the session counts in the
-total as `outsideMicros`, and no rule can hand it to a resource.
+total as `outsideMicros`, and no rule can hand it to a resource. `costAnomalies` uses a complete USD account bill and
+a contiguous service baseline. A gap, changed attribution scope or credits leave that service unclassified through
+`DAY_GAP`, `ATTRIBUTION_CHANGED` or `CREDITS_PRESENT`. A spike identifies a service and a daily amount.
 
 **What is missing.** `coverageOf` compares the numbers you rely on with those that were read. The order of the readings
 and the number of copies change nothing.
@@ -95,13 +97,13 @@ coverageOf([{ account: 'main', resource: 'site', environment: 'production', kind
 | --- | --- |
 | `current` | Observed, complete, and young enough |
 | `stale` | Read too long ago, or about a window that ended too long ago |
-| `unknown` | The newest reading has no number, is only partial, lies in the future, or has a broken time |
+| `unknown` | The newest reading has no number, is only partial, has unknown sampling, lies in the future, or has a broken time |
 | `conflicting` | The newest window has readings that contradict each other or another number. `evidence` names them, and none is chosen |
 | `missing` | Nobody read it for this account, alias, environment and kind |
 | `ambiguous` | The request does not name one number, for example no environment |
 
 `complete` is true only when every number is `current`. If windows of two lengths end together, both have to be known.
-Name one with `windowMs`. All readings are filed once, so the time grows with the readings and not with the requests.
+Name one with `windowMs`. Readings are indexed by series. Identical requests in the snapshot reuse one result.
 
 **Moving from the earlier version.** Add `environment` and `kind` to each request. Without an environment the answer is
 `ambiguous`, also when only one environment was read. Two states are new, so a `switch` over them needs two more cases.
@@ -120,7 +122,7 @@ on each side. It never names the deployment as the cause. A history that contrad
 
 | Reason | Meaning |
 | --- | --- |
-| `NOT_COMPARABLE` | Two accounts, environments, units or window lengths, or windows that share some time |
+| `NOT_COMPARABLE` | Two accounts, environments, units, window lengths or sampling regimes, or windows that share some time |
 | `HISTORY_NOT_ABOUT_THIS` | The history was read for another resource, or does not say for which. `rest.deployments` says it |
 | `TOTALS_NOT_COMPARABLE` | One of the totals in `of` is about another resource, or does not contain the number |
 | `EVIDENCE_CONFLICTS` | A window that would count has contradicting readings |
@@ -151,13 +153,13 @@ examineReadings([events, later, zero, zero]);  // the same conflicts, and copies
 | Two exact reads differ, for example after a late event | `READS_DIFFER`. Both stay visible, and none is called right |
 | Two totals of one read differ | `READS_DIFFER`. `PARTS_ABOVE_TOTAL` only if the parts exceed every total |
 | A sampled number differs from another | No conflict, because an estimate changes |
-| A sampled zero beside a log with events | A `hint`: a sample can miss everything |
+| A sampled, partial or sampling-unknown zero beside a log with events | A `hint`. Only a complete, unsampled zero can contradict traffic in the log |
 | The value is unknown | Never zero. Its lower bound can contradict a smaller exact value, and it is not added to the parts |
 | Another account, resource, kind, environment or hour | Never compared, however similar the name |
 | Another unit, or another way of adding up | `UNITS_MIXED` in `setAside`. Each unit is compared only with itself |
 | A value, window or sampling that makes no sense | `VALUE_INVALID`, `WINDOW_INVALID` or `SAMPLING_INVALID` in `setAside` |
 
-The identifier of an observation contains its environment since version 2 of the record. For older records see
+The version 3 identifier covers account, environment, resource kind and alias. For older records see
 [stored observations](stored-observations.md).
 
 **Size.** `examineReadings` compares one place at a time: one resource of one environment in one window. While it works it
@@ -166,7 +168,7 @@ conflict names every reading it rests on. The time grows with the number of read
 
 `examineStream` takes readings that are not all in memory, one after another. All readings of one place have to follow
 each other. It holds one place and the index. Only if an identifier comes back in another place does it open the source a
-second time. The answer is that of `examineReadings`, or it is `partial`, with what was found and one of these reasons:
+second time. A digest over the full input sequence checks that both passes read the same snapshot, including rows unrelated to the collision. The answer is that of `examineReadings`, or it is `partial`, with what was found and one of these reasons:
 
 | Reason | When |
 | --- | --- |
@@ -198,8 +200,26 @@ Repeat it with `node packages/cloudflare-connector/testing/conflict-bench.ts <sh
 
 `toReading` turns the error rate, the backlog or the age of the oldest message into the record of
 [#69](https://github.com/AxalNetwork/model/pull/69), `axal.operational-observation/1`. Unknown values keep their gap. A
-reading about a mixed or unknown version is unknown, so it can neither open nor close an incident. Development
-resources return null, because an incident belongs to a release. `toReadings` takes a list and counts what it drops.
+reading about a mixed or unknown version carries an unknown status. Development and shared resources cannot be mapped
+by this service adapter. `toReadings` returns readings in a deterministic order, deduplicates replayed readings and
+marks any reading affected by a contradiction as unknown. An incomplete unversioned record supplies an unknown gap
+without certifying health. Error-rate evidence digests include both the numerator and
+its matched denominator.
+
+### Session 17 handoff
+
+- Import `reconcile`, `coverageOf`, `compareRelease` and `toReadings` from `observations/index.ts`. Pass an explicit
+  resource scope and pinned history. Check `withheld`, partial stream results, coverage state and comparison reasons
+  before attempting incident recovery. Callers supply the service and served commit mapping from their reviewed release evidence.
+  Resource observations carry a release link only when the history names the same Worker, account and environment.
+- Import `assessPosture` and `compareScans` from `posture/index.ts` for severity, state, redacted resource reference,
+  section digest and proposed read-only follow-up. Matching zone names can have different connector scope digests.
+- The synthetic rehearsal preserves the unread hour and records recovery after later healthy readings. The output is
+  suitable for checking the incident-engine interface and remains author evidence.
+
+```bash
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts packages/cloudflare-connector/testing/incident-receipt.ts
+```
 
 ## Paging and budgets
 

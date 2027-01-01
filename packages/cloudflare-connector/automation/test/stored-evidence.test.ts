@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { ManualClock, openDatabase, sha256, type Database } from '#shared';
 import { detect, detectStored, EvidenceArchive, healthOf, recoveryOf, type Incident } from '../index.ts';
-import { reconcile, type Observation } from '../../observations/index.ts';
+import { ENVIRONMENT_OBSERVATION_SCHEMA, environmentObservationId, reconcile, seal, type Observation } from '../../observations/index.ts';
 import { look, NOW, point } from '../../testing/scenarios.ts';
 import { KEYS, legacyOf, receipt, textOf } from '../../testing/stored-records.ts';
 
@@ -25,9 +25,9 @@ test('a restart, a repeat and an import that stopped halfway end in the same ans
   db = open(); archive = new EvidenceArchive({ db }); assert.deepEqual(archive.import({ records: old, receipts }), { added: 0, known: 8 }); assert.equal(archive.read(KEYS).digest, expected.digest); db.close();
 }));
 test('after a rollback the earlier version finds every original, byte for byte', () => withDatabase((open) => {
-  const list = pair(1, 5); const old = list.map((o) => textOf(legacyOf(o))); const signed = receipt([list[0]!.resource], old); const db = open(); const archive = new EvidenceArchive({ db });
-  archive.import({ records: old, receipts: [signed] }); archive.read(KEYS); archive.import({ records: list.map(textOf) });
-  const { records, receipts } = archive.originals(); for (const text of old) assert.equal(records.get(sha256(text)), text); assert.deepEqual(receipts, [signed]);
+  const list = pair(1, 5); const old = list.map((o) => textOf(legacyOf(o))); const previous = list.map((o) => JSON.stringify({ ...o, schemaVersion: ENVIRONMENT_OBSERVATION_SCHEMA, id: environmentObservationId(o) })); const signed = receipt([list[0]!.resource], [...old, ...previous]); const db = open(); const archive = new EvidenceArchive({ db });
+  archive.import({ records: [...old, ...previous], receipts: [signed] }); archive.read(KEYS); archive.import({ records: list.map(textOf) });
+  const { records, receipts } = archive.originals(); for (const text of [...old, ...previous]) assert.equal(records.get(sha256(text)), text); assert.deepEqual(receipts, [signed]);
   const mine = [...records.values()].map((t) => JSON.parse(t) as { schemaVersion: string; id: string }).filter((o) => o.schemaVersion.endsWith('/1')); assert.deepEqual(new Set(mine.map((o) => o.id)), new Set(list.map((o) => legacyOf(o).id)));
   assert.deepEqual(archive.read(KEYS).observations.length, 2, 'going forward again gives one measurement for each pair'); db.close();
 }));
@@ -62,4 +62,14 @@ test('withheld and old records are no proof of recovery or health', () => {
   assert.deepEqual(answer(reconcile(old)), ['unproven', 'unknown'], 'unsigned ones do not'); assert.deepEqual(answer(reconcile([...good.map(textOf), '{}'])), ['unproven', 'unknown']);
   const raw = good.map((o) => legacyOf(o) as unknown as Observation); assert.throws(() => detect(raw, clock), { code: 'IDENTITY_OUTDATED' });
   const verdicts = detect(good, clock).map((v) => ({ ...v, evidence: raw })); assert.throws(() => recoveryOf(incident, verdicts, at), { code: 'IDENTITY_OUTDATED' });
+});
+
+test('withheld current evidence in another environment or resource kind cannot mask this service', () => {
+  const good = pair(1, 5);
+  for (const resource of [{ ...good[0]!.resource, environment: 'staging' as const }, { ...good[0]!.resource, kind: 'hostname' as const }]) {
+    const other = seal({ ...good[0]!, resource });
+    const stored = reconcile([...good.map(textOf), textOf(other), textOf({ ...other, value: { state: 'observed', value: 10 } })]);
+    assert.deepEqual(errorsOf(detectStored(stored, clock)), [['normal', 'WITHIN_LIMIT']]);
+    assert.equal(stored.withheld.length, 2);
+  }
 });

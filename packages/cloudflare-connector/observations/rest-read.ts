@@ -1,4 +1,4 @@
-import { AxalError, digestOf, parseUtc, toUtc } from '../contracts.ts';
+import { AxalError, deriveId, digestOf, parseUtc, toUtc } from '../contracts.ts';
 import { asList, asNumber, asRecord, asTime, Call, checkWindow, type Json, type ReadContext } from './call.ts';
 import { REST_TEMPLATES, type RestTemplateId } from './catalog.ts';
 import { freshness, observed, seal, unknown, type Attribution, type Draft, type Measured, type Observation, type Sampling, type TimeWindow, type Unit, type UnknownReason } from './observation.ts';
@@ -60,21 +60,25 @@ export class RestReader {
     const path = `/accounts/${account.tag}/workers/scripts/${grant.tag}/deployments`;
     const readAt = toUtc(this.#now()); const list: Deployment[] = [];
     let failure: UnknownReason | null = null;
-    let complete = false; let ended = false; const known = new Set<string>();
+    let complete = false; let ended = false; const known = new Map<string, string>();
     const page = async (n: number): Promise<Deployment[] | null> => {
       const answer = await call.send('rest', get('cf.worker.deployments', path, { page: String(n), per_page: '100' }));
       if (!answer.ok) { failure = answer.reason; return null; }
-      const items = asList(asRecord(answer.body['result'])['deployments'])?.map((raw) => deploymentOf(asRecord(raw), account.alias, grant.alias));
+      const items = asList(asRecord(answer.body['result'])['deployments'])?.map((raw) => deploymentOf(asRecord(raw), grant));
       if (!items || items.includes(null)) { failure = 'malformed'; return null; }
       return items as Deployment[];
     };
     for (let n = 1; n <= 20 && !complete && !ended && failure === null; n += 1) {
       const items = await page(n);
       if (!items) break;
-      const fresh = items.filter((d) => !known.has(JSON.stringify(d))); for (const d of fresh) known.add(JSON.stringify(d));
-      list.push(...fresh);
+      let fresh = 0;
+      for (const d of items) {
+        const key = d.occurrence!; const body = JSON.stringify(d); const previous = known.get(key);
+        if (previous === undefined) { known.set(key, body); list.push(d); fresh += 1; }
+        else if (previous !== body) { failure = 'inconsistent'; break; }
+      }
       if (items.some((d) => parseUtc(d.at) <= from)) complete = true;
-      else if (fresh.length === 0) ended = true; // the Worker is younger than the window
+      else if (fresh === 0) ended = true; // the Worker is younger than the window
     }
     if (failure === null && !complete && !ended) failure = 'gaps';
     // A deployment during the read would leave a stale "current" version. So the newest one is read again.
@@ -190,12 +194,14 @@ export class RestReader {
 
 const get = (operation: RestTemplateId, path: string, query: Record<string, string> = {}): { operation: string; method: 'GET'; path: string; query: Record<string, string>; body: null } => ({ operation, method: 'GET', path: `${V4}${path}`, query, body: null });
 
-function deploymentOf(raw: Json, account: string, worker: string): Deployment | null {
+function deploymentOf(raw: Json, worker: Grant): Deployment | null {
+  const id = raw['id'];
+  if (typeof id !== 'string' || id.length === 0 || id.length > 200) return null;
   const at = asTime(raw['created_on']);
   const versions = asList(raw['versions'])?.map(asRecord).map((v) => ({ id: v['version_id'], percentage: asNumber(v['percentage']) }));
   if (at === null || !versions?.length || versions.some((v) => typeof v.id !== 'string' || v.percentage === null) || !wholeTraffic(versions.map((v) => v.percentage ?? NaN)) || new Set(versions.map((v) => v.id)).size !== versions.length) return null;
   // A version at 0% serves nobody unless a request names it, so it does not split the traffic.
-  return { at: toUtc(at), versions: versions.filter((v) => v.percentage !== 0).map((v) => ({ ref: versionRef(account, worker, String(v.id)), percentage: v.percentage as number })) };
+  return { at: toUtc(at), occurrence: deriveId('dep', refOf(worker), id), versions: versions.filter((v) => v.percentage !== 0).map((v) => ({ ref: versionRef(worker.account, worker.alias, String(v.id)), percentage: v.percentage as number })).sort((a, b) => a.ref.localeCompare(b.ref, 'en')) };
 }
 function chargeOf(raw: Json, account: Grant, at: ReadContext): Charge | 'foreign' | null {
   if (raw['BillingAccountId'] !== account.tag) return 'foreign';

@@ -130,7 +130,7 @@ export function connectorPort(connector: Connector, profile: ProjectProfile, tar
       return invoke(t.id, { ...zone, resource: mapped ? nameOf(mapped[0], mapped[1], tag) : tag, from: variables['from'], to: variables['to'] }, (items) => wrap({ rows: items.map((item) => rowOf(t, item)) }));
     }
     switch (request.operation) {
-      case 'cf.worker.deployments': return page('workers.deployments.list', request, { worker: nameOf('worker', 'name', part[7] ?? '') }, (d) => ({ created_on: d['createdOn'], versions: (d['versions'] as Item[] | null)?.map((v) => ({ version_id: v['versionId'], percentage: v['percentage'] })) }), (deployments) => ({ deployments }));
+      case 'cf.worker.deployments': return page('workers.deployments.list', request, { worker: nameOf('worker', 'name', part[7] ?? '') }, (d) => ({ id: d['id'], created_on: d['createdOn'], versions: (d['versions'] as Item[] | null)?.map((v) => ({ version_id: v['versionId'], percentage: v['percentage'] })) }), (deployments) => ({ deployments }));
       case 'cf.worker.builds': return page('builds.list', request, { worker: nameOf('worker', 'id', part[7] ?? '') }, (b) => ({ build_uuid: b['id'], build_outcome: b['outcome'], created_on: b['createdOn'], stopped_on: b['stoppedOn'], build_trigger_metadata: { commit_hash: b['commit'] } }), (list) => list);
       case 'cf.queue.backlog': return invoke('cf.queue.backlog', { queue: nameOf('queue', 'id', part[6] ?? '') }, ([m]) => rest({ backlog_count: m?.['count'], backlog_bytes: m?.['bytes'], oldest_message_timestamp_ms: m?.['oldest'] }));
       // The connector has already refused an answer that names another account.

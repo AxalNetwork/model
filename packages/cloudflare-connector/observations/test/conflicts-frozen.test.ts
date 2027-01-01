@@ -15,8 +15,8 @@ const FROZEN: Record<string, string> = {
 };
 for (const shape of SHAPES) test(`the answer for ${shape} is the frozen one: in order, shuffled and as a stream`, () => {
   for (const size of [1_000, 10_000, 50_000]) {
-    const list = manyReadings(shape, size); const expected = `sha256:${FROZEN[`${shape} ${size}`]}`; assert.equal(digestOf(examineReadings(list)), expected); assert.equal(digestOf(examineReadings(shuffled(list, size + 1))), expected);
-    const found = examineStream(() => eachReading(shape, size)); assert.ok(found.state === 'complete' && found.readings === size); const { state, readings, ...rest } = found; assert.equal(digestOf(rest), expected);
+    const list = manyReadings(shape, size, 'environment'); const expected = `sha256:${FROZEN[`${shape} ${size}`]}`; assert.equal(digestOf(examineReadings(list)), expected); assert.equal(digestOf(examineReadings(shuffled(list, size + 1))), expected);
+    const found = examineStream(() => eachReading(shape, size, 'environment')); assert.ok(found.state === 'complete' && found.readings === size); const { state, readings, ...rest } = found; assert.equal(digestOf(rest), expected);
   }
 });
 test('the frozen readings contain every kind of contradiction', () => {

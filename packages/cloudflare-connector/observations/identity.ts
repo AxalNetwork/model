@@ -1,20 +1,21 @@
 /**
- * Reads observations that were stored earlier, in either version of the identifier (#218). An original is never
+ * Reads observations that were stored earlier, across identifier versions (#218). An original is never
  * changed: the answer is made anew from the originals each time, so repeating, reordering or restarting changes nothing.
  */
 import { verify, type KeyObject } from 'node:crypto';
-import { AxalError, canonicalize, compileSchema, deriveId, digestOf, sha256, type Sha256Digest } from '../contracts.ts';
-import { OBSERVATION_SCHEMA, observationId, UNKNOWN_REASONS, type Observation } from './observation.ts';
+import { AxalError, compileSchema, deriveId, digestOf, sha256, type Sha256Digest } from '../contracts.ts';
+import { ENVIRONMENT_OBSERVATION_SCHEMA, environmentObservationId, OBSERVATION_SCHEMA, observationId, UNKNOWN_REASONS, type Observation } from './observation.ts';
 import { RESOURCE_KINDS } from './port.ts';
 import type { ResourceRef } from './scope.ts';
 
 /** Until version 2, two environments with the same alias shared one identifier. */
 export const LEGACY_OBSERVATION_SCHEMA = 'axal.cloudflare.observation/1' as const;
 export const RECEIPT_SCHEMA = 'axal.cloudflare.observation-receipt/1' as const;
-export const ALIAS_SCHEMA = 'axal.cloudflare.observation-alias/1' as const;
+export const ALIAS_SCHEMA = 'axal.cloudflare.observation-alias/2' as const;
 type Environment = ResourceRef['environment'];
 /** A record of version 1. Its identifier does not cover the environment, so the environment alone proves nothing. */
 export type LegacyObservation = Omit<Observation, 'schemaVersion' | 'resource'> & { schemaVersion: typeof LEGACY_OBSERVATION_SCHEMA; resource: Omit<ResourceRef, 'environment'> & { environment?: Environment } };
+export type EnvironmentObservation = Omit<Observation, 'schemaVersion'> & { schemaVersion: typeof ENVIRONMENT_OBSERVATION_SCHEMA };
 export const legacyObservationId = ({ signal, metric, resource: r, labels, window, freshness }: Pick<LegacyObservation, 'signal' | 'metric' | 'resource' | 'labels' | 'window' | 'freshness'>): string =>
   deriveId('obs', signal, metric, r.account, r.alias, { ...labels }, window.from, window.to, freshness.readAt);
 
@@ -23,20 +24,20 @@ export type ReceiptStatement = { schemaVersion: typeof RECEIPT_SCHEMA; scope: Re
 /** `text` is what was signed, byte for byte. `signature` is Ed25519 in base64url. */
 export type SignedReceipt = { text: string; keyId: string; signature: string };
 /** Says which new identifier an old one became, and why the environment is known. The old record stays where it is. */
-export type IdentityAlias = { schemaVersion: typeof ALIAS_SCHEMA; from: { schema: typeof LEGACY_OBSERVATION_SCHEMA; id: string }; to: { schema: typeof OBSERVATION_SCHEMA; id: string }; original: Sha256Digest; receipts: Sha256Digest[]; environment: Environment; /** What the old record said itself. */ stated: Environment | null };
+export type IdentityAlias = { schemaVersion: typeof ALIAS_SCHEMA; from: { schema: LegacyObservation['schemaVersion'] | EnvironmentObservation['schemaVersion']; id: string }; to: { schema: typeof OBSERVATION_SCHEMA; id: string }; original: Sha256Digest; receipts: Sha256Digest[]; environment: Environment; /** What the old record said itself. */ stated: Environment | null };
 
 export type WithheldReason =
   | 'RECORD_INVALID' // not a record of either version, or not written the way this module writes
   | 'ID_MISMATCH' // the identifier does not belong to the content
-  | 'RECEIPT_MISSING' // version 1, and no valid receipt covers these exact bytes. A changed record ends here as well
+  | 'RECEIPT_MISSING' // an old version, and no valid receipt covers these exact bytes. A changed record ends here as well
   | 'ENVIRONMENT_MISSING' // the signed scope does not name the resource
   | 'ENVIRONMENT_AMBIGUOUS' // the signed scopes name it in two environments
   | 'ENVIRONMENT_CONTRADICTED' // the record says something else than the signed scope
   | 'ID_CONTESTED'; // one identifier, old or new, stands for two contents
 /** A record that proves nothing. `about` is null when not even its resource and window can be trusted. */
-export type Withheld = { original: Sha256Digest; id: string | null; reason: WithheldReason; about: { account: string; resource: string; signal: string; metric: string; window: Observation['window'] } | null };
+export type Withheld = { original: Sha256Digest; id: string | null; reason: WithheldReason; about: { account: string; resource: string; kind: ResourceRef['kind'] | null; environment: Environment | null; signal: string; metric: string; window: Observation['window'] } | null };
 export type Reconciled = {
-  /** Every record of version 2, and every old one whose environment is signed. One entry for each measurement. */
+  /** Current records and older records whose full scope is signed. One entry for each measurement. */
   observations: Observation[]; aliases: IdentityAlias[]; withheld: Withheld[];
   /** Receipts that are malformed, unsigned or signed by an unknown key. */ invalidReceipts: Sha256Digest[];
   /** Covers everything above. The same originals give the same digest in any order and after any number of repeats. */ digest: Sha256Digest;
@@ -55,11 +56,11 @@ const record = (version: string, optional: readonly string[]): object => object(
   provenance: object({ template: text, dataset: text, requestDigest: digest, responseDigest: { oneOf: [digest, { type: 'null' }] }, requests: count, verification: { const: 'mock-only' }, documentation: { type: 'string', maxLength: 500 } }),
   freshness: object({ readAt: time, windowEnd: time, staleAt: time }), caveats: { type: 'array', maxItems: 50, items: text },
 });
-const problems = { current: compileSchema(record(OBSERVATION_SCHEMA, [])), legacy: compileSchema(record(LEGACY_OBSERVATION_SCHEMA, ['environment'])), receipt: compileSchema(object({ schemaVersion: { const: RECEIPT_SCHEMA }, scope: { type: 'array', minItems: 1, maxItems: 1_000, items: object(resource) }, records: { type: 'array', minItems: 1, maxItems: 100_000, items: digest } })) };
+const problems = { current: compileSchema(record(OBSERVATION_SCHEMA, [])), environment: compileSchema(record(ENVIRONMENT_OBSERVATION_SCHEMA, [])), legacy: compileSchema(record(LEGACY_OBSERVATION_SCHEMA, ['environment'])), receipt: compileSchema(object({ schemaVersion: { const: RECEIPT_SCHEMA }, scope: { type: 'array', minItems: 1, maxItems: 1_000, items: object(resource) }, records: { type: 'array', minItems: 1, maxItems: 100_000, items: digest } })) };
 /** Null unless the text is exactly what `JSON.stringify` writes. A repeated key would otherwise hide one of two values. */
 function exact(value: string): unknown { try { const parsed = JSON.parse(value) as unknown; return JSON.stringify(parsed) === value ? parsed : null; } catch { return null; } }
-/** The record without the order of its keys, or its text when it has no such form. */
-function contentOf(value: unknown, stored: string): string { try { return value === null ? stored : canonicalize(value); } catch { return stored; } }
+/** Digest of the canonical record, or of its stored text when it has no such form. */
+function contentOf(value: unknown, original: Sha256Digest): Sha256Digest { try { return value === null ? original : digestOf(value); } catch { return original; } }
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const unique = <T>(list: Iterable<T>): T[] => [...new Set(list)];
 
@@ -76,16 +77,21 @@ function covered(receipts: readonly SignedReceipt[], keys: ReadonlyMap<string, K
   return { by, invalid };
 }
 
-/** One original, read once. `content` is the record without the order of its keys. */
+/** One original, read once. `content` is the digest of the record without the order of its keys. */
 type Entry = { original: Sha256Digest; id: string | null; content: string; about: Withheld['about']; reason: Exclude<WithheldReason, 'ID_CONTESTED'> | null; observation: Observation | null; alias: IdentityAlias | null };
 function read(stored: string, by: Covered): Entry {
-  const original = sha256(stored); const value = exact(stored); const current = problems.current(value).length === 0;
+  const original = sha256(stored); const value = exact(stored); const version = (value as { schemaVersion?: unknown } | null)?.schemaVersion;
   const claimed = (value as { id?: unknown } | null)?.id; const id = typeof claimed === 'string' && claimed.length <= 200 ? claimed : null;
-  const base: Entry = { original, id, content: contentOf(value, stored), about: null, reason: null, observation: null, alias: null };
-  if (!current && problems.legacy(value).length > 0) return { ...base, reason: 'RECORD_INVALID' };
-  const o = value as Observation | LegacyObservation;
-  if (o.id !== (o.schemaVersion === OBSERVATION_SCHEMA ? observationId(o) : legacyObservationId(o))) return { ...base, reason: 'ID_MISMATCH' };
-  const mine: Entry = { ...base, about: { account: o.resource.account, resource: o.resource.alias, signal: o.signal, metric: o.metric, window: o.window } };
+  const base: Entry = { original, id, content: contentOf(value, original), about: null, reason: null, observation: null, alias: null };
+  const schema = version === OBSERVATION_SCHEMA ? problems.current : version === ENVIRONMENT_OBSERVATION_SCHEMA ? problems.environment : problems.legacy;
+  if (schema(value).length > 0) return { ...base, reason: 'RECORD_INVALID' };
+  const o = value as Observation | EnvironmentObservation | LegacyObservation;
+  const expected = o.schemaVersion === OBSERVATION_SCHEMA ? observationId(o) : o.schemaVersion === ENVIRONMENT_OBSERVATION_SCHEMA ? environmentObservationId(o) : legacyObservationId(o);
+  if (o.id !== expected) return { ...base, reason: 'ID_MISMATCH' };
+  const about = { account: o.resource.account, resource: o.resource.alias, signal: o.signal, metric: o.metric, window: o.window,
+    kind: o.schemaVersion === OBSERVATION_SCHEMA ? o.resource.kind : null,
+    environment: o.schemaVersion === LEGACY_OBSERVATION_SCHEMA ? null : o.resource.environment };
+  const mine: Entry = { ...base, about };
   if (o.schemaVersion === OBSERVATION_SCHEMA) return { ...mine, observation: o };
   const receipts = by.get(original); if (!receipts) return { ...mine, reason: 'RECEIPT_MISSING' };
   const { alias, account, kind, environment: stated = null } = o.resource;
@@ -94,7 +100,7 @@ function read(stored: string, by: Covered): Entry {
   if (named.length > 1) return { ...mine, reason: 'ENVIRONMENT_AMBIGUOUS' };
   if (stated !== null && stated !== signed) return { ...mine, reason: 'ENVIRONMENT_CONTRADICTED' };
   const draft = { ...o, schemaVersion: OBSERVATION_SCHEMA, resource: { alias, kind, environment: signed, account } }; const observation: Observation = { ...draft, id: observationId(draft) };
-  return { ...mine, observation, alias: { schemaVersion: ALIAS_SCHEMA, from: { schema: LEGACY_OBSERVATION_SCHEMA, id: o.id }, to: { schema: OBSERVATION_SCHEMA, id: observation.id }, original, receipts: unique(receipts.map((r) => r.receipt)).sort(compare), environment: signed, stated } };
+  return { ...mine, about: { ...about, kind, environment: signed }, observation, alias: { schemaVersion: ALIAS_SCHEMA, from: { schema: o.schemaVersion, id: o.id }, to: { schema: OBSERVATION_SCHEMA, id: observation.id }, original, receipts: unique(receipts.map((r) => r.receipt)).sort(compare), environment: signed, stated } };
 }
 
 /**
@@ -105,8 +111,10 @@ export function reconcile(stored: readonly string[], receipts: readonly SignedRe
   const { by, invalid } = covered(receipts, keys); const entries = unique(stored).map((s) => read(s, by)).sort((a, b) => compare(a.original, b.original));
   // One identifier may have one content, whoever signed it. A record that proves nothing can still contradict.
   const contents = new Map<string, Set<string>>(); const say = (id: string | null, content: string): void => { if (id !== null) contents.set(id, (contents.get(id) ?? new Set()).add(content)); };
-  const texts = new Map(entries.map((e) => [e, e.observation ? canonicalize(e.observation) : null]));
-  for (const e of entries) { say(e.id, e.content); if (e.alias) { say(e.alias.to.id, texts.get(e) as string); say(`${e.alias.from.id} means`, e.alias.to.id); } }
+  for (const e of entries) {
+    say(e.id, e.content);
+    if (e.alias) { say(e.alias.to.id, digestOf(e.observation)); say(`${e.alias.from.id} means`, e.alias.to.id); }
+  }
   const contested = (id: string | null): boolean => id !== null && ((contents.get(id)?.size ?? 0) > 1 || (contents.get(`${id} means`)?.size ?? 0) > 1);
   const used = new Set(entries.filter((e) => e.observation).map((e) => e.content));
   const observations = new Map<string, Observation>(); const aliases: IdentityAlias[] = []; const withheld: Withheld[] = [];

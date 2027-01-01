@@ -6,13 +6,13 @@ import { digestOf, sha256 } from '../../contracts.ts';
 import { shuffled } from '../../testing/many-readings.ts';
 import { point } from '../../testing/scenarios.ts';
 import { KEY_ID, KEYS, legacyOf, receipt, textOf } from '../../testing/stored-records.ts';
-import { legacyObservationId, OBSERVATION_SCHEMA, reconcile, resolveId, toReading, type Observation, type ResourceRef } from '../index.ts';
+import { ENVIRONMENT_OBSERVATION_SCHEMA, environmentObservationId, legacyObservationId, OBSERVATION_SCHEMA, reconcile, resolveId, toReading, type Observation, type ResourceRef } from '../index.ts';
 
 type Env = ResourceRef['environment'];
 const reading = (value = 100, environment: Env = 'development', resource = 'site-dev'): Observation => point({ signal: 'worker.invocations', metric: 'requests', resource, value, environment });
 const only = (r: ReturnType<typeof reconcile>) => [r.observations.length, r.withheld.map((w) => w.reason)];
 
-test('version 1 gave two environments one identifier, and version 2 does not', () => {
+test('version 1 gave two environments one identifier, and current records do not', () => {
   const [dev, staging] = [reading(), reading(100, 'staging')];
   assert.equal(legacyObservationId(dev), legacyObservationId(staging)); assert.notEqual(dev.id, staging.id); assert.notEqual(dev.id, legacyObservationId(dev));
   assert.deepEqual([dev.schemaVersion, legacyOf(dev).schemaVersion], [OBSERVATION_SCHEMA, 'axal.cloudflare.observation/1']);
@@ -71,7 +71,7 @@ test('a copy that is written differently needs no receipt of its own', () => {
 });
 test('a text that is not exactly one record is withheld and named', () => {
   const good = textOf(reading()); const twice = good.replace('"environment":"development"', '"environment":"production","environment":"development"');
-  const bad = ['', 'null', '[]', '{}', '{"id":7}', ` ${good}`, twice, good.replace('observation/2', 'observation/3'), good.replace('"value":100', '"value":"100"'), good.replace('"caveats":[]', '"caveats":[],"note":"\\ud800"'), '['.repeat(20_000)];
+  const bad = ['', 'null', '[]', '{}', '{"id":7}', ` ${good}`, twice, good.replace(OBSERVATION_SCHEMA, 'axal.cloudflare.observation/99'), good.replace('"value":100', '"value":"100"'), good.replace('"caveats":[]', '"caveats":[],"note":"\\ud800"'), '['.repeat(20_000)];
   const r = reconcile(bad); assert.deepEqual([r.observations, new Set(r.withheld.map((w) => w.reason)), r.withheld.length], [[], new Set(['RECORD_INVALID']), bad.length]);
 });
 test('order, repeats and a second start change neither the answer nor its digest', () => {
@@ -87,4 +87,21 @@ test('nothing takes an old record without reconcile', () => {
   const facts = { repository: 'AxalNetwork/StudioOS', service: 'studioos', host: 'app.example.test', releaseSha: 'a'.repeat(40), servedSha: null };
   assert.throws(() => toReading(legacyOf(reading()) as unknown as Observation, facts, 1), { code: 'IDENTITY_OUTDATED' });
   assert.throws(() => toReading(reading(), facts, 1, legacyOf(reading()) as unknown as Observation), { code: 'IDENTITY_OUTDATED' });
+});
+
+test('version 2 scope is read from the original signed receipt before assigning a kind-bound ID', () => {
+  const now = reading();
+  const old = JSON.stringify({ ...now, schemaVersion: ENVIRONMENT_OBSERVATION_SCHEMA, id: environmentObservationId(now) });
+  const signed = receipt([now.resource], [old]);
+  const replay = reconcile([old, textOf(now), old], [signed], KEYS);
+  assert.deepEqual(replay.observations, [now]);
+  assert.deepEqual(resolveId(environmentObservationId(now), replay), { state: 'found', observation: now, through: 'alias' });
+  assert.equal(replay.aliases[0]?.original, sha256(old));
+  assert.equal(replay.aliases[0]?.from.schema, ENVIRONMENT_OBSERVATION_SCHEMA);
+  assert.deepEqual(only(reconcile([old], [], KEYS)), [0, ['RECEIPT_MISSING']]);
+  const other = { ...now.resource, kind: 'hostname' as const };
+  const changed = old.replace('"kind":"worker"', '"kind":"hostname"');
+  assert.deepEqual(only(reconcile([changed], [signed], KEYS)), [0, ['RECEIPT_MISSING']]);
+  const disputed = reconcile([old, changed], [signed, receipt([other], [changed])], KEYS);
+  assert.deepEqual(only(disputed), [0, ['ID_CONTESTED', 'ID_CONTESTED']]);
 });
