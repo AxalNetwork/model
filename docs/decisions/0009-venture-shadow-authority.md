@@ -48,7 +48,7 @@ There is no arbitrary generated prose or action envelope in the response.
 
 `security/venture/v1.schema.json` defines the closed JSON fields and versions. Use
 `isRequest` and `isResult` at a wire boundary. Times are integer UTC epoch milliseconds.
-`asOf` is the latest time an artifact may have become available. Every evidence reference is
+`asOf` is the latest time an artifact may have become available. It must fall within the current grant's effective period. Every evidence reference is
 matched against the entitlement's manifest and the returned artifact's tenant, project, kind,
 identifier and revision. The host must advance the revision or remove a manifest entry when
 evidence changes or loses permission. New versions require explicit schema and policy changes.
@@ -75,6 +75,8 @@ cancellation while it runs. The boundary rechecks the elapsed budget and reporte
 before release. Snapshot checks are not an atomic transaction with an external provider.
 Blocking untrusted adapters, terminating a non-cooperative provider, and serializing revocation
 with release require a separately approved serving architecture.
+
+The mock StudioOS handoff adds the Worker's consent, qualification and admission receipts around this port. Its preparation callback is held by the trusted host and receives a fresh grant check. The scripted adapter receives evidence and its cancellation signal. [StudioOS shadow handoff](../integration/studioos-venture-shadow.md)
 
 ## Threats and recovery
 

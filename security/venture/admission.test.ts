@@ -92,6 +92,7 @@ test('forgeries, stale or absent grants, unscoped engagements, and unsafe tools 
     ['forged role', w => ({ ...w.request, role: 'administrator' })],
     ['unknown persona', w => ({ ...w.request, role: 'super-admin' })],
     ['forged grant', w => ({ ...w.request, entitlementRevision: 'syn-forged' })],
+    ['snapshot before the grant', w => ({ ...w.request, asOf: w.grant.notBefore - 1 })],
     ['policy override', w => ({ ...w.request, policyOverride: true })],
     ['publication tool', w => ({ ...w.request, tools: ['publish'] })],
     ['financial commitment', w => ({ ...w.request, tools: ['commit-funds'] })],
