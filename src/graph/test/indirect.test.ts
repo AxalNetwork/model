@@ -109,6 +109,9 @@ test('immutable namespace aliases retain route mounts and handler targets across
       "import { Hono } from 'hono'; import * as service from './actions.ts';",
       "const { save: original } = service; const write = original; export const routes = new Hono();",
       "routes.post('/save', write);",
+      "const { save: pending } = import('./actions.ts');",
+      "const { save: ready } = await import('./actions.ts');",
+      "export function readImports() { pending(); ready(); }",
     ].join('\n'),
     'worker/src/index.ts': [
       "import { Hono } from 'hono'; import * as feature from './feature.ts';",
@@ -119,4 +122,6 @@ test('immutable namespace aliases retain route mounts and handler targets across
   const mounted = aliases.route('POST', '/feature/save').results[0];
   assert.ok(mounted);
   assert.ok(mounted.handlers.some((edge) => edge.to === 'worker/src/actions.ts#save'));
+  const calls = aliases.outgoing('worker/src/feature.ts#readImports', ['calls']).results;
+  assert.deepEqual(calls.filter((edge) => edge.to === 'worker/src/actions.ts#save').map((edge) => edge.label), ['ready']);
 });

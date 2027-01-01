@@ -214,7 +214,7 @@ export function extractTypeScript(text: string, language: string, listener: List
       if (imported) return { ...imported };
       if (ts.isVariableDeclaration(declaration) && (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const)) {
         const initializer = unwrap(declaration.initializer);
-        const imp = importedModule(initializer);
+        const imp = moduleValue(initializer);
         if (imp !== null) return { imp, name: '*' };
         if (initializer && ts.isIdentifier(initializer)) {
           const target = resolve(initializer, depth + 1);
@@ -227,7 +227,7 @@ export function extractTypeScript(text: string, language: string, listener: List
         (ts.getCombinedNodeFlags(declaration.parent.parent) & ts.NodeFlags.Const) && ts.isIdentifier(declaration.name)) {
         const name = nameOf(declaration.propertyName ?? declaration.name);
         const initializer = unwrap(declaration.parent.parent.initializer);
-        const imp = importedModule(initializer);
+        const imp = moduleValue(initializer);
         if (name !== null && imp !== null) return { imp, name };
         const namespace = initializer && ts.isIdentifier(initializer) ? resolve(initializer, depth + 1) : null;
         if (name !== null && namespace && 'imp' in namespace && namespace.name === '*' && !namespace.members) return { imp: namespace.imp, name };
@@ -238,6 +238,11 @@ export function extractTypeScript(text: string, language: string, listener: List
     return null;
   }
   const dynamicImports = new Map<ts.Node, number>();
+  function moduleValue(value: ts.Expression | undefined): number | null {
+    // A bare import still names a dependency, and its result is a promise.
+    if (value && ts.isCallExpression(value) && value.expression.kind === ts.SyntaxKind.ImportKeyword) return null;
+    return importedModule(value);
+  }
   function importedModule(node: ts.Expression | undefined): number | null {
     const value = unwrap(node);
     const call = value && ts.isAwaitExpression(value) ? unwrap(value.expression) : value;
