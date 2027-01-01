@@ -108,10 +108,12 @@ test('a repeated outcome reuses its issue, and an active claim blocks even an ex
   assert.ok(first.issue);
   assert.equal(first.issue.proposal.operation, 'create');
   const title = first.issue.proposal.diff.find((entry) => entry.field === 'title')!.to;
-  const backlog = backlogOf({ issues: [{ title, number: 44, facts: { plan: { key: first.issue.proposal.idempotencyKey, body: 'previous proposal' } } }],
+  const backlog = backlogOf({ issues: [{ title, number: 44, labels: ['slot:S03'], facts: { plan: { key: first.issue.proposal.idempotencyKey, body: 'previous proposal' } } }],
     pulls: [], claims: [{ issue: 44, state: 'held', slot: 'S03', expired: false, at: AS_OF, ttlHours: 2 }] });
   const result = planOutcome(outcome, { ...opts, backlog, reproduction: proof });
   assert.equal(result.issue?.proposal.target, 44);
   assert.equal(result.issue?.proposal.operation, 'defer');
   assert.ok(result.issue?.proposal.blockers.some((one) => one.code === 'lease-held'));
+  assert.equal(result.issue?.specification.ownership.slot, 'S03');
+  assert.ok(result.issue?.specification.acceptance.length);
 });

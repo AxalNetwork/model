@@ -3,7 +3,7 @@ import { AxalError, compileSchema, digestOf } from '#shared';
 import type { SourceRef } from '../../mirror/index.ts';
 import { CAPABILITY_SCHEMA, DECK_CONTRACT_CHECKS, PREVIEW_CONTRACT_CHECKS, type Capability, type CapabilitySnapshot, type StudioContractAudit } from '../../workflows/map/index.ts';
 import type { ChangeBrief } from '../technical/index.ts';
-import type { Plan, PlanInput } from './contract.ts';
+import type { Plan, PlanInput, Specification } from './contract.ts';
 import { isPath, refusal } from './intake.ts';
 import { plan } from './plan.ts';
 
@@ -94,7 +94,9 @@ export interface OutcomePlan {
   requirements: string[];
   rollback: ChangeBrief['rollback'] | null;
   uncertainty: string[];
-  issue: Pick<Plan, 'proposal' | 'related' | 'retrieval'> | null;
+  issue: (Pick<Plan, 'proposal' | 'related' | 'retrieval'> & {
+    specification: Pick<Specification, 'ownership' | 'risk' | 'acceptance' | 'migration'>;
+  }) | null;
   requiresHumanReview: true;
   digest: string;
 }
@@ -244,7 +246,8 @@ export function planOutcome(input: unknown, options: OutcomeOptions): OutcomePla
         reason: `The source audit identifies open issue #${owner.record.number} for this contract.`,
         blockers: [...draft.proposal.blockers, { code: 'duplicate' as const, detail: 'Existing product contract issue requires reconciliation.', item: owner.record.number }] }
       : draft.proposal;
-    issue = { proposal, related: draft.related, retrieval: draft.retrieval };
+    const { ownership, risk, acceptance, migration } = draft.specification;
+    issue = { proposal, related: draft.related, retrieval: draft.retrieval, specification: { ownership, risk, acceptance, migration } };
   }
   const result = {
     schemaVersion: OUTCOME_PLAN, repository: facts.repository, commit: facts.commit, capability: request.id, capabilityDigest,
