@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "version": {"const": "axal.venture-goals/1"},
+    "id": {"type": "string", "pattern": "^syn-[a-z0-9][a-z0-9-]{0,62}$(?![\\s\\S])"},
+    "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$(?![\\s\\S])"},
+    "time": {"type": "integer", "minimum": 0, "maximum": 8640000000000000},
+    "role": {"enum": ["founder", "investor", "advisor", "operating-partner"]},
+    "stage": {"enum": ["validate", "build", "raise", "grow", "screen", "diligence", "ic", "monitor", "prepare", "review", "deliver", "discover", "quote", "execute", "report"]},
+    "skill": {"enum": ["discovery", "delivery", "finance", "growth", "diligence", "portfolio", "advisory"]},
+    "factState": {"enum": ["verified", "contradicted", "user-stated", "assumed", "suggested", "unknown"]},
+    "learningGoal": {
+      "type": "object", "additionalProperties": false,
+      "required": ["skill", "outcome"],
+      "properties": {
+        "skill": {"$ref": "#/$defs/skill"},
+        "outcome": {"type": "string", "minLength": 1, "maxLength": 400, "pattern": "\\S"}
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "revision", "digest", "grantRevision"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"$ref": "#/$defs/id"},
+        "digest": {"$ref": "#/$defs/digest"},
+        "grantRevision": {"$ref": "#/$defs/id"}
+      }
+    },
+    "fact": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tenant", "project", "milestone", "state", "observedAt", "source"],
+      "properties": {
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "milestone": {"type": "string", "minLength": 1, "maxLength": 64},
+        "state": {"$ref": "#/$defs/factState"},
+        "observedAt": {"$ref": "#/$defs/time"},
+        "validUntil": {"$ref": "#/$defs/time"},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "query": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "goalId", "tenant", "project", "actor", "grantId", "grantRevision", "role"],
+      "properties": {
+        "version": {"$ref": "#/$defs/version"},
+        "goalId": {"$ref": "#/$defs/id"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "grantId": {"$ref": "#/$defs/id"},
+        "grantRevision": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"}
+      }
+    },
+    "goal": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "goalId", "tenant", "project", "actor", "grantId", "grantRevision", "role", "revision", "stage", "goal", "hypothesis", "successMeasure", "priority", "minutesAvailable", "deadline", "declaration", "facts"],
+      "properties": {
+        "version": {"$ref": "#/$defs/version"},
+        "goalId": {"$ref": "#/$defs/id"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "grantId": {"$ref": "#/$defs/id"},
+        "grantRevision": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "stage": {"$ref": "#/$defs/stage"},
+        "goal": {"type": "string", "minLength": 1, "maxLength": 400},
+        "hypothesis": {"type": "string", "minLength": 1, "maxLength": 400},
+        "successMeasure": {"type": "string", "minLength": 1, "maxLength": 400},
+        "priority": {"enum": ["clear", "ambiguous", "competing"]},
+        "minutesAvailable": {"type": "integer", "minimum": 0, "maximum": 10080},
+        "deadline": {"$ref": "#/$defs/time"},
+        "declaration": {"$ref": "#/$defs/source"},
+        "facts": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/fact"}},
+        "transition": {"type": "object", "additionalProperties": false, "required": ["verdict", "previousPacket", "source"], "properties": {"verdict": {"const": "approved"}, "previousPacket": {"$ref": "#/$defs/digest"}, "source": {"$ref": "#/$defs/source"}}},
+        "stop": {"$ref": "#/$defs/source"}
+      }
+    },
+    "gap": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "skill", "state", "source"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "skill": {"$ref": "#/$defs/skill"},
+        "state": {"enum": ["verified", "suggested", "unknown"]},
+        "validUntil": {"$ref": "#/$defs/time"},
+        "source": {"$ref": "#/$defs/source"}
+      }
+    },
+    "context": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "goalId", "tenant", "project", "actor", "grantId", "grantRevision", "role", "language", "pace", "declaredSkills", "approvedHandoffGapIds", "revision", "goalRevision", "policyVersion", "mode", "retention", "retainUntil", "gaps", "dismissedGapIds"],
+      "properties": {
+        "version": {"$ref": "#/$defs/version"},
+        "goalId": {"$ref": "#/$defs/id"},
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "grantId": {"$ref": "#/$defs/id"},
+        "grantRevision": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"},
+        "language": {"enum": ["en", "fr", "es"]},
+        "pace": {"enum": ["short", "standard"]},
+        "learningGoal": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/learningGoal"}]},
+        "declaredSkills": {"type": "array", "maxItems": 7, "uniqueItems": true, "items": {"$ref": "#/$defs/skill"}},
+        "approvedHandoffGapIds": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "goalRevision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "policyVersion": {"const": "venture-shadow-1"},
+        "mode": {"const": "synthetic"},
+        "retention": {"const": "local-only"},
+        "retainUntil": {"$ref": "#/$defs/time"},
+        "gaps": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/gap"}},
+        "dismissedGapIds": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}
+      }
+    },
+    "edit": {
+      "type": "object", "additionalProperties": false,
+      "required": [],
+      "properties": {
+        "language": {"enum": ["en", "fr", "es"]},
+        "pace": {"enum": ["short", "standard"]},
+        "learningGoal": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/learningGoal"}]},
+        "declaredSkills": {"type": "array", "maxItems": 7, "uniqueItems": true, "items": {"$ref": "#/$defs/skill"}},
+        "approvedHandoffGapIds": {"type": "array", "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "dismiss": {"type": "array", "maxItems": 16, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}
+      }
+    },
+    "owner": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tenant", "project", "actor", "grantId", "grantRevision", "role"],
+      "properties": {
+        "tenant": {"$ref": "#/$defs/id"},
+        "project": {"$ref": "#/$defs/id"},
+        "actor": {"$ref": "#/$defs/id"},
+        "grantId": {"$ref": "#/$defs/id"},
+        "grantRevision": {"$ref": "#/$defs/id"},
+        "role": {"$ref": "#/$defs/role"}
+      }
+    },
+    "handoff": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "state", "sender", "recipient", "goalId", "goalRevision", "contextRevision", "proposedFacts", "factsDigest", "digest"],
+      "properties": {
+        "version": {"$ref": "#/$defs/version"},
+        "state": {"const": "proposed"},
+        "sender": {"$ref": "#/$defs/owner"},
+        "recipient": {"$ref": "#/$defs/owner"},
+        "goalId": {"$ref": "#/$defs/id"},
+        "goalRevision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "contextRevision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "proposedFacts": {"type": "array", "minItems": 1, "maxItems": 8, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "factsDigest": {"$ref": "#/$defs/digest"},
+        "digest": {"$ref": "#/$defs/digest"}
+      }
+    }
+  }
+}
