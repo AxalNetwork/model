@@ -10,6 +10,7 @@
 | [0006](0006-portable-contracts-and-test-evidence.md) | Shared contracts are a private package, and named tests replace exit codes as evidence | Proposed |
 | [0007](0007-judge-outside-the-guest.md) | A handoff needs a judge that the code under test cannot reach | Proposed |
 | [0008](0008-rules-for-main.md) | `main` gets a ruleset in two steps, and only the owner applies it | Proposed |
+| [0010](0010-venture-goal-planning.md) | Synthetic venture goal plans and user-controlled context | Proposed |
 
 A proposed decision becomes accepted when someone other than its author approves the PR that contains it.
 To replace one, add a new ADR that says what it supersedes.

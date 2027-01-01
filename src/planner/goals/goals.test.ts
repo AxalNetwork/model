@@ -67,6 +67,7 @@ function value<T>(verdict: Verdict<T>): T {
 }
 
 const counts = new Map<string, number>();
+const metrics = { scenarios: 0, feasible: 0, milestones: 0, unresolved: 0, expectedVerified: 0, retainedVerified: 0, constraintViolations: 0, stableReplays: 0 };
 for (const [role, stage, scenario, kind, expected] of fixtures) {
   counts.set(role, (counts.get(role) ?? 0) + 1);
   test(`goal scenario: ${role}/${stage}/${scenario}`, () => {
@@ -78,18 +79,40 @@ for (const [role, stage, scenario, kind, expected] of fixtures) {
     if (scenario === 'capacity') w.record.minutesAvailable = 10;
     if (scenario === 'ambiguous' || scenario === 'competing') w.record.priority = scenario;
     if (scenario === 'stop') w.record.stop = w.proof('stop');
-    const { packet } = value(w.planner.plan(w.query));
+    const first = value(w.planner.plan(w.query));
+    const { snapshot, packet } = first;
     assert.ok(packet.alternatives.includes('do-nothing'));
     assert.deepEqual([packet.next.kind, 'action' in packet.next ? packet.next.action : 'reason' in packet.next ? packet.next.reason : null], [kind, expected]);
     assert.equal(packet.status.verified, w.record.facts.length);
     assert.equal(packet.status.unresolved, 2 - w.record.facts.length);
     assert.equal(packet.status.feasible, kind === 'draft' || kind === 'review');
+    assert.deepEqual(packet.milestones.map(({ id, dependsOn }) => [id, dependsOn]), stages[stage].milestones.map(({ id, dependsOn }) => [id, dependsOn]));
+    assert.deepEqual(packet.provenance, { declaration: { kind: 'user-statement', source: w.record.declaration }, hypothesis: 'assumption', proposal: 'model-suggestion' });
+    assert.equal(snapshot.successMeasure, w.record.successMeasure);
+    const proposed = packet.schedule.proposal;
+    const violation = proposed !== null && (proposed.minutes > w.record.minutesAvailable || NOW + proposed.minutes * 60_000 > w.record.deadline ||
+      !packet.milestones.some(row => row.id === proposed.milestone && row.state === 'ready') || !packet.status.feasible);
+    assert.equal(violation, false);
+    assert.equal(proposed !== null, kind === 'draft');
+    const citations = packet.milestones.filter(row => row.state === 'verified').map(row => row.source);
+    assert.deepEqual(citations, w.record.facts.map(fact => fact.source));
+    assert.deepEqual(value(w.planner.plan(w.query)), first);
+    metrics.scenarios++;
+    metrics.feasible += Number(packet.status.feasible);
+    metrics.milestones += packet.milestones.length;
+    metrics.unresolved += packet.status.unresolved;
+    metrics.expectedVerified += w.record.facts.length;
+    metrics.retainedVerified += citations.length;
+    metrics.constraintViolations += Number(violation);
+    metrics.stableReplays++;
   });
 }
-test('each of the four personas has eight separate fixtures', () => {
+test('report authored scenario coverage, evidence retention, constraints and reproducibility', (t) => {
   assert.deepEqual([...counts.entries()].sort(), [
     ['advisor', 8], ['founder', 8], ['investor', 8], ['operating-partner', 8],
   ]);
+  assert.deepEqual(metrics, { scenarios: 32, feasible: 20, milestones: 64, unresolved: 48, expectedVerified: 16, retainedVerified: 16, constraintViolations: 0, stableReplays: 32 });
+  t.diagnostic(JSON.stringify(metrics));
 });
 
 test('missing evidence, prose, unauthorized facts and forged roles cannot complete milestones', () => {
@@ -280,4 +303,98 @@ test('a later handoff consent edit invalidates the earlier proposal', () => {
   w.control.watermark = snapshot.revision;
   assert.deepEqual(w.personalization.proposeHandoff(w.query, 'syn-recipient', ['syn-gap']), { ok: false, code: 'DENIED' });
   assert.deepEqual(w.personalization.checkHandoff(w.query, proposal), { ok: false, code: 'DENIED' });
+});
+
+test('contradictory observations survive reorder and block the schedule, while assumptions and user statements do not prove completion', () => {
+  const w = world();
+  const caution = { ...w.fact('interview-evidence', 'contradicted'), source: w.proof('review') };
+  const user = { ...w.fact('interview-evidence', 'user-stated'), source: w.proof('assessment') };
+  const assumption = { ...w.fact('interview-evidence', 'assumed'), source: w.proof('declaration') };
+  w.record.facts = [caution, user, w.fact('interview-evidence'), assumption];
+  const result = value(w.planner.plan(w.query));
+  assert.deepEqual(result.packet.next, { kind: 'clarify', reason: 'evidence-conflict', milestone: 'interview-evidence' });
+  assert.equal(result.packet.schedule.proposal, null);
+  assert.deepEqual(result.packet.milestones.map(row => [row.state, row.evidenceNeeded]), [['blocked', 'conflict'], ['blocked', 'prerequisite']]);
+  assert.deepEqual(result.packet.milestones[0]!.observations.map(entry => entry.state), ['user-stated', 'assumed', 'verified', 'contradicted']);
+  w.record.facts.reverse();
+  assert.deepEqual(value(w.planner.plan(w.query)), result);
+  w.record.facts = [user, assumption];
+  const unverified = value(w.planner.plan(w.query)).packet;
+  assert.equal(unverified.milestones[0]!.evidenceNeeded, 'unverified');
+  assert.equal(unverified.milestones[0]!.source, null);
+  assert.deepEqual(unverified.schedule.proposal, { milestone: 'interview-evidence', minutes: 20, state: 'proposed' });
+});
+
+test('expired evidence blocks stage advancement and is retained with a stale marker for review', () => {
+  const w = world();
+  w.record.facts = [{ ...w.fact('interview-evidence'), validUntil: NOW + 100 }, w.fact('hypothesis-evidence')];
+  const ready = value(w.planner.plan(w.query));
+  assert.equal(ready.packet.next.kind, 'review');
+  w.control.now += 100;
+  w.record.revision++;
+  w.record.stage = 'build';
+  w.record.transition = { verdict: 'approved', previousPacket: ready.packet.digest, source: w.proof('review') };
+  assert.deepEqual(w.planner.plan(w.query), { ok: false, code: 'INVALID_TRANSITION' });
+  w.record.stage = 'validate';
+  delete w.record.transition;
+  const expired = value(w.planner.plan(w.query)).packet;
+  assert.deepEqual(expired.milestones.map(row => [row.state, row.evidenceNeeded]), [['ready', 'stale'], ['blocked', 'prerequisite']]);
+  assert.equal(expired.milestones[0]!.observations[0]!.freshness, 'stale');
+  assert.equal(expired.milestones[0]!.source, null);
+});
+
+test('a later stage cannot use a previously reviewed packet after the prior deadline or while goals compete', () => {
+  const w = world();
+  w.record.deadline = NOW + 100;
+  w.record.facts = [w.fact('interview-evidence'), w.fact('hypothesis-evidence')];
+  const reviewed = value(w.planner.plan(w.query)).packet.digest;
+  w.record.revision++;
+  w.record.stage = 'build';
+  w.record.deadline = NOW + 100_000_000;
+  w.record.transition = { verdict: 'approved', previousPacket: reviewed, source: w.proof('review') };
+  w.record.priority = 'competing';
+  assert.deepEqual(w.planner.plan(w.query), { ok: false, code: 'INVALID_TRANSITION' });
+  w.record.priority = 'clear';
+  w.control.now += 100;
+  assert.deepEqual(w.planner.plan(w.query), { ok: false, code: 'INVALID_TRANSITION' });
+});
+
+test('learning goals are explicitly editable and can be withdrawn without leaking goal prose into handoff', () => {
+  const w = world();
+  const learningGoal = { skill: 'discovery', outcome: 'Vérifier deux observations.' } as const;
+  const initial = structuredClone(w.context);
+  const edit = value(w.personalization.edit(w.query, { learningGoal, pace: 'standard' }));
+  assert.deepEqual(edit.changed, ['pace', 'learningGoal']);
+  assert.deepEqual(w.context, initial);
+  Object.assign(w.context, edit.snapshot);
+  w.control.watermark = edit.snapshot.revision;
+  const path = value(w.personalization.learning(w.query));
+  assert.deepEqual(path.learningGoal, { ...learningGoal, origin: 'user-statement' });
+  assert.equal(path.recommendation?.skill, 'discovery');
+  assert.doesNotMatch(JSON.stringify(value(w.personalization.proposeHandoff(w.query, 'syn-recipient', ['syn-gap']))), /Vérifier|standard/);
+  w.context.learningGoal = { ...learningGoal, skill: 'finance' };
+  assert.equal(value(w.personalization.learning(w.query)).unknown, 'learning-goal-mismatch');
+  const withdrawal = value(w.personalization.edit(w.query, { learningGoal: null }));
+  Object.assign(w.context, withdrawal.snapshot);
+  w.control.watermark = withdrawal.snapshot.revision;
+  const optedOut = value(w.personalization.learning(w.query));
+  assert.deepEqual([optedOut.learningGoal, optedOut.recommendation, optedOut.alternative, optedOut.unknown], [null, null, null, 'learning-opt-out']);
+  w.host.context = () => initial;
+  assert.deepEqual(w.personalization.learning(w.query), { ok: false, code: 'DENIED' });
+});
+
+test('a saved handoff expires with its evidence and cannot silently switch the approved fact or recipient grant', () => {
+  const w = world();
+  w.context.gaps[0]!.validUntil = NOW + 100;
+  const original = value(w.personalization.proposeHandoff(w.query, 'syn-recipient', ['syn-gap']));
+  w.context.gaps[0]!.source = w.proof('review');
+  assert.deepEqual(w.personalization.checkHandoff(w.query, original), { ok: false, code: 'DENIED' });
+  w.context.gaps[0]!.source = w.proof('assessment');
+  w.control.now += 100;
+  assert.deepEqual(w.personalization.checkHandoff(w.query, original), { ok: false, code: 'DENIED' });
+  assert.equal(value(w.personalization.learning(w.query)).unknown, 'verified-gap-unavailable');
+  w.control.now = NOW;
+  let reads = 0;
+  w.host.recipient = () => ({ ...w.recipient, active: ++reads === 1 });
+  assert.deepEqual(w.personalization.proposeHandoff(w.query, 'syn-recipient', ['syn-gap']), { ok: false, code: 'DENIED' });
 });

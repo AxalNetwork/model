@@ -16,11 +16,11 @@ export function matchesOwner(a: Owner, b: Owner): boolean {
 }
 
 export function asOwner(grant: Entitlement, scope: Scope, now: number): Owner | null {
-  if (grant.role === 'administrator' || !Object.hasOwn(tracks, grant.role) || !grant.active ||
+  if (grant.role === 'administrator' || !Object.hasOwn(tracks, grant.role) || grant.active !== true ||
       grant.audience !== 'venture' || grant.mode !== 'synthetic' ||
       grant.schemaVersion !== SCHEMA_VERSION || grant.policyVersion !== POLICY_VERSION ||
       grant.tenant !== scope.tenant || grant.project !== scope.project ||
-      ![grant.notBefore, grant.observedAt, grant.expiresAt].every(Number.isSafeInteger) ||
+      ![grant.notBefore, grant.observedAt, grant.expiresAt, now].every(Number.isSafeInteger) ||
       grant.notBefore > grant.observedAt || grant.observedAt > now ||
       new Set(grant.evidence.map(row => row.id)).size !== grant.evidence.length ||
       now >= grant.expiresAt || now - grant.observedAt > 30_000 ||
@@ -43,9 +43,10 @@ export function current(runtime: Runtime<GoalHost>, scope: Scope, owner: Owner, 
   if (!grant) return null;
   const actual = asOwner(grant, scope, runtime.clock.nowMs());
   if (!actual || !matchesOwner(actual, owner)) return null;
-  function stable({ observedAt: _observedAt, ...rest }: Entitlement) { return digestOf(rest); }
-  return !expected || stable(grant) === stable(expected) ? structuredClone(grant) : null;
+  return !expected || grantDigest(grant) === grantDigest(expected) ? structuredClone(grant) : null;
 }
+
+export function grantDigest({ observedAt: _observedAt, ...rest }: Entitlement): string { return digestOf(rest); }
 
 export function readGoal(runtime: Runtime<GoalHost>, input: unknown): { record: GoalRecord; grant: Entitlement } | null {
   if (!isQuery(input)) return null;
@@ -61,9 +62,11 @@ export function readGoal(runtime: Runtime<GoalHost>, input: unknown): { record: 
   const seen = new Set<string>();
   const now = runtime.clock.nowMs();
   for (const fact of record.facts) {
+    const key = `${fact.milestone}:${fact.source.id}`;
     if (fact.tenant !== record.tenant || fact.project !== record.project || fact.observedAt > now ||
-        seen.has(fact.milestone) || !hasSource(grant, fact.source, record.role)) return null;
-    seen.add(fact.milestone);
+        (fact.validUntil !== undefined && fact.validUntil <= fact.observedAt) || seen.has(key) || !hasSource(grant, fact.source, record.role)) return null;
+    seen.add(key);
   }
+  record.facts.sort((a, b) => a.source.id < b.source.id ? -1 : a.source.id > b.source.id ? 1 : a.milestone < b.milestone ? -1 : 1);
   return { record, grant };
 }

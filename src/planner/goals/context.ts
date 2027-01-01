@@ -1,8 +1,10 @@
 import { digestOf } from '#shared';
-import { asOwner, current, DENIED, hasSource, ownerOf, readGoal, scopeOf } from './authority.ts';
+import { asOwner, current, DENIED, grantDigest, hasSource, ownerOf, readGoal, scopeOf } from './authority.ts';
 import { skills, stages, tracks } from './catalog.ts';
 import { isContext, isContextEdit, isHandoff, VERSION, type ContextHost, type ContextSnapshot,
-  type GoalRecord, type HandoffProposal, type LearningPath, type Runtime, type Verdict } from './contracts.ts';
+  type Gap, type GoalRecord, type HandoffProposal, type LearningPath, type Runtime, type Verdict } from './contracts.ts';
+
+const verifiedAt = (gap: Gap, now: number): boolean => gap.state === 'verified' && (gap.validUntil === undefined || now < gap.validUntil);
 
 export class VentureContext {
   readonly #runtime: Runtime<ContextHost>;
@@ -24,8 +26,8 @@ export class VentureContext {
         new Set(context.gaps.map(gap => gap.id)).size !== context.gaps.length ||
         !context.gaps.every(gap => hasSource(grant, gap.source, record.role))) return null;
     const watermark = () => host.contextRevision(Object.freeze(scope), record.goalId);
-    const live = () => current(this.#runtime, scope, record, grant) !== null &&
-      watermark() === context.revision && clock.nowMs() < context.retainUntil;
+    const live = () => watermark() === context.revision && current(this.#runtime, scope, record, grant) !== null &&
+      clock.nowMs() < context.retainUntil;
     return live() ? { context, record, live } : null;
   }
 
@@ -39,23 +41,30 @@ export class VentureContext {
   /** Return a proposed user change. The host persists it and advances its watermark, if authorized. */
   edit(input: unknown, change: unknown): Verdict<{ snapshot: ContextSnapshot; changed: string[] }> {
     try {
-      if (!isContextEdit(change)) return DENIED;
+      const edit = structuredClone(change);
+      if (!isContextEdit(edit)) return DENIED;
       const read = this.#read(input);
       if (!read) return DENIED;
       const before = read.context;
-      const dismiss = change.dismiss ?? [];
+      const dismiss = edit.dismiss ?? [];
       if (dismiss.some(id => !before.gaps.some(gap => gap.id === id))) return DENIED;
       const dismissed = [...new Set([...before.dismissedGapIds, ...dismiss])];
-      const approval = change.approvedHandoffGapIds ?? before.approvedHandoffGapIds.filter(id => !dismissed.includes(id));
-      if (approval.some(id => dismissed.includes(id) || !before.gaps.some(gap => gap.id === id && gap.state === 'verified'))) return DENIED;
+      const now = this.#runtime.clock.nowMs();
+      const shareable = (id: string) => !dismissed.includes(id) && before.gaps.some(gap => gap.id === id && verifiedAt(gap, now));
+      const approval = edit.approvedHandoffGapIds ?? before.approvedHandoffGapIds.filter(shareable);
+      if (approval.some(id => !shareable(id))) return DENIED;
       const snapshot: ContextSnapshot = {
-        ...before, language: change.language ?? before.language, pace: change.pace ?? before.pace,
-        declaredSkills: change.declaredSkills ?? before.declaredSkills, dismissedGapIds: dismissed, approvedHandoffGapIds: [...approval],
+        ...before, language: edit.language ?? before.language, pace: edit.pace ?? before.pace,
+        declaredSkills: edit.declaredSkills ?? before.declaredSkills, dismissedGapIds: dismissed, approvedHandoffGapIds: [...approval],
+        ...(edit.learningGoal === undefined ? {} : { learningGoal: edit.learningGoal }),
       };
-      const changed = (['language', 'pace', 'declaredSkills', 'dismissedGapIds', 'approvedHandoffGapIds'] as const)
-        .filter(key => digestOf(snapshot[key]) !== digestOf(before[key]));
+      const changed = (['language', 'pace', 'declaredSkills', 'dismissedGapIds', 'approvedHandoffGapIds', 'learningGoal'] as const)
+        .filter(key => {
+          const previous = before[key], proposed = snapshot[key];
+          return previous === undefined || proposed === undefined ? previous !== proposed : digestOf(previous) !== digestOf(proposed);
+        });
       if (changed.length) snapshot.revision++;
-      return isContext(snapshot) ? { ok: true, value: { snapshot: structuredClone(snapshot), changed } } : DENIED;
+      return isContext(snapshot) && read.live() ? { ok: true, value: { snapshot: structuredClone(snapshot), changed } } : DENIED;
     } catch { return DENIED; }
   }
 
@@ -65,13 +74,18 @@ export class VentureContext {
       if (!read) return DENIED;
       const { context, record } = read;
       const skill = stages[record.stage].skill;
-      const gap = record.priority === 'clear' ? context.gaps.find(row => row.state === 'verified' && row.skill === skill &&
-        !context.dismissedGapIds.includes(row.id) && !context.declaredSkills.includes(skill)) : undefined;
+      const learningGoal = context.learningGoal ? { ...context.learningGoal, origin: 'user-statement' as const } : null;
+      const restriction = record.priority !== 'clear' ? record.priority : context.learningGoal === null ? 'learning-opt-out'
+        : learningGoal && learningGoal.skill !== skill ? 'learning-goal-mismatch' : null;
+      const now = this.#runtime.clock.nowMs();
+      const gap = restriction ? undefined : [...context.gaps].sort((a, b) => a.id < b.id ? -1 : 1)
+        .find(row => verifiedAt(row, now) && row.skill === skill && !context.dismissedGapIds.includes(row.id) && !context.declaredSkills.includes(skill));
+      if (!read.live()) return DENIED;
       return { ok: true, value: {
         version: VERSION, goalId: context.goalId, goalRevision: context.goalRevision, contextRevision: context.revision,
-        language: context.language, preference: { pace: context.pace, source: 'declared' },
+        language: context.language, preference: { pace: context.pace, source: 'declared' }, learningGoal,
         recommendation: gap ? { gapId: gap.id, source: gap.source, skill, ...skills[skill], milestone: 'Submit the exercise for feedback.' } : null,
-        unknown: gap ? null : record.priority === 'clear' ? 'verified-gap-unavailable' : record.priority, alternative: tracks[record.role].support[0] ?? null,
+        unknown: gap ? null : restriction ?? 'verified-gap-unavailable', alternative: context.learningGoal === null ? null : tracks[record.role].support[0] ?? null,
       } };
     } catch { return DENIED; }
   }
@@ -81,16 +95,21 @@ export class VentureContext {
     try {
       if (typeof actor !== 'string' || !/^syn-[a-z0-9][a-z0-9-]{0,62}$(?![\s\S])/.test(actor) ||
           !Array.isArray(facts) || !facts.length || facts.length > 8 || new Set(facts).size !== facts.length) return DENIED;
+      const proposedFacts = [...facts].sort();
       const read = this.#read(input);
       if (!read || read.record.priority !== 'clear') return DENIED;
       const { context, record } = read;
-      if (actor === record.actor || facts.some(id => !context.approvedHandoffGapIds.includes(id) ||
-          context.dismissedGapIds.includes(id) || !context.gaps.some(gap => gap.id === id && gap.state === 'verified'))) return DENIED;
+      if (actor === record.actor || proposedFacts.some(id => !context.approvedHandoffGapIds.includes(id) || context.dismissedGapIds.includes(id))) return DENIED;
+      const gaps = new Map(context.gaps.map(gap => [gap.id, gap]));
+      const selectedGaps = proposedFacts.map(id => gaps.get(id));
       const recipient = this.#recipient(record, actor);
-      if (!recipient || !read.live()) return DENIED;
+      if (!recipient || this.#recipient(record, actor)?.digest !== recipient.digest || !read.live()) return DENIED;
+      const now = this.#runtime.clock.nowMs();
+      if (selectedGaps.some(gap => !gap || !verifiedAt(gap, now))) return DENIED;
       const body: Omit<HandoffProposal, 'digest'> = {
-        version: VERSION, state: 'proposed', sender: ownerOf(record), recipient,
-        goalId: record.goalId, goalRevision: record.revision, contextRevision: context.revision, proposedFacts: [...facts].sort(),
+        version: VERSION, state: 'proposed', sender: ownerOf(record), recipient: recipient.owner,
+        goalId: record.goalId, goalRevision: record.revision, contextRevision: context.revision, proposedFacts,
+        factsDigest: digestOf(selectedGaps),
       };
       const proposal = { ...body, digest: digestOf(body) };
       return isHandoff(proposal) ? { ok: true, value: proposal } : DENIED;
@@ -109,6 +128,6 @@ export class VentureContext {
     const scope = scopeOf(record);
     const grant = this.#runtime.host.recipient(Object.freeze(scope), actor);
     const owner = grant && asOwner(grant, scope, this.#runtime.clock.nowMs());
-    return owner && owner.actor === actor && tracks[record.role].support.includes(owner.role) ? owner : null;
+    return grant && owner && owner.actor === actor && tracks[record.role].support.includes(owner.role) ? { owner, digest: grantDigest(grant) } : null;
   }
 }
