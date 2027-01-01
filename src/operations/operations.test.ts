@@ -37,6 +37,28 @@ test('a snapshot is complete, private to its owner, and never replaced', async (
   assert.equal(existsSync(join(dir, 'b', 'NOT VALID')), false);
 });
 
+test('concurrent backups of one name publish a single complete snapshot', async (t) => {
+  const { dir, h } = await backedUp(t);
+  const take = () => createSnapshot(h.db, join(dir, 'b'), { id: 'concurrent', project: PROJECT, clock: h.clock });
+  const results = await Promise.allSettled([take(), take()]);
+  const snapshot = results.find(result => result.status === 'fulfilled');
+  assert.ok(snapshot && snapshot.status === 'fulfilled');
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.deepEqual(verifySnapshot(join(dir, 'b', 'concurrent'), PROJECT), snapshot.value);
+  assert.deepEqual(readdirSync(join(dir, 'b')).sort(), ['concurrent', 'one']);
+});
+
+test('a concurrent target or sidecar survives an interrupted activation untouched', async (t) => {
+  const { dir, path, target, options } = await backedUp(t);
+  for (const suffix of ['', '-wal']) {
+    assert.throws(() => restoreSnapshot(path, target, { ...options, beforeActivate: () => writeFileSync(target + suffix, 'other operator') }), { code: 'TARGET_EXISTS' });
+    assert.equal(readFileSync(target + suffix, 'utf8'), 'other operator');
+    assert.equal(readdirSync(dir).some(name => name.startsWith('.axal-verified-')), false);
+    rmSync(target + suffix);
+  }
+  assert.equal(restoreSnapshot(path, target, options).restoredRecords, 1);
+});
+
 test('a restore needs the approved digest, the right project and a current revocation list', async (t) => {
   const { path, target, options, manifest } = await backedUp(t);
   const run = (over: object) => () => restoreSnapshot(path, target, { ...options, ...over });
@@ -45,6 +67,7 @@ test('a restore needs the approved digest, the right project and a current revoc
   assert.throws(run({ revocations: undefined }), { code: 'REVOCATIONS_REQUIRED' });
   assert.throws(run({ revocations: { ...options.revocations, project: 'another-project' } }), { code: 'REVOCATIONS_REQUIRED' });
   assert.throws(run({ revocations: { ...options.revocations, asOf: '2000-01-01T00:00:00.000Z' } }), { code: 'REVOCATIONS_STALE' });
+  assert.throws(run({ revocations: { ...options.revocations, asOf: '2099-01-01T00:00:00.000Z' } }), { code: 'REVOCATIONS_STALE' });
   const edited = { ...manifest, records: 99 };
   writeFileSync(join(path, 'manifest.json'), JSON.stringify(edited));
   assert.throws(run({}), { code: 'BACKUP_CORRUPT' });

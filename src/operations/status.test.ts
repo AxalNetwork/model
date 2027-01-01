@@ -12,6 +12,7 @@ import { PROJECT, START, World } from '../../security/testing.ts';
 import { withdrawnAuthority } from '../../security/index.ts';
 import { approvedPlan, harness, rootTask } from '../planner/testing.ts';
 import { createSnapshot, operatorEngine, restoreSnapshot, STATE_FILE, status, type Check } from './index.ts';
+import { upgradeState } from './upgrade.ts';
 
 const CLI = fileURLToPath(new URL('./cli.ts', import.meta.url));
 const ops = (dir: string, ...args: string[]) => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, ...args, '--dir', dir], { encoding: 'utf8' });
@@ -81,7 +82,134 @@ test('the emergency stop also works on older state', (t) => {
   const dir = installed(t);
   raw(dir, OLDER);
   assert.equal(ops(dir, 'halt', '--reason', 'Older state.').status, 0);
-  assert.equal(look(dir).checks[2]?.code, 'HALTED');
+  assert.deepEqual(twice(dir).codes, ['state OK', 'schema MIGRATION_REQUIRED', 'halt HALTED']);
+});
+
+test('unrelated same-project backups, corrupted images and overwritten targets are refused', (t) => {
+  const live = installed(t), another = installed(t);
+  raw(live, `${OLDER} CREATE TABLE operator_notes (value TEXT NOT NULL); INSERT INTO operator_notes VALUES ('synthetic live');`);
+  raw(another, `${OLDER} CREATE TABLE operator_notes (value TEXT NOT NULL); INSERT INTO operator_notes VALUES ('synthetic other');`);
+  assert.equal(ops(another, 'backup', '--id', 'other').status, 0);
+  mkdirSync(join(live, 'backups'));
+  const foreign = join(live, 'backups', 'other');
+  cpSync(join(another, 'backups', 'other'), foreign, { recursive: true });
+  const pictureBefore = picture(live);
+  assert.match(ops(live, 'upgrade', '--id', 'other').stderr, /^BACKUP_STALE:/);
+  assert.deepEqual(picture(live), pictureBefore);
+  writeFileSync(join(foreign, `${STATE_FILE}-wal`), 'unverified contents');
+  assert.match(ops(live, 'upgrade', '--id', 'other').stderr, /^BACKUP_CORRUPT:/);
+  rmSync(join(foreign, `${STATE_FILE}-wal`));
+  rmSync(join(foreign, STATE_FILE));
+  assert.match(ops(live, 'upgrade', '--id', 'other').stderr, /^BACKUP_CORRUPT:/);
+  assert.equal(look(live).checks[2]?.code, 'MIGRATION_REQUIRED');
+});
+
+test('a concurrent writer that commits after upgrade starts invalidates the backup', async (t) => {
+  const dir = installed(t), file = join(dir, STATE_FILE);
+  raw(dir, `${OLDER} CREATE TABLE operator_notes (value TEXT NOT NULL); INSERT INTO operator_notes VALUES ('synthetic before');`);
+  assert.equal(ops(dir, 'backup', '--id', 'before').status, 0);
+  const db = new DatabaseSync(file);
+  db.exec("BEGIN IMMEDIATE; INSERT INTO operator_notes VALUES ('synthetic during');");
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CLI, 'upgrade', '--id', 'before', '--dir', dir]);
+  let stderr = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { stderr += String(chunk); });
+  const exit = new Promise<number | null>((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+  try { await new Promise(resolve => setTimeout(resolve, 750)); db.exec('COMMIT'); }
+  finally { db.close(); }
+  assert.equal(await exit, 1);
+  assert.match(stderr, /^BACKUP_STALE:/);
+  assert.equal(look(dir).checks[2]?.code, 'MIGRATION_REQUIRED');
+});
+
+test('failed migration rolls back every pending step with its selected backup intact', t => {
+  const dir = installed(t);
+  raw(dir, `${OLDER} ALTER TABLE planner_plans ADD COLUMN erased TEXT;`);
+  assert.equal(ops(dir, 'backup', '--id', 'before').status, 0);
+  const before = picture(dir), result = ops(dir, 'upgrade', '--id', 'before');
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /^MIGRATION_FAILED:/);
+  assert.deepEqual(picture(dir), before);
+  const db = new DatabaseSync(join(dir, STATE_FILE), { readOnly: true });
+  try {
+    assert.equal(db.prepare("SELECT max(id) AS migration FROM schema_migrations WHERE module = 'planner'").get()?.['migration'], 1);
+    assert.equal(db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'planner_fence_floor'").get(), undefined);
+    assert.equal(db.prepare("SELECT 1 FROM pragma_table_info('planner_steps') WHERE name = 'decision_id'").get(), undefined);
+  } finally { db.close(); }
+});
+
+test('a process interrupted after migration DDL but before commit leaves the old schema and permits a retry', async t => {
+  const dir = installed(t), file = join(dir, STATE_FILE);
+  raw(dir, OLDER);
+  assert.equal(ops(dir, 'backup', '--id', 'before').status, 0);
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `
+    import { writeSync } from 'node:fs';
+    import { openExistingDatabase, systemClock } from ${JSON.stringify(new URL('../shared/index.ts', import.meta.url).href)};
+    import { operatorEngine } from ${JSON.stringify(new URL('./index.ts', import.meta.url).href)};
+    const db = openExistingDatabase(process.argv[1], { clock: systemClock });
+    db.transaction(() => {
+      operatorEngine(db, { project: 'studioos-engineering', policyVersion: 'synthetic', clock: systemClock, actorId: 'human:operator' });
+      writeSync(1, 'migrated');
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30000);
+    });
+  `, file], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let errors = '';
+  child.stderr.setEncoding('utf8').on('data', chunk => { errors += String(chunk); });
+  const exited = new Promise<NodeJS.Signals | null>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', (_code, signal) => resolve(signal));
+  });
+  const ready = await Promise.race([exited.then(() => ''), new Promise<string>(resolve => child.stdout.once('data', data => resolve(String(data))))]);
+  assert.match(ready, /migrated/, errors);
+  assert.equal(child.kill('SIGKILL'), true);
+  assert.equal(await exited, 'SIGKILL');
+  // SQLite may update the transient lock file on the first read after a crash.
+  const durable = () => picture(dir).filter(line => !line.startsWith(`${STATE_FILE}-shm `));
+  const before = durable(), first = look(dir);
+  assert.deepEqual(codes(first.checks), ['state OK', 'schema MIGRATION_REQUIRED']);
+  assert.deepEqual(look(dir), first);
+  assert.deepEqual(durable(), before);
+  assert.equal(ops(dir, 'upgrade', '--id', 'before').status, 0);
+  assert.equal(twice(dir).codes.includes('schema MIGRATION_REQUIRED'), false);
+});
+
+test('fresh verified WAL backup survives checkpoint differences, upgrade and repeat', t => {
+  const dir = installed(t), file = join(dir, STATE_FILE);
+  raw(dir, OLDER);
+  const db = new DatabaseSync(file);
+  db.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; CREATE TABLE ordinary (n INTEGER, value BLOB); INSERT INTO ordinary VALUES (9007199254740993,x'00ff'), (0,x'00'), (0,x'00');");
+  try {
+    assert.equal(ops(dir, 'backup', '--id', 'wal').status, 0);
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    const result = ops(dir, 'upgrade', '--id', 'wal');
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(ops(dir, 'upgrade', '--id', 'wal').status, 0);
+    assert.equal(db.prepare('SELECT count(*) AS total FROM ordinary').get()?.total, 3);
+  } finally { db.close(); }
+});
+
+test('measure verified upgrade on an 8,000-row representative synthetic fixture', t => {
+  const dir = installed(t), file = join(dir, STATE_FILE);
+  raw(dir, `${OLDER} CREATE TABLE journal_rows (n INTEGER PRIMARY KEY, payload TEXT); WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n < 8000) INSERT INTO journal_rows SELECT n, printf('%0256d',n) FROM series;`);
+  assert.equal(ops(dir, 'backup', '--id', 'scale').status, 0);
+  const rss = process.resourceUsage().maxRSS, start = performance.now();
+  const result = upgradeState(file, join(dir, 'backups', 'scale'), { project: 'studioos-engineering', policyVersion: 'synthetic', clock: new ManualClock(START), actorId: 'human:operator' });
+  assert.deepEqual([result.before, result.after], ['pending', 'current']);
+  t.diagnostic(JSON.stringify({ rows: 8000, databaseBytes: statSync(file).size, upgradeMs: Math.round(performance.now() - start), additionalHighWaterKiB: process.resourceUsage().maxRSS - rss }));
+});
+
+test('upgrade refuses a valid backup that predates a committed change in the WAL', (t) => {
+  const dir = installed(t), file = join(dir, STATE_FILE);
+  raw(dir, `${OLDER} CREATE TABLE operator_notes (value TEXT NOT NULL); INSERT INTO operator_notes VALUES ('synthetic before');`);
+  const live = new DatabaseSync(file);
+  t.after(() => live.close());
+  live.exec('PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0');
+  assert.equal(ops(dir, 'backup', '--id', 'before').status, 0);
+  live.exec("INSERT INTO operator_notes VALUES ('synthetic after');");
+  const result = ops(dir, 'upgrade', '--id', 'before');
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /^BACKUP_STALE:/);
+  assert.equal(live.prepare("SELECT max(id) AS migration FROM schema_migrations WHERE module = 'planner'").get()?.['migration'], 1);
+  assert.equal(live.prepare('SELECT count(*) AS total FROM operator_notes').get()?.['total'], 2);
 });
 
 test('newer and changed state are told apart, and nothing touches them', (t) => {

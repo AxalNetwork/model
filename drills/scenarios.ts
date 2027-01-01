@@ -9,7 +9,7 @@ import { AxalError, deriveId, digestOf, linkTo, ManualClock, nowUtc, openDatabas
 import { claim, POLICY, PROJECT, receipt, sourceRef } from '#test-support/records';
 import { AuthorityLedger, EvidenceStore, mirrorPlan, opaqueTaskId, Outbox, publishReceipt, sealMessage, type RemoteConfig } from '../src/coordination/index.ts';
 import { BucketDouble, QueueDouble } from '../src/coordination/doubles.ts';
-import { applyRevocations, createSnapshot, ModelPins, openState, pinSubject, reconcileHolds, restoreSnapshot, snapshotsToRetire, STATE_FILE, status, type ModelPin, type RestoreReport, type RevocationList, type SnapshotManifest } from '../src/operations/index.ts';
+import { applyRevocations, createSnapshot, ModelPins, openState, pinSubject, reconcileHolds, restoreSnapshot, snapshotsToRetire, STATE_FILE, status, upgradeState, type ModelPin, type RestoreReport, type RevocationList, type SnapshotManifest } from '../src/operations/index.ts';
 import { runPlan, type Outcome, type Plan, type StepLease } from '../src/planner/index.ts';
 import { TASK_ID } from '../security/testing.ts';
 import { killedRun } from '../test/integration/first-run-world.ts';
@@ -132,7 +132,7 @@ const missingBackup: Scenario = async (dir) => {
 };
 
 const interruptedRestore: Scenario = async (dir) => {
-  const h = harness({}, join(dir, STATE_FILE));
+  const live = join(dir, STATE_FILE), h = harness({}, live);
   approvedPlan(h);
   const count = records(h.db);
   const manifest = await snapshot(h, dir);
@@ -141,8 +141,23 @@ const interruptedRestore: Scenario = async (dir) => {
   const [report, restoreMs] = timed(() => restore(h, dir, manifest));
   assert.equal(report.restoredRecords, count);
   assert.equal(code(() => restore(h, dir, manifest)), 'TARGET_EXISTS');
-  h.db.close();
-  return seen('Nothing activated, the second run restored every record, a third refuses to overwrite', 'Tested by an exception, not by cutting power', { restoreMs, lostRecords: count - report.restoredRecords });
+  try {
+    h.db.transaction(() => {
+      h.db.run("DELETE FROM schema_migrations WHERE module = 'planner' AND id = 3");
+      h.db.run('ALTER TABLE planner_steps DROP COLUMN decision_id');
+      h.db.run('ALTER TABLE planner_plans DROP COLUMN erased');
+    });
+    await snapshot(h, dir, 'before-upgrade');
+    const note = sourceRef({ id: deriveId('src', 'after-upgrade-backup') });
+    h.engine.records.put(note);
+    const upgrade = (id: string) => upgradeState(live, join(dir, 'backups', id), { project: PROJECT, policyVersion: POLICY, clock: h.clock, actorId: 'human:operator-1' });
+    assert.equal(code(() => upgrade('before-upgrade')), 'BACKUP_STALE');
+    assert.equal(status(live, { clock: h.clock, nodeVersion: process.version })[2]?.code, 'MIGRATION_REQUIRED');
+    await snapshot(h, dir, 'current-state');
+    assert.equal(upgrade('current-state').after, 'current');
+    assert.deepEqual(h.engine.records.get('SourceRef', note.id), note);
+  } finally { h.db.close(); }
+  return seen('An interruption activated nothing, a retry restored every record, then a stale backup blocked upgrade until a fresh copy was available.', 'The restore interruption uses an exception. The upgrade regression tests also terminate a writer process.', { restoreMs, lostRecords: count - report.restoredRecords });
 };
 
 const revokedSource: Scenario = async (dir) => {
