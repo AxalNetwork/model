@@ -7,7 +7,9 @@ keys, measurements and decisions are invented, and nothing is kept. It says noth
 node test/integration/rehearsal.ts
 ```
 
-It takes about 4 seconds and 210 MB, needs no network and removes its folder at the end. `--json` prints the full receipts.
+It needs no network and removes its folder at the end. `--json` prints the full receipts.
+One Cloud sample took 9.50 s with 235,552 KiB peak process RSS on Node 22.24.0 and 6.37 s with 268,592 KiB on Node
+24.24.0. These timings and memory readings cover the synthetic process.
 The ordinary command, `npm run ask`, has no model and cannot reach any of this. A test holds that.
 
 ## What runs
@@ -26,7 +28,7 @@ The model proposes claims. Each one has to quote a passage that it was given, an
 reason in the receipt, and its text is not repeated. A question never reaches the model
 when it, or one of its parts alone, needs a live observation or has sources that disagree.
 
-## Transcript
+## Transcript at `10da327`
 
 ```text
 Everything here is invented, and the model is a script.
@@ -41,7 +43,7 @@ Held back: 1 passage (source_is_draft)
 Without a model: abstained (WEAK_EVIDENCE)
 Budget: settled, 1 call(s), 725 micros, 634 in, 91 out
 Steps: baseline abstained 0 > evidence found 8 > selection complete 8 > model completed 2 > check kept 2
-Receipt: sha256:a2f0e2b6d39b
+Receipt: sha256:1cfc96e6df4f
 
 Question: Who may read the deal status with GET /api/deals/1/status, and how long is a released deal kept?
 PARTIAL (PART_OF_THE_QUESTION_IS_OPEN)
@@ -51,14 +53,14 @@ Held back: 1 passage (source_is_draft)
 Without a model: abstained (WEAK_EVIDENCE)
 Budget: settled, 1 call(s), 699 micros, 650 in, 49 out
 Steps: baseline abstained 0 > evidence found 8 > selection complete 8 > model completed 1 > check kept 1
-Receipt: sha256:2006a60e7fb4
+Receipt: sha256:8f81b42e35aa
 
 Question: Is the deal status route deployed right now?
 REFUSED (NEEDS_LIVE_OBSERVATION)
 Without a model: abstained (NEEDS_LIVE_OBSERVATION)
 Budget: none, 0 call(s), 0 micros, 0 in, 0 out
 Steps: baseline abstained 0
-Receipt: sha256:bfc7911b64be
+Receipt: sha256:b569edd92548
 
 After the note was withdrawn and the host restarted:
 Question: Who may read the deal status with GET /api/deals/1/status, and how many sponsors must confirm a deal before release?
@@ -69,12 +71,12 @@ Held back: 1 passage (source_is_draft), 1 claim (quote_not_in_source)
 Without a model: abstained (WEAK_EVIDENCE)
 Budget: settled, 1 call(s), 752 micros, 661 in, 91 out
 Steps: baseline abstained 0 > evidence found 8 > selection complete 8 > model completed 2 > check kept 1
-Receipt: sha256:0d127a4afca3
-
-Not complete yet: #93 (the question command is not in main; this uses pull request 155); #131 (dropping an answer whose permission ended is not in main; this uses pull requests 157 and 210); #132 (the check of claims is not finished, and its repair for a quotation that starts with // or ends with a semicolon is not in main; this uses pull requests 194 and 264).
+Receipt: sha256:7b489c257f3c
 ```
 
-The same command gives the same receipts each time.
+The same command gave the same receipts on Node 22.24.0 and 24.24.0. The offline answer, authorization recheck and
+claim-check changes are present in main through #155, #157, #210 and #264. See the [integration matrix](SESSION-MATRIX.md)
+for the remaining acceptance evidence.
 
 ## With a runtime in a process of its own
 
