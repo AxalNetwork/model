@@ -89,7 +89,7 @@ export function fixture(): GraphSeed {
   };
 }
 
-function fixtureDecisions(seed: GraphSeed): RightsDecision[] {
+export function fixtureDecisions(seed: GraphSeed): RightsDecision[] {
   const scopes = new Map(seed.entities.map(one => [one.id, one.scope]));
   const sources = [...seed.entities.map(one => [one.scope, one.source] as const),
     ...[...seed.identities, ...seed.aliases, ...seed.facts].map(one => [scopes.get(one.entity)!, one.source] as const),
@@ -101,8 +101,7 @@ function fixtureDecisions(seed: GraphSeed): RightsDecision[] {
     decidedAt: new Date(EARLY).toISOString(), expiresAt: new Date(AT + day).toISOString(),
   })));
 }
-export function fixtureWorld() {
-  const seed = fixture();
+export function fixtureWorld(seed = fixture()) {
   const control = { ledger: [] as LedgerEntry[], decisions: fixtureDecisions(seed), reads: 0,
     onRead: null as null | ((n: number) => void), now: AT };
   const host: VentureHost = {
