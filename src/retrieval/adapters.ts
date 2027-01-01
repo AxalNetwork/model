@@ -64,7 +64,7 @@ export function openAdapters(registry: AdapterRegistry, names: readonly string[]
     const { adapter, digest } = drivers[e.driver]!(Object.freeze({ ...e }));
     if (adapter.local !== true) refuse('the adapter is not local');
     if (digest !== e.digest) refuse('the model has another digest than the approved one');
-    if (e.kind === 'embedder') { const a = adapter as Embedder; if (typeof a.embed !== 'function' || a.dims !== e.dims) refuse('the adapter is not the approved embedder'); out.embedder = { local: true, model: named(a.model), dims: a.dims, embed: (texts) => guarded(() => a.embed(texts)) }; }
+    if (e.kind === 'embedder') { const a = adapter as Embedder; if (typeof a.embed !== 'function' || a.dims !== e.dims) refuse('the adapter is not the approved embedder'); out.embedder = { local: true, model: `${named(a.model)}@${a.dims}d`, dims: a.dims, embed: (texts) => guarded(() => a.embed(texts)) }; }
     else if (e.kind === 'judge') { const a = adapter as Judge; if (typeof a.support !== 'function') refuse('the adapter is not a judge'); out.judge = { local: true, model: named(a.model), minSupport: e.minSupport!, support: (question, passages) => guarded(() => a.support(question, passages)) }; }
     else { const a = adapter as Reranker; if (typeof a.score !== 'function') refuse('the adapter is not a reranker'); out.reranker = { local: true, model: named(a.model), score: (query, texts, signal) => guarded(() => a.score(query, texts, signal)) }; }
   }

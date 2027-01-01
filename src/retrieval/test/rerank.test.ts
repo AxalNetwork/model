@@ -167,12 +167,17 @@ test('kept answers belong to one configuration, and what a model ordered is not 
   let asked = 0; await ask(Q, { ...w.o, reranker: model(async (_, t) => { asked++; return t.map(() => 0); }) }); await ask(Q, { ...w.o, reranker: model(async (_, t) => { asked++; return t.map(() => 0); }) }); assert.equal(asked, 2);
 });
 
-test('other weights behind the same model name meet neither old vectors nor old answers', async () => {
+test('approved weights have separate vector namespaces and model-assisted answers bypass the cache', async () => {
   const w = world(), entry = (d: string) => ({ name: 'e', kind: 'embedder' as const, driver: 'd', model: 'trigram-hash/1', digest: `sha256:${d.repeat(64)}` as const, dims: 512, approvedBy: 'x', approvedAt: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z' });
   const open = (d: string) => openAdapters({ schemaVersion: 'retrieval-adapters/1', adapters: [entry(d)] }, ['e'], { d: () => ({ adapter: new TrigramEmbedder(), digest: entry(d).digest }) }, () => '2026-06-01T00:00:00Z').embedder!;
   const held = () => ({ ledger: w.o.ledger(), now: w.o.now() }), a = open('a'), b = open('b');
   assert.ok(await w.store.embedAll(a, held) > 0); assert.equal(await w.store.embedAll(a, held), 0); assert.ok(await w.store.embedAll(b, held) > 0);
-  await ask(Q, { ...w.o, embedder: a }); const n = w.store.cachedAnswers; await ask(Q, { ...w.o, embedder: b }); assert.equal(w.store.cachedAnswers, n + 1);
+  await ask(Q, w.o);
+  const kept = w.store.cachedAnswers;
+  assert.ok(kept > 0);
+  await ask(Q, { ...w.o, embedder: a }); await ask(Q, { ...w.o, embedder: b });
+  assert.equal(w.store.cachedAnswers, kept);
+
 });
 
 test('the comparison has the arm, and a reranker that is not there or fails is not measured', async () => {

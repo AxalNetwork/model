@@ -11,7 +11,7 @@ import type { EvidenceStore, Filter, SourceInput } from '../store.ts';
 /**
  * How search behaves as the index grows, on an invented corpus that is the same every time.
  *
- *   node src/retrieval/test/scale.ts [1000|10000|100000] [--store <another checkout>/src/retrieval/store.ts]
+ *   node src/retrieval/test/scale.ts [1000|10000|100000] [--store <another checkout>/src/retrieval/store.ts] [--wide-files]
  *
  * Without `--store` it also times the whole `find` with the default order and with the second look, on the same index. With `--store` the same corpus and questions run on another version, which is how the table in docs/intake/SCALE.md was made. Nothing is kept.
  */
@@ -22,10 +22,10 @@ export const EACH = 20;
 const word = (r: number) => `w${Math.floor(5000 * r ** 4)}q`;
 
 /** Every third source belongs to a project that the reader may not see. One passage in ten is the same as another, so that scores tie. */
-export function sources(chunks: number, seed = 7): SourceInput[] {
+export function sources(chunks: number, seed = 7, each = EACH): SourceInput[] {
   const next = generator(seed), copy = Array.from({ length: 5 }, () => Array.from({ length: 30 }, () => word(next())).join(' '));
-  return Array.from({ length: chunks / EACH }, (_, s) => {
-    const texts = Array.from({ length: EACH }, () => (next() < 0.1 ? copy[Math.floor(next() * 5)]! : Array.from({ length: 20 + Math.floor(next() * 40) }, () => word(next())).join(' ')));
+  return Array.from({ length: chunks / each }, (_, s) => {
+    const texts = Array.from({ length: each }, () => (next() < 0.1 ? copy[Math.floor(next() * 5)]! : Array.from({ length: 20 + Math.floor(next() * 40) }, () => word(next())).join(' ')));
     return { rightsKey: `k${s % 50}`, sourceId: `doc-${s}`, lane: 'research', scope: s % 3 ? 'open' : 'closed', revision: 'r1', contentDigest: sha256(texts.join('\n')), title: `Study ${s}`, reliability: 60, observedAt: NOW,
       chunks: texts.map((text, i) => ({ id: `doc-${s}#${i}`, text, digest: sha256(text), headingPath: [], heading: [], locator: { kind: 'lines', start: i + 1, end: i + 1 } })) } as unknown as SourceInput;
   });
@@ -60,19 +60,44 @@ async function measure(Store: typeof EvidenceStore, { chunks, path, vector, orde
   return { coldMs: +cold.toFixed(1), p50Ms: +percentile(ms, 0.5).toFixed(1), p95Ms: +percentile(ms, 0.95).toFixed(1), peakAddedMb: +(process.resourceUsage().maxRSS / 1024 - base / 1048576).toFixed(0), result: sum.slice(7, 19) };
 }
 
+/** Cold vector preparation and a repeat on the same synthetic archive, in a fresh process. */
+async function prepare(Store: typeof EvidenceStore, path: string) {
+  const store = new Store(path), next = generator(13), rss = process.memoryUsage.rss();
+  let calls = 0, largestBatch = 0;
+  const embedder = {
+    local: true as const, model: MODEL, dims: DIMS,
+    embed: async (texts: string[]) => {
+      calls++;
+      largestBatch = Math.max(largestBatch, texts.length);
+      return texts.map(() => vectorOf(next, DIMS));
+    },
+  };
+  const time = () => ({ ledger: [], now: NOW });
+  try {
+    const start = performance.now(), embedded = await store.embedAll(embedder, time), coldMs = performance.now() - start;
+    const warm = performance.now(), onRepeat = await store.embedAll(embedder, time), repeatMs = performance.now() - warm;
+    return { embedded, onRepeat, calls, largestBatch, coldMs: +coldMs.toFixed(1), repeatMs: +repeatMs.toFixed(1),
+      peakAddedMb: mb(process.resourceUsage().maxRSS * 1024 - rss), withVectorsMb: mb(store.bytes) };
+  } finally { store.close(); }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const chunks = Number(process.argv[2] ?? 10_000), arg = (n: string) => { const i = process.argv.indexOf(n); return i < 0 ? undefined : process.argv[i + 1]; }, store = arg('--store'), from = store ? pathToFileURL(resolve(store)).href : new URL('../store.ts', import.meta.url).href;
-  const { EvidenceStore: Store } = (await import(from)) as { EvidenceStore: typeof EvidenceStore }, inside = arg('--measure');
-  if (inside) console.log(JSON.stringify(await measure(Store, { chunks, path: inside, vector: process.argv.includes('--vector'), ...(arg('--order') ? { order: STRATEGIES[arg('--order') as 'linked'] } : {}) })));
+  const { EvidenceStore: Store } = (await import(from)) as { EvidenceStore: typeof EvidenceStore }, inside = arg('--measure'), indexing = process.argv.includes('--index-embeddings');
+  if (inside && indexing) console.log(JSON.stringify(await prepare(Store, inside)));
+  else if (inside) console.log(JSON.stringify(await measure(Store, { chunks, path: inside, vector: process.argv.includes('--vector'), ...(arg('--order') ? { order: STRATEGIES[arg('--order') as 'linked'] } : {}) })));
   else {
+    const each = process.argv.includes('--wide-files') ? Math.min(20_000, Math.floor(chunks / 5)) : EACH;
     const dir = mkdtempSync(join(tmpdir(), 'scale-')), path = join(dir, 'e.db');
     try {
       const t0 = performance.now(), s = new Store(path);
-      s.putDecisions(decisions()); for (const x of sources(chunks)) s.putSource(x, { purpose: PURPOSE, now: NOW, ledger: [] });
-      const indexBytes = s.bytes; fillVectors(path); const buildSeconds = +((performance.now() - t0) / 1000).toFixed(1), withVectors = s.bytes; s.close();
-      const child = (vector: boolean, flags: string[], order?: string) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', ...flags, fileURLToPath(import.meta.url), String(chunks), '--measure', path, ...(vector ? ['--vector'] : []), ...(store ? ['--store', store] : []), ...(order ? ['--order', order] : [])], { encoding: 'utf8' })) as object;
+      s.putDecisions(decisions()); for (const x of sources(chunks, 7, each)) s.putSource(x, { purpose: PURPOSE, now: NOW, ledger: [] });
+      const indexBytes = s.bytes; if (!indexing) fillVectors(path); const buildSeconds = +((performance.now() - t0) / 1000).toFixed(1), withVectors = s.bytes; s.close();
+      const child = (vector: boolean, flags: string[], order?: string) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', ...flags, fileURLToPath(import.meta.url), String(chunks), '--measure', path, ...(vector ? ['--vector'] : []), ...(indexing ? ['--index-embeddings'] : []), ...(store ? ['--store', store] : []), ...(order ? ['--order', order] : [])], { encoding: 'utf8' })) as object;
       const both = (vector: boolean, order?: string) => ({ ...child(vector, [], order), ...child(vector, ['--expose-gc', '--max-semi-space-size=1024', '--min-semi-space-size=1024'], order) });
-      console.log(JSON.stringify({ chunks, dims: DIMS, scannedVectors: sources(chunks).filter((x) => x.scope === 'open').length * EACH, buildSeconds, indexMb: mb(indexBytes), withVectorsMb: mb(withVectors), words: both(false), vectors: both(true), ...(store ? {} : { find: { linked: both(false, 'linked'), reranked: both(false, 'reranked') } }), node: process.version, cpu: cpus()[0]?.model, cores: cpus().length, ramGb: Math.round(totalmem() / 2 ** 30) }, null, 1));
+      const hardware = { node: process.version, cpu: cpus()[0]?.model, cores: cpus().length, ramGb: Math.round(totalmem() / 2 ** 30) };
+      const measurements = indexing ? { preparation: child(false, []) } : { scannedVectors: (chunks / each - Math.ceil(chunks / each / 3)) * each, buildSeconds, indexMb: mb(indexBytes), withVectorsMb: mb(withVectors), words: both(false), vectors: both(true), ...(store ? {} : { find: { linked: both(false, 'linked'), reranked: both(false, 'reranked') } }) };
+      console.log(JSON.stringify({ chunks, dims: DIMS, chunksPerSource: each, ...measurements, ...hardware }, null, 1));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }
 }

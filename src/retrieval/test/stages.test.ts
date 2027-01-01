@@ -95,7 +95,7 @@ test('a driver that breaks costs its own cell and no other', async () => {
   ];
   for (const [model, over] of broken) {
     const r = await compareSearch(set, build().options, arms({ embedder: { local: true, model, dims: real.dims, embed: (t) => real.embed(t), ...over }, reranker: new OverlapReranker() }), gauge);
-    assert.ok(r.comparable, model); assert.equal(r.rows.length, 7, model);
-    assert.deepEqual(r.unavailable.filter((u) => u.reason === 'driver_failed').map((u) => u.arm), [`linked + ${model}`, `linked + ${model} + word-overlap/1`], model);
+    assert.ok(r.comparable, model); assert.equal(r.rows.length, 8, model);
+    assert.deepEqual(r.unavailable.filter((u) => u.reason === (model === 'gone' ? 'driver_failed' : 'malformed_embedding')).map((u) => u.arm), [`dense + ${model}`, `linked + ${model}`, `linked + ${model} + word-overlap/1`], model);
   }
 });
