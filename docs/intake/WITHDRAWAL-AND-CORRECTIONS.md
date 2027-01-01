@@ -18,7 +18,7 @@ Use these checks for local engineering rehearsals and operator review. Keep sour
 | Lessons and task notes | The memory store uses recorded source keys and file digests. Verify lookup and the lesson tombstone and purge task notes under operator authority. |
 | Evaluation derivatives | Ask the scorer to confirm source dependencies or retire affected cases. Record unavailable or unknown when the scorer cannot attest. |
 | Exports and legal holds | Track approved copies by digest in a private inventory. Escalate prior exports and holds to their custodians and use verified restricted access for holds. |
-| Backups | Check each image against its approved digest. Clean standalone retrieval images against the current withdrawal authority before reopening. Separate application and memory images need their owning restore procedures. |
+| Backups | Check each image against its approved digest. Clean standalone retrieval images against the current withdrawal authority before reopening. The rehearsal also replays withdrawal into a private, pre-withdrawal lesson and task-cache copy through the public memory API. Application-wide and production memory restore still use their respective operator procedures. |
 
 ## Correction review
 

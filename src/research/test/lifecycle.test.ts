@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -7,7 +7,7 @@ import { deriveId, digestOf, linkTo, ManualClock } from '#shared';
 import { actor, decision, POLICY, PROJECT, receipt, review, SOURCE_SHA, sourceRef, T1 } from '#test-support/records';
 import { appendRevocation, chunkBlocks, ledgerHead, parseMarkdown, sha256, type LedgerEntry, type RightsDecision } from '../../intake/index.ts';
 import { ADMIT, HoldoutGuard, holdoutFile, lessonSubject, Memory, sealLesson } from '../../memory/index.ts';
-import { ask, EvidenceStore, restoreEvidenceBackup, TrigramEmbedder, type Filter, type SourceInput } from '../../retrieval/index.ts';
+import { ask, EvidenceStore, restoreEvidenceBackup, TrigramEmbedder, verifiedWithdrawal, type Filter, type SourceInput } from '../../retrieval/index.ts';
 import { withdrawalReceipt } from '../index.ts';
 
 const NOW = '2026-12-24T15:00:00.000Z', UNTIL = '2027-03-01T00:00:00.000Z', PURPOSE = 'synthetic';
@@ -49,8 +49,12 @@ function addLesson(memory: Memory) {
     decision({ id: deriveId('dec', lesson.id), decisionType: 'memory_admission',
       subject: { rel: 'subject', kind: 'Artifact', id: lesson.id, digest: lesson.digest }, actions: [ADMIT],
       requestedBy: lesson.author, createdAt: '2026-12-24T14:00:00.000Z', expiresAt: UNTIL, actor: actor('human', 'approver-1') }), []);
-  const code = { repository: repo, commit: SOURCE_SHA, symbolDigest: () => digestOf('deliver'), dependency: () => '', decision: () => '' };
-  return (ledger: LedgerEntry[]) => memory.lessons().lookup({ paths: [FILE], code, ledger: () => ledger });
+  return (ledger: LedgerEntry[]) => lookupFor(memory, () => ledger);
+}
+
+function lookupFor(memory: Memory, ledger: () => LedgerEntry[]) {
+  const code = { repository: 'AxalNetwork/StudioOS', commit: SOURCE_SHA, symbolDigest: () => digestOf('deliver'), dependency: () => '', decision: () => '' };
+  return memory.lessons().lookup({ paths: [FILE], code, ledger });
 }
 
 test('withdrawal fences an in-flight answer and copied bytes through restart, purge and restore', async () => {
@@ -61,9 +65,10 @@ test('withdrawal fences an in-flight answer and copied bytes through restart, pu
   const embedder = new TrigramEmbedder();
   const authority = () => ({ ledger, head: ledgerHead(ledger) });
   const options = () => ({ store, reader: filter(ledger).reader, now: () => NOW, ledger: () => ledger });
-  const memory = new Memory({ root: join(dir, 'memory'), role: 'operator', clock: new ManualClock(NOW),
+  const memoryAt = (name: string) => new Memory({ root: join(dir, name), role: 'operator', clock: new ManualClock(NOW),
     trust: { project: PROJECT, policyVersion: POLICY, isAuthentic: () => true, mayUse: () => true, independent: (reviewer, writers) => !writers.includes(reviewer) },
     guard: new HoldoutGuard(holdoutFile([{ id: 'case-1', keys: ['c'.repeat(40)], texts: ['A different sealed case.'] }], 'synthetic-salt')) });
+  const memory = memoryAt('memory');
   try {
     store.putDecisions([KEY, 'src_copy', 'src_other'].flatMap(grant));
     for (const doc of [source(KEY, raw), source('src_copy', raw), source('src_other', other)]) {
@@ -74,9 +79,12 @@ test('withdrawal fences an in-flight answer and copied bytes through restart, pu
     assert.equal(await store.embedAll(embedder, () => filter(ledger)), 3);
     const lookup = addLesson(memory);
     assert.equal(lookup(ledger).length, 1);
-    const cache = memory.taskCache('task_aaaaaaaa');
+    let cache = memory.taskCache('task_aaaaaaaa');
     cache.put('copy', MARKER, { sources: [{ key: 'src_copy', file: sha256(raw) }], lessons: [] }, 60_000);
     assert.ok(cache.get('copy', () => ledger, () => true));
+    memory.close(); // Close every SQLite handle before making the disposable standalone copies.
+    cpSync(join(dir, 'memory'), join(dir, 'memory-restored'), { recursive: true, errorOnExist: true, force: false });
+    cache = memory.taskCache('task_aaaaaaaa');
     const queryVector = { model: embedder.model, query: (await embedder.embed([MARKER]))[0]! };
     const seen = store.search(MARKER, filter(ledger), 20, queryVector).hits.filter((hit) => hit.fileDigest === sha256(raw));
     assert.equal(seen.length, 2);
@@ -116,6 +124,18 @@ test('withdrawal fences an in-flight answer and copied bytes through restart, pu
     } finally { fence.close(); }
     assert.equal(cache.get('copy', () => ledger, () => true), null);
     assert.equal(lookup(ledger).length, 0);
+    const recovered = memoryAt('memory-restored');
+    try {
+      const current = () => verifiedWithdrawal(authority());
+      assert.throws(() => verifiedWithdrawal({ ...authority(), ledger: [] }), /current authority/);
+      // The copied image is private and is never offered to readers with its own ledger.
+      assert.equal(lookupFor(recovered, current).length, 0);
+      assert.equal(recovered.taskCache('task_aaaaaaaa').get('copy', current, () => true), null);
+      const replay = recovered.purge(current);
+      assert.deepEqual([replay.complete, replay.stores.experience?.removed, replay.stores['task_cache']?.removed], [true, 1, 1]);
+      assert.equal(lookupFor(recovered, current).length, 0);
+    } finally { recovered.close(); }
+    assert.equal(readFileSync(join(dir, 'memory-restored', 'experience.sqlite')).includes(MARKER), false);
 
     // Reopen after the fence with physical cleanup still outstanding.
     store.close();
