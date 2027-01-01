@@ -83,3 +83,25 @@ test('a store that is only read writes nothing, also when its file is older', (t
   r.cache('b', 'x', ['r'], 0); assert.deepEqual([r.cachedAnswers, r.cachedBytes], [1, 3]); r.close();
   assert.equal(statSync(path).mtimeMs, before);
 });
+
+test('an expired or future-dated cache row stays unavailable after reopening', async (t) => {
+  const { ManualClock } = await import('#shared'), clock = new ManualClock('2026-01-15T12:00:00.000Z');
+  const path = file(t);
+  const a = new EvidenceStore(path, { clock, answers: { ttlMs: 1000 } });
+  a.cache('short', 'memo', ['source'], a.generation);
+  assert.equal(a.cached('short'), 'memo');
+  a.close();
+
+  const before = new EvidenceStore(path, { readOnly: true, clock: new ManualClock('2026-01-15T11:59:59.000Z') });
+  assert.equal(before.cached('short'), undefined);
+  before.close();
+
+  clock.advance(1000);
+  const readOnly = new EvidenceStore(path, { readOnly: true, clock });
+  assert.equal(readOnly.cached('short'), undefined);
+  assert.equal(readOnly.cachedAnswers, 1, 'a read-only check leaves the file alone');
+  readOnly.close();
+  const writer = new EvidenceStore(path, { clock, answers: { ttlMs: 1000 } });
+  sound(path, writer, 0, 0);
+  writer.close();
+});

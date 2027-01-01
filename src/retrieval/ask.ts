@@ -8,7 +8,6 @@ import { pinGraph, type CodeGraph } from './graph.ts';
 import { closest, disagree, elsewhere, namesNothing } from './about.ts';
 import { withoutTwins } from './twins.ts';
 import { windowFor } from './quote.ts';
-import { boundsOf } from './rerank.ts';
 import { evidenceCertainty, evidenceFloor, MIN_EVIDENCE, MIN_OTHER_KIND, says } from './evidence.ts';
 import { bestRow, columnsOf, sameTable } from './quote.ts';
 import { certainty, CROWD, documentCertainty, givesAmount, MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, NO_CROWD, answersInForm } from './rank.ts';
@@ -46,7 +45,7 @@ export type AskOptions = {
 };
 /** Clock and ledger are read each time, so a later check sees what changed in between. */
 export const filterOf = (o: AskOptions): Filter => ({ reader: o.reader, now: o.now(), ledger: o.ledger(), ...(o.commit ? { commit: o.commit } : {}), ...(o.where ? { where: o.where } : {}), liveMaxAgeMs: o.liveMaxAgeMs ?? 3_600_000 });
-export const POLICY = 'ask/9';
+export const POLICY = 'ask/10';
 
 const LIVE = /\b(?:right now|currently|at the moment|at present|today|yesterday|last night|this (?:morning|week)|(?:is|are)\b.{0,60}\b(?:running|live|up|down|healthy|serving|online|reachable|deployed)|did\b.{0,60}\b(?:succeed|finish|complete|fail|pass|deploy|run)|did (?:the|our) (?:last|latest|most recent)|so far (?:this|today)|is there (?:an?|any) (?:open|ongoing|active)|(?:current|latest|live) (?:\w+ ){0,3}(?:latency|error rate|traffic|load|usage|count|backlog|status|depth|build|deployment))\b|\bnow\s*\?\s*$/i;
 /** Asks how to do or check something, which a document can answer even when it is about a running system. */
@@ -86,24 +85,39 @@ function cite(p: Passage, part: 'quote' | 'focus' = 'quote'): Citation {
 export async function ask(question: string, o: AskOptions): Promise<Answer> {
   let sure: number | null = null, leads: Lead[] = [];
   const abstain = (reason: AbstainReason, conflicts: Conflict[] = [], notes: string[] = []): Answer => ({ status: 'abstained', question, answer: '', claims: [], conflicts, reason, notes, certainty: sure, leads });
+  const unavailable = (): Answer => ({ ...abstain('revocation_state_unavailable'), leads: [], certainty: null });
   /** Leads leave under the same last check as a quote does. */
   const refuse = (reason: AbstainReason, why: string[] = []): Answer => release(abstain(reason, [], why), o, filter) ?? { ...abstain('evidence_withdrawn'), leads: [] };
   const q = [...new Set(terms(question))];
   if (q.length < 2 && !identifiers(question).length) return abstain('question_too_vague');
   const filter = () => filterOf(o);
   let f: Filter;
-  try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return abstain('revocation_state_unavailable'); }
+  try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return unavailable(); }
 
   const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? [MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, MIN_EVIDENCE, MIN_OTHER_KIND];
   // Before the cache is looked at, so that a graph which would be refused is refused for a kept answer too.
-  const pinned = o.graph ? pinGraph(o.graph, o.commit) : null, useCache = o.useCache !== false && (!pinned || pinned.identity !== null);
-  const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker ? [o.reranker.model, boundsOf(o.bounds)] : null, judge: o.judge ? [o.judge.model, o.judge.minSupport] : null, max: o.maxClaims ?? 3 });
-  if (useCache) {
+  const pinned = o.graph ? pinGraph(o.graph, o.commit) : null;
+  // A model's current approval and index can change independently of its name.
+  const useCache = o.useCache !== false && !o.embedder && !o.reranker && !o.judge && (!pinned || pinned.identity !== null);
+  const generation = o.store.generation;
+  const settings = { POLICY, graph: pinned?.identity ?? null, strategy, floor, max: o.maxClaims ?? 3 };
+  const keyOf = (view: Filter) => o.store.cacheKey(question, view, settings);
+  let key: string | null;
+  try { key = useCache ? keyOf(f) : null; } catch { return unavailable(); }
+  if (key !== null) {
     const hit = o.store.cached(key) as Answer | undefined;
-    // A cached answer that no longer passes is dropped, and the question is asked afresh.
     const still = hit && release(hit, o, filter);
-    // How old a source looks depends on the day, so that part is worked out again.
-    if (still) { try { return { ...still, notes: [...new Set([...still.notes.filter((n) => !AGE.has(n)), ...signsOfAge(still.claims, o, filter())])].sort() }; } catch { return abstain('revocation_state_unavailable'); } }
+    if (still) {
+      let notes: string[], current: boolean;
+      try {
+        notes = [...new Set([...still.notes.filter((n) => !AGE.has(n)), ...signsOfAge(still.claims, o, filter())])].sort();
+        current = keyOf(filter()) === key;
+      } catch { return unavailable(); }
+      pinned?.steady();
+      if (current) {
+        try { if (o.store.cacheFresh(key)) return { ...still, notes }; } catch { return unavailable(); }
+      }
+    }
   }
 
   const { candidates: all, weights, unseen, defined, ranking } = await find(question, f, { store: o.store, strategy, fresh: filter, ...(o.commit ? { commit: o.commit } : {}), ...(pinned ? { graph: pinned.graph } : {}), ...(o.embedder ? { embedder: o.embedder } : {}), ...(o.reranker ? { reranker: o.reranker } : {}), ...(o.bounds ? { bounds: o.bounds } : {}), ...(o.onModelFault ? { onModelFault: o.onModelFault } : {}), ...(o.cancel ? { cancel: o.cancel } : {}) });
@@ -226,8 +240,17 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
   const out = release(answer, o, filter);
   if (!out) return { ...abstain('evidence_withdrawn'), leads: [] };
   pinned?.steady();
-  // What a model decided is not kept, because its approval can end. What the word rules decided for it is not kept either, because it may work again.
-  if (useCache && !o.reranker && !(o.judge && amongDocuments(f))) o.store.cache(key, out, [...new Set([...claims.flatMap((c) => c.citations), ...conflicts.flatMap((c) => [c.a, c.b])].map((c) => o.store.recheck(c.chunkId, f)?.rightsKey ?? ''))].filter(Boolean), generation);
+  if (key !== null) {
+    try {
+      const current = filter();
+      const dependencies = [...out.claims.flatMap((c) => c.citations), ...out.conflicts.flatMap((c) => [c.a, c.b])].map((c) => c.rightsKey);
+      if (keyOf(current) !== key) return { ...abstain('evidence_withdrawn'), leads: [] };
+      o.store.cache(key, out, dependencies, generation);
+      if (keyOf(filter()) !== key) return { ...abstain('evidence_withdrawn'), leads: [] };
+    } catch { return unavailable(); }
+    pinned?.steady();
+  }
+
   return out;
 }
 
