@@ -76,3 +76,19 @@ in the [matrix](qualification-matrix.md). [Live results](docs.md#live-results) s
 
 A failing contract test after a new extract means that Cloudflare changed something. Follow
 [API changes](docs.md#api-changes). Do not edit the extract by hand.
+
+## Offline verification matrix
+
+```sh
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts packages/cloudflare-connector/tools/rehearse.ts --matrix
+```
+
+The matrix lists the operation and tool digests, client or host surface, authorized observations, refusals, provider
+failures and request counts. Each planned observation runs against the two-account mock and is replayed. A separate
+mock 503 must refuse without returning data. Revocation or exhaustion of exact approval must send zero additional
+requests. A missing, repeated or mismatched observation leaves the row `incomplete`. An incomplete matrix exits with
+failure. The output has its own digest and marks every live result `unverified`.
+
+Live qualification remains blocked until an owner approves an isolated account, read credentials with verified scope
+and expiry, an operator and a request budget. A separate validator must review each observation. The reviewed ledger
+pin and the test-account prerequisites are tracked under [#63](https://github.com/AxalNetwork/model/issues/63).

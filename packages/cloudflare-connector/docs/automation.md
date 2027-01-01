@@ -284,3 +284,10 @@ of accuracy.
 - Real telemetry, real people in shadow mode, real cost and production latency.
 - The limits in `RULES` are first proposals. They need real baselines.
 - Notifications that reach somebody.
+
+### Unresolved operations
+
+A healthy window can describe service health while a mock operation still requires reconciliation. An operation that is
+running, unknown or marked `needs_person` cannot close the incident. Recheck a finished change under the scope that
+approved it. If that scope has ended or changed, the verification read is withheld. The operation journal preserves any
+uncertain step and keeps other plans on that target from sending changes.

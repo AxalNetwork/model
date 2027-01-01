@@ -95,12 +95,14 @@ export class OperationEngine {
   withdrawn(id: string): string | null { const { plan, decision } = this.#load(id); return this.#cancelled(id) ?? this.#takenBack(plan, decision); }
   /** Reads the target once more, for a verification. A success and a recovery each have a state that has to be there. */
   async recheck(id: string): Promise<Recheck> {
-    const { plan, state } = this.#load(id); const now = this.#live() ? await this.#read(plan.target) : null; // After the session nothing is read.
+    const { plan, state } = this.#load(id);
+    const seen = this.#scope(id) === null ? await this.#read(plan.target) : null;
+    const now = this.#scope(id) === null ? seen : null;
     const want = state === 'succeeded' ? plan.desired.digest : state === 'recovered' ? plan.previous.digest : null;
     return { operation: id, decision: this.withdrawn(id), state: want === null ? 'not_finished' : now === null ? 'unreadable' : now === want ? 'as_planned' : 'changed', readAt: nowUtc(this.#o.clock) };
   }
   /** What the session may do now, or null when the host does not say or nothing is allowed. */
-  scopeNow(): string | null { if (!this.#o.scopeRef || !this.#live()) return null; try { return this.#o.scopeRef(); } catch { return null; } }
+  scopeNow(): string | null { if (!this.#o.scopeRef || !this.#live()) return null; try { const ref = this.#o.scopeRef(); return typeof ref === 'string' && ref.trim() !== '' ? ref : null; } catch { return null; } }
 
   /** Takes in a plan with its approval. The same plan twice is one operation. */
   submit(plan: Plan, decision: Decision): OperationResult {
@@ -120,12 +122,14 @@ export class OperationEngine {
 
   /** Runs or continues an operation. A finished one is only reported. */
   async run(id: string): Promise<OperationResult> {
-    const { plan, decision, state } = this.#load(id);
-    if (FINAL.has(state)) return this.result(id);
+    const { plan, state: before } = this.#load(id);
+    if (FINAL.has(before)) return this.result(id);
     if (this.#active.has(id)) throw new AxalError('TARGET_BUSY', 'this operation is already running', { retryable: true });
     const fence = this.#lock(plan);
     this.#active.set(id, fence);
     try {
+      const { decision, state } = this.#load(id);
+      if (FINAL.has(state)) return this.result(id);
       if (state === 'approved') {
         // First look, before anything is sent. Whatever is wrong here costs nothing.
         const gate = this.#gate(plan, decision) ?? this.#aged(plan);
@@ -304,7 +308,11 @@ export class OperationEngine {
       const row = db.get('SELECT * FROM cf_locks WHERE target = ?', [key(plan.target)]);
       const now = nowUtc(clock);
       if (row && String(row['until']) > now && (row['holder'] !== holder || row['operation'] !== plan.id)) throw new AxalError('TARGET_BUSY', 'another operation holds this target', { retryable: true });
-      const waiting = db.get("SELECT id FROM cf_operations WHERE id <> ? AND state IN ('running','unknown') AND target = ?", [plan.id, key(plan.target)]);
+      const waiting = db.get(`SELECT id FROM cf_operations AS op WHERE id <> ? AND target = ? AND (
+        state IN ('running', 'unknown') OR (state = 'needs_person' AND EXISTS (
+          SELECT 1 FROM cf_steps WHERE operation = op.id AND state IN ('sent', 'unknown')
+        ))
+      )`, [plan.id, key(plan.target)]);
       if (waiting) throw new AxalError('TARGET_UNSETTLED', 'an earlier operation on this target is not finished', { retryable: true });
       const fence = Number(row?.['fence'] ?? 0) + 1;
       db.run('INSERT OR REPLACE INTO cf_locks VALUES (?, ?, ?, ?, ?)', [key(plan.target), plan.id, holder, fence, toUtc(clock.nowMs() + leaseMs)]);

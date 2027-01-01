@@ -75,3 +75,14 @@ test('half-made changes are named for the person who has to finish them', async 
   const two = lab(); const wasTwo = structuredClone(two.platform.state); const p = await two.plan({ kind: 'worker.deploy', artifact: buildArtifact('two'), routes: ['dev.example.test/*', 'a.example.test/*', 'b.example.test/*'] }); const some = structuredClone(wasTwo); some.routes.push('a.example.test/*'); assert.deepEqual(effectsOf(p, wasTwo, some).steps.at(-1), { action: 'set_routes', effect: 'unclear', unclear: [] });
   assert.throws(() => effectsOf(odd.p, odd.l.platform.state, odd.was), refuses('STATE_NOT_FROM_PLAN')); assert.equal(effectsOf(odd.p, odd.was, odd.l.platform.state).digest, o.digest);
 });
+
+test('rechecking after a change of the granted scope sends no read and proves no remediation', async () => {
+  const l = lab(); l.scope.ref = 'scope-1';
+  const p = await l.plan(next); const e = l.engine();
+  e.submit(p, approvalOf(l.who, p));
+  assert.equal((await e.run(p.id)).state, 'succeeded');
+  const reads = l.platform.reads;
+  l.scope.ref = 'scope-2';
+  assert.equal((await e.recheck(p.id)).state, 'unreadable');
+  assert.equal(l.platform.reads, reads);
+});

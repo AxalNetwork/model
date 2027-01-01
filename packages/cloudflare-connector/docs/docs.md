@@ -35,15 +35,15 @@ with a bad record may also be missing one.
 ### What counts
 
 - An operation passes with a receipt of the current operation, version and tool pin that a validator accepted. The
-  validator is another person than the operator, also when one person holds two keys.
+  validator is independent of the operator and the approving owner, including when one holder has several keys.
 - A failure, a rejected or withdrawn receipt and a revoked key count against the operation. Only a validated pass that is
   **newer** than all of them helps. A pass and a failure at the same time are a contradiction, and nothing passes.
-- A withdrawal never improves a state. A failure cannot be withdrawn.
+- A newer receipt awaiting validation leaves the result open. A withdrawal never improves a state. A failure cannot be withdrawn.
 - Each client is judged by itself. A failure through one client is not outweighed by a pass through another.
 - A client can only be **refused** for a host-only operation. The matrix counts that separately, never as a pass.
-- A pass ends after `maxAgeDays`, counted to `asOf`.
-- Every new version of the connector ends all earlier passes. The digest of an operation does not cover the code
-  around it.
+- The report ages a receipt against the current clock. An old `asOf` cannot preserve an expired pass.
+- A live report covers the connector commit in the reviewed trust pin, even when two revisions share the same operation
+  and tool digests. Historical receipts for other revisions remain readable without qualifying the reviewed revision.
 
 ### Add a result
 
@@ -53,11 +53,14 @@ with a bad record may also be missing one.
    account from it. `reference` is an issue, pull request or comment of this repository, and nothing else.
 3. The validator opens the evidence, computes its digest and works through the [checklist](checklist.md). Then they sign
    `accepted` or `rejected`. For both, the time is the time of signing.
-4. Add all records, set `asOf` to the present time and run `docs.ts`. Never remove a record. Withdraw it.
-5. Another person reviews the commit.
+4. Add all records and set `asOf` to the present time. Withdraw a record by adding a signed withdrawal.
+5. An independent reviewer reconciles the complete ledger against the run log. In the reviewed trust file, `live.connectorCommit`
+   names the candidate and `live.ledgerDigest` records the result of `ledgerDigest(ledger)` from `tools/qualification.ts`.
+   Run `docs.ts` after that review. The live generator refuses a nonempty ledger without this pin or with a different snapshot.
 
-**What this cannot show:** the file does not know about a record that somebody left out or deleted. Look at the
-difference in the review. A signature shows who made a statement and not that it is true.
+The snapshot digest covers the ledger time and every distinct signed record. Shuffling or repeating records leaves it
+unchanged. Removing a receipt after review changes the digest, and the reviewer must reconcile the full run log before
+updating the pin.
 
 Version 3 of the file replaces versions 1 and 2, which never held a result. `migrate` accepts only an empty one.
 

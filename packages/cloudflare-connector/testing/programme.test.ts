@@ -10,7 +10,7 @@ import { CredentialHost } from '../security/credentials.ts';
 import { parseRatePolicy } from '../security/policy.ts';
 import { approvalDraft, batches, programmeDigest, setupDraft, TRIAL_RATE } from '../tools/programme.ts';
 import { currentCatalogue, project, QualificationError, type QualificationRecord } from '../tools/qualification.ts';
-import { fixtureLedger, plan, rehearseOne, type Rehearsed } from '../tools/rehearse.ts';
+import { fixtureLedger, offlineMatrix, plan, rehearseOne, type Rehearsed } from '../tools/rehearse.ts';
 import { bundleDigest, observe, operationOf, ReplayError, verify, type Bundle, type Claim } from '../tools/replay.ts';
 import { sampleInput } from './cases.ts';
 import { ownerKeys, signedManifest } from './credentials.ts';
@@ -212,4 +212,17 @@ test('56 rehearsed passes stay out of the published state', async () => {
   assert.throws(() => project(ledger, trust, { mode: 'live' }), QualificationError);
   assert.throws(() => project(ledger, JSON.parse(readFileSync(TRUST, 'utf8')), { mode: 'fixture' }), QualificationError);
   assert.deepEqual([publishedReport().counts.all, publishedReport().observations], [{ total: 56, qualified: 0, failed: 0, open: 56 }, 0]);
+});
+
+test('offline matrix checks every catalogue row, request cost and completeness independent of order', async () => {
+  const done = (await Promise.all(entries.map((e) => runs(e.operation)))).flat();
+  const matrix = offlineMatrix(entries, done);
+  assert.deepEqual(offlineMatrix([...entries].reverse(), [...done].reverse()), matrix);
+  assert.deepEqual(matrix.rows.map((r) => r.operation), currentCatalogue().map((c) => c.operation).sort());
+  for (const row of matrix.rows) assert.deepEqual([row.state, row.live, row.authorized, row.failures, row.refusalRequests, row.writes], ['passed', 'unverified', row.expected, row.expected, 0, 0], row.operation);
+  const first = done[0]!;
+  assert.equal(offlineMatrix(entries, done.slice(1)).rows.find((r) => r.operation === first.operation)?.state, 'incomplete');
+  for (const damaged of [{ ...first, observationDigest: digestOf('another case') }, { ...first, bundle: { ...first.bundle, seen: [] } }, { ...first, refused: [] }]) {
+    assert.equal(offlineMatrix(entries, [damaged, ...done.slice(1)]).rows.find((r) => r.operation === first.operation)?.state, 'incomplete');
+  }
 });

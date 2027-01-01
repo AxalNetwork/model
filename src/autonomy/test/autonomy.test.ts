@@ -410,3 +410,54 @@ test('the register cannot be rewritten', async (t) => {
   assert.throws(() => h.world.db.run('DELETE FROM autonomy_events'), /append-only/);
   assert.throws(() => h.world.db.run("UPDATE autonomy_events SET body = '{}'"), /append-only/);
 });
+
+test('cancellation from another process survives a restart and prevents retention', async (t) => {
+  const root = folder(t), gate = stuck();
+  let hang = false;
+  const h = new AutonomyHarness({ root, checker: { verify: () => hang ? gate.hang() : Promise.resolve([]) } });
+  const d = await h.active();
+  const before = (await h.go(h.operation(d))).next;
+  h.now.documents = { a: 'new' };
+  const op = h.operation(d);
+  const { runId } = ok(h.engine.enqueue(op, h.approve(op)));
+  hang = true;
+  const running = h.engine.execute(runId);
+  await gate.begun;
+  const next = new AutonomyHarness({ root, db: h.world.db, clock: h.world.clock });
+  await next.engine.cancel(runId);
+  assert.deepEqual(next.engine.recover().map(ends), [['cancelled', 'CANCELLED']]);
+  assert.deepEqual(ends(await running), ['cancelled', 'CANCELLED']);
+  assert.equal(h.store.current(op.target), before);
+});
+
+test('cancelled rollback preserves the intervening state and asks for a person', async (t) => {
+  const gate = stuck();
+  let hang = false;
+  const h = harness(t, { checker: { verify: () => hang ? gate.hang() : Promise.resolve([]) } });
+  const d = await h.active();
+  await h.go(h.operation(d));
+  h.now.documents = { a: 'new' };
+  const op = h.operation(d);
+  const { runId } = ok(h.engine.enqueue(op, h.approve(op)));
+  hang = true;
+  const running = h.engine.execute(runId);
+  await gate.begun;
+  const foreign = h.store.stage(op.target, { 'index.json': 'synthetic foreign state' });
+  h.store.point(op.target, foreign);
+  await h.engine.cancel(runId);
+  assert.deepEqual(ends(await running), ['unknown', 'DRIFT']);
+  assert.equal(h.store.current(op.target), foreign);
+  assert.equal(h.engine.status(d).escalation, APPROVER);
+});
+
+test('revoked evidence signers cannot keep a class qualified', async (t) => {
+  const h = harness(t);
+  const d = await h.active();
+  const op = h.operation(d);
+  const { runId } = ok(h.engine.enqueue(op, h.approve(op)));
+  h.world.revoke({ type: 'principal', id: GRADER });
+  assert.deepEqual(ends(await h.engine.execute(runId)), ['refused', 'REQUALIFICATION_REQUIRED']);
+  assert.equal(h.engine.readiness(d).gradedCases, 0);
+  assert.equal(h.store.current(op.target), null);
+  assert.equal(h.world.budget.reserved.size, 0);
+});

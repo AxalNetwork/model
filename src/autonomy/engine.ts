@@ -1,7 +1,7 @@
 import { AxalError, canonicalize, deriveId, digestOf, nowUtc, parseUtc, type Clock, type Database, type Decision, type Migration, type Row, type Sha256Digest } from '#shared';
 import { autonomyProblems, loadAutonomyPolicy, type Attestation, type AutonomyAction, type AutonomyBinding, type AutonomyPolicy, type AutonomyUse, type PolicyEngine, type Purpose } from '../../security/index.ts';
 import { contentDigest, isFileName, type Files, type VersionedStore } from './store.ts';
-import { parse, REQUIRED, type Activation, type Effect, type Environment, type Operation, type TaskClass } from './types.ts';
+import { parse, REQUIRED, type Activation, type Effect, type Environment, type Operation, type RollbackDrill, type TaskClass } from './types.ts';
 
 /** Does the work and returns files. It gets no path, so the engine alone writes. What it claims is checked, never believed. */
 export interface Builder { build(operation: Operation, signal: AbortSignal): Promise<{ files: Files; claimed: 'passed' | 'failed'; costMicros: number | null }> }
@@ -46,9 +46,12 @@ const MIGRATIONS: readonly Migration[] = [{ id: 1, name: 'autonomy', sql: `
   CREATE TRIGGER autonomy_events_no_delete BEFORE DELETE ON autonomy_events BEGIN SELECT RAISE(ABORT, 'the register is append-only'); END;
   CREATE TABLE autonomy_runs (id TEXT PRIMARY KEY, class_digest TEXT NOT NULL, target TEXT NOT NULL, operation TEXT NOT NULL, decision_id TEXT NOT NULL UNIQUE, activation_id TEXT NOT NULL, state TEXT NOT NULL, code TEXT, previous TEXT, next TEXT) STRICT;
   CREATE TABLE autonomy_approved (target TEXT PRIMARY KEY, digest TEXT NOT NULL) STRICT;
-` }, { id: 2, name: 'autonomy bindings', sql: "ALTER TABLE autonomy_runs ADD COLUMN binding TEXT NOT NULL DEFAULT 'null'" }];
+` }, { id: 2, name: 'autonomy bindings', sql: "ALTER TABLE autonomy_runs ADD COLUMN binding TEXT NOT NULL DEFAULT 'null'" }, { id: 3, name: 'autonomy cancellations', sql: `
+  CREATE TABLE autonomy_cancellations (run_id TEXT PRIMARY KEY REFERENCES autonomy_runs(id), at TEXT NOT NULL) STRICT;
+` }];
 /** Applies to every class. */
 const ALL = '*';
+const bySubject = (a: Stored, b: Stored): number => a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0;
 const OPEN: readonly RunState[] = ['running', 'applying', 'unknown'];
 /** Ends a run with a code. `incident` says that the class did something wrong, not that somebody stopped it. */
 class Halt extends Error {
@@ -167,9 +170,21 @@ export class AutonomyEngine {
     const mine = (kind: EventKind): Stored[] => (c ? this.#events(kind, c.id).filter((e) => e.classDigest === classDigest && e.sequence > since) : []);
     // The same question asked fifty times is one case.
     const shadows = new Map(mine('shadow').map((s) => { const { target, inputs, sourceSha } = s.body.operation as Operation; return [s.subject, digestOf({ target, inputs, sourceSha })]; }));
-    const distinct = new Map(mine('grade').filter((g) => g.body.agreed === true && shadows.has(g.subject)).map((g) => [shadows.get(g.subject), g]));
-    const cases = [...distinct.values()];
-    const drills = mine('drill');
+    const cases: Stored[] = [], drills: Stored[] = [];
+    if (c) {
+      const distinct = new Map<string, Stored>();
+      for (const g of mine('grade').sort(bySubject)) {
+        const shadow = shadows.get(g.subject);
+        if (shadow === undefined || g.body.agreed !== true || distinct.has(shadow)) continue;
+        const { grade, attestation } = g.body;
+        if (!this.#signerRefusal(c, grade.graderId, ['review', 'approve'], 'review', digestOf(grade), attestation)) distinct.set(shadow, g);
+      }
+      cases.push(...distinct.values());
+      for (const entry of mine('drill').sort(bySubject)) {
+        const { drill, attestation } = entry.body as { drill: RollbackDrill; attestation: Attestation };
+        if (drill.restored && c.recoveryTargetMs !== null && drill.recoveryMs <= c.recoveryTargetMs && !this.#signerRefusal(c, drill.operatorId, ['test', 'review', 'approve'], 'receipt', digestOf(drill), attestation)) drills.push(entry);
+      }
+    }
     const missing: string[] = [];
     if (!c) missing.push('CLASS_UNKNOWN'); else if (this.#superseded(c)) missing.push('CLASS_SUPERSEDED');
     if (cases.length < REQUIRED.cases) missing.push('SHADOW_CASES_MISSING');
@@ -263,6 +278,8 @@ export class AutonomyEngine {
       let end: Halt | null = null;
       try {
         const files = await this.#build(op, c, signal, (micros) => { cost = micros; });
+        recheck();
+        if (signal.aborted) throw stopped(signal);
         const next = store.stage(op.target, files);
         db.transaction(() => {
           recheck();
@@ -272,7 +289,13 @@ export class AutonomyEngine {
         });
         state = 'applying';
         // A second step, so that a crash in between is known as `applying`. By now another process may have undone this run.
-        db.transaction(() => { this.#own(run, 'applying'); store.point(op.target, next); });
+        db.transaction(() => {
+          this.#own(run, 'applying');
+          recheck();
+          if (signal.aborted) throw stopped(signal);
+          if (store.current(op.target) !== previous) failure('DRIFT');
+          store.point(op.target, next);
+        });
         await this.#verify(op, store.read(op.target, next) ?? failure('POSTCONDITION_FAILED'), signal);
         db.transaction(() => {
           recheck();
@@ -292,8 +315,11 @@ export class AutonomyEngine {
 
   /** Ends one run. A queued one never starts; a running one is undone first. */
   async cancel(runId: string): Promise<Run | null> {
-    const run = this.run(runId);
-    if (run?.state === 'queued') this.#move(run, 'queued', 'cancelled', 'CANCELLED');
+    this.#o.db.transaction(() => {
+      const run = this.run(runId);
+      if (run?.state === 'queued') this.#move(run, 'queued', 'cancelled', 'CANCELLED');
+      else if (run?.state === 'running' || run?.state === 'applying') this.#o.db.run('INSERT INTO autonomy_cancellations VALUES (?, ?) ON CONFLICT DO NOTHING', [runId, nowUtc(this.#o.clock)]);
+    });
     const active = this.#running.get(runId);
     active?.stop.abort('CANCELLED');
     await active?.done;
@@ -325,7 +351,7 @@ export class AutonomyEngine {
       // Somebody else changed the target. Overwriting that could destroy their work, so a person decides.
       const foreign = found === undefined || (found !== run.previous && (run.state === 'running' || found !== run.next));
       if (foreign) { this.#o.db.transaction(() => { this.#move(run, run.state, 'unknown', 'DRIFT'); this.#incident(c, run.operation.classDigest, 'DRIFT', `${run.id}:${this.#count()}`); }); continue; }
-      this.#undo(run, run.state, run.previous, new Halt('INTERRUPTED', false), c);
+      this.#undo(run, run.state, run.previous, new Halt(this.#cancelled(run.id) ? 'CANCELLED' : 'INTERRUPTED', false), c);
       this.#record('suspension', c.id, run.operation.classDigest, `${run.id}:interrupted:${this.#count()}`, { by: 'recovery', code: 'INTERRUPTED', reason: 'the process ended during a run' });
       try { this.#o.security.budget.settle(run.id, null); } catch { /* The reservation stays. */ }
     }
@@ -344,6 +370,7 @@ export class AutonomyEngine {
 
   /** Every condition of one use. Returns the activation that covers it. */
   #gate(op: Operation, approval: Approval, runId: string | null): Result<string> {
+    if (runId !== null && this.#cancelled(runId)) return no('CANCELLED');
     const c = this.#class(op.classDigest);
     if (!c) return no('CLASS_UNKNOWN');
     const wrong = this.#operationRefusal(op, c);
@@ -384,7 +411,9 @@ export class AutonomyEngine {
     const uses = Number(this.#o.db.get('SELECT count(*) AS n FROM autonomy_runs WHERE activation_id = ? AND id IS NOT ?', [last.subject, runId])?.['n']);
     if (uses >= a.maxUses) return no('ACTIVATION_EXHAUSTED');
     const refused = this.#approvalRefusal(this.#activationUse(a, c, approval.binding, uses), approval, c);
-    return refused ? no(refused) : { ok: true, value: { id: last.subject } };
+    if (refused) return no(refused);
+    const evidence = this.readiness(classDigest);
+    return evidence.ready && evidence.digest === a.evidenceDigest ? { ok: true, value: { id: last.subject } } : no('REQUALIFICATION_REQUIRED');
   }
 
   /** What is about to happen, from this engine's own records. An approval must have named exactly this. */
@@ -452,10 +481,17 @@ export class AutonomyEngine {
     let { code, incident } = end;
     db.transaction(() => {
       // Another process recovered this run. The target may hold newer work by now, so it is not touched.
-      if (this.run(run.id)?.state !== from) return;
+      const journal = this.run(run.id);
+      if (!journal || journal.state !== from) return;
       try {
-        if (from !== 'running') store.point(target, previous);
-        if (store.current(target) !== previous || (previous !== null && !store.read(target, previous))) throw new Error('not restored');
+        const current = store.current(target);
+        if (current !== previous && (from === 'running' || current !== journal.next)) {
+          state = 'unknown'; code = 'DRIFT'; incident = true;
+        } else {
+          if (previous !== null && !store.read(target, previous)) throw new Error('the approved version is unreadable');
+          if (current !== previous) store.point(target, previous);
+          if (store.current(target) !== previous) throw new Error('not restored');
+        }
       } catch { state = 'unknown'; code = 'ROLLBACK_FAILED'; incident = true; }
       this.#move(run, from, state, code);
       if (incident) this.#incident(c, classDigest, code, `${run.id}:${this.#count()}`);
@@ -471,6 +507,7 @@ export class AutonomyEngine {
     if (changes !== 1) throw new Halt('RUN_CONFLICT', false);
   }
 
+  #cancelled(id: string): boolean { return !!this.#o.db.get('SELECT 1 FROM autonomy_cancellations WHERE run_id = ?', [id]); }
   #approved(target: string): Sha256Digest | null { return (this.#o.db.get('SELECT digest FROM autonomy_approved WHERE target = ?', [target])?.['digest'] ?? null) as Sha256Digest | null; }
   #superseded(c: TaskClass): boolean { return this.#events('class', c.id).some((e) => e.body.version > c.version); }
   #class(digest: string): TaskClass | null {

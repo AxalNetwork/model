@@ -45,3 +45,23 @@ test('an alarm that another process reports while one looks is not lost', () => 
     const end = s.verify(e!.episode, slow); assert.equal(end.state, 'open'); assert.deepEqual(end.incident.alarms.map((a) => [a.rule, a.until]), [['worker.cpu', cpu.until], ['worker.error_share', later.until]]); assert.equal(end.repeats, 1);
   }
 });
+
+test('normal observations cannot close an operation that needs a person to reconcile its effects', async () => {
+  const d = desk(); const { s, e } = await approved(d);
+  // The write lands and a different writer changes the target before the read-back.
+  const apply = d.platform.apply.bind(d.platform);
+  d.platform.apply = async (...args) => {
+    const result = await apply(...args);
+    d.platform.state.routes = ['other.example.test/*'];
+    return result;
+  };
+  await s.execute(e.episode);
+  const end = s.get(e.episode);
+  assert.equal(d.engine().result(end.plan!.id).state, 'needs_person');
+  d.clock.advance(3 * HOUR);
+  const later = d.later(5);
+  const recovery = s.recovery(e.episode, later.verdicts, later.releases);
+  assert.equal(recovery.state, 'unproven');
+  assert.ok(recovery.reasons.includes('operation: NEEDS_PERSON'));
+  assert.equal(s.verify(e.episode, later.verdicts, later.releases).state, 'blocked');
+});

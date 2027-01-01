@@ -6,16 +6,17 @@
  */
 import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { digestOf, toUtc } from '../contracts.ts';
+import { digestOf, toUtc, type Sha256Digest } from '../contracts.ts';
 import { INTERFACE_VERSION, type Item } from '../architecture/types.ts';
 import { sampleInput } from '../testing/cases.ts';
+import { json } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, targetOf, type Setup } from '../testing/world.ts';
 import { EXTRACT, type Extract } from './openapi.ts';
 import { programme, type Entry, type Observation } from './programme.ts';
 import { project, publicKeyText, signRecord, type Ledger, type ReceiptRecord, type Report, type Trust } from './qualification.ts';
 import { bundleDigest, callerOf, observe, operationOf, verify, type Bundle, type Step } from './replay.ts';
 
-export type Rehearsed = { operation: string; bundle: Bundle; /** Codes of the calls that must be refused before the read, and the requests they caused. */ refused: string[]; refusedRequests: number; afterRevocation: string; requests: number; writes: number };
+export type Rehearsed = { operation: string; observationDigest: Sha256Digest; bundle: Bundle; /** Codes of the calls that must be refused before the read, and the requests they caused. */ refused: string[]; refusedRequests: number; afterRevocation: string; requests: number; writes: number; failure: { code: string; requests: number } };
 export const plan = (): Entry[] => programme(JSON.parse(readFileSync(EXTRACT, 'utf8')) as Extract);
 
 export async function rehearseOne(e: Entry, o: Observation): Promise<Rehearsed> {
@@ -44,7 +45,13 @@ export async function rehearseOne(e: Entry, o: Observation): Promise<Rehearsed> 
   const last = await after(op.id, input);
   const denied = callerOf(isHost ? w.hostReader(base).reader : w.connect(base).connector);
   for (const f of foreign) { const a = await denied(op.id, f); refused.push(a.seen.ok ? 'OK' : String(a.seen.code)); }
-  return { operation: op.id, bundle, refused, refusedRequests: w.mock.sent.length - requests, afterRevocation: String(last.seen.code), requests, writes: w.mock.writes.length };
+  const refusedRequests = w.mock.sent.length - requests;
+  w.mock.fault = () => json({}, 503);
+  const failureReader = exact ? w.approve(profile, op.id, input).connector : isHost ? w.hostReader(base).reader : w.connect(base).connector;
+  const beforeFailure = w.mock.sent.length;
+  const failure = await callerOf(failureReader)(op.id, input);
+  return { operation: op.id, observationDigest: digestOf(o), bundle, refused, refusedRequests, afterRevocation: String(last.seen.code), requests, writes: w.mock.writes.length,
+    failure: { code: failure.seen.ok ? 'OK' : String(failure.seen.code), requests: w.mock.sent.length - beforeFailure } };
 }
 
 /** Synthetic people with keys of their own, and one signed record for each step. Signed for `fixture`, so the published ledger refuses them. */
@@ -69,9 +76,42 @@ export async function rehearse(wanted: readonly string[] = []): Promise<{ done: 
   return { done, report: project(ledger, trust, { mode: 'fixture' }) };
 }
 
+/** Stable, shareable rows. The synthetic replay bundles and their signed receipts stay out of this report. */
+export function offlineMatrix(entries: readonly Entry[], done: readonly Rehearsed[]) {
+  const rows = [...entries].sort((a, b) => a.operation < b.operation ? -1 : 1).map((e) => {
+    const runs = done.filter((r) => r.operation === e.operation);
+    const expectedSteps = new Map(e.observations.map((observation) => [digestOf(observation), observation.steps.length]));
+    const expected = [...expectedSteps.keys()].sort();
+    const replayed = runs.map((r) => r.observationDigest).sort();
+    const complete = expected.length === replayed.length && expected.every((key, index) => key === replayed[index])
+      && runs.every((r) => r.bundle.synthetic && r.bundle.operationDigest === e.operationDigest && r.bundle.interfaceVersion === INTERFACE_VERSION);
+    const authorized = runs.filter((r) => r.bundle.seen.length === expectedSteps.get(r.observationDigest) && r.bundle.seen.every((s) => s.ok)
+      && r.requests > 0 && r.requests === r.bundle.exchanges.length && r.requests <= r.bundle.seen.length).length;
+    const refused = runs.reduce((n, r) => n + r.refused.length + 1, 0);
+    const refusalRequests = runs.reduce((n, r) => n + r.refusedRequests, 0);
+    const writes = runs.reduce((n, r) => n + r.writes, 0);
+    const failures = runs.filter((r) => r.failure.code === 'PROVIDER_UNAVAILABLE' && r.failure.requests === 1).length;
+    const safeRefusals = runs.every((r) => r.refused.length >= 2 && r.refused.every((c) => ['NOT_AVAILABLE', 'INPUT_INVALID'].includes(c)) && ['AUTHORITY_ENDED', 'NOT_AVAILABLE'].includes(r.afterRevocation));
+    const passed = complete && authorized === runs.length && failures === runs.length && writes === 0 && refusalRequests === 0 && safeRefusals;
+    return { operation: e.operation, surface: e.audience, operationDigest: e.operationDigest, toolPin: e.toolPin, expected: e.observations.length,
+      observations: runs.length, authorized, refused, failures, readRequests: runs.reduce((n, r) => n + r.requests, 0), refusalRequests, writes,
+      failureRequests: runs.reduce((n, r) => n + r.failure.requests, 0), state: passed ? 'passed' as const : 'incomplete' as const, live: 'unverified' as const };
+  });
+  const body = { schemaVersion: 'axal.cloudflare.offline-matrix/1' as const, evidence: 'synthetic' as const, interfaceVersion: INTERFACE_VERSION, rows };
+  return { ...body, digest: digestOf(body) };
+}
+
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
-  const { done, report } = await rehearse(process.argv.slice(2));
-  for (const d of done) console.log(`${d.operation}: ${d.bundle.seen.every((s) => s.ok) ? 'read' : 'FAILED'} with ${d.requests} requests, ${d.refused.length} calls refused with ${d.refusedRequests}, after the end ${d.afterRevocation}, replay equal${d.bundle.seen.some((s) => s.code === 'NO_SECOND_PAGE') ? ', NO SECOND PAGE' : ''}`);
-  console.log(`\nSYNTHETIC. ${report.counts.all.qualified} of ${new Set(done.map((d) => d.operation)).size} went through every step against the mock. This qualifies nothing: no client and no model was involved, and the published state is in docs/qualification-matrix.md.`);
-  if (done.some((d) => d.refusedRequests > 0 || d.writes > 0 || d.refused.includes('OK'))) process.exitCode = 1;
+  const args = process.argv.slice(2);
+  const asMatrix = args[0] === '--matrix';
+  const { done, report } = await rehearse(asMatrix ? args.slice(1) : args);
+  if (asMatrix) {
+    const matrix = offlineMatrix(plan(), done);
+    console.log(JSON.stringify(matrix, null, 2));
+    if (matrix.rows.some((row) => row.state !== 'passed')) process.exitCode = 1;
+  } else {
+    for (const d of done) console.log(`${d.operation}: ${d.bundle.seen.every((s) => s.ok) ? 'read' : 'FAILED'} with ${d.requests} requests, ${d.refused.length} calls refused with ${d.refusedRequests}, after the end ${d.afterRevocation}, replay equal${d.bundle.seen.some((s) => s.code === 'NO_SECOND_PAGE') ? ', NO SECOND PAGE' : ''}`);
+    console.log(`\nSYNTHETIC. ${report.counts.all.qualified} of ${new Set(done.map((d) => d.operation)).size} went through every step against the mock. This qualifies nothing: no client and no model was involved, and the published state is in docs/qualification-matrix.md.`);
+    if (done.some((d) => d.refusedRequests > 0 || d.writes > 0 || d.refused.includes('OK') || d.failure.code !== 'PROVIDER_UNAVAILABLE')) process.exitCode = 1;
+  }
 }
