@@ -165,6 +165,10 @@ test('the lists are fixed before the labels, and other labels change the score o
   for (const table of [profileTable(rows), profileTable(free)]) for (const line of table.split('\n')) assert.ok(guide.includes(line), `docs/mcp.md needs this line:\n${line}`);
   assert.ok([...rows, ...free].every((r) => r.first >= r.before && r.worse.length === 0), 'no question loses its tool against the first page of the whole list');
   assert.ok(selection.chosen.every((c) => c.lists.every((l) => l.bytes.every((b) => b <= c.maxBytes))));
+  const altered = structuredClone(mine);
+  altered.chosen[0]!.lists[0]!.bytes[0]! += 1;
+  assert.throws(() => score(altered, right), /does not match the fixed catalogue evidence/);
+  assert.ok(mine.chosen.every((c) => c.lists.every((l) => /^sha256:/.test(l.catalogueDigest))));
   // Every label now belongs to another question.
   const shuffled = right.map((w, i) => ({ ...w, any: right[(i + 37) % right.length]?.any ?? [] })), again = await choose(texts.slice(0, 12), undefined, [['none', false]]);
   assert.ok(score(mine, shuffled).every((r, i) => r.first < (rows[i]?.first ?? 0)));

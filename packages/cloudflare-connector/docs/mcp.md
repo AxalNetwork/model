@@ -241,30 +241,31 @@ can miss one. How often the right tool was on the first page, for the 76 questio
 
 | Limit, output schemas | Right tool on the first page: whole list | Chosen list | Worst group | On any page | Whole list kept | Tools on the first page, mean | First page, bytes, mean | Largest answer, bytes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8,000, none | 22 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 7.9 | 5,295 | 7,988 |
-| 16,000, none | 44 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 11.3 | 7,700 | 15,969 |
-| 8,000, short | 8 of 76 | 74 of 76 | platform, 15 of 16 | 75 | 1 | 4.9 | 6,648 | 7,987 |
-| 16,000, short | 20 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 7.6 | 10,551 | 15,997 |
-| 8,000, full | 6 of 76 | 73 of 76 | workers, 22 of 24 | 74 | 1 | 3.8 | 7,035 | 7,987 |
-| 16,000, full | 12 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 6.1 | 12,198 | 15,947 |
+| 8,000, none | 22 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 7.9 | 5,259 | 7,988 |
+| 16,000, none | 44 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 11.3 | 7,663 | 15,969 |
+| 8,000, short | 8 of 76 | 74 of 76 | platform, 15 of 16 | 75 | 1 | 4.9 | 6,611 | 7,950 |
+| 16,000, short | 20 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 7.6 | 10,514 | 15,960 |
+| 8,000, full | 6 of 76 | 73 of 76 | workers, 22 of 24 | 74 | 1 | 3.8 | 6,998 | 7,950 |
+| 16,000, full | 12 of 76 | 75 of 76 | platform, 15 of 16 | 76 | 1 | 6.1 | 12,161 | 15,910 |
 
 These questions name products much as the registry does, so they flatter any comparison of words. For 24 requests in freer words
 (`testing/unseen-requests.json`), written after the rules and before the first run, it is weaker. Four have no read that answers them:
 
 | Limit, output schemas | Right tool on the first page: whole list | Chosen list | Worst group | On any page | Whole list kept | Tools on the first page, mean | First page, bytes, mean | Largest answer, bytes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 8,000, none | 7 of 20 | 12 of 20 | all, 12 of 20 | 19 | 12 | 9.1 | 6,037 | 7,988 |
-| 16,000, none | 13 of 20 | 15 of 20 | all, 15 of 20 | 19 | 12 | 15.7 | 10,872 | 15,969 |
-| 8,000, short | 1 of 20 | 7 of 20 | all, 7 of 20 | 19 | 12 | 4.7 | 6,367 | 7,849 |
-| 16,000, short | 6 of 20 | 11 of 20 | all, 11 of 20 | 19 | 12 | 8.5 | 11,900 | 15,825 |
-| 8,000, full | 1 of 20 | 7 of 20 | all, 7 of 20 | 19 | 12 | 3.9 | 7,172 | 7,969 |
-| 16,000, full | 3 of 20 | 9 of 20 | all, 9 of 20 | 19 | 12 | 6.1 | 12,349 | 15,604 |
+| 8,000, none | 7 of 20 | 12 of 20 | all, 12 of 20 | 19 | 12 | 9.1 | 6,023 | 7,988 |
+| 16,000, none | 13 of 20 | 15 of 20 | all, 15 of 20 | 19 | 12 | 15.7 | 10,857 | 15,969 |
+| 8,000, short | 1 of 20 | 7 of 20 | all, 7 of 20 | 19 | 12 | 4.7 | 6,353 | 7,849 |
+| 16,000, short | 6 of 20 | 11 of 20 | all, 11 of 20 | 19 | 12 | 8.5 | 11,885 | 15,825 |
+| 8,000, full | 1 of 20 | 7 of 20 | all, 7 of 20 | 19 | 12 | 3.9 | 7,157 | 7,932 |
+| 16,000, full | 3 of 20 | 9 of 20 | all, 9 of 20 | 19 | 12 | 6.1 | 12,334 | 15,604 |
 
 - With `outputSchemas: false` and 8 kB, 12 of these 20 kept the whole list, because no word named a tool.
 - One of the 20 lost its tool: "Which domains does this company own at the provider?" got the domains of Workers and not the zones.
 - No question lost a tool that was on the first page before.
-- The lists were fixed with a digest before the program read the labels. Other labels change the score and not one list.
-- **A tool that is visible is not yet a right choice.** Which tool a model then picks, and whether it refuses correctly, needs a model and was not measured.
+- Each discovery response was measured with the same request ID in both arms. The selector fixed the catalogues and bytes before scoring.
+- At 8 kB without output schemas, the first lexical candidate matched 55 of 75 attempts across 76 public questions and 6 of 8 attempts across 20 free-word questions. Twelve of the free-word questions used the full-list fallback. These are rankings from registry text and are separate from client or model tool choice.
+- The average selected first page for the public questions was 5,259 UTF-8 bytes, roughly 1,315 to 1,753 tokens using the byte-based estimate. Actual token counts depend on the client's tokenizer and chat template.
 
 ```bash
 node packages/cloudflare-connector/tools/profile-bench.ts
@@ -303,9 +304,56 @@ With the clients installed, repeat it like this. Nothing is downloaded, and each
 node packages/cloudflare-connector/tools/client-check.ts --sdk <folder> --mcp-python <python> --codex <file> --claude <file>
 ```
 
+## Independent client evaluation
+
+Run the public fixtures first to verify the client and the recorder. These runs exercise the same synthetic
+connector over protocol or function calls.
+
+```bash
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test \
+  "packages/cloudflare-connector/mcp/*.test.ts" packages/cloudflare-connector/testing/second-project.test.ts
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts \
+  packages/cloudflare-connector/tools/discovery-bench.ts
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts \
+  packages/cloudflare-connector/tools/stdio-bench.ts
+```
+
+For a sealed discovery evaluation, have a reviewer prepare an array of prompt strings and keep the outcome file
+in a separate filesystem scope. Run the selector with access only to the prompts, the synthetic server and the
+repository code. The resulting file records each page's names and bytes, the catalogue digest and the lexical
+candidate. Give the frozen artifact to the reviewer after selection.
+
+```bash
+node --import ./test/support/offline.ts packages/cloudflare-connector/tools/profile-bench.ts \
+  --choose prompts.json selection.json
+node --import ./test/support/offline.ts packages/cloudflare-connector/tools/profile-bench.ts \
+  --score selection.json outcomes.json
+```
+
+The scorer takes outcome records in prompt order. Each record has an `id`, a `family` and an `any` array of acceptable
+MCP tool names. Use an empty array when the process has no authorized tool for that question. The scorer reports
+catalogue and first-page visibility, lexical top-candidate hits and cases where the approved catalogue lacks a tool.
+Give only the actual client transcript to the language-model scorer for tool choice, target choice and refusal.
+
+For a real-client evaluation, use these same mock accounts and follow the separate
+[client evaluation protocol](../../../eval/connector/PROTOCOL.md) after the owner has approved the required runtime.
+Record client version, model, tokenizer, quantization, hardware, context limit and negotiated MCP version. Replay
+the same frozen prompts with the full grant and the reduced grant, then compare the unpaged list, 8 kB and 16 kB
+paging, a first-page-only client and an intent profile. Use the same supported schema shape in paired runs.
+
+- For Claude Code, record which tools actually arrived on its first page and use a tailored host profile for a client
+  that stops there. For Codex, record every page and the handling of an invalid cursor. For a local MCP agent, compare
+  the advertised input schemas with its local function definitions and capture token counts from its actual tokenizer.
+- Keep labels, expected calls and the scorer out of the client's workspace and available tools. Freeze the denominator
+  before the first run. Count timeouts, missing logs and malformed calls alongside tool, target, unauthorized call
+  and refusal outcomes.
+- Report first-page recall and model accuracy separately. Include input and output tokens from the client, the exact
+  wire bytes, peak buffered replies and bytes, throughput and request latency. The public fixtures supply regression
+  evidence. The 98% correct tool and target gate and the 95% configuration gate require a separately reviewed model run.
+
 ## Slow clients
 
-A client that reads slowly, or not at all, makes calls wait. It cannot fill the memory of the server.
+Output pressure pauses work before the configured byte and reply budgets fill. The budgets include replies still in the stream's write buffer.
 
 | Setting | Default | Limit for |
 | --- | --- | --- |
@@ -320,19 +368,30 @@ A client that reads slowly, or not at all, makes calls wait. It cannot fill the 
 - A call starts only when its largest possible reply has room. Otherwise it waits, and its grant is checked when it starts.
 - While calls wait, the server goes on reading up to `maxWaiting` messages, so it sees a cancellation. After that it stops
   reading, and the pipe holds the client back. A client that writes without ever reading then stops too.
-- `notifications/cancelled` stops a call that runs, removes one that waits, and takes back a reply that is not written yet.
-- A result over `maxMessageBytes` becomes `RESULT_TOO_LARGE`, and a tool list becomes error `-32603` with
-  `RESPONSE_TOO_LARGE`. Nothing is cut, and the read is not made again.
-- A reply that cannot be delivered is lost. The read is in the audit log, and an approval for one use is used up.
-- When the input ends, what the client sent before is still answered, within `closeMs`. When the output breaks, all work
-  stops at once.
+- Cancellation stops a running call, removes a waiting call or drops a reply that is still in the server queue. A reply
+  already written to the stream keeps its request ID reserved until the write completes. An adapter that ignores
+  abort has a bounded period to settle its audit before the session frees the slot.
+- The server measures UTF-8 bytes before serializing a result. An oversized result receives `RESULT_TOO_LARGE`.
+  Oversized discovery receives a typed size error, with the smaller of the configured page and message limits
+  applied when paging is enabled. Every emitted tool has its complete selected schema.
+- Clean EOF lets admitted work finish within `closeMs`. A broken input or output stops admitting work and aborts
+  active calls. Reconnect with a new session and list from the first page. Uncertain outcomes remain covered by
+  the original audit and budget entries.
+- Invalid UTF-8 receives a parse error. Later valid lines can still proceed.
 - A reply that is ready stays valid when the grant ends before the client takes it. It was allowed when it was read.
 - `serveStdio` returns the number of replies, those not delivered, and the highest values it reached.
 
-**To go back:** `maxBufferedReplies: 1_000_000` with `maxBufferedBytes: 2 ** 40` takes the limits away. Do that only for a
-client that you trust to read.
+To return to the default catalogue, restart without `profile.choice`. Keep the transport bounds in place
+and restart discovery without a cursor.
 
 ### Measured with the mock
+
+In a Node 22.24.0 synthetic run, a stalled client took all 200 replies after resuming. The bounded writer held at
+most 64 replies and 5,195,702 bytes. The immediate-write comparison held 200 replies and 16,236,690 bytes.
+Median time from the start of the workload to receipt was about 8.0 seconds with the bound and 9.6 seconds in the
+immediate-write comparison. The run deliberately pauses the client, so these times include the pause.
+Cloudflare receives no requests from the discovery workload.
+
 
 Node 22.24, on one computer. "Before" wrote each reply at once and refused everything over 8 requests at a time. Held means
 queued, or written and not taken.

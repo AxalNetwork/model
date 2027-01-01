@@ -5,6 +5,7 @@ import { PassThrough, Writable } from 'node:stream';
 import test from 'node:test';
 import type { Connector } from '../index.ts';
 import { ConnectorWorld } from '../testing/world.ts';
+import { jsonBytes } from './json-size.ts';
 import { serveStdio, type StdioOptions, type StdioReport } from './stdio.ts';
 
 type Rpc = { id?: unknown; result?: any; error?: { code: number; message: string; data?: any } };
@@ -33,7 +34,7 @@ const SMALL = { maxMessageBytes: 8192, maxBufferedBytes: 40_000, maxBufferedRepl
 const open = (connector: Connector, client: Writable, more: Partial<StdioOptions> = {}) => { const input = new PassThrough({ highWaterMark: 1 << 24 }); return { input, done: serveStdio(connector, { input, output: client, ...SMALL, ...more }) }; };
 const within = (r: StdioReport, o = SMALL): void => { assert.ok(r.peakBufferedBytes <= o.maxBufferedBytes && r.peakBufferedReplies <= o.maxBufferedReplies && r.peakWaiting <= o.maxWaiting, JSON.stringify(r)); };
 /** Nothing of the server stays behind on the streams. */
-const clean = (client: Writable): void => { for (const event of ['drain', 'error', 'close']) assert.equal(client.listenerCount(event), 0, event); };
+const clean = (client: Writable): void => { for (const event of ['drain', 'error', 'close', 'finish']) assert.equal(client.listenerCount(event), 0, event); };
 
 test('a client that stops reading stops the work, and gets every reply once when it goes on', async () => {
   const w = new ConnectorWorld(), client = new Client(), { input, done } = open(w.connect().connector, client);
@@ -203,6 +204,35 @@ test('an id is refused while it runs, waits or has a reply that nobody took', as
   assert.equal(w.mock.sent.length, 3);
 });
 
+test('an id stays in use until the stream completes the write', async () => {
+  const w = new ConnectorWorld(), client = new Client(), { input, done } = open(w.connect().connector, client);
+  try {
+    input.write(workers('pending'));
+    await turns(40);
+    assert.ok(client.writableLength > 0);
+    input.write(workers('pending'));
+    await turns(40);
+    assert.equal(w.mock.sent.length, 1);
+    client.read();
+    while (count(client.raw) < 2) await turns(1);
+    input.write(workers('pending'));
+    while (count(client.raw) < 3) await turns(1);
+    assert.deepEqual(lines(client.raw).map((reply) => reply.error?.code ?? 0), [0, -32600, 0]);
+    assert.equal(w.mock.sent.length, 2);
+  } finally { client.read(); input.end(); await done; }
+});
+
+test('ill-formed UTF-8 is refused before dispatch and the next line still works', async () => {
+  const w = new ConnectorWorld(), client = new Client(); client.read();
+  const { input, done } = open(w.connect().connector, client);
+  const buffer = Buffer.from(workers('broken-id'));
+  buffer[buffer.indexOf('broken-id')] = 0xff;
+  input.end(Buffer.concat([buffer, Buffer.from(workers('valid'))]));
+  await done;
+  assert.deepEqual(lines(client.raw).map((r) => [r.id, r.error?.code]), [[undefined, -32700], ['valid', undefined]]);
+  assert.equal(w.mock.sent.length, 1);
+});
+
 test('a call that waits is decided when it starts: a grant withdrawn meanwhile sends nothing', async () => {
   const w = new ConnectorWorld(), client = new Client(), { connector, grant } = w.connect(), { input, done } = open(connector, client);
   input.write(Array.from({ length: 12 }, (_, i) => workers(i)).join('')); await turns(100);
@@ -267,6 +297,30 @@ test('when the client goes away, everything ends soon, and the audit has each ca
   } finally { process.off('unhandledRejection', note); }
 });
 
+test('a broken input wakes a paused reader and prevents queued calls from starting', { timeout: 5000 }, async () => {
+  const w = new ConnectorWorld(), client = new Client(), { input, done } = open(w.connect().connector, client, { maxWaiting: 1, maxBufferedReplies: 1 });
+  input.write(workers(1) + workers(2) + workers(3));
+  await turns(40);
+  assert.equal(w.mock.sent.length, 1);
+  input.destroy(new Error('synthetic input disconnect'));
+  const r = await done;
+  assert.equal(w.mock.sent.length, 1);
+  assert.equal(r.replies, 0);
+  assert.ok(r.undelivered >= 1);
+  client.destroy(new Error('late disconnect'));
+  await turns();
+  clean(client);
+});
+
+test('wire sizing accounts exactly for long strings, quoting and nested data', () => {
+  const value = { 'é"\n': ['\n"\u0000😀'.repeat(2048), '\ud800\ud800x\udfff'.repeat(4096), NaN, undefined, { '日本': 'ok' }], absent: undefined };
+  assert.equal(jsonBytes(value), Buffer.byteLength(JSON.stringify(value)));
+  assert.ok(jsonBytes(value, 4096) > 4096);
+  const cyclic: Record<string, unknown> = {};
+  cyclic.loop = cyclic;
+  assert.throws(() => jsonBytes(cyclic), TypeError);
+});
+
 test('a script that sends all it wants and closes gets every answer', async () => {
   const w = new ConnectorWorld(), client = new Client(); client.read();
   const { input, done } = open(w.connect().connector, client, { maxMessageBytes: 200_000, maxBufferedBytes: 400_000, closeMs: 5000 });
@@ -284,6 +338,15 @@ test('ready work does not hide a cancellation', async () => {
   for (let i = 0, before = w.mock.sent.length; i < 100; i += 1) { await turns(1); assert.ok(w.mock.sent.length <= before + 1, 'one call starts in one turn'); before = w.mock.sent.length; }
   input.end(); await done;
   assert.deepEqual([w.mock.sent.length, lines(client.raw).length], [28, 28]);
+});
+
+test('an already disconnected client does not need to send input to end the session', { timeout: 5000 }, async () => {
+  const { connector } = new ConnectorWorld().connect(), client = new Client();
+  client.destroy();
+  const { input, done } = open(connector, client);
+  assert.equal((await done).replies, 0);
+  assert.equal(input.destroyed, true);
+  clean(client);
 });
 
 test('a client that is gone from the start, and limits without sense', async () => {

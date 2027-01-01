@@ -75,6 +75,15 @@ test('the limit covers the whole response at every size, also with a long reques
   }
 });
 
+test('explicit paging fits the smaller of the page and message limits', async () => {
+  const w = new ConnectorWorld(), { connector } = w.connect();
+  const session = new McpSession(connector, { discovery: { clock: w.clock, maxBytes: 8000 }, maxMessageBytes: 4096 });
+  const result = await session.text({ jsonrpc: '2.0', id: 17, method: 'tools/list', params: { _meta: META } });
+  assert.ok(result && Buffer.byteLength(result) <= 4096);
+  const page = JSON.parse(result) as { result?: { tools: unknown[]; nextCursor: string } };
+  assert.ok(page.result?.nextCursor && page.result.tools.length);
+});
+
 test('a page can be asked for twice, and gives the same tools', async () => {
   const w = new ConnectorWorld(), s = session(w, w.connect().connector);
   const { nextCursor } = (await list(s)).result;

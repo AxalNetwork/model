@@ -131,13 +131,52 @@ test('a call that waited too long sends nothing, and a cancelled one is not answ
   assert.deepEqual([(await served).undelivered, w.mock.sent.length], [0, 3], 'the one before, the one that hung, and the last one');
 });
 
-test('a waiting call is answered in its own time, also while the one before it does not stop', async () => {
-  const w = new ConnectorWorld(), { connector } = w.connect(), stuck: Connector = { ...connector, invoke: () => new Promise(() => {}) };
-  const input = new PassThrough(), output = new PassThrough(), order: number[] = [];
-  output.on('data', (d) => { for (const l of String(d).split('\n').filter(Boolean)) order.push(Number((JSON.parse(l) as Rpc).id)); });
-  const served = serveStdio(stuck, { input, output, maxInFlight: 1, callMs: 100 });
-  for (const id of [1, 2, 3]) input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { ...LIST, _meta: META } })}\n`);
-  while (order.length < 3) await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(order, [2, 3, 1], 'the first one gets a little longer for its audit entry');
-  input.end(); await served;
+test('cancellation frees a slot even if an adapter ignores abort', { timeout: 5000 }, async () => {
+  const { connector } = new ConnectorWorld().connect();
+  let start!: () => void;
+  const started = new Promise<void>((resolve) => { start = resolve; });
+  let first = true;
+  const stuck: Connector = { ...connector, invoke: (...args) => {
+    if (!first) return connector.invoke(...args);
+    first = false;
+    start();
+    return new Promise(() => {});
+  } };
+  const session = new McpSession(stuck, { maxInFlight: 1, callMs: 30_000 });
+  const call = session.handle({ jsonrpc: '2.0', id: 21, method: 'tools/call', params: { ...LIST, _meta: META } });
+  await started;
+  await session.handle({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 21 } });
+  assert.equal(await call, null);
+  const next = await ask(session, 'tools/call', LIST);
+  assert.equal(next.result.isError, false);
+  session.close();
+});
+
+test('a waiting call is answered in its own time, also while the one before it does not stop', { timeout: 5000 }, async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const w = new ConnectorWorld(), { connector } = w.connect();
+  let started!: () => void;
+  const firstStarted = new Promise<void>((resolve) => { started = resolve; });
+  let calls = 0;
+  const stuck: Connector = { ...connector, invoke: () => { calls += 1; started(); return new Promise(() => {}); } };
+  const input = new PassThrough(), output = new PassThrough(), replies: Rpc[] = [];
+  output.on('data', (d) => { for (const l of String(d).split('\n').filter(Boolean)) replies.push(JSON.parse(l) as Rpc); });
+  const callMs = 10_000;
+  const served = serveStdio(stuck, { input, output, maxInFlight: 1, callMs });
+  const send = (id: number): void => { input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/call', params: { ...LIST, _meta: META } })}\n`); };
+  const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+  try {
+    send(1);
+    await firstStarted;
+    send(2); send(3);
+    await turn();
+    t.mock.timers.tick(callMs);
+    await turn();
+    assert.deepEqual(replies.map((reply) => reply.id), [2, 3], 'both waiting calls expire while the first call can still write its audit');
+    t.mock.timers.tick(200);
+    await turn();
+    assert.deepEqual(replies.map((reply) => reply.id), [2, 3, 1]);
+    assert.ok(replies.every((reply) => JSON.parse(reply.result.content[0].text).code === 'TIMEOUT'));
+    assert.equal(calls, 1);
+  } finally { t.mock.timers.reset(); input.end(); await served; }
 });

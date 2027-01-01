@@ -40,11 +40,13 @@ export class ToolLists {
   readonly #choice: ToolChoice;
   readonly #limits: DiscoveryLimits | undefined;
   readonly #maxToolBytes: number;
+  readonly #maxPageBytes: number;
   /** A key of its own for each session. A cursor of another session, or from before a restart, does not open. */
   readonly #box = new SealedBox<Position>(randomBytes(32), 'tool list');
-  constructor(connector: Connector, choice: ToolChoice, limits?: DiscoveryLimits, maxToolBytes = Infinity) {
+  constructor(connector: Connector, choice: ToolChoice, limits?: DiscoveryLimits, maxToolBytes = Infinity, maxMessageBytes = Infinity) {
     if (limits && !(typeof limits.clock?.nowMs === 'function' && whole(limits.maxTools, 1, 1000) && whole(limits.maxBytes, 1024, 16 * 1024 * 1024) && whole(limits.ttlMs, 1000, 3_600_000))) throw new AxalError('DISCOVERY_INVALID', 'the limits need a clock, 1 to 1,000 tools, 1 kB to 16 MB, and one second to one hour');
     this.#connector = connector; this.#choice = choice; this.#limits = limits; this.#maxToolBytes = maxToolBytes;
+    this.#maxPageBytes = Math.min(limits?.maxBytes ?? Infinity, maxMessageBytes);
   }
 
   /** `wrap` makes the whole response from a page, so that the limit covers what is really sent. */
@@ -72,7 +74,7 @@ export class ToolLists {
       const next = tools[from + count];
       return { tools: tools.slice(from, from + count), digest, nextCursor: next ? this.#box.seal({ next: next.name, expiresAt }, context) : null };
     };
-    const maxBytes = limits.maxBytes ?? Infinity;
+    const maxBytes = this.#maxPageBytes;
     const most = Math.min(limits.maxTools ?? Infinity, tools.length - from);
     // Everything around the tools, with the longest cursor that this list can have. Then the tools are added up.
     const longest = tools.reduce((a, b) => (b.name.length > a.length ? b.name : a), '');

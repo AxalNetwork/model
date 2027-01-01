@@ -49,21 +49,28 @@ export type Cost = {
   afterChange: number;
   msMean: number;
 };
-type Page = { names: string[]; bytes: number; ms: number };
-type Rpc = { result?: { tools: { name: string }[]; nextCursor?: string }; error?: unknown };
+type Page = { names: string[]; bytes: number; ms: number; catalogueDigest: string };
+type Rpc = { result?: { tools: { name: string }[]; nextCursor?: string; _meta: Record<string, string> }; error?: { code: number; data?: { code?: string } } };
 
 export async function pagesOf(connector: Connector, options: McpOptions, change?: () => void): Promise<{ pages: Page[]; requests: number }> {
   const session = new McpSession(connector, options);
-  let pages: Page[] = [], requests = 0, cursor: string | undefined;
+  let pages: Page[] = [], requests = 0, cursor: string | undefined, restarted = false;
+  const cursors = new Set<string>();
   const start = performance.now();
   for (;;) {
     const answer = await session.handle({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { ...(cursor ? { cursor } : {}), _meta: META } }) as Rpc;
     requests += 1;
-    if (!answer.result) { if (cursor === undefined) throw new Error(JSON.stringify(answer.error)); pages = []; cursor = undefined; continue; }
-    pages.push({ names: answer.result.tools.map((t) => t.name), bytes: Buffer.byteLength(JSON.stringify(answer)), ms: performance.now() - start });
+    if (!answer.result) {
+      if (cursor === undefined || restarted || answer.error?.data?.code !== 'CURSOR_INVALID') throw new Error(JSON.stringify(answer.error));
+      restarted = true; pages = []; cursor = undefined; cursors.clear(); continue;
+    }
+    pages.push({ names: answer.result.tools.map((t) => t.name), bytes: Buffer.byteLength(JSON.stringify(answer)), ms: performance.now() - start, catalogueDigest: String(answer.result._meta['vc.axal/toolsDigest']) });
+    if (pages.length > 1 && pages[0]?.catalogueDigest !== pages.at(-1)?.catalogueDigest) throw new Error('the catalogue digest changed between pages');
     if (requests === 1) change?.();
     cursor = answer.result.nextCursor;
     if (cursor === undefined) return { pages, requests };
+    if (cursors.has(cursor)) throw new Error('the server repeated a discovery cursor');
+    cursors.add(cursor);
   }
 }
 const mean = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
