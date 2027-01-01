@@ -2,7 +2,7 @@
   "manifestVersion": "1.0.0",
   "id": "local-recovery-2026-12",
   "scope": "Local recovery with synthetic data. It says nothing about StudioOS production.",
-  "targets": { "state": "owner_decision_pending", "haltMs": null, "restoreMs": null, "maxLostRecords": null },
+  "targets": { "state": "owner_decision_pending", "detectMs": null, "haltMs": null, "restoreMs": null, "verifyMs": null, "maxLostRecords": null },
   "scenarios": [
     { "id": "clean-install", "expected": "A fresh clone installs without a network, validates, and starts empty and unhalted.", "authority": "Operator", "measures": [] },
     { "id": "emergency-stop", "expected": "A running writer cannot write after the halt, remote sending stops, and earlier approvals restart nothing.", "authority": "Anyone may halt. A human approver lifts it", "measures": ["haltMs", "lostRecords"] },
@@ -20,6 +20,7 @@
     { "id": "interrupted-call", "expected": "A process is killed during a paid tool call. Money for an unsent call comes back once. A call that may have happened stays held and does not run again.", "authority": "A human approver settles the unknown effect and its charge", "measures": ["restoreMs", "lostRecords"] },
     { "id": "interrupted-model-run", "expected": "The program of a first model run is killed while the model answers. The run gets one signed receipt, what may have happened stays unknown, and the approval cannot be used again. The memory stays taken until a person confirms that the runtime ended.", "authority": "The operator confirms the end of the runtime. An approver signs a new run", "measures": ["lostRecords"] },
     { "id": "evidence-quarantine", "expected": "A changed receipt is quarantined. An expired one is unreadable, then deleted.", "authority": "Evidence custodian", "measures": ["lostRecords"] },
-    { "id": "backup-retention", "expected": "Backups that are too old, unreadable or hold a revoked record are listed and deleted. The remaining one restores.", "authority": "Rights owner approves deletion", "measures": ["lostRecords"] }
+    { "id": "backup-retention", "expected": "Backups that are too old, unreadable or hold a revoked record are listed and deleted. The remaining one restores.", "authority": "Rights owner approves deletion", "measures": ["lostRecords"] },
+    { "id": "pilot-support", "expected": "A stale answer triggers suspension. The simulated second operator restores the known copy, confirms withdrawals and repeats a cited smoke question. Human release stays pending.", "authority": "The operator suspends. Independent reviewers and the service owner approve release", "measures": ["detectMs", "haltMs", "restoreMs", "verifyMs", "lostRecords"] }
   ]
 }
