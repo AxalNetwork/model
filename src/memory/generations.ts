@@ -81,7 +81,7 @@ export class GenerationStore {
         this.#approve(g.manifest, g.decision, 'then');
         // An active generation may hold a source withdrawn since. The read gate hides those lessons. A fallback may not.
         const bundles = this.#verify(g, ledger, { withdrawn: status === 'ok' ? 'hide' : 'refuse' });
-        return { status, generation: id, lessons: selectLessons(bundles, { ...q, now: nowUtc(this.#o.clock) }, this.#o.trust, p.ledger) };
+        return { status, generation: id, lessons: selectLessons(bundles, q, this.#o.trust, p.ledger, this.#o.clock) };
       } catch (e) { if (e instanceof AxalError && e.code.startsWith('REVOCATIONS_')) return stopped; }
     }
     return stopped;

@@ -11,3 +11,7 @@ export { Memory, STORES, type MemoryOptions, type Role, type StoreName } from '.
 export { changeStates, symbolDigests, type ChangeFacts, type SymbolGraph } from './code-state.ts';
 export { signedMemory, type SignedMemoryOptions } from './signed-memory.ts';
 export { ReviewProofs, signedTrust, withdrawalOf, type Authority, type SignedTrustOptions } from './signed.ts';
+
+export { FeedbackStore, type FeedbackAttempt, type FeedbackOptions } from './feedback.ts';
+export { EMPTY_FEEDBACK, FEEDBACK_VERSION, feedbackLink, feedbackSubject, parseFeedback, type FeedbackEvent, type FeedbackHead, type OutcomeLabel, type Proposal, type Quality } from './feedback-event.ts';
+export type { CandidateManifest, CandidateMaterial, FeedbackMetrics } from './feedback-report.ts';

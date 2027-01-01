@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { digestOf } from '#shared';
 import type { Citation } from '../../retrieval/index.ts';
-import { independentSources, type Rests } from '../independence.ts';
+import { evidenceNovelty, independentSources, type Rests } from '../independence.ts';
 
 const FACT = 'The invented relay stops after five deliveries and parks the message for a person to read.';
 const rest = (id: string, quote: string, passage = quote, over: Partial<Citation> = {}): Rests => ({ passage, citation: { chunkId: `c-${id}`, sourceId: `s-${id}`, lane: 'research', revision: 'r1', locator: { kind: 'lines', start: 1, end: 1 }, quote, chunkDigest: digestOf(passage), rightsKey: 'k', fileDigest: digestOf(['file', id]), ...over } });
@@ -35,4 +35,13 @@ test('texts written apart stay apart, also when they agree or share a few words'
   assert.equal(count(rest('a', 'Limit: five deliveries.'), rest('b', 'five deliveries', 'We counted five deliveries before the relay gave up on the message.')), 2);
   assert.equal(count(rest('a', 'The relay stops after five deliveries, and an operator reads the log on the next morning.'), rest('b', 'The relay stops after five deliveries because the provider charges for each of them.')), 2, 'one shared phrase is no copy');
   assert.equal(count(rest('a', FACT), rest('b', FACT), rest('c', 'After the fifth attempt a message is put aside, so that somebody can look at it.')), 2);
+});
+
+test('paired novelty reports copied passages as shared and keeps unique evidence on either arm', () => {
+  const basis = rest('first', FACT), copy = rest('copy', 'stops after five deliveries and parks the message', `Overview. ${FACT}`);
+  const onlyOne = rest('only-one', 'The upstream sender opens a new connection every minute until the end of the observation.');
+  const onlySeveral = rest('only-several', 'Regional switches retain delivery receipts in separate encrypted storage for thirty days.');
+  assert.deepEqual(evidenceNovelty([basis, onlyOne], [copy, onlySeveral, basis]), {
+    shared: 1, onlyOne: 1, onlySeveral: 1, copiedOrRepeated: { one: 0, several: 1 },
+  });
 });

@@ -80,8 +80,9 @@ export class ExperienceStore {
   decline(id: string, review: Review): void {
     const r = assertRecord(review, { project: this.#o.trust.project, kind: 'Review' });
     this.#db.transaction(() => {
-      const { lesson: l } = this.#one(id, ['staged']);
-      if (r.verdict !== 'rejected' || r.subject.id !== id || r.subject.digest !== l.digest || r.actor.id === l.author || !authentic(this.#o.trust, r)) refuse('REVIEW_NOT_ACCEPTED', 'no independent rejection covers exactly this lesson');
+      const { lesson: l, records } = this.#one(id, ['staged']), writers = writersOf(l, records);
+      if (r.verdict !== 'rejected' || r.subject.id !== id || r.subject.digest !== l.digest || r.authorId !== l.author
+        || writers.has(r.actor.id) || !apart(this.#o.trust, r.actor.id, writers) || !authentic(this.#o.trust, r)) refuse('REVIEW_NOT_ACCEPTED', 'no independent rejection covers exactly this lesson');
       this.#set(id, 'declined', 'DECLINED', r.actor.id);
     });
   }
@@ -140,7 +141,7 @@ export class ExperienceStore {
   }
 
   lookup(q: Omit<Query, 'now'>): Found[] {
-    return selectLessons(this.#load(['verified']), { ...q, now: this.#now() }, this.#o.trust, this.seen());
+    return selectLessons(this.#load(['verified']), q, this.#o.trust, this.seen(), this.#o.clock);
   }
   /** Verified lessons with their evidence, for a generation. Withdrawn, expired or revoked ones are left out. */
   verified(ledger: LedgerEntry[]): Bundle[] {
