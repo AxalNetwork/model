@@ -17,8 +17,9 @@ Plan about two hours for each operator. That is a guess: nobody has measured it.
 ## Before
 
 1. Choose one commit of `main`. Both operators use it. Write down all 40 characters.
-2. Each operator needs Node 22.24 or later (or 24), Python 3 and a new clone. `npm ci --ignore-scripts` needs the
-   network. Everything after it does not, so switch the network off then.
+2. Each operator needs a new clone, Node 22.24.0 or 24.24.0, and a client. The Python demonstration needs
+   Python 3. Prepare the locked npm cache before the run and use `npm ci --offline --ignore-scripts`. If the
+   cache is incomplete, stop at setup so the failed install is not counted as a rehearsal.
 3. Take care that no Cloudflare credential is set on the machine.
 
 ## With each operator
@@ -97,3 +98,15 @@ the exercises. It does not prove that a person gave them, so these still have to
 | An operator fails an exercise | Record it. A second try by the same person does not count, because they have seen the exercise |
 | The two used different commits | The later one needs a new operator on the first commit |
 | Somebody wants to try it on a real account | Not in this rehearsal. That needs its own approval |
+
+## Scripted walkthrough
+
+```sh
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts \
+  packages/cloudflare-connector/tools/rehearse-operators.ts <new-folder>
+```
+
+Role A launches the Python demonstration. Role B sends a scripted stdio read and looks up the kit's command
+help before trying each exercise. Both use separate journals and record cold-read time, then replay their
+receipts. The exercise clocks are synthetic. The pair must remain `incomplete` because neither role is a
+human operator and no witness is supplied. This walkthrough checks the guides and the evidence reader.

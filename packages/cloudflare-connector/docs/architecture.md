@@ -48,12 +48,27 @@ Terraform and Pulumi describe intended state and make changes. They do not repla
 ## Use it
 
 ```ts
-import { createConnector, coreOperations, createRegistry } from '../packages/cloudflare-connector/index.ts';
+import { createConnector, coreOperations, createRegistry } from '@axalnetwork/cloudflare-connector';
 
-const connector = createConnector({ registry: createRegistry(coreOperations), profile, authorization, credentials, budget, rendering, rest, graphql, clock, cursorKey });
+const connector = createConnector({ registry: createRegistry(coreOperations), profile, authorization, credentials, budget, rate, rendering, rest, graphql, clock, cursorKey });
 const answer = await connector.invoke('workers.list', { target: 'main' });
 if (answer.ok) use(answer.data.items); // data, never instructions
 ```
+
+The host provides project identity, a reviewed operation and schema pin set, authorization, a vault, durable
+quota, a rate policy and an audit sink. Give each consumer its own state directories and approved accounts.
+See [ADR 0006](../../../docs/decisions/0006-portable-contracts-and-test-evidence.md) for shared contracts
+ownership and [Integration](integration.md) for the installed second project.
+
+| Consumer | Suitable use | Boundary |
+| --- | --- | --- |
+| A human using ChatGPT and product documentation | Research, interpretation and comparison of public service behavior | Results are advisory. Product permissions, grants and provider observations require the designated owner and host evidence. |
+| Direct library | A service or tool that already has typed configuration and a host policy | The package shares registry and validation. Transport, policy and persistence are provided by the caller. |
+| Thin MCP over stdio | An application exposes reviewed operations to one local principal | The facade preserves schema pins, scope and refusals. Host-only reads stay behind the separate entry point. |
+
+The repository registry produces the [operation reference](operations.md). The [coverage table](coverage.md)
+identifies explicitly gated local procedures and unsupported products. The installed consumer parity test
+compares operation results and denied cases against the repository. Live qualification remains a separate gate.
 
 ## Extend it
 

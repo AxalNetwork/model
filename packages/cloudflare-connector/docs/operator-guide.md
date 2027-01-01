@@ -184,16 +184,51 @@ policy, and the state file gets a new form.
    `CredentialHost` had different limits, take the lower one. The fields are in [Security](security.md#rate).
 2. Pass the policies to `SharedState` or `MemoryRate`, and that state as `rate` to the connector and to
    `CredentialHost`. Remove `requestsPerWindow` and `requestsPerOperation`. A host that still has them does not start.
-3. Stop all processes of the old version, and copy the state file. Wait one window.
+3. Stop all connector processes and confirm the SQLite state is closed and checkpointed. Record the approved
+   artifact digests, configuration, audit head and current authority. The connector uses an audit port with
+   `record(entry)`. `CredentialHost` uses an audit callback. Route both to the same host-owned sink. Copy the closed v3.1 rate database for
+   rollback. Keep the durable quota and audit files in place. Wait through the last applicable rate window
+   and any longer provider pause.
 4. Start one process. It takes over the file with all revocations and revisions. If something was sent in the last window, or
    Cloudflare asked for a pause, it stops with `STATE_IN_USE`, changes nothing and says how long to wait.
-5. Start the others.
+5. Before starting the others, check that quota usage, credential revisions, revocations and the audit prefix
+   survived. From another process, verify that a conflicting policy is refused. Reconcile any unanswered
+   admission as `unknown` before allowing more work. It stays counted.
 
 **Old and new processes cannot share the file.** Version 3 does not know the policy. After the takeover, one that still
 runs or starts again fails and sends nothing.
 
-**To go back,** stop everything, wait one window, install 3.1.0 and restore the copy from step 3. Revoke every token again
-that was revoked since. The quota file stays as it is.
+**To go back**, stop every process and retain the closed 4.0 state for investigation. Take the longest wait
+across the old and new rate windows since the last dispatch and the latest provider pause. A 3.1 copy has
+neither the 4.0 window nor its pause. If the latest dispatch or pause is unknown, keep the host stopped.
+
+1. Verify the approved 3.1 tarballs, the closed 3.1 state copy and the current withdrawal and revision record.
+   Preserve the live quota database and the audit log. Reconcile interrupted admissions and keep the charges
+   that might have reached the provider.
+2. Restore the 3.1 rate database after the quiet period. Before admitting work, replay every token and grant
+   withdrawal and manifest revision advance since the copy. Missing, stale or changed authority evidence
+   leaves the host stopped. The old binary cannot open the migrated v4 file.
+3. Confirm that withdrawn tokens and grants still make zero requests, that quotas and audit history agree,
+   and that every new request has fresh approved authority. If 3.1 cannot enforce the current policy or read
+   the quota file, keep it stopped. Recover with verified v4 state and an owner-reviewed reconciliation.
+
+### Installed 3.1 to 4.0 rehearsal
+
+The audited predecessor is `d4a734066387e557919e7d06918dea1b01734478`, the first-parent predecessor of #228.
+Use a clean detached checkout of that commit, prepare both checkouts with `npm ci --offline`, and from the
+candidate checkout run:
+
+```sh
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts \
+  packages/cloudflare-connector/tools/rehearse-install.ts \
+  --legacy <clean-3.1-checkout> --work <new-directory-outside-the-repository>
+```
+
+This builds actual 3.1.0 and 4.0.0 tarballs and installs them in separate synthetic consumers. Its receipt
+compares busy-window refusal, policy mismatch, restart, retry, cancellation, an interrupted admission, a
+later withdrawal, and the guarded rollback. The provider totals, quota outcomes and audit prefix are checked
+before a separately authorized synthetic task resumes. The duration fields distinguish elapsed time from
+injected rate-window time. Hold on any other binary pair until it has its own rehearsal.
 
 ## Upgrade from 3.0
 
