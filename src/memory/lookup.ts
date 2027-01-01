@@ -1,7 +1,7 @@
-import { AxalError, type ContractRecord } from '#shared';
+import { AxalError, nowUtc, type Clock, type ContractRecord } from '#shared';
 import { ledgerHead, verifyLedger, type LedgerEntry } from '../intake/index.ts';
 import { terms } from '../retrieval/index.ts';
-import { authentic, checkAdmission, checkEvidence, isWithdrawn, type Bundle, type Trust } from './admission.ts';
+import { checkAdmission, checkEvidence, isWithdrawn, type Bundle, type Trust } from './admission.ts';
 import { refuse } from './error.ts';
 import { isNegative, type Lesson } from './lesson.ts';
 
@@ -78,17 +78,19 @@ function usable(b: Bundle, q: Query, ledger: LedgerEntry[], t: Trust): boolean {
 
 const RANK = { high: 2, medium: 1, low: 0 };
 /** Lessons that are verified, in scope and still true of this commit. What was left out, and why, is not said. */
-export function selectLessons(bundles: Iterable<Bundle>, q: Query, t: Trust, seen: Mark): Found[] {
+export function selectLessons(bundles: Iterable<Bundle>, q: Omit<Query, 'now'>, t: Trust, seen: Mark, clock: Clock): Found[] {
   const ledger = readLedger(q.ledger);
   assertLedger(ledger, seen);
   const want = new Set(terms(q.text ?? ''));
   const score = (l: Lesson) => new Set(terms([l.topic, l.title, l.guidance, l.rootCause ?? ''].join(' ')).filter((w) => want.has(w))).size;
-  const found = [...bundles].filter((b) => usable(b, q, ledger, t)).map((b) => ({ b, s: score(b.lesson) })).filter((x) => !want.size || x.s > 0)
+  const firstView = { ...q, now: nowUtc(clock) };
+  const found = [...bundles].filter((b) => usable(b, firstView, ledger, t)).map((b) => ({ b, s: score(b.lesson) })).filter((x) => !want.size || x.s > 0)
     .sort((x, y) => y.s - x.s || RANK[y.b.lesson.confidence] - RANK[x.b.lesson.confidence] || (x.b.lesson.id < y.b.lesson.id ? -1 : 1)).slice(0, q.limit ?? 5);
   // The ledger is read again just before release: a withdrawal during the search still counts.
   const last = readLedger(q.ledger);
   assertLedger(last, markOf(ledger));
-  return found.filter(({ b }) => !isWithdrawn(b.lesson, b.records, last) && authentic(t, b.decision)).map(({ b }) => present(b, q.code));
+  const currentView = { ...q, now: nowUtc(clock) };
+  return found.filter(({ b }) => usable(b, currentView, last, t)).map(({ b }) => present(b, q.code));
 }
 
 function present({ lesson: l, records, review, decision }: Bundle, code: CodeState): Found {
