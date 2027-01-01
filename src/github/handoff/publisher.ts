@@ -31,6 +31,7 @@ function isAlive(owner: string): boolean {
 
 /** One draft for one issue, whatever its content. Two packets can never open two pull requests for it. */
 const keyOf = (repository: string, issue: number): string => digestOf(['handoff', repository, issue]);
+const validDraftId = (id: unknown): id is string => typeof id === 'string' && /^[a-z0-9][a-z0-9._:-]{0,127}$/i.test(id);
 
 /**
  * Prepares packets, and lets a separate publisher turn one into one draft after a person approved exactly
@@ -43,7 +44,7 @@ export class HandoffDesk {
 
   /** Digest of the rules that apply now. The caller puts it into the packet. */
   async rules(issue: number): Promise<{ digest: string; main: ProductState['main'] }> {
-    const state = await this.#o.reader.read(this.#o.config.repository, issue);
+    const state = await this.#readProduct(issue);
     assertReadable(state, this.#o.config, this.#o.clock);
     return { digest: rulesDigestOf(state.rules), main: state.main };
   }
@@ -52,11 +53,14 @@ export class HandoffDesk {
   async prepare(call: { signed: SignedRequest; draft: PacketDraft; evidence: Pick<HandoffBundle, 'receipts' | 'judgment' | 'review'> }): Promise<Prepared> {
     let id: string | null = null;
     try {
-      const bundle = buildPacket(call.draft, call.evidence, this.#o);
+      const { signed, draft, evidence } = structuredClone(call);
+      const bundle = buildPacket(draft, evidence, this.#o);
       id = bundle.packet.id;
       verifyBundle(bundle, this.#o);
-      const state = await this.#o.reader.read(this.#o.config.repository, bundle.packet.issue);
-      this.#authorize(call.signed, bundle, 'handoff.prepare');
+      const receipt = this.#authorize(signed, bundle, 'handoff.prepare');
+      const state = await this.#readProduct(bundle.packet.issue);
+      verifyBundle(bundle, this.#o);
+      this.#requireAuthority(receipt);
       assertAdmissible(bundle.packet, state, this.#o.config, this.#o.clock);
       this.#onlyRepair(bundle.packet, state);
       this.#audit('prepared', id, null, bundle.packet.digest);
@@ -76,9 +80,10 @@ export class HandoffDesk {
       const { packet } = bundle;
       id = packet.id;
       const key = keyOf(packet.repository, packet.issue);
-      const state = await this.#o.reader.read(packet.repository, packet.issue);
-      verifyBundle(bundle, this.#o);
       const receipt = this.#authorize(signed, bundle, 'handoff.publish_mock');
+      const state = await this.#readProduct(packet.issue);
+      verifyBundle(bundle, this.#o);
+      this.#requireAuthority(receipt);
 
       const earlier = this.#db.get('SELECT * FROM handoff_drafts WHERE key = ?', [key]);
       if (earlier) {
@@ -89,19 +94,18 @@ export class HandoffDesk {
         return { ok: true, draftId: String(earlier['draft_id']), replayed: true };
       }
       assertAdmissible(packet, state, this.#o.config, this.#o.clock);
-      const denial = this.#o.engine.recheck(receipt);
-      if (denial) throw new AxalError(denial, 'the authority ended');
       // From here to the call nothing waits, so nothing can change in between inside this process.
       // The id of this one request marks the claim. Whoever settles it later settles exactly this claim and no newer one.
       const claim = signed.request.id;
       const claimed = this.#db.transaction(() => {
         this.#onlyRepair(packet, state);
+        this.#requireAuthority(receipt);
         return this.#db.run("INSERT INTO handoff_drafts (key, packet_id, packet_digest, state, claim, owner, repair_branch) VALUES (?, ?, ?, 'sending', ?, ?, ?) ON CONFLICT DO NOTHING", [key, packet.id, packet.digest, claim, processIdentity(), packet.purpose === 'main_repair' ? packet.branch : null]).changes === 1;
       });
       if (!claimed) refuse('HANDOFF_IN_FLIGHT', 'another process just claimed this issue');
       try {
         const { draftId } = await this.#o.drafts.createDraft({ idempotencyKey: key, repository: packet.repository, branch: packet.branch, base: packet.base, patchDigest: packet.patch.digest, title: renderTitle(packet), body: renderBody(packet) });
-        if (!this.#done(key, claim, draftId)) throw new Error('the claim is gone');
+        if (!validDraftId(draftId) || !this.#done(key, claim, draftId)) throw new Error('the draft was not confirmed');
         this.#audit('published', id, null, packet.digest);
         return { ok: true, draftId, replayed: false };
       } catch {
@@ -124,6 +128,7 @@ export class HandoffDesk {
     const claim = row['claim'] === null ? null : String(row['claim']);
     let found: { draftId: string } | null;
     try { found = await this.#o.drafts.find(key); } catch { return { state: 'unknown' }; }
+    if (found !== null && !validDraftId(found?.draftId)) return { state: 'unknown' };
     // Somebody else may have settled it while we looked, and the issue may be claimed again. Then this answer is too old.
     const settled = found ? this.#done(key, claim, found.draftId) : this.#db.run("DELETE FROM handoff_drafts WHERE key = ? AND claim IS ? AND state <> 'done'", [key, claim]).changes === 1;
     if (!settled) return { state: 'unknown' };
@@ -150,6 +155,14 @@ export class HandoffDesk {
     const verdict = this.#o.engine.authorize(signed);
     if (!verdict.allowed) throw new AxalError(verdict.code, 'the policy denied this handoff');
     return verdict.receipt.entry.digest;
+  }
+  #requireAuthority(receipt: string): void {
+    const denial = this.#o.engine.recheck(receipt);
+    if (denial) throw new AxalError(denial, 'the authority ended');
+  }
+  async #readProduct(issue: number): Promise<ProductState> {
+    try { return await this.#o.reader.read(this.#o.config.repository, issue); }
+    catch { return refuse('STATE_UNAVAILABLE', 'the product state could not be read'); }
   }
   #audit(verdict: string, packetId: string | null, code: string | null, packetDigest: string | null): void { this.#o.engine.audit.append('handoff', { verdict, code, packetId, packetDigest }); }
   #failed(error: unknown, id: string | null): HandoffFailure {

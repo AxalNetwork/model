@@ -7,11 +7,13 @@ push to main, deploy or start a workflow.
 
 ## Steps
 
-1. `desk.rules(issue)` reads the live branch rules. Their digest goes into the packet.
-2. `desk.prepare(...)` is a dry run of every check below. It returns the packet and the draft's text.
+1. The trusted host uses `desk.rules(issue)` to read the live branch rules. Their digest goes into the packet.
+2. `desk.prepare(...)` checks the signed authority before making a product-state read, then rechecks it
+   before returning the packet and the draft's text.
 3. A person signs a `Decision` of type `publication` on the packet's digest, with the action
    `handoff.publish_mock`. It lasts one day at most.
-4. `desk.publish(...)` repeats every check, then the approval, then creates the draft.
+4. `desk.publish(...)` checks the signed approval before reading product state. It rechecks the approval
+   after the read and before the mock publication claim.
 5. `stageReport(...)` shows how far the draft is on the product's own path. It only reads.
 
 ## What blocks a packet
@@ -35,7 +37,7 @@ no app, `fallbackAppId` must name one, or the check does not count.
 ## One draft for one issue
 
 The idempotency key is the repository and the issue. Repeating a packet returns the same draft. Another
-packet for the same issue is refused. If the publisher gives no clear answer, the packet is held until
+packet for the same issue is refused. If the publisher gives no clear answer or a usable draft identifier, the packet is held until
 `reconcile` has looked for the draft. It is never sent again blindly. A claim in the database names the process that is
 sending. While that process is alive, no other process can release the claim.
 

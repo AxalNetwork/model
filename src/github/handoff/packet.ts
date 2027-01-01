@@ -11,7 +11,7 @@ const DAY = 86_400_000;
  * Files that a change from this system may never touch. Workflows and agent rules decide who may do
  * what in the product, and the change log has its own owner there.
  */
-const CLOSED_PATHS = /^(?:\.github\/|\.git(?:modules|attributes)?(?:\/|$)|\.claude\/|CHANGELOG\.md$)|(?:^|\/)(?:AGENTS|CLAUDE)\.md$|(?:^|\/)CODEOWNERS$/i;
+const CLOSED_PATHS = /(?:^|\/)(?:\.github|\.git(?:modules|attributes)?|\.claude|\.codex|\.agents|\.mcp\.json)(?:\/|$)|(?:^|\/)(?:(?:AGENTS|CLAUDE)\.md|CODEOWNERS)$|^CHANGELOG\.md$/i;
 
 export type PacketDraft = Pick<HandoffPacket, 'taskId' | 'purpose' | 'authorId' | 'issue' | 'base' | 'branch' | 'patch' | 'rulesDigest' | 'title' | 'summary' | 'limitations' | 'securityNotes' | 'rollback'> & { ttlMs?: number };
 
