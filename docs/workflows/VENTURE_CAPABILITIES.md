@@ -9,8 +9,8 @@ The inventory extends the #27 tracer and its #216 value and test evidence. It co
 From the repository root with Node 22.24 or newer, use an authorized local StudioOS mirror and a private output directory. Set `MIRROR`, `OUTPUT` and `GRAPHS` before running these commands. The reader runs with `--offline`. The output can contain private repository paths, so keep the raw output local.
 
 ```sh
-PIN=9edbf2311340364da0ff9fbcd40169c7ba75a5d6
-BASE=bd66e4c12fdb931902828f0f5a8f41daefe39970
+PIN=26758be7c1f7303d26a01ad7bc4c48ad732028cf
+BASE=9edbf2311340364da0ff9fbcd40169c7ba75a5d6
 SELECT=fixtures/workflows/venture/studioos-selection.json
 
 node src/graph/cli.ts build --git-dir "$MIRROR" --out "$GRAPHS" --offline --commit "$BASE"
@@ -28,10 +28,10 @@ The schema command can exit 3 with a valid report when the declared schema has a
 ## Evidence contract
 
 - `axal.venture-capabilities/1` binds a selection to a product repository, commit, graph and manifest digest. Each descriptor records HTTP intent, route, source-backed frontend and service links, guards, D1 statements, resolved bindings, migration definitions and test links. Its route, guard, data, effect, schema, test and contract fingerprints can be compared on the next pin.
-- Every link cites a commit, blob, path and line/byte span. Missing source can leave a route known with its behavior unresolved. Different query strings on two branches with the same literal pathname still select one route. If a branch changes the pathname or constructs it dynamically, no single request edge is inferred.
+- Every link cites a commit, blob, path and line/byte span. Missing source can leave a route known with its behavior unresolved. Different query strings on two branches with the same literal pathname still select one route. A throwing guard immediately before the request can bound a path segment to a fixed list. Each matching possibility is cited separately. A computed segment without such evidence stays open.
 - The database answer needs a cited configuration binding. Source-backed test states distinguish a reference, a request, a response assertion and a refusal assertion. None records actual product test execution. Graph, schema and route gaps express unknowns about source.
 - `policySources` cites the product's AI model eligibility and admission, mandate and matching, advisor authority and partner company binding symbols. A definition is a review dependency. Only a traced applicability edge can show that a policy stands in a particular route.
 - The synthetic adapter binds the caller, tenant, project, grant, capability and current snapshot in an exact `axal.venture-evidence/1` request and reply. The trusted local host checks permission before and after the read. The fixture supplies observations linked to a read in that graph. A measured zero remains present. Absent, denied, unknown and error have separate representations.
 - A partial chain, stale snapshot, unsupported route, unknown effect, write or external effect blocks a read. The synthetic envelopes supply evidence for goal and decision inputs. They define neither a StudioOS wire DTO nor the planner's full GoalSnapshot or DecisionPacket. Product serving remains a separate decision.
 
-The original #27 synthetic Research Ask, review handoff and sponsor-scoped proposal fixtures remain the executable baseline. The new tests cover routed reads, schema consistency, role and tenant refusal, exact wire versions, replay and permission change. The graph extractor version advances to `extract/13`. To roll back, regenerate any graph with the extractor version of the checked-out model commit and rebuild its capability snapshot.
+The original #27 synthetic Research Ask, review handoff and sponsor-scoped proposal fixtures remain the executable baseline. The tests cover routed reads, schema consistency, role and tenant refusal, exact wire versions, replay and permission change. The refreshed graph uses `extract/15`. To roll back, regenerate the graph with the extractor in the previous model revision and rebuild its capability snapshot. [Pin refresh and coverage](REPOSITORY_INTELLIGENCE.md)
