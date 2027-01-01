@@ -16,14 +16,24 @@ that can.
 
 ## Set up a host
 
-1. Make an account token with read permissions only, one account and an end date. Store it in the vault under a new name, and
-   put it nowhere else.
-2. Have the owner sign the manifest: project, environment, account, zones, permission groups, token id, end date.
-   One credential serves one project and one environment.
-3. Write the profile. Name each resource. Use `"*"` only where one project owns the account.
-4. Open the parts as in [host.ts](../examples/host.ts). `openProject` checks that no two projects overlap.
-5. Set the limits: `maxRequests` for the grant, and `maxChecks` for the credential. A host that runs all day checks
-   a credential about eight times an hour. The count is final for the grant, so plan for its whole life.
+Rehearse with the synthetic consumer first. Setup with a real vault and account requires separate owner authorization and
+an independent operator review. See [the second-project example](../examples/second-project/host.mts).
+
+1. Run the broker under a dedicated OS identity. Keep the vault and the two SQLite files outside the repository. Use a
+   host-local directory writable only by that identity, including for SQLite sidecar files. All clients for the same
+   host use the same rate and quota files. Never copy a database for a second broker to use as an independent counter.
+2. Keep the value in the vault and give the broker only the ability to look up approved references. Use a fixed vault
+   command with the minimum environment it needs. Keep values out of manifests, client environments, command arguments,
+   Git and diagnostics. Route audit entries to a host-owned sink and verify it is writable.
+3. Have the account owner sign the manifest for the intended account, project, environment, zones and read permissions.
+   Configure the trusted public key on the broker. Keep the signing key with the owner. Successful token verification
+   confirms identity and activity. The signed manifest supplies permission scope. A separately authorized policy reader,
+   when configured, must also agree with the manifest.
+4. Write the profile with the account alias and named resources. Use `"*"` only where one project owns the account.
+   Load the same owner-approved policy into every process. Use its group for the credential checks, policy reads and
+   tool requests. Give both the connector and `CredentialHost` the same `SharedState`. See [host.ts](../examples/host.ts).
+5. Open `maxRequests` for each grant and `maxChecks` for each credential. Include pages, retries and verification
+   calls in your planning. Use the ledger for requests with a monetary budget.
 6. Run `preflight`. It sends nothing and lists what is missing for each operation:
 
 ```ts
@@ -32,7 +42,8 @@ import { preflight } from '../packages/cloudflare-connector/host-only.ts';
 for (const row of preflight(options, quota)) if (!row.ready) console.log(row.operation, row.target, row.missing);
 ```
 
-Show its output to operators only. A client must not learn what it may not do.
+Show the output only to authorized operators. Confirm rate policy digests on restart. If a process cannot open the
+approved files or disagrees with the policy, hold it and diagnose the failure. Keep the existing files in place.
 
 ## The request budget
 
@@ -41,7 +52,7 @@ Every request takes a place before it is sent: each page, each new attempt and e
 | Result | Counts | When |
 | --- | --- | --- |
 | `answered` | yes | Cloudflare sent anything back, also an error |
-| `open` | yes | sent, and no result yet, or the process has ended |
+| `open` | yes | admitted and awaiting settlement, including after a process exits |
 | `unknown` | yes | lost connection, timeout, or cancelled after the start |
 | `not_sent` | no | certainly nothing left the host, for example because the vault failed |
 
@@ -74,8 +85,8 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 
 | Task | Do |
 | --- | --- |
-| Rotate a token | Store the new one under a new name. Install a manifest with a higher revision. Then delete the old token at Cloudflare |
-| Stop a grant | Revoke it in the policy engine. Reads that are running stop before their next request |
+| Rotate a token | Have the owner sign one manifest per credential reference and revision. Store the new token under a new vault reference. Install the higher revision, then have the owner retire the old token |
+| Stop a grant | Revoke it in the policy engine. A read waiting for its vault value checks the grant again before dispatch |
 | Stop a token | `revoke(ref)`, or `revokeToken(id)` on a host without its manifest. Then delete it at Cloudflare |
 | Approve a D1 schema read | `describeRead` gives the text and digest to sign. Issue a grant with `maxUses: 1`. Another grant is refused |
 | Give a client fewer tools | Grant fewer operations, or pass `pins` to the MCP server. See [MCP](mcp.md#pinned-tools) |
@@ -97,7 +108,8 @@ With `ledgerBudget`, plan two limits of the task as well, or its reads stop with
 | `RATE_POLICY_CONFLICT` | This process has another policy than the state file, or the manifest names another group. Use the approved file everywhere |
 | `RATE_POLICY_OUTDATED`, `RATE_POLICY_CHANGED` | The policy was changed. Start this process again with the new one |
 | `RATE_POLICY_ACTIVE`, `STATE_IN_USE` | Stop the processes, wait for the seconds in the message, and try again |
-| `STATE_CORRUPT`, `STATE_REPLACED`, `STATE_UNAVAILABLE` | Send nothing. See [A damaged state file](#a-damaged-state-file) |
+| `STATE_UNAVAILABLE` | Starter contention is retried for a bounded time. If startup still fails, check for active migrations, open transactions and directory permissions before trying again with the same files |
+| `STATE_CORRUPT`, `STATE_REPLACED` | Stop the broker and see [A damaged state file](#a-damaged-state-file) |
 | `CREDENTIAL_UNAVAILABLE` | `status()` shows the lease and why the last check failed. See [Credentials that fail or end](#credentials-that-fail-or-end) |
 
 The other codes are in [Security](security.md#refusals-and-recovery).
@@ -137,6 +149,20 @@ The audit has an entry for each installed, renewed, rejected and revoked credent
 | `WITHDRAWN` | It was revoked or cancelled during the check | Nothing |
 | `UNKNOWN` | None of these | Open an issue with the audit entry |
 
+## Rehearse offline
+
+Run these tests from the repository root with Node 22.24.0 or 24.24.0 and the locked dependencies already installed.
+
+```bash
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts --test \
+  packages/cloudflare-connector/security/{credentials,rate-policy}.test.ts \
+  packages/cloudflare-connector/testing/{budget,shared-limits,second-project}.test.ts
+```
+
+The tests use disposable SQLite files and a synthetic vault. The shared-limit test reports the provider count,
+requests per second, requests per logical call and the highest peak resident memory across measured workers.
+The installed-package test checks that conflicting policies send zero requests and a restart keeps the rate window.
+
 ## Qualify an operation
 
 **Do not start without the written approval of the owner for a named test account.** Until then, only the
@@ -171,9 +197,15 @@ The file says which tokens were revoked. An empty one would accept them again.
 1. Stop all processes, and keep the damaged file for the investigation.
 2. Restore the last good copy. Do not delete rows by hand, and do not start with an empty file to get past the error.
 3. Revoke every token again that was revoked after that copy was made: `revokeToken(id)`.
-4. Wait one window before the first start, because the copy does not know what was sent since.
+4. Wait through the full rate window and any provider pause before the first start. If you cannot establish when the latest dispatch or pause ended, keep the host stopped.
 
 If the message says that a time is in the future, compare the clock of the host first.
+
+## Rate and credential safety update for 4.0
+
+This update keeps the existing rate and quota database formats. Startup retries a busy WAL transition for a bounded
+time. A broker rechecks authority after the vault returns and before dispatch. A configured audit sink must record a
+lease before the broker can use it. Keep the approved policy revision, the quota and the audit history when upgrading.
 
 ## Upgrade from 3.1
 

@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { copyFileSync, mkdtempSync, readFileSync, renameSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { canonicalize } from '../contracts.ts';
 import type { BudgetPort } from '../architecture/types.ts';
 import { ownerKeys, signedManifest } from '../testing/credentials.ts';
 import { id32, json } from '../testing/mock-cloudflare.ts';
@@ -21,6 +23,40 @@ const policy = (change: Partial<RatePolicy> = {}): RatePolicy => ({ ...w.policie
 function inFolder(run: (path: string) => void | Promise<void>): () => Promise<void> { return async () => { const dir = mkdtempSync(join(tmpdir(), 'connector-policy-')); try { await run(join(dir, 'state.db')); } finally { rmSync(dir, { recursive: true, force: true }); } }; }
 const sql = (path: string, text: string): void => { const db = new DatabaseSync(path); try { db.exec(text); } finally { db.close(); } };
 const read = async (c: ReturnType<ConnectorWorld['connect']>['connector']) => { const a = await c.invoke('workers.list', { target: 'main' }); return a.ok ? 'OK' : a.code; };
+
+test('first startup waits for a separate process to release the SQLite journal lock', { timeout: 10_000 }, inFolder(async (path) => {
+  const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', `
+    import { DatabaseSync } from 'node:sqlite';
+    const db = new DatabaseSync(process.argv[1]);
+    db.exec('BEGIN IMMEDIATE');
+    console.log('locked');
+    setTimeout(() => { db.exec('ROLLBACK'); db.close(); }, 350);
+  `, path], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const done = once(child, 'close');
+  try {
+    const [ready] = await Promise.race([once(child.stdout, 'data'), done.then(() => [])]);
+    assert.equal(String(ready).trim(), 'locked');
+    const rate = new SharedState(path, w.clock, [policy()]);
+    try { assert.equal(rate.scope(ALPHA, 'production').reserve('rest', 'workers.list'), 0); } finally { rate.close(); }
+    assert.deepEqual(await done, [0, null]);
+  } finally { child.kill(); await done; }
+}));
+
+test('a running process refuses a changed policy body or missing account binding', inFolder((path) => {
+  const p = policy();
+  const rate = new SharedState(path, w.clock, [p]);
+  try {
+    const scope = rate.scope(ALPHA, 'production');
+    sql(path, "UPDATE policy SET body = '{}'");
+    assert.throws(() => scope.reserve('rest', 'workers.list'), { code: 'STATE_CORRUPT' });
+    const db = new DatabaseSync(path);
+    try {
+      db.prepare('UPDATE policy SET body = ?').run(canonicalize(parseRatePolicy(p)));
+      db.exec('DELETE FROM covers');
+    } finally { db.close(); }
+    assert.throws(() => scope.reserve('rest', 'workers.list'), { code: 'STATE_CORRUPT' });
+  } finally { rate.close(); }
+}));
 
 test('a policy names everything, stays below what Cloudflare allows, and has one digest whatever its order', () => {
   const good = policy();
@@ -244,6 +280,25 @@ test('a read whose credential fails, or whose budget is used up, takes no place'
   assert.equal(await read(poor), 'BUDGET_EXHAUSTED');
   assert.deepEqual([rate.report()[0]?.sent, world.mock.sent.length], [0, 0]);
 });
+
+test('a provider pause survives another client and restart until the advertised second', inFolder(async (path) => {
+  const world = new ConnectorWorld();
+  const start = () => new SharedState(path, world.clock, world.policies());
+  const a = start();
+  try {
+    world.mock.fault = () => json({}, 429, { 'retry-after': '2' });
+    assert.equal(await read(world.connect({ host: { rate: a } }).connector), 'RATE_LIMITED');
+  } finally { a.close(); }
+  const b = start();
+  try {
+    const { connector } = world.connect({ host: { rate: b } });
+    world.mock.fault = null;
+    world.clock.advance(1999);
+    assert.deepEqual([await read(connector), world.mock.sent.length], ['RATE_LIMITED', 1]);
+    world.clock.advance(1);
+    assert.deepEqual([await read(connector), world.mock.sent.length], ['OK', 2]);
+  } finally { b.close(); }
+}));
 
 test('a pause that cannot be written down ends the call, and nothing is tried again', async () => {
   const world = new ConnectorWorld(), rate = new MemoryRate(world.clock, world.policies());

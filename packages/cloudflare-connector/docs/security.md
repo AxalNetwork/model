@@ -12,8 +12,9 @@ steps for a host.
 5. The policy engine allows this principal, grant, operation and target, and writes a receipt.
 6. The credential has a lease, belongs to the project, environment and account of the target, covers the zone and
    jurisdiction, has the permission and cannot write.
-7. One request is taken from the request budget and one from the shared rate, and goes out. Each page and each new
-   attempt does this again. Before and after it, authority and credential are checked again.
+7. Each page and attempt has its own request budget admission and shared rate reservation. The connector checks the grant
+   and credential again after the vault returns and after acquiring the rate reservation. It checks them once more
+   before accepting the response.
 8. The answer has the recorded form and the right account. Resources outside the scope are removed.
 9. No credential is in the data. Text that reads like an order is flagged.
 10. The audit entry is written. If that fails, nothing is returned.
@@ -85,6 +86,10 @@ What a read may touch is what profile, grant and credential all allow.
   `revokeToken` does the same with only the id of the token.
 - **A check fails:** the next one waits 1 second, then 2, 4 and so on up to 60. Callers who try again send nothing. A
   lease that still holds is used until its end, but not after Cloudflare refused the token.
+- **Lease audit:** when an audit sink is configured, installation and renewal must be recorded before the lease becomes
+  usable. A record failure leaves any previous lease subject to its original expiry.
+- **Verification and policy reads:** the host checks cancellation, manifest expiry, token revocation and manifest revision
+  before each outbound verification or permission request, including after any wait for a rate reservation.
 - **A check hangs:** it ends after 15 seconds (`checkTimeoutMs`), also when only the vault hangs.
 - **A quiet session:** its lease ends. The next list or call checks the credential once more, if the grant still allows
   a read with it. In your own code, call `connector.refresh()` before `functionTools`.
@@ -125,9 +130,11 @@ does not happen when that is longer than the host's `maxWaitMs`.
 **A change** needs an operator, the policy in force, a higher revision, and a window in which nothing was sent. See the
 [operator guide](operator-guide.md#change-the-rate-policy). A process that still runs with the old policy sends nothing more.
 
-**What is checked:** the version and structure of the file, the digest of the policy each time a process starts, the digest in force
-before each request, times in the future, and whether the file was replaced. If any of it is wrong, nothing is sent and the
-audit entry says why in `rateRefusal`. Each entry names the digest of the policy. No error names an account.
+Each process checks the state file's version, structure and policy on startup. Before reserving a request, it checks the
+current policy revision, canonical body, digest and scope binding, the timestamps and the file identity. The audit entry
+for a refusal reports the code in `rateRefusal` and identifies the policy by digest. No error names an account. If authority
+ends while acquiring the rate reservation, the unsent request returns its quota place. The rate window retains the
+reservation until it expires.
 
 **Limits of this design:** it holds for one host. Several hosts need policies that together stay below the total. Whoever
 can write the file can delete rows from it, and no check would see that. So the file is readable for its owner only.

@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, before, test } from 'node:test';
+import { after, before, test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sha256, systemClock } from '../contracts.ts';
 import { INTERFACE_VERSION, RequestQuota } from '../index.ts';
@@ -37,8 +37,11 @@ after(() => rmSync(work, { recursive: true, force: true }));
 
 const node = (...args: string[]) => spawnSync(process.execPath, ['--no-warnings', ...args], { cwd: repo, encoding: 'utf8', env, timeout: 30_000, input: '' });
 /** One server process. `ask` sends a message and waits for the answer to it. */
-function serve(...args: string[]) {
+function serve(t: TestContext, ...args: string[]) {
   const child = spawn(process.execPath, ['--no-warnings', 'server.mjs', ...args], { cwd: repo, env, stdio: ['pipe', 'pipe', 'pipe'] });
+  const closed = new Promise<number | null>((resolve) => child.once('close', resolve));
+  child.stdin.on('error', () => {});
+  t.after(async () => { child.kill('SIGKILL'); await closed; });
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   let errors = '';
   child.stderr.on('data', (d) => { errors += String(d); });
@@ -46,7 +49,7 @@ function serve(...args: string[]) {
   return {
     tell, errors: () => errors,
     ask: async (m: object): Promise<any> => { tell(m); const { value, done } = await lines.next(); if (done) throw new Error(`the server ended: ${errors}`); return JSON.parse(value) as unknown; },
-    end: () => new Promise<number | null>((resolve) => { child.on('close', resolve); child.stdin.end(); }),
+    end: () => { child.stdin.end(); return closed; },
   };
 }
 
@@ -100,9 +103,9 @@ test('the installed connector refuses a busy predecessor fixture and restarts on
   assert.deepEqual(view, JSON.parse(restarted.stdout));
 });
 
-for (const [client, { protocol, reads, messages }] of Object.entries(patterns)) test(`simulated from recorded messages: ${client}`, async () => {
+for (const [client, { protocol, reads, messages }] of Object.entries(patterns)) test(`simulated from recorded messages: ${client}`, { timeout: 60_000 }, async (t) => {
   const meta = (m: Message) => ({ _meta: { 'io.modelcontextprotocol/protocolVersion': protocol, 'io.modelcontextprotocol/clientInfo': { name: 'simulated', version: '0' }, 'io.modelcontextprotocol/clientCapabilities': m.capabilities ?? {}, ...(m.progressToken === undefined ? {} : { progressToken: m.progressToken }) } });
-  const modern = protocol === '2026-07-28', s = serve('state-clients', 'agent:notes-reader', '3');
+  const modern = protocol === '2026-07-28', s = serve(t, 'state-clients', 'agent:notes-reader', '3');
   const names: string[] = [];
   let next: string | undefined;
   for (const m of messages) {
@@ -144,8 +147,8 @@ test('the installed package chooses tools from the words of a request, inside th
   assert.deepEqual(JSON.parse(r.stdout), { basis: 'text', same: true, kv: true, below: true, pages: [1, false], outside: null, sent: 0, inside: true, ended: ['cloudflare_targets'] });
 });
 
-test('two principals of one project get different tools, and an unknown one gets no server', async () => {
-  const s = serve('state-two', 'agent:notes-staging');
+test('two principals of one project get different tools, and an unknown one gets no server', { timeout: 60_000 }, async (t) => {
+  const s = serve(t, 'state-two', 'agent:notes-staging');
   await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {} } });
   const { result } = await s.ask({ id: 2, method: 'tools/list' });
   assert.deepEqual(result.tools.map((t: { name: string }) => t.name), ['cloudflare_targets', 'cloudflare_workers_list']);
@@ -173,13 +176,13 @@ test('a wrong configuration stops the installed package before any request, with
   assert.ok(Object.values(wrong).every((v) => (v as unknown[])[1] === false), r.stdout);
 });
 
-test('installed servers share one approved rate policy, and one with another file sends nothing', async () => {
+test('installed servers share one approved rate policy, and one with another file sends nothing', { timeout: 60_000 }, async (t) => {
   const folder = join(repo, 'state-rate'), file = join(folder, 'rate-policies.json');
   mkdirSync(folder);
   // The accounts are invented, and the host makes them from their names.
   const accounts = [['orbit-live', 'production'], ['orbit-staging', 'staging']].map(([name = '', environment]) => ({ rateGroup: `${name}-account`, scopes: [{ accountId: buildAccount(name).id, environment }] }));
   const approve = (requestsPerWindow: number, more: object = {}): void => writeFileSync(file, JSON.stringify(accounts.map((a) => ({ schemaVersion: '1.0.0', kind: 'CloudflareRatePolicy', revision: 1, windowMs: 300_000, graphqlPerWindow: 1, requestsPerOperation: requestsPerWindow, requestsPerWindow, ...a, ...more }))));
-  const open = async () => { const s = serve('state-rate', 'agent:notes-reader'); await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } }); return s; };
+  const open = async () => { const s = serve(t, 'state-rate', 'agent:notes-reader'); await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } }); return s; };
   const read = async (s: ReturnType<typeof serve>, id: number): Promise<string> => { const { result } = await s.ask({ id, method: 'tools/call', params: { name: 'cloudflare_workers_list', arguments: { target: 'live' } } }); return result.isError ? (JSON.parse(result.content[0].text) as { code: string }).code : 'OK'; };
   // `quota.db` is another file with its own count, so it can say what was really sent.
   const sent = (): number => { const q = new RequestQuota(join(folder, 'quota.db'), systemClock); try { return q.report().filter((r) => r.environment === 'production').reduce((n, r) => n + r.answered + r.unknown, 0); } finally { q.dispose(); } };
@@ -202,7 +205,7 @@ test('installed servers share one approved rate policy, and one with another fil
   assert.equal(sent(), 12);
 });
 
-test('pins stop an upgrade that changes a tool, until a person has looked at it', async () => {
+test('pins stop an upgrade that changes a tool, until a person has looked at it', { timeout: 60_000 }, async (t) => {
   assert.equal(node('check.mjs', 'pins').status, 0);
   const file = join(repo, 'tool-pins.json'), pins = JSON.parse(readFileSync(file, 'utf8')) as { interfaceVersion: string; tools: Record<string, string> };
   try {
@@ -215,7 +218,7 @@ test('pins stop an upgrade that changes a tool, until a person has looked at it'
     // A tool that the pins do not know stays hidden, so a new version adds nothing by itself.
     const { cloudflare_kv_list: _, ...fewer } = pins.tools;
     writeFileSync(file, JSON.stringify({ ...pins, tools: fewer }));
-    const s = serve('state-pins', 'agent:notes-reader');
+    const s = serve(t, 'state-pins', 'agent:notes-reader');
     await s.ask({ id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {} } });
     assert.ok(!JSON.stringify(await s.ask({ id: 2, method: 'tools/list' })).includes('cloudflare_kv_list'));
     await s.end();

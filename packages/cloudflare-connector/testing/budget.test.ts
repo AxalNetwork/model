@@ -140,6 +140,18 @@ test('what was not sent gives its place back; what may have been sent does not',
   assert.equal(lost.view()?.answered, 1);
 });
 
+test('a grant that ends during the vault read sends nothing and releases its unused request budget', async () => {
+  const s = limited(5);
+  const borrow = s.w.credentials.withCredential.bind(s.w.credentials);
+  s.w.credentials.withCredential = <T>(ref: string, use: (credential: string) => Promise<T>) => borrow(ref, async (credential) => {
+    await Promise.resolve();
+    s.w.clock.advance(48 * 3_600_000);
+    return use(credential);
+  });
+  assert.equal(code(await s.connector.invoke('workers.list', list)), 'AUTHORITY_ENDED');
+  assert.deepEqual([s.w.mock.sent.length, s.view()?.notSent, s.view()?.remaining], [0, 1, 5]);
+});
+
 test('one admission is one request, also when a credential provider calls back twice or too late', async () => {
   const twice = limited(5);
   const real = twice.w.credentials.withCredential.bind(twice.w.credentials);

@@ -37,4 +37,6 @@ try { await credentials.install(signedManifest(w, 'alpha-read')); } catch (error
 process.stderr.write(`${installed}\n`);
 const { connector } = w.connect({ host: { credentials, rate: state, budget, retry: { attempts: 3, maxWaitMs: 3_600_000, sleep: async () => {} } } });
 const { undelivered } = await serveStdio(connector, { input: process.stdin, output: process.stdout });
-if (undelivered > 0) process.exit(1);
+process.stderr.write(`peak-rss-kib=${process.resourceUsage().maxRSS}
+`);
+if (undelivered > 0) process.exitCode = 1;

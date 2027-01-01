@@ -48,7 +48,9 @@ export class RequestQuota implements BudgetPort {
     });
   }
   /** Final. Nothing more is admitted under this scope. */
-  close(scope: QuotaScope): void { this.#file.sql('UPDATE quota SET closed = 1 WHERE scope = ?').run(scopeId(scope)); }
+  close(scope: QuotaScope): void {
+    this.#file.atomic(() => { this.#file.sql('UPDATE quota SET closed = 1 WHERE scope = ?').run(scopeId(scope)); });
+  }
 
   admit(a: Admission): Admitted {
     const scope = scopeId(a);
@@ -82,11 +84,12 @@ export class RequestQuota implements BudgetPort {
    */
   reconcile(olderThanMs = 60_000): number {
     const now = this.#clock.nowMs();
-    return Number(this.#file.sql("UPDATE admission SET state = 'unknown', ended = ? WHERE state = 'open' AND at <= ?").run(now, now - olderThanMs).changes);
+    return this.#file.atomic(() => Number(this.#file.sql("UPDATE admission SET state = 'unknown', ended = ? WHERE state = 'open' AND at <= ?").run(now, now - olderThanMs).changes));
   }
 
   /** For an operator. It holds account ids and digests, and no credential, input or answer. */
   report(): QuotaView[] {
+    this.#file.assertSame();
     const rows = this.#file.sql(`SELECT project, account, environment, binding, max, closed, count(*) FILTER (WHERE state = 'answered') AS answered, count(*) FILTER (WHERE state = 'open') AS open,
       count(*) FILTER (WHERE state = 'unknown') AS unknown, count(*) FILTER (WHERE state = 'not_sent') AS not_sent FROM quota LEFT JOIN admission USING (scope) GROUP BY scope ORDER BY project, account, environment, binding`).all();
     return rows.map((r) => {
