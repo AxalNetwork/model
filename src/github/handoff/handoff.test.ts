@@ -93,6 +93,7 @@ test('changed branch rules or policy need a new packet', async () => {
 test('approvals: missing, expired, revoked, for another packet, or from the wrong principal', async () => {
   const w = new HandoffWorld();
   const bundle = await w.prepared();
+  const reads = w.reads;
   assert.equal(codeOf(await w.publish(bundle, 'dec_0000000000000000')), 'APPROVAL_UNKNOWN');
   const revoked = w.approve(bundle.packet);
   w.world.revoke({ type: 'decision', id: revoked });
@@ -108,8 +109,20 @@ test('approvals: missing, expired, revoked, for another packet, or from the wron
   assert.throws(() => w.signedFor('agent:writer-1', 'handoff.publish_mock', bundle.packet), /refused/);
   const own = w.signedFor('agent:coordinator-1', 'handoff.prepare', bundle.packet);
   assert.equal(codeOf(await w.desk.publish({ signed: own, bundle })), 'REQUEST_MISMATCH');
+  assert.equal(w.reads, reads, 'denied publications do not read product state');
   assert.equal(w.drafts.created.length, 0);
   assert.equal(codeOf(await w.publish(bundle, good)), 'OK');
+});
+
+test('preparation checks its scoped authorization before reading product state', async () => {
+  const w = new HandoffWorld();
+  const draft = w.draft(), bundle = await w.prepared(draft);
+  const signed = w.signedFor('agent:coordinator-1', 'handoff.prepare', bundle.packet);
+  w.world.revoke({ type: 'grant', id: signed.request.grantId });
+  const reads = w.reads;
+  assert.equal(codeOf(await w.desk.prepare({ signed, draft, evidence: bundle })), 'GRANT_REVOKED');
+  assert.equal(w.reads, reads);
+  assert.deepEqual(w.drafts.created, []);
 });
 
 test('authority that ends while the product is being read stops the publication', async () => {
@@ -244,7 +257,9 @@ test('a packet cannot name a protected branch, a closed path or a secret', async
   const token = `ghp_${'a'.repeat(36)}`;
   const cases: [string, Partial<ReturnType<HandoffWorld['draft']>>][] = [
     ...['main', 'gh-readonly-queue/main/pr-1', 'repair/main-1', 'agent/other/4242-x', `agent/axal-model/${ISSUE}`, `agent/axal-model/1-x`, `agent/axal-model/${ISSUE}-../main`, `agent/axal-model/${ISSUE}-A b`].map((branch): [string, object] => ['BRANCH_NOT_ALLOWED', { branch }]),
-    ...['.github/workflows/ci.yml', '.git/config', 'AGENTS.md', 'frontend/CLAUDE.md', 'CHANGELOG.md', '.github/CODEOWNERS', '../outside', '/etc/passwd', 'src/'].map((path): [string, object] => ['PATH_NOT_ALLOWED', file(path)]),
+    ...['.github/workflows/ci.yml', '.git/config', 'AGENTS.md', 'frontend/CLAUDE.md', 'CHANGELOG.md', '.github/CODEOWNERS',
+      '.codex/config.toml', '.agents/rules.md', 'frontend/.mcp.json', 'frontend/.gitattributes', '../outside', '/etc/passwd', 'src/',
+    ].map((path): [string, object] => ['PATH_NOT_ALLOWED', file(path)]),
     ['PATH_NOT_ALLOWED', file('cloudflare-worker/sql/migrations/202612010000_1_x.sql', digestOf('applied'))],
     ['PACKET_UNSAFE', { summary: `The key is ${token} here.` }], ['PACKET_INVALID', { title: 'two\nlines' }], ['PACKET_INVALID', { rollback: '' }], ['PACKET_INVALID', { patch: { ...PATCH, files: [] } }],
     ['PACKET_EXPIRED', { ttlMs: 25 * HOUR }], ['PACKET_INVALID', { patch: patchOf([{ path: 'a.ts', before: digestOf(1), after: digestOf(1) }]) }], ['MAIN_MOVED', { base: { branch: 'release', sha: SOURCE_SHA } }],
@@ -317,6 +332,17 @@ test('an unclear answer is settled by looking, never by sending again', async ()
   assert.deepEqual(await refused.desk.reconcile(ISSUE), { state: 'nothing_open' });
   refused.drafts.failure = 'none';
   assert.equal(codeOf(await refused.publish(other, good)), 'OK');
+});
+
+test('a publisher response without a usable draft identifier keeps the claim unresolved', async (t) => {
+  const w = new HandoffWorld();
+  const bundle = await w.prepared(), approval = w.approve(bundle.packet);
+  const send = t.mock.method(w.drafts, 'createDraft', async () => ({ draftId: '' }));
+  t.mock.method(w.drafts, 'find', async () => ({ draftId: '' }));
+  assert.equal(codeOf(await w.publish(bundle, approval)), 'PUBLISHER_FAILED');
+  assert.deepEqual(await w.desk.reconcile(ISSUE), { state: 'unknown' });
+  assert.equal(codeOf(await w.publish(bundle, approval)), 'RECONCILIATION_REQUIRED');
+  assert.equal(send.mock.callCount(), 1);
 });
 
 test('after a crash in the middle, the same packet waits for reconciliation', async () => {
