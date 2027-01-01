@@ -86,7 +86,11 @@ it('only approved resources count: an alias in another account is another resour
   ]);
   assert.deepEqual(report.refused.map(({ index, code }) => [index, code]), [4, 5, 6, 7].map((index) => [index, 'OBSERVATION_OUT_OF_SCOPE']));
   assert.deepEqual(e.resources().map(({ subject, state }) => [subject.account, subject.environment, state]).sort(), [['main', 'development', 'open'], ['main', 'production', 'open'], ['other', 'production', 'open']]);
-  const twice = { ...file.scope, resources: [...file.scope.resources, { ...file.scope.resources[0]!, environment: 'staging' as const }] };
+  const staging = { ...file.scope.resources[0]!, environment: 'staging' as const };
+  const sharedAlias = engine({ ...file.scope, resources: [...file.scope.resources, staging] });
+  sharedAlias.ingest([read('anomaly', 0, 1, 9), read('anomaly', 1, 2, 9, { environment: 'staging' }), read('normal', 2, 3, 0, { environment: 'staging' })]);
+  assert.deepEqual(sharedAlias.resources().map(({ subject, state }) => [subject.environment, state]).sort(), [['production', 'open'], ['staging', 'recovered']]);
+  const twice = { ...file.scope, resources: [...file.scope.resources, { ...file.scope.resources[0]!, project: 'elsewhere' }] };
   assert.throws(() => engine(twice), { code: 'INCIDENT_SCOPE_INVALID' });
   const { resources: _, ...without } = file.scope;
   assert.equal(new IncidentEngine({ scope: without, clock: new ManualClock(hour(9)) }).ingest([read('anomaly', 0, 1, 9)]).refused[0]!.code, 'OBSERVATION_OUT_OF_SCOPE');

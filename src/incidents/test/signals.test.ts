@@ -13,7 +13,7 @@ const read = (status: ResourceObservation['status'], hour: number, over: Partial
   ruleDigest: digestOf('rule'), evidenceDigest: digestOf([status, hour]), source: 'cloudflare-metric', ...(status === 'unknown' ? { completeness: 'partial', gap: 'access-lost' } : {}), ...over,
 });
 const incident = (...readings: ResourceObservation[]) => { const engine = new IncidentEngine({ scope: { repository: 'fixture/repo', services: {}, resources: [subject] }, clock: new ManualClock(at(23)) }); assert.deepEqual(engine.ingest(readings).refused, []); return engine.incidents()[0]!; };
-const deployed = (hour: number, letter: string, verified = true): DeploymentEvent => ({ repository: 'fixture/repo', releaseSha: letter.repeat(40), at: at(hour), verified, evidenceDigest: digestOf(letter) });
+const deployed = (hour: number, letter: string, verified = true): DeploymentEvent => ({ subject, repository: 'fixture/repo', releaseSha: letter.repeat(40), at: at(hour), verified, evidenceDigest: digestOf(letter) });
 
 it('the connector sends no signal that the contract refuses, and what it cannot send is a known list', () => {
   const found = reconcileSignals(RESOURCE_SIGNALS);
@@ -50,14 +50,14 @@ it('current, stale, unreadable and never read are four different things', () => 
 
 it('a deployment close in time is named, never blamed, and an incomplete record proves no absence', () => {
   const bad = incident(read('anomaly', 10));
-  const near = correlateDeployments(bad, [deployed(1, 'a'), deployed(9, 'b'), deployed(11, 'c'), deployed(12, 'd'), deployed(8, 'e', false)], { complete: true });
+  const near = correlateDeployments(bad, [deployed(1, 'a'), deployed(9, 'b'), deployed(11, 'c'), deployed(12, 'd'), deployed(8, 'e', false)], { repository: 'fixture/repo', complete: true });
   assert.deepEqual([near.state, near.releases.map((item) => [item.releaseSha[0], item.position, item.minutesBefore])], ['near', [['c', 'during', 0], ['b', 'before', 60]]]);
   assert.match(near.note, /no proof/);
-  assert.equal(correlateDeployments(bad, [deployed(1, 'a')], { complete: true }).state, 'none-near');
-  assert.equal(correlateDeployments(bad, [deployed(9, 'a', false)], { complete: false }).state, 'unknown', 'an unverified one does not count');
+  assert.equal(correlateDeployments(bad, [deployed(1, 'a')], { repository: 'fixture/repo', complete: true }).state, 'none-near');
+  assert.equal(correlateDeployments(bad, [deployed(9, 'a', false)], { repository: 'fixture/repo', complete: false }).state, 'unknown', 'an unverified one does not count');
   const link = { repository: 'fixture/repo', releaseSha: 'f'.repeat(40), evidenceDigest: digestOf('f') };
-  assert.deepEqual(correlateDeployments(incident(read('anomaly', 10, { release: link })), [deployed(9, 'b')], { complete: true }).releases.map((item) => item.position), ['all-traffic']);
-  assert.equal(correlateDeployments(incident(read('unknown', 10)), [deployed(9, 'b')], { complete: true }).state, 'unknown', 'no problem was proven');
+  assert.deepEqual(correlateDeployments(incident(read('anomaly', 10, { release: link })), [deployed(9, 'b')], { repository: 'fixture/repo', complete: true }).releases.map((item) => item.position), ['all-traffic']);
+  assert.equal(correlateDeployments(incident(read('unknown', 10)), [deployed(9, 'b')], { repository: 'fixture/repo', complete: true }).state, 'unknown', 'no problem was proven');
 });
 
 it('the rehearsal goes as planned, and the same way each time', () => {
@@ -65,4 +65,27 @@ it('the rehearsal goes as planned, and the same way each time', () => {
   assert.deepEqual(one.steps.filter((step) => !step.ok), []);
   assert.ok(one.steps.length >= 12);
   assert.equal(one.digest, two.digest);
+});
+
+it('equal aliases in other environments and repositories cannot explain a deployment', () => {
+  const bad = incident(read('anomaly', 10));
+  const local = deployed(9, 'a');
+  const foreign = { ...local, subject: { ...subject, environment: 'staging' as const } };
+  const options = { repository: 'fixture/repo', complete: true };
+  assert.deepEqual(correlateDeployments(bad, [foreign, { ...local, repository: 'fixture/other' }], options).releases, []);
+  assert.equal(correlateDeployments(bad, [local, deployed(9, 'b')], options).state, 'unknown');
+  assert.equal(correlateDeployments(bad, [local, local], options).releases.length, 1);
+});
+
+it('a normal value under a weakened fixed threshold cannot close the incident', () => {
+  const engineResult = incident(read('anomaly', 1), read('normal', 2, { threshold: 10 }));
+  assert.equal(engineResult.state, 'open');
+  assert.deepEqual(engineResult.uncertainty, ['other-rule']);
+});
+
+it('a shared reading or another rule cannot settle a direct telemetry gap', () => {
+  const gap = read('unknown', 1);
+  assert.equal(incident(gap, read('normal', 2, { attribution: 'shared' })).state, 'unknown');
+  assert.equal(incident(gap, read('normal', 2, { ruleDigest: digestOf('replacement') })).state, 'unknown');
+  assert.equal(incident(gap, read('normal', 2)).state, 'recovered');
 });

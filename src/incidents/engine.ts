@@ -14,8 +14,9 @@ import { admitResourceObservation, joinResourceCopies, RESOURCE_OBSERVATION_SCHE
 
 type Observation = OperationalObservation | ResourceObservation;
 const isResource = (o: Observation): o is ResourceObservation => o.schemaVersion === RESOURCE_OBSERVATION_SCHEMA;
-/** One resource, however it is granted: an alias belongs to one project and one environment. */
-const placeOf = (r: Pick<ResourceObservation, 'account' | 'resourceKind' | 'resource'>): string => JSON.stringify([r.account, r.resourceKind, r.resource]);
+/** An alias may be granted in more than one environment. Each place belongs to one project. */
+const placeOf = (r: Pick<ResourceObservation, 'account' | 'resourceKind' | 'resource' | 'environment'>): string =>
+  JSON.stringify([r.account, r.resourceKind, r.resource, r.environment]);
 
 export const CHECKPOINT_SCHEMA = 'axal.incident-checkpoint/1' as const;
 /** A source clock may run this far ahead. A later date would block or fake a recovery. */
@@ -49,7 +50,7 @@ export class IncidentEngine {
   readonly #clock: Clock;
   readonly #maxBatch: number;
   readonly #maxObservations: number;
-  readonly #resources = new Map<string, { project: string; environment: string }>();
+  readonly #resources = new Map<string, string>();
   /** An incident id is made from its subject, so one set never mixes the two kinds. */
   readonly #known = new Map<string, Map<string, Observation>>();
   readonly #acks = new Map<string, Acknowledgement>();
@@ -68,7 +69,7 @@ export class IncidentEngine {
     this.#maxObservations = options.maxObservations ?? 50_000;
     for (const grant of options.scope.resources ?? []) {
       if (this.#resources.has(placeOf(grant))) throw new AxalError('INCIDENT_SCOPE_INVALID', 'a resource is granted twice, so its incidents could be split or counted twice');
-      this.#resources.set(placeOf(grant), { project: grant.project, environment: grant.environment });
+      this.#resources.set(placeOf(grant), grant.project);
     }
   }
 
@@ -88,8 +89,7 @@ export class IncidentEngine {
     const result = admitResourceObservation(value);
     if (!result.ok) return { code: result.issues[0]!.code };
     const o = result.observation;
-    const grant = this.#resources.get(placeOf(o));
-    if (grant?.project !== o.project || grant.environment !== o.environment || (o.release && o.release.repository !== this.#scope.repository)) return { code: 'OBSERVATION_OUT_OF_SCOPE' };
+    if (this.#resources.get(placeOf(o)) !== o.project || (o.release && o.release.repository !== this.#scope.repository)) return { code: 'OBSERVATION_OUT_OF_SCOPE' };
     if (live && Date.parse(o.receivedAt) > this.#clock.nowMs() + MAX_SKEW_MS) return { code: 'OBSERVATION_FROM_THE_FUTURE' };
     return { observation: o };
   }

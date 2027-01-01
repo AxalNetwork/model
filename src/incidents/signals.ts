@@ -17,13 +17,14 @@ export type WatchState = 'current' | 'stale' | 'unreadable' | 'never-read';
 export interface Watch { subject: ResourceSubject; signal: ResourceSignal; state: WatchState; status: ResourceObservation['status'] | null; windowTo: string | null; gap: ResourceObservation['gap'] }
 export interface WatchReport { observedAt: string; complete: boolean; watches: Watch[]; counts: Record<WatchState, number> }
 
-const same = (a: ResourceSubject, o: ResourceObservation): boolean => a.project === o.project && a.account === o.account && a.resourceKind === o.resourceKind && a.resource === o.resource && a.environment === o.environment;
+export const sameSubject = (a: ResourceSubject, o: Omit<ResourceSubject, 'kind'>): boolean =>
+  a.project === o.project && a.account === o.account && a.resourceKind === o.resourceKind && a.resource === o.resource && a.environment === o.environment;
 /** The state of every signal that somebody expects. `complete` is true only when each of them speaks for now. */
 export function watchReport(expected: readonly { subject: ResourceSubject; signals: readonly ResourceSignal[] }[], readings: readonly ResourceObservation[], clock: Clock): WatchReport {
   const observedAt = nowUtc(clock);
   const watches = expected.flatMap(({ subject, signals }) => signals.map((signal): Watch => {
     // A reading from the future is a broken clock, not news.
-    const known = readings.filter((o) => o.signal === signal && same(subject, o) && o.receivedAt <= observedAt);
+    const known = readings.filter((o) => o.signal === signal && sameSubject(subject, o) && o.receivedAt <= observedAt);
     const newest = known.reduce<ResourceObservation | null>((best, o) => (!best || o.windowTo > best.windowTo || (o.windowTo === best.windowTo && (o.status === 'anomaly' || (o.status === 'unknown' && best.status === 'normal'))) ? o : best), null);
     if (!newest) return { subject, signal, state: 'never-read', status: null, windowTo: null, gap: null };
     const state = newest.gap === 'stale' || newest.staleAt <= observedAt ? 'stale' : newest.status === 'unknown' ? 'unreadable' : 'current';
@@ -35,7 +36,7 @@ export function watchReport(expected: readonly { subject: ResourceSubject; signa
 }
 
 /** One change of what runs. `verified` needs a deployment record. A merge or a green job is not one. */
-export interface DeploymentEvent { repository: string; releaseSha: string; at: string; verified: boolean; evidenceDigest: string }
+export interface DeploymentEvent { subject: ResourceSubject; repository: string; releaseSha: string; at: string; verified: boolean; evidenceDigest: string }
 export interface DeploymentCorrelation {
   incident: string;
   /** `proven`: this release had all traffic in every bad window. `near`: a deployment came shortly before or during the first one. `none-near`: the record is complete and shows none. `unknown`: it cannot be said. */
@@ -45,15 +46,23 @@ export interface DeploymentCorrelation {
   note: string;
 }
 /** Which deployments stand close to the first problem. `complete` says that the record misses no deployment of that time. */
-export function correlateDeployments(incident: Incident, events: readonly DeploymentEvent[], { complete, withinMs = 6 * 3_600_000 }: { complete: boolean; withinMs?: number }): DeploymentCorrelation {
+export function correlateDeployments(incident: Incident, events: readonly DeploymentEvent[], { repository, complete, withinMs = 6 * 3_600_000 }: { repository: string; complete: boolean; withinMs?: number }): DeploymentCorrelation {
   if (isReleaseIncident(incident)) throw new AxalError('INCIDENT_HAS_RELEASE', 'an incident of a release names its own commit');
   const note = 'A deployment close in time is a reason to compare, and no proof of a cause.';
-  if (incident.release) return { incident: incident.id, state: 'proven', releases: [{ releaseSha: incident.release.releaseSha, at: null, minutesBefore: null, position: 'all-traffic' }], note };
+  if (incident.release?.repository === repository) return { incident: incident.id, state: 'proven', releases: [{ releaseSha: incident.release.releaseSha, at: null, minutesBefore: null, position: 'all-traffic' }], note };
   const first = incident.original;
   if (!first) return { incident: incident.id, state: 'unknown', releases: [], note };
   const [from, to] = [Date.parse(first.windowFrom), Date.parse(first.at)];
-  const releases = events.filter((event) => event.verified).map((event) => ({ event, ms: Date.parse(event.at) })).filter(({ ms }) => ms >= from - withinMs && ms <= to)
+  const place = incident.subject;
+  const scoped = events.filter((event) => event.subject && sameSubject(place, event.subject) && event.repository === repository);
+  const near = scoped.filter((event) => event.verified).map((event) => ({ event, ms: Date.parse(event.at) })).filter(({ ms }) => ms >= from - withinMs && ms <= to);
+  const pins = new Map<number, string>();
+  for (const { event, ms } of near) {
+    if (pins.has(ms) && pins.get(ms) !== event.releaseSha) return { incident: incident.id, state: 'unknown', releases: [], note };
+    pins.set(ms, event.releaseSha);
+  }
+  const releases = [...new Map(near.map(({ event, ms }) => [ms, { event, ms }])).values()]
     .sort((a, b) => b.ms - a.ms || (a.event.releaseSha < b.event.releaseSha ? -1 : 1))
     .map(({ event, ms }) => ({ releaseSha: event.releaseSha, at: event.at, minutesBefore: Math.max(0, Math.round((from - ms) / 60_000)), position: ms <= from ? 'before' as const : 'during' as const }));
-  return { incident: incident.id, state: releases.length ? 'near' : complete ? 'none-near' : 'unknown', releases, note };
+  return { incident: incident.id, state: releases.length ? 'near' : complete && scoped.every((event) => event.verified) ? 'none-near' : 'unknown', releases, note };
 }
