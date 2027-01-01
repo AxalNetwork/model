@@ -221,6 +221,7 @@ Names are only separated if they are compared or have one form, such as Fund I a
   that commit, no filter applies, and this reader may see every indexed file of it. `index-code` stores the list, also the names that
   `--match` leaves out. An index built before has none, so index the commit again.
 - **Everyone else gets `unknown`.** A hidden file and one that does not exist look the same, and neither note names a file.
+- A suspension on a path still applies if the commit inventory is the only record of that path. An active byte withdrawal also blocks inventory-only answers when an unindexed path has no digest to check.
 - The list goes when the repository is withdrawn, and when a file is removed from that commit. The note is worked out again for every answer, from the cache too.
 
 The time grows with the number of files, and memory does not: 10,001 files take well under a second. Test it with:

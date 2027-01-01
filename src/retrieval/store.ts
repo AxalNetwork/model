@@ -484,8 +484,18 @@ export class EvidenceStore {
     if (!t || !f.reader.scopes.includes(t.scope as string)) return 'unknown';
     const memo = new Map<string, boolean>(), now = utcMs(f.now), held = this.#suspended();
     if (!evaluateRights(this.#decisions(t.rights_key as string), f.ledger, { sourceKey: t.rights_key as string, revision: f.commit, use: 'retrieval', purpose: f.reader.purpose, now: f.now }).allowed) return 'unknown';
-    for (const s of this.#code(f.commit)) if (this.#gate(s, f, now, memo, held) !== 'allowed') return 'unknown';
-    return (JSON.parse(t.paths as string) as string[]).some((p) => p === path || p.endsWith(`/${path}`)) ? 'present' : 'missing';
+    const paths = JSON.parse(t.paths as string) as string[];
+    if (paths.some((name) => held.has(name))) return 'unknown';
+    // A name-only inventory cannot prove which unindexed file a byte withdrawal covers.
+    const needsDigests = f.ledger.some((entry) => entry.contentDigest !== undefined &&
+      isRevoked([entry], { sourceKey: entry.sourceKey, contentDigest: entry.contentDigest, use: 'retrieval' }));
+    const visible = needsDigests ? new Set<string>() : null;
+    for (const s of this.#code(f.commit)) {
+      if (this.#gate(s, f, now, memo, held) !== 'allowed') return 'unknown';
+      visible?.add(s.source_id as string);
+    }
+    if (visible && paths.some((name) => !visible.has(name))) return 'unknown';
+    return paths.some((p) => p === path || p.endsWith(`/${path}`)) ? 'present' : 'missing';
   }
 
   /** The revision of a source that this reader may use now, or null. It does not say why there is none. */
