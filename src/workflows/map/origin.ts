@@ -136,7 +136,8 @@ export class Origins {
         const pin = pins.get(id);
         const up = new Map([...pins].filter(([one]) => one !== id));
         const meant = pin ? sites.filter((site) => site.from === pin.from && site.call.key === pin.key) : sites;
-        return distinct((meant.length ? meant : sites).flatMap((site) => {
+        if (!meant.length) return [unknown('caller', 'the pinned call site was not read')];
+        return distinct(meant.flatMap((site) => {
           const value = site.call.args[root.index]?.root;
           if (value) return this.follow(site.from, readPath(value, root.path), depth - 1, [...seen, here], up, parts);
           // An argument that is left out is nothing, when this is a plain call of the function by its name.
@@ -157,7 +158,11 @@ export class Origins {
         // What refuses with 401 when nobody is signed in gives the account of who asks, unless it is seen to be one that the request names.
         if (/^(?:id|uid|user_id)$/.test(root.path.at(-1) ?? '') && root.path.length <= 2 && target.facts.refusals.some((refusal) => refusal.status === 401)) {
           const given = seen.includes(here) ? [] : target.facts.returns.flatMap((one) => this.follow(target.id, readPath(one, root.path), depth - 1, [...seen, here], inner, parts));
-          return given.some((one) => this.sent(one)) ? choice(distinct(given)) : [{ kind: 'asker' }];
+          const origins = distinct(given);
+          // A 401 is a refusal on one path. It cannot identify an opaque returned value on another.
+          if (!origins.length) return [itself('the successful return of the sign-in check was not followed')];
+          if (origins.some((one) => this.sent(one) || (one.kind !== 'asker' && one.kind !== 'row'))) return choice(origins);
+          return [{ kind: 'asker' }];
         }
         // It gives a fixed value, or it only answers or refuses. A field of `null` is nothing too.
         if (!target.facts.returns.length) return target.facts.fixed && !root.path.length ? [{ kind: 'literal' }] : [{ kind: 'unknown', why: 'the called function gives no value', lost: { kind: 'call', why: 'the called function gives no value', ref: place && body ? body.place(place.place) : null, syntax: place?.text ?? null, absent: true } }];
@@ -178,7 +183,7 @@ export class Origins {
     const found = this.statement(origin.row);
     return found !== null && (found.sql.slots ?? []).some((slot) => slot.use === 'where' && slot.column !== null && this.follow(found.body.id, slot.root, DEPTH, [], this.pinned.get(origin.row)?.pins ?? NO_PINS).some((one) => (one.kind === 'request' ? !/^(?:header|cookie)/.test(one.name) && !/token|session|secret|code|hash/.test(slot.column!) : one.kind === 'row' && one.row !== origin.row && this.sent(one, depth - 1))));
   }
-  private pinText(pins: Pins): string { return [...pins].filter(([id]) => this.places(id) > 1).map(([id, one]) => `~${id}<${one.from}@${one.key}`).sort().join(''); }
+  private pinText(pins: Pins): string { return [...pins].filter(([id, site]) => this.places(id) !== 1 || !this.sites.get(id)?.some((one) => one.from === site.from && one.call.key === site.key)).map(([id, one]) => `~${id}<${one.from}@${one.key}`).sort().join(''); }
   /** At how many places a function is called. */
   private places(id: string): number { return this.sites.get(id)?.length ?? 0; }
   callsOf(id: string): readonly Site[] { return this.sites.get(id) ?? []; }
