@@ -69,9 +69,26 @@ test('models of several sizes stand side by side, and a broken vector stops the 
 });
 test('a search can be stopped, and the next one is whole', (t) => {
   const { store, path } = make(t), q = queries(2)[1]!, open = new Set(all.filter((s) => s.scope === 'open').map((s) => s.sourceId)); let asked = 0;
-  assert.throws(() => store.search(q.text, filter(), 20, { model: MODEL, query: q.vector }, { stop: () => ++asked > 0 }), /was stopped/); assert.equal(asked, 1);
-  asked = 0; assert.throws(() => store.search('w0q', filter(), 20, undefined, { stop: () => ++asked > 0 }), /was stopped/, 'also while it reads one word');
-  asked = 0; assert.throws(() => store.search('zzzz', filter(), 20, { model: MODEL, query: q.vector }, { stop: () => ++asked > 0 }), /was stopped/, 'also while it reads vectors');
+  assert.throws(() => store.search(q.text, filter(), 20, { model: MODEL, query: q.vector }, { stop: () => ++asked > 1 }), /was stopped/); assert.equal(asked, 2);
+  asked = 0; assert.throws(() => store.search('w0q', filter(), 20, undefined, { stop: () => ++asked > 1 }), /was stopped/, 'also while it reads one word');
+  asked = 0; assert.throws(() => store.search('zzzz', filter(), 20, { model: MODEL, query: q.vector }, { stop: () => ++asked > 1 }), /was stopped/, 'also while it reads vectors');
   same(store.search(q.text, filter(), 20, undefined, { stop: () => false }), exact(path, q.text, open, 20), 'after');
   store.cache('k', 'still writable', [], store.generation); assert.equal(store.cached('k'), 'still writable');
+});
+
+test('dense ties have the same ordered chunk IDs across imports and never add lexical hits', (t) => {
+  const a = make(t), b = make(t, [...all].reverse());
+  for (const { path } of [a, b]) {
+    const db = new DatabaseSync(path);
+    db.prepare('UPDATE vector SET data = ? WHERE model = ?').run(new Uint8Array(DIMS * 4), MODEL);
+    db.prepare("DELETE FROM vector WHERE chunk IN (SELECT c.id FROM chunk c JOIN source s ON s.id=c.source WHERE s.source_id='doc-1')").run();
+    db.close();
+  }
+  const input = { model: MODEL, query: new Float32Array(DIMS), mode: 'dense' as const };
+  const expected = all.filter((s) => s.scope === 'open' && s.sourceId !== 'doc-1').flatMap((s) => s.chunks.map((c) => c.id)).sort().slice(0, 20);
+  for (const { store } of [a, b]) {
+    const r = store.search('w0q', filter(), 20, input, { deep: 10 });
+    assert.deepEqual(r.hits.map((h) => h.chunkId), expected);
+    assert.deepEqual(r.hits.map((h) => h.score), expected.map((_, i) => 1 / (60 + i)));
+  }
 });

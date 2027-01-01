@@ -12,6 +12,23 @@ export interface Reranker { readonly local: true; readonly model: string; /** `s
  */
 export interface Judge { readonly local: true; readonly model: string; /** The lowest value that may count as an answer. It comes from the measurement that qualified the model. */ readonly minSupport: number; support(question: string, passages: string[]): Promise<number[]> }
 
+export class MalformedEmbedding extends RetrievalError {
+  constructor() { super('embedder returned malformed vectors'); }
+}
+
+export function checkedEmbeddings(vectors: unknown, count: number, dims: number): Float32Array[] {
+  if (!Number.isSafeInteger(dims) || dims < 1 || !Array.isArray(vectors) || vectors.length !== count) throw new MalformedEmbedding();
+  for (const v of vectors) {
+    if (!(v instanceof Float32Array) || v.length !== dims || v.some((x) => !Number.isFinite(x))) throw new MalformedEmbedding();
+  }
+  return vectors;
+}
+
+export async function embedQuery(embedder: Embedder, question: string): Promise<Float32Array> {
+  if (embedder.local !== true) throw new RetrievalError('only a local embedder may see a question');
+  return checkedEmbeddings(await embedder.embed([question]), 1, embedder.dims)[0]!;
+}
+
 /** Hashed character trigrams. Deterministic and offline: it catches spelling variants, not meaning. */
 export class TrigramEmbedder implements Embedder {
   readonly local = true; readonly dims = 512; readonly model = 'trigram-hash/1';

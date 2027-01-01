@@ -42,34 +42,50 @@ export const gives = holds;
 /** What a case needs, in one form. A set that names files only is satisfied by any passage of such a file that holds the text. */
 export const needsOf = (c: Case): Need[] => c.groups ?? (c.expect.length ? [{ contains: c.contains ? [c.contains] : [], passages: c.expect.map((path) => ({ path, start: 1, end: Number.MAX_SAFE_INTEGER })) }] : []);
 
-export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number = () => 0) {
+export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number = () => 0, observe?: () => void) {
   const keys = set.cases.map((c) => tokens(c.question).join(' '));
   if (new Set(keys).size !== keys.length || new Set(set.cases.map((c) => c.id)).size !== keys.length) throw new RetrievalError('the case set repeats a question or an id');
   const failures: { id: string; got: string }[] = [], times: number[] = [], kinds = new Map<string, { right: number; of: number }>();
+  const traces: { id: string; kind: string; rank: number | null; allAt: number | null; outcome: Answer['status']; reason: Answer['reason']; supported: number; claims: number }[] = [];
+  let first = 0, in20 = 0, passageMrr = 0;
   let covered = 0, files = 0, passages = 0, answerable = 0, answeredRight = 0, supported = 0, claims = 0, abstained = 0, unanswerable = 0, unauthorized = 0, mrr = 0, led = 0, refused = 0;
   const f = () => filterOf(o);
   for (const c of set.cases) {
+    observe?.();
     const start = clock();
     const a: Answer = await ask(c.question, { ...o, useCache: false });
     times.push(clock() - start);
+    observe?.();
     const needs = needsOf(c), good = (cl: Answer['claims'][number], n: Need) => cl.citations.some((x) => holds(n, x, cl.text));
+    let held = 0;
     for (const cl of a.claims) {
       claims++;
       // Supported here means the quote is real and stands at a place that the case says answers it.
-      if (cl.support.verdict === 'supported' && needs.some((n) => good(cl, n))) supported++;
+      if (cl.support.verdict === 'supported' && needs.some((n) => good(cl, n))) { supported++; held++; }
       for (const x of cl.citations) if (!o.store.recheck(x.chunkId, f())) unauthorized++;
     }
     const kind = kinds.get(c.kind ?? 'all') ?? { right: 0, of: 0 };
     kinds.set(c.kind ?? 'all', kind); kind.of++;
+    const trace = { id: c.id, kind: c.kind ?? 'all', outcome: a.status, reason: a.reason, supported: held, claims: a.claims.length };
     if (!needs.length) {
+      traces.push({ ...trace, rank: null, allAt: null });
       unanswerable++;
       if (a.status === 'abstained' && (c.reason ? c.reason === a.reason : !FAULTS.has(a.reason!))) { abstained++; kind.right++; } else failures.push({ id: c.id, got: a.status === 'answered' ? 'answered_instead_of_abstaining' : `abstained_${a.reason}` });
       continue;
     }
     answerable++;
     if (needs.every((n) => a.claims.some((cl) => cl.support.verdict === 'supported' && good(cl, n)))) covered++;
-    const top = (await find(c.question, f(), o)).candidates.slice(0, 5).map((x) => x.hit), rank = top.findIndex((h) => inFile(needs[0]!, h));
-    const seen = needs.every((n) => top.some((h) => holds(n, h, h.text)));
+    const ranked = (await find(c.question, f(), { ...o, fresh: f }, 20)).candidates.map((x) => x.hit);
+    observe?.();
+    const top = ranked.slice(0, 5), rank = top.findIndex((h) => inFile(needs[0]!, h));
+    const at = (n: Need) => ranked.findIndex((h) => holds(n, h, h.text)) + 1;
+    const ranks = needs.map(at), found = ranks.filter((i) => i > 0);
+    const firstAt = found.length ? Math.min(...found) : null, allAt = found.length === ranks.length ? Math.max(...found) : null;
+    traces.push({ ...trace, rank: firstAt, allAt });
+    if (firstAt === 1) first++;
+    if (allAt !== null) in20++;
+    if (firstAt !== null) passageMrr += 1 / firstAt;
+    const seen = allAt !== null && allAt <= 5;
     if (needs.every((n) => top.some((h) => inFile(n, h)))) files++;
     if (seen) passages++;
     if (rank >= 0) mrr += 1 / (rank + 1);
@@ -95,6 +111,7 @@ export async function evaluate(set: CaseSet, o: AskOptions, clock: () => number 
     /** Claims with a right citation, among the claims made. It says nothing about questions that were refused. */ citationSupport,
     /** Answerable questions, refused ones included, whose whole answer is given by right citations. */ citationCoverage,
     correctAnswers, correctAbstentions, /** Refusals of an answerable question whose leads still show the place. */ refusalsWithTheRightLead: ratio(led, refused),
+    ranking: { top1: ratio(first, answerable), recallAt20: ratio(in20, answerable), mrrAt20: answerable ? Math.round((passageMrr / answerable) * 1e4) / 1e4 : null }, traces,
     byKind: Object.fromEntries([...kinds].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, ratio(v.right, v.of)])),
     latencyMs: { p50: at(0.5), p95: at(0.95) }, unauthorizedRetrievals: unauthorized, thresholdsMet: meets(recallAt5) && meets(citationSupport) && meets(citationCoverage) && !unauthorized,
     qualified: blockers.length === 0, blockers, failures,

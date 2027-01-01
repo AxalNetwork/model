@@ -43,3 +43,25 @@ export const businessRelated: Related = (term) => [...(BUSINESS.get(term) ?? [])
 /** Whether a question goes to documents and not to code. Then the rules for documents apply. */
 export const amongDocuments = (f: { commit?: string; reader: { lanes: readonly string[] } }): boolean => !(f.commit && f.reader.lanes.includes('code'));
 export const relatedFor = (f: { commit?: string; reader: { lanes: readonly string[] } }): Related => (amongDocuments(f) ? businessRelated : related);
+
+// Expand an abbreviation only when the question names it or spells out the whole phrase.
+const GENERAL_INTENT = [
+  ['RPO', 'recovery point objective'], ['RTO', 'recovery time objective'], ['SLO', 'service level objective'],
+  ['DLQ', 'dead letter queue'], ['RBAC', 'role based access control'], ['MTTR', 'mean time to recovery'],
+] as const;
+const VENTURE_INTENT = [
+  ['KPI', 'key performance indicator'], ['IC', 'investment committee'], ['LOI', 'letter of intent'],
+  ['TAM', 'total addressable market'], ['ARR', 'annual recurring revenue'], ['MRR', 'monthly recurring revenue'],
+  ['mandate', 'investment thesis'], ['milestone', 'founder objective'],
+] as const;
+
+export function intentRelated(question: string, f: Parameters<typeof relatedFor>[0]): Related {
+  const ordinary = relatedFor(f), words = terms(question), phrase = ` ${words.join(' ')} `, more = new Map<string, string[]>();
+  const entries = amongDocuments(f) ? [...GENERAL_INTENT, ...VENTURE_INTENT] : GENERAL_INTENT;
+  for (const [short, long] of entries) {
+    const key = terms(short)[0]!, expanded = terms(long);
+    if (words.includes(key)) more.set(key, expanded);
+    if (phrase.includes(` ${expanded.join(' ')} `)) more.set(expanded[0]!, [key, ...more.get(expanded[0]!) ?? []]);
+  }
+  return (term) => [...new Set([...(more.get(term) ?? []), ...ordinary(term)])];
+}

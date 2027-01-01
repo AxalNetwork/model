@@ -96,7 +96,7 @@ export async function ask(question: string, o: AskOptions): Promise<Answer> {
 
   const strategy = o.strategy ?? DEFAULT_STRATEGY, floor = o.minCertainty ?? [MIN_CERTAINTY, MIN_DOCUMENT_CERTAINTY, MIN_EVIDENCE, MIN_OTHER_KIND];
   // Before the cache is looked at, so that a graph which would be refused is refused for a kept answer too.
-  const pinned = o.graph ? pinGraph(o.graph, o.commit) : null, useCache = o.useCache !== false && (!pinned || pinned.identity !== null);
+  const pinned = o.graph ? pinGraph(o.graph, o.commit) : null, useCache = o.useCache !== false && !o.embedder && !o.reranker && (!pinned || pinned.identity !== null);
   const generation = o.store.generation, key = o.store.cacheKey(question, f, { POLICY, commit: o.commit ?? null, model: o.embedder?.model ?? null, strategy, floor, graph: pinned?.identity ?? null, rerank: o.reranker ? [o.reranker.model, boundsOf(o.bounds)] : null, judge: o.judge ? [o.judge.model, o.judge.minSupport] : null, max: o.maxClaims ?? 3 });
   if (useCache) {
     const hit = o.store.cached(key) as Answer | undefined;

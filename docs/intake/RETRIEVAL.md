@@ -231,6 +231,8 @@ node --disable-warning=ExperimentalWarning --test src/retrieval/test/visibility.
 
 ## Compare searches
 
+The [semantic replay](SEMANTIC-REPLAY.md) has the paired metrics, synthetic runner and approved host launch instructions for #133, #134 and #215.
+
 ```bash
 node src/retrieval/cli.ts compare --db ~/axal-private/evidence.db --access ~/axal-private/access.json --commit 3623f3b15ad60125d276023c5792a72af5f82527 --cases ~/axal-private/cases.json --graph ~/axal-private/graph.db --models synthetic
 ```

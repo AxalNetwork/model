@@ -154,3 +154,20 @@ with one step before the ranking: it reads 1,500 passages and keeps the best thr
 It is the only order that is better than the default in both. **It is still off.** The rule was made after looking at this crowd, whose copies differ in exactly what the rule
 ignores, and the questions are spent. On E and F it equals `stated`. It should be measured once on unseen questions among real recurring reports before it becomes the default.
 The step alone, without `stated`, finds the passage as often and gives no more right answers (77). It takes about 1.4 times as long as `stated`.
+
+### Scoped preparation and wide-file selection
+
+Vector preparation now reads at most 64 candidate chunks per page and reuses vectors for unchanged chunks of the same model identity. A comparison passes its reader, purpose and metadata filters before each batch and checks them again before keeping any vector. The privileged archive-preparation benchmark uses invented texts and an offline seeded adapter.
+
+```sh
+node --disable-warning=ExperimentalWarning src/retrieval/test/scale.ts 100000 --index-embeddings --store "$BASELINE/src/retrieval/store.ts"
+node --disable-warning=ExperimentalWarning src/retrieval/test/scale.ts 100000 --index-embeddings
+node --disable-warning=ExperimentalWarning src/retrieval/test/scale.ts 100000 --wide-files --store "$BASELINE/src/retrieval/store.ts"
+node --disable-warning=ExperimentalWarning src/retrieval/test/scale.ts 100000 --wide-files --store "$PWD/src/retrieval/store.ts"
+```
+
+On Node 22.24.0, AMD EPYC 9V74, five visible CPUs and 33 GiB visible RAM, preparing 100,000 synthetic 256-dimensional vectors added 77.6 MiB peak RSS at `fedf1f2` and 38.0 MiB with paging. Each run made 1,563 calls with at most 64 chunks per call. Cold preparation took 10.30 s and 9.00 s respectively. The second pass prepared zero vectors in each run, taking 40 ms and 49 ms. The resulting indexes were both 210.4 MiB.
+
+The wide-file variant uses five files of 20,000 chunks each and 60,000 vectors in the allowed scope. On this fixture, the bounded heap for matches from leading files kept the same ordered IDs and score digest as the baseline. Lexical allocations per query went from 111.2 MiB to 100.4 MiB. Hybrid allocations went from 77.9 MiB to 72.8 MiB. The sampled additional process peak moved from 93 to 92 MiB for lexical and from 105 to 113 MiB for hybrid. Lexical p95 moved from 699 to 727 ms and hybrid p95 from 1,247 to 965 ms on the shared machine. These single-run timings are workload observations. The preparation saving does not establish a 30% query-RSS saving over current main.
+
+Exact search hashes are compared against the pre-change store. The tests also compare IDs, order and scores against the exhaustive reference, and check dense tie order across reversed imports. The ordinary lexical and hybrid paths retain the original tie policy.
