@@ -9,6 +9,23 @@ It never pushes, merges on GitHub, changes a setting or starts a workflow. **It 
 - The plan: [stack-plan.json](stack-plan.json). The last result: [stack-receipt.json](stack-receipt.json)
 - The order, and what owners said about shared files: [stack-order.json](stack-order.json). This is the only file here that you edit by hand
 
+## Required test evidence
+
+The shared [isolation inventory](../../scripts/integration/isolation.ts) lists the sandbox, GitHub handoff, runner and local
+runtime confinement files. Both CI matrix jobs run it with Python and isolation required. Update the inventory in the same
+review that changes a required file or a named confinement case. The ordinary portable tests and the independent
+network-disabled rerun still run separately.
+
+The reporter records leaf and suite results and finishes with Node's terminal totals. Zero executed tests, missing files
+or named cases, duplicate or incomplete reports, and failed, skipped, cancelled or todo results prevent a passing
+rehearsal. CI prints the isolation verdict with its commit, runtime, platform and inventory. For each rehearsal the
+network-disabled run must report the same passing tests as the portable run. Reports produced before terminal results
+were recorded remain historical. Run a fresh rehearsal in a new folder to use it in the current review queue.
+
+The reporter describes an observed execution. Independent review, a qualified model and a release decision require
+their own evidence. If this change must be reverted, revert the isolation command, inventory and reporter checks
+together so the CI and rehearsal commands keep using the same scope.
+
 ## Repeat it
 
 You need `gh` for the first step only. Take the snapshot after the fetch.
