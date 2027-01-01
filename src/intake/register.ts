@@ -1,7 +1,7 @@
 import { IntakeError, digestOf } from './canonical.ts';
 import type { RegisterRow } from './types.ts';
 
-export type Tab = { name: string; rows: string[][] };
+export type Tab = { name: string; rows: string[][]; ambiguousColumns?: boolean };
 export type Field = 'entryId' | 'locator' | 'title' | 'revision' | 'status' | 'supersededBy';
 export type TabConfig = { tab: string; headerRow?: number; columns: Partial<Record<Field, string>> & { entryId: string } };
 

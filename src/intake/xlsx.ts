@@ -1,5 +1,6 @@
 import { IntakeError } from './canonical.ts';
 import { asShown, looksOf } from './cell-format.ts';
+import { GAP } from './parsers/types.ts';
 import type { Tab } from './register.ts';
 import { kid, kids, parseXml, textOf, walk, type XmlNode } from './xml.ts';
 import { readZip } from './zip.ts';
@@ -17,7 +18,7 @@ const isHidden = (n: XmlNode) => n.attrs.hidden === '1' || n.attrs.hidden === 't
  * drops them. A dropped row or column stays as a gap, so cell addresses hold. Content also takes a number as the sheet shows it, as a date for
  * example. A register keeps the stored number, because its reviews are signed over the rows as they are.
  */
-export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Tab[]; dropped: boolean; /** What else a reader should know about the content. */ notes: string[] } {
+export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop', captureColumns = false): { tabs: Tab[]; dropped: boolean; /** What else a reader should know about the content. */ notes: string[] } {
   let dropped = false, total = 0;
   const content = hidden === 'drop', notes = new Set<string>();
   const old = (r: XmlNode) => content && struck(r) && !!notes.add('struck_out_text_dropped');
@@ -32,6 +33,8 @@ export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Ta
   const tabs = shown.map((s) => {
     const target = (rels.get(s.attrs['r:id'] ?? '') ?? '').replace(/^\/?(?:xl\/)?/, 'xl/');
     const rows: string[][] = [], sheet = part(target);
+    const ambiguousColumns = captureColumns && !!kid(sheet, 'mergeCells');
+    if (ambiguousColumns) notes.add('merged_cells_not_verified');
     const cols = hidden === 'drop' ? [...walk(sheet)].filter((n) => n.name === 'col' && isHidden(n)).map((n) => [Number(n.attrs.min) - 1, Number(n.attrs.max) - 1] as const) : [];
     let next = 0;
     for (const r of walk(sheet)) {
@@ -42,7 +45,9 @@ export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Ta
       if (hidden === 'drop' && isHidden(r)) { drop(); rows.push([]); next = at + 1; continue; }
       const cells: string[] = [];
       for (const c of kids(r, 'c')) {
-        const letters = /^([A-Z]+)\d+$/.exec(c.attrs.r ?? '')?.[1];
+        const address = /^([A-Z]+)([1-9]\d*)$/.exec(c.attrs.r ?? '');
+        if (captureColumns && c.attrs.r !== undefined && (!address || Number(address[2]) !== at + 1)) throw new IntakeError('xlsx: bad cell reference');
+        const letters = address?.[1];
         const col = letters ? [...letters].reduce((n, l) => n * 26 + l.charCodeAt(0) - 64, 0) - 1 : cells.length;
         if (col < cells.length || col >= MAX_COLS) throw new IntakeError('xlsx: bad cell reference');
         // A row can name its last column alone, so a small file could ask for billions of empty cells.
@@ -51,6 +56,7 @@ export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Ta
         if (cols.some(([a, b]) => col >= a && col <= b)) { if (kids(c).length) drop(); cells.push(''); continue; }
         const v = kid(c, 'v'), look = looks[Number(c.attrs.s ?? 0)];
         if (look?.struck && kids(c).length) { notes.add('struck_out_text_dropped'); cells.push(''); continue; }
+        if (captureColumns && (c.attrs.t === 'e' || kid(c, 'f'))) { notes.add(c.attrs.t === 'e' ? 'cell_error_not_verified' : 'formula_value_not_verified'); cells.push(GAP); continue; }
         if (c.attrs.t === 'e') throw new IntakeError('xlsx: cell holds an error value');
         if (c.attrs.t === 's') { const x = strings[Number(v && textOf(v))]; if (x === undefined) throw new IntakeError('xlsx: bad shared string'); if (x.cut) notes.add('struck_out_text_dropped'); cells.push(x.seen); }
         else if (c.attrs.t === 'inlineStr') cells.push(kid(c, 'is') ? runs(kid(c, 'is')!, old) : '');
@@ -58,12 +64,12 @@ export function readBook(bytes: Uint8Array, hidden: 'keep' | 'drop'): { tabs: Ta
         else if (!content || !v) cells.push(v ? textOf(v) : '');
         else if (c.attrs.t === 'b') cells.push(textOf(v) === '1' ? 'TRUE' : 'FALSE');
         else if ((c.attrs.t ?? 'n') !== 'n') cells.push(textOf(v));
-        else { const s = asShown(textOf(v), look, from1904); if (s.hidden) drop(); if (s.unclear) notes.add('number_format_unclear'); cells.push(s.text); }
+        else { const s = asShown(textOf(v), look, from1904); if (s.hidden) drop(); if (s.unclear) notes.add('number_format_unclear'); cells.push(captureColumns && s.unclear ? GAP : s.text); }
       }
       rows.push(cells);
       next = at + 1;
     }
-    return { name: s.attrs.name ?? '', rows };
+    return { name: s.attrs.name ?? '', rows, ...(ambiguousColumns ? { ambiguousColumns } : {}) };
   });
   return { tabs, dropped, notes: [...notes].sort() };
 }

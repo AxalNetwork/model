@@ -41,12 +41,12 @@ export function readRows(text: string, separator: ',' | '\t'): string[][] {
 }
 
 /** One block for each row, each value beside the name of its column, addressed as in a sheet named `table`. */
-export function parseCsv(text: string, separator: ',' | '\t'): Parsed {
+export function parseCsv(text: string, separator: ',' | '\t', captureColumns = false): Parsed {
   const rows = readRows(text, separator), header = rows[0] ?? [];
   if (rows.length && !header.length) throw new IntakeError('csv: the first line is empty, so the columns have no names');
   // Spreadsheets in many countries write semicolons. Then every row looks like one cell.
   if (header.length === 1 && /[;\t,|]/.test(header[0]!)) throw new IntakeError('csv: another separator than the type of the file says');
   const names = header.map((h) => h.trim().toLowerCase());
   if (names.some((h) => !h) || new Set(names).size !== names.length) throw new IntakeError('csv: a column has no name of its own');
-  return parseSheet([{ name: 'table', rows }]);
+  return parseSheet([{ name: 'table', rows }], false, captureColumns);
 }
