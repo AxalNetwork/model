@@ -7,3 +7,5 @@ export { merge, type Contradiction, type Finding, type Merged, type Report } fro
 export { Meter, type Use } from './meter.ts';
 export { FACETS, planResearch, READ, READER_PROFILES, separable, type Assignment, type Facet, type Plan, type Question } from './plan.ts';
 export * as venture from './venture/index.ts';
+export { CorrectionQueue, INITIAL_CORRECTION_HEAD, citationDependency, correctionDigest, type CorrectionHead, type CorrectionNotice, type CorrectionTrust, type Deliverable, type Dependency } from './corrections.ts';
+export { HOLDINGS, withdrawalReceipt, type HoldingCheck, type WithdrawalReceipt } from './retention.ts';
