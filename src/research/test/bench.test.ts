@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { deriveId } from '#shared';
+import { deriveId, digestOf } from '#shared';
 import { POLICY } from '#test-support/records';
 import { appendRevocation } from '../../intake/index.ts';
-import { build, cases, corpus, PURPOSE } from '../../retrieval/test/corpus.ts';
+import { build, cases, corpus, decide, PURPOSE } from '../../retrieval/test/corpus.ts';
 import { needsOf, type CaseSet } from '../../retrieval/index.ts';
-import { benchmark, quotingReader, type BenchOptions, type BenchTask, type ReaderFn } from '../index.ts';
+import { benchmark, quotingReader, type BenchOptions, type BenchTask, type MeasurementRequest, type ReaderFn } from '../index.ts';
 import { GATE } from './simulate.ts';
 import { allowRead, researchTask, START } from './support.ts';
 import { VirtualTimer } from './virtual.ts';
 
+const verified = (request: MeasurementRequest) => ({ ...request, receipt: digestOf(request), reviewMs: 1200 });
 const set = (cases as CaseSet).cases.filter((c) => !c.expect.some((e) => e.startsWith('live-')) && c.reason !== 'needs_live_observation' && c.reason !== 'question_too_vague');
 const tasks = (n: number): BenchTask[] => Array.from({ length: n }, (_, i) => {
   const id = deriveId('task', 'bench', i), task = researchTask({ taskId: id }), pick = [set[i % set.length]!, set[(i + 11) % set.length]!];
@@ -27,6 +28,11 @@ test('both sides get the same questions and budget, and quoting without a model 
   assert.equal(r.one.supported.split('/')[1], r.several.supported.split('/')[1]);
   assert.ok(r.pairs.every((p) => p.one.unauthorizedReads === 0 && p.several.unauthorizedReads === 0 && !p.several.overrun));
   assert.ok(r.pairs.some((p) => p.one.supported === 2));
+  assert.equal(r.noveltyByTask.length, 32);
+  assert.ok(r.novelty.shared > 0);
+  assert.equal(r.novelty.onlySeveral, 0);
+  console.log(JSON.stringify({ exercise: 'paired-research', tasks: r.tasks, pins: r.pinsDigest, basis: r.basis, decision: r.decision,
+    novelty: r.novelty, single: r.one, multiple: r.several }));
 });
 
 test('a reader never sees what the right answer is', async () => {
@@ -70,12 +76,16 @@ test('nothing without a second reader or without a model counts as a measurement
   await assert.rejects(setup().go(single), /no task could be split/);
 });
 
-test('a real reader is measured even if the warm-up fails or one task had nothing to say', async () => {
+test('a complete bound receipt port is required even if every arm reports tokens', async () => {
   let calls = 0;
   const model: ReaderFn = async (x) => { const r = await quotingReader(x), use = { inputTokens: 0, outputTokens: 20, costMicros: 0 }; if (calls++ > 0 && r.findings.length) x.meter.hold(use)(use); return r; };
-  const o = { readerKind: 'model' as const, reader: model, modelDigest: () => `sha256:${'a'.repeat(64)}` }, r = await setup({ ...o, reset: () => {} }).go(tasks(32));
+  const o = { readerKind: 'model' as const, reader: model, modelDigest: () => `sha256:${'a'.repeat(64)}`, reset: () => {} }, r = await setup({ ...o, verifiedMeasurement: verified }).go(tasks(32));
   assert.ok(!r.blockers.includes('simulated_not_measured'), r.blockers.join());
-  assert.ok((await setup(o).go(tasks(32))).blockers.includes('simulated_not_measured'), 'a model that may remember the first side is not measured');
+  assert.equal(r.measurementReceipts.length, 64);
+  assert.equal(r.one.reviewMsPerTask, 1200);
+  assert.ok((await setup(o).go(tasks(32))).blockers.includes('simulated_not_measured'), 'self-reported tokens are insufficient');
+  assert.ok((await setup({ ...o, verifiedMeasurement: (request) => ({ ...verified(request), receipt: digestOf('replay') }) }).go(tasks(32))).blockers.includes('simulated_not_measured'));
+  assert.ok((await setup({ ...o, verifiedMeasurement: (request) => ({ ...verified(request), model: digestOf('another model') }) }).go(tasks(32))).blockers.includes('simulated_not_measured'));
 });
 
 /** One question on each facet, all with an answer. */
@@ -139,6 +149,25 @@ test('a commit, a right or a reader that changes during the comparison ends it',
 
 test('one reader that reports tokens does not hide another that only quotes', async () => {
   const use = { inputTokens: 0, outputTokens: 20, costMicros: 0 }, speaks = (all: boolean): ReaderFn => async (x) => { const r = await quotingReader(x); if (all || x.assignment.questions.length > 1 || x.assignment.questions[0]!.facet === 'evidence') x.meter.hold(use)(use); return r; };
-  const measured = async (all: boolean) => !(await setup({ reader: speaks(all), readerKind: 'model', modelDigest: () => `sha256:${'a'.repeat(64)}`, reset: () => {} }).go(tasks(32))).blockers.includes('simulated_not_measured');
+  const measured = async (all: boolean) => !(await setup({ reader: speaks(all), readerKind: 'model', modelDigest: () => `sha256:${'a'.repeat(64)}`, reset: () => {}, verifiedMeasurement: verified }).go(tasks(32))).blockers.includes('simulated_not_measured');
   assert.deepEqual([await measured(true), await measured(false)], [true, false]);
+});
+
+test('timed rights expiry voids a paired replay without ledger or index changes', async () => {
+  const timer = new VirtualTimer(START);
+  const expiry = new Date(Date.parse(START) + 10).toISOString();
+  const d = corpus.documents.find((entry) => entry.id === 'r-queue')!;
+  const isolated = build(':memory:', [d]);
+  const decision = allowRead(researchTask());
+  isolated.store.setDecisions(decide('src_r-queue', d.revision ?? 'r1', expiry).map((right) => ({ ...right, id: right.id + '-expiry' })), ['src_r-queue'], { asOf: START, digest: decision.digest, seq: 0 });
+  const generation = isolated.store.generation;
+  const reader: ReaderFn = async (x) => { await timer.sleep(20, x.signal); return quotingReader(x); };
+  try {
+    await assert.rejects(timer.run(benchmark(tasks(3), {
+      store: isolated.store, timer, reader, readerKind: 'quoting', grant: { principal: 'reader-1', purpose: PURPOSE, scopes: ['engineering'] },
+      ledger: () => [], currentCommit: () => corpus.commit, policyVersion: POLICY, isAuthentic: () => true,
+      gate: GATE, reviewMs: { finding: 1000, conflict: 2000 },
+    })), /changed during the run/);
+    assert.equal(isolated.store.generation, generation);
+  } finally { isolated.store.close(); }
 });
