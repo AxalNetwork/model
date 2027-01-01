@@ -65,7 +65,7 @@ export async function write(question: string, o: WriteOptions): Promise<Written>
   // The one way out. Searching, writing and checking all take time, so everything that would be shown is read again here.
   try {
     const f = filterOf(o), ok = (id: string) => o.store.recheck(id, f);
-    if (release(base, o, () => f) && w.claims.every((c) => verifyClaim(c, ok, question).verdict === 'supported') && w.leads.every((l) => ok(l.chunkId))) return w;
+    if (release(base, o, () => f) && w.claims.every((c) => c.citations.every((citation) => verifyClaim({ text: c.text, citations: [citation] }, ok, question).verdict === 'supported')) && w.leads.every((l) => ok(l.chunkId))) return w;
   } catch { /* Rights that cannot be read open nothing. */ }
   return withdrawn(w);
 }
