@@ -6,7 +6,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "engines": {
-    "node": ">=22.24.0 <25"
+    "node": ">=22.24.0 <23 || >=24.24.0 <25"
   },
   "exports": {
     ".": "./src/index.ts"

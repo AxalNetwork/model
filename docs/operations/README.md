@@ -35,7 +35,7 @@ the command line cannot prove who is typing (#4).
 
 ## Install
 
-You need Git and Node.js 22.24.0. Python 3 is optional.
+Install Git, Node.js 22.24.0 or a newer 22.x release, or Node.js 24.24.0 or a newer 24.x release. Use npm 10.9.0 or newer. Python 3 is optional.
 
 ```bash
 git clone https://github.com/AxalNetwork/model.git
@@ -62,6 +62,7 @@ npm run ops -- status
 ```
 
 `npm run doctor` checks this machine and changes nothing. It also works before `npm ci` and says what is missing.
+It resolves the contracts workspace from the application and checks its installed version and readable entry point without loading package code.
 `npm run doctor -- commands` lists every command of the repository, and `npm run doctor -- commands graph` those with this
 word. `npm ci` needs the network once, or a filled npm cache. Nothing after it does. `status` should show `ok` on
 every line.
@@ -86,7 +87,9 @@ Each line has a `state` and a `code`. The exit code is 1 if a line says `failed`
 | `STORAGE_BUSY` | 1 | Somebody held the file for more than five seconds. Try again |
 | `STORAGE_UNREADABLE` | 1 | No permission, or not a file |
 | `STORAGE_CORRUPT` | 1 | See [damaged state](recovery.md#damaged-state) |
-| `NODE_UNSUPPORTED` | 1 | Use Node.js 22 or 24 |
+| `NODE_UNSUPPORTED` | 1 | Use a supported Node line from [Install](#install) |
+| `NPM_UNSUPPORTED` | 1 | Install npm 10.9.0 or newer |
+| `LOCK_UNREADABLE`, `WORKSPACE_MISSING` | 1 | Restore the checked-in lockfile if needed, then run `npm ci` to recreate the workspace link |
 
 `status` used to migrate older state and then exit with 0. It now exits with 1 and leaves the state alone.
 
