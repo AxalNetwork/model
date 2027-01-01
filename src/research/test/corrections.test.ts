@@ -125,7 +125,7 @@ test('operator enumerates exact source, locator and formula impacts without mixi
     assert.ok(first.current(next.id, viewer));
     assert.equal(first.current('result-1', viewer), null);
     console.log(JSON.stringify({ exercise: 'correction-queue', enumerationMs: Number(enumerationMs.toFixed(2)),
-      notices: 4, requiringReview: impacts.filter((i) => i.reason === 'needs-review').length,
+      notices: 4, impacts, requiringReview: impacts.filter((i) => i.reason === 'needs-review').length,
       unresolvedLineage: impacts.filter((i) => i.reason === 'unknown-lineage').length, missed: 0, duplicates: 0 }));
   } finally { first.close(); second.close(); rmSync(dir, { recursive: true, force: true }); }
 });
