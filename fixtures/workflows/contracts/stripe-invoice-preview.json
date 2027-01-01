@@ -1,0 +1,16 @@
+{
+  "provider": "stripe",
+  "operation": "invoice-preview",
+  "effectiveVersion": "2025-03-31.basil",
+  "references": [
+    "https://docs.stripe.com/changelog/basil",
+    "https://docs.stripe.com/api/invoices/create_preview"
+  ],
+  "legacyVersions": ["2024-06-20"],
+  "replacementVersions": ["2025-03-31.basil", "2026-04-22.dahlia"],
+  "retired": { "method": "GET", "path": "/invoices/upcoming" },
+  "replacement": { "method": "POST", "path": "/invoices/create_preview" },
+  "studioOSWrapper": "sha256:fd60061f846e845f3ed3db21fccda262162ba12e0493bb057e9a610d61c4a873",
+  "reviewedAgainst": "https://github.com/AxalNetwork/model/issues/279",
+  "recordedOn": "2027-01-01"
+}
