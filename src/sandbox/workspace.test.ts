@@ -70,6 +70,7 @@ test('a link planted in the workspace is never followed', async () => {
   const outside = temporaryRoot();
   writeFileSync(join(outside, 'sentinel'), 'untouched');
   for (const plant of [
+    (t: string) => { rmSync(t, { recursive: true }); symlinkSync(outside, t); },
     (t: string) => { rmSync(join(t, 'src/add.mjs')); symlinkSync(join(outside, 'sentinel'), join(t, 'src/add.mjs')); },
     (t: string) => { rmSync(join(t, 'src'), { recursive: true }); symlinkSync(outside, join(t, 'src')); },
     (t: string) => { rmSync(join(t, 'src/add.mjs')); linkSync(join(outside, 'sentinel'), join(t, 'src/add.mjs')); },
@@ -124,6 +125,23 @@ test('expired and revoked authority closes the workspace', async () => {
   const third = await revoked.opened();
   revoked.world.revoke({ type: 'grant', id: revoked.grant('agent:writer-1').id });
   assert.equal(codeOf(await revoked.write(third, 'src/add.mjs', FIXED, BUG)), 'GRANT_REVOKED');
+});
+
+test('revocation before workspace allocation or a file change leaves no new files', async () => {
+  const creating = new SandboxWorld();
+  const pending = creating.create();
+  creating.world.revoke({ type: 'grant', id: creating.grant('agent:writer-1').id });
+  assert.equal(codeOf(await pending), 'GRANT_REVOKED');
+  assert.deepEqual(creating.executor.open(), []);
+  assert.deepEqual(readdirSync(join(creating.root, 'jobs')), []);
+
+  const writing = new SandboxWorld();
+  const id = await writing.opened();
+  const change = writing.write(id, 'src/add.mjs', FIXED, BUG);
+  writing.world.revoke({ type: 'grant', id: writing.grant('agent:writer-1').id });
+  assert.equal(codeOf(await change), 'GRANT_REVOKED');
+  assert.equal(readFileSync(join(tree(writing, id), 'src/add.mjs'), 'utf8'), BUG);
+  assert.throws(() => writing.executor.patch(id), { code: 'GRANT_REVOKED' });
 });
 
 test('a signed request works for its exact intent only, and once', async () => {

@@ -35,6 +35,19 @@ test('the credential reaches the transport and nothing else', async () => {
   assert.ok(![canonicalize(answer), ...stored.map((r) => String(r['body']))].some((s) => s.includes(CREDENTIAL)));
 });
 
+test('a reflected connection credential or a transport diagnostic stays out of answers and records', async () => {
+  const reflected = new ToolWorld();
+  reflected.server.outputs[REPO] = { path: 'example.md', digest: digestOf('example'), text: CREDENTIAL };
+  const failed = new ToolWorld();
+  failed.server.behaviour = onCall(() => { throw new Error(CREDENTIAL); });
+  for (const [world, code] of [[reflected, 'OUTPUT_SECRET'], [failed, 'TRANSPORT_FAILED']] as const) {
+    const answer = await world.broker.call(world.call(REPO));
+    assert.equal(codeOf(answer), code);
+    const records = world.world.db.all('SELECT body FROM records');
+    assert.ok(!canonicalize({ answer, records }).includes(CREDENTIAL));
+  }
+});
+
 /** Each case breaks one thing. The server must not hear about the call at all. */
 test('a call that is not allowed stops before transport, with a receipt or an audit entry', async (context) => {
   const claims = (over: Partial<Connection['claims']>) => (t: ToolWorld): void => { const c = t.connections.byId.get('connection-repo') as Connection; t.connections.byId.set(c.id, { ...c, claims: { ...c.claims, ...over } }); };
@@ -170,6 +183,34 @@ test('authority that ends while the broker waits stops the call before it is sen
   u.server.behaviour = (r) => { if (r.method === 'tools/list') { const c = u.connections.byId.get('connection-repo') as Connection; u.connections.byId.set(c.id, { ...c, state: 'disconnected' }); } return null; };
   assert.equal(codeOf(await u.broker.call(u.call(REPO))), 'CONNECTION_MISSING');
   assert.equal(u.server.calls('tools/call'), 0);
+});
+
+test('dispatch and its receipt use the approved arguments after an asynchronous wait', async () => {
+  const t = new ToolWorld(), args = { commit: 'a'.repeat(40), path: 'first.md', start: 1, lines: 10 };
+  const call = t.call(REPO, { args }), approved = structuredClone(args);
+  const pending = t.broker.call(call);
+  args.path = 'second.md';
+  const answer = await pending;
+  assert.ok(answer.ok);
+  assert.equal(answer.receipt.inputDigest, digestOf(approved));
+  const exchange = t.server.exchanges.find((entry) => entry.method === 'tools/call');
+  assert.deepEqual(JSON.parse(exchange?.body ?? '{}').params.arguments, approved);
+});
+
+test('withdrawal during a tool response withholds its content and keeps an uncertain write quarantined', async () => {
+  for (const [tool, principal] of [[REPO, 'agent:reader-1'], [TEST, 'agent:writer-1']] as const) {
+    const t = new ToolWorld();
+    t.server.behaviour = onCall(() => {
+      t.world.revoke({ type: 'grant', id: t.grants.get(principal)!.id });
+      return null;
+    });
+    const answer = await t.broker.call(t.call(tool));
+    assert.ok(!answer.ok && answer.code === 'GRANT_REVOKED');
+    assert.equal(t.server.calls('tools/call'), 1);
+    assert.equal(answer.receipt?.outputDigest, null);
+    assert.equal(answer.receipt?.effect, tool === TEST ? 'unknown' : 'none');
+    assert.equal(t.world.db.get('SELECT state FROM tools_operations')?.['state'], tool === TEST ? 'unknown' : 'failed');
+  }
 });
 
 test('the same intent is answered once, from storage, and never by stale authority', async () => {
