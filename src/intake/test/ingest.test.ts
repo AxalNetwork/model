@@ -6,6 +6,7 @@ import { GDOC, GoogleContentReader, type Content } from '../content.ts';
 import { DriveAccessError, GoogleReader, type FetchLike } from '../drive.ts';
 import { ingest } from '../ingest.ts';
 import type { ManifestEntry } from '../manifest.ts';
+import { bytes, pdf, say } from './pdf-maker.ts';
 import { appendRevocation, type LedgerEntry } from '../revocations.ts';
 import { allowRag, AS_OF, config, fileId, keyOf, observe, tabsOf } from './synthetic.ts';
 
@@ -39,6 +40,16 @@ test('a withdrawal that lands during the read discards what was read', async () 
   const a = setup();
   const r = await a.go(() => { a.revoke(); return good; });
   assert.deepEqual([r.sources.length, r.outcomes[0]!.reason], [0, 'rights_revoked']);
+});
+
+test('a withdrawal after fetching a held PDF supplies no review payload or citation', async () => {
+  const covered = bytes(pdf(`${say('Synthetic covered material')}1 g 40 690 350 30 re f`));
+  const a = setup({ contentDigest: sha256(covered), mimeType: 'application/pdf' });
+  const read = { revision: 'r1', mimeType: 'application/pdf', trashed: false, body: covered };
+  const permitted = await a.go(() => read);
+  assert.equal(permitted.outcomes[0]?.held?.pages[0]?.disposition, 'uncertain_visibility');
+  const withdrawn = await a.go(() => { a.revoke(); return read; });
+  assert.deepEqual(withdrawn, { sources: [], outcomes: [{ sourceKey: keyOf(1), status: 'refused', reason: 'rights_revoked' }] });
 });
 
 test('changed, removed, retyped or unreadable sources are quarantined without quoting them', async () => {

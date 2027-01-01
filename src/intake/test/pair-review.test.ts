@@ -41,6 +41,26 @@ test('a signed review by somebody under another controller joins exactly the row
   assert.deepEqual(run([sign(draft()), sign(draft())]).reconciliation, r.reconciliation, 'the same review twice changes nothing');
 });
 
+test('signed synthetic register scales from 500 to 5,000 rows per side without granting rights', (t) => {
+  for (const size of [500, 5_000]) {
+    const exact = size * 4 / 5;
+    const res = Array.from({ length: size }, (_, i): Row => [`R-${i}`, i]);
+    const ev = Array.from({ length: size }, (_, i): Row => [i < exact ? `R-${i}` : `E-${i}`, i]);
+    const tabs = tabsOf(res, ev), c = config(), trust = trustOf();
+    const unreviewed = runIntake(tabs, c);
+    assert.deepEqual([unreviewed.reconciliation.counts.exactIds, unreviewed.reconciliation.candidates.length], [exact, size - exact]);
+    const packet = pairPacket(unreviewed.reconciliation.candidates, unreviewed.at, trust, PREPARER);
+    const review = draftPairReview(packet, { reviewer: REVIEWER, decidedAt: '2026-01-12T00:00:00Z', expiresAt: '2026-06-01T00:00:00Z', pairs: packet.pairs.slice(0, 1).map((p) => say(p)) }, trust);
+    const proof = sign(review), start = performance.now();
+    const reviewed = runIntake(tabs, c, false, { trust, reviews: () => [proof] });
+    const elapsedMs = Math.round(performance.now() - start);
+    assert.deepEqual([reviewed.reconciliation.counts.exactIds, settled(reviewed).length, reviewed.reconciliation.candidates.length, reviewed.manifest.entries.length], [exact, 1, size - exact - 1, 0]);
+    assert.ok(reviewed.summary.everyRowHasOneDisposition);
+    assert.doesNotMatch(JSON.stringify(reviewed.summary), /SYNTHETIC|private note/);
+    t.diagnostic(JSON.stringify({ rowsPerSide: size, exact, remainingCandidates: size - exact - 1, elapsedMs }));
+  }
+});
+
 test('nothing unsigned joins a pair, whatever names it carries', () => {
   const old = { resourceRow: PAIR.resourceRow, evidenceRow: PAIR.evidenceRow, verdict: 'accept', preparedBy: 'a', reviewer: 'b', evidence: ['note'], decidedAt: '2026-01-12T00:00:00Z' };
   const bare = runIntake(tabsOf(RES, EV), cfg({ adjudications: [old, old] }));

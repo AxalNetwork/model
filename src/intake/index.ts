@@ -7,7 +7,7 @@ export { outsideGit, privateDir, privateFile, readPrivate, writePrivate } from '
 export { readXlsx } from './xlsx.ts';
 export { sourceKeyOf } from './locator.ts';
 export { byText, canonicalJson, deriveId, digestOf, IntakeError, sha256, utcMs } from './canonical.ts';
-export { buildManifest, deletionManifest, sanitizedSummary, verifyManifest, type DeletionItem, type Manifest, type ManifestEntry, type QuarantineEntry } from './manifest.ts';
+export { buildManifest, deletionManifest, linkRefusal, sanitizedSummary, verifyManifest, type DeletionItem, type Manifest, type ManifestEntry, type QuarantineEntry } from './manifest.ts';
 export { changeSummary, compareManifests, type SourceChange } from './changes.ts';
 export { readiness } from './readiness.ts';
 export { draftPairReview, openTrust, pairPacket, pairWithdrawalOf, registerDigest, scopeDigest, sealPairReview, verifyPairReviews, type PairPacket, type PairRefusal, type PairReview, type PairTrust, type SignedPairReview, type TrustFile, type VerifiedPairs } from './pair-review.ts';
@@ -15,7 +15,7 @@ export { keepWithdrawn, openWithdrawn, withdrawnHead, type WithdrawnFile, type W
 export { appendRevocation, ledgerHead, verifyLedger, type LedgerEntry } from './revocations.ts';
 export { evaluateRights, isRevoked, validateDecision, type RightsQuery, type RightsVerdict } from './rights.ts';
 export { checkRightsReviewers, type RightsReviewers } from './rights-reviewers.ts';
-export { draftRightsApproval, type RightsApproval, type SignedRightsApproval } from './rights-approval.ts';
+export { draftRightsApproval, rightsWithdrawalOf, type RightsApproval, type SignedRightsApproval } from './rights-approval.ts';
 export { chunkBlocks, type Chunk } from './chunk.ts';
 export { ingest, type IngestedSource, type IngestOutcome } from './ingest.ts';
 export { parseMarkdown } from './parsers/markdown.ts';
