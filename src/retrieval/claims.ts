@@ -1,5 +1,5 @@
 import type { Locator } from '../intake/index.ts';
-import { amounts, identifiers, looksLikeInstruction, negated, numbers, terms } from './text.ts';
+import { amounts, identifiers, looksLikeInstruction, negated, numbers, sentences, terms } from './text.ts';
 import { entails, verbatim } from './relation.ts';
 import { compareStatements, readStatement, statementsOf, type Statement } from './quantity.ts';
 import { sourceText, type SourceText } from './source-text.ts';
@@ -116,21 +116,49 @@ export function verifyClaim(claim: Claim, resolve: (chunkId: string) => Hit | nu
     if (!h) v = { verdict: 'unsupported', reason: 'citation_not_available' };
     else if (h.digest !== c.chunkDigest || h.sourceId !== c.sourceId || h.revision !== c.revision || h.lane !== c.lane || h.rightsKey !== c.rightsKey || h.fileDigest !== c.fileDigest) v = { verdict: 'unsupported', reason: 'citation_changed' };
     else if (!c.quote.trim() || !h.text.includes(c.quote)) v = { verdict: 'unsupported', reason: 'quote_not_in_source' };
-    else if (!within(c, h)) v = { verdict: 'unsupported', reason: 'locator_wrong' };
-    else if (looksLikeInstruction(c.quote)) v = { verdict: 'unsupported', reason: 'quote_is_an_instruction' };
-    else v = judge(claim.text, c.quote, question);
+    else {
+      const location = citedRegion(c, h);
+      if (!location) v = { verdict: 'unsupported', reason: 'locator_wrong' };
+      else if (looksLikeInstruction(c.quote)) v = { verdict: 'unsupported', reason: 'quote_is_an_instruction' };
+      else {
+        v = judge(claim.text, c.quote, question);
+        if (v.verdict === 'supported' && (c.lane !== 'code' || !sourceText(c.quote).code.length) && !contextSupports(claim.text, c.quote, h.text, location, question)) {
+          v = { verdict: 'unsupported', reason: 'quote_omits_material_context' };
+        }
+      }
+    }
     if (v.verdict === 'contradicted') return v;
     if (v.verdict === 'supported') good = true; else worst = v;
   }
   return good ? { verdict: 'supported', reason: 'quote_entails_claim' } : worst;
 }
 /** The cited place must be where the quote is, down to the line for line-addressed sources. */
-function within(c: Citation, h: Hit): boolean {
+function citedRegion(c: Citation, h: Hit): { from: number; to: number } | null {
   const a = c.locator, b = h.locator;
-  if (a.kind !== 'lines' || b.kind !== 'lines') return JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
-  if (!Number.isInteger(a.start) || !Number.isInteger(a.end) || Object.keys(a).length !== 3) return false;
-  if (a.start < b.start || a.end > b.end || a.end < a.start) return false;
-  return h.text.split('\n').slice(a.start - b.start, a.end - b.start + 1).join('\n').includes(c.quote);
+  if (a.kind !== 'lines' || b.kind !== 'lines') return JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort()) ? { from: 0, to: h.text.length } : null;
+  if (!Number.isInteger(a.start) || !Number.isInteger(a.end) || Object.keys(a).length !== 3) return null;
+  if (a.start < b.start || a.end > b.end || a.end < a.start) return null;
+  const lines = h.text.split('\n'), first = a.start - b.start;
+  const selected = lines.slice(first, a.end - b.start + 1).join('\n');
+  if (!selected.includes(c.quote)) return null;
+  const from = lines.slice(0, first).reduce((n, l) => n + l.length + 1, 0);
+  return { from, to: from + selected.length };
+}
+
+/** A literal excerpt cannot remove a condition, an attribution or negation attached to its sentence. */
+function contextSupports(claim: string, quote: string, text: string, region: { from: number; to: number }, question: string): boolean {
+  const exact = quote.trim(), spans = sentences(text);
+  let occurrences = 0;
+  for (let at = text.indexOf(quote, region.from); at >= 0 && at + quote.length <= region.to; at = text.indexOf(quote, at + 1)) {
+    if (++occurrences > 16) return false;
+    const start = at + quote.indexOf(exact), end = start + exact.length;
+    const touched = spans.filter((s) => s.from < end && s.to > start);
+    const first = touched[0], last = touched.at(-1);
+    if (!first || !last || (first.from >= start && last.to <= end)) continue;
+    const context = text.slice(first.from, last.to);
+    if (context.length > 4000 || looksLikeInstruction(context) || judge(claim, context, question).verdict !== 'supported') return false;
+  }
+  return occurrences > 0;
 }
 
 export type Conflict = { kind: 'number' | 'polarity'; a: Citation; b: Citation; resolution: 'code_over_research' | 'live_over_config' | 'unresolved' };

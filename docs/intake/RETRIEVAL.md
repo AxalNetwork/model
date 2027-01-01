@@ -497,6 +497,33 @@ again before it is shown. A check takes 0.14 ms (95%: 0.36 ms), and took 0.04 ms
 
 **To go back**, revert the change. Nothing stored depends on it.
 
+### Claim bindings and literal quotations
+
+A citation must match its source revision, digest and locator. For a clipped quotation, verify the containing statement in the authorized chunk as well as the literal excerpt. A quotation can be exact and still fail to support a claim if it leaves out a condition, attribution or denial. Any retained citation must independently satisfy the rights, standing, topic, environment and live-evidence checks. A current source cannot lend its standing to a draft.
+
+| Refusal | What to check |
+| --- | --- |
+| `quote_not_in_source`, `locator_wrong`, `citation_changed` | Check the exact quotation, location and revision before checking meaning. |
+| `quote_omits_material_context` | Restore the part of the quoted statement that changes the claim. |
+| `reporting_period_dropped` | State the reporting period unless the question already binds it. |
+| `relation_not_in_quote`, `opposite_polarity`, `number_not_in_quote`, `unit_not_in_quote` | Check who did what, the direction of the assertion, the exact quantity, the unit and the relationship between them. |
+| `sources_disagree` | Reconcile the original sources. Compare the same entity, metric, period, stage and unit before calling it a dispute. |
+
+Use the complete quotation if it answers the question. If the quotation needs a qualification that cannot be checked, or if equally authoritative sources disagree, return the existing refusal with permitted evidence for review. The deterministic checks leave some valid paraphrases unresolved. The disagreement matcher leaves figures finer than its supported precision unresolved. Claim support compares written numeric values without rounding.
+
+Run the same author-visible development cases on a clean baseline and the candidate, using the same fixture file in each checkout. The command emits one row per case and an observed p95. Compare false accepts, valid claims, exact numeric comparisons and quote/locator fidelity by case ID.
+
+```sh
+node src/retrieval/test/claim-bindings.ts
+node src/retrieval/test/contrast.ts dev --failures
+node src/retrieval/test/contrast.ts b --failures
+node src/retrieval/test/contrast.ts c --failures
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts src/retrieval/test/venture.ts --json
+node --disable-warning=ExperimentalWarning --import ./test/support/offline.ts src/research/test/venture.ts
+```
+
+The contrast and venture fixtures are published development data. Use the same task and reader settings for a paired research comparison. Keep a retrieval miss separate from a comparison miss or a disagreement lost by the research layer. Issue #9 requires independent evidence on a separate population.
+
 ## Let a local model word the answer
 
 `write(question, { ...options, writer })` gives a local model up to five numbered passages, marked as data, and asks for claims with an

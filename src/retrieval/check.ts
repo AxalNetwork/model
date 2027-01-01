@@ -90,7 +90,7 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
   try { f = filter(); o.store.assertCurrent(f.ledger); } catch { return refused('revocation_state_unavailable'); }
   const { candidates, weights } = await find(question, f, { ...o, fresh: filter }), live = needsLive(question);
   const rivals = withoutTwins(question, candidates).slice(0, 12).filter((c) => o.store.standing(c.hit) === 'current').flatMap(({ hit }) => sentences(hit.text).map((s): Citation => ({ chunkId: hit.chunkId, sourceId: hit.sourceId, lane: hit.lane, revision: hit.revision, locator: hit.locator, quote: s.text, chunkDigest: hit.digest, rightsKey: hit.rightsKey, fileDigest: hit.fileDigest })));
-  const kept: Checked['kept'] = [], dropped: Checked['dropped'] = [], conflicts: Conflict[] = [];
+  const kept: Checked['kept'] = [], dropped: Checked['dropped'] = [], conflicts = new Map<string, Conflict>();
   let open = false;
   for (const claim of claims) {
     const read = (id: string) => o.store.recheck(id, f), drop = (reason: string) => { dropped.push({ text: claim.text, reason }); };
@@ -100,16 +100,24 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
       const moved = support.reason === 'citation_not_available' && claim.citations.some((c) => { const r = o.store.usableRevision(c.sourceId, f); return r !== null && r !== c.revision; });
       drop(moved ? 'citation_is_stale' : support.reason); continue;
     }
-    const good = claim.citations.filter((c) => verifyClaim({ text: claim.text, citations: [c] }, read, question).verdict === 'supported');
-    if (good.every((c) => o.store.standing(c) !== 'current')) { drop(o.store.standing(good[0]!) === 'draft' ? 'source_is_a_draft' : 'source_is_outdated'); continue; }
-    if (live && !good.some((c) => c.lane === 'live')) { drop('needs_live_observation'); continue; }
-    const verdicts = good.map((c) => about(question, claim.text, read(c.chunkId)!, c.quote, weights));
-    if (!verdicts.some((v) => v.ok)) { drop(verdicts[0]!.reason); continue; }
+    const supporting = claim.citations.filter((c) => verifyClaim({ text: claim.text, citations: [c] }, read, question).verdict === 'supported');
+    const current = supporting.filter((c) => o.store.standing(c) === 'current');
+    if (!current.length) { drop(o.store.standing(supporting[0]!) === 'draft' ? 'source_is_a_draft' : 'source_is_outdated'); continue; }
+    const appropriate = live ? current.filter((c) => c.lane === 'live') : current;
+    if (!appropriate.length) { drop('needs_live_observation'); continue; }
+    const verdicts = appropriate.map((c) => ({ citation: c, ...about(question, claim.text, read(c.chunkId)!, c.quote, weights) }));
+    const onTopic = verdicts.filter((v) => v.ok);
+    if (!onTopic.length) { drop(verdicts[0]!.reason); continue; }
     // A fact about one environment is not one about all of them, and not one about another.
-    if (good.every((c) => !sameEnvironment(question, claim.text, c.quote))) { drop('quote_is_about_another_environment'); continue; }
+    const good = onTopic.map((v) => v.citation).filter((c) => sameEnvironment(question, claim.text, c.quote));
+    if (!good.length) { drop('quote_is_about_another_environment'); continue; }
     const against = good.flatMap((c) => sentences(c.quote).flatMap((s) => rivals.flatMap((r) => conflictBetween({ ...c, quote: s.text }, r, question) ?? [])));
     const lost = against.find((x) => (x.resolution === 'live_over_config' && x.b.lane === 'live' && x.a.lane !== 'live') || (x.resolution === 'code_over_research' && x.b.lane === 'code' && x.a.lane !== 'code'));
-    conflicts.push(...against);
+    for (const conflict of against) {
+      const pair = [conflict.a, conflict.b].map((c) => JSON.stringify([c.chunkId, c.quote])).sort();
+      const key = JSON.stringify(pair);
+      if (!conflicts.has(key)) conflicts.set(key, conflict);
+    }
     if (lost) { drop(lost.resolution === 'live_over_config' ? 'an_observation_says_otherwise' : 'the_code_says_otherwise'); continue; }
     if (against.some((x) => x.resolution === 'unresolved')) { open = true; drop('sources_disagree'); continue; }
     kept.push({ ...claim, citations: good, support });
@@ -118,8 +126,12 @@ export async function checkAnswer(question: string, claims: Claim[], o: CheckOpt
   try {
     const end = filter(), ok = (id: string) => o.store.recheck(id, end);
     const leads = candidates.slice(0, 5).map((c) => c.hit).filter((h) => ok(h.chunkId)).map((h): Lead => ({ chunkId: h.chunkId, sourceId: h.sourceId, lane: h.lane, revision: h.revision, locator: h.locator }));
-    const both = conflicts.filter((c) => ok(c.a.chunkId) && ok(c.b.chunkId)), still = kept.filter((k) => verifyClaim(k, ok, question).verdict === 'supported');
-    for (const k of kept) if (!still.includes(k)) dropped.push({ text: k.text, reason: 'evidence_withdrawn' });
+    const both = [...conflicts.values()].filter((c) => ok(c.a.chunkId) && ok(c.b.chunkId)), still = kept.flatMap((k) => {
+      const citations = k.citations.filter((c) => verifyClaim({ text: k.text, citations: [c] }, ok, question).verdict === 'supported');
+      if (citations.length) return [{ ...k, citations }];
+      dropped.push({ text: k.text, reason: 'evidence_withdrawn' });
+      return [];
+    });
     if (open) return refused('conflicting_evidence', { dropped, conflicts: both, leads });
     if (!still.length) return refused(dropped[0]?.reason ?? 'no_claim', { dropped, conflicts: both, leads });
     return { status: dropped.length ? 'partial' : 'verified', kept: still, dropped, conflicts: both, reason: null, leads: [] };
