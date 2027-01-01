@@ -1,4 +1,4 @@
-import { evaluateRights, ingest, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type HeldPage, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
+import { evaluateRights, ingest, linkRefusal, utcMs, verifyManifest, sourceKeyOf, type ContentReader, type HeldPage, type LedgerEntry, type Manifest, type RightsDecision } from '../intake/index.ts';
 import { RetrievalError } from './error.ts';
 import { sourceFromIngest } from './research-source.ts';
 import type { EvidenceStore, PurgeReceipt } from './store.ts';
@@ -47,7 +47,8 @@ export async function syncResearch(o: {
   verifyManifest(m);
   if (utcMs(m.asOf) > utcMs(o.now())) throw new RetrievalError('the manifest is from the future');
   const mark = { asOf: m.asOf, digest: m.digest, seq: m.revocationHead.seq };
-  const all = store.holding('research'), unlinked = o.withdrawnReviews?.() ?? new Set<string>(), listed = m.entries.filter((e) => !e.linkedBy?.some((d) => unlinked.has(d))), entries = new Map(listed.map((e) => [e.sourceKey, e]));
+  const all = store.holding('research'), unlinked = o.withdrawnReviews?.(), checkedAt = o.now();
+  const listed = m.entries.filter((e) => !linkRefusal(e, checkedAt, unlinked ? () => unlinked : undefined)), entries = new Map(listed.map((e) => [e.sourceKey, e]));
   const verdict = (h: { rightsKey: string; revision: string; digest?: string }) => verdictOn(h, rights());
   // The text goes before anything about the decisions themselves can fail.
   const { decisions } = rights();
@@ -88,7 +89,7 @@ export async function syncResearch(o: {
       continue;
     }
     silent = 0;
-    const late = verdict({ rightsKey: e.sourceKey, revision: e.revision, digest: s.contentDigest });
+    const late = linkRefusal(e, o.now(), o.withdrawnReviews) ?? verdict({ rightsKey: e.sourceKey, revision: e.revision, digest: s.contentDigest });
     if (late) { count(out.failed, `rights_${late}`); continue; }
     try { store.putSource(sourceFromIngest(s, o.scope, o.now()), { purpose: m.purpose, now: o.now(), ledger: o.revocations(), manifest: m.digest }); } catch (x) {
       // The store asks for rights itself. If they ended in the last moment, this source is refused and the run goes on.
@@ -106,6 +107,16 @@ export async function syncResearch(o: {
   // Reading takes time. Whatever was withdrawn meanwhile goes before the run is called done.
   purge();
   removeDenied(store, rights());
+  const current = rights(), withdrawn = o.withdrawnReviews?.();
+  const ended = store.holding('research').filter((h) => {
+    const entry = entries.get(h.sourceId);
+    return entry && (linkRefusal(entry, current.now, withdrawn ? () => withdrawn : undefined) || verdictOn(h, current));
+  });
+  if (ended.length) {
+    store.remove('research', ended.map((h) => h.sourceId));
+    out.failed['rights_ended_during_the_run'] = (out.failed['rights_ended_during_the_run'] ?? 0) + ended.length;
+    if (out.status === 'complete') Object.assign(out, { status: 'interrupted', stoppedBy: 'rights_ended_during_the_run' });
+  }
   out.withdrawn = done;
   // Counted at the end, so it means: was here before, and is not here now.
   const left = new Set(store.holding('research').map((h) => h.sourceId));

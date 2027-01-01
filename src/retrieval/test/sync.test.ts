@@ -200,8 +200,12 @@ test('a refused manifest changes nothing, and a changed one is not accepted', as
 
 test('rights that end between the last check and the write stop that source only', async () => {
   const e = openExport(folder(START.slice(0, 1))), decisions = allowed(1), { manifest } = runExport(tabsOf([['A-1', 1]], [['A-1', 1]]), config({ decisions }), e, authority(decisions)), store = new EvidenceStore(':memory:');
-  const gone = appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'x', actor: 'owner', at: NOW }); let asked = 0, done = false;
-  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: { read: async (x, still) => { const c = await e.reader.read(x, still); done = true; return c; } }, revocations: () => (done && ++asked > 3 ? gone : []) });
+  const gone = appendRevocation([], { sourceKey: keyOf(1), uses: 'all', reason: 'x', actor: 'owner', at: NOW });
+  const put = store.putSource.bind(store);
+  let ledger: typeof gone = [], writes = 0;
+  store.putSource = (source, options) => { writes++; ledger = gone; return put(source, { ...options, ledger }); };
+  const r = await syncResearch({ store, manifest, decisions, now: () => NOW, scope: 's', reader: e.reader, revocations: () => ledger });
+  assert.equal(writes, 1, 'the store itself must recheck the withdrawal at publication');
   assert.deepEqual([r.failed, store.holding('research')], [{ rights_ended_during_the_run: 1 }, []]);
 });
 
@@ -316,7 +320,7 @@ test('the command removes a denied text even if the register is missing', () => 
 test('a manifest from before a pair review was taken back removes the source and does not read it again', async () => {
   const w = world(), docs = START.slice(0, 2), decisions = docs.flatMap((d) => allowed(d.n)), rows = docs.map((d): Row => [`A-${d.n}`, d.n]), e = openExport(folder(docs));
   const { digest: _d, ...plain } = runExport(tabsOf(rows, rows), config({ decisions }), e, authority(decisions)).manifest, review = digestOf('an invented review');
-  const body = { ...plain, entries: plain.entries.map((x) => (x.sourceKey === keyOf(2) ? { ...x, linkedBy: [review] } : x)) }, manifest = { ...body, digest: digestOf(body) }, gone = new Set<string>(), reads: string[] = [];
+  const body = { ...plain, entries: plain.entries.map((x) => (x.sourceKey === keyOf(2) ? { ...x, linkedBy: [review], linkedUntil: '2026-02-01T00:00:00Z' } : x)) }, manifest = { ...body, digest: digestOf(body) }, gone = new Set<string>(), reads: string[] = [];
   const sync = () => syncResearch({ store: w.store, manifest, decisions, revocations: () => [], now: () => NOW, scope: 'engineering', maxRemovedShare: 1, withdrawnReviews: () => gone, reader: { read: async (x, still) => { reads.push(x.sourceKey); return e.reader.read(x, still); } } });
   await sync();
   assert.deepEqual(w.held(), keys(1, 2));

@@ -54,13 +54,14 @@ export const pairKey = (resourceRow: string, evidenceRow: string): string => `${
 /** Checks every review as things stand now. It does not read a file and grants no right to do so. */
 export function verifyPairReviews(signed: readonly unknown[], trust: PairTrust | null, at: PairContext): VerifiedPairs {
   const out: VerifiedPairs = { pairs: [], refused: [] }, seen = new Set<string>();
+  const current = trust ? { ...trust, withdrawn: new Set([...(trust.withdrawn ?? []), ...withdrawnIn(signed, trust)]) } : null;
   signed.forEach((x, index) => {
-    const reason = refusal(x, trust, at);
+    const reason = refusal(x, current, at);
     if (reason) { out.refused.push({ index, reason }); return; }
     const { review } = x as SignedPairReview;
     if (seen.has(review.digest)) return; // The same review twice says nothing new.
     seen.add(review.digest);
-    for (const { evidence: _e, ...p } of review.pairs) out.pairs.push({ ...p, review: review.digest, until: review.expiresAt });
+    for (const { evidence: _e, ...p } of review.pairs) out.pairs.push(Object.freeze({ ...p, review: review.digest, until: review.expiresAt }));
   });
   Object.freeze(out.pairs); Object.freeze(out.refused);
   VERIFIED.add(Object.freeze(out));

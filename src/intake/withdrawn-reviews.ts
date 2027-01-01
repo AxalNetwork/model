@@ -1,6 +1,7 @@
 import { compileSchema, nowUtc, type Clock } from '#shared';
 import { IntakeError, byText, digestOf } from './canonical.ts';
 import { withdrawnIn, type PairTrust } from './pair-review.ts';
+import { withdrawnRightsIn } from './rights-approval.ts';
 
 /** One review that is out of force for good. Each entry carries the digest of the one before it. */
 export type WithdrawnReview = { seq: number; review: string; at: string; prev: string; digest: string };
@@ -34,7 +35,14 @@ export function openWithdrawn(value: unknown, seen = ''): WithdrawnReview[] {
 }
 
 /** Adds what these reviews and the list of reviewers withdraw. Nothing ever leaves the record. Returns the same array if nothing is new. */
-export function keepWithdrawn(entries: WithdrawnReview[], signed: readonly unknown[], trust: PairTrust, clock: Clock): WithdrawnReview[] {
-  const known = new Set(entries.map((e) => e.review)), fresh = [...new Set([...(trust.withdrawn ?? []), ...withdrawnIn(signed, trust)])].filter((d) => !known.has(d)).sort(byText);
-  return fresh.reduce((all, review) => { const body = { seq: all.length + 1, review, at: nowUtc(clock), prev: withdrawnHead(all).digest }; return [...all, { ...body, digest: digestOf(body) }]; }, entries);
+export function keepWithdrawn(entries: WithdrawnReview[], signed: readonly unknown[], trust: PairTrust, clock: Clock, approvals: readonly unknown[] = []): WithdrawnReview[] {
+  const known = new Set(entries.map((e) => e.review));
+  const fresh = [...new Set([...(trust.withdrawn ?? []), ...withdrawnIn(signed, trust), ...withdrawnRightsIn(approvals, trust)])].filter((d) => !known.has(d)).sort(byText);
+  if (!fresh.length) return entries;
+  const out = [...entries], at = nowUtc(clock);
+  for (const review of fresh) {
+    const body = { seq: out.length + 1, review, at, prev: withdrawnHead(out).digest };
+    out.push({ ...body, digest: digestOf(body) });
+  }
+  return out;
 }

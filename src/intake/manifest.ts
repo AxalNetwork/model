@@ -1,4 +1,4 @@
-import { IntakeError, byText, digestOf } from './canonical.ts';
+import { IntakeError, byText, digestOf, utcMs } from './canonical.ts';
 import { classify, scoreReliability, type Reliability, type SourceClass } from './classify.ts';
 import { canonicalLocator, sourceKeyOf } from './locator.ts';
 import { verifyProvenance, type Scope } from './provenance.ts';
@@ -17,6 +17,15 @@ export type ManifestEntry = {
   sourceClass: SourceClass; reliability: Reliability;
   grants: Record<Use, RightsVerdict>;
 };
+
+/** Review authority to join a row can end independently of rights to the file. */
+export function linkRefusal(entry: Pick<ManifestEntry, 'linkedBy' | 'linkedUntil'>, now: string, withdrawn?: () => ReadonlySet<string>): string | null {
+  if (!entry.linkedBy?.length) return null;
+  if (!entry.linkedUntil || !withdrawn) return 'link_unverified';
+  if (utcMs(entry.linkedUntil) <= utcMs(now)) return 'link_expired';
+  const unavailable = withdrawn();
+  return entry.linkedBy.some((digest) => unavailable.has(digest)) ? 'link_withdrawn' : null;
+}
 /** Metadata only: no title, locator or excerpt, so a quarantine list can be handled without the rights it says are missing. */
 export type QuarantineEntry = { sourceKey: string; refs: RowRef[]; reasons: string[] };
 export type DuplicateGroup = { basis: 'same_locator' | 'same_content' | 'same_title'; canonical: string | null; members: string[] };

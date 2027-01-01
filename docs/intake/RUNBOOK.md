@@ -1,5 +1,7 @@
 # Runbook: local engineering knowledge
 
+Use the [review authority guide](REVIEW_AUTHORITY.md) for signed Drive rights, withdrawals and rollback checks.
+
 How to fill, update, question, check and clean the local index. Everything private stays in one folder outside Git, here
 `~/axal-private`. The commands refuse to write inside a Git checkout, through a link, or into a folder that others can write to.
 A folder that others can only read is locked for them.
