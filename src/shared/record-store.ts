@@ -21,10 +21,10 @@ export const recordSchema = (db: Database): SchemaState => schemaState(db, 'reco
 export class RecordStore {
   readonly #db: Database;
   readonly project: string;
-  constructor(db: Database, project: string) {
+  constructor(db: Database, project: string, initialize = true) {
     this.#db = db;
     this.project = project;
-    db.migrate('records', MIGRATIONS);
+    if (initialize) db.migrate('records', MIGRATIONS);
   }
 
   /** Same id and digest: no change. Same id, other digest: refused with DIGEST_CONFLICT. */

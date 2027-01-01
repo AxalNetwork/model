@@ -13,6 +13,7 @@ export interface Database {
   run(sql: string, params?: Params): { changes: number };
   get(sql: string, params?: Params): Row | undefined;
   all(sql: string, params?: Params): Row[];
+  rows(sql: string, params?: Params): Iterable<Row>;
   /** BEGIN IMMEDIATE, so a read-then-write takes the write lock first. A nested call is a savepoint. */
   transaction<T>(work: () => T): T;
   /** Applies pending migrations for one module. Changing an applied migration is refused. */
@@ -46,14 +47,23 @@ function useWal(db: DatabaseSync): void {
 export function openDatabase(path: string, options: { clock: Clock; readOnly?: boolean }): Database {
   return open(path, path, options);
 }
-function open(path: string, location: string, options: { clock: Clock; readOnly?: boolean }): Database {
+
+/** Opens existing writable state without creating it, changing permissions or selecting a journal mode. */
+export function openExistingDatabase(path: string, options: { clock: Clock }): Database {
+  const uri = pathToFileURL(resolve(path));
+  uri.searchParams.set('mode', 'rw');
+  return open(path, uri.href, { ...options, preserveFile: true });
+}
+function open(path: string, location: string, options: { clock: Clock; readOnly?: boolean; preserveFile?: boolean }): Database {
   let db: DatabaseSync;
   try { db = new DatabaseSync(location, { readOnly: options.readOnly ?? false, allowExtension: false, enableForeignKeyConstraints: true, enableDoubleQuotedStringLiterals: false }); } catch (cause) { throw storageError(cause); }
   try {
     db.exec('PRAGMA busy_timeout = 5000; PRAGMA trusted_schema = OFF;');
     if (!options.readOnly) {
-      if (path !== ':memory:') chmodSync(path, 0o600);
-      useWal(db);
+      if (!options.preserveFile) {
+        if (path !== ':memory:') chmodSync(path, 0o600);
+        useWal(db);
+      }
       db.exec('PRAGMA synchronous = FULL; PRAGMA secure_delete = ON;');
     }
     db.prepare('SELECT count(*) FROM sqlite_schema').get();
@@ -68,9 +78,10 @@ function open(path: string, location: string, options: { clock: Clock; readOnly?
     run: (sql, params = []) => ({ changes: Number(db.prepare(sql).run(...params).changes) }),
     get: (sql, params = []) => db.prepare(sql).get(...params) as Row | undefined,
     all: (sql, params = []) => db.prepare(sql).all(...params) as Row[],
+    rows: (sql, params = []) => db.prepare(sql).iterate(...params) as Iterable<Row>,
     transaction(work) {
       const savepoint = depth > 0 ? `nested_${depth}` : null;
-      db.exec(savepoint ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE');
+      try { db.exec(savepoint ? `SAVEPOINT ${savepoint}` : 'BEGIN IMMEDIATE'); } catch (error) { throw storageError(error); }
       depth += 1;
       try {
         const result = work();

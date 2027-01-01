@@ -35,7 +35,7 @@ A new version of this repository can need new tables. `status` says so with `MIG
 npm run ops -- backup --id before-upgrade
 ```
 
-3. Upgrade. The command refuses without a backup that verifies.
+3. Upgrade. The command first verifies the selected backup, then takes SQLite's writer slot. It compares the logical schema, row identities, typed data and application metadata, including transactions committed only to the WAL. It holds that slot through the migration. `BACKUP_STALE` means the backup was for another generation of state. Retain the old backup and take a new one after stopping writers.
 
 ```bash
 npm run ops -- upgrade --id before-upgrade
@@ -43,14 +43,9 @@ npm run ops -- upgrade --id before-upgrade
 
 4. Run `status`. The halt and the number of plans must be what you expect.
 
-`init`, `upgrade` and `revoke` refuse state that they do not know. Two commands add tables without `upgrade`: `restore`, in its
-new copy, and `halt`, because a stop must never wait for a backup.
+`init`, `upgrade` and `revoke` refuse state that they do not know. `restore` can upgrade its private staged copy. `halt` also works on supported older schemas and leaves their migration history alone. A halt on an older planner appears next to the migration warning in `status`.
 
-**Rehearse the way back** in an empty folder, with the older version of this repository checked out beside the new one: `init`
-with the old version, `backup` and `upgrade` with the new one, then move `state.sqlite` away and go back to the older version.
-Copy `state.sqlite` out of the backup folder into its place, and run `status` of the older version. The copy has the old
-tables. Do this only for a rehearsal or right after a failed upgrade: a copied file is not halted, and it brings back rights
-that were withdrawn since the backup. In every other case use [restore](#restore).
+**After an interruption**, stop writers and run `status`. A failed migration rolls back its schema and data together. If the previous schema remains intact, retry with a verified matching backup. If state is missing or damaged, keep the old files and follow [restore](#restore). To return to an older binary in a rehearsal, restore a verified compatible image with that binary in an isolated folder and replay current withdrawals before offering it to anyone. Treat a raw copy as quarantined because it may contain old authority.
 
 ## Restore
 
@@ -58,13 +53,15 @@ You need the snapshot, its approved digest and the current revocation list from 
 (#4) shares the database, the list also needs `authority`: what lost its authority, by name.
 
 1. Halt, and stop every process that uses the state.
-2. Move `state.sqlite`, `state.sqlite-wal` and `state.sqlite-shm` to a private folder. Keep them. The
+2. Move `state.sqlite` and any `-wal`, `-shm` or `-journal` sidecars to a private folder. Keep them. The
    restore refuses with `TARGET_EXISTS` while one of them is there, because SQLite would replay the old log.
 3. Run:
 
 ```bash
 npm run ops -- restore --id 2026-12-24 --approved sha256:... --revocations revocations.json
 ```
+
+Restore checks the exact staged image, purges withdrawn evidence, and verifies SQLite again before publishing a self-contained file. Concurrent restores use separate private staging areas. Publication refuses to replace an existing target. If a process is killed, keep incomplete staging areas private and remove them only after verifying no restore is running.
 
 The result:
 
@@ -76,7 +73,15 @@ The result:
 - has forgotten everything after the snapshot, **including decisions that were revoked since**. That is
   why nothing resumes without a new decision.
 
-If it is interrupted, no `state.sqlite` appears. Run it again.
+| Code | Operator action |
+| --- | --- |
+| `BACKUP_STALE` | Stop writers and take a fresh backup of the exact pending state. Keep the prior backup. |
+| `BACKUP_STATE_UNKNOWN` | Keep the database and backup in quarantine. Ask the owner to assess schema objects the verifier cannot compare. |
+| `MIGRATION_FAILED` | Run read-only `status` after the rollback. If the failure repeats with a fresh backup, retain both files and escalate. |
+
+If the process stops before publication, no `state.sqlite` appears and you can retry. If `state.sqlite` exists, leave it halted and verify it with `status`, the current revocations and the release checklist before deciding whether to keep it. A retry will refuse to overwrite it.
+
+The `interrupted-restore` drill rehearses publication failure and verifies that a later SQLite commit invalidates a verified upgrade backup. The retry uses a matching snapshot and preserves the later record.
 
 The list has this form. An empty `revoked` or `authority` is allowed, a missing file is not:
 

@@ -83,11 +83,11 @@ export class PlannerEngine {
   readonly records: RecordStore;
   readonly leases: Leases;
 
-  constructor(options: EngineOptions) {
+  constructor(options: EngineOptions, initialize = true) {
     this.#o = options;
     this.#db = options.db;
-    this.#db.migrate('planner', MIGRATIONS);
-    this.records = new RecordStore(options.db, options.project);
+    if (initialize) this.#db.migrate('planner', MIGRATIONS);
+    this.records = new RecordStore(options.db, options.project, initialize);
     this.leases = new Leases(options.db, options.clock);
   }
 
@@ -692,4 +692,7 @@ function readPlanState(db: Database, planId: string): TaskState | null {
 export type PlannerInspection = { haltId: string | null; plans: { id: string; state: TaskState | null }[] };
 export const plannerSchema = (db: Database): SchemaState => schemaState(db, 'planner', MIGRATIONS);
 /** For a diagnosis: needs a current schema and no engine, whose constructor would migrate. Works on a read-only database. */
-export const inspectPlanner = (db: Database): PlannerInspection => ({ haltId: readHalt(db), plans: readPlanIds(db).map((id) => ({ id, state: readPlanState(db, id) })) });
+/** The halt marker is available even when an older planner schema prevents a full inspection. */
+export const inspectPlanner = (db: Database, includePlans = true): PlannerInspection => ({
+  haltId: readHalt(db), plans: includePlans ? readPlanIds(db).map((id) => ({ id, state: readPlanState(db, id) })) : [],
+});

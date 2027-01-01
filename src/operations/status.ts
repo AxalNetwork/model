@@ -45,7 +45,13 @@ function look(db: Database): Check[] {
   if (db.integrityProblems().length) return [{ name: 'state', state: 'failed', code: 'STORAGE_CORRUPT', detail: 'the integrity check failed' }];
   const intact: Check = { name: 'state', state: 'ok', code: 'OK', detail: 'integrity check passed' };
   const schema = stateSchema(db);
-  if (schema !== 'current') return [intact, { name: 'schema', state: 'failed', code: SCHEMA[schema][0], detail: SCHEMA[schema][1] }];
+  if (schema !== 'current') {
+    const checks: Check[] = [intact, { name: 'schema', state: 'failed', code: SCHEMA[schema][0], detail: SCHEMA[schema][1] }];
+    const planner = plannerSchema(db);
+    const halt = schema === 'pending' && (planner === 'pending' || planner === 'current') ? inspectPlanner(db, false).haltId : null;
+    if (halt) checks.push({ name: 'halt', state: 'attention', code: 'HALTED', detail: halt });
+    return checks;
+  }
   const { haltId, plans } = inspectPlanner(db);
   const count = (s: string): number => plans.filter((p) => p.state === s).length, unknown = count('unknown');
   return [intact,

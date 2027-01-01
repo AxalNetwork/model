@@ -1,7 +1,8 @@
-import { closeSync, constants, copyFileSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { closeSync, constants, copyFileSync, existsSync, fsyncSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import {
-  AxalError, compileSchema, CONTRACT_KINDS, digestOf, nowUtc, openDatabase, RecordStore, sha256, type Clock, type Database, type Link,
+  AxalError, compileSchema, CONTRACT_KINDS, digestOf, isUtc, nowUtc, openDatabase, RecordStore, type Clock, type Database, type Link,
 } from '#shared';
 import { closeRestoredAuthority, holdsAuthority, NAMED, type WithdrawnAuthority } from '../../security/index.ts';
 import type { PlannerEngine } from '../planner/index.ts';
@@ -34,7 +35,16 @@ const checkManifest = compileSchema(strict({
 const REVOCATIONS = strict({ project: PROJECT, asOf: TIME, revoked: { type: 'array', maxItems: 100000, uniqueItems: true, items: text('^(?:task|src|clm|dec|rcp|rev|art)_[a-z0-9]{8,64}$', 69) } });
 const checkRevocations = compileSchema({ ...REVOCATIONS, properties: { ...REVOCATIONS.properties, authority: { type: 'array', maxItems: 10000, uniqueItems: true, items: strict({ type: { enum: NAMED }, id: text('^[A-Za-z0-9_.:-]{1,120}$', 120) }) } } });
 
-const fileDigest = (path: string): string => sha256(readFileSync(path));
+const SIDECARS = ['-wal', '-shm', '-journal'];
+function fileDigest(path: string): string {
+  const hash = createHash('sha256'), buffer = Buffer.alloc(64 * 1024);
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    for (let count = readSync(fd, buffer, 0, buffer.length, null); count !== 0; count = readSync(fd, buffer, 0, buffer.length, null)) hash.update(buffer.subarray(0, count));
+    return `sha256:${hash.digest('hex')}`;
+  } finally { closeSync(fd); }
+}
+const exists = (path: string): boolean => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 const sync = (path: string): void => { const fd = openSync(path, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } };
 const recordCount = (db: Database): number => Number(db.get('SELECT count(*) AS n FROM records')?.['n'] ?? 0);
 
@@ -42,13 +52,11 @@ const recordCount = (db: Database): number => Number(db.get('SELECT count(*) AS 
 export async function createSnapshot(state: Database, folder: string, options: { id: string; project: string; clock: Clock }): Promise<SnapshotManifest> {
   const problems = state.integrityProblems();
   if (problems.length) throw new AxalError('STORAGE_CORRUPT', 'the state is damaged, so a copy would be useless');
-  // Before the first path is made of it: a leftover of this name is deleted below, and `../notes` would name a folder of somebody else.
   if (!SNAPSHOT_ID.test(options.id)) throw new AxalError('SCHEMA_INVALID', 'a snapshot id has only a-z, 0-9 and -');
   const target = join(folder, options.id);
-  if (existsSync(target)) throw new AxalError('TARGET_EXISTS', 'a snapshot with this id exists');
-  const partial = `${target}.partial`;
-  rmSync(partial, { recursive: true, force: true });
-  mkdirSync(partial, { recursive: true, mode: 0o700 });
+  if (exists(target)) throw new AxalError('TARGET_EXISTS', 'a snapshot with this id exists');
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const partial = mkdtempSync(`${target}.partial-`);
   const copy = join(partial, STATE_FILE);
   try {
     await state.backupTo(copy);
@@ -62,7 +70,12 @@ export async function createSnapshot(state: Database, folder: string, options: {
     if (issues.length) throw new AxalError('SCHEMA_INVALID', 'the snapshot id or project is not valid', { issues });
     writeFileSync(join(partial, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
     for (const name of readdirSync(partial)) sync(join(partial, name));
-    renameSync(partial, target);
+    sync(partial);
+    try { renameSync(partial, target); } catch (cause) {
+      if (exists(target)) throw new AxalError('TARGET_EXISTS', 'a snapshot with this id exists', { cause });
+      throw cause;
+    }
+    sync(folder);
     return manifest;
   } catch (error) {
     rmSync(partial, { recursive: true, force: true }); // even a failed copy can hold the whole state
@@ -72,20 +85,48 @@ export async function createSnapshot(state: Database, folder: string, options: {
 
 /** Reads and checks a snapshot. Any difference from its manifest is a refusal. */
 export function verifySnapshot(path: string, project: string): SnapshotManifest {
-  if (!existsSync(join(path, 'manifest.json'))) throw new AxalError('BACKUP_MISSING', 'there is no complete snapshot here');
+  const receipt = join(path, 'manifest.json');
   let manifest: SnapshotManifest;
-  try { manifest = JSON.parse(readFileSync(join(path, 'manifest.json'), 'utf8')) as SnapshotManifest; } catch { throw new AxalError('BACKUP_CORRUPT', 'the manifest is not readable'); }
-  if (checkManifest(manifest).length) throw new AxalError('BACKUP_CORRUPT', 'the manifest is not valid');
+  try {
+    if (!exists(receipt)) throw new AxalError('BACKUP_MISSING', 'there is no complete snapshot here');
+    if (!lstatSync(receipt).isFile()) throw new AxalError('BACKUP_CORRUPT', 'the manifest is not a regular file');
+    manifest = JSON.parse(readFileSync(receipt, 'utf8')) as SnapshotManifest;
+  } catch (error) {
+    if (error instanceof AxalError) throw error;
+    throw new AxalError('BACKUP_CORRUPT', 'the manifest is not readable');
+  }
+  if (checkManifest(manifest).length || !isUtc(manifest.createdAt)) throw new AxalError('BACKUP_CORRUPT', 'the manifest is not valid');
   const { digest, ...rest } = manifest;
   if (digestOf(rest) !== digest) throw new AxalError('BACKUP_CORRUPT', 'the manifest was changed');
   if (manifest.project !== project) throw new AxalError('PROJECT_MISMATCH', 'the snapshot belongs to another project');
-  for (const file of manifest.files) if (!existsSync(join(path, file.name)) || fileDigest(join(path, file.name)) !== file.digest) throw new AxalError('BACKUP_CORRUPT', `${file.name} does not match the manifest`);
+  checkImage(join(path, STATE_FILE), manifest);
   return manifest;
+}
+
+function checkImage(path: string, manifest: SnapshotManifest): void {
+  try {
+    const s = lstatSync(path), file = manifest.files[0]!;
+    if (s.isFile() && s.size === file.bytes && !SIDECARS.some(suffix => exists(path + suffix)) && fileDigest(path) === file.digest) return;
+  } catch { /* Missing and unreadable images fail the same check. */ }
+  throw new AxalError('BACKUP_CORRUPT', 'the backup is not a self-contained image matching the manifest');
+}
+
+/** Check the exact bytes that will be opened, in a private folder on the destination filesystem. */
+export function withVerifiedCopy<T>(path: string, target: string, project: string, work: (image: string, manifest: SnapshotManifest) => T): T {
+  const manifest = verifySnapshot(path, project);
+  const stage = mkdtempSync(join(dirname(target), '.axal-verified-'));
+  const image = join(stage, STATE_FILE);
+  try {
+    try { copyFileSync(join(path, STATE_FILE), image, constants.COPYFILE_EXCL); }
+    catch (cause) { throw new AxalError('BACKUP_CORRUPT', 'the verified backup could not be copied', { cause }); }
+    checkImage(image, manifest);
+    return work(image, manifest);
+  } finally { rmSync(stage, { recursive: true, force: true }); }
 }
 
 /**
  * Restores into a new state file. It never overwrites: move the damaged file away first. The work
- * happens in `<target>.partial`, so an interrupted restore leaves nothing that looks finished.
+ * happens in a private sibling directory, so an interrupted restore leaves nothing that looks finished.
  *
  * The result is halted, holds no lease and no revoked record, and sends nothing. Every grant and approval in it has ended. Approvals and the
  * remote switch are not part of a snapshot, so they start empty.
@@ -97,42 +138,53 @@ export function restoreSnapshot(path: string, target: string, options: Operator 
   revocations: RevocationList;
   beforeActivate?: () => void;
 }): RestoreReport {
-  // SQLite would replay a leftover log over the restored file, and undo the halt and the revocations.
-  for (const suffix of ['', '-wal', '-shm', '-journal']) if (existsSync(target + suffix)) throw new AxalError('TARGET_EXISTS', `move the existing state away first${suffix && `, also ${STATE_FILE}${suffix}`}`);
-  const manifest = verifySnapshot(path, options.project);
-  if (manifest.digest !== options.approvedDigest) throw new AxalError('NOT_APPROVED', 'this is not the approved snapshot');
-  const list = checked(options);
-  if (list.asOf < manifest.createdAt) throw new AxalError('REVOCATIONS_STALE', 'the revocation list is older than the snapshot');
+  const clearTarget = () => {
+    // SQLite would replay an old log over the restored file.
+    for (const suffix of ['', ...SIDECARS]) if (exists(target + suffix)) throw new AxalError('TARGET_EXISTS', `move the existing state away first${suffix && `, also ${STATE_FILE}${suffix}`}`);
+  };
+  clearTarget();
+  return withVerifiedCopy(path, target, options.project, (image, manifest) => {
+    if (manifest.digest !== options.approvedDigest) throw new AxalError('NOT_APPROVED', 'this is not the approved snapshot');
+    const list = checked(options);
+    if (list.asOf < manifest.createdAt || Date.parse(list.asOf) > options.clock.nowMs()) throw new AxalError('REVOCATIONS_STALE', 'the revocation list must cover the snapshot and cannot be dated in the future');
 
-  const partial = `${target}.partial`;
-  for (const suffix of ['', '-wal', '-shm', '-journal']) rmSync(partial + suffix, { force: true });
-  copyFileSync(join(path, STATE_FILE), partial, constants.COPYFILE_EXCL);
-  const db = openDatabase(partial, { clock: options.clock });
-  let report: RestoreReport;
-  try {
-    if (db.integrityProblems().length) throw new AxalError('BACKUP_CORRUPT', 'the snapshot holds a damaged database');
-    report = db.transaction(() => {
-      const engine = operatorEngine(db, options);
-      const halt = engine.afterRestore({ actorId: options.actorId, reason: 'Restored from a snapshot.' });
-      const applied = revokeIn(db, engine, options);
-      closeRestoredPins(db, options.clock);
-      markRestored(db, options.clock);
-      if (holdsAuthority(db)) {
-        if (!list.authority) throw new AxalError('REVOCATIONS_REQUIRED', 'the snapshot holds grants, so the list must also name what was withdrawn. See `ops withdrawn`');
-        closeRestoredAuthority(db, { project: options.project, clock: options.clock, withdrawn: list.authority });
+    // This older naming convention is never reused for new attempts.
+    for (const suffix of ['', ...SIDECARS]) rmSync(`${target}.partial${suffix}`, { force: true });
+    const db = openDatabase(image, { clock: options.clock });
+    let report: RestoreReport;
+    try {
+      if (db.integrityProblems().length || recordCount(db) !== manifest.records) throw new AxalError('BACKUP_CORRUPT', 'the database does not match the verified snapshot');
+      report = db.transaction(() => {
+        const engine = operatorEngine(db, options);
+        const halt = engine.afterRestore({ actorId: options.actorId, reason: 'Restored from a snapshot.' });
+        const applied = revokeIn(db, engine, options);
+        closeRestoredPins(db, options.clock);
+        markRestored(db, options.clock);
+        if (holdsAuthority(db)) {
+          if (!list.authority) throw new AxalError('REVOCATIONS_REQUIRED', 'the snapshot holds grants, so the list must also name what was withdrawn. See `ops withdrawn`');
+          closeRestoredAuthority(db, { project: options.project, clock: options.clock, withdrawn: list.authority });
+        }
+        return { manifestDigest: manifest.digest, restoredRecords: recordCount(db), ...applied, haltId: halt.id };
+      });
+      if (db.integrityProblems().length || db.get('PRAGMA journal_mode = DELETE')?.journal_mode !== 'delete') {
+        throw new AxalError('STORAGE_CORRUPT', 'the restored data could not be verified and finalized');
       }
-      return { manifestDigest: manifest.digest, restoredRecords: recordCount(db), ...applied, haltId: halt.id };
-    });
-  } finally { db.close(); }
-  sync(partial);
-  options.beforeActivate?.();
-  renameSync(partial, target);
-  return report;
+    } finally { db.close(); }
+    sync(image);
+    options.beforeActivate?.();
+    clearTarget();
+    try { linkSync(image, target); } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code === 'EEXIST') throw new AxalError('TARGET_EXISTS', 'the target appeared while restoring', { cause });
+      throw cause;
+    }
+    sync(dirname(target));
+    return report;
+  });
 }
 
 type Revoking = Operator & { revocations: RevocationList };
 const checked = (o: { project: string; revocations: RevocationList }): RevocationList => {
-  if (checkRevocations(o.revocations).length || o.revocations.project !== o.project) throw new AxalError('REVOCATIONS_REQUIRED', 'the current revocation list is missing or invalid');
+  if (checkRevocations(o.revocations).length || o.revocations.project !== o.project || !isUtc(o.revocations.asOf)) throw new AxalError('REVOCATIONS_REQUIRED', 'the current revocation list is missing or invalid');
   return o.revocations;
 };
 
@@ -187,7 +239,7 @@ export function snapshotsToRetire(folder: string, options: { project: string; cl
   if (!(options.maxAgeMs >= 0)) throw new AxalError('USAGE', 'the age limit must be a number of days');
   const out: { id: string; reason: RetireReason }[] = [];
   for (const id of existsSync(folder) ? readdirSync(folder).sort() : []) {
-    if (id.endsWith('.partial')) { out.push({ id, reason: 'INTERRUPTED' }); continue; }
+    if (/\.partial(?:-[a-zA-Z0-9]{6})?$/.test(id)) { out.push({ id, reason: 'INTERRUPTED' }); continue; }
     let manifest: SnapshotManifest;
     try { manifest = verifySnapshot(join(folder, id), options.project); } catch { out.push({ id, reason: 'UNREADABLE' }); continue; }
     const db = openDatabase(join(folder, id, STATE_FILE), { clock: options.clock, readOnly: true });

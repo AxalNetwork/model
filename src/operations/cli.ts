@@ -2,11 +2,12 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { AxalError, openDatabase, systemClock, type SchemaState } from '#shared';
+import { AxalError, openDatabase, openExistingDatabase, systemClock, type SchemaState } from '#shared';
 import { withdrawnAuthority } from '../../security/index.ts';
 import { operatorEngine } from './engine.ts';
 import { applyRevocations, createSnapshot, readRevocations, restoreSnapshot, snapshotsToRetire, STATE_FILE, verifySnapshot } from './snapshot.ts';
 import { openState, readState, stateSchema, status } from './status.ts';
+import { upgradeState } from './upgrade.ts';
 
 const USAGE = `Usage: npm run ops -- <command> [options]
   init                                        create empty state
@@ -46,14 +47,17 @@ const commands: Record<string, () => unknown> = {
     if (existsSync(path)) refuseUnlessCurrent(readState(path, clock, stateSchema), ['missing', 'current']);
     mkdirSync(o.dir, { recursive: true, mode: 0o700 }); const db = openDatabase(path, { clock }); operatorEngine(db, operator); db.close(); return { state: path };
   },
-  upgrade: () => {
-    const backup = verifySnapshot(backupPath(), o.project), from = readState(path, clock, stateSchema);
-    refuseUnlessCurrent(from, ['pending', 'current']);
-    if (from === 'pending') { const db = openState(path, clock); try { operatorEngine(db, operator); } finally { db.close(); } }
-    return { backup: backup.digest, before: from, after: readState(path, clock, stateSchema) };
-  },
+  upgrade: () => upgradeState(path, backupPath(), operator),
   status: () => { const checks = status(path, { clock, nodeVersion: process.version }); if (checks.some((c) => c.state === 'failed')) process.exitCode = 1; return checks; },
-  halt: () => { const db = openState(path, clock); try { return operatorEngine(db, operator).halt({ actorId: o.actor, reason: need('reason') }); } finally { db.close(); } },
+  halt: () => {
+    const input = { actorId: o.actor, reason: need('reason') };
+    refuseUnlessCurrent(readState(path, clock, stateSchema), ['pending', 'current']);
+    const db = openExistingDatabase(path, { clock });
+    try { return db.transaction(() => {
+      refuseUnlessCurrent(stateSchema(db), ['pending', 'current']);
+      return operatorEngine(db, operator, false).halt(input);
+    }); } finally { db.close(); }
+  },
   backup: async () => { backupPath(); const db = openState(path, clock); try { return await createSnapshot(db, backups, { id: need('id'), project: o.project, clock }); } finally { db.close(); } },
   verify: () => verifySnapshot(backupPath(), o.project),
   restore: () => restoreSnapshot(backupPath(), path, { ...operator, approvedDigest: need('approved'), revocations: readRevocations(need('revocations')) }),
