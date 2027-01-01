@@ -8,15 +8,17 @@
  *   npm run doctor -- explain <CODE>        what to do about an error code
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NODE_ENGINE, NODE_MINIMUMS, NPM_MINIMUM, supportedNode, supportedNpm, versionParts } from './runtime-policy.ts';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const PAGE = 'docs/operations/capabilities.md';
 const read = (path: string, root = ROOT): string => readFileSync(join(root, path), 'utf8');
 
-export type Check = { name: string; state: 'ok' | 'failed' | 'warning' | 'not_tested'; detail: string; next: string | null };
+export type Check = { name: string; state: 'ok' | 'failed' | 'warning' | 'not_tested'; code?: 'LOCK_UNREADABLE' | 'WORKSPACE_MISSING' | 'NODE_UNSUPPORTED' | 'NPM_UNSUPPORTED'; detail: string; next: string | null };
 export type Capability = { id: string; title: string; state: 'works' | 'needs' | 'off'; proof: string; limit: string; try?: string; needs?: string; who?: string };
 type Machine = { root: string; node: string; platform: string; arch: string; uid: number | null; has(program: string): string | null };
 
@@ -24,22 +26,58 @@ export const thisMachine: Machine = {
   root: ROOT, node: process.versions.node, platform: process.platform, arch: process.arch, uid: process.getuid?.() ?? null,
   has: (program) => { const r = spawnSync(program, ['--version'], { encoding: 'utf8', timeout: 10_000 }); return r.status === 0 ? (r.stdout || r.stderr).trim().split('\n')[0]! : null; },
 };
-const number = (v: string): number[] => v.split('.').map(Number);
-const older = (a: string, b: string): boolean => { const [x, y] = [number(a), number(b)]; for (let i = 0; i < 3; i += 1) if (x[i] !== y[i]) return (x[i] ?? 0) < (y[i] ?? 0); return false; };
+const WORKSPACE = '@axalnetwork/engineering-contracts';
+type Locked = { name?: string; version?: string; link?: boolean; resolved?: string; optional?: boolean; dependencies?: Record<string, string>; workspaces?: string[] };
+const packageAt = (root: string, path: string): { version?: string; name?: string; exports?: Record<string, unknown> } => JSON.parse(read(join(path, 'package.json'), root));
 
-/** Looks at the machine. Nothing is started except `--version` of Git and Python, and nothing is written. */
+function inside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function workspaceReady(root: string, locked: Record<string, Locked>): boolean {
+  try {
+    const location = `node_modules/${WORKSPACE}`, link = locked[location], target = link?.resolved;
+    if (link?.link !== true || !target || !locked['']?.workspaces?.includes(target)) return false;
+    const canonical = realpathSync(join(root, target));
+    if (!inside(realpathSync(root), canonical) || realpathSync(join(root, location)) !== canonical) return false;
+    const installed = packageAt(root, target), declared = locked[target];
+    if (declared?.name !== WORKSPACE || installed.name !== WORKSPACE || !installed.version || installed.version !== declared.version ||
+        installed.version !== locked['']?.dependencies?.[WORKSPACE]) return false;
+    const entry = installed.exports?.['.'];
+    if (typeof entry !== 'string' || !entry.startsWith('./')) return false;
+    const actual = realpathSync(resolve(canonical, entry));
+    if (!inside(canonical, actual) || !statSync(actual).isFile()) return false;
+    accessSync(actual, constants.R_OK);
+    return realpathSync(createRequire(resolve(root, 'package.json')).resolve(WORKSPACE)) === actual;
+  } catch { return false; }
+}
+
+function packages(root: string): Check {
+  const next = 'Run npm ci to restore installed packages and workspace links';
+  try {
+    const { packages: locked } = JSON.parse(read('package-lock.json', root)) as { packages: Record<string, Locked> };
+    if (!locked?.['']) throw Error();
+    const wrong = Object.entries(locked).filter(([path, p]) => path.startsWith('node_modules/') && !p.link && !p.optional).filter(([path, p]) => {
+      try { return packageAt(root, path).version !== p.version; } catch { return true; }
+    }).length;
+    if (!workspaceReady(root, locked)) return { name: 'packages', state: 'failed', code: 'WORKSPACE_MISSING', detail: 'the required contracts workspace is missing or does not match the lockfile and its export', next };
+    if (wrong) return { name: 'packages', state: 'failed', detail: `${wrong} installed package${wrong === 1 ? ' is' : 's are'} missing or of another version`, next };
+    return { name: 'packages', state: 'ok', detail: 'as in package-lock.json', next: null };
+  } catch { return { name: 'packages', state: 'failed', code: 'LOCK_UNREADABLE', detail: 'package-lock.json is missing or unreadable', next: 'Restore package-lock.json from the checkout, then run npm ci' }; }
+}
+
+/** Looks at the machine. Only `--version` probes run, and nothing is written. */
 export function diagnose(m: Machine): Check[] {
   const ok = (name: string, detail: string): Check => ({ name, state: 'ok', detail, next: null });
   const checks: Check[] = [];
-  const engines = (JSON.parse(read('package.json', m.root)) as { engines: { node: string } }).engines.node, [, from, below] = /^>=([\d.]+) <(\d+)$/.exec(engines) ?? [];
-  const wanted = read('.node-version', m.root).trim();
-  checks.push(!from || !below || older(m.node, from) || Number(m.node.split('.')[0]) >= Number(below)
-    ? { name: 'node', state: 'failed', detail: `Node.js ${m.node} is not supported. It has to be ${engines}`, next: `Install Node.js ${wanted}, the version in .node-version` }
-    : ok('node', m.node));
-
-  const locked = (JSON.parse(read('package-lock.json', m.root)) as { packages: Record<string, { version?: string; link?: boolean; optional?: boolean; os?: string[]; cpu?: string[] }> }).packages;
-  const wrong = Object.entries(locked).filter(([path, p]) => path.startsWith('node_modules/') && !p.link && !p.optional).filter(([path, p]) => { try { return (JSON.parse(read(join(path, 'package.json'), m.root)) as { version: string }).version !== p.version; } catch { return true; } });
-  checks.push(wrong.length ? { name: 'packages', state: 'failed', detail: `${wrong.length} installed package${wrong.length === 1 ? ' is' : 's are'} missing or of another version`, next: 'Run npm ci. It needs the network once' } : ok('packages', 'as in package-lock.json'));
+  checks.push(supportedNode(m.node) ? ok('node', m.node) : {
+    name: 'node', state: 'failed', code: 'NODE_UNSUPPORTED', detail: `Node.js ${versionParts(m.node) ? m.node : 'version unknown'} must satisfy ${NODE_ENGINE}`,
+    next: `Install Node.js ${NODE_MINIMUMS[0]}, the version in .node-version`,
+  });
+  const npm = m.has('npm');
+  checks.push(supportedNpm(npm) ? ok('npm', npm!) : { name: 'npm', state: 'failed', code: 'NPM_UNSUPPORTED', detail: `npm ${NPM_MINIMUM} or newer is required`, next: 'Install a supported npm version before running npm ci' });
+  checks.push(packages(m.root));
 
   const git = m.has('git');
   checks.push(git ? ok('git', git) : { name: 'git', state: 'failed', detail: 'Git was not found', next: 'Install Git. The mirror, the graph and npm run ask need it' });
