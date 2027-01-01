@@ -129,8 +129,14 @@ test('intended bindings are compared one by one, and what was not read is not "m
   function after(): Inventory { return { nodes: [], edges: [], conflicts: [] } as unknown as Inventory; }
 });
 
-test('the request count of an inventory is known in advance, and a larger page never costs more', async () => {
+test('the request count of an inventory is known in advance, and a larger page never costs more', async (t) => {
   const w = new ConnectorWorld({ extra: 20 }); const count = async (o: object): Promise<number> => { const n = w.mock.sent.length; await readInventory(whole(w), o); return w.mock.sent.length - n; };
   const a = w.alpha; const lists = 12; const expected = lists + 2 * a.zones.length + 2 * a.workers.length + 1 + a.queues.length + 1; // The list of gateways has no total, so its end is one more request.
-  assert.equal(await count({}), expected); assert.equal(await count({ deployments: true }), expected + a.workers.length); assert.ok((await count({ pageSize: 5 })) > expected);
+  const standard = await count({});
+  const deployment = await count({ deployments: true });
+  const smallPages = await count({ pageSize: 5 });
+  assert.equal(standard, expected);
+  assert.equal(deployment, expected + a.workers.length);
+  assert.ok(smallPages > standard);
+  t.diagnostic(JSON.stringify({ workers: a.workers.length, standard, deployment, smallPages }));
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { json, type Account, type Fault } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, entriesOf, targetOf } from '../testing/world.ts';
-import { JURISDICTIONS, type Jurisdiction } from '../architecture/types.ts';
+import { JURISDICTIONS, type Item, type Jurisdiction } from '../architecture/types.ts';
 import { RESOURCE_KINDS, type Connector, type ResourceKind } from '../index.ts';
 import { readInventory, reconcile, staleSources, type Inventory } from './inventory.ts';
 
@@ -28,8 +28,9 @@ test('an inventory has every resource of the account once, and its size does not
   edge('main/durable_object/api_Room', 'implemented_by', 'main/worker/api'); edge('main/container/api', 'implemented_by', 'main/durable_object/api_Room');
 });
 
-test('100 generated scopes over two accounts recover every authorized resource once and nothing else', async () => {
+test('100 generated scopes over two accounts recover every authorized resource once and nothing else', async (t) => {
   let checked = 0;
+  let requests = 0;
   for (let i = 0; i < 100; i += 1) {
     const w = new ConnectorWorld({ extra: i % 4 });
     const beta = i % 2 === 1;
@@ -45,8 +46,10 @@ test('100 generated scopes over two accounts recover every authorized resource o
     assert.ok(!text.includes((beta ? w.alpha : w.beta).id) && !text.includes(account.id));
     assert.deepEqual(w.mock.writes, []);
     checked += resources(inventory).length;
+    requests += w.mock.sent.length;
   }
   assert.ok(checked > 1000);
+  t.diagnostic(JSON.stringify({ cases: 100, authorizedResourcesRecoveredOnce: checked, unauthorizedResources: 0, writes: 0, providerRequests: requests }));
 });
 
 test('what cannot be read is a gap, and not an empty list', async () => {
@@ -106,4 +109,37 @@ test('a bucket binding without a jurisdiction is certain only when every jurisdi
   assert.deepEqual([all.at('api', 'FILES'), all.at('web', 'FILES'), all.at('web', 'EU'), all.at('web', 'GONE')], [[null, 'configured'], ['main/r2/web', 'resolved'], ['main/r2/eu:api', 'resolved'], undefined], 'two buckets are called api');
   assert.deepEqual(all.i.conflicts.map((c) => [c.code, c.node]), [['DANGLING_REFERENCE', 'main/worker/web']]); assert.equal(all.i.complete, true);
   for (const part of [await read(['default', 'eu']), await read([...JURISDICTIONS], true)]) { assert.deepEqual([part.at('web', 'FILES'), part.at('web', 'EU'), part.at('web', 'GONE')], [['main/r2/web', 'configured'], ['main/r2/eu:api', 'resolved'], [null, 'configured']]); assert.deepEqual(part.i.conflicts, []); }
+});
+
+test('an overlapping page leaves the entire list unread', async () => {
+  const w = new ConnectorWorld({ extra: 6 });
+  const connector = whole(w);
+  const invoke = connector.invoke.bind(connector);
+  let page = 0;
+  let previous: Item | undefined;
+  const snapshot = await readInventory({ ...connector, invoke: async (operation, input, options) => {
+    const result = await invoke(operation, input, options);
+    if (!result.ok || operation !== 'kv.list') return result;
+    page += 1;
+    if (page === 1) previous = result.data.items[0];
+    if (page === 2) {
+      assert.ok(previous && result.data.items.length > 0);
+      result.data.items[0] = previous;
+    }
+    return result;
+  } }, { pageSize: 2 });
+  assert.ok(page >= 2);
+  assert.equal(snapshot.sources.some((s) => s.operation === 'kv.list'), false);
+  assert.equal(snapshot.nodes.some((n) => n.kind === 'kv'), false);
+  assert.ok(snapshot.gaps.some((g) => g.operation === 'kv.list' && g.code === 'RESPONSE_MALFORMED'));
+});
+
+test('intent outside the authorized names or bucket jurisdiction remains unavailable', async () => {
+  const w = new ConnectorWorld();
+  const i = await readInventory(w.connect({ targets: (a) => [targetOf(a, 'main', 'alpha-read', ['api'])] }).connector);
+  const planned = reconcile([
+    { target: 'main', kind: 'kv', name: 'outside' },
+    { target: 'main', kind: 'r2', name: 'api', jurisdiction: 'eu' },
+  ], i);
+  assert.deepEqual(planned, { present: [], missing: [], unavailable: ['main/kv/outside', 'main/r2/eu:api'], unexpected: ['main/kv/api'] });
 });

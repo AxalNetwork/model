@@ -109,7 +109,12 @@ test('a cursor of one jurisdiction does not continue another, and an answer from
 test('the inventory keeps jurisdictions apart, joins bindings to the right bucket and names what it did not ask', async () => {
   const w = new ConnectorWorld();
   (w.alpha.settings['web']?.['bindings'] as unknown[]).push({ type: 'r2_bucket', name: 'EU_FILES', bucket_name: 'api', jurisdiction: 'eu' }, { type: 'hyperdrive', name: 'POOL', id: 'x' }, { type: 'pipelines', name: 'EVENTS', pipeline: 'x' }, { type: 'secrets_store_secret', name: 'KEY', store_id: 'x', secret_name: 'y' });
-  const { connector } = w.connect({ targets: (a) => [inPlaces(a, ['default', 'eu'])] });
+  const { connector } = w.connect({ targets: (a) => {
+    const target = inPlaces(a, ['default', 'eu']);
+    assert.ok(Array.isArray(target.resources.r2));
+    target.resources.r2 = [...target.resources.r2, { name: 'gone', id: 'gone' }];
+    return [target];
+  } });
   const i = await readInventory(connector, { pageSize: 1 });
   assert.deepEqual(i.nodes.filter((n) => n.kind === 'r2').map((n) => n.id), ['main/r2/api', 'main/r2/eu:api', 'main/r2/eu:eu-alpha', 'main/r2/web']);
   assert.deepEqual(i.edges.filter((e) => e.from === 'main/worker/web' && /FILES/.test(e.label)).map((e) => [e.label, e.to]), [['EU_FILES', 'main/r2/eu:api'], ['FILES', 'main/r2/web']]);
@@ -118,7 +123,7 @@ test('the inventory keeps jurisdictions apart, joins bindings to the right bucke
   ]);
   assert.ok(i.complete && i.gaps.length === 0);
   assert.deepEqual([...new Set(w.mock.sent.flatMap((s) => s.jurisdiction ?? []))].sort(), ['default', 'eu'], 'the others were not probed');
-  assert.deepEqual(reconcile([{ target: 'main', kind: 'r2', name: 'api', jurisdiction: 'eu' }, { target: 'main', kind: 'r2', name: 'gone' }, { target: 'main', kind: 'r2', name: 'api', jurisdiction: 'us' }], i), { present: ['main/r2/eu:api'], missing: ['main/r2/gone'], unavailable: ['main/r2/us:api'], unexpected: ['main/r2/api', 'main/r2/eu:eu-alpha', 'main/r2/web'] });
+  assert.deepEqual(reconcile([{ target: 'main', kind: 'r2', name: 'api', jurisdiction: 'eu' }, { target: 'main', kind: 'r2', name: 'gone' }, { target: 'main', kind: 'r2', name: 'outside' }, { target: 'main', kind: 'r2', name: 'api', jurisdiction: 'us' }], i), { present: ['main/r2/eu:api'], missing: ['main/r2/gone'], unavailable: ['main/r2/outside', 'main/r2/us:api'], unexpected: ['main/r2/api', 'main/r2/eu:eu-alpha', 'main/r2/web'] });
 });
 test('one jurisdiction that fails is a gap, and the other one stays complete', async () => {
   for (const [status, want] of [[403, 'PROVIDER_AUTH'], [429, 'RATE_LIMITED'], [500, 'PROVIDER_UNAVAILABLE']] as const) {

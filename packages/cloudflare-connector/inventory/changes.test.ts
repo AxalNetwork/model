@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { digestOf } from '../contracts.ts';
 import { json, type Account, type Fault } from '../testing/mock-cloudflare.ts';
 import { ConnectorWorld, targetOf, type Setup } from '../testing/world.ts';
 import { syntheticInventory } from '../testing/inventory-pair.ts';
@@ -15,15 +16,41 @@ const drop = (list: Record<string, unknown>[], field: string, value: string): vo
 const of = (r: ChangeReport, node: string): Change | undefined => r.changes.find((c) => c.node === node);
 const say = (r: ChangeReport, node: string): [string, string[]] | null => { const c = of(r, node); return c ? [c.class, c.reasons] : null; };
 
-type Step = { setup?: Setup; act?: (w: ConnectorWorld) => void; fault?: Fault | null; /** Time before the read. */ wait?: number };
+type Step = { setup?: Setup; act?: (w: ConnectorWorld) => void; fault?: Fault | null; /** Time before the read. */ wait?: number; bindAccount?: false };
 /** Reads the synthetic account several times. Every step may change the account, the session or the answers. */
 async function reads(steps: Step[], start: (w: ConnectorWorld) => void = lonely): Promise<{ w: ConnectorWorld; list: Inventory[] }> {
   const w = new ConnectorWorld(); start(w); const list: Inventory[] = [];
-  for (const s of steps) { w.clock.advance(s.wait ?? 2 * MINUTE); s.act?.(w); w.mock.fault = s.fault ?? null; list.push(await readInventory(w.connect({ targets: all(), ...s.setup }).connector)); }
+  for (const s of steps) { w.clock.advance(s.wait ?? 2 * MINUTE); s.act?.(w); w.mock.fault = s.fault ?? null; list.push(await readInventory(w.connect({ targets: all(), ...s.setup }).connector, s.bindAccount === false ? {} : { accountBindings: { main: digestOf(['synthetic account', w.alpha.id]) } })); }
   w.mock.fault = null; return { w, list };
 }
 const remove = (w: ConnectorWorld): void => drop(w.alpha.kv, 'title', 'lonely');
 const LONELY = 'main/kv/lonely';
+
+test('unchanged counts only complete comparable observations', async () => {
+  const clean = await reads([{}, {}]);
+  const stable = assessChanges(clean.list[0]!, clean.list[1]!, { clock: clean.w.clock });
+  assert.equal(stable.status, 'complete');
+  assert.equal(stable.unchanged, clean.list[0]!.nodes.length);
+  const blind = await reads([{}, { fault: bad('/storage/kv/namespaces') }]);
+  assert.equal(assessChanges(blind.list[0]!, blind.list[1]!, { clock: blind.w.clock }).status, 'partial');
+});
+
+test('one denied R2 jurisdiction hides its names while another failed jurisdiction remains unknown', async () => {
+  const setup = { targets: all({ r2Jurisdictions: ['default', 'eu'] }) };
+  const faults: Fault = (r) => {
+    if (!('path' in r) || !r.path.endsWith('/r2/buckets')) return undefined;
+    return r.headers?.['cf-r2-jurisdiction'] === 'eu'
+      ? json({ success: false, errors: [{ code: 10000 }] }, 403)
+      : json({ success: false, errors: [{ code: 1 }] }, 500);
+  };
+  const { w, list } = await reads([{ setup }, { setup, fault: faults }]);
+  const report = assessChanges(list[0]!, list[1]!, { clock: w.clock });
+  assert.equal(report.counts.confirmed_missing, 0);
+  assert.equal(say(report, 'main/r2/api')?.[0], 'coverage_lost');
+  assert.ok(report.changes.some((c) => c.node === null && c.kind === 'r2' && c.reasons.includes('NOT_GRANTED')));
+  assert.ok(!JSON.stringify(report).includes('main/r2/eu:api'));
+  assert.ok(!JSON.stringify(compareInventories(list[0]!, list[1]!)).includes('main/r2/eu:api'));
+});
 
 test('one read makes a candidate, and only a second complete read confirms that a resource is missing', async () => {
   const { w, list } = await reads([{}, { act: remove }, {}]); const [a, b, c] = list as [Inventory, Inventory, Inventory];
@@ -58,10 +85,17 @@ test('a list that was not read says nothing about its resources, and names what 
 });
 
 test('a failed last page is no shorter list', async () => {
-  const w = new ConnectorWorld({ extra: 6 }); lonely(w); const read = () => readInventory(w.connect({ targets: all() }).connector, { pageSize: 2 }); const a = await read(); w.clock.advance(2 * MINUTE);
+  const w = new ConnectorWorld({ extra: 6 }); lonely(w); const read = () => readInventory(w.connect({ targets: all() }).connector, { pageSize: 2, accountBindings: { main: digestOf(['synthetic account', w.alpha.id]) } }); const a = await read(); w.clock.advance(2 * MINUTE);
   let pages = 0; w.mock.fault = (r) => ('path' in r && r.path.includes('/storage/kv/namespaces') ? ((pages += 1) >= 3 ? json({ success: false, errors: [{ code: 1 }] }, 500) : undefined) : undefined);
-  const b = await read(); assert.ok(pages >= 3); w.clock.advance(2 * MINUTE); const r = assessChanges(a, b, { clock: w.clock, second: await read() });
+  const b = await read(); assert.ok(pages >= 3); w.mock.fault = null; w.clock.advance(2 * MINUTE); const r = assessChanges(a, b, { clock: w.clock, second: await read() });
   assert.deepEqual([r.counts.removal_candidate, r.counts.confirmed_missing], [0, 0]); assert.equal(of(r, LONELY)?.class, 'coverage_lost');
+});
+
+test('an ambiguous list cannot corroborate a missing row', async () => {
+  const { w, list } = await reads([{}, { act: remove }, { act: (x) => { x.alpha.kv.push(structuredClone(x.alpha.kv[0]!)); } }]);
+  const r = assessChanges(list[0]!, list[1]!, { clock: w.clock, second: list[2]! });
+  assert.deepEqual(say(r, LONELY), ['conflicting', ['LISTED_TWICE']]);
+  assert.equal(r.counts.confirmed_missing, 0);
 });
 
 test('old evidence confirms nothing', async () => {
@@ -88,6 +122,32 @@ test('the DNS records of a zone that left the profile are hidden with it', async
   const dns = r.changes.filter((c) => c.kind === 'dns_record'); assert.ok(dns.length > 0 && dns.every((c) => c.class === 'coverage_lost' && c.node === null && c.reasons.includes('OUT_OF_SCOPE')), JSON.stringify(dns)); assert.ok(!JSON.stringify(r.changes).includes('.example'));
 });
 
+test('a removed zone hides all its DNS records when another zone remains in scope', async () => {
+  const { w, list } = await reads([{}, { setup: { targets: (a) => {
+    const target = targetOf(a, 'main', 'alpha-read', '*');
+    target.resources.zone = [{ name: String(a.zones[1]!['name']), id: String(a.zones[1]!['id']) }];
+    return [target];
+  } } }]);
+  const [before, after] = list as [Inventory, Inventory];
+  const hidden = before.nodes.filter((n) => n.kind === 'dns_record' && !after.nodes.some((other) => other.id === n.id));
+  assert.ok(hidden.length > 0);
+  const assessed = assessChanges(before, after, { clock: w.clock });
+  const compared = compareInventories(before, after);
+  for (const n of hidden) {
+    assert.ok(!JSON.stringify(assessed).includes(n.id));
+    assert.ok(!JSON.stringify(compared).includes(n.id));
+  }
+  assert.equal(assessed.changes.filter((c) => c.kind === 'dns_record' && c.node === null).reduce((sum, c) => sum + c.count, 0), hidden.length);
+});
+
+test('the last read limits which historical names can leave the drift report', async () => {
+  const { w, list } = await reads([{}, { act: remove }, { setup: { operations: ['account.get', 'workers.list', 'workers.settings.get'] } }]);
+  const r = assessChanges(list[0]!, list[1]!, { clock: w.clock, second: list[2]! });
+  assert.equal(r.counts.confirmed_missing, 0);
+  assert.ok(!JSON.stringify(r).includes(LONELY));
+  assert.ok(r.changes.some((c) => c.kind === 'kv' && c.class === 'coverage_lost' && c.node === null));
+});
+
 test('incident consumers get times and digests, and no name that they do not know', async () => {
   const { w, list } = await reads([{}, { act: remove }, {}]); const [a, b, c] = list as [Inventory, Inventory, Inventory]; const r = assessChanges(a, b, { clock: w.clock, second: c }); const alias = (n: string) => (n === LONELY ? { account: 'dev', resource: 'cache', environment: 'development' as const, node: n } : null);
   const out = changeRecords(r, alias); assert.deepEqual([out.from, out.to, out.unnamed, out.changes.map((x) => [x.account, x.resource, x.environment, x.what, x.notBefore, x.notAfter])], [a.finishedAt, b.startedAt, 0, [['dev', 'cache', 'development', 'missing', a.startedAt, b.finishedAt]]]);
@@ -110,10 +170,23 @@ test('buckets of one name in two jurisdictions are two resources, and a place th
   const more = await reads([{}, { setup: wide }]); const t = assessChanges(more.list[0]!, more.list[1]!, { clock: more.w.clock }); assert.equal(say(t, 'main/r2/eu:api')?.[0], 'unknown'); assert.ok(of(t, 'main/r2/eu:api')?.reasons.includes('NOT_ASKED_BEFORE')); assert.equal(t.counts.added, 0);
 });
 
-test('another account behind the same alias is never compared, and an account that nobody read confirms nothing', async () => {
-  const { w, list } = await reads([{}, { act: (x) => { remove(x); (x.alpha as { name?: string }).name = 'moved'; } }]); const b = list[1]!; const swap = structuredClone(b); for (const s of swap.scopes) s.account = 'sha256:' + '0'.repeat(64);
-  const r = assessChanges(list[0]!, swap, { clock: w.clock }); assert.equal(r.counts.removal_candidate + r.counts.confirmed_missing + r.counts.changed, 0); assert.ok(!JSON.stringify(r.changes).includes('lonely'));
-  const blind = { operations: ['kv.list'] }; const n = await reads([{ setup: blind }, { setup: blind, act: remove }, { setup: blind }]); assert.ok(say(assessChanges(n.list[0]!, n.list[1]!, { clock: n.w.clock, second: n.list[2]! }), LONELY)?.[1].includes('ACCOUNT_NOT_PROVEN'));
+test('matching display metadata cannot establish that two reads covered the same account', async () => {
+  const unknown = await reads([{ bindAccount: false }, { bindAccount: false, act: remove }, { bindAccount: false }]);
+  const r = assessChanges(unknown.list[0]!, unknown.list[1]!, { clock: unknown.w.clock, second: unknown.list[2]! });
+  assert.equal(r.status, 'incomparable');
+  assert.equal(r.counts.confirmed_missing, 0);
+  assert.ok(r.changes.some((c) => c.kind === 'kv' && c.node === null && c.reasons.includes('ACCOUNT_NOT_PROVEN')));
+  assert.ok(!JSON.stringify(r).includes(LONELY));
+
+  const w = new ConnectorWorld();
+  lonely(w);
+  const a = await readInventory(w.connect({ targets: all() }).connector, { accountBindings: { main: digestOf(['synthetic account', w.alpha.id]) } });
+  w.clock.advance(2 * MINUTE);
+  const b = await readInventory(w.connect({ targets: (_, beta) => [targetOf(beta, 'main', 'beta-read', '*')] }).connector, { accountBindings: { main: digestOf(['synthetic account', w.beta.id]) } });
+  const drift = assessChanges(a, b, { clock: w.clock });
+  assert.equal(drift.status, 'incomparable');
+  assert.equal(drift.counts.removal_candidate + drift.counts.confirmed_missing + drift.counts.changed + drift.counts.added + drift.unchanged, 0);
+  assert.ok(!JSON.stringify(drift).includes(LONELY));
 });
 
 test('another environment is unknown and not a change', async () => {
@@ -154,13 +227,16 @@ test('an inventory that was changed, repeated or taken from the future is refuse
   fail(a, b, { ...b, startedAt: b.finishedAt }, 'INVENTORIES_NOT_INDEPENDENT'); fail(b, a, undefined, 'INVENTORIES_OUT_OF_ORDER');
 });
 
-test('a pair with 10,000 resources is compared in linear time, also around one very common binding', () => {
+test('a pair with 10,000 resources is compared with near-linear work, also around one very common binding', (t) => {
   // Work is counted, not timed: every element of a list may be read only a fixed number of times.
   const count = (size: number, hub: boolean): number => {
     let reads = 0; const watch = <T extends object>(list: T[]): T[] => new Proxy(list, { get(t, k, r) { if (typeof k === 'string' && /^\d+$/.test(k)) reads += 1; return Reflect.get(t, k, r) as unknown; } });
     const wrap = (i: Inventory): Inventory => ({ ...i, nodes: watch(i.nodes), edges: watch(i.edges) }); const at = Date.parse('2026-12-01T00:00:00.000Z');
     const [a, b, c] = [0, 5, 10].map((m, i) => wrap(syntheticInventory({ size, at: at + m * MINUTE, hub, without: i ? [7] : [] }))) as [Inventory, Inventory, Inventory]; const clock = { nowMs: () => at + 11 * MINUTE } as never;
-    const r = assessChanges(a, b, { clock, second: c }); assert.deepEqual(r.changes.map((x) => [x.node, x.class]), [['main/kv/r000007', 'confirmed_missing'], ['main/worker/r000005', 'changed']]);
+    const start = performance.now();
+    const r = assessChanges(a, b, { clock, second: c });
+    if (size === 10_000) t.diagnostic(JSON.stringify({ resourcesPerSnapshot: size, hub, driftMs: Number((performance.now() - start).toFixed(2)) }));
+    assert.deepEqual(r.changes.map((x) => [x.node, x.class]), [['main/kv/r000007', 'confirmed_missing'], ['main/worker/r000005', 'changed']]);
     compareInventories(a, b); impactOf(a, 'main/kv/r000001'); unreferenced(a); reconcileBindings(a.nodes.filter((n) => n.kind === 'worker').map((n) => ({ target: 'main', worker: n.name, name: 'B0', type: 'kv_namespace' })), a);
     return reads;
   };

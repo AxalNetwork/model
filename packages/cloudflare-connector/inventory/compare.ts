@@ -2,7 +2,7 @@ import { AxalError, digestOf } from '../contracts.ts';
 import type { JsonValue } from '../architecture/types.ts';
 import { placeOf } from './coverage.ts';
 import type { Inventory, InventoryEdge, InventoryNode } from './inventory.ts';
-import { HIDES, scopeCheck, type ScopeDoubt } from './scope.ts';
+import { HIDES, sameAccount, scopeCheck, type InventoryScope, type ScopeDoubt } from './scope.ts';
 
 export type NodeChange = { node: string; fields: { field: string; before: JsonValue; after: JsonValue }[] };
 export type InventoryDifference = {
@@ -23,8 +23,26 @@ const byText = <T>(list: readonly T[], text: (x: T) => string): T[] => list.map(
 const settled = (v: JsonValue | undefined): JsonValue => (Array.isArray(v) ? byText(v, (x) => digestOf(x)) : v ?? null);
 const place = (n: InventoryNode): string => (n.kind === 'r2' ? placeOf(n) : 'default');
 
-export type Side = { inventory: Inventory; nodes: ReadonlyMap<string, InventoryNode>; read: ReadonlySet<string> };
-export const sideOf = (inventory: Inventory): Side => ({ inventory, nodes: new Map(inventory.nodes.map((n) => [n.id, n])), read: new Set(inventory.sources.map((s) => s.id)) });
+const HIDE_GAPS = new Set(['AUTHORITY_ENDED', 'PROVIDER_AUTH', 'CREDENTIAL_SCOPE', 'CREDENTIAL_UNAVAILABLE', 'NOT_ENTITLED', 'NOT_AVAILABLE']);
+export type Side = {
+  inventory: Inventory;
+  nodes: ReadonlyMap<string, InventoryNode>;
+  scopes: ReadonlyMap<string, InventoryScope>;
+  read: ReadonlySet<string>;
+  denied: ReadonlySet<string>;
+  stopped: ReadonlySet<string>;
+  ambiguous: ReadonlySet<string>;
+};
+export function sideOf(inventory: Inventory): Side {
+  const nodes = new Map(inventory.nodes.map((n) => [n.id, n]));
+  const denied = inventory.gaps.filter((g) => HIDE_GAPS.has(g.code));
+  return {
+    inventory, nodes, scopes: new Map(inventory.scopes.map((s) => [s.target, s])), read: new Set(inventory.sources.map((s) => s.id)),
+    denied: new Set(denied.map((g) => `${g.target}/${g.operation}${g.about === null ? '' : `/${g.about}`}`)),
+    stopped: new Set(denied.filter((g) => g.code === 'AUTHORITY_ENDED').map((g) => g.target)),
+    ambiguous: new Set(inventory.conflicts.flatMap((c) => c.code === 'DUPLICATE' ? [nodes.get(c.node)?.source ?? ''] : [])),
+  };
+}
 
 /** Refuses two inventories that nobody may compare. An inventory in which nothing was read has no times. */
 export function assertComparable(before: Inventory, after: Inventory): void {
@@ -32,10 +50,29 @@ export function assertComparable(before: Inventory, after: Inventory): void {
   if (before.finishedAt !== '' && after.startedAt !== '' && before.finishedAt > after.startedAt) throw new AxalError('INVENTORIES_OUT_OF_ORDER', 'the first inventory has to end before the second one starts');
 }
 /** Why a node that one side has is not in the other one, as far as the reads and their scopes can say. Empty: that side read the whole list, and the node was not on it. */
-export type Absence = (ScopeDoubt | 'LIST_NOT_READ')[];
-export function absences(seen: Side, other: Side): (n: InventoryNode) => Absence {
-  const scope = scopeCheck(seen.inventory.scopes, other.inventory.scopes);
-  return (n) => [...scope(n, place(n)), ...(other.read.has(n.source) ? [] : ['LIST_NOT_READ' as const])];
+export type Absence = (ScopeDoubt | 'LIST_NOT_READ' | 'AMBIGUOUS_LIST')[];
+export function absences(seen: Side, other: Side, requireAccountBinding = false): (n: InventoryNode) => Absence {
+  const scope = scopeCheck(seen.inventory.scopes, other.inventory.scopes, requireAccountBinding);
+  return (n) => [...new Set<Absence[number]>([
+    ...scope(n, place(n)),
+    ...(other.denied.has(n.source) || other.stopped.has(n.target) ? ['NOT_GRANTED' as const] : []),
+    ...(other.read.has(n.source) ? [] : ['LIST_NOT_READ' as const]),
+    ...(seen.ambiguous.has(n.source) || other.ambiguous.has(n.source) ? ['AMBIGUOUS_LIST' as const] : []),
+  ])];
+}
+
+/** Old edge labels can disclose settings even when the node itself is still visible. */
+export function referenceHidden(e: InventoryEdge, hidden: ReadonlySet<string>, latest: Side, earlier: readonly Side[], requireAccountBinding = false): boolean {
+  if (hidden.has(e.from) || (e.to !== null && hidden.has(e.to))) return true;
+  const target = e.from.slice(0, e.from.indexOf('/'));
+  const current = latest.scopes.get(target);
+  if (!current || latest.denied.has(e.source) || latest.stopped.has(target)) return true;
+  return earlier.some((s) => {
+    const previous = s.scopes.get(target);
+    if (!previous || previous.environment !== current.environment || s.denied.has(e.source) || s.stopped.has(target)) return true;
+    const identity = sameAccount(previous, current);
+    return identity === false || (requireAccountBinding && identity !== true);
+  });
 }
 
 export type EdgeChanges = { added: InventoryEdge[]; removed: InventoryEdge[]; /** Places, not edges. */ unknown: { place: string; edges: InventoryEdge[] }[] };
@@ -77,12 +114,12 @@ export function compareInventories(before: Inventory, after: Inventory): Invento
     if (!x) { (fresh(y as InventoryNode).some((d) => d !== 'ACCOUNT_NOT_PROVEN') ? out.unknown : out.added).push(id); continue; }
     const doubts = gone(x);
     if (!y) { if (doubts.some((d) => HIDES.has(d))) { hidden.add(id); hide(x.kind); } else (doubts.some((d) => d !== 'ACCOUNT_NOT_PROVEN') ? out.unknown : out.removed).push(id); continue; }
-    if (doubts.includes('ACCOUNT_CHANGED') || doubts.includes('ENVIRONMENT_CHANGED')) { out.unknown.push(id); continue; }
+    if (doubts.some((d) => HIDES.has(d)) || doubts.includes('ENVIRONMENT_CHANGED') || doubts.includes('AMBIGUOUS_LIST')) { out.unknown.push(id); continue; }
     const { fields, partly } = fieldChanges(x, y);
     if (fields.length) out.changed.push({ node: id, fields });
     if (partly) out.unknown.push(id);
   }
-  const edges = edgeChanges(a, b); const secret = (e: InventoryEdge): boolean => hidden.has(e.from) || (e.to !== null && hidden.has(e.to));
+  const edges = edgeChanges(a, b); const secret = (e: InventoryEdge): boolean => referenceHidden(e, hidden, b, [a]);
   for (const [list, to] of [[edges.added, out.addedEdges], [edges.removed, out.removedEdges]] as const) for (const e of list) if (secret(e)) hide('reference'); else to.push(edgeText(e));
   for (const u of edges.unknown) if (u.edges.some(secret)) hide('reference'); else out.unknown.push(u.place);
   out.unknown = [...new Set(out.unknown)].sort(); out.complete = out.unknown.length === 0 && Object.keys(out.hidden).length === 0 && before.complete && after.complete;

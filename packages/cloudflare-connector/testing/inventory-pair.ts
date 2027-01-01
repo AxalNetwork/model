@@ -23,6 +23,6 @@ export function syntheticInventory({ size, at, without = [], hub = false }: Shap
   sort(nodes, (n) => n.id).forEach((n, i) => { nodes[i] = n; }); sort(edges, (e) => `${e.from} ${e.type} ${e.label} ${e.to ?? ''}`).forEach((e, i) => { edges[i] = e; });
   return {
     schemaVersion: '1.4.0', kind: 'CloudflareInventory', project: 'synthetic', registryDigest: digestOf('synthetic registry'), startedAt: time, finishedAt: time, ...content, sources, flags: [], coverage: [], complete: true, contentDigest: digestOf(content),
-    scopes: [scopeOf({ target: 'main', environment: 'development', resources: { worker: '*', kv: '*' } }, operations, false, sha256('synthetic account'))],
+    scopes: [scopeOf({ target: 'main', environment: 'development', resources: { worker: '*', kv: '*' } }, operations, false, sha256('synthetic account metadata'), sha256('synthetic account binding'))],
   } as unknown as Inventory;
 }

@@ -1,9 +1,9 @@
-import { AxalError, digestOf, parseUtc, type Clock } from '../contracts.ts';
+import { AxalError, digestOf, isUtc, parseUtc, type Clock } from '../contracts.ts';
 import type { Environment } from '../architecture/types.ts';
-import { absences, assertComparable, edgeChanges, fieldChanges, sideOf, type Absence, type NodeChange, type Side } from './compare.ts';
+import { absences, assertComparable, edgeChanges, fieldChanges, referenceHidden, sideOf, type Absence, type NodeChange, type Side } from './compare.ts';
 import { bindingsOf, UNSUPPORTED_PRODUCTS } from './coverage.ts';
 import type { Inventory, InventoryEdge, InventoryNode, NodeKind } from './inventory.ts';
-import { HIDES, intactScope, LIST_OF } from './scope.ts';
+import { HIDES, intactScope, LIST_OF, sameAccount } from './scope.ts';
 
 export type ChangeClass =
   | 'added' | 'changed'
@@ -34,6 +34,10 @@ export type ReferenceChange = { change: 'added' | 'removed' | 'unknown'; /** `co
 export type ReadOf = { digest: string; startedAt: string; finishedAt: string };
 export type ChangeReport = {
   schemaVersion: 'axal.cloudflare.inventory-changes/1'; project: string; before: ReadOf; after: ReadOf; second: ReadOf | null;
+  /** How much the approved inputs support comparing. */
+  status: 'complete' | 'partial' | 'incomparable';
+  /** Visible resources whose comparable fields agree. */
+  unchanged: number;
   changes: Change[]; /** Resolved references and those that are only configured, kept apart by `state`. */ references: ReferenceChange[]; hiddenReferences: number;
   /** Bindings of products that no operation reads. Whether their resources exist is never known. */
   unsupported: { product: string; bindings: number }[];
@@ -54,11 +58,29 @@ function assertInventory(i: Inventory, clock: Clock): void {
     conflicts: sort(i.conflicts, (c) => `${c.node} ${c.code} ${c.detail}`), coverageGaps: sort(i.coverageGaps, (c) => `${c.target} ${c.code} ${c.about} ${c.detail}`),
   };
   if (digestOf(content) !== i.contentDigest) invalid('the inventory does not match its digest');
-  if (i.finishedAt !== '' && parseUtc(i.finishedAt) > clock.nowMs()) invalid('the inventory is from the future');
+  const ids = new Set<string>();
+  const receipts = new Set<string>();
+  const targets = new Set(i.scopes.map((s) => s.target));
+  if (i.sources.length === 0) {
+    if (i.startedAt !== '' || i.finishedAt !== '') invalid('an unread inventory has an observation window');
+    return;
+  }
+  if (!isUtc(i.startedAt) || !isUtc(i.finishedAt) || i.finishedAt < i.startedAt || parseUtc(i.finishedAt) > clock.nowMs()) invalid('the observation window is invalid');
+  for (const s of i.sources) {
+    const start = s.startedAt ?? s.observedAt;
+    const id = `${s.target}/${s.operation}${s.about === null ? '' : `/${s.about}`}`;
+    if (!targets.has(s.target) || s.id !== id || ids.has(id) || !isUtc(start) || !isUtc(s.observedAt) ||
+      start < i.startedAt || s.observedAt < start || s.observedAt > i.finishedAt || !s.receipts.length) invalid('a source has invalid evidence');
+    for (const receipt of s.receipts) {
+      if (!receipt || receipts.has(receipt)) invalid('an inventory repeats a receipt');
+      receipts.add(receipt);
+    }
+    ids.add(id);
+  }
 }
 /** Targets in which something changed while they were read. Their lists can be of different moments. */
 function movedDuringRead(i: Inventory): Set<string> {
-  const begin = new Map<string, number>(); for (const s of i.sources) begin.set(s.target, Math.min(begin.get(s.target) ?? Infinity, parseUtc(s.observedAt)));
+  const begin = new Map<string, number>(); for (const s of i.sources) begin.set(s.target, Math.min(begin.get(s.target) ?? Infinity, parseUtc(s.startedAt ?? s.observedAt)));
   const later = (target: string, at: unknown): boolean => { const time = typeof at === 'string' ? Date.parse(at) : NaN; return time >= (begin.get(target) ?? Infinity); };
   return new Set(i.nodes.filter((n) => later(n.target, n.changedOn) || later(n.target, (n.attributes['deployment'] as { createdOn?: unknown } | null | undefined)?.createdOn)).map((n) => n.target));
 }
@@ -78,18 +100,32 @@ function stillNamed(before: Side, later: Side): Set<string> {
  */
 export function assessChanges(before: Inventory, after: Inventory, rules: ChangeRules): ChangeReport {
   const { clock, second, maxAgeMs = 3_600_000, minGapMs = 60_000 } = rules; const reads = [before, after, ...(second ? [second] : [])];
+  if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0 || !Number.isSafeInteger(minGapMs) || minGapMs < 1) throw new AxalError('INVENTORY_INVALID', 'the observation age or confirmation interval is invalid');
   for (const i of reads) assertInventory(i, clock);
   assertComparable(before, after); if (second) { assertComparable(before, second); assertComparable(after, second); }
   const receipts = reads.flatMap((i) => [...new Set(i.sources.flatMap((s) => s.receipts))]);
   if (new Set(receipts).size !== receipts.length) throw new AxalError('INVENTORIES_NOT_INDEPENDENT', 'two of the inventories share a read');
 
   const [a, b] = [sideOf(before), sideOf(after)]; const c = second ? sideOf(second) : null;
-  const inAfter = absences(a, b); const inBefore = absences(b, a); const inSecond = c ? absences(a, c) : null; const backInSecond = c ? absences(b, c) : null;
+  const inAfter = absences(a, b, true); const inBefore = absences(b, a, true);
+  const inSecond = c ? absences(a, c, true) : null; const backInSecond = c ? absences(b, c, true) : null;
   const sources = [a, b, c].map((s) => new Map((s?.inventory.sources ?? []).map((x) => [x.id, x]))); const evidence = (n: InventoryNode): Change['evidence'] => { const [p, q, r] = sources.map((m) => { const s = m.get(n.source); return s ? digestOf([s.id, s.itemsDigest, s.observedAt]) : null; }); return { before: p ?? null, after: q ?? null, second: r ?? null }; };
-  // The second read is the younger one, so the age of the first one decides.
-  const old = (n: InventoryNode): boolean => { const s = sources[1]?.get(n.source); return !s || clock.nowMs() - parseUtc(s.observedAt) > maxAgeMs; };
-  const moved = [b, c].map((s) => (s ? movedDuringRead(s.inventory) : new Set<string>())); const incomplete = [b, c].map((s) => new Set((s?.inventory.gaps ?? []).map((g) => g.target)));
+  const old = (index: number, n: InventoryNode): boolean => {
+    const source = sources[index]?.get(n.source);
+    return source !== undefined && clock.nowMs() - parseUtc(source.startedAt ?? source.observedAt) > maxAgeMs;
+  };
+  const moved = [b, c].map((s) => (s ? movedDuringRead(s.inventory) : new Set<string>())); const incomplete = [a, b, c].map((s) => new Set((s?.inventory.gaps ?? []).map((g) => g.target)));
   const named = [b, c].map((s) => (s ? stillNamed(a, s) : new Set<string>())); const twice = new Set([b, ...(c ? [c] : [])].flatMap((s) => s.inventory.conflicts.filter((x) => x.code === 'DUPLICATE').map((x) => x.node)));
+  const latest = c ?? b;
+  const laterScopes = reads.slice(1).map((i) => new Map(i.scopes.map((s) => [s.target, s])));
+  const shared = a.inventory.scopes.filter((s) => laterScopes.every((scopes) => {
+    const other = scopes.get(s.target);
+    return other && s.environment === other.environment && sameAccount(s, other) === true;
+  }));
+  const sameScope = shared.length === a.inventory.scopes.length && laterScopes.every((scopes) =>
+    scopes.size === shared.length && shared.every((s) => scopes.get(s.target)?.fingerprint === s.fingerprint));
+  let unchanged = 0;
+  const concealed = (doubts: Absence): boolean => doubts.some((d) => HIDES.has(d) || d === 'ACCOUNT_NOT_PROVEN');
   const soon = second !== undefined && second.startedAt !== '' && after.finishedAt !== '' && parseUtc(second.startedAt) - parseUtc(after.finishedAt) < minGapMs;
 
   const changes: Change[] = []; const lost = new Map<string, Change>(); const hidden = new Set<string>();
@@ -102,44 +138,46 @@ export function assessChanges(before: Inventory, after: Inventory, rules: Change
     hidden.add(n.id); const key = [n.target, n.kind, ...reasons].join(' '); const known = lost.get(key);
     if (known) known.count += 1; else lost.set(key, { class: 'coverage_lost', target: n.target, kind: n.kind, node: null, count: 1, reasons: [...reasons].sort(), confidence: 'low', fields: [], previous: null, evidence: { before: null, after: null, second: null }, next: { do: 'ask_for_access', operation: LIST_OF[n.kind] } });
   };
-  // A failed read of a right that ended is no reason to repeat names. The code of the gap says which one it was.
-  const denied = new Set(b.inventory.coverage.filter((r) => r.state === 'denied' || r.codes.includes('AUTHORITY_ENDED')).map((r) => `${r.target} ${r.kind}`));
-
   // The same provider id under another name is one resource with a new name.
   const fresh = new Map([...b.nodes.values()].filter((n) => n.providerId !== null && !a.nodes.has(n.id)).map((n) => [`${n.target} ${n.kind} ${n.providerId}`, n])); const renamed = new Set<string>();
   for (const x of a.nodes.values()) {
     const y = b.nodes.get(x.id); const doubts = inAfter(x);
+    const later = backInSecond?.(y ?? x) ?? [];
+    if ((c && concealed(later)) || b.stopped.has(x.target) || (!y && concealed(doubts))) { hide(x, c && concealed(later) ? later : doubts); continue; }
     if (!y) {
-      if (doubts.some((d) => HIDES.has(d)) || (doubts.includes('LIST_NOT_READ') && denied.has(`${x.target} ${x.kind}`))) { hide(x, doubts); continue; }
       const now = x.providerId === null ? undefined : fresh.get(`${x.target} ${x.kind} ${x.providerId}`);
-      if (now && !doubts.includes('ENVIRONMENT_CHANGED')) { renamed.add(now.id); say(now, 'changed', ['RENAMED'], { previous: x.id, fields: fieldChanges(x, now).fields }); continue; }
+      if (now && doubts.length === 0 && !concealed(backInSecond?.(now) ?? [])) { renamed.add(now.id); say(now, 'changed', ['RENAMED'], { previous: x.id, fields: fieldChanges(x, now).fields }); continue; }
       if (doubts.includes('LIST_NOT_READ')) { say(x, 'coverage_lost', doubts, { next: { do: 'read_again', operation: LIST_OF[x.kind] } }); continue; }
       if (doubts.includes('ENVIRONMENT_CHANGED')) { say(x, 'unknown', doubts); continue; }
+      if (doubts.includes('AMBIGUOUS_LIST') || inSecond?.(x).includes('AMBIGUOUS_LIST')) { say(x, 'conflicting', ['LISTED_TWICE']); continue; }
       if (named[0]?.has(x.id) || named[1]?.has(x.id)) { say(x, 'conflicting', ['STILL_REFERENCED']); continue; }
       if (c?.nodes.has(x.id)) { say(x, 'conflicting', ['CAME_BACK']); continue; }
       const open: ChangeReason[] = [
-        ...doubts, ...(incomplete[0]?.has(x.target) ? ['READ_INCOMPLETE' as const] : []), ...(old(x) ? ['READ_STALE' as const] : []), ...(moved[0]?.has(x.target) ? ['CHANGED_DURING_READ' as const] : []),
+        ...doubts, ...(incomplete[0]?.has(x.target) || incomplete[1]?.has(x.target) ? ['READ_INCOMPLETE' as const] : []), ...(old(1, x) || old(2, x) ? ['READ_STALE' as const] : []), ...(moved[0]?.has(x.target) ? ['CHANGED_DURING_READ' as const] : []),
         ...(!c || !inSecond ? ['NO_SECOND_READ' as const] : [
-          ...(inSecond(x).length ? ['SECOND_READ_COULD_NOT_LOOK' as const] : []), ...(incomplete[1]?.has(x.target) ? ['READ_INCOMPLETE' as const] : []), ...(moved[1]?.has(x.target) ? ['CHANGED_DURING_READ' as const] : []), ...(soon ? ['SECOND_READ_TOO_SOON' as const] : []),
+          ...(inSecond(x).length ? ['SECOND_READ_COULD_NOT_LOOK' as const] : []), ...(incomplete[2]?.has(x.target) ? ['READ_INCOMPLETE' as const] : []), ...(moved[1]?.has(x.target) ? ['CHANGED_DURING_READ' as const] : []), ...(soon ? ['SECOND_READ_TOO_SOON' as const] : []),
         ]),
       ];
       say(x, open.length ? 'removal_candidate' : 'confirmed_missing', open); continue;
     }
-    if (twice.has(x.id)) { say(y, 'conflicting', ['LISTED_TWICE']); continue; }
-    if (doubts.includes('ACCOUNT_CHANGED') || doubts.includes('ENVIRONMENT_CHANGED')) { say(y, 'unknown', doubts); continue; }
+    if (twice.has(x.id) || doubts.includes('AMBIGUOUS_LIST')) { say(y, 'conflicting', ['LISTED_TWICE']); continue; }
+    if (concealed(doubts) || doubts.includes('ENVIRONMENT_CHANGED') || doubts.includes('SCOPE_CHANGED')) { say(y, 'unknown', doubts); continue; }
     const { fields, partly } = fieldChanges(x, y); const replaced = x.providerId !== null && y.providerId !== null && x.providerId !== y.providerId;
-    if (fields.length) say(y, 'changed', [...(replaced ? ['REPLACED' as const] : []), ...(partly ? ['FIELDS_NOT_READ' as const] : [])], { fields }); else if (partly) say(y, 'unknown', ['FIELDS_NOT_READ']);
+    if (fields.length) say(y, 'changed', [...(replaced ? ['REPLACED' as const] : []), ...(partly ? ['FIELDS_NOT_READ' as const] : [])], { fields }); else if (partly) say(y, 'unknown', ['FIELDS_NOT_READ']); else unchanged += 1;
   }
   for (const y of b.nodes.values()) {
     if (a.nodes.has(y.id) || renamed.has(y.id)) continue;
-    const doubts = inBefore(y).filter((d) => d !== 'ACCOUNT_NOT_PROVEN');
+    const later = backInSecond?.(y) ?? [];
+    if ((c && concealed(later)) || b.stopped.has(y.target)) { hide(y, later.length ? later : ['NOT_GRANTED']); continue; }
+    const doubts = inBefore(y);
     if (twice.has(y.id)) say(y, 'conflicting', ['LISTED_TWICE']);
     else if (c && !c.nodes.has(y.id) && backInSecond?.(y).length === 0) say(y, 'conflicting', ['ONLY_IN_ONE_READ']);
     else if (doubts.length) say(y, 'unknown', ['NOT_ASKED_BEFORE', ...doubts]); else say(y, 'added', []);
   }
 
   const edges = edgeChanges(a, b); let hiddenReferences = 0; const references: ReferenceChange[] = [];
-  const secret = (e: InventoryEdge): boolean => hidden.has(e.from) || (e.to !== null && hidden.has(e.to));
+  const earlier = c ? [a, b] : [a];
+  const secret = (e: InventoryEdge): boolean => referenceHidden(e, hidden, latest, earlier, true);
   const show = (change: ReferenceChange['change'], list: readonly InventoryEdge[]): void => { for (const { state, from, type, label, to } of list) references.push({ change, state, from, type, label, to }); };
   for (const [change, list] of [['added', edges.added], ['removed', edges.removed]] as const) for (const e of list) if (secret(e)) hiddenReferences += 1; else show(change, [e]);
   for (const u of edges.unknown) if (u.edges.some(secret)) hiddenReferences += 1; else show('unknown', u.edges);
@@ -148,8 +186,11 @@ export function assessChanges(before: Inventory, after: Inventory, rules: Change
   const text = (x: Change): string => `${x.target} ${x.kind} ${x.node ?? '~'} ${x.class} ${x.reasons.join()}`; const line = (r: ReferenceChange): string => `${r.from} ${r.type} ${r.label} ${r.to ?? ''} ${r.change} ${r.state}`;
   const sorted = <T>(list: T[], key: (x: T) => string): T[] => list.map((x) => [key(x), x] as const).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0)).map(([, x]) => x);
   const counts: ChangeReport['counts'] = { added: 0, changed: 0, removal_candidate: 0, confirmed_missing: 0, coverage_lost: 0, conflicting: 0, unknown: 0 }; for (const x of changes) counts[x.class] += x.count;
-  const bindings = bindingsOf(after.nodes); const unsupported = Object.entries(UNSUPPORTED_PRODUCTS).map(([product, types]) => ({ product, bindings: bindings.filter((x) => types.includes(x.type)).length })).filter((x) => x.bindings > 0);
-  const body = { schemaVersion: 'axal.cloudflare.inventory-changes/1' as const, project: before.project, before: readOf(before), after: readOf(after), second: second ? readOf(second) : null, changes: sorted(changes, text), references: sorted(references, line), hiddenReferences, unsupported, counts };
+  const bindings = bindingsOf(after.nodes.filter((n) => !hidden.has(n.id))); const unsupported = Object.entries(UNSUPPORTED_PRODUCTS).map(([product, types]) => ({ product, bindings: bindings.filter((x) => types.includes(x.type)).length })).filter((x) => x.bindings > 0);
+  const status: ChangeReport['status'] = shared.length === 0 ? 'incomparable'
+    : reads.some((i) => !i.complete) || !sameScope ||
+      changes.some((change) => change.confidence === 'low') || hiddenReferences > 0 || references.some((r) => r.change === 'unknown') ? 'partial' : 'complete';
+  const body = { schemaVersion: 'axal.cloudflare.inventory-changes/1' as const, status, unchanged, project: before.project, before: readOf(before), after: readOf(after), second: second ? readOf(second) : null, changes: sorted(changes, text), references: sorted(references, line), hiddenReferences, unsupported, counts };
   return { ...body, digest: digestOf(body) };
 }
 
