@@ -129,11 +129,26 @@ export class EvidenceStore {
     this.assertCurrent(ledger);
     if (ledger.length > Number(this.#meta('ledger_seq') ?? 0)) { this.#set('ledger_seq', String(ledger.length)); this.#set('ledger_digest', ledgerHead(ledger).digest); }
   }
-  /** Whether the text may still be kept here, for any purpose it was reviewed for. */
+  /** Installs the current withdrawal head before slow cleanup or a restore. Older readers fail immediately. */
+  fenceWithdrawals(ledger: LedgerEntry[]): { head: ReturnType<typeof ledgerHead>; cachedAnswers: number } {
+    return this.#tx(() => {
+      const previous = Number(this.#meta('ledger_seq') ?? 0);
+      this.#see(ledger);
+      const cachedAnswers = ledger.length > previous ? this.cachedAnswers : 0;
+      if (ledger.length > previous) this.#bump();
+      return { head: ledgerHead(ledger), cachedAnswers };
+    });
+  }
+
+  /** Keep index copies only while at least one approved purpose can retrieve them. Storage rights alone belong at the source. */
   #mayHold(s: { rights_key: string; revision: string; digest: string }, ledger: LedgerEntry[], now: string, memo: Map<string, boolean>): boolean {
-    if (isRevoked(ledger, { sourceKey: s.rights_key, contentDigest: s.digest, use: 'indexing' })) return false;
+    const source = { sourceKey: s.rights_key, revision: s.revision, contentDigest: s.digest, use: 'retrieval' as const };
+    if (isRevoked(ledger, source)) return false;
     const k = `${s.rights_key}|${s.revision}`;
-    if (!memo.has(k)) { const ds = this.#decisions(s.rights_key); memo.set(k, [...new Set(ds.map((d) => d.purpose))].some((purpose) => evaluateRights(ds, ledger, { sourceKey: s.rights_key, revision: s.revision, use: 'indexing', purpose, now }).allowed)); }
+    if (!memo.has(k)) {
+      const ds = this.#decisions(s.rights_key);
+      memo.set(k, [...new Set(ds.map((d) => d.purpose))].some((purpose) => evaluateRights(ds, ledger, { ...source, purpose, now }).allowed));
+    }
     return memo.get(k)!;
   }
 
