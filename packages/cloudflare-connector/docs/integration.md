@@ -91,7 +91,8 @@ transport is stdio. There is no HTTP transport, so a remote client cannot connec
 3. Read what changed in the pins. Then write new ones with `node check.mjs pins`, and commit them.
 4. Issue new grants where an operation digest changed.
 5. Run `check.mjs` with a new state folder.
-6. Stop the old host, keep a copy of the state and quota files, and start the new one with the same files.
+6. Follow the version-specific stop and takeover steps. Preserve the active quota database and the audit
+   history, and verify any restoration of rate state against the current withdrawals.
 
 | Version | Upgrade |
 | --- | --- |
@@ -101,12 +102,11 @@ transport is stdio. There is no HTTP transport, so a remote client cannot connec
 | Patch and minor | nothing, except where the release notes name a changed digest |
 | Major | read the upgrade section first |
 
-**Tried on 28 December 2026:** the package of 3.0.0 at `bea6f99` and this version took turns with the same state files, two
-times each. Limits went on counting and nothing was read again. The code of the 3.0.0 example compiled with this version
-without a change. A test cannot repeat that, because CI has no older package.
-
-**To go back,** install the earlier package and its pins. Keep the quota file, unless the older package refuses it. In
-that case, open limits in a new file for what is left, and never for the whole amount again.
+The repeatable binary comparison builds the 3.1.0 predecessor of #228 and the 4.0.0 candidate from pinned
+checkouts. The installed CI fixture separately tests the 3.1 database shape and busy-window refusal. CI can
+run that fixture without a historical checkout. See the [rehearsal and rollback steps](operator-guide.md#installed-31-to-40-rehearsal).
+Review other version pairs separately. If the old package refuses the quota, leave the host stopped and
+retain the evidence for recovery with a supported version.
 
 ## When it does not work
 

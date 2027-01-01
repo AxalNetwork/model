@@ -8,8 +8,10 @@ published, and no license has been granted: both packages are `private` and `UNL
 | `@axalnetwork/engineering-contracts` | 1.0.0 | errors, time, canonical JSON, digests, schema compilation, secret scan | `ajv` 8.20.0 |
 | `@axalnetwork/cloudflare-connector` | 4.0.0 | three entry points, see below | the contracts, exactly 1.0.0 |
 
-They need Node 22.24 or 24. The contracts are packed by `scripts/pack.ts` of the repository, so both ways to
-build them give the same bytes.
+The tested Node versions are 22.24.0 and 24.24.0. The connector manifest uses the shared runtime policy
+maintained by Session 01. The contracts tarball comes from the root `scripts/pack.ts` unchanged by the connector
+builder. Read this guide and the linked runbooks at the recorded build
+commit in the [source repository](https://github.com/AxalNetwork/model/tree/main/packages/cloudflare-connector/docs).
 
 | Import | For |
 | --- | --- |
@@ -37,8 +39,19 @@ them in `package.json`:
 } }
 ```
 
-Compare the digests with the ones you were given. The lockfile of npm then keeps them. Use exact versions and
-`npm ci`, and never a range.
+Compare the digests with the ones you were given. Use exact versions and generate a consumer lock before
+testing a clean install from that lock:
+
+```bash
+npm install --package-lock-only --offline --ignore-scripts
+npm ci --offline --ignore-scripts
+```
+
+The cache needs the locked contracts dependencies, including Ajv's transitive packages. For an empty cache,
+the installed rehearsal stages those dependencies as local tarballs from an offline root installation. Each
+synthetic consumer uses relative tarball pins, a separate cache and a lock checked for exact package names,
+versions and integrity. The installed bytes are checked against the tarball content digests. A missing tarball,
+dependency or mismatched digest stops before an operator starts a connector.
 
 ## What a host brings
 
@@ -69,7 +82,10 @@ the types, runs both examples, and compares tool schemas and the answers of ever
 situations with this repository. It also checks that no file names a path of the repository or holds a secret,
 that two builds of one tree are equal, and that only the three entry points can be imported.
 
-`testing/second-project.test.ts` does the same for a project with its own name, accounts, rules and state files.
+`testing/second-project.test.ts` uses a separate synthetic Git repository with its own project, accounts, rules
+and state files. It checks a migrated predecessor-state fixture through the installed entry point. The
+[installed transition rehearsal](operator-guide.md#installed-31-to-40-rehearsal) additionally builds and runs
+the exact historical binary. It returns a sanitized installation and transition receipt with both package digests.
 
 ## Before a release
 
@@ -84,6 +100,6 @@ Nothing here is a release. A version may leave this repository only when all of 
 ## Changes
 
 - A digest changes with any change of code, TypeScript or npm. Build from a named commit.
-- For an upgrade or the way back, follow the [operator guide](operator-guide.md#upgrade-from-20).
+- For an upgrade from 3.1 or the way back, follow the [operator guide](operator-guide.md#upgrade-from-31).
 - Do not add a `package.json` below `packages/` in this repository. It would cut other modules there off from
   the `#shared` alias. The pack script writes the manifests into its output folder.
