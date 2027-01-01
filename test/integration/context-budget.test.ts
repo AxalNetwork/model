@@ -51,9 +51,9 @@ test('every kind of question: each citation is at the pin, each passage is accou
     assert.ok(s.usage.total <= window);
     const again = await selectContext(c.input);
     assert.equal(again.digest, s.digest);
-    const { groups, contradictions } = c.input;
-    const turned = await selectContext({ ...c.input, groups: [...groups].reverse(), contradictions: [...contradictions].reverse() });
-    assert.deepEqual([turned.evidenceIds, turned.state], [s.evidenceIds, s.state]);
+    const { candidates, groups, contradictions } = c.input;
+    const turned = await selectContext({ ...c.input, candidates: [...candidates].reverse(), groups: [...groups].reverse(), contradictions: [...contradictions].reverse().map(({ a, b }) => ({ a: b, b: a })) });
+    assert.deepEqual(turned, s);
     const both = ['note-approved', 'note-draft'].filter((id) => s.evidenceIds.includes(id));
     assert.ok(both.length !== 1, `${c.name}: one side of a disagreement`);
     if (variant === 'missing count') assert.deepEqual([s.state, s.problems, s.missing.length], ['partial', ['COUNT_UNKNOWN'], 1]);
@@ -83,6 +83,48 @@ test('a check of access is required even when nobody linked it to a claim', asyn
   assert.deepEqual([s.state, s.evidenceIds, states(s)['alone:guard']], ['partial', ['fact'], 'no_room']);
   const fits = await selectContext(await small({ candidates: [fact, { ...guard, ...passage('guard', text(300), { role: 'guard' }) }], groups: [group('g', ['fact'])] }));
   assert.deepEqual([fits.state, fits.evidenceIds], ['complete', ['guard', 'fact']]);
+});
+
+test('revoked unlinked guards and constraints in optional claims both leave mandatory gaps', async () => {
+  const guard = passage('guard', 'current access rule', { role: 'guard' });
+  const constraint = passage('constraint', 'budget maximum is €50', { role: 'constraint' });
+  const fact = passage('fact', 'unrelated fact');
+  const input = await small({ candidates: [fact, guard, constraint], groups: [group('optional', ['constraint']), group('fact', ['fact'])] });
+  const revoked = await selectContext({ ...input, isRevoked: (id) => id === guard.source.id || id === constraint.source.id });
+  assert.deepEqual([revoked.state, revoked.evidenceIds, revoked.problems], ['partial', ['fact'], ['MANDATORY_EVIDENCE_MISSING']]);
+  assert.equal(states(revoked)['alone:guard'], 'unavailable');
+  assert.equal(states(revoked)['alone:constraint'], 'unavailable');
+  const duplicate = { ...constraint, id: 'background', role: 'background' as const };
+  const tight = await selectContext({ ...input, candidates: [duplicate, ...input.candidates], maxCandidates: 2 });
+  assert.deepEqual([...tight.evidenceIds].sort(), ['constraint', 'guard']);
+  assert.equal(tight.items.find((item) => item.id === 'constraint')?.trust, 'data');
+  assert.equal(tight.omitted.find((item) => item.id === 'background')?.code, 'CANDIDATE_LIMIT');
+});
+
+test('a disputed chain is withheld in both strategies when a connected source does not fit', async () => {
+  const candidates = [passage('a', 'Approve.'), passage('b', 'Reject.'), passage('c', text(3000)), passage('independent', 'Another fact.')];
+  const input = await small({ candidates, groups: [group('decision', ['a']), group('other', ['independent'])], contradictions: [{ a: 'a', b: 'b' }, { a: 'b', b: 'c' }] });
+  for (const strategy of ['first-fit', 'packed'] as const) {
+    const selected = await selectContext({ ...input, strategy });
+    assert.deepEqual(selected.evidenceIds, ['independent']);
+    assert.notEqual(states(selected).decision, 'included');
+  }
+});
+
+test('rights withdrawn while the tokenizer is running withhold the pending selection', async () => {
+  const guard = passage('guard', 'current authority', { role: 'guard' });
+  const fact = passage('fact', 'an independent fact');
+  const input = await small({ candidates: [guard, fact], groups: [group('fact', ['fact'])] });
+  let revoked = false;
+  const selected = await selectContext({ ...input, isRevoked: (id) => id === guard.source.id && revoked, tokenizer: {
+    id: 'fixture', count: async (value) => {
+      if (value.includes('current authority')) revoked = true;
+      return Buffer.byteLength(value);
+    },
+  } });
+  assert.deepEqual([selected.state, selected.evidenceIds, selected.problems, selected.omitted, states(selected)],
+    ['insufficient', [], ['EVIDENCE_CHANGED'], [{ id: 'fact', code: 'SELECTION_INVALIDATED' }, { id: 'guard', code: 'REVOKED' }],
+      { 'alone:guard': 'unavailable', fact: 'unavailable' }]);
 });
 
 test('evidence of another commit or manifest is never used', async () => {
