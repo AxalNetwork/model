@@ -1,0 +1,58 @@
+{
+  "schemaVersion": "axal.venture-repair-history/1",
+  "repository": "AxalNetwork/StudioOS",
+  "observedMain": "6b0a28e6a78031b07421f0fbbe21baac99e220a3",
+  "status": "public-spent",
+  "cases": [
+    {
+      "pull": 5403,
+      "mergedAt": "2026-11-10T15:04:46Z",
+      "before": "b8104691a3a0b8d38e49e7d583e8d7d4c07ec5ae",
+      "after": "acfc18479826e58def6dd1f94d6b4b6dc6bc0823",
+      "family": "d1",
+      "evidence": "commit-metadata"
+    },
+    {
+      "pull": 5649,
+      "mergedAt": "2026-11-12T16:18:30Z",
+      "before": "6c351037e0ef5896b419adf7e787a76d99021fda",
+      "after": "f91d850de98d57bf485ab0a5ef9897e68ae40c32",
+      "family": "typescript",
+      "evidence": "commit-metadata"
+    },
+    {
+      "pull": 10711,
+      "mergedAt": "2026-12-19T22:25:58Z",
+      "before": "5ce465d247734a97911c443da902315bec246826",
+      "after": "309738e5b7f4e6b39e5ad846c76473e7a5f396c7",
+      "family": "worker",
+      "evidence": "commit-metadata"
+    },
+    {
+      "pull": 11036,
+      "mergedAt": "2026-12-25T13:01:46Z",
+      "before": "3aae10d68197c5f85c722949e58f4c0d1cc4e077",
+      "after": "44b176769f4844d5cf518012ca2f780b6ae9007d",
+      "family": "worker",
+      "evidence": "commit-metadata"
+    },
+    {
+      "pull": 11072,
+      "mergedAt": "2026-12-26T20:06:02Z",
+      "before": "f170976f57308b8f818735740913b92c8bd5b666",
+      "after": "5a270433b9740a2fd81d3d4f422450f39f307d7d",
+      "family": "ci",
+      "evidence": "pure-verdict-synthetic-replay",
+      "path": "scripts/ci/run-counted-tests.mjs",
+      "beforeDigest": "sha256:3fb850cd50cc1449cb908f64483a518608be9d62246d647aa822e95f86b5fbe6",
+      "afterDigest": "sha256:3d9ecd682de2486d101118ce2ab83fefea7b39e156e1e6cc9be46f4f270a069c",
+      "observedMainDigest": "sha256:3d9ecd682de2486d101118ce2ab83fefea7b39e156e1e6cc9be46f4f270a069c",
+      "diagnostics": {
+        "clean": [0, 0, 0],
+        "skippedSuiteWithExitZero": [0, 1, 1],
+        "failedLeafWithExitZero": [0, 0, 0],
+        "failedLeafWithExitOne": [1, 1, 1]
+      }
+    }
+  ]
+}

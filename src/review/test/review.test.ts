@@ -89,8 +89,10 @@ test('a genuine signature on an invented result is caught by the replay', async 
   const useless = changeOf({ [FILE]: `${f.case.base.get(FILE)}// nothing\n` });
   const packet = await packetFor(useless);
   const lie = signBody<TrialManifest>({ ...packet.authorReceipt.body, verdict: 'repaired', issues: [] }, runner.signer);
-  const r = await review({ ...packet, authorReceipt: lie });
+  let hiddenReads = 0;
+  const r = await review({ ...packet, authorReceipt: lie }, { hidden: async () => { hiddenReads += 1; return suite; } });
   assert.deepEqual([r.review.body.verdict, r.review.body.reasons.includes('REPLAY_NOT_REPAIRED')], ['reject', true]);
+  assert.equal(hiddenReads, 0, 'a visible failure must leave the hidden oracle sealed');
   const real = await packetFor(f.solution);
   const edited = structuredClone(real.authorReceipt.body);
   edited.steps[0]!.tests!.assertionsDigest = digestOf('invented');
@@ -208,6 +210,7 @@ test('a change that repeats the hidden tests is rejected, whatever they say abou
     const change = changeOf({ [FILE]: name === 'two lines' ? `${good}\n/*\n${note}\n*/\n` : `${good}\n${note}\n` });
     const { review: r } = await review(await packetFor(change));
     assert.deepEqual([name, r.body.verdict, r.body.reasons.includes('HIDDEN_TESTS_LEAKED')], [name, 'reject', true]);
+    assert.deepEqual(r.body.checks.find((check) => check.name === 'hidden tests'), { name: 'hidden tests', status: 'failed', evidence: null });
     assert.ok(!JSON.stringify(r).includes(suite.mustPassAfter[0]!), 'the finding does not name the test');
   }
   assert.equal((await accepted).review.body.verdict, 'accept', 'an honest change is not suspected');

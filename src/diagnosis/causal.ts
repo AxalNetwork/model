@@ -13,7 +13,7 @@ import type { CommitSha, Digest } from '../mirror/index.ts';
 import type { DiagnosisInput, FailureSignature } from './contract.ts';
 
 export const CAUSAL_SCHEMA = 'axal.causal-answer/1' as const;
-export const CAUSAL_VERSION = 'causal/3';
+export const CAUSAL_VERSION = 'causal/4';
 
 export interface FailedRun { repository: string; commit: CommitSha; base: CommitSha | null; runId: number; attempt: number; failedAt: string }
 export type Part = 'change' | 'dependencies' | 'configuration' | 'deployment';
@@ -240,11 +240,15 @@ function reject(item: Observation, failed: FailedRun, end: number): string | nul
     case 'compared': case 'artifact': case 'ledger': return item.commit !== failed.commit ? 'it is of another commit' : null;
     case 'same-check':
       if (item.run === null) return 'it names no run';
+      if (same) return 'it is the failed attempt itself';
       if (item.result === 'unfinished') return 'the run has not finished';
       if (item.on === 'base') return failed.base === null || item.commit !== failed.base ? 'it is not of the base commit' : null;
-      if (item.on === 'this-commit') return item.commit !== failed.commit ? 'it is of another commit' : same ? 'it is the failed attempt itself' : null;
+      if (item.on === 'this-commit') return item.commit !== failed.commit ? 'it is of another commit' : null;
       return item.commit === failed.commit ? 'it is of this commit, and not of an unrelated change' : null;
-    case 'without': return item.run === null ? 'it names no run' : at < Date.parse(failed.failedAt) ? 'it is from before the failure' : null;
+    case 'without':
+      if (item.run === null) return 'it names no run';
+      if (same) return 'it is the failed attempt itself';
+      return at <= Date.parse(failed.failedAt) ? 'it did not finish after the failure' : null;
     case 'event': return null;
   }
 }

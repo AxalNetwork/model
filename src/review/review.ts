@@ -138,22 +138,28 @@ export async function reviewChange(packet: ReviewPacket, o: ReviewOptions): Prom
     replay = await runTrial(c, change, run);
     bindings.conditions = replay.conditions;
     const evidence = digestOf(replay);
+    let replayPassed = false;
     if (replay.verdict === 'refused' || replay.verdict === 'incomplete') { reasons.add(`REPLAY_${replay.verdict.toUpperCase()}`); check('clean-room replay', 'unavailable', evidence); } else if (replay.verdict !== 'repaired') {
       found(`REPLAY_${replay.verdict.toUpperCase()}`, 'high', 'the replay did not reproduce a repair');
       check('clean-room replay', 'failed', evidence);
     } else if (outcomeDigest(replay) !== outcomeDigest(receipt.body)) {
       // Another toolchain is a reason to look again. The same toolchain with another result is a contradiction.
       if (replay.conditions !== receipt.body.conditions || replay.runnerDigest !== receipt.body.runnerDigest) { reasons.add('ENVIRONMENT_DIFFERS'); check('clean-room replay', 'unavailable', evidence); } else { found('REPLAY_DIVERGED', 'critical', 'the author reported another result under the same conditions'); check('clean-room replay', 'failed', evidence); }
-    } else check('clean-room replay', 'passed', evidence);
+    } else {
+      replayPassed = true;
+      check('clean-room replay', 'passed', evidence);
+    }
 
     // 5. Hidden tests. Findings say how many failed and never which, because the author reads them.
-    const suite = await o.hidden(packet.hiddenCommitment);
-    if (!suite) { reasons.add('HIDDEN_TESTS_MISSING'); check('hidden tests', 'unavailable'); } else if (hiddenCommitment(suite) !== packet.hiddenCommitment || suite.mustPassAfter.length === 0) {
+    const suite = replayPassed ? await o.hidden(packet.hiddenCommitment) : null;
+    if (!replayPassed) check('hidden tests', 'unavailable');
+    else if (!suite) { reasons.add('HIDDEN_TESTS_MISSING'); check('hidden tests', 'unavailable'); } else if (hiddenCommitment(suite) !== packet.hiddenCommitment || suite.mustPassAfter.length === 0) {
       found('HIDDEN_TESTS_CHANGED', 'critical', 'the hidden tests are not the committed ones');
       check('hidden tests', 'failed');
+    } else if (repeatsHiddenTests(suite, change, [c.base, c.oracle])) {
+      found('HIDDEN_TESTS_LEAKED', 'critical', 'the change repeats text of the hidden tests');
+      check('hidden tests', 'failed');
     } else {
-      // Whoever wrote this has seen the hidden tests, so passing them proves nothing.
-      if (repeatsHiddenTests(suite, change, [c.base, c.oracle])) found('HIDDEN_TESTS_LEAKED', 'critical', 'the change repeats text of the hidden tests');
       const m = await runTrial({ ...c, oracle: suite.files, oracleTests: suite.tests, mustFailBefore: suite.mustFailBefore, mustPassAfter: suite.mustPassAfter, neighborTests: null, checks: [] }, change, run);
       const ok = m.verdict === 'repaired';
       if (!ok && (m.verdict === 'refused' || m.verdict === 'incomplete' || m.verdict === 'baseline_broken' || m.verdict === 'not_reproduced')) reasons.add('HIDDEN_TESTS_INCONCLUSIVE');
