@@ -14,7 +14,7 @@ const verified = (request: MeasurementRequest) => ({ ...request, receipt: digest
 const set = (cases as CaseSet).cases.filter((c) => !c.expect.some((e) => e.startsWith('live-')) && c.reason !== 'needs_live_observation' && c.reason !== 'question_too_vague');
 const tasks = (n: number): BenchTask[] => Array.from({ length: n }, (_, i) => {
   const id = deriveId('task', 'bench', i), task = researchTask({ taskId: id }), pick = [set[i % set.length]!, set[(i + 11) % set.length]!];
-  return { id, task, decision: allowRead(task), questions: pick.map((c, k) => ({ id: c.id, facet: k ? 'architecture' : 'evidence', text: c.question, highRisk: false, needs: needsOf(c) })) };
+  return { id, task, decision: allowRead(task), questions: pick.map((c, k) => ({ id: c.id, facet: k ? 'architecture' : 'evidence', text: c.question, highRisk: false, needs: needsOf(c), ...(c.reason === 'conflicting_evidence' ? { disputed: true as const } : {}) })) };
 });
 function setup(over: Partial<BenchOptions> = {}) {
   const b = build(), timer = new VirtualTimer(START);
@@ -49,7 +49,7 @@ test('the order of the two sides alternates after one uncounted run', async () =
 
 test('a reader that stays silent earns nothing on a question that has an answer', async () => {
   const mute: ReaderFn = async (x) => ({ snapshot: x.snapshot, findings: [], unanswered: x.assignment.questions.map((q) => ({ question: q.id, reason: 'nothing found' })) });
-  const list = tasks(32), r = await setup({ reader: mute }).go(list), none = list.flatMap((t) => t.questions).filter((q) => !q.needs.length).length;
+  const list = tasks(32), r = await setup({ reader: mute }).go(list), none = list.flatMap((t) => t.questions).filter((q) => !q.needs.length && !q.disputed).length;
   assert.equal(r.one.supported, `${none}/64`);
   assert.ok(none > 0 && r.blockers.includes('nothing_supported'), 'being right by saying nothing is not support');
 });
